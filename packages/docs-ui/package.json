@@ -1,0 +1,33 @@
+{
+  "name": "@coder/docs-ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared, framework-agnostic React components for the Coder docs engine (MDX component map, OS-aware tabs, brand mark).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --import ./test/jsdom-setup.mjs --test \"src/**/*.test.tsx\""
+  },
+  "dependencies": {
+    "@phosphor-icons/react": "2.1.10",
+    "fumadocs-ui": "16.10.5"
+  },
+  "peerDependencies": { "react": ">=19", "react-dom": ">=19" },
+  "devDependencies": {
+    "@types/mdx": "2.0.14",
+    "@types/node": "^22",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "jsdom": "25.0.1",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "tsx": "^4",
+    "typescript": "^5.5.0"
+  }
+}
