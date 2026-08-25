@@ -1,78 +1,32 @@
-Coder Docs Engine License (Interim)
+Coder Docs Engine - Proprietary License
 
 Copyright (c) 2026 Coder Technologies, Inc. All rights reserved.
 
-This repository (coder/docs-engine) is under private, active development. This
-is an INTERIM, source-available license that applies while the repository is
-private and until Coder Technologies, Inc. ("Coder") publishes final license
-terms. Those final terms are being prepared with counsel and may differ
-materially from this license. If Coder publishes final license terms in this
-repository, those terms supersede this license.
+The software and associated files in this repository (the "Software") are the
+proprietary property of Coder Technologies, Inc. ("Coder"). The source is made
+available for reference and transparency only.
 
-1. Definitions
+All rights are reserved to Coder. No license or other right in the Software is
+granted to any person or entity other than Coder, whether by implication,
+estoppel, or otherwise. Without limiting the foregoing, no one other than Coder
+may use, copy, modify, adapt, merge, publish, distribute, sublicense, create
+derivative works of, or sell the Software or any portion of it, for any purpose.
+The availability of, or access to, the source code does not grant any right to
+use the Software.
 
-   "Software" means the source code, documentation, and other files in this
-   repository, together with any modifications or derivative works of them.
+Coder retains all right, title, and interest in and to the Software, including
+all intellectual property rights. No rights are granted in any name, logo, or
+trademark of Coder.
 
-   "You" means the individual exercising the rights granted by this license.
+The Software may include third-party components that are licensed under their
+own terms. Those terms apply to those components and are recorded in the NOTICE
+file.
 
-   "Personal Use" means use by a natural person, acting solely on their own
-   behalf, for personal, non-commercial purposes. Personal Use does not include
-   any use by, for, or on behalf of a company, organization, government body, or
-   any other entity, and does not include use in the course of employment or
-   other work for any such entity.
+For licensing inquiries, contact Coder Technologies, Inc.
 
-   "Organizational Use" means any use that is not Personal Use.
-
-2. Grant for Personal Use
-
-   Subject to the terms and conditions of this license, Coder grants You a
-   worldwide, royalty-free, non-exclusive, non-sublicensable, non-transferable
-   license to use, reproduce, modify, and create derivative works of the
-   Software for Personal Use. Within the scope of Personal Use, this grant is
-   intended to give You the same permissions as the Apache License, Version 2.0.
-
-3. No Grant for Organizational Use
-
-   No license or other right is granted for Organizational Use. The Software is
-   made available in source form for viewing and evaluation only. You may not
-   use, reproduce, modify, distribute, deploy, or otherwise exploit the
-   Software, in whole or in part, for any Organizational Use without a separate
-   written agreement signed by Coder.
-
-4. Reservation of Rights
-
-   Coder and its licensors retain all right, title, and interest in and to the
-   Software, including all intellectual property rights, except for the limited
-   rights expressly granted in Section 2. No rights are granted in any name,
-   logo, or trademark of Coder. As the owner of the Software, Coder is not
-   restricted by this license.
-
-5. Notices
-
-   You must retain all copyright, license, and attribution notices in the
-   Software and in any copy or derivative work You make.
-
-6. Third-Party Materials
-
-   The Software may include third-party components that are licensed under their
-   own terms. Those terms govern your use of those components. See the NOTICE
-   file.
-
-7. Termination
-
-   Any use outside the scope of the rights expressly granted by this license
-   terminates the license automatically.
-
-8. Disclaimer of Warranty
-
-   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
-
-9. Limitation of Liability
-
-   TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT WILL CODER BE
-   LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT,
-   OR OTHERWISE, ARISING FROM OR IN CONNECTION WITH THE SOFTWARE OR THE USE OF OR
-   OTHER DEALINGS IN THE SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL CODER BE LIABLE
+FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR
+THE USE OF OR OTHER DEALINGS IN THE SOFTWARE.
