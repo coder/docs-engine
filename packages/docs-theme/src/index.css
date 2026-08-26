@@ -1,0 +1,35 @@
+/*
+ * @coder/docs-theme entry.
+ *
+ * Import this in the host app's global stylesheet AFTER Tailwind and the
+ * Fumadocs preset, so the Coder brand overrides in ./brand.css win:
+ *
+ *   @import "tailwindcss";
+ *   @import "fumadocs-ui/css/neutral.css";
+ *   @import "fumadocs-ui/css/preset.css";
+ *   @import "@coder/docs-theme";
+ *
+ * The app owns the `@import "tailwindcss"` and Fumadocs preset lines (Tailwind
+ * content scanning and PostCSS belong to the app); this package ships only the
+ * Coder brand layer plus the small structural tweaks below.
+ */
+
+@import "./brand.css";
+
+/*
+ * Reserve the scrollbar gutter so the page width does not shift when a route
+ * toggles vertical overflow.
+ */
+html {
+  scrollbar-gutter: stable;
+}
+
+/*
+ * Fumadocs/Radix scroll-lock adds a compensating right margin when an overlay
+ * opens; with a stable gutter already reserved that margin double-counts and
+ * nudges the layout, so zero it out.
+ */
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
