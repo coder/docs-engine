@@ -11,6 +11,12 @@ import { JSDOM } from "jsdom";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "https://offlinedocs.test/",
+  // Pin a Linux user agent so OS detection is deterministic on every host.
+  // jsdom otherwise defaults to `Mozilla/5.0 (${process.platform}) ...`, which
+  // is host-dependent: on macOS the "darwin" platform substring-matches the
+  // Windows check, so the first-visit OS-seed test seeds "windows" and fails.
+  userAgent:
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
   pretendToBeVisual: true,
 });
 const { window } = dom;
