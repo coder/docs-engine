@@ -44,7 +44,12 @@ export function createGitRefsProvider(options: GitRefsProviderOptions): Versions
   let prepared: Promise<void> | undefined;
   const prepare = (): Promise<void> => {
     if (!prepared) {
-      prepared = ensureClone(repo, cacheDir);
+      // Do not memoize a failed clone/fetch: a transient git failure would
+      // otherwise brick every later loadVersion for this provider's lifetime.
+      prepared = ensureClone(repo, cacheDir).catch((error) => {
+        prepared = undefined;
+        throw error;
+      });
     }
     return prepared;
   };
@@ -82,7 +87,16 @@ export function createGitRefsProvider(options: GitRefsProviderOptions): Versions
 
 async function ensureClone(repo: string, cacheDir: string): Promise<void> {
   if (await isDirectory(path.join(cacheDir, ".git"))) {
-    await runGit(["-C", cacheDir, "fetch", "--tags", "--prune", "origin"]);
+    await runGit([
+      "-C",
+      cacheDir,
+      "fetch",
+      "--tags",
+      "--prune",
+      "--prune-tags",
+      "--force",
+      "origin",
+    ]);
     return;
   }
   await mkdir(path.dirname(cacheDir), { recursive: true });
