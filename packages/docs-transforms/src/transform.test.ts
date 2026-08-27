@@ -129,6 +129,14 @@ test("selfCloseVoidElements self-closes void tags outside code", () => {
   assert.equal(selfCloseVoidElements("`<br>`"), "`<br>`");
 });
 
+test("selfCloseVoidElements keeps a '>' inside a quoted attribute value intact", () => {
+  assert.equal(
+    selfCloseVoidElements('<img src="dashboard.png" alt="Templates > Create">'),
+    '<img src="dashboard.png" alt="Templates > Create" />',
+  );
+  assert.equal(selfCloseVoidElements("<img alt='a > b'>"), "<img alt='a > b' />");
+});
+
 test("extractTitle finds the first H1, else falls back", () => {
   assert.deepEqual(extractTitle("# Hello\n\nbody", "a/b"), {
     title: "Hello",
