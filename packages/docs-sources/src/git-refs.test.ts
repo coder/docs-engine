@@ -75,7 +75,21 @@ test("createGitRefsProvider loads a branch ref from the same clone", async () =>
 
 test("createGitRefsProvider rejects an unresolvable ref", async () => {
   const provider = createGitRefsProvider({ repo, versions, cacheDir });
-  await assert.rejects(() =>
-    provider.loadVersion({ id: "x", label: "X", ref: "does-not-exist" }),
-  );
+  await assert.rejects(() => provider.loadVersion({ id: "x", label: "X", ref: "does-not-exist" }));
+});
+
+test("createGitRefsProvider serves the fresh default branch on a warm cache", async () => {
+  const mainVersion: DocVersion = { id: "main", label: "main", ref: "main" };
+  // First build clones the repo; local `main` and `origin/main` both point here.
+  const first = createGitRefsProvider({ repo, versions: [mainVersion], cacheDir });
+  const before = await first.loadVersion(mainVersion);
+  assert.equal(before.files.find((file) => file.path === "README.md")?.content, "# v1\n");
+
+  // Upstream advances the default branch after the clone. A second build reuses
+  // cacheDir and fetches, which updates `origin/main` but not the stale local
+  // `main`, so resolution must prefer the remote-tracking ref.
+  await commitDocs("# v2\n");
+  const second = createGitRefsProvider({ repo, versions: [mainVersion], cacheDir });
+  const after = await second.loadVersion(mainVersion);
+  assert.equal(after.files.find((file) => file.path === "README.md")?.content, "# v2\n");
 });
