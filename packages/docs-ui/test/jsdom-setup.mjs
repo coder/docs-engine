@@ -1,4 +1,4 @@
-// jsdom environment for the offlinedocs component tests, loaded as a Node
+// jsdom environment for the docs-ui component tests, loaded as a Node
 // --import preload so the DOM globals exist before React DOM and fumadocs-ui
 // are imported by any test file. Kept as plain .mjs outside src/ so it is not
 // part of the TypeScript build and needs no jsdom type stubs.
@@ -10,7 +10,7 @@
 import { JSDOM } from "jsdom";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
-  url: "https://offlinedocs.test/",
+  url: "https://docs-engine.test/",
   // Pin a Linux user agent so OS detection is deterministic on every host.
   // jsdom otherwise defaults to `Mozilla/5.0 (${process.platform}) ...`, which
   // is host-dependent: on macOS the "darwin" platform substring-matches the
