@@ -1,0 +1,54 @@
+import { z } from "zod";
+import type { DocSource } from "./content";
+
+/**
+ * One documentation version. `id` is the stable key used in routes (for example
+ * `next`, `2.20`); `label` is the switcher display text; `ref` is the source ref
+ * the content is loaded from (for example `main`, `v2.20.1`). `latest` marks the
+ * single canonical version aliased at the site root; `hidden` builds a version
+ * but keeps it out of the switcher (for example an unreleased `next`).
+ */
+export const docVersionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  ref: z.string().min(1),
+  latest: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+});
+
+export type DocVersion = z.infer<typeof docVersionSchema>;
+
+/**
+ * The content-side version list (a `versions.json` authored in the content
+ * repo). Beyond validating each entry, it enforces the invariants the engine
+ * relies on: version ids are unique, and a non-empty list marks exactly one
+ * version `latest` (the root alias).
+ */
+export const versionsSchema = z
+  .array(docVersionSchema)
+  .refine((versions) => new Set(versions.map((v) => v.id)).size === versions.length, {
+    message: "version ids must be unique",
+  })
+  .refine(
+    (versions) => versions.length === 0 || versions.filter((v) => v.latest === true).length === 1,
+    { message: "exactly one version must be marked latest" },
+  );
+
+/**
+ * Parse and validate a content-side version list, throwing on malformed input so
+ * a bad `versions.json` fails the build loudly.
+ */
+export function parseVersions(input: unknown): DocVersion[] {
+  return versionsSchema.parse(input);
+}
+
+/**
+ * The build-time seam the engine calls to assemble a multi-version site. The
+ * engine never fetches content itself: `listVersions` enumerates the versions
+ * that exist and `loadVersion` returns one version's `DocSource`.
+ * Implementations live in `@coder/docs-sources`.
+ */
+export interface VersionsProvider {
+  listVersions(): Promise<DocVersion[]>;
+  loadVersion(version: DocVersion): Promise<DocSource>;
+}

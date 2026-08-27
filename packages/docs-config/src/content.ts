@@ -1,0 +1,70 @@
+/**
+ * Shared content-shape types for the Coder docs engine.
+ *
+ * These describe one version's content as a versions provider hands it to the
+ * engine at build time (refer to `VersionsProvider` in `./versions`). They are
+ * pure data contracts with no dependency on the other `@coder/*` packages.
+ */
+
+/**
+ * One node in coder/coder's `manifest.json` route tree. `title` is always
+ * present; `path` is a repo-relative source path (for example
+ * `./about/screenshots.md`) and is absent on pure grouping nodes; `children`
+ * nests the tree.
+ */
+export interface ManifestNode {
+  title: string;
+  path?: string;
+  description?: string;
+  icon_path?: string;
+  children?: ManifestNode[];
+}
+
+/**
+ * coder/coder's `docs/manifest.json`: the declared version list and the route
+ * tree that drives sidebar and nav order.
+ */
+export interface Manifest {
+  versions: string[];
+  routes: ManifestNode[];
+}
+
+/**
+ * A single content file in a loaded version: a POSIX `path` relative to the
+ * version's docs root, and the raw file `content` (Markdown, including
+ * frontmatter). Parsing and transformation are the engine's job, not the
+ * provider's.
+ */
+export interface DocFile {
+  path: string;
+  content: string;
+}
+
+/**
+ * A resolved image for a loaded version: `path` is the root-absolute URL it is
+ * served at (for example `/images/icons/home.svg`); `sourcePath` is the
+ * absolute filesystem path the bytes are read or copied from at build.
+ */
+export interface DocImage {
+  path: string;
+  sourcePath: string;
+}
+
+/**
+ * Per-version redirects: a map from an old slug or path to its replacement. The
+ * data lives with the content; resolving it (latest-aliasing, cross-version
+ * fallback) is engine behavior, not provider data.
+ */
+export type RedirectMap = Record<string, string>;
+
+/**
+ * One loaded version, as returned by `VersionsProvider.loadVersion`: the raw
+ * `files`, the coder/coder `manifest`, the resolved `images`, and an optional
+ * `redirects` map.
+ */
+export interface DocSource {
+  files: DocFile[];
+  manifest: Manifest;
+  images: DocImage[];
+  redirects?: RedirectMap;
+}

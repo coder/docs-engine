@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { DocSource, DocVersion, VersionsProvider } from "./index";
+import { parseVersions } from "./index";
+
+const valid: unknown = [
+  { id: "next", label: "Next", ref: "main", hidden: true },
+  { id: "2.20", label: "2.20 (latest)", ref: "v2.20.1", latest: true },
+  { id: "2.19", label: "2.19", ref: "v2.19.4" },
+];
+
+test("parseVersions accepts a valid list and preserves flags", () => {
+  const versions = parseVersions(valid);
+  assert.equal(versions.length, 3);
+  assert.equal(versions[1]?.latest, true);
+  assert.equal(versions[0]?.hidden, true);
+  assert.equal(versions[2]?.latest, undefined);
+});
+
+test("parseVersions requires exactly one latest", () => {
+  assert.throws(() => parseVersions([{ id: "a", label: "A", ref: "main" }]));
+  assert.throws(() =>
+    parseVersions([
+      { id: "a", label: "A", ref: "r1", latest: true },
+      { id: "b", label: "B", ref: "r2", latest: true },
+    ]),
+  );
+});
+
+test("parseVersions rejects duplicate ids", () => {
+  assert.throws(() =>
+    parseVersions([
+      { id: "x", label: "X", ref: "r1", latest: true },
+      { id: "x", label: "X2", ref: "r2" },
+    ]),
+  );
+});
+
+test("parseVersions rejects malformed entries", () => {
+  assert.throws(() => parseVersions([{ id: "", label: "A", ref: "main", latest: true }]));
+  assert.throws(() => parseVersions([{ id: "a", ref: "main", latest: true }]));
+  assert.throws(() => parseVersions("nope"));
+});
+
+test("parseVersions allows an empty list", () => {
+  assert.deepEqual(parseVersions([]), []);
+});
+
+test("a VersionsProvider implementation satisfies the contract at runtime", async () => {
+  const versions: DocVersion[] = parseVersions(valid);
+  const source: DocSource = {
+    files: [{ path: "index.md", content: "# Home" }],
+    manifest: { versions: ["main"], routes: [{ title: "Home", path: "./index.md" }] },
+    images: [{ path: "/images/logo.svg", sourcePath: "/abs/logo.svg" }],
+  };
+  const provider: VersionsProvider = {
+    listVersions: async () => versions,
+    loadVersion: async () => source,
+  };
+
+  const listed = await provider.listVersions();
+  assert.equal(listed.length, 3);
+  const loaded = await provider.loadVersion(listed[1] as DocVersion);
+  assert.equal(loaded.files[0]?.path, "index.md");
+  assert.equal(loaded.manifest.routes[0]?.title, "Home");
+});
