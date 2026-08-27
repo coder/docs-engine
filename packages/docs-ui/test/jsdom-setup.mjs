@@ -7,11 +7,18 @@
 // expect a handful of browser globals jsdom does not provide on its own
 // (ResizeObserver, matchMedia, requestAnimationFrame, scrollIntoView). They are
 // stubbed minimally: the tests assert tab-panel state, not layout or animation.
-import { JSDOM } from "jsdom";
+import { JSDOM, ResourceLoader } from "jsdom";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "https://offlinedocs.test/",
   pretendToBeVisual: true,
+  // Pinned: jsdom's default UA embeds process.platform, and on macOS "darwin"
+  // substring-matches OSTab's /Win/i detection, flipping the detected OS per
+  // host machine (DOCS-754). Tests assume a Linux UA; make that true everywhere.
+  // jsdom only honors a UA supplied through a ResourceLoader.
+  resources: new ResourceLoader({
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) jsdom",
+  }),
 });
 const { window } = dom;
 
