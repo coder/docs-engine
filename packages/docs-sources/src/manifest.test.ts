@@ -11,6 +11,7 @@ test("parseManifest keeps versions and the nested route tree", () => {
         description: "Coder overview.",
         path: "./README.md",
         icon_path: "./images/icons/home.svg",
+        state: ["premium"],
         children: [{ title: "Screenshots", path: "./about/screenshots.md" }],
       },
     ],
@@ -18,6 +19,7 @@ test("parseManifest keeps versions and the nested route tree", () => {
   assert.deepEqual(manifest.versions, ["main"]);
   assert.equal(manifest.routes[0]?.title, "About");
   assert.equal(manifest.routes[0]?.icon_path, "./images/icons/home.svg");
+  assert.deepEqual(manifest.routes[0]?.state, ["premium"]);
   assert.equal(manifest.routes[0]?.children?.[0]?.path, "./about/screenshots.md");
 });
 
@@ -39,4 +41,6 @@ test("parseManifest rejects malformed input", () => {
   assert.throws(() => parseManifest({ versions: [], routes: "no" }));
   assert.throws(() => parseManifest({ versions: [], routes: [{ path: "./x.md" }] }));
   assert.throws(() => parseManifest({ versions: [], routes: [{ title: 1 }] }));
+  assert.throws(() => parseManifest({ versions: [], routes: [{ title: "x", state: "premium" }] }));
+  assert.throws(() => parseManifest({ versions: [], routes: [{ title: "x", state: [1] }] }));
 });
