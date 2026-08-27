@@ -25,6 +25,7 @@ Planned packages:
 | `@coder/docs-ui` | Framework-agnostic React components (injected `Link`/`Image`/router) |
 | `@coder/docs-config` | Typed configuration schema and shared types |
 | `@coder/docs-sources` | Versions/content providers (branches, tags, bundled) |
+| `@coder/docs-build` | The docs sync: materializes a provider `DocSource` as a Fumadocs content tree |
 | `@coder/docs-next` | Fumadocs App Router adapter |
 
 So far only `@coder/docs-config` exists, as a scaffold placeholder.

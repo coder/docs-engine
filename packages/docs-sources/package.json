@@ -20,8 +20,7 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@coder/docs-config": "workspace:*",
-    "@coder/docs-transforms": "workspace:*"
+    "@coder/docs-config": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22",

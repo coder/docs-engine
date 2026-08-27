@@ -1,0 +1,31 @@
+{
+  "name": "@coder/docs-build",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The docs sync: materializes a provider DocSource onto disk as a Fumadocs content tree (Markdown + meta.json + images) for the Coder docs engine.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@coder/docs-config": "workspace:*",
+    "@coder/docs-transforms": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4",
+    "typescript": "^5.5.0"
+  }
+}

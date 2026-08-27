@@ -111,6 +111,34 @@ test("clean re-sync removes stale output from a previous run", async () => {
   await assert.rejects(() => read("stale.md"));
 });
 
+test("a strict failure leaves the previous synced output untouched", async () => {
+  await syncDocSource(source(), { contentDir, publicDir });
+  const bad = source();
+  bad.files[0] = { path: "README.md", content: "# About\n\n[gone](./missing.md)\n" };
+  await assert.rejects(() => syncDocSource(bad, { contentDir, publicDir }), DocSyncError);
+  // The failed sync must not have cleaned or partially overwritten the last good tree.
+  assert.match(await read("index.md"), /See \[admin\]/);
+  assert.match(await read("admin/users.md"), /Body\./);
+});
+
+test("leaves braces and angle brackets inside raw HTML blocks untouched", async () => {
+  const src = source();
+  src.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<table>\n<tr><td>{owner}</td><td>< 1 GB</td></tr>\n</table>\n",
+  };
+  await syncDocSource(src, { contentDir, publicDir });
+  const users = await read("admin/users.md");
+  // rehype-raw renders a backslash inside an HTML block literally, so the sync
+  // must not insert markdown escapes there (DOCS-758).
+  assert.match(users, /<td>\{owner\}<\/td><td>< 1 GB<\/td>/);
+  assert.doesNotMatch(users, /\\\{|\\</);
+});
+
+test("refuses to clean an empty or root contentDir", async () => {
+  await assert.rejects(() => syncDocSource(source(), { contentDir: "", publicDir }), /contentDir/);
+});
+
 test("strict mode throws DocSyncError on an unmapped inter-doc link", async () => {
   const bad = source();
   bad.files[0] = { path: "README.md", content: "# About\n\n[gone](./missing.md)\n" };

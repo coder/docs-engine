@@ -8,5 +8,3 @@ export { parseManifest } from "./manifest";
 export { type ReadDocTreeOptions, readDocTree } from "./read-tree";
 export { type LocalTreeProviderOptions, createLocalTreeProvider } from "./local-tree";
 export { type GitRefsProviderOptions, createGitRefsProvider } from "./git-refs";
-export { DocSyncError, syncDocSource } from "./sync";
-export type { SyncDocSourceOptions, SyncIssues, SyncResult } from "./sync";
