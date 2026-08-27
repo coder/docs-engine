@@ -1,0 +1,17 @@
+/**
+ * @coder/docs-next
+ *
+ * Framework-agnostic building blocks that assemble a Fumadocs App Router docs
+ * site from a Coder docs source: the search/theme provider, the base layout
+ * options (Coder brand nav), the catch-all page route, the static search route,
+ * and the docs shell. The consumer app owns `source.config.ts`, the
+ * `fumadocs-mdx` source, `next.config`, and `global.css`; these exports supply
+ * the wiring in between.
+ */
+
+export { baseOptions, createBaseOptions } from "./base-options";
+export { createDocsPage } from "./page";
+export { DocsProvider } from "./provider";
+export { createDocsSearchRoute } from "./search";
+export { DocsShell } from "./shell";
+export type { DocsSource } from "./types";
