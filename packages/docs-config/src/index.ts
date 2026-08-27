@@ -1,12 +1,21 @@
 /**
  * @coder/docs-config
  *
- * Typed configuration schema and shared types for the Coder docs engine.
- *
- * Placeholder scaffold: the configuration schema and the versions/content
- * provider types land in follow-up work. This module only establishes the
- * package boundary and toolchain for now.
+ * Typed configuration schema and shared contract types for the Coder docs
+ * engine. This is the low-level contract the rest of the engine builds on: the
+ * versions/provider seam that the multi-version renderer and the content
+ * providers in `@coder/docs-sources` both depend on. It has no dependency on the
+ * other `@coder/*` packages.
  */
 
-/** Package identifier, exported so the scaffold has a real, buildable symbol. */
-export const DOCS_CONFIG_PACKAGE = "@coder/docs-config" as const;
+export type {
+  DocFile,
+  DocImage,
+  DocSource,
+  Manifest,
+  ManifestNode,
+  RedirectMap,
+} from "./content";
+
+export { docVersionSchema, parseVersions, versionsSchema } from "./versions";
+export type { DocVersion, VersionsProvider } from "./versions";
