@@ -2,7 +2,7 @@
   "name": "@coder/docs-next",
   "version": "0.0.0",
   "private": true,
-  "description": "Framework-agnostic Fumadocs App Router building blocks (provider, base layout options, page + search routes, docs shell) for the Coder docs engine.",
+  "description": "Fumadocs App Router (Next.js) adapter (provider, base layout options, page + search routes, docs shell) for the Coder docs engine.",
   "license": "UNLICENSED",
   "type": "module",
   "main": "./dist/index.js",
