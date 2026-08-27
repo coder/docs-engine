@@ -22,8 +22,10 @@ All building blocks take a `source`: the object returned by Fumadocs'
   an async server component; `dynamicParams` is `false` for a static export.
 - `createDocsSearchRoute(source)` returns `{ GET, revalidate }` for the search
   route. `GET` is the static Orama index writer; `revalidate` is `false`.
-- `DocsShell({ source, children, options? })` composes `DocsProvider` around the
-  Fumadocs `DocsLayout` (sidebar + nav). It does NOT render `<html>`/`<body>`.
+- `DocsShell({ source, children, options?, copyrightYear? })` composes
+  `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the
+  `@coder/docs-ui` `Copyright` notice in the sidebar footer. It does NOT render
+  `<html>`/`<body>`.
 - `DocsSource` (type) is `ReturnType`-compatible with Fumadocs' `loader()`
   output whose pages carry `body`, `toc`, and `full` (see Types below).
 
@@ -71,7 +73,10 @@ export default function Layout({ children }: { children: ReactNode }) {
 ```
 
 `DocsShell` accepts an `options` prop (`Partial<BaseLayoutProps>`) forwarded to
-`createBaseOptions`, so the nav can be customized per app.
+`createBaseOptions`, so the nav can be customized per app. The footer copyright
+year defaults to the build-time year (computed in the server component, so a
+static export bakes the year of the build); pass `copyrightYear` to pin it, as a
+frozen offline export does to keep its build year.
 
 ### `app/layout.tsx` (composing `DocsProvider` + `DocsLayout` directly)
 

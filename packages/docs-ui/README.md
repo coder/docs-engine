@@ -16,6 +16,10 @@ transform logic lives here.
   clamping the shared value to the operating systems each set actually offers.
 - `coder-mark` is the Coder brand mark (`CoderMark`), an inline SVG that inherits
   `currentColor` so it adapts to light and dark themes.
+- `copyright` is the legal footer notice (`Copyright`), which renders
+  "© {year} Coder Technologies. All Rights Reserved." The host injects the
+  `year` - the build-time year for a live site, or a pinned year for a frozen
+  offline export - so the component stays pure.
 
 ## Develop
 
