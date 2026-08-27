@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { promisify } from "node:util";
+import type { DocVersion } from "@coder/docs-config";
+import { createGitRefsProvider } from "./git-refs";
+
+const execFileAsync = promisify(execFile);
+
+async function git(cwd: string, args: string[]): Promise<void> {
+  await execFileAsync("git", args, { cwd });
+}
+
+let tmp: string;
+let repo: string;
+let cacheDir: string;
+
+async function commitDocs(readme: string): Promise<void> {
+  await mkdir(path.join(repo, "docs"), { recursive: true });
+  await writeFile(
+    path.join(repo, "docs", "manifest.json"),
+    JSON.stringify({ versions: ["main"], routes: [{ title: "Home", path: "./README.md" }] }),
+  );
+  await writeFile(path.join(repo, "docs", "README.md"), readme);
+  await git(repo, ["add", "-A"]);
+  await git(repo, ["commit", "-m", "docs"]);
+}
+
+beforeEach(async () => {
+  tmp = await mkdtemp(path.join(os.tmpdir(), "docs-sources-git-"));
+  repo = path.join(tmp, "content");
+  cacheDir = path.join(tmp, "cache");
+  await mkdir(repo, { recursive: true });
+  await git(repo, ["init", "-b", "main"]);
+  await git(repo, ["config", "user.email", "test@example.com"]);
+  await git(repo, ["config", "user.name", "Test"]);
+  await git(repo, ["config", "commit.gpgsign", "false"]);
+  await commitDocs("# v1\n");
+  await git(repo, ["tag", "v1.0.0"]);
+  await git(repo, ["checkout", "-b", "preview"]);
+  await commitDocs("# preview\n");
+  await git(repo, ["checkout", "main"]);
+});
+
+afterEach(async () => {
+  await rm(tmp, { recursive: true, force: true });
+});
+
+const versions: DocVersion[] = [
+  { id: "1.0", label: "1.0.0", ref: "v1.0.0", latest: true },
+  { id: "preview", label: "Preview", ref: "preview", hidden: true },
+];
+
+test("createGitRefsProvider lists the configured versions", async () => {
+  const provider = createGitRefsProvider({ repo, versions, cacheDir });
+  assert.deepEqual(await provider.listVersions(), versions);
+});
+
+test("createGitRefsProvider loads a tag ref into a raw DocSource", async () => {
+  const provider = createGitRefsProvider({ repo, versions, cacheDir });
+  const source = await provider.loadVersion(versions[0] as DocVersion);
+  assert.equal(source.files.find((file) => file.path === "README.md")?.content, "# v1\n");
+  assert.equal(source.manifest.routes[0]?.title, "Home");
+});
+
+test("createGitRefsProvider loads a branch ref from the same clone", async () => {
+  const provider = createGitRefsProvider({ repo, versions, cacheDir });
+  await provider.loadVersion(versions[0] as DocVersion);
+  const source = await provider.loadVersion(versions[1] as DocVersion);
+  assert.equal(source.files.find((file) => file.path === "README.md")?.content, "# preview\n");
+});
+
+test("createGitRefsProvider rejects an unresolvable ref", async () => {
+  const provider = createGitRefsProvider({ repo, versions, cacheDir });
+  await assert.rejects(() =>
+    provider.loadVersion({ id: "x", label: "X", ref: "does-not-exist" }),
+  );
+});

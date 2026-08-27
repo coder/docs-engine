@@ -1,0 +1,26 @@
+import type { DocSource, DocVersion, VersionsProvider } from "@coder/docs-config";
+import { type ReadDocTreeOptions, readDocTree } from "./read-tree";
+
+export interface LocalTreeProviderOptions extends ReadDocTreeOptions {
+  /** Absolute path to the version's docs root (the folder holding `manifest.json`). */
+  docsRoot: string;
+  /**
+   * The single version this tree represents. A bundled build (offline export or
+   * in-product docs) ships exactly one version, so `ref` is informational.
+   */
+  version: DocVersion;
+}
+
+/**
+ * A `VersionsProvider` over a single docs tree already on disk: the bundled
+ * case (offline export and in-product docs), where the build ships one local
+ * version and never touches git or the network. Every load returns that tree,
+ * so `loadVersion` ignores which version it is handed.
+ */
+export function createLocalTreeProvider(options: LocalTreeProviderOptions): VersionsProvider {
+  const { docsRoot, version, ...readOptions } = options;
+  return {
+    listVersions: async (): Promise<DocVersion[]> => [version],
+    loadVersion: async (): Promise<DocSource> => readDocTree(docsRoot, readOptions),
+  };
+}

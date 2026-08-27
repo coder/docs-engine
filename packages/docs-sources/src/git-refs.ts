@@ -1,0 +1,136 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import type { DocSource, DocVersion, VersionsProvider } from "@coder/docs-config";
+import { type ReadDocTreeOptions, readDocTree } from "./read-tree";
+
+const execFileAsync = promisify(execFile);
+
+export interface GitRefsProviderOptions extends ReadDocTreeOptions {
+  /**
+   * The content repository to clone: any git URL or local path `git clone`
+   * accepts, for example `https://github.com/coder/coder.git`.
+   */
+  repo: string;
+  /**
+   * The versions to serve. Each `version.ref` is any git ref in `repo`: a
+   * branch (a preview), a tag (a release), or a commit SHA. Branches and tags
+   * are both just refs, so one provider covers both.
+   */
+  versions: DocVersion[];
+  /** Local directory the repo is cloned into and reused across loads. */
+  cacheDir: string;
+  /** Subdirectory within the repo that holds the docs. Defaults to `docs`. */
+  docsPath?: string;
+}
+
+/**
+ * A `VersionsProvider` backed by a git clone of the content repo. It clones
+ * `repo` once into `cacheDir` (and fetches on later builds), then loads each
+ * version from a detached worktree checked out at its `ref`, reading the whole
+ * docs folder. A full clone keeps every ref and the history available, so the
+ * same provider serves branch previews and tagged releases.
+ *
+ * Loads are serialized so concurrent builds never race on the shared clone's
+ * worktree bookkeeping; the version counts involved make this a non-issue.
+ */
+export function createGitRefsProvider(options: GitRefsProviderOptions): VersionsProvider {
+  const { repo, versions, cacheDir, docsPath = "docs", ...readOptions } = options;
+  const worktreeRoot = path.join(os.tmpdir(), "coder-docs-sources-worktrees");
+
+  let prepared: Promise<void> | undefined;
+  const prepare = (): Promise<void> => {
+    if (!prepared) {
+      prepared = ensureClone(repo, cacheDir);
+    }
+    return prepared;
+  };
+
+  let lock: Promise<void> = Promise.resolve();
+  const withLock = <T>(op: () => Promise<T>): Promise<T> => {
+    const run = lock.then(op, op);
+    lock = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
+
+  return {
+    listVersions: async (): Promise<DocVersion[]> => versions,
+    loadVersion: (version: DocVersion): Promise<DocSource> =>
+      withLock(async () => {
+        await prepare();
+        const commit = await resolveCommit(cacheDir, version.ref, repo);
+        await mkdir(worktreeRoot, { recursive: true });
+        const worktree = path.join(worktreeRoot, randomUUID());
+        await runGit(["-C", cacheDir, "worktree", "add", "--detach", worktree, commit]);
+        try {
+          return await readDocTree(path.join(worktree, docsPath), readOptions);
+        } finally {
+          await runGit(["-C", cacheDir, "worktree", "remove", "--force", worktree]).catch(
+            () => undefined,
+          );
+          await rm(worktree, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }),
+  };
+}
+
+async function ensureClone(repo: string, cacheDir: string): Promise<void> {
+  if (await isDirectory(path.join(cacheDir, ".git"))) {
+    await runGit(["-C", cacheDir, "fetch", "--tags", "--prune", "origin"]);
+    return;
+  }
+  await mkdir(path.dirname(cacheDir), { recursive: true });
+  await runGit(["clone", repo, cacheDir]);
+}
+
+/**
+ * Resolve a ref to a concrete commit SHA. A fresh clone keeps most branches as
+ * `origin/<branch>` remote-tracking refs while tags, the default branch, and
+ * bare SHAs resolve directly, so try the bare ref first and then the `origin/`
+ * form.
+ */
+async function resolveCommit(cacheDir: string, ref: string, repo: string): Promise<string> {
+  for (const candidate of [ref, `origin/${ref}`]) {
+    const commit = await revParse(cacheDir, candidate);
+    if (commit) {
+      return commit;
+    }
+  }
+  throw new Error(`@coder/docs-sources: could not resolve git ref "${ref}" in ${repo}`);
+}
+
+async function revParse(cacheDir: string, rev: string): Promise<string | undefined> {
+  try {
+    const stdout = await runGit([
+      "-C",
+      cacheDir,
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `${rev}^{commit}`,
+    ]);
+    const commit = stdout.trim();
+    return commit.length > 0 ? commit : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function runGit(args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync("git", args, { maxBuffer: 256 * 1024 * 1024 });
+  return stdout;
+}
+
+async function isDirectory(target: string): Promise<boolean> {
+  try {
+    return (await stat(target)).isDirectory();
+  } catch {
+    return false;
+  }
+}
