@@ -82,6 +82,9 @@ importers:
       '@coder/docs-config':
         specifier: workspace:*
         version: link:../docs-config
+      '@coder/docs-transforms':
+        specifier: workspace:*
+        version: link:../docs-transforms
     devDependencies:
       '@types/node':
         specifier: ^22
