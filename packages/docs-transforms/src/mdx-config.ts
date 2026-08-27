@@ -1,0 +1,76 @@
+import { remarkSteps } from "fumadocs-core/mdx-plugins";
+import type { DefaultMDXOptions } from "fumadocs-mdx/config";
+import rehypeRaw from "rehype-raw";
+import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
+import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs";
+import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
+import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts";
+
+/**
+ * The Coder docs MDX pipeline for `fumadocs-mdx`, shared by every consumer app
+ * so a `source.config.ts` only has to spread it into `defineConfig`:
+ *
+ *   import { defineConfig, defineDocs } from "fumadocs-mdx/config";
+ *   import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
+ *   export default defineConfig({ mdxOptions: coderMdxOptions });
+ *
+ * Typed as `DefaultMDXOptions` (from `fumadocs-mdx/config`), which is the object
+ * arm of `defineConfig`'s `mdxOptions` field, so the annotation guarantees the
+ * spread above type-checks. The pipeline is pinned here rather than inherited
+ * from a framework default because the corpus renders as a static export at
+ * parity with how GitHub displays it.
+ */
+export const coderMdxOptions: DefaultMDXOptions = {
+  // Rewrite GitHub-style alerts (`> [!NOTE]`) into `Callout`, `<div class="tabs">`
+  // blocks into `Tabs`/`Tab`, and `<details>`/`<summary>` into `Accordions`, all
+  // before the default plugins (structure/TOC) and the rehype stage so downstream
+  // sees the rewritten tree. Tabs runs before the accordion pass so a tabs block
+  // inside a `<details>` is converted first, then wrapped. `remarkSteps`
+  // (fumadocs-core) groups consecutive `## Title [step]` headings into a numbered
+  // structure; the `[step]` markers are baked into the synced source by
+  // `normalizeStepHeadings`, so no custom step plugin runs here.
+  remarkPlugins: (v) => [remarkGithubCallouts, remarkCoderTabs, remarkDetailsAccordion, remarkSteps, ...v],
+  // Doc images are copied into the bundle and referenced by root-absolute paths
+  // (/images/...). Disable Fumadocs' remark-image, which otherwise reads every
+  // image to inject width/height and hard-fails on any missing file; images
+  // render as plain <img> and the bundle is served unoptimized.
+  remarkImageOptions: false,
+  // The corpus is emitted as plain Markdown (.md), which Fumadocs compiles with
+  // NO JSX/expression parsing and by default DROPS raw HTML blocks (the corpus
+  // has <table>, <details>, etc.). Keep raw HTML and parse it with rehype-raw so
+  // those render like GitHub shows them.
+  remarkRehypeOptions: { allowDangerousHtml: true },
+  rehypePlugins: (v) => [
+    // Fumadocs injects MDX ESM/expression nodes (frontmatter exports, TOC,
+    // structuredData) even for .md files; rehype-raw must pass those through
+    // untouched instead of trying to serialise them as HTML. It runs first so
+    // the code highlighter sees a clean tree.
+    [
+      rehypeRaw,
+      {
+        passThrough: [
+          "mdxjsEsm",
+          "mdxFlowExpression",
+          "mdxTextExpression",
+          "mdxJsxFlowElement",
+          "mdxJsxTextElement",
+        ],
+      },
+    ],
+    // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
+    // `remarkSteps` set into a camelCased string, which makes the default
+    // `rehypeToc` drop step numbers from the TOC. Restore it to a number before
+    // the default plugins (which include `rehypeToc`) run.
+    rehypeStepTocNumbers,
+    ...v,
+  ],
+  // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,
+  // promql, output, none, url, ...). Without a fallback, Shiki throws a hard
+  // error and fails the whole build; a fallback renders unknown fences as plain
+  // text. `lazy` (the default) loads recognised languages on demand.
+  rehypeCodeOptions: {
+    lazy: true,
+    fallbackLanguage: "text",
+    themes: { light: "github-light", dark: "github-dark" },
+  },
+};

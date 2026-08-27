@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./mdx-config": {
+      "types": "./dist/mdx-config.d.ts",
+      "default": "./dist/mdx-config.js"
     }
   },
   "files": ["dist"],
@@ -20,10 +24,15 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "fumadocs-core": "16.10.5"
+    "fumadocs-core": "16.10.5",
+    "rehype-raw": "7.0.0"
+  },
+  "peerDependencies": {
+    "fumadocs-mdx": ">=15"
   },
   "devDependencies": {
     "@types/node": "^22",
+    "fumadocs-mdx": "15.0.12",
     "tsx": "^4",
     "typescript": "^5.5.0"
   }
