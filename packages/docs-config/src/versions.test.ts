@@ -46,6 +46,18 @@ test("parseVersions allows an empty list", () => {
   assert.deepEqual(parseVersions([]), []);
 });
 
+test("parseVersions accepts an optional channel and rejects unknown ones", () => {
+  const parsed = parseVersions([
+    { id: "2.20", label: "2.20", ref: "v2.20.1", channel: "mainline", latest: true },
+    { id: "2.19", label: "2.19", ref: "v2.19.4", channel: "stable" },
+  ]);
+  assert.equal(parsed[0]?.channel, "mainline");
+  assert.equal(parsed[1]?.channel, "stable");
+  assert.throws(() =>
+    parseVersions([{ id: "x", label: "X", ref: "r", channel: "beta", latest: true }]),
+  );
+});
+
 test("a VersionsProvider implementation satisfies the contract at runtime", async () => {
   const versions: DocVersion[] = parseVersions(valid);
   const source: DocSource = {

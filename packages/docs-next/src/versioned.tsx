@@ -1,0 +1,86 @@
+import { getMDXComponents } from "@coder/docs-ui";
+import type { DocVersion } from "@coder/docs-config";
+import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import { createRelativeLink } from "fumadocs-ui/mdx";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import type { DocsSource } from "./types";
+import { resolveSlug, versionStaticParams } from "./version-routing";
+
+type DocsRouteProps = {
+  params: Promise<{ slug?: string[] }>;
+};
+
+/**
+ * Render mode. `static` prerenders every version (offline, in-product, or a
+ * public site whose versions are all known at build). `server` additionally
+ * allows on-demand refs (branch previews) via `dynamicParams`.
+ */
+export type DocsRenderMode = "static" | "server";
+
+export interface VersionedDocsOptions {
+  /** The versions to serve. Exactly one is `latest` (served at the site root). */
+  versions: DocVersion[];
+  /**
+   * Resolve a version id to its Fumadocs `loader()` source. Each source must be
+   * loaded with `baseUrl` set to the version's URL prefix (see `versionBaseUrl`)
+   * so its page URLs and relative links carry the prefix; this factory maps the
+   * shared catch-all params to each source's content slugs.
+   */
+  source: (versionId: string) => DocsSource | undefined;
+  /** Render mode; defaults to `static`. */
+  mode?: DocsRenderMode;
+}
+
+/**
+ * Build the multi-version docs catch-all route from one Fumadocs source per
+ * version. Returns the same route-module shape as `createDocsPage`
+ * (`Page`, `generateStaticParams`, `generateMetadata`, `dynamicParams`), but it
+ * resolves the `@version` prefix in the slug (mainline at the root), picks the
+ * matching version's source, and generates params across every version.
+ */
+export function createVersionedDocs(options: VersionedDocsOptions) {
+  const { versions, source, mode = "static" } = options;
+
+  function pick(slug: string[] | undefined) {
+    const resolved = resolveSlug(versions, slug);
+    if (!resolved) return undefined;
+    const versionSource = source(resolved.version.id);
+    const page = versionSource?.getPage(resolved.slug);
+    if (!versionSource || !page) return undefined;
+    return { source: versionSource, page };
+  }
+
+  async function Page(props: DocsRouteProps) {
+    const params = await props.params;
+    const found = pick(params.slug);
+    if (!found) notFound();
+
+    const MDX = found.page.data.body;
+    return (
+      <DocsPage toc={found.page.data.toc} full={found.page.data.full}>
+        <DocsTitle>{found.page.data.title}</DocsTitle>
+        <DocsDescription>{found.page.data.description}</DocsDescription>
+        <DocsBody>
+          <MDX components={getMDXComponents({ a: createRelativeLink(found.source, found.page) })} />
+        </DocsBody>
+      </DocsPage>
+    );
+  }
+
+  async function generateMetadata(props: DocsRouteProps): Promise<Metadata> {
+    const params = await props.params;
+    const found = pick(params.slug);
+    if (!found) notFound();
+    return { title: found.page.data.title, description: found.page.data.description };
+  }
+
+  function generateStaticParams() {
+    return versionStaticParams(versions, (version) => {
+      const versionSource = source(version.id);
+      return versionSource ? versionSource.generateParams().map((param) => param.slug) : [];
+    });
+  }
+
+  return { Page, generateStaticParams, generateMetadata, dynamicParams: mode === "server" };
+}

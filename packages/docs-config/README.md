@@ -12,9 +12,10 @@ that into versioned routes, a version switcher, and (later) cross-version
 redirects. This package defines the data contract for that seam.
 
 - `DocVersion` describes one version: a stable `id`, a display `label`, the
-  source `ref`, and optional `latest`/`hidden` flags. Exactly one version is
-  `latest` (aliased at the site root); a `hidden` version builds but stays out of
-  the switcher.
+  source `ref`, an optional `channel` badge (mainline/stable/security/esr/main),
+  and optional `latest`/`hidden` flags. Exactly one version is `latest` (served
+  at the site root, unprefixed); a `hidden` version builds but stays out of the
+  switcher.
 - `VersionsProvider` is the injected object the engine calls at build time:
   `listVersions()` enumerates versions and `loadVersion(version)` returns that
   version's `DocSource`.

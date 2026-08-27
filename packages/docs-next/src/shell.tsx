@@ -16,11 +16,17 @@ export function DocsShell({
   source,
   children,
   options,
+  sidebarBanner,
   copyrightYear,
 }: {
   source: DocsSource;
   children: ReactNode;
   options?: Partial<BaseLayoutProps>;
+  /**
+   * Content for the top of the sidebar, above the nav tree (the version-switcher
+   * slot). Rendered as the Fumadocs sidebar `banner`.
+   */
+  sidebarBanner?: ReactNode;
   /**
    * Year for the footer copyright notice. Defaults to the current year computed
    * here, in a server component, so a static export bakes the year of the build.
@@ -34,6 +40,7 @@ export function DocsShell({
       <DocsLayout
         tree={source.pageTree}
         sidebar={{
+          banner: sidebarBanner,
           footer: <Copyright year={year} className="text-xs text-fd-muted-foreground" />,
         }}
         {...createBaseOptions(options)}

@@ -17,5 +17,5 @@ export type {
   RedirectMap,
 } from "./content";
 
-export { docVersionSchema, parseVersions, versionsSchema } from "./versions";
-export type { DocVersion, VersionsProvider } from "./versions";
+export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions";
+export type { DocChannel, DocVersion, VersionsProvider } from "./versions";
