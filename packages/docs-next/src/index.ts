@@ -15,3 +15,16 @@ export { DocsProvider } from "./provider";
 export { createDocsSearchRoute } from "./search";
 export { DocsShell } from "./shell";
 export type { DocsSource } from "./types";
+export { createVersionedDocs } from "./versioned";
+export type { DocsRenderMode, VersionedDocsOptions } from "./versioned";
+export { VersionSwitcherNav } from "./versioned-switcher";
+export {
+  resolveSlug,
+  switchHref,
+  versionBaseUrl,
+  versionHref,
+  versionPrefix,
+  versionStaticParams,
+  versionSwitcherOptions,
+} from "./version-routing";
+export type { ResolvedSlug } from "./version-routing";

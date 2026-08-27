@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { DocVersion } from "@coder/docs-config";
+import {
+  resolveSlug,
+  switchHref,
+  versionBaseUrl,
+  versionHref,
+  versionPrefix,
+  versionStaticParams,
+  versionSwitcherOptions,
+} from "./version-routing";
+
+const versions: DocVersion[] = [
+  { id: "next", label: "Main", ref: "main", channel: "main", hidden: true },
+  { id: "2.20", label: "2.20", ref: "v2.20.1", channel: "mainline", latest: true },
+  { id: "2.19", label: "2.19", ref: "v2.19.4", channel: "stable" },
+  { id: "nick/preview", label: "nick/preview", ref: "nick/preview" },
+];
+
+const mainline = versions[1] as DocVersion;
+const tag = versions[2] as DocVersion;
+const branch = versions[3] as DocVersion;
+
+test("versionPrefix: mainline has no prefix, others use @id with slashes preserved", () => {
+  assert.deepEqual(versionPrefix(mainline), []);
+  assert.deepEqual(versionPrefix(tag), ["@2.19"]);
+  assert.deepEqual(versionPrefix(branch), ["@nick", "preview"]);
+});
+
+test("versionHref and versionBaseUrl build root-absolute paths", () => {
+  assert.equal(versionHref(mainline, ["admin", "x"]), "/admin/x");
+  assert.equal(versionHref(tag, ["admin", "x"]), "/@2.19/admin/x");
+  assert.equal(versionHref(branch), "/@nick/preview");
+  assert.equal(versionBaseUrl(tag), "/@2.19");
+  assert.equal(versionBaseUrl(mainline), "/");
+});
+
+test("resolveSlug: no prefix resolves to mainline, keeping the whole slug", () => {
+  assert.deepEqual(resolveSlug(versions, ["admin", "x"]), { version: mainline, slug: ["admin", "x"] });
+  assert.deepEqual(resolveSlug(versions, []), { version: mainline, slug: [] });
+});
+
+test("resolveSlug: @tag and multi-segment @branch resolve, stripping the prefix", () => {
+  assert.deepEqual(resolveSlug(versions, ["@2.19", "admin", "x"]), {
+    version: tag,
+    slug: ["admin", "x"],
+  });
+  assert.deepEqual(resolveSlug(versions, ["@nick", "preview", "guide"]), {
+    version: branch,
+    slug: ["guide"],
+  });
+});
+
+test("resolveSlug: an unknown version or an @-aliased mainline is unresolved", () => {
+  assert.equal(resolveSlug(versions, ["@9.99", "x"]), undefined);
+  assert.equal(resolveSlug(versions, ["@2.20"]), undefined);
+});
+
+test("versionStaticParams prefixes each version's page slugs", () => {
+  const pageSlugs = (version: DocVersion): string[][] =>
+    version.id === "2.20" ? [[], ["admin"]] : [[], ["guide"]];
+  const params = versionStaticParams(versions, pageSlugs).map((p) => p.slug.join("/"));
+  assert.ok(params.includes("")); // mainline home, unprefixed
+  assert.ok(params.includes("admin")); // mainline page, unprefixed
+  assert.ok(params.includes("@2.19/guide")); // tag, prefixed
+  assert.ok(params.includes("@nick/preview/guide")); // branch, prefixed across segments
+});
+
+test("switchHref keeps the same slug when the target has it, else the home", () => {
+  assert.equal(
+    switchHref(tag, ["admin"], () => true),
+    "/@2.19/admin",
+  );
+  assert.equal(
+    switchHref(tag, ["admin"], () => false),
+    "/@2.19",
+  );
+  assert.equal(
+    switchHref(tag, [], () => true),
+    "/@2.19",
+  );
+});
+
+test("versionSwitcherOptions excludes hidden versions and flags the current one", () => {
+  const options = versionSwitcherOptions(
+    versions,
+    "2.20",
+    ["admin"],
+    (version) => version.id !== "nick/preview",
+  );
+  assert.deepEqual(
+    options.map((o) => o.id),
+    ["2.20", "2.19", "nick/preview"],
+  );
+  assert.equal(options.find((o) => o.current)?.id, "2.20");
+  assert.equal(options.find((o) => o.id === "2.20")?.channel, "mainline");
+  assert.equal(options.find((o) => o.id === "2.19")?.href, "/@2.19/admin");
+  assert.equal(options.find((o) => o.id === "nick/preview")?.href, "/@nick/preview");
+});

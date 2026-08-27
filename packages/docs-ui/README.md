@@ -20,6 +20,11 @@ transform logic lives here.
   "© {year} Coder Technologies. All Rights Reserved." The host injects the
   `year` - the build-time year for a live site, or a pinned year for a frozen
   offline export - so the component stays pure.
+- `version-switcher` is the docs `VersionSwitcher`: a disclosure dropdown styled
+  like the Fumadocs sidebar product switcher but without item icons, flagging
+  each version's support-line `channel` badge. It is presentational - the host
+  resolves each option's `href` and `current` flag - and opens without
+  JavaScript (a native `<details>`).
 
 ## Develop
 

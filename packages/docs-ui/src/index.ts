@@ -11,3 +11,4 @@ export { getMDXComponents } from "./mdx";
 export { OSTab, detectOS } from "./os-tab";
 export { CoderMark } from "./coder-mark";
 export { Copyright } from "./copyright";
+export { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher";

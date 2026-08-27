@@ -36,6 +36,9 @@ importers:
 
   packages/docs-next:
     dependencies:
+      '@coder/docs-config':
+        specifier: workspace:*
+        version: link:../docs-config
       '@coder/docs-ui':
         specifier: workspace:*
         version: link:../docs-ui

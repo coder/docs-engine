@@ -1,0 +1,128 @@
+import type { DocVersion } from "@coder/docs-config";
+import type { VersionSwitcherOption } from "@coder/docs-ui";
+
+/**
+ * Pure URL logic for multi-version docs routing. The engine renders every
+ * version from one catch-all route: the mainline (`latest`) version is served at
+ * the site root with no prefix, and every other version lives under an
+ * `@`-prefixed segment built from its id. A version id may contain a slash (a
+ * branch like `nick/my-branch`), which stays a real path separator so the URL is
+ * `/@nick/my-branch/...` rather than a percent-encoded segment.
+ */
+
+const VERSION_SIGIL = "@";
+
+/**
+ * The URL prefix segments a version lives under: `[]` for the mainline
+ * (`latest`) version, otherwise `@<id>` split on `/` (so a slashed branch id
+ * spans multiple segments).
+ */
+export function versionPrefix(version: DocVersion): string[] {
+  if (version.latest) return [];
+  return `${VERSION_SIGIL}${version.id}`.split("/");
+}
+
+/** The root-absolute URL for a page slug within a version (prefix + slug). */
+export function versionHref(version: DocVersion, slug: string[] = []): string {
+  return `/${[...versionPrefix(version), ...slug].join("/")}`;
+}
+
+/**
+ * The `baseUrl` a version's Fumadocs `loader()` source must use so its page URLs
+ * and relative links carry the version prefix. Equal to the version's home URL.
+ */
+export function versionBaseUrl(version: DocVersion): string {
+  return versionHref(version);
+}
+
+/** A catch-all slug resolved to its version and the page slug within it. */
+export interface ResolvedSlug {
+  version: DocVersion;
+  slug: string[];
+}
+
+/**
+ * Resolve a catch-all slug to its version and the page slug within it. A slug
+ * whose first segment starts with `@` is versioned: the leading segments are
+ * matched longest-first against the known non-mainline version ids, so a branch
+ * id with a slash matches across segments. A slug with no `@` prefix is the
+ * mainline (`latest`) version at the site root. Returns undefined when an
+ * `@`-prefixed slug matches no version (including an `@`-aliased mainline, which
+ * has no such URL).
+ */
+export function resolveSlug(versions: DocVersion[], slug: string[] = []): ResolvedSlug | undefined {
+  const first = slug[0];
+  if (first === undefined || !first.startsWith(VERSION_SIGIL)) {
+    const mainline = versions.find((version) => version.latest);
+    return mainline ? { version: mainline, slug } : undefined;
+  }
+  const candidate = [first.slice(VERSION_SIGIL.length), ...slug.slice(1)];
+  for (let length = candidate.length; length >= 1; length--) {
+    const id = candidate.slice(0, length).join("/");
+    const match = versions.find((version) => !version.latest && version.id === id);
+    if (match) return { version: match, slug: slug.slice(length) };
+  }
+  return undefined;
+}
+
+/**
+ * Build the static params for every version's pages, each prefixed with its URL
+ * prefix. `pageSlugs(version)` yields that version's page slugs (typically from
+ * its source's `generateParams()`).
+ */
+export function versionStaticParams(
+  versions: DocVersion[],
+  pageSlugs: (version: DocVersion) => string[][],
+): { slug: string[] }[] {
+  const params: { slug: string[] }[] = [];
+  for (const version of versions) {
+    const prefix = versionPrefix(version);
+    for (const slug of pageSlugs(version)) {
+      params.push({ slug: [...prefix, ...slug] });
+    }
+  }
+  return params;
+}
+
+/**
+ * Resolve where switching to `target` lands from the current page: the same page
+ * slug in the target version if it has that page, otherwise the target's home.
+ * `targetHasSlug` reports whether the target holds a given page slug.
+ */
+export function switchHref(
+  target: DocVersion,
+  currentSlug: string[],
+  targetHasSlug: (slug: string[]) => boolean,
+): string {
+  if (currentSlug.length > 0 && targetHasSlug(currentSlug)) {
+    return versionHref(target, currentSlug);
+  }
+  return versionHref(target);
+}
+
+/**
+ * Build the version-switcher options: the visible versions (hidden excluded),
+ * each linking to the equivalent page in that version (same slug when present,
+ * else its home), with the active version flagged `current`. `hasSlug` reports
+ * whether a version holds a page slug; passing one that always returns false
+ * makes every switch land on the target's home.
+ */
+export function versionSwitcherOptions(
+  versions: DocVersion[],
+  currentVersionId: string,
+  currentSlug: string[],
+  hasSlug: (version: DocVersion, slug: string[]) => boolean,
+): VersionSwitcherOption[] {
+  return versions
+    .filter((version) => !version.hidden)
+    .map((version) => {
+      const option: VersionSwitcherOption = {
+        id: version.id,
+        label: version.label,
+        href: switchHref(version, currentSlug, (slug) => hasSlug(version, slug)),
+        current: version.id === currentVersionId,
+      };
+      if (version.channel) option.channel = version.channel;
+      return option;
+    });
+}

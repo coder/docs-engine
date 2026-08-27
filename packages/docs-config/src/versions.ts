@@ -2,16 +2,27 @@ import { z } from "zod";
 import type { DocSource } from "./content";
 
 /**
+ * The support line a version belongs to, surfaced as a badge in the version
+ * switcher (for example `stable`, `security`, `esr`). It is a display tag only:
+ * it does not affect routing or which version is `latest`.
+ */
+export const docChannels = ["mainline", "stable", "security", "esr", "main"] as const;
+
+export type DocChannel = (typeof docChannels)[number];
+
+/**
  * One documentation version. `id` is the stable key used in routes (for example
  * `next`, `2.20`); `label` is the switcher display text; `ref` is the source ref
- * the content is loaded from (for example `main`, `v2.20.1`). `latest` marks the
- * single canonical version aliased at the site root; `hidden` builds a version
- * but keeps it out of the switcher (for example an unreleased `next`).
+ * the content is loaded from (for example `main`, `v2.20.1`). `channel` tags the
+ * support line for the switcher badge. `latest` marks the single canonical
+ * version served at the site root (unprefixed); `hidden` builds a version but
+ * keeps it out of the switcher (for example an unreleased `next`).
  */
 export const docVersionSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
   ref: z.string().min(1),
+  channel: z.enum(docChannels).optional(),
   latest: z.boolean().optional(),
   hidden: z.boolean().optional(),
 });
