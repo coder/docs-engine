@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, stat } from "node:fs/promises";
+import { cp, mkdir, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { DocSource, DocVersion, VersionsProvider } from "@coder/docs-config";
+import type { DocImage, DocSource, DocVersion, VersionsProvider } from "@coder/docs-config";
 import { type ReadDocTreeOptions, readDocTree } from "./read-tree";
 
 const execFileAsync = promisify(execFile);
@@ -40,6 +40,7 @@ export interface GitRefsProviderOptions extends ReadDocTreeOptions {
 export function createGitRefsProvider(options: GitRefsProviderOptions): VersionsProvider {
   const { repo, versions, cacheDir, docsPath = "docs", ...readOptions } = options;
   const worktreeRoot = path.join(os.tmpdir(), "coder-docs-sources-worktrees");
+  const imagesRoot = path.join(os.tmpdir(), "coder-docs-sources-images");
 
   let prepared: Promise<void> | undefined;
   const prepare = (): Promise<void> => {
@@ -69,7 +70,13 @@ export function createGitRefsProvider(options: GitRefsProviderOptions): Versions
         const worktree = path.join(worktreeRoot, randomUUID());
         await runGit(["-C", cacheDir, "worktree", "add", "--detach", worktree, commit]);
         try {
-          return await readDocTree(path.join(worktree, docsPath), readOptions);
+          const source = await readDocTree(path.join(worktree, docsPath), readOptions);
+          // The worktree is disposed in the finally below, but the DocImage
+          // contract promises sourcePath is readable at build time — so image
+          // bytes are copied to a per-commit dir that outlives this call (same
+          // tmpdir lifecycle as the worktrees).
+          const images = await persistImages(source.images, path.join(imagesRoot, commit));
+          return { ...source, images };
         } finally {
           await runGit(["-C", cacheDir, "worktree", "remove", "--force", worktree]).catch(
             () => undefined,
@@ -120,6 +127,17 @@ async function revParse(cacheDir: string, rev: string): Promise<string | undefin
   } catch {
     return undefined;
   }
+}
+
+async function persistImages(images: DocImage[], destRoot: string): Promise<DocImage[]> {
+  const persisted: DocImage[] = [];
+  for (const image of images) {
+    const dest = path.join(destRoot, image.path.replace(/^\/+/, ""));
+    await mkdir(path.dirname(dest), { recursive: true });
+    await cp(image.sourcePath, dest);
+    persisted.push({ ...image, sourcePath: dest });
+  }
+  return persisted;
 }
 
 async function runGit(args: string[]): Promise<string> {
