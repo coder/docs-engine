@@ -1,33 +1,22 @@
 # @coder/docs-sources
 
-Versions/content providers for the Coder docs engine: the implementations of
-`@coder/docs-config`'s `VersionsProvider` seam. Each provider acquires one docs
-version's content and hands the engine a raw `DocSource` (files, `manifest.json`,
-images). Acquisition lives here; parsing and rendering are the engine's job.
-The write-side counterpart is `@coder/docs-build`'s `syncDocSource`,
-which materializes a `DocSource` onto disk for the `fumadocs-mdx` build.
+Versions/content providers for the Coder docs engine: the implementations of `@coder/docs-config`'s `VersionsProvider` seam.
+Each provider acquires one docs version's content and hands the engine a raw `DocSource` (files, `manifest.json`, images).
+Acquisition lives here; parsing and rendering are the engine's job.
+The write-side counterpart is `@coder/docs-build`'s `syncDocSource`, which materializes a `DocSource` onto disk for the `fumadocs-mdx` build.
 
-- `read-tree` (`readDocTree`) is the shared workhorse: it reads a docs root off
-  disk into a `DocSource`, collecting every `.md`/`.mdx` file as raw Markdown,
-  mapping every image to the root-absolute URL it is served at (a file at
-  `images/icons/home.svg` is served at `/images/icons/home.svg`), and parsing
-  the version's `manifest.json`. Dot-directories (for example coder/coder's
-  `.style/`) are skipped unless `includeDotfiles` is set.
+- `read-tree` (`readDocTree`) is the shared workhorse: it reads a docs root off disk into a `DocSource`, collecting every `.md`/`.mdx` file as raw Markdown, mapping every image to the root-absolute URL it is served at (a file at `images/icons/home.svg` is served at `/images/icons/home.svg`), and parsing the version's `manifest.json`.
+  Dot-directories (for example coder/coder's `.style/`) are skipped unless `includeDotfiles` is set.
 - Manifest validation lives in `@coder/docs-config` (`parseManifest`),
   next to the `Manifest` contract it enforces;
   this package re-exports it for backward compatibility and stays pure acquisition.
-- `local-tree` (`createLocalTreeProvider`) serves a single docs tree already on
-  disk: the bundled case (offline export and in-product docs), which never
-  touches git or the network.
-- `git-refs` (`createGitRefsProvider`) clones the content repo once into a cache
-  directory and loads each version from a detached worktree checked out at its
-  `ref`. A branch ref is a preview and a tag ref is a release; both are just git
-  refs, so one provider covers branches and tags. A full clone keeps the history
-  and every ref available.
-Both providers implement the same `VersionsProvider` interface, so a
-static-export build (offline, in-product) and a server build (the public site)
-consume them identically. Per-version redirect data rides along on the
-`DocSource`; resolving it across versions is engine behavior handled separately.
+- `local-tree` (`createLocalTreeProvider`) serves a single docs tree already on disk: the bundled case (offline export and in-product docs), which never touches git or the network.
+- `git-refs` (`createGitRefsProvider`) clones the content repo once into a cache directory and loads each version from a detached worktree checked out at its `ref`.
+  A branch ref is a preview and a tag ref is a release; both are git refs, so one provider covers branches and tags.
+  A full clone keeps the history and every ref available.
+
+Both providers implement the same `VersionsProvider` interface, so a static-export build (offline, in-product) and a server build (the public site) consume them identically.
+Per-version redirect data rides along on the `DocSource`; resolving it across versions is engine behavior handled separately.
 
 ## Develop
 

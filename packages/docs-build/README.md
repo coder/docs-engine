@@ -1,30 +1,18 @@
 # @coder/docs-build
 
-The docs sync:
-`syncDocSource` materializes one version's `DocSource`
-(the raw files, manifest, and images a `@coder/docs-sources` provider returns)
-onto disk as a Fumadocs content tree.
+The docs sync: `syncDocSource` materializes one version's `DocSource` (the raw files, manifest, and images a `@coder/docs-sources` provider returns) onto disk as a Fumadocs content tree.
 
-Per manifest page it writes Markdown with an injected frontmatter `title`/`description`,
-the leading H1 stripped,
-inter-doc `.md` links rewritten to their routes (prefixed by an optional `baseUrl` per version),
-and image links pointed at their served paths.
-It also writes a per-directory `meta.json` ordering derived from the manifest,
-and copies every image under `publicDir` (unless `imageRemote` serves them remotely).
-Only pages named by the manifest are emitted,
-so the generated sidebar mirrors `manifest.json` exactly.
+Per manifest page it writes Markdown with an injected frontmatter `title`/`description`, the leading H1 stripped, inter-doc `.md` links rewritten to their routes (prefixed by an optional `baseUrl` per version), and image links pointed at their served paths.
+It also writes a per-directory `meta.json` ordering derived from the manifest, and copies every image under `publicDir` (unless `imageRemote` serves them remotely).
+Only pages named by the manifest are emitted, so the generated sidebar mirrors `manifest.json` exactly.
 
-The pure logic (routing, string transforms, meta ordering) lives in `@coder/docs-transforms`;
-this package is the I/O orchestration around it.
-One call materializes one version,
-so multi-version routing builds one Fumadocs source per synced directory.
+The pure logic (routing, string transforms, meta ordering) lives in `@coder/docs-transforms`; this package is the I/O orchestration around it.
+One call materializes one version, so multi-version routing builds one Fumadocs source per synced directory.
 
-Validation runs before anything is written:
-in strict mode (the default) a dead link, a broken image, a route collision,
-or a stale manifest entry throws `DocSyncError` and leaves the previous output untouched.
+Validation runs before anything is written: in strict mode (the default) a dead link, a broken image, a route collision, or a stale manifest entry throws `DocSyncError` and leaves the previous output untouched.
 With `strict: false` the same defects are reported on the returned `SyncResult.issues` instead.
 
-```ts
+```tsx
 import { createGitRefsProvider } from "@coder/docs-sources";
 import { syncDocSource } from "@coder/docs-build";
 
