@@ -10,24 +10,26 @@ transforms, theme, and framework-agnostic UI components, published as a set of
 
 ## Status
 
-🚧 **Early scaffolding.** The repository license is being finalized; until it is
-set, this is a work in progress and nothing here is published to npm.
+Work in progress. The engine is implemented across the six `@coder/*` packages
+below, each with its own tests. The repository license is still being finalized,
+so nothing here is published to npm yet.
 
 ## Packages
 
 This is a [pnpm](https://pnpm.io) + [Turborepo](https://turbo.build) monorepo.
-Planned packages:
 
 | Package | Responsibility |
 | --- | --- |
+| `@coder/docs-config` | Typed configuration schema and shared content contracts |
+| `@coder/docs-sources` | Versions/content providers (git refs and a local tree) |
 | `@coder/docs-transforms` | remark/rehype plugins and pure content transforms |
-| `@coder/docs-theme` | Tailwind preset, design tokens, brand and dark-mode CSS |
-| `@coder/docs-ui` | Framework-agnostic React components (injected `Link`/`Image`/router) |
-| `@coder/docs-config` | Typed configuration schema and shared types |
-| `@coder/docs-sources` | Versions/content providers (branches, tags, bundled) |
-| `@coder/docs-next` | Fumadocs App Router adapter |
+| `@coder/docs-ui` | Framework-agnostic React components (MDX map, OS-aware tabs, brand mark) |
+| `@coder/docs-theme` | Fumadocs token overrides and brand CSS (CSS-only) |
+| `@coder/docs-next` | Fumadocs App Router (Next.js) adapter |
 
-So far only `@coder/docs-config` exists, as a scaffold placeholder.
+Workspace dependencies: `docs-sources` depends on `docs-config`; `docs-next`
+depends on `docs-config` and `docs-ui`. The other packages have no workspace
+dependencies.
 
 ## Development
 
@@ -37,5 +39,6 @@ Requires Node 22+ and pnpm.
 pnpm install
 pnpm build      # turbo run build
 pnpm typecheck  # turbo run typecheck
+pnpm test       # turbo run test
 pnpm lint       # biome lint
 ```
