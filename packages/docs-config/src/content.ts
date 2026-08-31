@@ -57,6 +57,25 @@ export interface DocImage {
 }
 
 /**
+ * The file extensions the engine treats as servable images, lowercase and
+ * dot-prefixed. This is contract: it defines what a versions provider collects
+ * into `DocSource.images`, and in turn what the transform layer treats as an
+ * image link. The content loader (`@coder/docs-sources`) and the link rewriter
+ * (`@coder/docs-transforms`) both consume this one list so they never diverge
+ * on what counts as an image.
+ */
+export const IMAGE_EXTENSIONS: readonly string[] = [
+  ".svg",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".avif",
+  ".ico",
+];
+
+/**
  * Per-version redirects: a map from an old slug or path to its replacement. The
  * data lives with the content; resolving it (latest-aliasing, cross-version
  * fallback) is engine behavior, not provider data.

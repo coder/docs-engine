@@ -17,5 +17,7 @@ export type {
   RedirectMap,
 } from "./content";
 
+export { IMAGE_EXTENSIONS } from "./content";
+
 export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions";
 export type { DocChannel, DocVersion, VersionsProvider } from "./versions";

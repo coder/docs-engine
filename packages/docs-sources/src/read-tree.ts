@@ -1,22 +1,10 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import type { DocFile, DocImage, DocSource } from "@coder/docs-config";
+import { IMAGE_EXTENSIONS, type DocFile, type DocImage, type DocSource } from "@coder/docs-config";
 import { parseManifest } from "./manifest";
 
 /** File extensions read as documentation content when none are configured. */
 const DEFAULT_DOC_EXTENSIONS = [".md", ".mdx"];
-
-/** File extensions read as servable images when none are configured. */
-const DEFAULT_IMAGE_EXTENSIONS = [
-  ".svg",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".gif",
-  ".webp",
-  ".avif",
-  ".ico",
-];
 
 export interface ReadDocTreeOptions {
   /** Manifest filename relative to the docs root. Defaults to `manifest.json`. */
@@ -56,7 +44,7 @@ export async function readDocTree(
 ): Promise<DocSource> {
   const manifestFile = options.manifestFile ?? "manifest.json";
   const docExtensions = options.docExtensions ?? DEFAULT_DOC_EXTENSIONS;
-  const imageExtensions = options.imageExtensions ?? DEFAULT_IMAGE_EXTENSIONS;
+  const imageExtensions = options.imageExtensions ?? IMAGE_EXTENSIONS;
   const includeDotfiles = options.includeDotfiles ?? false;
 
   const files: DocFile[] = [];

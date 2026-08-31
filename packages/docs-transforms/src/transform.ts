@@ -1,9 +1,12 @@
 // Pure string transforms for the docs sync: fence-aware line scanning,
 // frontmatter/title extraction, and link rewriting. No I/O, no side effects.
 import { posix } from "node:path";
+import { IMAGE_EXTENSIONS } from "@coder/docs-config";
 import { frontmatter as parseYamlFrontmatter } from "fumadocs-core/content/md/frontmatter";
 
-const IMAGE_EXT = new Set([".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico"]);
+// The image-extension set comes from the shared @coder/docs-config contract so
+// this link rewriter and the content loader never disagree on what is an image.
+const IMAGE_EXT = new Set(IMAGE_EXTENSIONS);
 
 const LANG_ALIAS: Record<string, string> = {
   env: "ini",
