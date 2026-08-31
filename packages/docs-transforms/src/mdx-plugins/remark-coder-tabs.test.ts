@@ -7,6 +7,7 @@ import {
   divDelta,
   groupIdFor,
   remarkCoderTabs,
+  splitAtClosingDiv,
   splitOSLabel,
 } from "./remark-coder-tabs";
 
@@ -213,4 +214,123 @@ test("nested tabs are converted before the outer split", () => {
     kids(nested as MdastNode).map((tab) => attrs(tab)[0].value),
     ["Debian", "Ubuntu"],
   );
+});
+
+test("splitAtClosingDiv cuts at the </div> that closes the block and drops it", () => {
+  // Depth 1 entering: the sole </div> closes the block; content before it stays.
+  assert.deepEqual(splitAtClosingDiv("<table></table>\n</div>", 1), {
+    before: "<table></table>\n",
+    after: "",
+    closed: true,
+  });
+  // Content after the closing </div> is returned as a trailing sibling.
+  assert.deepEqual(splitAtClosingDiv("</div>after", 1), {
+    before: "",
+    after: "after",
+    closed: true,
+  });
+  // Depth 2 entering: the first </div> only drops to 1; the second one closes it.
+  assert.deepEqual(splitAtClosingDiv("</div></div>", 2), {
+    before: "</div>",
+    after: "",
+    closed: true,
+  });
+  // No balancing tag in this value: everything stays and `closed` is false.
+  assert.deepEqual(splitAtClosingDiv("<div>only opens", 1), {
+    before: "<div>only opens",
+    after: "",
+    closed: false,
+  });
+});
+
+test("content sharing the closing </div> node is preserved, not dropped", () => {
+  // No blank line before </div>, so remark groups the table and the close tag
+  // into one html node. The table must survive inside the tab.
+  const tree = run([
+    html('<div class="tabs">'),
+    heading(3, "UI"),
+    para("intro"),
+    html("<table><tr><td>keep me</td></tr></table>\n</div>"),
+  ]);
+  assert.equal(kids(tree).length, 1);
+  const tabs = kids(tree)[0];
+  assert.equal(tabs.name, "Tabs");
+  const ui = kids(tabs)[0];
+  assert.equal(attrs(ui)[0].value, "UI");
+  const raw = kids(ui).find((n) => n.type === "html");
+  assert.ok(raw, "the table sharing the </div> node must survive");
+  assert.match(raw?.value as string, /keep me/);
+  assert.doesNotMatch(raw?.value as string, /<\/div>/);
+});
+
+test("content sharing the opening tabs node is preserved as a leading sibling", () => {
+  const tree = run([
+    html('<div class="tabs">leading'),
+    heading(3, "UI"),
+    para("ui"),
+    html("</div>"),
+  ]);
+  // "leading" precedes the first heading, so it is emitted before the Tabs node.
+  assert.equal(kids(tree).length, 2);
+  assert.equal(kids(tree)[0].type, "html");
+  assert.match(kids(tree)[0].value as string, /leading/);
+  assert.equal(kids(tree)[1].name, "Tabs");
+});
+
+test("content after the closing </div> is emitted as a following sibling", () => {
+  const tree = run([
+    html('<div class="tabs">'),
+    heading(3, "UI"),
+    para("ui"),
+    html("</div>\n<p>trailing</p>"),
+  ]);
+  assert.equal(kids(tree).length, 2);
+  assert.equal(kids(tree)[0].name, "Tabs");
+  assert.equal(kids(tree)[1].type, "html");
+  assert.match(kids(tree)[1].value as string, /trailing/);
+  assert.doesNotMatch(kids(tree)[1].value as string, /<\/div>/);
+});
+
+test("an opener node that closes itself does not swallow a later block", () => {
+  // `<div class="tabs">x</div>` is self-contained and holds no headings, so it is
+  // not a tab set. The balancing `</div>` must not be sought in the block below.
+  const tree = run([
+    html('<div class="tabs">x</div>'),
+    html('<div class="tabs">'),
+    heading(3, "UI"),
+    para("ui"),
+    html("</div>"),
+  ]);
+  assert.equal(kids(tree).length, 2);
+  assert.equal(kids(tree)[0].type, "html");
+  assert.equal(kids(tree)[1].name, "Tabs");
+  assert.deepEqual(
+    kids(kids(tree)[1]).map((tab) => attrs(tab)[0].value),
+    ["UI"],
+  );
+});
+
+test("one node closing both a nested and an outer block splits at each depth", () => {
+  const tree = run([
+    html('<div class="tabs">'),
+    heading(3, "UI"),
+    html('<div class="tabs">'),
+    heading(4, "Debian"),
+    para("deb"),
+    heading(4, "Ubuntu"),
+    para("ubuntu"),
+    html("<p>inner tail</p>\n</div>\n</div>"),
+  ]);
+  assert.equal(kids(tree).length, 1);
+  const outer = kids(tree)[0];
+  assert.equal(outer.name, "Tabs");
+  const ui = kids(outer)[0];
+  assert.equal(attrs(ui)[0].value, "UI");
+  const nested = kids(ui).find((n) => n.type === "mdxJsxFlowElement");
+  assert.ok(nested, "expected a nested tabs element inside the UI tab");
+  const ubuntu = kids(nested as MdastNode)[1];
+  const raw = kids(ubuntu).find((n) => n.type === "html");
+  assert.ok(raw, "content before the inner </div> must stay in the inner tab");
+  assert.match(raw?.value as string, /inner tail/);
+  assert.doesNotMatch(raw?.value as string, /<\/div>/);
 });
