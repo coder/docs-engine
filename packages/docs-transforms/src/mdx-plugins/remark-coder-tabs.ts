@@ -4,9 +4,13 @@
 
 import { isHtml, type MdastNode } from "./mdast";
 
-const TABS_OPEN = /^<div\s+class="tabs"\s*>/i;
+// Leading whitespace is tolerated so the same pattern can both detect an opener
+// and strip it from the node value.
+const TABS_OPEN = /^\s*<div\s+class="tabs"\s*>/i;
 
-// Net `<div>` nesting change contributed by a raw html node's text.
+// Net `<div>` nesting change contributed by a raw html node's text. Tag matching
+// here and in `splitAtClosingDiv` is deliberately approximate: it assumes
+// well-formed `<div ...>` tags and no `>` inside attribute values.
 export function divDelta(value: string): number {
   const opens = (value.match(/<div\b/gi) ?? []).length;
   const closes = (value.match(/<\/div>/gi) ?? []).length;
@@ -16,20 +20,25 @@ export function divDelta(value: string): number {
 // Split a raw-HTML node at the `</div>` that returns the running `<div>` depth
 // to zero (given the depth entering this node). Content before that tag belongs
 // to the tabs block; content after it is a sibling that follows the block. The
-// `</div>` delimiter itself is dropped.
+// `</div>` delimiter itself is dropped. `closed` reports whether the balancing
+// tag was found in this value at all.
 export function splitAtClosingDiv(
   value: string,
   enterDepth: number,
-): { before: string; after: string } {
+): { before: string; after: string; closed: boolean } {
   const tag = /<div\b[^>]*>|<\/div>/gi;
   let depth = enterDepth;
   for (let m = tag.exec(value); m !== null; m = tag.exec(value)) {
     depth += m[0].startsWith("</") ? -1 : 1;
     if (depth <= 0) {
-      return { before: value.slice(0, m.index), after: value.slice(m.index + m[0].length) };
+      return {
+        before: value.slice(0, m.index),
+        after: value.slice(m.index + m[0].length),
+        closed: true,
+      };
     }
   }
-  return { before: value, after: "" };
+  return { before: value, after: "", closed: false };
 }
 
 function flattenText(node: MdastNode): string {
@@ -175,41 +184,56 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
   const openNode = children[openIndex];
   if (!isHtml(openNode)) return null;
 
-  // Balance nested `<div>`s to find the raw-HTML node holding the matching
-  // `</div>`, tracking the depth entering that node so it can be split precisely.
-  let depth = divDelta(openNode.value);
-  let closeIndex = -1;
-  let depthBeforeClose = depth;
-  for (let j = openIndex + 1; j < children.length; j++) {
-    const node = children[j];
-    if (isHtml(node)) {
-      const before = depth;
-      depth += divDelta(node.value);
-      if (depth <= 0) {
-        closeIndex = j;
-        depthBeforeClose = before;
-        break;
-      }
-    }
-  }
-  if (closeIndex === -1) return null;
-
   // A delimiter can share its raw-HTML node with real content when no blank line
   // separates them (remark groups contiguous raw-HTML lines into one `html`
   // node). Split the open and close nodes at the tag boundary and re-inject the
   // residual, so e.g. `<table>...</table>\n</div>` keeps the table instead of
-  // dropping it with the delimiter.
-  const openResidual = openNode.value.replace(/^\s*<div\s+class="tabs"\s*>/i, "");
-  const closeNode = children[closeIndex] as MdastNode & { value: string };
-  const { before: closeBefore, after: closeAfter } = splitAtClosingDiv(
-    closeNode.value,
-    depthBeforeClose,
-  );
+  // dropping it with the delimiter. Re-injected nodes carry no `position`, since
+  // they are a slice of an existing node rather than a parsed range.
+  const openResidual = openNode.value.replace(TABS_OPEN, "");
 
   const between: MdastNode[] = [];
-  if (openResidual.trim()) between.push({ type: "html", value: openResidual });
-  between.push(...children.slice(openIndex + 1, closeIndex));
-  if (closeBefore.trim()) between.push({ type: "html", value: closeBefore });
+  let endIndex: number;
+  let after: string;
+
+  const openSplit = splitAtClosingDiv(openResidual, 1);
+  if (openSplit.closed) {
+    // The opener node also holds the balancing `</div>`, so the block is entirely
+    // within this node. Resolving it here keeps the search below from binding to
+    // a later, unrelated `</div>` and swallowing the content in between.
+    if (openSplit.before.trim()) between.push({ type: "html", value: openSplit.before });
+    endIndex = openIndex;
+    after = openSplit.after;
+  } else {
+    if (openResidual.trim()) between.push({ type: "html", value: openResidual });
+
+    // Balance nested `<div>`s to find the raw-HTML node holding the matching
+    // `</div>`, tracking the depth entering that node so it can be split precisely.
+    let depth = divDelta(openNode.value);
+    let closeIndex = -1;
+    let depthBeforeClose = depth;
+    let closeNode: (MdastNode & { value: string }) | null = null;
+    for (let j = openIndex + 1; j < children.length; j++) {
+      const node = children[j];
+      if (isHtml(node)) {
+        const before = depth;
+        depth += divDelta(node.value);
+        if (depth <= 0) {
+          closeIndex = j;
+          depthBeforeClose = before;
+          closeNode = node;
+          break;
+        }
+      }
+    }
+    if (closeIndex === -1 || !closeNode) return null;
+
+    const closeSplit = splitAtClosingDiv(closeNode.value, depthBeforeClose);
+    between.push(...children.slice(openIndex + 1, closeIndex));
+    if (closeSplit.before.trim()) between.push({ type: "html", value: closeSplit.before });
+    endIndex = closeIndex;
+    after = closeSplit.after;
+  }
 
   // Convert nested tab blocks before splitting so inner headings do not leak into the outer split.
   const inner = transformList(between);
@@ -256,7 +280,7 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
     })),
   };
 
-  return { node, pre, endIndex: closeIndex, after: closeAfter };
+  return { node, pre, endIndex, after };
 }
 
 // Convert every `<div class="tabs">` block in a sibling list, recursing into child lists first.
@@ -268,10 +292,12 @@ function transformList(nodes: MdastNode[]): MdastNode[] {
   const out: MdastNode[] = [];
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i] as MdastNode;
-    if (isHtml(node) && TABS_OPEN.test(node.value.trim())) {
+    if (isHtml(node) && TABS_OPEN.test(node.value)) {
       const built = buildTabs(nodes, i);
       if (built) {
         out.push(...built.pre, built.node);
+        // Trailing residual is emitted as-is; a tabs opener inside it is not
+        // re-scanned, since a block there would span the following siblings.
         if (built.after.trim()) out.push({ type: "html", value: built.after });
         i = built.endIndex;
         continue;
