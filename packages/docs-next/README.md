@@ -216,6 +216,12 @@ These stay in the consumer app; this package deliberately does not provide them:
   @import "@coder/docs-theme";
   ```
 
+## Untrusted content
+
+The docs corpus is untrusted; the authoritative rules live under "Security: the corpus is untrusted" in `@coder/docs-transforms`.
+The page routes here render only the sanitized MDX body plus plain-text title/description/TOC, and the search route emits a text-only index.
+Any new route or component that turns corpus content into HTML must keep that invariant: sanitize through the docs-transforms pipeline, or emit plain text.
+
 ## Types
 
 `DocsSource` is the Fumadocs `loader()` output. The page route reads
