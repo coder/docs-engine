@@ -13,6 +13,25 @@ export function divDelta(value: string): number {
   return opens - closes;
 }
 
+// Split a raw-HTML node at the `</div>` that returns the running `<div>` depth
+// to zero (given the depth entering this node). Content before that tag belongs
+// to the tabs block; content after it is a sibling that follows the block. The
+// `</div>` delimiter itself is dropped.
+export function splitAtClosingDiv(
+  value: string,
+  enterDepth: number,
+): { before: string; after: string } {
+  const tag = /<div\b[^>]*>|<\/div>/gi;
+  let depth = enterDepth;
+  for (let m = tag.exec(value); m !== null; m = tag.exec(value)) {
+    depth += m[0].startsWith("</") ? -1 : 1;
+    if (depth <= 0) {
+      return { before: value.slice(0, m.index), after: value.slice(m.index + m[0].length) };
+    }
+  }
+  return { before: value, after: "" };
+}
+
 function flattenText(node: MdastNode): string {
   if (node.type === "text" || node.type === "inlineCode") return node.value ?? "";
   if (node.children) return node.children.map(flattenText).join("");
@@ -150,29 +169,50 @@ function expandOSTabs(tabs: TabDef[]): TabDef[] {
   return out;
 }
 
-type Built = { node: MdastNode; pre: MdastNode[]; endIndex: number };
+type Built = { node: MdastNode; pre: MdastNode[]; endIndex: number; after: string };
 
 function buildTabs(children: MdastNode[], openIndex: number): Built | null {
   const openNode = children[openIndex];
   if (!isHtml(openNode)) return null;
 
-  // Balance nested `<div>`s to find the matching `</div>`.
+  // Balance nested `<div>`s to find the raw-HTML node holding the matching
+  // `</div>`, tracking the depth entering that node so it can be split precisely.
   let depth = divDelta(openNode.value);
   let closeIndex = -1;
+  let depthBeforeClose = depth;
   for (let j = openIndex + 1; j < children.length; j++) {
     const node = children[j];
     if (isHtml(node)) {
+      const before = depth;
       depth += divDelta(node.value);
       if (depth <= 0) {
         closeIndex = j;
+        depthBeforeClose = before;
         break;
       }
     }
   }
   if (closeIndex === -1) return null;
 
+  // A delimiter can share its raw-HTML node with real content when no blank line
+  // separates them (remark groups contiguous raw-HTML lines into one `html`
+  // node). Split the open and close nodes at the tag boundary and re-inject the
+  // residual, so e.g. `<table>...</table>\n</div>` keeps the table instead of
+  // dropping it with the delimiter.
+  const openResidual = openNode.value.replace(/^\s*<div\s+class="tabs"\s*>/i, "");
+  const closeNode = children[closeIndex] as MdastNode & { value: string };
+  const { before: closeBefore, after: closeAfter } = splitAtClosingDiv(
+    closeNode.value,
+    depthBeforeClose,
+  );
+
+  const between: MdastNode[] = [];
+  if (openResidual.trim()) between.push({ type: "html", value: openResidual });
+  between.push(...children.slice(openIndex + 1, closeIndex));
+  if (closeBefore.trim()) between.push({ type: "html", value: closeBefore });
+
   // Convert nested tab blocks before splitting so inner headings do not leak into the outer split.
-  const inner = transformList(children.slice(openIndex + 1, closeIndex));
+  const inner = transformList(between);
 
   // The first heading sets the tab-delimiter depth; each heading at that depth starts a new tab.
   let tabDepth: number | null = null;
@@ -216,7 +256,7 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
     })),
   };
 
-  return { node, pre, endIndex: closeIndex };
+  return { node, pre, endIndex: closeIndex, after: closeAfter };
 }
 
 // Convert every `<div class="tabs">` block in a sibling list, recursing into child lists first.
@@ -232,6 +272,7 @@ function transformList(nodes: MdastNode[]): MdastNode[] {
       const built = buildTabs(nodes, i);
       if (built) {
         out.push(...built.pre, built.node);
+        if (built.after.trim()) out.push({ type: "html", value: built.after });
         i = built.endIndex;
         continue;
       }

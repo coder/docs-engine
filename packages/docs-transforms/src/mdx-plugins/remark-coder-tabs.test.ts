@@ -7,6 +7,7 @@ import {
   divDelta,
   groupIdFor,
   remarkCoderTabs,
+  splitAtClosingDiv,
   splitOSLabel,
 } from "./remark-coder-tabs";
 
@@ -213,4 +214,50 @@ test("nested tabs are converted before the outer split", () => {
     kids(nested as MdastNode).map((tab) => attrs(tab)[0].value),
     ["Debian", "Ubuntu"],
   );
+});
+
+test("splitAtClosingDiv cuts at the </div> that closes the block and drops it", () => {
+  // Depth 1 entering: the sole </div> closes the block; content before it stays.
+  assert.deepEqual(splitAtClosingDiv("<table></table>\n</div>", 1), {
+    before: "<table></table>\n",
+    after: "",
+  });
+  // Content after the closing </div> is returned as a trailing sibling.
+  assert.deepEqual(splitAtClosingDiv("</div>after", 1), { before: "", after: "after" });
+  // Depth 2 entering: the first </div> only drops to 1; the second one closes it.
+  assert.deepEqual(splitAtClosingDiv("</div></div>", 2), { before: "</div>", after: "" });
+});
+
+test("content sharing the closing </div> node is preserved, not dropped", () => {
+  // No blank line before </div>, so remark groups the table and the close tag
+  // into one html node. The table must survive inside the tab.
+  const tree = run([
+    html('<div class="tabs">'),
+    heading(3, "UI"),
+    para("intro"),
+    html("<table><tr><td>keep me</td></tr></table>\n</div>"),
+  ]);
+  assert.equal(kids(tree).length, 1);
+  const tabs = kids(tree)[0];
+  assert.equal(tabs.name, "Tabs");
+  const ui = kids(tabs)[0];
+  assert.equal(attrs(ui)[0].value, "UI");
+  const raw = kids(ui).find((n) => n.type === "html");
+  assert.ok(raw, "the table sharing the </div> node must survive");
+  assert.match(raw?.value as string, /keep me/);
+  assert.doesNotMatch(raw?.value as string, /<\/div>/);
+});
+
+test("content sharing the opening tabs node is preserved as a leading sibling", () => {
+  const tree = run([
+    html('<div class="tabs">leading'),
+    heading(3, "UI"),
+    para("ui"),
+    html("</div>"),
+  ]);
+  // "leading" precedes the first heading, so it is emitted before the Tabs node.
+  assert.equal(kids(tree).length, 2);
+  assert.equal(kids(tree)[0].type, "html");
+  assert.match(kids(tree)[0].value as string, /leading/);
+  assert.equal(kids(tree)[1].name, "Tabs");
 });
