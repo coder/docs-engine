@@ -1,7 +1,12 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import { IMAGE_EXTENSIONS, type DocFile, type DocImage, type DocSource } from "@coder/docs-config";
-import { parseManifest } from "./manifest";
+import {
+  IMAGE_EXTENSIONS,
+  parseManifest,
+  type DocFile,
+  type DocImage,
+  type DocSource,
+} from "@coder/docs-config";
 
 /** File extensions read as documentation content when none are configured. */
 const DEFAULT_DOC_EXTENSIONS = [".md", ".mdx"];

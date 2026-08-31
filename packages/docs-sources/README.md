@@ -7,8 +7,9 @@ The write-side counterpart is `@coder/docs-build`'s `syncDocSource`, which mater
 
 - `read-tree` (`readDocTree`) is the shared workhorse: it reads a docs root off disk into a `DocSource`, collecting every `.md`/`.mdx` file as raw Markdown, mapping every image to the root-absolute URL it is served at (a file at `images/icons/home.svg` is served at `/images/icons/home.svg`), and parsing the version's `manifest.json`.
   Dot-directories (for example coder/coder's `.style/`) are skipped unless `includeDotfiles` is set.
-- `manifest` (`parseManifest`) validates a coder/coder `docs/manifest.json` into the `Manifest` contract, keeping only the declared fields and failing loudly on a malformed tree.
-  It is dependency-free by design.
+- Manifest validation lives in `@coder/docs-config` (`parseManifest`),
+  next to the `Manifest` contract it enforces;
+  this package re-exports it for backward compatibility and stays pure acquisition.
 - `local-tree` (`createLocalTreeProvider`) serves a single docs tree already on disk: the bundled case (offline export and in-product docs), which never touches git or the network.
 - `git-refs` (`createGitRefsProvider`) clones the content repo once into a cache directory and loads each version from a detached worktree checked out at its `ref`.
   A branch ref is a preview and a tag ref is a release; both are git refs, so one provider covers branches and tags.
