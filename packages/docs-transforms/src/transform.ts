@@ -65,6 +65,7 @@ interface StepResult {
 interface LineInfo {
   index: number;
   prose: boolean;
+  htmlBlock: boolean;
   delim: boolean;
   opening: boolean;
   quoted: boolean;
@@ -130,25 +131,98 @@ function stepFence(line: string, plain: FenceState, quoted: FenceState): StepRes
   };
 }
 
-// Walk lines with fence tracking, replacing each with fn(line, info); info.prose is
-// true outside any fence. Every prose transform routes through this to skip fences.
+// CommonMark HTML blocks: runs of lines that render as raw HTML. A markdown
+// backslash escape is meaningless inside one (rehype-raw reparses the block with
+// parse5, where a "\" is literal text), so brace and angle escapes must leave these
+// lines byte-identical. The scanner flags them and mapProseLinesOutsideHtml skips
+// them. Detection is top-level; blockquote-nested HTML is treated as prose.
+const HTML_BLOCK_TAGS =
+  "address|article|aside|base|basefont|blockquote|body|caption|center|col|" +
+  "colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|" +
+  "form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|" +
+  "link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|" +
+  "summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul";
+
+// Start conditions in CommonMark precedence order. `end: null` closes at the next
+// blank line (types 6 and 7); an `end` RegExp closes on the first line it matches
+// (types 1 through 5). A type-7 start (a lone complete tag) cannot interrupt a
+// paragraph, so it only opens on a line preceded by a blank one.
+const HTML_BLOCK_STARTS: { open: RegExp; end: RegExp | null; type7?: boolean }[] = [
+  { open: /^ {0,3}<(pre|script|style|textarea)(\s|>|$)/i, end: /<\/(pre|script|style|textarea)>/i },
+  { open: /^ {0,3}<!--/, end: /-->/ },
+  { open: /^ {0,3}<\?/, end: /\?>/ },
+  { open: /^ {0,3}<![A-Za-z]/, end: />/ },
+  { open: /^ {0,3}<!\[CDATA\[/, end: /\]\]>/ },
+  { open: new RegExp(`^ {0,3}</?(?:${HTML_BLOCK_TAGS})(?:\\s|/?>|$)`, "i"), end: null },
+  {
+    open: /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/,
+    end: null,
+    type7: true,
+  },
+];
+
+// `end: undefined` means "not currently in an HTML block".
+interface HtmlBlockState {
+  end: RegExp | null | undefined;
+}
+
+// Advance HTML-block state one line: report whether the line is inside a raw HTML
+// block and return the next state. Only non-fenced lines open or continue a block.
+function stepHtmlBlock(
+  line: string,
+  state: HtmlBlockState,
+  fenced: boolean,
+  prevBlank: boolean,
+): { htmlBlock: boolean; next: HtmlBlockState } {
+  if (fenced) return { htmlBlock: false, next: state };
+  if (state.end !== undefined) {
+    if (state.end === null) {
+      // Closes at a blank line, which is itself outside the block.
+      if (line.trim() === "") return { htmlBlock: false, next: { end: undefined } };
+      return { htmlBlock: true, next: state };
+    }
+    // Closes on a matching token; that closing line is the block's last line.
+    if (state.end.test(line)) return { htmlBlock: true, next: { end: undefined } };
+    return { htmlBlock: true, next: state };
+  }
+  for (const start of HTML_BLOCK_STARTS) {
+    if (start.type7 && !prevBlank) continue;
+    if (!start.open.test(line)) continue;
+    // Types 1 through 5 whose closing token is already on the opening line are one line.
+    if (start.end?.test(line)) {
+      return { htmlBlock: true, next: { end: undefined } };
+    }
+    return { htmlBlock: true, next: { end: start.end } };
+  }
+  return { htmlBlock: false, next: state };
+}
+
+// Walk lines with fence and HTML-block tracking, replacing each with fn(line, info);
+// info.prose is true outside any fence, info.htmlBlock true inside a raw HTML block.
+// Every prose transform routes through this to skip fences.
 function mapLines(content: string, fn: (line: string, info: LineInfo) => string): string {
   const lines = content.split("\n");
   let plain: FenceState = { inFence: false, marker: "", markerLen: 0 };
   let quoted: FenceState = { inFence: false, marker: "", markerLen: 0 };
+  let html: HtmlBlockState = { end: undefined };
+  let prevBlank = true;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
     const s = stepFence(line, plain, quoted);
     plain = s.plain;
     quoted = s.quoted;
+    const h = stepHtmlBlock(line, html, s.fenced, prevBlank);
+    html = h.next;
     lines[i] = fn(line, {
       index: i,
       prose: !s.fenced,
+      htmlBlock: h.htmlBlock,
       delim: s.delim,
       opening: s.opening,
       quoted: s.quotedDelim,
       match: s.match,
     });
+    prevBlank = line.trim() === "";
   }
   return lines.join("\n");
 }
@@ -157,6 +231,14 @@ function mapLines(content: string, fn: (line: string, info: LineInfo) => string)
 // fenced content (including blockquoted fences) untouched.
 function mapProseLines(content: string, cb: (line: string) => string): string {
   return mapLines(content, (line, info) => (info.prose ? cb(line) : line));
+}
+
+// Like mapProseLines, but also leaves raw HTML blocks untouched. The brace and
+// angle escapes use this because their inserted backslash would render literally
+// inside an HTML block (parse5 does not treat "\" as an escape) and corrupt content
+// like a <td>{owner}</td> table cell.
+function mapProseLinesOutsideHtml(content: string, cb: (line: string) => string): string {
+  return mapLines(content, (line, info) => (info.prose && !info.htmlBlock ? cb(line) : line));
 }
 
 // Lowercase and alias opening code-fence language labels for a strict highlighter.
@@ -285,8 +367,9 @@ const EMAIL_AUTOLINK = /(?<!\]\(\s*)<([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]
 
 // .mdx-forward escape, no-op in the current .md pipeline: rewrite autolinks and
 // escape a stray "<", leaving "<" before a letter or "/" so real tags stay tags.
+// Skips raw HTML blocks, where an escaped "<" would render as a literal backslash.
 export function normalizeAngleBrackets(content: string): string {
-  return mapProseLines(content, (line) =>
+  return mapProseLinesOutsideHtml(content, (line) =>
     mapOutsideInlineCode(line, (seg) =>
       seg
         .replace(URL_AUTOLINK, "[$1]($1)")
@@ -296,9 +379,11 @@ export function normalizeAngleBrackets(content: string): string {
   );
 }
 
-// .mdx-forward escape, no-op in the current .md pipeline: escape literal braces in prose.
+// .mdx-forward escape, no-op in the current .md pipeline: escape literal braces in
+// prose. Skips raw HTML blocks, where an escaped brace would render as a literal
+// backslash instead of disappearing.
 export function escapeCurlyBraces(content: string): string {
-  return mapProseLines(content, (line) =>
+  return mapProseLinesOutsideHtml(content, (line) =>
     mapOutsideInlineCode(line, (seg) => seg.replace(/(?<!\\)([{}])/g, "\\$1")),
   );
 }

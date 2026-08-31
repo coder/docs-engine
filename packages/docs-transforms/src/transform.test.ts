@@ -140,6 +140,35 @@ test("selfCloseVoidElements keeps a '>' inside a quoted attribute value", () => 
   );
 });
 
+test("escapeCurlyBraces leaves braces inside a raw HTML block untouched", () => {
+  // A block-level tag on its own line is a CommonMark HTML block. rehype-raw parses
+  // it with parse5, where a markdown backslash is not an escape but literal text, so
+  // an inserted backslash would render as visible corruption. The braces must survive.
+  assert.equal(
+    escapeCurlyBraces("<td>use {var} placeholder</td>"),
+    "<td>use {var} placeholder</td>",
+  );
+  // Every line of a multi-line raw HTML table is inside the block.
+  const table = "<table>\n<tr>\n<td>{owner}</td>\n</tr>\n</table>";
+  assert.equal(escapeCurlyBraces(table), table);
+  // The block ends at the blank line, so prose after it is still escaped.
+  assert.equal(
+    escapeCurlyBraces("<table>\n<td>{a}</td>\n</table>\n\nthen {b}"),
+    "<table>\n<td>{a}</td>\n</table>\n\nthen \\{b\\}",
+  );
+});
+
+test("normalizeAngleBrackets leaves a stray < inside a raw HTML block untouched", () => {
+  assert.equal(normalizeAngleBrackets("<td>< 1 GB</td>"), "<td>< 1 GB</td>");
+  const table = "<table>\n<tr>\n<td>< 1 GB</td>\n</tr>\n</table>";
+  assert.equal(normalizeAngleBrackets(table), table);
+  // Prose after the block still gets a stray < escaped.
+  assert.equal(
+    normalizeAngleBrackets("<table>\n<td>a < b</td>\n</table>\n\nc < d"),
+    "<table>\n<td>a < b</td>\n</table>\n\nc \\< d",
+  );
+});
+
 test("extractTitle finds the first H1, else falls back", () => {
   assert.deepEqual(extractTitle("# Hello\n\nbody", "a/b"), {
     title: "Hello",
