@@ -140,6 +140,35 @@ test("selfCloseVoidElements keeps a '>' inside a quoted attribute value", () => 
   );
 });
 
+test("escapeCurlyBraces leaves braces inside a raw HTML block untouched", () => {
+  // A block-level tag on its own line is a CommonMark HTML block. rehype-raw parses
+  // it with parse5, where a markdown backslash is not an escape but literal text, so
+  // an inserted backslash would render as visible corruption. The braces must survive.
+  assert.equal(
+    escapeCurlyBraces("<td>use {var} placeholder</td>"),
+    "<td>use {var} placeholder</td>",
+  );
+  // Every line of a multi-line raw HTML table is inside the block.
+  const table = "<table>\n<tr>\n<td>{owner}</td>\n</tr>\n</table>";
+  assert.equal(escapeCurlyBraces(table), table);
+  // The block ends at the blank line, so prose after it is still escaped.
+  assert.equal(
+    escapeCurlyBraces("<table>\n<td>{a}</td>\n</table>\n\nthen {b}"),
+    "<table>\n<td>{a}</td>\n</table>\n\nthen \\{b\\}",
+  );
+});
+
+test("normalizeAngleBrackets leaves a stray < inside a raw HTML block untouched", () => {
+  assert.equal(normalizeAngleBrackets("<td>< 1 GB</td>"), "<td>< 1 GB</td>");
+  const table = "<table>\n<tr>\n<td>< 1 GB</td>\n</tr>\n</table>";
+  assert.equal(normalizeAngleBrackets(table), table);
+  // Prose after the block still gets a stray < escaped.
+  assert.equal(
+    normalizeAngleBrackets("<table>\n<td>a < b</td>\n</table>\n\nc < d"),
+    "<table>\n<td>a < b</td>\n</table>\n\nc \\< d",
+  );
+});
+
 test("extractTitle finds the first H1, else falls back", () => {
   assert.deepEqual(extractTitle("# Hello\n\nbody", "a/b"), {
     title: "Hello",
@@ -290,8 +319,8 @@ test("parseFrontmatter throws a labeled FrontmatterError on invalid YAML", () =>
 test("rewriteTarget resolves .md links and images through ctx", () => {
   const ctx = {
     imageRemote: "",
-    resolveMd: (rel) => (rel === "guide.md" ? "/guide" : null),
-    copyImage: (rel) => `/assets/${rel}`,
+    resolveMd: (rel: string) => (rel === "guide.md" ? "/guide" : null),
+    copyImage: (rel: string) => `/assets/${rel}`,
   };
   // External links and bare anchors are left unchanged.
   assert.equal(rewriteTarget("https://x.dev", "b.md", ctx), null);
@@ -320,7 +349,7 @@ test("rewriteTarget points source-tree links at GitHub via ctx.sourceLink", () =
     imageRemote: "",
     resolveMd: () => null,
     copyImage: () => null,
-    sourceLink: (repoRel) => `https://gh/${repoRel}`,
+    sourceLink: (repoRel: string) => `https://gh/${repoRel}`,
   };
   // A non-image target that escapes docs/ is handed to sourceLink.
   assert.equal(rewriteTarget("../../coderd", "install/x.md", ctx), "https://gh/coderd");
@@ -345,7 +374,7 @@ test("rewriteTarget points source-tree links at GitHub via ctx.sourceLink", () =
 test("rewriteContent rewrites markdown links and html attrs, skips fences", () => {
   const ctx = {
     imageRemote: "",
-    resolveMd: (rel) => (rel === "b.md" ? "/b" : null),
+    resolveMd: (rel: string) => (rel === "b.md" ? "/b" : null),
     copyImage: () => null,
   };
   assert.equal(rewriteContent("see [x](b.md)", "a.md", ctx), "see [x](/b)");

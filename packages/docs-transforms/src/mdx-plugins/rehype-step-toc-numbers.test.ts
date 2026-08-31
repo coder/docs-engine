@@ -15,7 +15,7 @@ function run(children: HastNode[]): HastNode {
   return tree;
 }
 
-const propsOf = (node: HastNode): Record<string, unknown> => node.properties ?? {};
+const propsOf = (node: HastNode | undefined): Record<string, unknown> => node?.properties ?? {};
 
 test("a stringified dataFdStep is restored to a numeric data-fd-step", () => {
   const tree = run([element("h2", { dataFdStep: "3" })]);

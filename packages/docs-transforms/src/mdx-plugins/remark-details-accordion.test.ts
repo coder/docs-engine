@@ -16,8 +16,20 @@ const para = (value: string): MdastNode => ({
   type: "paragraph",
   children: [{ type: "text", value }],
 });
-const kids = (n: MdastNode): MdastNode[] => (n.children ?? []) as MdastNode[];
-const attrs = (n: MdastNode): MdastNode[] => (n.attributes as MdastNode[]) ?? [];
+const kids = (n: MdastNode | undefined): MdastNode[] => (n?.children ?? []) as MdastNode[];
+const attrs = (n: MdastNode | undefined): MdastNode[] => (n?.attributes as MdastNode[]) ?? [];
+// Index a node's children (or attributes) and assert the entry exists, so the
+// tests read one node under noUncheckedIndexedAccess without a cast per access.
+const at = (n: MdastNode | undefined, i = 0): MdastNode => {
+  const child = kids(n)[i];
+  assert(child);
+  return child;
+};
+const attrAt = (n: MdastNode | undefined, i = 0): MdastNode => {
+  const attr = attrs(n)[i];
+  assert(attr);
+  return attr;
+};
 const listOf = (children: MdastNode[]): MdastNode => ({
   type: "list",
   children: [{ type: "listItem", children }],
@@ -36,14 +48,14 @@ test("an inline <details><summary> becomes a single-item Accordions", () => {
     html("</details>"),
   ]);
   assert.equal(kids(tree).length, 1);
-  const accordions = kids(tree)[0];
+  const accordions = at(tree);
   assert.equal(accordions.type, "mdxJsxFlowElement");
   assert.equal(accordions.name, "Accordions");
   assert.deepEqual(
     attrs(accordions).map((a) => [a.name, a.value]),
     [["type", "single"]],
   );
-  const accordion = kids(accordions)[0];
+  const accordion = at(accordions);
   assert.equal(accordion.name, "Accordion");
   assert.deepEqual(
     attrs(accordion).map((a) => [a.name, a.value]),
@@ -59,8 +71,8 @@ test("a separate <summary> node is used as the title", () => {
     para("body"),
     html("</details>"),
   ]);
-  const accordion = kids(kids(tree)[0])[0];
-  assert.equal(attrs(accordion)[0].value, "More info");
+  const accordion = at(at(tree));
+  assert.equal(attrAt(accordion).value, "More info");
   assert.deepEqual(kids(accordion), [para("body")]);
 });
 
@@ -70,37 +82,37 @@ test("inline tags in the summary are stripped from the title", () => {
     para("body"),
     html("</details>"),
   ]);
-  const accordion = kids(kids(tree)[0])[0];
-  assert.equal(attrs(accordion)[0].value, "Show config.yaml");
+  const accordion = at(at(tree));
+  assert.equal(attrAt(accordion).value, "Show config.yaml");
 });
 
 test("an unclosed <details> block is left untouched", () => {
   const tree = run([html("<details><summary>X</summary>"), para("body")]);
   assert.equal(kids(tree).length, 2);
-  assert.equal(kids(tree)[0].type, "html");
+  assert.equal(at(tree).type, "html");
 });
 
 test("a </details><br> close is left as native disclosure (not converted)", () => {
   const tree = run([html("<details><summary>X</summary>"), para("body"), html("</details><br>")]);
   assert.equal(kids(tree).length, 3);
-  assert.equal(kids(tree)[0].type, "html");
-  assert.equal(kids(tree)[1].type, "paragraph");
-  assert.equal(kids(tree)[2].type, "html");
+  assert.equal(at(tree).type, "html");
+  assert.equal(at(tree, 1).type, "paragraph");
+  assert.equal(at(tree, 2).type, "html");
 });
 
 test("a <details> inside a list item converts when delimiters are clean", () => {
   const tree = run([
     listOf([html("<details><summary>Nested</summary>"), para("body"), html("</details>")]),
   ]);
-  const list = kids(tree)[0];
+  const list = at(tree);
   assert.equal(list.type, "list");
-  const item = kids(list)[0];
+  const item = at(list);
   assert.equal(item.type, "listItem");
   assert.equal(kids(item).length, 1);
-  const accordions = kids(item)[0];
+  const accordions = at(item);
   assert.equal(accordions.type, "mdxJsxFlowElement");
   assert.equal(accordions.name, "Accordions");
-  const accordion = kids(accordions)[0];
+  const accordion = at(accordions);
   assert.equal(accordion.name, "Accordion");
   assert.deepEqual(
     attrs(accordion).map((a) => [a.name, a.value]),
@@ -118,13 +130,13 @@ test("a nested <details> falls back to native disclosure (outer not converted)",
     para("outer body"),
     html("</details>"),
   ]);
-  assert.equal(kids(tree)[0].type, "html");
+  assert.equal(at(tree).type, "html");
   // Inner has a clean close so it converts independently.
-  const innerAccordions = kids(tree)[1];
+  const innerAccordions = at(tree, 1);
   assert.equal(innerAccordions.type, "mdxJsxFlowElement");
   assert.equal(innerAccordions.name, "Accordions");
-  assert.equal(kids(tree)[2].type, "paragraph");
-  assert.equal(kids(tree)[3].type, "html");
+  assert.equal(at(tree, 2).type, "paragraph");
+  assert.equal(at(tree, 3).type, "html");
   assert.equal(kids(tree).length, 4);
 });
 
@@ -137,12 +149,12 @@ test("content sharing the closing </details> node is preserved, not dropped", ()
     html("<table><tr><td>keep me</td></tr></table>\n</details>"),
   ]);
   assert.equal(kids(tree).length, 1);
-  const accordion = kids(kids(tree)[0])[0];
-  assert.equal(attrs(accordion)[0].value, "T");
+  const accordion = at(at(tree));
+  assert.equal(attrAt(accordion).value, "T");
   const raw = kids(accordion).find((n) => n.type === "html");
   assert.ok(raw, "the table sharing the </details> node must survive");
-  assert.match(raw?.value as string, /keep me/);
-  assert.doesNotMatch(raw?.value as string, /<\/details>/);
+  assert.match(raw.value as string, /keep me/);
+  assert.doesNotMatch(raw.value as string, /<\/details>/);
 });
 
 test("content after </summary> in the opening node is preserved", () => {
@@ -151,9 +163,9 @@ test("content after </summary> in the opening node is preserved", () => {
     para("body"),
     html("</details>"),
   ]);
-  const accordion = kids(kids(tree)[0])[0];
-  assert.equal(attrs(accordion)[0].value, "T");
-  const first = kids(accordion)[0];
+  const accordion = at(at(tree));
+  assert.equal(attrAt(accordion).value, "T");
+  const first = at(accordion);
   assert.equal(first.type, "html");
   assert.match(first.value as string, /intro/);
   assert.ok(kids(accordion).some((n) => n.type === "paragraph"));
@@ -166,9 +178,9 @@ test("content after </summary> in a separate summary node is preserved", () => {
     para("body"),
     html("</details>"),
   ]);
-  const accordion = kids(kids(tree)[0])[0];
-  assert.equal(attrs(accordion)[0].value, "T");
-  const first = kids(accordion)[0];
+  const accordion = at(at(tree));
+  assert.equal(attrAt(accordion).value, "T");
+  const first = at(accordion);
   assert.equal(first.type, "html");
   assert.match(first.value as string, /intro/);
   assert.ok(kids(accordion).some((n) => n.type === "paragraph"));
@@ -183,17 +195,17 @@ test("a block held entirely in the opening node converts without swallowing sibl
     html("</details>"),
   ]);
   assert.equal(kids(tree).length, 3);
-  const accordion = kids(kids(tree)[0])[0];
-  assert.equal(attrs(accordion)[0].value, "T");
-  const raw = kids(accordion)[0];
+  const accordion = at(at(tree));
+  assert.equal(attrAt(accordion).value, "T");
+  const raw = at(accordion);
   assert.match(raw.value as string, /body/);
   assert.doesNotMatch(raw.value as string, /<\/details>/);
-  assert.equal(kids(tree)[1].type, "paragraph");
-  assert.equal(kids(tree)[2].type, "html");
+  assert.equal(at(tree, 1).type, "paragraph");
+  assert.equal(at(tree, 2).type, "html");
 });
 
 test("trailing markup after a self-contained </details> falls back to native disclosure", () => {
   const tree = run([html("<details><summary>T</summary><p>body</p></details><br>")]);
   assert.equal(kids(tree).length, 1);
-  assert.equal(kids(tree)[0].type, "html");
+  assert.equal(at(tree).type, "html");
 });
