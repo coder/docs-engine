@@ -45,6 +45,37 @@ stays plugin-only: `fumadocs-mdx` is a peer dependency, pulled in only by
 consumers that run a Fumadocs MDX build. `rehype-raw` is a runtime dependency;
 the `fumadocs-mdx/config` import is type-only and erased at build.
 
+## Security: the corpus is untrusted
+
+The `docs/` corpus comes from the public `coder/coder` repository, so any contributor's Markdown (including literal raw HTML) is untrusted input.
+The same pages render as a public static export and inside the authenticated Coder dashboard, so unsanitized HTML would be stored XSS.
+
+`coderMdxOptions` keeps raw HTML (`rehype-raw`) and then sanitizes it.
+`rehypeSanitizeCoderDocs` runs immediately after the reparse, before the default plugins, applying `coderSanitizeSchema`.
+That schema is GitHub's default with `<video>` added and inline `style` stripped.
+The plugin removes `<script>`/`<iframe>`, event-handler attributes, and disallowed URL schemes (`javascript:`, `data:`), while preserving the MDX nodes our remark plugins and Fumadocs emit (`MDX_PASSTHROUGH_TYPES`).
+Both `rehypeSanitizeCoderDocs` and `coderSanitizeSchema` are exported from the package.
+See the source comments for the per-attribute reasoning (`id` clobbering, `data-fd-step`, and the rest).
+
+### The invariant
+
+Corpus content reaches a browser only through this sanitized pipeline, or as plain text.
+Every render path in the engine was audited against that:
+
+- **Page body** (`@coder/docs-next` `createDocsPage` / `createVersionedDocs`): the compiled MDX component (`page.data.body`), sanitized by the pipeline above.
+- **Title, description, and TOC**: rendered as React text children and Next `Metadata`, which escape them; never as HTML.
+- **Static search index** (`createDocsSearchRoute`, Fumadocs Orama): indexes Fumadocs' `structuredData` (headings and text, extracted *after* the sanitize stage), and the client renders matches as text.
+
+There is no `dangerouslySetInnerHTML` anywhere in the engine.
+The disk sync (`@coder/docs-build`) only writes `.md` and assets that re-enter this same pipeline.
+
+### Adding a render path
+
+Anything new that turns corpus content into HTML must either run it through `rehypeSanitizeCoderDocs` / `coderSanitizeSchema` or emit plain text.
+That includes a new component, an `llms.txt`, OG-image, or RSS route, and custom search-result rendering.
+Never hand corpus content to `dangerouslySetInnerHTML`, and keep the search index text-only.
+A Content Security Policy is planned as a second layer at the serving layer, since a static export cannot emit response headers itself.
+
 ## Develop
 
 ```sh
