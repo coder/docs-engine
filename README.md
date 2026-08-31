@@ -1,18 +1,15 @@
 # docs-engine
 
-The rendering engine behind Coder's documentation: the renderer, remark/rehype
-transforms, theme, and framework-agnostic UI components, published as a set of
-`@coder/*` packages.
+The rendering engine behind Coder's documentation: the renderer, remark/rehype transforms, theme, and framework-agnostic UI components, published as a set of `@coder/*` packages.
 
-> **Documentation content lives in [`coder/coder`](https://github.com/coder/coder)
-> under `docs/`.** This repository is the engine that renders that content, not
-> the content itself.
+> **Documentation content lives in [`coder/coder`](https://github.com/coder/coder) under `docs/`.**
+> This repository is the engine that renders that content, not the content itself.
 
 ## Status
 
-Work in progress. The engine is implemented across the seven `@coder/*` packages
-below, each with its own tests. The repository license is still being finalized,
-so nothing here is published to npm yet.
+Work in progress.
+The engine is implemented across the seven `@coder/*` packages below, each with its own tests.
+The repository license is still being finalized, so nothing here is published to npm yet.
 
 ## Packages
 
@@ -28,9 +25,8 @@ This is a [pnpm](https://pnpm.io) + [Turborepo](https://turbo.build) monorepo.
 | `@coder/docs-theme` | Fumadocs token overrides and brand CSS (CSS-only) |
 | `@coder/docs-next` | Fumadocs App Router (Next.js) adapter |
 
-Workspace dependencies: `docs-sources` depends on `docs-config`; `docs-build`
-depends on `docs-config` and `docs-transforms`; `docs-next` depends on
-`docs-config` and `docs-ui`. The other packages have no workspace dependencies.
+Workspace dependencies: `docs-sources` depends on `docs-config`; `docs-build` depends on `docs-config` and `docs-transforms`; `docs-next` depends on `docs-config` and `docs-ui`.
+The other packages have no workspace dependencies.
 
 ## Development
 

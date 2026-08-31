@@ -1,30 +1,18 @@
 # @coder/docs-ui
 
-Shared, framework-agnostic React components for the Coder docs engine. This is
-the presentation layer the renderer mounts around synced content: no build or
-transform logic lives here.
+Shared, framework-agnostic React components for the Coder docs engine.
+This is the presentation layer the renderer mounts around synced content: no build or transform logic lives here.
 
-- `mdx` builds the MDX component map via `getMDXComponents`. It maps Markdown
-  images to a static, offline-safe `<img>` (wrapped for click-to-zoom and the
-  brand backdrop), routes external links to a new tab with a trailing icon, and
-  keeps internal links on the host's own resolver. The host passes its Link as
-  the `a` component, so the map stays framework-agnostic and never imports
-  `next/*`.
-- `os-tab` is the OS-aware tab switcher (`OSTab`) plus its pure `detectOS`
-  helper. It syncs every OS tab set through Fumadocs' shared `os` group and, on
-  a first visit, seeds the tab matching the reader's operating system while
-  clamping the shared value to the operating systems each set actually offers.
-- `coder-mark` is the Coder brand mark (`CoderMark`), an inline SVG that inherits
-  `currentColor` so it adapts to light and dark themes.
-- `copyright` is the legal footer notice (`Copyright`), which renders
-  "© {year} Coder Technologies. All Rights Reserved." The host injects the
-  `year` - the build-time year for a live site, or a pinned year for a frozen
-  offline export - so the component stays pure.
-- `version-switcher` is the docs `VersionSwitcher`: a disclosure dropdown styled
-  like the Fumadocs sidebar product switcher but without item icons, flagging
-  each version's support-line `channel` badge. It is presentational - the host
-  resolves each option's `href` and `current` flag - and opens without
-  JavaScript (a native `<details>`).
+- `mdx` builds the MDX component map via `getMDXComponents`.
+  It maps Markdown images to a static, offline-safe `<img>` (wrapped for click-to-zoom and the brand backdrop), routes external links to a new tab with a trailing icon, and keeps internal links on the host's own resolver.
+  The host passes its Link as the `a` component, so the map stays framework-agnostic and never imports `next/*`.
+- `os-tab` is the OS-aware tab switcher (`OSTab`) plus its pure `detectOS` helper.
+  It syncs every OS tab set through Fumadocs' shared `os` group and, on a first visit, seeds the tab matching the reader's operating system while clamping the shared value to the operating systems each set actually offers.
+- `coder-mark` is the Coder brand mark (`CoderMark`), an inline SVG that inherits `currentColor` so it adapts to light and dark themes.
+- `copyright` is the legal footer notice (`Copyright`), which renders "© {year} Coder Technologies. All Rights Reserved."
+  The host injects the `year` (the build-time year for a live site, or a pinned year for a frozen offline export) so the component stays pure.
+- `version-switcher` is the docs `VersionSwitcher`: a disclosure dropdown styled like the Fumadocs sidebar product switcher but without item icons, flagging each version's support-line `channel` badge.
+  It is presentational (the host resolves each option's `href` and `current` flag) and opens without JavaScript (a native `<details>`).
 
 ## Develop
 
