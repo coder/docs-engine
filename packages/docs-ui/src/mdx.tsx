@@ -50,15 +50,33 @@ const stubComponents: MDXComponents = {
 // between the light and dark brand images with the theme. A `<span>` with
 // `display:block` is used (not a `<div>`) because Markdown renders images
 // inside a `<p>`, and a block-level element there would be invalid nesting.
-function LocalImg({ src, alt, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
+function LocalImg({ src, alt, width, height, title }: ImgHTMLAttributes<HTMLImageElement>) {
   const url = typeof src === "string" ? src : undefined;
+  // Forward only a safe allowlist instead of spreading `{...props}`: the corpus
+  // is untrusted, and a raw `<img>` can carry an event handler (`onerror=...`)
+  // or other attribute injection that a blind spread would hand straight to the
+  // DOM. `src`/`alt` are handled explicitly; width/height/title are the only
+  // layout hints worth keeping.
   return (
     <span className="doc-image-frame">
       <ImageZoom src={url}>
-        <img {...props} src={url} alt={alt ?? ""} loading="lazy" />
+        <img src={url} alt={alt ?? ""} width={width} height={height} title={title} loading="lazy" />
       </ImageZoom>
     </span>
   );
+}
+
+// A URL is safe to hand to the internal link resolver when it is relative or
+// uses a benign scheme. Anything with a script-capable scheme (javascript:,
+// data:, vbscript:, ...) is neutralized instead. Whitespace is stripped before
+// the scheme is read so `java\tscript:` cannot smuggle a scheme past the check
+// the way a browser would when it removes tabs/newlines from a URL.
+const EXTERNAL_HREF = /^https?:\/\//i;
+const SAFE_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
+
+function hasUnsafeScheme(href: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/\s+/g, ""))?.[1];
+  return scheme !== undefined && !SAFE_SCHEMES.has(scheme.toLowerCase());
 }
 
 // External links open in a new tab, flagged with an icon so it is clear the
@@ -68,21 +86,27 @@ function LocalImg({ src, alt, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
 // links in a new tab; this adds the trailing icon affordance.
 function createDocsLink(InternalLink: ElementType) {
   return function DocsLink({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
-    const isExternal = typeof href === "string" && /^https?:\/\//i.test(href);
-    if (!isExternal) {
+    const url = typeof href === "string" ? href : undefined;
+    if (url !== undefined && EXTERNAL_HREF.test(url)) {
       return (
-        <InternalLink href={href} {...props}>
+        // Spread caller props first so the safe external-link defaults below
+        // (target/rel) always win over any same-named attribute in props.
+        <a {...props} href={url} target="_blank" rel="noopener noreferrer">
           {children}
-        </InternalLink>
+          <ArrowSquareOut aria-hidden className="ml-0.5 inline size-3.5 align-text-top" />
+        </a>
       );
     }
+    if (url !== undefined && hasUnsafeScheme(url)) {
+      // Neutralize a script-capable href: render the link text without a
+      // destination rather than passing it to the internal resolver, which
+      // would emit a live `<a href="javascript:...">`.
+      return <a {...props}>{children}</a>;
+    }
     return (
-      // Spread caller props first so the safe external-link defaults below
-      // (target/rel) always win over any same-named attribute in props.
-      <a {...props} href={href} target="_blank" rel="noopener noreferrer">
+      <InternalLink href={href} {...props}>
         {children}
-        <ArrowSquareOut aria-hidden className="ml-0.5 inline size-3.5 align-text-top" />
-      </a>
+      </InternalLink>
     );
   };
 }
