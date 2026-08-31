@@ -44,6 +44,11 @@ export { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
 export type { HastNode } from "./mdx-plugins/rehype-step-toc-numbers";
 
 export {
+  rehypeSanitizeCoderDocs,
+  coderSanitizeSchema,
+} from "./mdx-plugins/rehype-sanitize-coder-docs";
+
+export {
   remarkCoderTabs,
   canonicalOS,
   divDelta,

@@ -1,6 +1,10 @@
 import { remarkSteps } from "fumadocs-core/mdx-plugins";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
+import {
+  MDX_PASSTHROUGH_TYPES,
+  rehypeSanitizeCoderDocs,
+} from "./mdx-plugins/rehype-sanitize-coder-docs";
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
@@ -29,7 +33,13 @@ export const coderMdxOptions: DefaultMDXOptions = {
   // (fumadocs-core) groups consecutive `## Title [step]` headings into a numbered
   // structure; the `[step]` markers are baked into the synced source by
   // `normalizeStepHeadings`, so no custom step plugin runs here.
-  remarkPlugins: (v) => [remarkGithubCallouts, remarkCoderTabs, remarkDetailsAccordion, remarkSteps, ...v],
+  remarkPlugins: (v) => [
+    remarkGithubCallouts,
+    remarkCoderTabs,
+    remarkDetailsAccordion,
+    remarkSteps,
+    ...v,
+  ],
   // Doc images are copied into the bundle and referenced by root-absolute paths
   // (/images/...). Disable Fumadocs' remark-image, which otherwise reads every
   // image to inject width/height and hard-fails on any missing file; images
@@ -48,15 +58,20 @@ export const coderMdxOptions: DefaultMDXOptions = {
     [
       rehypeRaw,
       {
-        passThrough: [
-          "mdxjsEsm",
-          "mdxFlowExpression",
-          "mdxTextExpression",
-          "mdxJsxFlowElement",
-          "mdxJsxTextElement",
-        ],
+        // The sanitizer preserves exactly these node types; sharing the list
+        // means a type added to one side cannot silently be deleted by the
+        // other (the sanitizer drops node types it does not recognize).
+        passThrough: [...MDX_PASSTHROUGH_TYPES],
       },
     ],
+    // Sanitize the raw HTML that rehype-raw just reparsed, before the default
+    // plugins run. It strips <script>/<iframe>, event-handler attributes, inline
+    // `style`, and `javascript:` URLs while leaving the passed-through MDX nodes
+    // (Tabs/Accordions/Callout, plus Fumadocs' ESM/TOC nodes) intact. Placed
+    // before Shiki (in the default `...v`) so the highlighter's own inline token
+    // styles are added afterward and survive, and before rehypeStepTocNumbers,
+    // which normalizes the `data-fd-step` this schema deliberately preserves.
+    rehypeSanitizeCoderDocs,
     // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
     // `remarkSteps` set into a camelCased string, which makes the default
     // `rehypeToc` drop step numbers from the TOC. Restore it to a number before

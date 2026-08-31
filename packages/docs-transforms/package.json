@@ -17,7 +17,9 @@
       "default": "./dist/mdx-config.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -25,14 +27,18 @@
   },
   "dependencies": {
     "fumadocs-core": "16.10.5",
+    "hast-util-sanitize": "5.0.2",
     "rehype-raw": "7.0.0"
   },
   "peerDependencies": {
     "fumadocs-mdx": ">=15"
   },
   "devDependencies": {
+    "@mdx-js/mdx": "3.1.1",
     "@types/node": "^22",
     "fumadocs-mdx": "15.0.12",
+    "hast-util-raw": "9.1.0",
+    "hast-util-to-html": "9.0.5",
     "tsx": "^4",
     "typescript": "^5.5.0"
   }

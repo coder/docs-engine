@@ -3,6 +3,7 @@ import test from "node:test";
 import { remarkSteps } from "fumadocs-core/mdx-plugins";
 import rehypeRaw from "rehype-raw";
 import { coderMdxOptions } from "./mdx-config";
+import { rehypeSanitizeCoderDocs } from "./mdx-plugins/rehype-sanitize-coder-docs";
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
@@ -26,12 +27,13 @@ test("remarkPlugins prepends the Coder remark stack, then the caller's plugins",
   assert.equal(out[out.length - 1], callerPlugin);
 });
 
-test("rehypePlugins runs rehype-raw (with passthrough) then the step-toc fix, then the caller's", () => {
+test("rehypePlugins runs rehype-raw (with passthrough), then sanitize, then the step-toc fix, then the caller's", () => {
   const out = (coderMdxOptions.rehypePlugins as Resolve)([callerPlugin]);
   const first = out[0] as [unknown, { passThrough: string[] }];
   assert.ok(Array.isArray(first) && first[0] === rehypeRaw, "rehype-raw runs first");
   assert.ok(first[1].passThrough.includes("mdxJsxFlowElement"));
-  assert.equal(out[1], rehypeStepTocNumbers);
+  assert.equal(out[1], rehypeSanitizeCoderDocs, "sanitize runs right after rehype-raw");
+  assert.equal(out[2], rehypeStepTocNumbers, "the step-toc fix runs after sanitize");
   assert.equal(out[out.length - 1], callerPlugin);
 });
 
