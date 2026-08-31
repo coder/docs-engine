@@ -43,11 +43,15 @@ test("strips inline style", () => {
   assert.doesNotMatch(out, /style=/i);
 });
 
-test("drops class and namespaces id (GitHub-restrictive default)", () => {
+test("drops class but keeps ids verbatim (clobbering disabled)", () => {
+  // Heading ids are assigned by fumadocs at the remark stage and footnote ids
+  // arrive pre-namespaced from remark-rehype; GitHub-style user-content-
+  // prefixing rewrites both while their #fragment hrefs keep the bare form,
+  // breaking every anchor in a static export. See the schema comment.
   const out = sanitizeHtml('<div class="tabs" id="foo">x</div>');
   assert.doesNotMatch(out, /class=/i);
-  assert.doesNotMatch(out, /id="foo"/);
-  assert.match(out, /user-content-foo/);
+  assert.match(out, /id="foo"/);
+  assert.doesNotMatch(out, /user-content-/);
 });
 
 test("drops javascript: href on a raw anchor", () => {
@@ -73,16 +77,22 @@ test("strips a nested <script> even when its wrapper element is unknown", () => 
   assert.doesNotMatch(out, /alert\(1\)/);
 });
 
-test("keeps <video> and its controls (allowed for docs screencasts)", () => {
-  const out = sanitizeHtml('<video src="/demo.mp4" controls width="640"></video>');
+test("keeps <video> and its <source>/<track> children (the shape the corpus uses)", () => {
+  const out = sanitizeHtml(
+    '<video autoplay playsinline loop>\n  <source src="/demo.mp4" type="video/mp4">\n  <track kind="captions" src="/demo.vtt">\nfallback\n</video>',
+  );
   assert.match(out, /<video/i);
+  assert.match(out, /autoplay/i);
+  assert.match(out, /playsinline/i);
+  assert.match(out, /<source/i);
   assert.match(out, /src="\/demo\.mp4"/);
-  assert.match(out, /controls/i);
-  assert.match(out, /width="640"/);
+  assert.match(out, /type="video\/mp4"/);
+  assert.match(out, /<track/i);
+  assert.match(out, /kind="captions"/);
 });
 
-test("blocks a javascript: source on an allowed <video>", () => {
-  const out = sanitizeHtml('<video src="javascript:alert(1)" controls></video>');
+test("blocks a javascript: src on a <source> inside an allowed <video>", () => {
+  const out = sanitizeHtml('<video controls><source src="javascript:alert(1)"></video>');
   assert.match(out, /<video/i);
   assert.doesNotMatch(out, /javascript:/i);
 });
@@ -96,9 +106,15 @@ test("preserves <table> structure the corpus relies on", () => {
   assert.match(out, /<td>C<\/td>/);
 });
 
-test("preserves data-fd-step so the numbered-steps TOC keeps its numbers", () => {
+test("preserves data-fd-step on headings so the numbered-steps TOC keeps its numbers", () => {
   const out = sanitizeHtml('<h2 data-fd-step="3">Title</h2>');
   assert.match(out, /data-fd-step="3"/);
+});
+
+test("strips data-fd-step from non-heading elements (raw HTML cannot forge steps)", () => {
+  const out = sanitizeHtml('<p data-fd-step="99">not a step</p>');
+  assert.match(out, /<p>not a step<\/p>/);
+  assert.doesNotMatch(out, /data-fd-step/);
 });
 
 test("does not mutate the shared defaultSchema", () => {
@@ -174,6 +190,76 @@ test("preserves MDX components while sanitizing raw HTML nested inside them", ()
   assert.ok(tags.includes("table"), "table preserved inside the Tab");
   assert.ok(tags.includes("td"), "table cell preserved");
   assert.ok(!tags.includes("script"), "no <script> survives anywhere in the tree");
+});
+
+test("preserves an MDX node nested inside a plain hast element", () => {
+  // rehype-raw's stitch() re-nests passthrough nodes under reparsed elements,
+  // and the callout/accordion plugins recurse into lists and raw wrappers — so
+  // an mdxJsxFlowElement child of a plain li/div is a normal tree shape, not an
+  // edge case. It must survive with its wrapper intact.
+  const tree: HastNode = {
+    type: "root",
+    children: [
+      el("ul", [
+        el("li", [
+          text("item"),
+          {
+            type: "mdxJsxFlowElement",
+            name: "Callout",
+            attributes: [{ type: "mdxJsxAttribute", name: "type", value: "info" }],
+            children: [el("p", [text("inside a list")])],
+          },
+        ]),
+      ]),
+    ],
+  };
+
+  rehypeSanitizeCoderDocs()(tree);
+
+  const li = (tree.children?.[0] as HastNode).children?.[0] as HastNode;
+  const callout = li.children?.find((n) => n.type === "mdxJsxFlowElement") as HastNode;
+  assert.ok(callout, "Callout survives inside the list item");
+  assert.equal(callout.name, "Callout");
+  assert.match(JSON.stringify(callout.children), /inside a list/);
+});
+
+test("keeps ancestor context: a table nested under a wrapper keeps its cells", () => {
+  const tree: HastNode = {
+    type: "root",
+    children: [el("div", [el("table", [el("tbody", [el("tr", [el("td", [text("cell")])])])])])],
+  };
+  rehypeSanitizeCoderDocs()(tree);
+  assert.match(JSON.stringify(tree), /"td"/);
+  assert.match(JSON.stringify(tree), /cell/);
+});
+
+test("attacker HTML cannot forge a passthrough marker", () => {
+  // The marker tag + slot attribute are internal to the plugin; raw HTML using
+  // them must be deleted, not resolved against the stash (which could duplicate
+  // or reorder trusted MDX content).
+  const tree = raw({
+    type: "root",
+    children: [
+      {
+        type: "raw",
+        value: '<mdx-passthrough-marker data-mdx-slot="0:0"></mdx-passthrough-marker><p>ok</p>',
+      },
+    ],
+  }) as unknown as HastNode;
+  // A real MDX node in the same tree gives the stash a slot 0 to steal.
+  tree.children = [
+    { type: "mdxJsxFlowElement", name: "Callout", attributes: [], children: [] },
+    ...(tree.children ?? []),
+  ];
+  rehypeSanitizeCoderDocs()(tree);
+  const html = toHtml({
+    type: "root",
+    children: tree.children?.filter((n) => n.type === "element") ?? [],
+  } as never);
+  assert.doesNotMatch(html, /mdx-passthrough-marker/);
+  assert.match(html, /<p>ok<\/p>/);
+  // Exactly one Callout: the real one, never a duplicate resolved from the forgery.
+  assert.equal(tree.children?.filter((n) => n.name === "Callout").length, 1);
 });
 
 test("sanitizes attacker attributes on raw HTML nested in a Callout", () => {

@@ -1,7 +1,10 @@
 import { remarkSteps } from "fumadocs-core/mdx-plugins";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
-import { rehypeSanitizeCoderDocs } from "./mdx-plugins/rehype-sanitize-coder-docs";
+import {
+  MDX_PASSTHROUGH_TYPES,
+  rehypeSanitizeCoderDocs,
+} from "./mdx-plugins/rehype-sanitize-coder-docs";
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
@@ -55,13 +58,10 @@ export const coderMdxOptions: DefaultMDXOptions = {
     [
       rehypeRaw,
       {
-        passThrough: [
-          "mdxjsEsm",
-          "mdxFlowExpression",
-          "mdxTextExpression",
-          "mdxJsxFlowElement",
-          "mdxJsxTextElement",
-        ],
+        // The sanitizer preserves exactly these node types; sharing the list
+        // means a type added to one side cannot silently be deleted by the
+        // other (the sanitizer drops node types it does not recognize).
+        passThrough: [...MDX_PASSTHROUGH_TYPES],
       },
     ],
     // Sanitize the raw HTML that rehype-raw just reparsed, before the default
