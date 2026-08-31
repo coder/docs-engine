@@ -57,8 +57,20 @@ const para = (value: string): MdastNode => ({
   type: "paragraph",
   children: [{ type: "text", value }],
 });
-const kids = (n: MdastNode): MdastNode[] => (n.children ?? []) as MdastNode[];
-const attrs = (n: MdastNode): MdastNode[] => (n.attributes as MdastNode[]) ?? [];
+const kids = (n: MdastNode | undefined): MdastNode[] => (n?.children ?? []) as MdastNode[];
+const attrs = (n: MdastNode | undefined): MdastNode[] => (n?.attributes as MdastNode[]) ?? [];
+// Index a node's children (or attributes) and assert the entry exists, so the
+// tests read one node under noUncheckedIndexedAccess without a cast per access.
+const at = (n: MdastNode | undefined, i = 0): MdastNode => {
+  const child = kids(n)[i];
+  assert(child);
+  return child;
+};
+const attrAt = (n: MdastNode | undefined, i = 0): MdastNode => {
+  const attr = attrs(n)[i];
+  assert(attr);
+  return attr;
+};
 
 function run(children: MdastNode[]): MdastNode {
   const tree: MdastNode = { type: "root", children };
@@ -76,7 +88,7 @@ test("a non-OS tab set becomes <Tabs> with items, groupId and persist", () => {
     html("</div>"),
   ]);
   assert.equal(kids(tree).length, 1);
-  const tabs = kids(tree)[0];
+  const tabs = at(tree);
   assert.equal(tabs.type, "mdxJsxFlowElement");
   assert.equal(tabs.name, "Tabs");
   assert.deepEqual(
@@ -84,7 +96,7 @@ test("a non-OS tab set becomes <Tabs> with items, groupId and persist", () => {
     ["items", "groupId", "persist"],
   );
   assert.deepEqual(
-    kids(tabs).map((tab) => attrs(tab)[0].value),
+    kids(tabs).map((tab) => attrAt(tab).value),
     ["UI", "CLI"],
   );
 });
@@ -100,7 +112,7 @@ test("an all-OS tab set becomes <OSTab> with only an items attribute", () => {
     para("win"),
     html("</div>"),
   ]);
-  const set = kids(tree)[0];
+  const set = at(tree);
   assert.equal(set.name, "OSTab");
   assert.deepEqual(
     attrs(set).map((a) => a.name),
@@ -116,10 +128,10 @@ test("a bundled OS heading expands into one tab per OS", () => {
     para("shared"),
     html("</div>"),
   ]);
-  const set = kids(tree)[0];
+  const set = at(tree);
   assert.equal(set.name, "OSTab");
   assert.deepEqual(
-    kids(set).map((tab) => attrs(tab)[0].value),
+    kids(set).map((tab) => attrAt(tab).value),
     ["Linux", "macOS"],
   );
 });
@@ -133,24 +145,23 @@ test("solo OS alias headings emit under canonical names", () => {
     para("win"),
     html("</div>"),
   ]);
-  const set = kids(tree)[0];
+  const set = at(tree);
   assert.equal(set.name, "OSTab");
-  const items = (
-    attrs(set)[0] as {
-      value: {
-        data: {
-          estree: {
-            body: Array<{
-              expression: { elements: Array<{ value: string }> };
-            }>;
-          };
+  const itemsAttr = attrAt(set) as unknown as {
+    value: {
+      data: {
+        estree: {
+          body: Array<{ expression: { elements: Array<{ value: string }> } }>;
         };
       };
-    }
-  ).value.data.estree.body[0].expression.elements.map((e: { value: string }) => e.value);
+    };
+  };
+  const body0 = itemsAttr.value.data.estree.body[0];
+  assert(body0);
+  const items = body0.expression.elements.map((e) => e.value);
   assert.deepEqual(items, ["macOS", "Windows"]);
   assert.deepEqual(
-    kids(set).map((tab) => attrs(tab)[0].value),
+    kids(set).map((tab) => attrAt(tab).value),
     ["macOS", "Windows"],
   );
 });
@@ -167,12 +178,12 @@ test("structuredClone isolates duplicated content across expanded OS tabs", () =
     html("</div>"),
     html("</div>"),
   ]);
-  const set = kids(tree)[0];
+  const set = at(tree);
   assert.equal(set.name, "OSTab");
-  const linuxTab = kids(set)[0];
-  const macTab = kids(set)[1];
-  assert.equal(attrs(linuxTab)[0].value, "Linux");
-  assert.equal(attrs(macTab)[0].value, "macOS");
+  const linuxTab = at(set, 0);
+  const macTab = at(set, 1);
+  assert.equal(attrAt(linuxTab).value, "Linux");
+  assert.equal(attrAt(macTab).value, "macOS");
   assert.notStrictEqual(linuxTab.children, macTab.children);
   const lenBefore = (macTab.children as MdastNode[]).length;
   const sentinel: MdastNode = { type: "text", value: "SENTINEL" };
@@ -182,7 +193,7 @@ test("structuredClone isolates duplicated content across expanded OS tabs", () =
 
 test("an unclosed tabs block is left untouched", () => {
   const tree = run([html('<div class="tabs">'), heading(3, "UI"), para("ui")]);
-  assert.equal(kids(tree)[0].type, "html");
+  assert.equal(at(tree).type, "html");
   assert.equal(kids(tree).length, 3);
 });
 
@@ -200,18 +211,18 @@ test("nested tabs are converted before the outer split", () => {
     para("win"),
     html("</div>"),
   ]);
-  const outer = kids(tree)[0];
+  const outer = at(tree);
   assert.equal(outer.name, "OSTab");
   assert.deepEqual(
-    kids(outer).map((tab) => attrs(tab)[0].value),
+    kids(outer).map((tab) => attrAt(tab).value),
     ["Linux", "Windows"],
   );
-  const linuxTab = kids(outer)[0];
+  const linuxTab = at(outer, 0);
   const nested = kids(linuxTab).find((n) => n.type === "mdxJsxFlowElement");
   assert.ok(nested, "expected a nested tabs element inside the Linux tab");
-  assert.equal(nested?.name, "Tabs");
+  assert.equal(nested.name, "Tabs");
   assert.deepEqual(
-    kids(nested as MdastNode).map((tab) => attrs(tab)[0].value),
+    kids(nested).map((tab) => attrAt(tab).value),
     ["Debian", "Ubuntu"],
   );
 });
@@ -253,14 +264,14 @@ test("content sharing the closing </div> node is preserved, not dropped", () => 
     html("<table><tr><td>keep me</td></tr></table>\n</div>"),
   ]);
   assert.equal(kids(tree).length, 1);
-  const tabs = kids(tree)[0];
+  const tabs = at(tree);
   assert.equal(tabs.name, "Tabs");
-  const ui = kids(tabs)[0];
-  assert.equal(attrs(ui)[0].value, "UI");
+  const ui = at(tabs);
+  assert.equal(attrAt(ui).value, "UI");
   const raw = kids(ui).find((n) => n.type === "html");
   assert.ok(raw, "the table sharing the </div> node must survive");
-  assert.match(raw?.value as string, /keep me/);
-  assert.doesNotMatch(raw?.value as string, /<\/div>/);
+  assert.match(raw.value as string, /keep me/);
+  assert.doesNotMatch(raw.value as string, /<\/div>/);
 });
 
 test("content sharing the opening tabs node is preserved as a leading sibling", () => {
@@ -272,9 +283,9 @@ test("content sharing the opening tabs node is preserved as a leading sibling", 
   ]);
   // "leading" precedes the first heading, so it is emitted before the Tabs node.
   assert.equal(kids(tree).length, 2);
-  assert.equal(kids(tree)[0].type, "html");
-  assert.match(kids(tree)[0].value as string, /leading/);
-  assert.equal(kids(tree)[1].name, "Tabs");
+  assert.equal(at(tree).type, "html");
+  assert.match(at(tree).value as string, /leading/);
+  assert.equal(at(tree, 1).name, "Tabs");
 });
 
 test("content after the closing </div> is emitted as a following sibling", () => {
@@ -285,10 +296,10 @@ test("content after the closing </div> is emitted as a following sibling", () =>
     html("</div>\n<p>trailing</p>"),
   ]);
   assert.equal(kids(tree).length, 2);
-  assert.equal(kids(tree)[0].name, "Tabs");
-  assert.equal(kids(tree)[1].type, "html");
-  assert.match(kids(tree)[1].value as string, /trailing/);
-  assert.doesNotMatch(kids(tree)[1].value as string, /<\/div>/);
+  assert.equal(at(tree).name, "Tabs");
+  assert.equal(at(tree, 1).type, "html");
+  assert.match(at(tree, 1).value as string, /trailing/);
+  assert.doesNotMatch(at(tree, 1).value as string, /<\/div>/);
 });
 
 test("an opener node that closes itself does not swallow a later block", () => {
@@ -302,10 +313,10 @@ test("an opener node that closes itself does not swallow a later block", () => {
     html("</div>"),
   ]);
   assert.equal(kids(tree).length, 2);
-  assert.equal(kids(tree)[0].type, "html");
-  assert.equal(kids(tree)[1].name, "Tabs");
+  assert.equal(at(tree).type, "html");
+  assert.equal(at(tree, 1).name, "Tabs");
   assert.deepEqual(
-    kids(kids(tree)[1]).map((tab) => attrs(tab)[0].value),
+    kids(at(tree, 1)).map((tab) => attrAt(tab).value),
     ["UI"],
   );
 });
@@ -322,15 +333,15 @@ test("one node closing both a nested and an outer block splits at each depth", (
     html("<p>inner tail</p>\n</div>\n</div>"),
   ]);
   assert.equal(kids(tree).length, 1);
-  const outer = kids(tree)[0];
+  const outer = at(tree);
   assert.equal(outer.name, "Tabs");
-  const ui = kids(outer)[0];
-  assert.equal(attrs(ui)[0].value, "UI");
+  const ui = at(outer);
+  assert.equal(attrAt(ui).value, "UI");
   const nested = kids(ui).find((n) => n.type === "mdxJsxFlowElement");
   assert.ok(nested, "expected a nested tabs element inside the UI tab");
-  const ubuntu = kids(nested as MdastNode)[1];
+  const ubuntu = at(nested, 1);
   const raw = kids(ubuntu).find((n) => n.type === "html");
   assert.ok(raw, "content before the inner </div> must stay in the inner tab");
-  assert.match(raw?.value as string, /inner tail/);
-  assert.doesNotMatch(raw?.value as string, /<\/div>/);
+  assert.match(raw.value as string, /inner tail/);
+  assert.doesNotMatch(raw.value as string, /<\/div>/);
 });
