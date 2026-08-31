@@ -25,11 +25,15 @@ function buildAccordion(children: MdastNode[], startIndex: number): Built | null
 
   let title: string | null = null;
   let contentStart = startIndex + 1;
+  // Content that follows `</summary>` inside the opener (or the separate summary
+  // node) shares its raw-HTML node with the delimiter; keep it as lead content.
+  let leadResidual = "";
 
   const inline = SUMMARY.exec(openNode.value);
   if (inline) {
     // `<details>` and `<summary>...</summary>` share one html node.
     title = stripTags(inline[1] as string);
+    leadResidual = openNode.value.slice(inline.index + inline[0].length);
   } else {
     // `<summary>...</summary>` is the next html node.
     const next = children[startIndex + 1];
@@ -37,6 +41,7 @@ function buildAccordion(children: MdastNode[], startIndex: number): Built | null
     const match = SUMMARY.exec(next.value);
     if (!match) return null;
     title = stripTags(match[1] as string);
+    leadResidual = next.value.slice(match.index + match[0].length);
     contentStart = startIndex + 2;
   }
 
@@ -54,7 +59,16 @@ function buildAccordion(children: MdastNode[], startIndex: number): Built | null
   }
   if (endIndex === -1) return null;
 
-  const content = children.slice(contentStart, endIndex);
+  // The close node may hold real content before its trailing `</details>` (one
+  // node when no blank line precedes the close tag). Split at the tag boundary
+  // and re-inject that content instead of dropping the whole node.
+  const closeNode = children[endIndex] as MdastNode & { value: string };
+  const trailResidual = closeNode.value.replace(/<\/details>\s*$/i, "");
+
+  const content: MdastNode[] = [];
+  if (leadResidual.trim()) content.push({ type: "html", value: leadResidual });
+  content.push(...children.slice(contentStart, endIndex));
+  if (trailResidual.trim()) content.push({ type: "html", value: trailResidual });
 
   return {
     node: {
