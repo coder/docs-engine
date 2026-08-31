@@ -61,7 +61,7 @@ test("a: mailto links stay live through the internal resolver", () => {
 
 test("a: javascript: href is neutralized (no live destination)", () => {
   const out = renderLink("javascript:alert(1)");
-  assert.match(out, /<a[^>]*>link<\/a>/);
+  assert.match(out, /<span[^>]*>link<\/span>/);
   assert.doesNotMatch(out, /href=/i);
   assert.doesNotMatch(out, /data-internal/);
   assert.doesNotMatch(out, /alert/i);
@@ -79,6 +79,46 @@ test("a: control-character obfuscated javascript: href is neutralized", () => {
   assert.doesNotMatch(out, /alert/i);
 });
 
+test("a: C0-control-prefixed javascript: href is neutralized", () => {
+  // Browsers strip leading C0 controls exactly as they strip tabs/newlines, so
+  // "javascript:..." parses to a javascript: URL. The guard must fail
+  // closed on it rather than classifying it as internal.
+  const out = renderLink("javascript:alert(1)");
+  assert.doesNotMatch(out, /href=/i);
+  assert.doesNotMatch(out, /data-internal/);
+  assert.doesNotMatch(out, /alert/i);
+});
+
+test("a: a neutralized link renders as a <span>, not an href-less <a>", () => {
+  // An <a> without href is not a link and not focusable; a span is honest
+  // about what shipped.
+  const out = renderLink("javascript:alert(1)");
+  assert.match(out, /^<span/);
+  assert.doesNotMatch(out, /<a/);
+});
+
+test("a: protocol-relative hrefs get the external treatment", () => {
+  // "//evil.example" is a cross-origin navigation; it must not render through
+  // the internal resolver styled as an in-docs link.
+  const out = renderLink("//evil.example/phish");
+  assert.match(out, /target="_blank"/);
+  assert.match(out, /rel="noopener noreferrer"/);
+  assert.doesNotMatch(out, /data-internal/);
+});
+
+test("a: backslash-slashed https href gets the external treatment", () => {
+  // Browsers normalize "https:\\host" to "https://host".
+  const out = renderLink("https:\\\\evil.example\\x");
+  assert.match(out, /target="_blank"/);
+  assert.doesNotMatch(out, /data-internal/);
+});
+
+test("a: tel links stay live through the internal resolver", () => {
+  const out = renderLink("tel:+18005551234");
+  assert.match(out, /data-internal="true"/);
+  assert.match(out, /href="tel:\+18005551234"/);
+});
+
 function renderImg(extra: ImgHTMLAttributes<HTMLImageElement>): string {
   const Img = getMDXComponents().img as ElementType;
   return renderToStaticMarkup(
@@ -93,6 +133,26 @@ test("img: forwards the safe allowlist and lazy-loads", () => {
   assert.match(out, /width="64"/);
   assert.match(out, /title="t"/);
   assert.match(out, /loading="lazy"/);
+});
+
+test("img: translates a valid align into a frame class instead of the deprecated attribute", () => {
+  // Three published corpus pages use <img align=...>; the sanitizer admits it,
+  // so the component must honor it — as layout on the wrapper, not by
+  // forwarding the deprecated attribute.
+  const out = renderImg({ align: "right" } as unknown as ImgHTMLAttributes<HTMLImageElement>);
+  assert.match(out, /doc-image-frame doc-image-align-right/);
+  assert.doesNotMatch(out, /align=/);
+});
+
+test("img: drops an align value outside left/center/right", () => {
+  const out = renderImg({ align: "top" } as unknown as ImgHTMLAttributes<HTMLImageElement>);
+  assert.doesNotMatch(out, /doc-image-align/);
+  assert.doesNotMatch(out, /align=/);
+});
+
+test("img: forwards aria attributes the sanitizer admits", () => {
+  const out = renderImg({ "aria-label": "architecture diagram" });
+  assert.match(out, /aria-label="architecture diagram"/);
 });
 
 test("img: drops event handlers and arbitrary attributes", () => {

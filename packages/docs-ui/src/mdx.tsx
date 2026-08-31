@@ -50,33 +50,74 @@ const stubComponents: MDXComponents = {
 // between the light and dark brand images with the theme. A `<span>` with
 // `display:block` is used (not a `<div>`) because Markdown renders images
 // inside a `<p>`, and a block-level element there would be invalid nesting.
-function LocalImg({ src, alt, width, height, title }: ImgHTMLAttributes<HTMLImageElement>) {
+
+// The deprecated `<img align>` values the corpus actually uses. Translated to
+// a class on the frame (layout belongs to the theme) rather than forwarded:
+// React's ImgHTMLAttributes has no `align`, and the attribute is deprecated.
+const IMG_ALIGN = new Set(["left", "center", "right"]);
+
+type LocalImgProps = ImgHTMLAttributes<HTMLImageElement> & { align?: string };
+
+function LocalImg({ src, alt, width, height, title, align, ...rest }: LocalImgProps) {
   const url = typeof src === "string" ? src : undefined;
   // Forward only a safe allowlist instead of spreading `{...props}`: the corpus
   // is untrusted, and a raw `<img>` can carry an event handler (`onerror=...`)
   // or other attribute injection that a blind spread would hand straight to the
-  // DOM. `src`/`alt` are handled explicitly; width/height/title are the only
-  // layout hints worth keeping.
+  // DOM. `src`/`alt` are handled explicitly; width/height/title are the layout
+  // hints worth keeping, `align` is honored via the frame class below, and
+  // `aria-*` (which the pipeline sanitizer deliberately admits on img) carries
+  // accessibility metadata. `srcset` is deliberately absent: markdown images
+  // never produce it and the sanitizer's img allowlist does not admit it.
+  const aria = Object.fromEntries(
+    Object.entries(rest as Record<string, unknown>).filter(([key]) => key.startsWith("aria-")),
+  );
+  const alignClass =
+    typeof align === "string" && IMG_ALIGN.has(align) ? ` doc-image-align-${align}` : "";
   return (
-    <span className="doc-image-frame">
+    <span className={`doc-image-frame${alignClass}`}>
       <ImageZoom src={url}>
-        <img src={url} alt={alt ?? ""} width={width} height={height} title={title} loading="lazy" />
+        <img
+          {...aria}
+          src={url}
+          alt={alt ?? ""}
+          width={width}
+          height={height}
+          title={title}
+          loading="lazy"
+        />
       </ImageZoom>
     </span>
   );
 }
 
 // A URL is safe to hand to the internal link resolver when it is relative or
-// uses a benign scheme. Anything with a script-capable scheme (javascript:,
-// data:, vbscript:, ...) is neutralized instead. Whitespace is stripped before
-// the scheme is read so `java\tscript:` cannot smuggle a scheme past the check
-// the way a browser would when it removes tabs/newlines from a URL.
-const EXTERNAL_HREF = /^https?:\/\//i;
-const SAFE_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
+// uses a benign scheme; anything else (javascript:, data:, vbscript:, unknown
+// schemes) is neutralized. The check fails closed: whitespace AND C0 controls
+// are stripped before the scheme is read — browsers remove both when parsing,
+// so `java\tscript:` and `\x01javascript:` alike parse as javascript: — and any
+// scheme that then fails to match the allowlist is unsafe, rather than only
+// schemes the regex happened to recognize.
+//
+// External = absolute http(s) or protocol-relative, in slash or backslash form
+// (browsers normalize `\` to `/`). Protocol-relative `//host` is cross-origin
+// and must get the external treatment, not internal-link styling.
+//
+// SAFE_SCHEMES mirrors `coderSanitizeSchema.protocols.href` in
+// @coder/docs-transforms (GitHub's list plus tel). docs-ui deliberately has no
+// dependency on docs-transforms, so the parity is pinned by tests in both
+// packages rather than a shared import; change them together.
+const EXTERNAL_HREF = /^(https?:)?[\\/]{2}/i;
+const SAFE_SCHEMES = new Set(["http", "https", "irc", "ircs", "mailto", "xmpp", "tel"]);
 
 function hasUnsafeScheme(href: string): boolean {
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/\s+/g, ""))?.[1];
-  return scheme !== undefined && !SAFE_SCHEMES.has(scheme.toLowerCase());
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping C0 controls is deliberate - browsers strip them when parsing URLs, so the guard must too
+  const cleaned = href.replace(/[\u0000-\u0020\u007f]+/g, "");
+  const delim = cleaned.search(/[:/?#\\]/);
+  if (delim === -1 || cleaned[delim] !== ":") {
+    // No scheme before the first path/query/fragment delimiter: relative URL.
+    return false;
+  }
+  return !SAFE_SCHEMES.has(cleaned.slice(0, delim).toLowerCase());
 }
 
 // External links open in a new tab, flagged with an icon so it is clear the
@@ -98,10 +139,15 @@ function createDocsLink(InternalLink: ElementType) {
       );
     }
     if (url !== undefined && hasUnsafeScheme(url)) {
-      // Neutralize a script-capable href: render the link text without a
-      // destination rather than passing it to the internal resolver, which
-      // would emit a live `<a href="javascript:...">`.
-      return <a {...props}>{children}</a>;
+      // Neutralize a script-capable href rather than passing it to the internal
+      // resolver, which would emit a live `<a href="javascript:...">`. Render a
+      // <span> — an href-less <a> is not a link and not focusable, so a span is
+      // honest about what shipped. This branch firing means a doc needs
+      // editing; the warning surfaces it in the static-export build log (file
+      // attribution is not knowable at this layer — the pipeline sanitizer is
+      // where per-file reporting belongs).
+      console.warn(`[docs-ui] neutralized unsafe link href: ${JSON.stringify(url)}`);
+      return <span className={props.className}>{children}</span>;
     }
     return (
       <InternalLink href={href} {...props}>

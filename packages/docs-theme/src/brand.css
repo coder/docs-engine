@@ -179,6 +179,26 @@ samp {
 }
 
 /*
+ * Layout for the corpus's deprecated `<img align="...">` attribute. The
+ * docs-ui image component translates the attribute into these classes instead
+ * of forwarding it, so presentation lives here in the theme.
+ */
+.doc-image-frame.doc-image-align-left {
+  float: left;
+  margin-right: 1rem;
+}
+
+.doc-image-frame.doc-image-align-right {
+  float: right;
+  margin-left: 1rem;
+}
+
+.doc-image-frame.doc-image-align-center {
+  width: fit-content;
+  margin-inline: auto;
+}
+
+/*
  * Frosted-glass frame around each screenshot (inspired by coder.com): a
  * ~10px translucent white pad with a white outline and a blur that frosts
  * the brand backdrop showing through. ImageZoom wraps the <img> in
