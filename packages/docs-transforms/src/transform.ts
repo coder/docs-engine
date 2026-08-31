@@ -303,9 +303,7 @@ export function escapeCurlyBraces(content: string): string {
 // .mdx-forward normalization, no-op in the current .md pipeline: self-close void
 // elements so a future .mdx flip does not error on a bare "<br>".
 const VOID_ELEMENTS = "area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr";
-// The attribute group consumes quoted values whole so a '>' inside one (e.g.
-// alt="Templates > Create") cannot end the match early and split the tag.
-const VOID_TAG = new RegExp(`<(${VOID_ELEMENTS})\\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\\s*(/?)>`, "gi");
+const VOID_TAG = new RegExp(`<(${VOID_ELEMENTS})\\b((?:"[^"]*"|'[^']*'|[^>])*?)\\s*(/?)>`, "gi");
 
 export function selfCloseVoidElements(content: string): string {
   return mapProseLines(content, (line) =>

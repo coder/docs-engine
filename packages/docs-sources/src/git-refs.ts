@@ -97,13 +97,15 @@ async function ensureClone(repo: string, cacheDir: string): Promise<void> {
 }
 
 /**
- * Resolve a ref to a concrete commit SHA. A fresh clone keeps most branches as
- * `origin/<branch>` remote-tracking refs while tags, the default branch, and
- * bare SHAs resolve directly, so try the bare ref first and then the `origin/`
- * form.
+ * Resolve a ref to a concrete commit SHA. Try the `origin/<ref>` remote-tracking
+ * form first, then the bare ref. A warm clone keeps a stale local copy of the
+ * default branch (git never fast-forwards a checked-out branch on fetch), so
+ * preferring `origin/<ref>` serves the freshly fetched commit instead of that
+ * stale local branch; tags and bare SHAs have no `origin/` form and fall through
+ * to the bare ref.
  */
 async function resolveCommit(cacheDir: string, ref: string, repo: string): Promise<string> {
-  for (const candidate of [ref, `origin/${ref}`]) {
+  for (const candidate of [`origin/${ref}`, ref]) {
     const commit = await revParse(cacheDir, candidate);
     if (commit) {
       return commit;
