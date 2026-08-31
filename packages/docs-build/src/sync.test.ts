@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import type { DocSource } from "@coder/docs-config";
+import { DocSyncError, syncDocSource } from "./sync";
+
+let dir: string;
+let contentDir: string;
+let publicDir: string;
+let imageSrc: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), "docs-sync-"));
+  contentDir = path.join(dir, "content", "docs");
+  publicDir = path.join(dir, "public");
+  imageSrc = path.join(dir, "src-images", "logo.svg");
+  await mkdir(path.dirname(imageSrc), { recursive: true });
+  await writeFile(imageSrc, "<svg/>");
+});
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+// A small in-memory corpus: a README homepage, an admin section with an index
+// and one child page, one inter-doc link, and one image reference.
+function source(): DocSource {
+  return {
+    files: [
+      {
+        path: "README.md",
+        content: "# About\n\nSee [admin](./admin/index.md) and [users](./admin/users.md).\n",
+      },
+      { path: "admin/index.md", content: "# Administration\n\nA ![logo](../images/logo.svg).\n" },
+      { path: "admin/users.md", content: "# Managing users\n\nBody.\n" },
+    ],
+    manifest: {
+      versions: ["main"],
+      routes: [
+        { title: "Home", path: "./README.md" },
+        {
+          title: "Administration",
+          path: "./admin/index.md",
+          children: [{ title: "Users", path: "./admin/users.md" }],
+        },
+      ],
+    },
+    images: [{ path: "/images/logo.svg", sourcePath: imageSrc }],
+  };
+}
+
+const read = (rel: string) => readFile(path.join(contentDir, rel), "utf8");
+const readMeta = async (dir_: string) =>
+  JSON.parse(await readFile(path.join(contentDir, dir_, "meta.json"), "utf8"));
+
+test("writes manifest pages with injected frontmatter and the H1 stripped", async () => {
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  assert.equal(result.pagesWritten, 3);
+
+  const index = await read("index.md");
+  // H1 "About" wins over the manifest title by default, and is stripped from the body.
+  assert.ok(index.startsWith('---\ntitle: "About"\n---\n'));
+  assert.doesNotMatch(index, /^#\s+About/m);
+
+  const users = await read("admin/users.md");
+  assert.ok(users.startsWith('---\ntitle: "Managing users"\n---\n'));
+});
+
+test("rewrites inter-doc links to routes and image links to served paths", async () => {
+  await syncDocSource(source(), { contentDir, publicDir });
+  const index = await read("index.md");
+  assert.match(index, /\[admin\]\(\/admin\)/);
+  assert.match(index, /\[users\]\(\/admin\/users\)/);
+  const admin = await read("admin/index.md");
+  assert.match(admin, /\[logo\]\(\/images\/logo\.svg\)/);
+});
+
+test("copies every image to its served path under publicDir", async () => {
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  assert.equal(result.imagesCopied, 1);
+  const copied = await stat(path.join(publicDir, "images", "logo.svg"));
+  assert.ok(copied.isFile());
+});
+
+test("generates per-directory meta.json in manifest order", async () => {
+  await syncDocSource(source(), { contentDir, publicDir });
+  assert.deepEqual(await readMeta(""), { pages: ["index", "admin"] });
+  assert.deepEqual(await readMeta("admin"), { title: "Administration", pages: ["users"] });
+});
+
+test("baseUrl prefixes inter-doc links but not root-absolute image paths", async () => {
+  await syncDocSource(source(), { contentDir, publicDir, baseUrl: "/@2.19" });
+  const index = await read("index.md");
+  assert.match(index, /\[admin\]\(\/@2\.19\/admin\)/);
+  const admin = await read("admin/index.md");
+  assert.match(admin, /\[logo\]\(\/images\/logo\.svg\)/);
+});
+
+test("rootTitle overrides the extracted title of the root page", async () => {
+  await syncDocSource(source(), { contentDir, publicDir, rootTitle: "Home" });
+  const index = await read("index.md");
+  assert.ok(index.startsWith('---\ntitle: "Home"\n---\n'));
+});
+
+test("clean re-sync removes stale output from a previous run", async () => {
+  await syncDocSource(source(), { contentDir, publicDir });
+  await writeFile(path.join(contentDir, "stale.md"), "old");
+  await syncDocSource(source(), { contentDir, publicDir });
+  await assert.rejects(() => read("stale.md"));
+});
+
+test("a strict failure leaves the previous synced output untouched", async () => {
+  await syncDocSource(source(), { contentDir, publicDir });
+  const bad = source();
+  bad.files[0] = { path: "README.md", content: "# About\n\n[gone](./missing.md)\n" };
+  await assert.rejects(() => syncDocSource(bad, { contentDir, publicDir }), DocSyncError);
+  // The failed sync must not have cleaned or partially overwritten the last good tree.
+  assert.match(await read("index.md"), /See \[admin\]/);
+  assert.match(await read("admin/users.md"), /Body\./);
+});
+
+test("leaves braces and angle brackets inside raw HTML blocks untouched", async () => {
+  const src = source();
+  src.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<table>\n<tr><td>{owner}</td><td>< 1 GB</td></tr>\n</table>\n",
+  };
+  await syncDocSource(src, { contentDir, publicDir });
+  const users = await read("admin/users.md");
+  // rehype-raw renders a backslash inside an HTML block literally, so the sync
+  // must not insert markdown escapes there.
+  assert.match(users, /<td>\{owner\}<\/td><td>< 1 GB<\/td>/);
+  assert.doesNotMatch(users, /\\\{|\\</);
+});
+
+test("refuses to clean an empty or root contentDir", async () => {
+  await assert.rejects(() => syncDocSource(source(), { contentDir: "", publicDir }), /contentDir/);
+});
+
+test("strict mode throws DocSyncError on an unmapped inter-doc link", async () => {
+  const bad = source();
+  bad.files[0] = { path: "README.md", content: "# About\n\n[gone](./missing.md)\n" };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.equal(err.issues.unmappedLinks.length, 1);
+      assert.equal(err.issues.unmappedLinks[0]?.target, "missing.md");
+      return true;
+    },
+  );
+});
+
+test("strict mode reports an image reference with no source image", async () => {
+  const bad = source();
+  bad.files[1] = {
+    path: "admin/index.md",
+    content: "# Administration\n\nA ![gone](../images/missing.svg).\n",
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.equal(err.issues.unresolvedImages.length, 1);
+      assert.equal(err.issues.unresolvedImages[0]?.target, "images/missing.svg");
+      return true;
+    },
+  );
+});
+
+test("strict mode reports an unterminated HTML comment by its source line", async () => {
+  const bad = source();
+  // The opener sits on line 3 of the source file; the reported line must refer
+  // to the file the author edits, not the internal post-strip body.
+  bad.files[2] = { path: "admin/users.md", content: "# Managing users\n\n<!-- never closed\n\nBody.\n" };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.unclosedComments, [{ source: "admin/users.md", line: 3 }]);
+      return true;
+    },
+  );
+});
+
+test("strict mode reports malformed frontmatter", async () => {
+  const bad = source();
+  bad.files[2] = { path: "admin/users.md", content: "---\ntitle: [unclosed\n---\n\nBody.\n" };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.equal(err.issues.malformedFrontmatter.length, 1);
+      assert.equal(err.issues.malformedFrontmatter[0]?.source, "admin/users.md");
+      return true;
+    },
+  );
+});
+
+test("strict mode reports an output collision between manifest pages", async () => {
+  const bad = source();
+  // admin.md maps into the admin/ directory route, so it collides with
+  // admin/index.md on the same output path.
+  bad.files.push({ path: "admin.md", content: "# Admin dupe\n" });
+  bad.manifest.routes.push({ title: "Admin dupe", path: "./admin.md" });
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.equal(err.issues.outputCollisions.length, 1);
+      assert.equal(err.issues.outputCollisions[0]?.outRel, "admin/index.md");
+      assert.deepEqual(err.issues.outputCollisions[0]?.sources.sort(), ["admin.md", "admin/index.md"]);
+      return true;
+    },
+  );
+});
+
+test("strict mode reports a manifest route with no backing file", async () => {
+  const bad = source();
+  bad.manifest.routes.push({ title: "Ghost", path: "./ghost.md" });
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.equal(err.issues.missingManifestRoutes.length, 1);
+      assert.equal(err.issues.missingManifestRoutes[0]?.route, "ghost");
+      return true;
+    },
+  );
+});
+
+test("a manifest route backed by an .mdx source names the .md-only constraint", async () => {
+  const bad = source();
+  // read-tree collects .mdx files, but the sync emits only .md pages; the
+  // failure must say so instead of reading as a missing file.
+  bad.files.push({ path: "guide.mdx", content: "# Guide\n" });
+  bad.manifest.routes.push({ title: "Guide", path: "./guide.mdx" });
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.equal(err.issues.missingManifestRoutes.length, 1);
+      assert.match(err.message, /\.mdx sources are not synced; only \.md pages are emitted/);
+      return true;
+    },
+  );
+});
+
+test("strips source frontmatter and the H1 together, preferring the frontmatter title", async () => {
+  const src = source();
+  src.files[2] = {
+    path: "admin/users.md",
+    content: "---\ntitle: Config\ndescription: From fm\n---\n\n# Config heading\n\nBody.\n",
+  };
+  await syncDocSource(src, { contentDir, publicDir });
+  const users = await read("admin/users.md");
+  assert.ok(users.startsWith('---\ntitle: "Config"\ndescription: "From fm"\n---\n'));
+  // Neither the source frontmatter block nor the body H1 survives below the
+  // injected frontmatter.
+  assert.doesNotMatch(users, /# Config heading/);
+  assert.equal((users.match(/^---$/gm) ?? []).length, 2);
+  assert.match(users, /Body\./);
+});
+
+test("injects the manifest description when the source has none", async () => {
+  const src = source();
+  const admin = src.manifest.routes[1];
+  assert.ok(admin?.children?.[0]);
+  admin.children[0].description = "Manage users";
+  await syncDocSource(src, { contentDir, publicDir });
+  const users = await read("admin/users.md");
+  assert.ok(users.startsWith('---\ntitle: "Managing users"\ndescription: "Manage users"\n---\n'));
+});
+
+test("imageRemote serves images from the remote base and skips the copy", async () => {
+  const result = await syncDocSource(source(), {
+    contentDir,
+    publicDir,
+    imageRemote: "https://cdn.example",
+  });
+  assert.equal(result.imagesCopied, 0);
+  const admin = await read("admin/index.md");
+  assert.match(admin, /\[logo\]\(https:\/\/cdn\.example\/images\/logo\.svg\)/);
+  await assert.rejects(() => stat(path.join(publicDir, "images", "logo.svg")));
+});
+
+test("sourceLink rewrites links that escape the docs corpus", async () => {
+  const src = source();
+  src.files[2] = { path: "admin/users.md", content: "# Managing users\n\n[code](../../coderd/main.go)\n" };
+  await syncDocSource(src, {
+    contentDir,
+    publicDir,
+    sourceLink: (repoRel) => `https://github.com/coder/coder/blob/main/${repoRel}`,
+  });
+  const users = await read("admin/users.md");
+  assert.match(users, /\[code\]\(https:\/\/github\.com\/coder\/coder\/blob\/main\/coderd\/main\.go\)/);
+});
+
+test("counts source files the manifest omits without writing them", async () => {
+  const src = source();
+  src.files.push({ path: "orphan.md", content: "# Orphan\n" });
+  const result = await syncDocSource(src, { contentDir, publicDir });
+  assert.equal(result.pagesWritten, 3);
+  assert.equal(result.skippedNonManifest, 1);
+  await assert.rejects(() => read("orphan.md"));
+});
+
+test("non-strict mode reports issues in the result instead of throwing", async () => {
+  const bad = source();
+  bad.files[0] = { path: "README.md", content: "# About\n\n[gone](./missing.md)\n" };
+  const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.equal(result.issues.unmappedLinks.length, 1);
+  assert.equal(result.pagesWritten, 3);
+});

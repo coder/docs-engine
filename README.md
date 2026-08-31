@@ -10,7 +10,7 @@ transforms, theme, and framework-agnostic UI components, published as a set of
 
 ## Status
 
-Work in progress. The engine is implemented across the six `@coder/*` packages
+Work in progress. The engine is implemented across the seven `@coder/*` packages
 below, each with its own tests. The repository license is still being finalized,
 so nothing here is published to npm yet.
 
@@ -23,13 +23,14 @@ This is a [pnpm](https://pnpm.io) + [Turborepo](https://turbo.build) monorepo.
 | `@coder/docs-config` | Typed configuration schema and shared content contracts |
 | `@coder/docs-sources` | Versions/content providers (git refs and a local tree) |
 | `@coder/docs-transforms` | remark/rehype plugins and pure content transforms |
+| `@coder/docs-build` | The docs sync: materializes a provider `DocSource` as a Fumadocs content tree |
 | `@coder/docs-ui` | Framework-agnostic React components (MDX map, OS-aware tabs, brand mark) |
 | `@coder/docs-theme` | Fumadocs token overrides and brand CSS (CSS-only) |
 | `@coder/docs-next` | Fumadocs App Router (Next.js) adapter |
 
-Workspace dependencies: `docs-sources` depends on `docs-config`; `docs-next`
-depends on `docs-config` and `docs-ui`. The other packages have no workspace
-dependencies.
+Workspace dependencies: `docs-sources` depends on `docs-config`; `docs-build`
+depends on `docs-config` and `docs-transforms`; `docs-next` depends on
+`docs-config` and `docs-ui`. The other packages have no workspace dependencies.
 
 ## Development
 

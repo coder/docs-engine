@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -25,6 +25,8 @@ async function commitDocs(readme: string): Promise<void> {
     JSON.stringify({ versions: ["main"], routes: [{ title: "Home", path: "./README.md" }] }),
   );
   await writeFile(path.join(repo, "docs", "README.md"), readme);
+  await mkdir(path.join(repo, "docs", "images"), { recursive: true });
+  await writeFile(path.join(repo, "docs", "images", "logo.svg"), "<svg>fixture</svg>");
   await git(repo, ["add", "-A"]);
   await git(repo, ["commit", "-m", "docs"]);
 }
@@ -71,6 +73,16 @@ test("createGitRefsProvider loads a branch ref from the same clone", async () =>
   await provider.loadVersion(versions[0] as DocVersion);
   const source = await provider.loadVersion(versions[1] as DocVersion);
   assert.equal(source.files.find((file) => file.path === "README.md")?.content, "# preview\n");
+});
+
+test("createGitRefsProvider returns image sourcePaths that outlive the load", async () => {
+  const provider = createGitRefsProvider({ repo, versions, cacheDir });
+  const source = await provider.loadVersion(versions[0] as DocVersion);
+  const image = source.images.find((i) => i.path === "/images/logo.svg");
+  assert.ok(image, "expected the fixture image in the DocSource");
+  // The detached worktree is disposed before loadVersion resolves; the DocImage
+  // contract says sourcePath is read at build time, so the bytes must survive.
+  assert.equal(await readFile(image.sourcePath, "utf8"), "<svg>fixture</svg>");
 });
 
 test("createGitRefsProvider rejects an unresolvable ref", async () => {

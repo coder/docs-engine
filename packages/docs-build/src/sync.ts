@@ -1,0 +1,434 @@
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { DocImage, DocSource } from "@coder/docs-config";
+import {
+  buildDirModel,
+  buildDirRoutes,
+  buildFileMap,
+  buildManifestModel,
+  buildMeta,
+  extractTitle,
+  findUnbackedManifestRoutes,
+  FrontmatterError,
+  normalizeFences,
+  normalizeStepHeadings,
+  rewriteContent,
+  type RewriteContext,
+  selfCloseVoidElements,
+  stripHtmlComments,
+} from "@coder/docs-transforms";
+
+/**
+ * Options for `syncDocSource`.
+ *
+ * `contentDir` and `publicDir` are the only required inputs: one version's
+ * Markdown and `meta.json` are written under `contentDir` (the app's
+ * `fumadocs-mdx` content root), and its images are copied under `publicDir` at
+ * the root-absolute path they are served from.
+ */
+export interface SyncDocSourceOptions {
+  /** Content root the version's `.md` + `meta.json` are written to. */
+  contentDir: string;
+  /** Public root images are copied into, at their served path. */
+  publicDir: string;
+  /**
+   * URL prefix baked into rewritten inter-doc links so they carry the version
+   * prefix (for example `/@2.19`). Empty (the default) is the mainline version
+   * at the site root. A trailing slash is ignored. Pass `versionBaseUrl(version)`
+   * from `@coder/docs-next`.
+   */
+  baseUrl?: string;
+  /**
+   * Title for the root (`""`) page, overriding the title extracted from its
+   * source. The coder/coder corpus titles its README "About" for the coder.com
+   * landing page but renders it as "Home" in the sidebar; a consumer passes
+   * `rootTitle: "Home"` to match.
+   */
+  rootTitle?: string;
+  /**
+   * Resolve a repo-relative path that escapes the docs corpus (for example a
+   * `../../coderd` source-tree link) to an absolute URL, typically a GitHub
+   * `blob`/`tree` link at the version's ref. Omitted, such links are left
+   * unchanged.
+   */
+  sourceLink?: (repoRel: string) => string | null;
+  /**
+   * Serve images from this remote base (`${imageRemote}/${rel}`) instead of
+   * copying them locally. Empty (the default) copies every image under
+   * `publicDir` for a self-contained bundle.
+   */
+  imageRemote?: string;
+  /**
+   * Remove `contentDir` before writing for a clean re-sync. Defaults to true.
+   * Only content is cleaned: images are additive under `publicDir` (which may
+   * be shared across versions), so an image deleted or renamed upstream leaves
+   * its old copy behind until `publicDir` itself is rebuilt.
+   */
+  clean?: boolean;
+  /** Throw `DocSyncError` when any blocking issue is found. Defaults to true. */
+  strict?: boolean;
+}
+
+/**
+ * Content defects collected during a sync. Each would otherwise ship silently
+ * (a dead link, a broken image, a blanked page, a dropped sidebar entry), so in
+ * strict mode any non-empty group fails the sync via `DocSyncError`.
+ */
+export interface SyncIssues {
+  /** Inter-doc `.md` links that resolve to no synced page. */
+  unmappedLinks: { source: string; target: string }[];
+  /** Image references with no matching image in the `DocSource`. */
+  unresolvedImages: { source: string; target: string }[];
+  /** Files with an HTML comment opened with `<!--` that never closes. */
+  unclosedComments: { source: string; line: number }[];
+  /** Files whose leading `---` block is not valid YAML frontmatter. */
+  malformedFrontmatter: { source: string; reason: string }[];
+  /** Output paths claimed by more than one source file. */
+  outputCollisions: { outRel: string; sources: string[] }[];
+  /** Manifest routes with no backing source file. */
+  missingManifestRoutes: { route: string; path: string | null }[];
+}
+
+/** Summary returned by a successful `syncDocSource`. */
+export interface SyncResult {
+  pagesWritten: number;
+  metaFilesWritten: number;
+  imagesCopied: number;
+  /** Files present in the source but omitted because the manifest omits them. */
+  skippedNonManifest: number;
+  issues: SyncIssues;
+}
+
+/**
+ * Thrown by `syncDocSource` in strict mode when the content has blocking issues.
+ * The `issues` are attached so a caller can inspect or reformat them; the message
+ * lists each defect with the source that carries it.
+ */
+export class DocSyncError extends Error {
+  issues: SyncIssues;
+  constructor(issues: SyncIssues) {
+    super(formatIssues(issues));
+    this.name = "DocSyncError";
+    this.issues = issues;
+  }
+}
+
+function emptyIssues(): SyncIssues {
+  return {
+    unmappedLinks: [],
+    unresolvedImages: [],
+    unclosedComments: [],
+    malformedFrontmatter: [],
+    outputCollisions: [],
+    missingManifestRoutes: [],
+  };
+}
+
+function hasIssues(i: SyncIssues): boolean {
+  return (
+    i.unmappedLinks.length > 0 ||
+    i.unresolvedImages.length > 0 ||
+    i.unclosedComments.length > 0 ||
+    i.malformedFrontmatter.length > 0 ||
+    i.outputCollisions.length > 0 ||
+    i.missingManifestRoutes.length > 0
+  );
+}
+
+function formatIssues(i: SyncIssues): string {
+  const parts: string[] = [];
+  if (i.unmappedLinks.length > 0) {
+    parts.push(
+      `${i.unmappedLinks.length} inter-doc link(s) resolve to no synced page:\n${i.unmappedLinks
+        .map((u) => `  ${u.source} -> ${u.target}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.unresolvedImages.length > 0) {
+    parts.push(
+      `${i.unresolvedImages.length} image reference(s) resolve to no source image:\n${i.unresolvedImages
+        .map((u) => `  ${u.source} -> ${u.target}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.unclosedComments.length > 0) {
+    parts.push(
+      `${i.unclosedComments.length} unterminated HTML comment(s):\n${i.unclosedComments
+        .map((u) => `  ${u.source}:${u.line}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.malformedFrontmatter.length > 0) {
+    parts.push(
+      `${i.malformedFrontmatter.length} file(s) with invalid YAML frontmatter:\n${i.malformedFrontmatter
+        .map((u) => `  ${u.source}: ${u.reason}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.outputCollisions.length > 0) {
+    parts.push(
+      `${i.outputCollisions.length} output path(s) claimed by multiple sources:\n${i.outputCollisions
+        .map((u) => `  ${u.outRel} <- ${u.sources.join(", ")}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.missingManifestRoutes.length > 0) {
+    parts.push(
+      `${i.missingManifestRoutes.length} manifest route(s) with no backing file:\n${i.missingManifestRoutes
+        .map(
+          // Only .md pages are emitted; name that constraint when it is the
+          // cause, so a manifest route backed by an .mdx source fails loudly
+          // instead of reading as a missing file.
+          (u) =>
+            `  ${u.route || "(root)"} <- ${u.path ?? "(no path)"}${
+              u.path?.toLowerCase().endsWith(".mdx")
+                ? " (.mdx sources are not synced; only .md pages are emitted)"
+                : ""
+            }`,
+        )
+        .join("\n")}`,
+    );
+  }
+  return `docs sync found ${parts.length} blocking issue group(s):\n${parts.join("\n\n")}`;
+}
+
+function yamlString(s: string): string {
+  return JSON.stringify(String(s));
+}
+
+/**
+ * Materialize one version's `DocSource` onto disk as a Fumadocs content tree.
+ *
+ * Given the raw files, coder/coder manifest, and resolved images a versions
+ * provider returns, this writes:
+ *
+ * - `contentDir/**\/*.md`: each manifest page as Markdown with an injected
+ *   frontmatter `title` (and `description`), the leading H1 stripped, inter-doc
+ *   links rewritten to their routes (prefixed by `baseUrl`), image links pointed
+ *   at their served path, and the string-level transforms the MDX pipeline
+ *   relies on (fence, step-heading, and comment normalization, plus void-tag
+ *   self-closing; the `.mdx`-forward brace/angle escapes are deferred).
+ * - `contentDir/**\/meta.json`: per-directory ordering derived from the manifest.
+ * - `publicDir/**`: every image, copied to its served path (unless `imageRemote`
+ *   serves them remotely).
+ *
+ * Only pages named by the manifest are written, so the generated sidebar matches
+ * `manifest.json` exactly. The build-time MDX pipeline (`coderMdxOptions` in
+ * `@coder/docs-transforms`) handles the structural transforms (callouts, tabs,
+ * accordions, step grouping, highlighting); this sync handles everything that
+ * needs the whole-corpus view (routing, link rewriting, titles).
+ *
+ * Validation runs before anything is written: in strict mode (the default) any
+ * content defect throws `DocSyncError` with the previous output left untouched,
+ * rather than shipping silently. The write is idempotent: `contentDir` is
+ * cleared first (disable with `clean: false`).
+ */
+export async function syncDocSource(
+  source: DocSource,
+  options: SyncDocSourceOptions,
+): Promise<SyncResult> {
+  const { contentDir, publicDir } = options;
+  // contentDir is removed wholesale on a clean re-sync, so a misconfigured
+  // value ("" resolves to the cwd; "/" is the filesystem root) must never
+  // reach the rm below.
+  const resolvedContent = contentDir ? path.resolve(contentDir) : "";
+  if (!contentDir || resolvedContent === path.parse(resolvedContent).root) {
+    throw new Error(
+      `@coder/docs-build: refusing to sync into contentDir ${JSON.stringify(contentDir)}; pass a dedicated content directory`,
+    );
+  }
+  const baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
+  const imageRemote = options.imageRemote ?? "";
+  const clean = options.clean ?? true;
+  const strict = options.strict ?? true;
+
+  const routeHref = (route: string): string => {
+    const suffix = route === "" ? "" : `/${route}`;
+    return `${baseUrl}${suffix}` || "/";
+  };
+
+  const issues = emptyIssues();
+
+  // pass 1: map every markdown file to its output path + route.
+  const contentByRel = new Map(source.files.map((file) => [file.path, file.content]));
+  const allMd = source.files.map((file) => file.path).filter((rel) => rel.endsWith(".md"));
+  const dirRoutes = buildDirRoutes(allMd);
+  const { fileMap, collisions } = buildFileMap(allMd, dirRoutes);
+
+  // pass 2: manifest-driven titles, descriptions, and ordering.
+  const model = buildManifestModel(source.manifest, dirRoutes);
+  const { manifestMeta, manifestPathByRoute, routeOrder } = model;
+
+  // Restrict output to manifest pages so the generated sidebar mirrors the
+  // manifest; orphan files under the corpus are intentionally not emitted.
+  const manifestMd = allMd.filter((rel) => {
+    const mapped = fileMap.get(rel);
+    return mapped ? routeOrder.has(mapped.route) : false;
+  });
+  const manifestSet = new Set(manifestMd);
+
+  // Two sources mapping to one output silently overwrite; only manifest pages
+  // are written, so flag a collision only when it involves one.
+  issues.outputCollisions = collisions
+    .map(({ outRel, sources }) => ({
+      outRel,
+      sources: sources.filter((rel) => manifestSet.has(rel)),
+    }))
+    .filter(({ sources }) => sources.length > 1);
+
+  // A manifest route with no backing file is dropped from the sidebar with no
+  // page; collect each so a stale manifest entry fails the sync.
+  const backedRoutes = new Set(
+    allMd.map((rel) => fileMap.get(rel)?.route).filter((r): r is string => r !== undefined),
+  );
+  issues.missingManifestRoutes = findUnbackedManifestRoutes(
+    routeOrder,
+    manifestPathByRoute,
+    backedRoutes,
+  );
+
+  // Images: index by the docs-relative path a link resolves to. The copy to
+  // publicDir happens in the write phase below, after validation.
+  const imagesByRel = new Map<string, DocImage>(
+    source.images.map((image) => [image.path.replace(/^\/+/, ""), image]),
+  );
+
+  // A fresh rewrite context per file closes over the source path so an unmapped
+  // link or unresolved image is attributed to the doc it appears in.
+  const createRewriteCtx = (sourceRel: string): RewriteContext => ({
+    imageRemote,
+    resolveMd: (resolvedRel) => {
+      const mapped = fileMap.get(resolvedRel);
+      if (mapped) return routeHref(mapped.route);
+      issues.unmappedLinks.push({ source: sourceRel, target: resolvedRel });
+      return null;
+    },
+    copyImage: (resolvedRel) => {
+      if (imagesByRel.has(resolvedRel)) return `/${resolvedRel}`;
+      issues.unresolvedImages.push({ source: sourceRel, target: resolvedRel });
+      return null;
+    },
+    sourceLink: options.sourceLink,
+  });
+
+  // pass 3: rewrite content in memory. Writes happen only after validation so
+  // a strict failure never cleans away or partially overwrites the previous
+  // good output.
+  const pageWrites: { outRel: string; out: string }[] = [];
+  for (const rel of manifestMd) {
+    const mapped = fileMap.get(rel);
+    const raw = contentByRel.get(rel);
+    if (!mapped || raw === undefined) continue;
+    const { outRel, route } = mapped;
+
+    let extracted: ReturnType<typeof extractTitle>;
+    try {
+      extracted = extractTitle(raw, route, manifestMeta);
+    } catch (err) {
+      // A named frontmatter defect fails the sync below; anything else is a bug.
+      if (!(err instanceof FrontmatterError)) throw err;
+      issues.malformedFrontmatter.push({ source: rel, reason: err.reason });
+      continue;
+    }
+    const { title: extractedTitle, h1Line, frontmatterEnd, description: fmDescription } = extracted;
+    const title =
+      route === "" && options.rootTitle !== undefined ? options.rootTitle : extractedTitle;
+
+    // Comments are stripped from the raw content first: stripHtmlComments
+    // preserves line count, so extractTitle's frontmatter/H1 indices below stay
+    // valid and a reported unclosed-comment line refers to the source file the
+    // author edits, not an internal post-strip body.
+    const stripped = stripHtmlComments(raw);
+    if (stripped.unclosedCommentLine !== null) {
+      issues.unclosedComments.push({ source: rel, line: stripped.unclosedCommentLine });
+    }
+
+    // Strip the leading frontmatter block and the body H1 in one pass so neither
+    // survives beneath the injected frontmatter.
+    let body = stripped.content;
+    if (frontmatterEnd > 0 || h1Line >= 0) {
+      const lines = body.split("\n");
+      const drop = new Set<number>();
+      for (let i = 0; i < frontmatterEnd; i++) drop.add(i);
+      if (h1Line >= 0) {
+        drop.add(h1Line);
+        let after = h1Line + 1;
+        if (lines[after] === "") {
+          drop.add(after);
+          after++;
+        }
+        // A decorative `---` directly under the H1 would render as a stray <hr>.
+        if (/^---\s*$/.test(lines[after] ?? "")) drop.add(after);
+      }
+      body = lines.filter((_, i) => !drop.has(i)).join("\n");
+    }
+
+    body = rewriteContent(body, rel, createRewriteCtx(rel));
+    body = normalizeFences(body);
+    body = normalizeStepHeadings(body);
+    // The .mdx-forward brace/angle-bracket escapes are NOT applied: the pipeline
+    // compiles .md (no JSX/expression parsing, so they buy nothing), and inside
+    // a raw HTML block rehype-raw renders the inserted backslash literally,
+    // corrupting content like <td>{owner}</td>. Re-add them with the
+    // .mdx flip once they are HTML-block aware.
+    body = selfCloseVoidElements(body);
+
+    const description = fmDescription || manifestMeta.get(route)?.description;
+    const fm = [`title: ${yamlString(title)}`];
+    if (description) fm.push(`description: ${yamlString(description)}`);
+    const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
+    pageWrites.push({ outRel, out });
+  }
+
+  // pass 4: meta.json per directory, still in memory.
+  const dirModel = buildDirModel(
+    manifestMd.map((rel) => fileMap.get(rel)?.outRel).filter((o): o is string => o !== undefined),
+  );
+  const metas = buildMeta(dirModel, model);
+
+  // Validation is complete; in strict mode fail before anything touches disk.
+  if (strict && hasIssues(issues)) throw new DocSyncError(issues);
+
+  // write phase: clean, pages, metas, images.
+  if (clean) {
+    await rm(contentDir, { recursive: true, force: true });
+  }
+  await mkdir(contentDir, { recursive: true });
+
+  let pagesWritten = 0;
+  for (const { outRel, out } of pageWrites) {
+    const dest = path.join(contentDir, outRel);
+    await mkdir(path.dirname(dest), { recursive: true });
+    await writeFile(dest, out);
+    pagesWritten++;
+  }
+
+  let metaFilesWritten = 0;
+  for (const { dir, title, pages } of metas) {
+    const metaObj = title ? { title, pages } : { pages };
+    const dest = path.join(contentDir, dir, "meta.json");
+    await mkdir(path.dirname(dest), { recursive: true });
+    await writeFile(dest, `${JSON.stringify(metaObj, null, 2)}\n`);
+    metaFilesWritten++;
+  }
+
+  // Ship every image, referenced or not, so a hot-linked path never 404s.
+  let imagesCopied = 0;
+  if (!imageRemote) {
+    for (const image of source.images) {
+      const rel = image.path.replace(/^\/+/, "");
+      const dest = path.join(publicDir, rel);
+      await mkdir(path.dirname(dest), { recursive: true });
+      await cp(image.sourcePath, dest);
+      imagesCopied++;
+    }
+  }
+
+  return {
+    pagesWritten,
+    metaFilesWritten,
+    imagesCopied,
+    skippedNonManifest: allMd.length - manifestMd.length,
+    issues,
+  };
+}
