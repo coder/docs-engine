@@ -1,4 +1,4 @@
-// jsdom environment for the offlinedocs component tests, loaded as a Node
+// jsdom environment for the docs-ui component tests, loaded as a Node
 // --import preload so the DOM globals exist before React DOM and fumadocs-ui
 // are imported by any test file. Kept as plain .mjs outside src/ so it is not
 // part of the TypeScript build and needs no jsdom type stubs.
@@ -7,16 +7,20 @@
 // expect a handful of browser globals jsdom does not provide on its own
 // (ResizeObserver, matchMedia, requestAnimationFrame, scrollIntoView). They are
 // stubbed minimally: the tests assert tab-panel state, not layout or animation.
-import { JSDOM } from "jsdom";
+import { JSDOM, ResourceLoader } from "jsdom";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
-  url: "https://offlinedocs.test/",
+  url: "https://docs-engine.test/",
   // Pin a Linux user agent so OS detection is deterministic on every host.
   // jsdom otherwise defaults to `Mozilla/5.0 (${process.platform}) ...`, which
   // is host-dependent: on macOS the "darwin" platform substring-matches the
   // Windows check, so the first-visit OS-seed test seeds "windows" and fails.
-  userAgent:
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  // jsdom only honors a user agent supplied through a ResourceLoader; a
+  // top-level userAgent option is silently ignored.
+  resources: new ResourceLoader({
+    userAgent:
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  }),
   pretendToBeVisual: true,
 });
 const { window } = dom;

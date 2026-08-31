@@ -16,7 +16,7 @@ export interface DocsPageData extends PageData {
 }
 
 /**
- * A framework-agnostic docs source: the object returned by Fumadocs'
+ * A docs source: the object returned by Fumadocs'
  * `loader()`. The building blocks in this package accept this type, so the
  * consumer owns `source.config.ts` and the `fumadocs-mdx` wiring.
  *
