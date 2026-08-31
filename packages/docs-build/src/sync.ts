@@ -58,7 +58,12 @@ export interface SyncDocSourceOptions {
    * `publicDir` for a self-contained bundle.
    */
   imageRemote?: string;
-  /** Remove `contentDir` before writing for a clean re-sync. Defaults to true. */
+  /**
+   * Remove `contentDir` before writing for a clean re-sync. Defaults to true.
+   * Only content is cleaned: images are additive under `publicDir` (which may
+   * be shared across versions), so an image deleted or renamed upstream leaves
+   * its old copy behind until `publicDir` itself is rebuilt.
+   */
   clean?: boolean;
   /** Throw `DocSyncError` when any blocking issue is found. Defaults to true. */
   strict?: boolean;
@@ -170,7 +175,17 @@ function formatIssues(i: SyncIssues): string {
   if (i.missingManifestRoutes.length > 0) {
     parts.push(
       `${i.missingManifestRoutes.length} manifest route(s) with no backing file:\n${i.missingManifestRoutes
-        .map((u) => `  ${u.route || "(root)"} <- ${u.path ?? "(no path)"}`)
+        .map(
+          // Only .md pages are emitted; name that constraint when it is the
+          // cause, so a manifest route backed by an .mdx source fails loudly
+          // instead of reading as a missing file.
+          (u) =>
+            `  ${u.route || "(root)"} <- ${u.path ?? "(no path)"}${
+              u.path?.toLowerCase().endsWith(".mdx")
+                ? " (.mdx sources are not synced; only .md pages are emitted)"
+                : ""
+            }`,
+        )
         .join("\n")}`,
     );
   }
@@ -192,7 +207,7 @@ function yamlString(s: string): string {
  *   links rewritten to their routes (prefixed by `baseUrl`), image links pointed
  *   at their served path, and the string-level transforms the MDX pipeline
  *   relies on (fence, step-heading, and comment normalization, plus void-tag
- *   self-closing; the `.mdx`-forward brace/angle escapes are deferred, DOCS-758).
+ *   self-closing; the `.mdx`-forward brace/angle escapes are deferred).
  * - `contentDir/**\/meta.json`: per-directory ordering derived from the manifest.
  * - `publicDir/**`: every image, copied to its served path (unless `imageRemote`
  *   serves them remotely).
@@ -319,11 +334,20 @@ export async function syncDocSource(
     const title =
       route === "" && options.rootTitle !== undefined ? options.rootTitle : extractedTitle;
 
+    // Comments are stripped from the raw content first: stripHtmlComments
+    // preserves line count, so extractTitle's frontmatter/H1 indices below stay
+    // valid and a reported unclosed-comment line refers to the source file the
+    // author edits, not an internal post-strip body.
+    const stripped = stripHtmlComments(raw);
+    if (stripped.unclosedCommentLine !== null) {
+      issues.unclosedComments.push({ source: rel, line: stripped.unclosedCommentLine });
+    }
+
     // Strip the leading frontmatter block and the body H1 in one pass so neither
     // survives beneath the injected frontmatter.
-    let body = raw;
+    let body = stripped.content;
     if (frontmatterEnd > 0 || h1Line >= 0) {
-      const lines = raw.split("\n");
+      const lines = body.split("\n");
       const drop = new Set<number>();
       for (let i = 0; i < frontmatterEnd; i++) drop.add(i);
       if (h1Line >= 0) {
@@ -339,18 +363,13 @@ export async function syncDocSource(
       body = lines.filter((_, i) => !drop.has(i)).join("\n");
     }
 
-    const stripped = stripHtmlComments(body);
-    body = stripped.content;
-    if (stripped.unclosedCommentLine !== null) {
-      issues.unclosedComments.push({ source: rel, line: stripped.unclosedCommentLine });
-    }
     body = rewriteContent(body, rel, createRewriteCtx(rel));
     body = normalizeFences(body);
     body = normalizeStepHeadings(body);
     // The .mdx-forward brace/angle-bracket escapes are NOT applied: the pipeline
     // compiles .md (no JSX/expression parsing, so they buy nothing), and inside
     // a raw HTML block rehype-raw renders the inserted backslash literally,
-    // corrupting content like <td>{owner}</td> (DOCS-758). Re-add them with the
+    // corrupting content like <td>{owner}</td>. Re-add them with the
     // .mdx flip once they are HTML-block aware.
     body = selfCloseVoidElements(body);
 

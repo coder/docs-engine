@@ -78,8 +78,10 @@ export function createGitRefsProvider(options: GitRefsProviderOptions): Versions
           const source = await readDocTree(path.join(worktree, docsPath), readOptions);
           // The worktree is disposed in the finally below, but the DocImage
           // contract promises sourcePath is readable at build time — so image
-          // bytes are copied to a per-commit dir that outlives this call (same
-          // tmpdir lifecycle as the worktrees).
+          // bytes are copied to a per-commit dir that outlives this call. These
+          // dirs are never removed here (the provider cannot know when the
+          // caller is done reading them): growth is bounded by distinct commits
+          // loaded, and reclamation leans on OS tmp reaping.
           const images = await persistImages(source.images, path.join(imagesRoot, commit));
           return { ...source, images };
         } finally {
