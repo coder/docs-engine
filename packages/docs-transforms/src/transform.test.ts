@@ -290,8 +290,8 @@ test("parseFrontmatter throws a labeled FrontmatterError on invalid YAML", () =>
 test("rewriteTarget resolves .md links and images through ctx", () => {
   const ctx = {
     imageRemote: "",
-    resolveMd: (rel) => (rel === "guide.md" ? "/guide" : null),
-    copyImage: (rel) => `/assets/${rel}`,
+    resolveMd: (rel: string) => (rel === "guide.md" ? "/guide" : null),
+    copyImage: (rel: string) => `/assets/${rel}`,
   };
   // External links and bare anchors are left unchanged.
   assert.equal(rewriteTarget("https://x.dev", "b.md", ctx), null);
@@ -320,7 +320,7 @@ test("rewriteTarget points source-tree links at GitHub via ctx.sourceLink", () =
     imageRemote: "",
     resolveMd: () => null,
     copyImage: () => null,
-    sourceLink: (repoRel) => `https://gh/${repoRel}`,
+    sourceLink: (repoRel: string) => `https://gh/${repoRel}`,
   };
   // A non-image target that escapes docs/ is handed to sourceLink.
   assert.equal(rewriteTarget("../../coderd", "install/x.md", ctx), "https://gh/coderd");
@@ -345,7 +345,7 @@ test("rewriteTarget points source-tree links at GitHub via ctx.sourceLink", () =
 test("rewriteContent rewrites markdown links and html attrs, skips fences", () => {
   const ctx = {
     imageRemote: "",
-    resolveMd: (rel) => (rel === "b.md" ? "/b" : null),
+    resolveMd: (rel: string) => (rel === "b.md" ? "/b" : null),
     copyImage: () => null,
   };
   assert.equal(rewriteContent("see [x](b.md)", "a.md", ctx), "see [x](/b)");

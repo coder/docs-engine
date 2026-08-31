@@ -44,7 +44,7 @@ test("image optimization is disabled and raw HTML is preserved", () => {
 
 test("shiki falls back to plain text for unknown fences", () => {
   const code = coderMdxOptions.rehypeCodeOptions;
-  assert.ok(code && code !== false);
+  assert.ok(code);
   assert.equal((code as { fallbackLanguage?: string }).fallbackLanguage, "text");
   assert.equal((code as { lazy?: boolean }).lazy, true);
 });

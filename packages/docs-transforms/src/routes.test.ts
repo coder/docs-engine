@@ -42,7 +42,7 @@ test("mapMdPath emits index.md when a file's route collides with a directory", (
 
 test("manifestRoute maps a node path and returns null for grouping nodes", () => {
   const dirRoutes = buildDirRoutes(["a/b.md"]);
-  assert.equal(manifestRoute({ path: "./a/b.md" }, dirRoutes), "a/b");
+  assert.equal(manifestRoute({ title: "A/B", path: "./a/b.md" }, dirRoutes), "a/b");
   assert.equal(manifestRoute({ title: "Group" }, dirRoutes), null);
 });
 
@@ -50,10 +50,14 @@ test("buildFileMap flags distinct sources that slugify to one output path", () =
   // Separator-only (foo-bar vs foo_bar) and case-only differences collapse to one route.
   const allMd = ["foo-bar.md", "foo_bar.md", "unique.md"];
   const { fileMap, collisions } = buildFileMap(allMd, buildDirRoutes(allMd));
-  assert.equal(fileMap.get("foo-bar.md").outRel, "foo-bar.md");
+  const fooBar = fileMap.get("foo-bar.md");
+  assert(fooBar);
+  assert.equal(fooBar.outRel, "foo-bar.md");
   assert.equal(collisions.length, 1);
-  assert.equal(collisions[0].outRel, "foo-bar.md");
-  assert.deepEqual([...collisions[0].sources].sort(), ["foo-bar.md", "foo_bar.md"]);
+  const [collision] = collisions;
+  assert(collision);
+  assert.equal(collision.outRel, "foo-bar.md");
+  assert.deepEqual([...collision.sources].sort(), ["foo-bar.md", "foo_bar.md"]);
 });
 
 test("buildFileMap reports no collision for distinct routes", () => {
@@ -67,6 +71,7 @@ test("buildManifestModel derives order from the manifest, not the filesystem", (
   const dirRoutes = buildDirRoutes(allMd);
   // Order follows the manifest (beta before alpha) even though alpha sorts first on disk.
   const manifest = {
+    versions: [],
     routes: [
       { title: "Beta", path: "beta.md" },
       { title: "Alpha", path: "alpha.md" },
@@ -75,7 +80,9 @@ test("buildManifestModel derives order from the manifest, not the filesystem", (
   const { routeOrder, manifestMeta } = buildManifestModel(manifest, dirRoutes);
   assert.equal(routeOrder.get("beta"), 0);
   assert.equal(routeOrder.get("alpha"), 1);
-  assert.equal(manifestMeta.get("alpha").title, "Alpha");
+  const alpha = manifestMeta.get("alpha");
+  assert(alpha);
+  assert.equal(alpha.title, "Alpha");
 });
 
 test("buildManifestModel tolerates a duplicate manifest entry", () => {
@@ -83,6 +90,7 @@ test("buildManifestModel tolerates a duplicate manifest entry", () => {
   const dirRoutes = buildDirRoutes(allMd);
   // The same path listed twice keeps its first-seen order and metadata.
   const manifest = {
+    versions: [],
     routes: [
       { title: "First", path: "dup.md" },
       { title: "Second", path: "dup.md" },
@@ -91,7 +99,9 @@ test("buildManifestModel tolerates a duplicate manifest entry", () => {
   const { routeOrder, manifestMeta } = buildManifestModel(manifest, dirRoutes);
   assert.equal(routeOrder.size, 1);
   assert.equal(routeOrder.get("dup"), 0);
-  assert.equal(manifestMeta.get("dup").title, "First");
+  const dup = manifestMeta.get("dup");
+  assert(dup);
+  assert.equal(dup.title, "First");
 });
 
 test("findUnbackedManifestRoutes flags a manifest route with no backing file", () => {
@@ -101,13 +111,14 @@ test("findUnbackedManifestRoutes flags a manifest route with no backing file", (
   const dirRoutes = buildDirRoutes(allMd);
   const { fileMap } = buildFileMap(allMd, dirRoutes);
   const manifest = {
+    versions: [],
     routes: [
       { title: "Present", path: "present.md" },
       { title: "Missing", path: "missing.md" },
     ],
   };
   const { routeOrder, manifestPathByRoute } = buildManifestModel(manifest, dirRoutes);
-  const backedRoutes = new Set(allMd.map((rel) => fileMap.get(rel).route));
+  const backedRoutes = new Set([...fileMap.values()].map((mapped) => mapped.route));
   assert.deepEqual(findUnbackedManifestRoutes(routeOrder, manifestPathByRoute, backedRoutes), [
     { route: "missing", path: "missing.md" },
   ]);
@@ -118,13 +129,14 @@ test("findUnbackedManifestRoutes returns nothing when every route is backed", ()
   const dirRoutes = buildDirRoutes(allMd);
   const { fileMap } = buildFileMap(allMd, dirRoutes);
   const manifest = {
+    versions: [],
     routes: [
       { title: "A", path: "a.md" },
       { title: "B", path: "b.md" },
     ],
   };
   const { routeOrder, manifestPathByRoute } = buildManifestModel(manifest, dirRoutes);
-  const backedRoutes = new Set(allMd.map((rel) => fileMap.get(rel).route));
+  const backedRoutes = new Set([...fileMap.values()].map((mapped) => mapped.route));
   assert.deepEqual(findUnbackedManifestRoutes(routeOrder, manifestPathByRoute, backedRoutes), []);
 });
 
@@ -133,6 +145,7 @@ test("buildMeta orders children by manifest child order, then by name", () => {
   const dirRoutes = buildDirRoutes(allMd);
   // Children listed out of alphabetical order (c, a, b) must follow the manifest.
   const manifest = {
+    versions: [],
     routes: [
       {
         title: "G",
@@ -149,6 +162,7 @@ test("buildMeta orders children by manifest child order, then by name", () => {
   const dirModel = buildDirModel(allMd.map((rel) => mapMdPath(rel, dirRoutes).outRel));
   const metas = buildMeta(dirModel, model);
   const g = metas.find((m) => m.dir === "g");
+  assert(g);
   assert.deepEqual(g.pages, ["c", "a", "b"]);
   assert.equal(g.title, "G");
 });
@@ -158,6 +172,7 @@ test("buildMeta appends unlisted pages after listed ones, ordered by name", () =
   const dirRoutes = buildDirRoutes(allMd);
   // g/a is a manifest page but not in g's child list, so it falls after g/z.
   const manifest = {
+    versions: [],
     routes: [
       {
         title: "G",
@@ -170,6 +185,7 @@ test("buildMeta appends unlisted pages after listed ones, ordered by name", () =
   const model = buildManifestModel(manifest, dirRoutes);
   const dirModel = buildDirModel(allMd.map((rel) => mapMdPath(rel, dirRoutes).outRel));
   const g = buildMeta(dirModel, model).find((m) => m.dir === "g");
+  assert(g);
   assert.deepEqual(g.pages, ["z", "a"]);
 });
 
@@ -185,6 +201,7 @@ test("buildMeta places a homepage-mapped section's directories by manifest posit
   ];
   const dirRoutes = buildDirRoutes(allMd);
   const manifest = {
+    versions: [],
     routes: [
       {
         title: "About",
@@ -204,6 +221,7 @@ test("buildMeta places a homepage-mapped section's directories by manifest posit
   const model = buildManifestModel(manifest, dirRoutes);
   const dirModel = buildDirModel(allMd.map((rel) => mapMdPath(rel, dirRoutes).outRel));
   const root = buildMeta(dirModel, model).find((m) => m.dir === "");
+  assert(root);
   assert.deepEqual(root.pages, ["index", "about", "support", "reference"]);
 });
 
@@ -212,6 +230,7 @@ test("buildMeta orders root sections by manifest document order, not disk order"
   const allMd = ["README.md", "apple/index.md", "zebra/index.md"];
   const dirRoutes = buildDirRoutes(allMd);
   const manifest = {
+    versions: [],
     routes: [
       { title: "Zebra", path: "./zebra/index.md" },
       { title: "Apple", path: "./apple/index.md" },
@@ -220,6 +239,7 @@ test("buildMeta orders root sections by manifest document order, not disk order"
   const model = buildManifestModel(manifest, dirRoutes);
   const dirModel = buildDirModel(allMd.map((rel) => mapMdPath(rel, dirRoutes).outRel));
   const root = buildMeta(dirModel, model).find((m) => m.dir === "");
+  assert(root);
   assert.deepEqual(root.pages, ["index", "zebra", "apple"]);
 });
 
@@ -235,6 +255,7 @@ test("buildMeta keeps a section in place when an earlier section links into it",
   ];
   const dirRoutes = buildDirRoutes(allMd);
   const manifest = {
+    versions: [],
     routes: [
       {
         title: "Guides",
@@ -251,5 +272,6 @@ test("buildMeta keeps a section in place when an earlier section links into it",
   const model = buildManifestModel(manifest, dirRoutes);
   const dirModel = buildDirModel(allMd.map((rel) => mapMdPath(rel, dirRoutes).outRel));
   const root = buildMeta(dirModel, model).find((m) => m.dir === "");
+  assert(root);
   assert.deepEqual(root.pages, ["index", "guides", "extras", "reference"]);
 });
