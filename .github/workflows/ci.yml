@@ -28,5 +28,7 @@ jobs:
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+      # Tests run serially (--concurrency=1): parallel tsx-loaded suites
+      # starve under CPU contention and fail whole-file (DOCS-778 has the analysis).
       - name: Test
         run: pnpm test
