@@ -11,13 +11,13 @@
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "turbo run test --concurrency=1",
     "lint": "biome lint .",
     "format": "biome format --write ."
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
     "turbo": "^2.0.0",
-    "typescript": "^5.5.0"
+    "typescript": "catalog:"
   }
 }
