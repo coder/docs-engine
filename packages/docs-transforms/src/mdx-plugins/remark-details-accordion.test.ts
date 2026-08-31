@@ -127,3 +127,73 @@ test("a nested <details> falls back to native disclosure (outer not converted)",
   assert.equal(kids(tree)[3].type, "html");
   assert.equal(kids(tree).length, 4);
 });
+
+test("content sharing the closing </details> node is preserved, not dropped", () => {
+  // No blank line before </details>, so remark groups the table and the close
+  // tag into one html node. The table must survive inside the accordion.
+  const tree = run([
+    html("<details><summary>T</summary>"),
+    para("text para"),
+    html("<table><tr><td>keep me</td></tr></table>\n</details>"),
+  ]);
+  assert.equal(kids(tree).length, 1);
+  const accordion = kids(kids(tree)[0])[0];
+  assert.equal(attrs(accordion)[0].value, "T");
+  const raw = kids(accordion).find((n) => n.type === "html");
+  assert.ok(raw, "the table sharing the </details> node must survive");
+  assert.match(raw?.value as string, /keep me/);
+  assert.doesNotMatch(raw?.value as string, /<\/details>/);
+});
+
+test("content after </summary> in the opening node is preserved", () => {
+  const tree = run([
+    html("<details><summary>T</summary>\n<p>intro</p>"),
+    para("body"),
+    html("</details>"),
+  ]);
+  const accordion = kids(kids(tree)[0])[0];
+  assert.equal(attrs(accordion)[0].value, "T");
+  const first = kids(accordion)[0];
+  assert.equal(first.type, "html");
+  assert.match(first.value as string, /intro/);
+  assert.ok(kids(accordion).some((n) => n.type === "paragraph"));
+});
+
+test("content after </summary> in a separate summary node is preserved", () => {
+  const tree = run([
+    html("<details>"),
+    html("<summary>T</summary>\n<p>intro</p>"),
+    para("body"),
+    html("</details>"),
+  ]);
+  const accordion = kids(kids(tree)[0])[0];
+  assert.equal(attrs(accordion)[0].value, "T");
+  const first = kids(accordion)[0];
+  assert.equal(first.type, "html");
+  assert.match(first.value as string, /intro/);
+  assert.ok(kids(accordion).some((n) => n.type === "paragraph"));
+});
+
+test("a block held entirely in the opening node converts without swallowing siblings", () => {
+  // The opener carries its own </details>, so the stray close below belongs to
+  // nothing and must not be treated as this block's delimiter.
+  const tree = run([
+    html("<details><summary>T</summary><p>body</p></details>"),
+    para("outside"),
+    html("</details>"),
+  ]);
+  assert.equal(kids(tree).length, 3);
+  const accordion = kids(kids(tree)[0])[0];
+  assert.equal(attrs(accordion)[0].value, "T");
+  const raw = kids(accordion)[0];
+  assert.match(raw.value as string, /body/);
+  assert.doesNotMatch(raw.value as string, /<\/details>/);
+  assert.equal(kids(tree)[1].type, "paragraph");
+  assert.equal(kids(tree)[2].type, "html");
+});
+
+test("trailing markup after a self-contained </details> falls back to native disclosure", () => {
+  const tree = run([html("<details><summary>T</summary><p>body</p></details><br>")]);
+  assert.equal(kids(tree).length, 1);
+  assert.equal(kids(tree)[0].type, "html");
+});
