@@ -17,6 +17,12 @@ export interface ManifestNode {
   path?: string;
   description?: string;
   icon_path?: string;
+  /**
+   * Availability badges from the manifest (for example `["premium"]`,
+   * `["early access"]`, `["beta"]`). Carried through so downstream layers can
+   * mark or gate a page; absent on nodes with no badge.
+   */
+  state?: string[];
   children?: ManifestNode[];
 }
 

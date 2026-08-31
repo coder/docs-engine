@@ -30,7 +30,7 @@ function parseNode(input: unknown, at: string): ManifestNode {
   if (!isRecord(input)) {
     fail(`${at} must be an object`);
   }
-  const { title, path, description, icon_path, children } = input;
+  const { title, path, description, icon_path, state, children } = input;
   if (typeof title !== "string") {
     fail(`${at}.title must be a string`);
   }
@@ -52,6 +52,12 @@ function parseNode(input: unknown, at: string): ManifestNode {
       fail(`${at}.icon_path must be a string`);
     }
     node.icon_path = icon_path;
+  }
+  if (state !== undefined) {
+    if (!Array.isArray(state) || state.some((entry) => typeof entry !== "string")) {
+      fail(`${at}.state must be an array of strings`);
+    }
+    node.state = state as string[];
   }
   if (children !== undefined) {
     if (!Array.isArray(children)) {
