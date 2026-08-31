@@ -13,9 +13,9 @@ which materializes a `DocSource` onto disk for the `fumadocs-mdx` build.
   `images/icons/home.svg` is served at `/images/icons/home.svg`), and parsing
   the version's `manifest.json`. Dot-directories (for example coder/coder's
   `.style/`) are skipped unless `includeDotfiles` is set.
-- `manifest` (`parseManifest`) validates a coder/coder `docs/manifest.json` into
-  the `Manifest` contract, keeping only the declared fields and failing loudly
-  on a malformed tree. It is dependency-free by design.
+- Manifest validation lives in `@coder/docs-config` (`parseManifest`),
+  next to the `Manifest` contract it enforces;
+  this package re-exports it for backward compatibility and stays pure acquisition.
 - `local-tree` (`createLocalTreeProvider`) serves a single docs tree already on
   disk: the bundled case (offline export and in-product docs), which never
   touches git or the network.
