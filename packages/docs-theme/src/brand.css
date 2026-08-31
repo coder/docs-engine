@@ -10,7 +10,7 @@
  * (site/src/index.css): the semantic `--surface-*`, `--content-*`, and
  * `--border-*` HSL values for the light (`:root`/`.light`) and dark
  * (`.dark`) themes. The Fumadocs `--color-fd-*` tokens are mapped onto
- * those product tokens so offlinedocs matches the product exactly. Keep
+ * those product tokens so the docs match the product exactly. Keep
  * these in sync with site/src/index.css when the product theme changes.
  *
  * Must be imported AFTER fumadocs-ui/css/preset.css so these win.

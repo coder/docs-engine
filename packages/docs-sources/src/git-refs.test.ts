@@ -105,3 +105,50 @@ test("createGitRefsProvider serves the fresh default branch on a warm cache", as
   const after = await second.loadVersion(mainVersion);
   assert.equal(after.files.find((file) => file.path === "README.md")?.content, "# v2\n");
 });
+
+test("createGitRefsProvider survives an upstream tag move on a warm cache", async () => {
+  // First build clones with tag v1.0.0 pointing at the v1 commit.
+  const first = createGitRefsProvider({ repo, versions, cacheDir });
+  await first.loadVersion(versions[0] as DocVersion);
+
+  // Upstream re-tags the release: advance the branch and move the tag onto it.
+  await commitDocs("# v1.1\n");
+  await git(repo, ["tag", "-f", "v1.0.0"]);
+
+  // A second build reuses cacheDir. The fetch must not reject on the moved tag
+  // and brick versions whose refs never moved.
+  const second = createGitRefsProvider({ repo, versions, cacheDir });
+  const preview = await second.loadVersion(versions[1] as DocVersion);
+  assert.equal(preview.files.find((file) => file.path === "README.md")?.content, "# preview\n");
+  const moved = await second.loadVersion(versions[0] as DocVersion);
+  assert.equal(moved.files.find((file) => file.path === "README.md")?.content, "# v1.1\n");
+});
+
+test("createGitRefsProvider re-clones when the cached repo's origin changed", async () => {
+  const mainVersion: DocVersion = { id: "main", label: "main", ref: "main" };
+  // First build clones the original repo into cacheDir.
+  const first = createGitRefsProvider({ repo, versions: [mainVersion], cacheDir });
+  const a = await first.loadVersion(mainVersion);
+  assert.equal(a.files.find((file) => file.path === "README.md")?.content, "# v1\n");
+
+  // A different content repo, same ref, different content.
+  const repoB = path.join(tmp, "content-b");
+  await mkdir(path.join(repoB, "docs"), { recursive: true });
+  await git(repoB, ["init", "-b", "main"]);
+  await git(repoB, ["config", "user.email", "test@example.com"]);
+  await git(repoB, ["config", "user.name", "Test"]);
+  await git(repoB, ["config", "commit.gpgsign", "false"]);
+  await writeFile(
+    path.join(repoB, "docs", "manifest.json"),
+    JSON.stringify({ versions: ["main"], routes: [{ title: "Home", path: "./README.md" }] }),
+  );
+  await writeFile(path.join(repoB, "docs", "README.md"), "# from repo B\n");
+  await git(repoB, ["add", "-A"]);
+  await git(repoB, ["commit", "-m", "docs"]);
+
+  // Reconfigure the provider to repoB but reuse the same cacheDir: it must serve
+  // repoB's content, not the stale clone of the original repo.
+  const second = createGitRefsProvider({ repo: repoB, versions: [mainVersion], cacheDir });
+  const b = await second.loadVersion(mainVersion);
+  assert.equal(b.files.find((file) => file.path === "README.md")?.content, "# from repo B\n");
+});

@@ -1,10 +1,10 @@
 # @coder/docs-next
 
-Framework-agnostic building blocks for a Fumadocs App Router docs site, ported
-from the offlinedocs prototype and re-typed as a library. Each export is a small
-factory or component you wire into your own Next.js `app/` directory; the package
-never owns `<html>`/`<body>`, `next.config`, `source.config.ts`, or the content
-pipeline, so the consumer app stays in control of the build.
+The Fumadocs App Router (Next.js) adapter: building blocks for a docs site.[^origin]
+Each export is a small factory or component you wire into your own Next.js `app/`
+directory; the package never owns `<html>`/`<body>`, `next.config`,
+`source.config.ts`, or the content pipeline, so the consumer app stays in control
+of the build.
 
 All building blocks take a `source`: the object returned by Fumadocs'
 `loader()`, typed here as `DocsSource`.
@@ -232,3 +232,6 @@ pnpm --filter @coder/docs-next build      # tsc -> dist/
 pnpm --filter @coder/docs-next typecheck  # tsc --noEmit
 pnpm --filter @coder/docs-next test       # node --test via tsx
 ```
+
+[^origin]: These building blocks were originally ported from an internal
+    prototype and re-typed as a standalone library.

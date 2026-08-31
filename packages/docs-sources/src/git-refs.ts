@@ -45,7 +45,12 @@ export function createGitRefsProvider(options: GitRefsProviderOptions): Versions
   let prepared: Promise<void> | undefined;
   const prepare = (): Promise<void> => {
     if (!prepared) {
-      prepared = ensureClone(repo, cacheDir);
+      // Do not memoize a failed clone/fetch: a transient git failure would
+      // otherwise brick every later loadVersion for this provider's lifetime.
+      prepared = ensureClone(repo, cacheDir).catch((error) => {
+        prepared = undefined;
+        throw error;
+      });
     }
     return prepared;
   };
@@ -89,11 +94,29 @@ export function createGitRefsProvider(options: GitRefsProviderOptions): Versions
 
 async function ensureClone(repo: string, cacheDir: string): Promise<void> {
   if (await isDirectory(path.join(cacheDir, ".git"))) {
-    await runGit(["-C", cacheDir, "fetch", "--tags", "--prune", "origin"]);
-    return;
+    const origin = (
+      await runGit(["-C", cacheDir, "remote", "get-url", "origin"]).catch(() => "")
+    ).trim();
+    if (origin === repo) {
+      await runGit([
+        "-C",
+        cacheDir,
+        "fetch",
+        "--tags",
+        "--prune",
+        "--prune-tags",
+        "--force",
+        "origin",
+      ]);
+      return;
+    }
+    // The cached clone points at a different repo than requested (a provider
+    // reconfigured to a fork or mirror while reusing cacheDir). Fetching would
+    // serve the old origin's content, so discard the stale clone and re-clone.
+    await rm(cacheDir, { recursive: true, force: true });
   }
   await mkdir(path.dirname(cacheDir), { recursive: true });
-  await runGit(["clone", repo, cacheDir]);
+  await runGit(["clone", "--", repo, cacheDir]);
 }
 
 /**
