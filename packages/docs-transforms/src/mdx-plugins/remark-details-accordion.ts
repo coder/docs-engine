@@ -27,6 +27,8 @@ function buildAccordion(children: MdastNode[], startIndex: number): Built | null
   let contentStart = startIndex + 1;
   // Content that follows `</summary>` inside the opener (or the separate summary
   // node) shares its raw-HTML node with the delimiter; keep it as lead content.
+  // Re-injected nodes carry no `position`, since they are a slice of an existing
+  // node rather than a parsed range.
   let leadResidual = "";
 
   const inline = SUMMARY.exec(openNode.value);
@@ -45,7 +47,22 @@ function buildAccordion(children: MdastNode[], startIndex: number): Built | null
     contentStart = startIndex + 2;
   }
 
+  const content: MdastNode[] = [];
+
+  // The lead residual can hold the closing `</details>` when the whole block is
+  // one raw-HTML node. Resolve that here so the search below cannot bind to a
+  // later, unrelated `</details>` and swallow the content in between. Trailing
+  // markup after the close tag falls back to a native disclosure, as it does for
+  // a separate close node.
+  if (leadResidual.includes("</details>")) {
+    if (!DETAILS_CLOSE.test(leadResidual)) return null;
+    const before = leadResidual.replace(DETAILS_CLOSE, "");
+    if (before.trim()) content.push({ type: "html", value: before });
+    return { node: accordion(title, content), endIndex: contentStart - 1 };
+  }
+
   let endIndex = -1;
+  let closeNode: (MdastNode & { value: string }) | null = null;
   for (let j = contentStart; j < children.length; j++) {
     const node = children[j];
     // Nested <details> would need depth-tracking; bail so it falls back to native disclosure.
@@ -54,37 +71,37 @@ function buildAccordion(children: MdastNode[], startIndex: number): Built | null
     }
     if (isHtml(node) && DETAILS_CLOSE.test(node.value.trim())) {
       endIndex = j;
+      closeNode = node;
       break;
     }
   }
-  if (endIndex === -1) return null;
+  if (endIndex === -1 || !closeNode) return null;
 
   // The close node may hold real content before its trailing `</details>` (one
   // node when no blank line precedes the close tag). Split at the tag boundary
   // and re-inject that content instead of dropping the whole node.
-  const closeNode = children[endIndex] as MdastNode & { value: string };
-  const trailResidual = closeNode.value.replace(/<\/details>\s*$/i, "");
+  const trailResidual = closeNode.value.replace(DETAILS_CLOSE, "");
 
-  const content: MdastNode[] = [];
   if (leadResidual.trim()) content.push({ type: "html", value: leadResidual });
   content.push(...children.slice(contentStart, endIndex));
   if (trailResidual.trim()) content.push({ type: "html", value: trailResidual });
 
+  return { node: accordion(title, content), endIndex };
+}
+
+function accordion(title: string | null, content: MdastNode[]): MdastNode {
   return {
-    node: {
-      type: "mdxJsxFlowElement",
-      name: "Accordions",
-      attributes: [{ type: "mdxJsxAttribute", name: "type", value: "single" }],
-      children: [
-        {
-          type: "mdxJsxFlowElement",
-          name: "Accordion",
-          attributes: [{ type: "mdxJsxAttribute", name: "title", value: title ?? "" }],
-          children: content,
-        },
-      ],
-    },
-    endIndex,
+    type: "mdxJsxFlowElement",
+    name: "Accordions",
+    attributes: [{ type: "mdxJsxAttribute", name: "type", value: "single" }],
+    children: [
+      {
+        type: "mdxJsxFlowElement",
+        name: "Accordion",
+        attributes: [{ type: "mdxJsxAttribute", name: "title", value: title ?? "" }],
+        children: content,
+      },
+    ],
   };
 }
 
