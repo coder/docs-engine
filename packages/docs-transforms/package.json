@@ -17,15 +17,14 @@
       "default": "./dist/mdx-config.js"
     }
   },
-  "files": [
-    "dist"
-  ],
+  "files": ["dist"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\""
   },
   "dependencies": {
+    "@coder/docs-config": "workspace:*",
     "fumadocs-core": "16.10.5",
     "hast-util-sanitize": "5.0.2",
     "rehype-raw": "7.0.0"

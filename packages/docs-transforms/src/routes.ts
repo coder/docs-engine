@@ -1,5 +1,6 @@
 // Pure route and ordering logic for the docs sync: path-to-route mapping,
 // collision detection, and per-directory meta.json order. No I/O, no side effects.
+import type { Manifest, ManifestNode } from "@coder/docs-config";
 import { isIndexFile, lastSeg, normalizeManifestPath, slugSegment, titleCase } from "./transform";
 
 interface MappedPath {
@@ -10,17 +11,6 @@ interface MappedPath {
 interface ManifestMeta {
   title?: string;
   description?: string;
-}
-
-interface ManifestNode {
-  path?: string;
-  title?: string;
-  description?: string;
-  children?: ManifestNode[];
-}
-
-interface Manifest {
-  routes?: ManifestNode[];
 }
 
 interface ManifestModel {
