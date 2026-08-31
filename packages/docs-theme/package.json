@@ -5,6 +5,9 @@
   "description": "Coder brand theme for the docs engine: Fumadocs --color-fd-* token overrides, font stack, and brand CSS (Tailwind v4 / Fumadocs CSS-first).",
   "license": "UNLICENSED",
   "type": "module",
+  "scripts": {
+    "lint": "biome lint ."
+  },
   "exports": {
     ".": "./src/index.css",
     "./brand.css": "./src/brand.css"

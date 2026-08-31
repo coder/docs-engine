@@ -12,7 +12,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "lint": "biome lint .",
+    "lint": "turbo run lint && biome lint *.json",
     "format": "biome format --write ."
   },
   "devDependencies": {
