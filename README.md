@@ -25,8 +25,9 @@ This is a [pnpm](https://pnpm.io) + [Turborepo](https://turbo.build) monorepo.
 | `@coder/docs-theme` | Fumadocs token overrides and brand CSS (CSS-only) |
 | `@coder/docs-next` | Fumadocs App Router (Next.js) adapter |
 
-Workspace dependencies: `docs-sources` depends on `docs-config`; `docs-build` depends on `docs-config` and `docs-transforms`; `docs-next` depends on `docs-config` and `docs-ui`.
+Workspace dependencies: `docs-sources` and `docs-transforms` depend on `docs-config`; `docs-build` depends on `docs-config` and `docs-transforms`; `docs-next` depends on `docs-config` and `docs-ui`.
 The other packages have no workspace dependencies.
+Refer to [ARCHITECTURE.md](ARCHITECTURE.md) for the package graph, the three build targets, the content pipeline, and the recorded design decisions.
 
 ## Development
 
