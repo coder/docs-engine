@@ -8,4 +8,9 @@
 export { parseManifest } from "@coder/docs-config";
 export { type ReadDocTreeOptions, readDocTree } from "./read-tree";
 export { type LocalTreeProviderOptions, createLocalTreeProvider } from "./local-tree";
-export { type GitRefsProviderOptions, createGitRefsProvider } from "./git-refs";
+export {
+  type GitRefsContentProviderOptions,
+  type GitRefsProviderOptions,
+  createGitRefsProvider,
+  createGitRefsProviderFromContent,
+} from "./git-refs";

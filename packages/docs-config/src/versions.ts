@@ -34,6 +34,11 @@ export type DocVersion = z.infer<typeof docVersionSchema>;
  * repo). Beyond validating each entry, it enforces the invariants the engine
  * relies on: version ids are unique, and a non-empty list marks exactly one
  * version `latest` (the root alias).
+ *
+ * `@coder/docs-sources`' `createGitRefsProviderFromContent` consumes this:
+ * it reads `versions.json` from the content repo's default branch, so that
+ * branch is authoritative and publishing or hiding a version is a content PR.
+ * Refer to that provider for the read path and its error handling.
  */
 export const versionsSchema = z
   .array(docVersionSchema)

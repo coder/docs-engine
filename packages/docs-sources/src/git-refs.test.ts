@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { promisify } from "node:util";
 import type { DocVersion } from "@coder/docs-config";
-import { createGitRefsProvider } from "./git-refs";
+import { createGitRefsProvider, createGitRefsProviderFromContent } from "./git-refs";
 
 const execFileAsync = promisify(execFile);
 
@@ -151,4 +151,69 @@ test("createGitRefsProvider re-clones when the cached repo's origin changed", as
   const second = createGitRefsProvider({ repo: repoB, versions: [mainVersion], cacheDir });
   const b = await second.loadVersion(mainVersion);
   assert.equal(b.files.find((file) => file.path === "README.md")?.content, "# from repo B\n");
+});
+
+async function commitVersionsJson(content: string): Promise<void> {
+  await mkdir(path.join(repo, "docs"), { recursive: true });
+  await writeFile(path.join(repo, "docs", "versions.json"), content);
+  await git(repo, ["add", "-A"]);
+  await git(repo, ["commit", "-m", "versions"]);
+}
+
+test("createGitRefsProviderFromContent lists the versions from the default branch's versions.json", async () => {
+  await commitVersionsJson(JSON.stringify(versions));
+  const provider = createGitRefsProviderFromContent({ repo, cacheDir });
+  assert.deepEqual(await provider.listVersions(), versions);
+});
+
+test("createGitRefsProviderFromContent loads a listed version", async () => {
+  await commitVersionsJson(JSON.stringify(versions));
+  const provider = createGitRefsProviderFromContent({ repo, cacheDir });
+  const [first] = await provider.listVersions();
+  const source = await provider.loadVersion(first as DocVersion);
+  assert.equal(source.files.find((file) => file.path === "README.md")?.content, "# v1\n");
+});
+
+test("createGitRefsProviderFromContent reads the file named by versionsFile", async () => {
+  await writeFile(path.join(repo, "releases.json"), JSON.stringify(versions));
+  await git(repo, ["add", "-A"]);
+  await git(repo, ["commit", "-m", "versions"]);
+  const provider = createGitRefsProviderFromContent({
+    repo,
+    cacheDir,
+    versionsFile: "releases.json",
+  });
+  assert.deepEqual(await provider.listVersions(), versions);
+});
+
+test("createGitRefsProviderFromContent rejects when versions.json is missing", async () => {
+  const provider = createGitRefsProviderFromContent({ repo, cacheDir });
+  await assert.rejects(provider.listVersions(), /docs\/versions\.json.*main/s);
+});
+
+test("createGitRefsProviderFromContent rejects malformed JSON, naming the path and ref", async () => {
+  await commitVersionsJson("{ not json");
+  const provider = createGitRefsProviderFromContent({ repo, cacheDir });
+  await assert.rejects(provider.listVersions(), /docs\/versions\.json.*main/s);
+});
+
+test("createGitRefsProviderFromContent rejects a version list that violates the schema", async () => {
+  const twoLatest = versions.map((version) => ({ ...version, latest: true }));
+  await commitVersionsJson(JSON.stringify(twoLatest));
+  const provider = createGitRefsProviderFromContent({ repo, cacheDir });
+  await assert.rejects(provider.listVersions(), /docs\/versions\.json.*latest/s);
+});
+
+test("createGitRefsProviderFromContent serves the fresh versions.json on a warm cache", async () => {
+  await commitVersionsJson(JSON.stringify([versions[0]]));
+  // First build clones the repo; local `main` and `origin/main` both point here.
+  const first = createGitRefsProviderFromContent({ repo, cacheDir });
+  assert.deepEqual(await first.listVersions(), [versions[0]]);
+
+  // Upstream advances the default branch with a new version list. A second
+  // build reuses cacheDir and fetches, which updates `origin/main` but not the
+  // stale local `main`, so the read must come from the remote-tracking ref.
+  await commitVersionsJson(JSON.stringify(versions));
+  const second = createGitRefsProviderFromContent({ repo, cacheDir });
+  assert.deepEqual(await second.listVersions(), versions);
 });
