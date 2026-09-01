@@ -5,8 +5,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";
 
 // Rendered against a jsdom DOM (set up by test/jsdom-setup.mjs). VersionSwitcher
-// is a presentational `<details>`, so its whole option list is in the DOM
-// regardless of open state and can be asserted without simulating a click.
+// is a Radix popover: the trigger button is always in the DOM, but the option
+// list renders into a body portal only while open, so list assertions click the
+// trigger first and query document.body.
 
 let container: HTMLElement;
 let root: Root;
@@ -30,6 +31,15 @@ async function render(options: VersionSwitcherOption[]) {
   });
 }
 
+async function openPopover() {
+  const trigger = container.querySelector("button");
+  assert.ok(trigger);
+  await act(async () => {
+    trigger.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  });
+  return [...document.body.querySelectorAll('[data-radix-popper-content-wrapper] a')];
+}
+
 const options: VersionSwitcherOption[] = [
   { id: "2.20", label: "2.20", href: "/", channel: "mainline", current: true },
   { id: "2.19", label: "2.19", href: "/@2.19", channel: "stable" },
@@ -38,15 +48,15 @@ const options: VersionSwitcherOption[] = [
 
 test("VersionSwitcher shows the current version in the trigger with its channel badge", async () => {
   await render(options);
-  const summary = container.querySelector("summary");
-  assert.ok(summary);
-  assert.match(summary.textContent ?? "", /2\.20/);
-  assert.match(summary.textContent ?? "", /Mainline/);
+  const trigger = container.querySelector("button");
+  assert.ok(trigger);
+  assert.match(trigger.textContent ?? "", /2\.20/);
+  assert.match(trigger.textContent ?? "", /Mainline/);
 });
 
 test("VersionSwitcher lists every option as a link with its resolved href and channel", async () => {
   await render(options);
-  const links = [...container.querySelectorAll("li a")];
+  const links = await openPopover();
   assert.deepEqual(
     links.map((link) => link.getAttribute("href")),
     ["/", "/@2.19", "/@nick/preview"],
@@ -59,11 +69,12 @@ test("VersionSwitcher lists every option as a link with its resolved href and ch
 
 test("VersionSwitcher marks the current option with aria-current", async () => {
   await render(options);
-  const current = container.querySelector('li a[aria-current="true"]');
+  const links = await openPopover();
+  const current = links.find((link) => link.getAttribute("aria-current") === "true");
   assert.equal(current?.getAttribute("href"), "/");
 });
 
 test("VersionSwitcher renders nothing when given no options", async () => {
   await render([]);
-  assert.equal(container.querySelector("details"), null);
+  assert.equal(container.querySelector("button"), null);
 });

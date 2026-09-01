@@ -12,7 +12,7 @@ import {
 } from "./version-routing.js";
 
 const versions: DocVersion[] = [
-  { id: "next", label: "Main", ref: "main", channel: "main", hidden: true },
+  { id: "next", label: "Main", ref: "main", channel: "development", hidden: true },
   { id: "2.20", label: "2.20", ref: "v2.20.1", channel: "mainline", latest: true },
   { id: "2.19", label: "2.19", ref: "v2.19.4", channel: "stable" },
   { id: "nick/preview", label: "nick/preview", ref: "nick/preview" },
@@ -50,6 +50,21 @@ test("resolveSlug: @tag and multi-segment @branch resolve, stripping the prefix"
     version: branch,
     slug: ["guide"],
   });
+});
+
+test("resolveSlug: percent-encoded segments resolve (Next encodes prerendered params)", () => {
+  // During static generation Next passes params URL-encoded: "@2.19" arrives
+  // as "%402.19". Without decoding, every prerendered non-mainline page 404s.
+  assert.deepEqual(resolveSlug(versions, ["%402.19", "admin", "x"]), {
+    version: tag,
+    slug: ["admin", "x"],
+  });
+  assert.deepEqual(resolveSlug(versions, ["%40nick", "preview", "guide"]), {
+    version: branch,
+    slug: ["guide"],
+  });
+  // A malformed sequence is left as-is rather than throwing.
+  assert.deepEqual(resolveSlug(versions, ["%E0%"]), { version: mainline, slug: ["%E0%"] });
 });
 
 test("resolveSlug: an unknown version or an @-aliased mainline is unresolved", () => {

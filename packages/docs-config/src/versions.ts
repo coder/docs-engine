@@ -6,7 +6,7 @@ import type { DocSource } from "./content.js";
  * switcher (for example `stable`, `security`, `esr`). It is a display tag only:
  * it does not affect routing or which version is `latest`.
  */
-export const docChannels = ["mainline", "stable", "security", "esr", "main"] as const;
+export const docChannels = ["mainline", "stable", "security", "esr", "development"] as const;
 
 export type DocChannel = (typeof docChannels)[number];
 

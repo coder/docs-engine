@@ -41,6 +41,17 @@ export interface ResolvedSlug {
   slug: string[];
 }
 
+// Next.js URL-encodes dynamic route params during static generation, so a
+// prerendered page receives ["%402.36", ...] for the /@2.36 prefix even though
+// generateStaticParams emitted "@2.36" raw. A malformed sequence stays as-is.
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /**
  * Resolve a catch-all slug to its version and the page slug within it. A slug
  * whose first segment starts with `@` is versioned: the leading segments are
@@ -48,9 +59,14 @@ export interface ResolvedSlug {
  * id with a slash matches across segments. A slug with no `@` prefix is the
  * mainline (`latest`) version at the site root. Returns undefined when an
  * `@`-prefixed slug matches no version (including an `@`-aliased mainline, which
- * has no such URL).
+ * has no such URL). Segments are URL-decoded before matching, since Next passes
+ * prerendered params percent-encoded ("@" arrives as "%40").
  */
-export function resolveSlug(versions: DocVersion[], slug: string[] = []): ResolvedSlug | undefined {
+export function resolveSlug(
+  versions: DocVersion[],
+  rawSlug: string[] = [],
+): ResolvedSlug | undefined {
+  const slug = rawSlug.map(decodeSegment);
   const first = slug[0];
   if (first === undefined || !first.startsWith(VERSION_SIGIL)) {
     const mainline = versions.find((version) => version.latest);

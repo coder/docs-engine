@@ -1,0 +1,96 @@
+// Sync one docs tree per version into content/<id> + a shared public/ before
+// `next build`.
+//
+//   DOCS_REPO set   — a git URL or path (a local coder/coder clone is fastest);
+//                     each version's ref is loaded from one cached clone.
+//   DOCS_REPO unset — a three-ref fixture git repo is generated on the fly
+//                     (the git-refs test trick), so CI builds offline.
+//
+// The version list lives in lib/versions.ts and switches with DOCS_REPO so the
+// refs always match the corpus being synced.
+import { execFile } from "node:child_process";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { syncDocSource } from "@coder/docs-build";
+import { versionBaseUrl } from "@coder/docs-next/version-routing";
+import { createGitRefsProvider } from "@coder/docs-sources";
+import { versions } from "../lib/versions.ts";
+
+const execFileAsync = promisify(execFile);
+const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const cacheDir = path.join(appDir, ".cache", "docs-clone");
+
+async function git(cwd, args) {
+  await execFileAsync("git", args, { cwd });
+}
+
+// Build the offline fixture: one repo, three refs, each a slightly different
+// copy of fixtures/docs so version switching is visible in the preview.
+async function ensureFixtureRepo() {
+  const repo = path.join(appDir, ".cache", "fixture-repo");
+  await rm(repo, { recursive: true, force: true });
+  await mkdir(repo, { recursive: true });
+  await git(repo, ["init", "-b", "main"]);
+  await git(repo, ["config", "user.email", "fixture@example.com"]);
+  await git(repo, ["config", "user.name", "Fixture"]);
+  await git(repo, ["config", "commit.gpgsign", "false"]);
+  for (const [ref, marker] of [
+    ["release/0.1", "v0.1"],
+    ["release/0.2", "v0.2"],
+    ["main", "main"],
+  ]) {
+    await cp(path.join(appDir, "fixtures", "docs"), path.join(repo, "docs"), { recursive: true });
+    await writeFile(
+      path.join(repo, "docs", "README.md"),
+      `# About\n\nFixture corpus at **${marker}**.\n\nRefer to [administration](./admin/index.md), and see the ![logo](./images/logo.svg).\n`,
+    );
+    await git(repo, ["add", "-A"]);
+    await git(repo, ["commit", "-m", `docs at ${marker}`, "--allow-empty"]);
+    if (ref !== "main") await git(repo, ["branch", ref]);
+  }
+  return repo;
+}
+
+const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
+console.log(`[sync] corpus: git ${repo} (${versions.map((v) => v.ref).join(", ")})`);
+
+// Start from an empty content/ so switching between the fixture and a real
+// corpus never leaves a stale version directory behind.
+await rm(path.join(appDir, "content"), { recursive: true, force: true });
+
+const provider = createGitRefsProvider({ repo, versions, cacheDir });
+for (const version of versions) {
+  const source = await provider.loadVersion(version);
+  // Historical releases cannot be patched, so only the living refs (the
+  // latest release and the development branch) build strict; older versions
+  // sync leniently with every defect printed, per the DOCS-776 direction.
+  const strict = Boolean(version.latest) || version.channel === "development";
+  const result = await syncDocSource(source, {
+    contentDir: path.join(appDir, "content", version.id),
+    publicDir: path.join(appDir, "public"),
+    baseUrl: versionBaseUrl(version),
+    rootTitle: "Home",
+    strict,
+    sourceLink: process.env.DOCS_REPO
+      ? (repoRel) => `https://github.com/coder/coder/blob/${version.ref}/${repoRel}`
+      : undefined,
+  });
+  console.log(
+    `[sync] ${version.id}: ${result.pagesWritten} pages, ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,
+  );
+  for (const [group, entries] of Object.entries(result.issues)) {
+    for (const entry of entries) {
+      console.warn(`[sync] ${version.id} ${group}: ${JSON.stringify(entry)}`);
+    }
+  }
+}
+
+// The favicon files ship in @coder/docs-theme (the root layout references them
+// via coderFaviconIcons); copy them beside the synced images so they serve
+// from the site root.
+const favicons = path.dirname(
+  fileURLToPath(import.meta.resolve("@coder/docs-theme/assets/favicons/favicon-light.svg")),
+);
+await cp(favicons, path.join(appDir, "public"), { recursive: true });

@@ -3,6 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF"],
       "outputs": ["dist/**"]
     },
     "typecheck": {
