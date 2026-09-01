@@ -7,7 +7,8 @@ The pure logic behind the Coder docs sync: the part that turns the `docs/` corpu
   It also extracts frontmatter and the page title and rewrites inter-doc links and images.
 - `routes` maps docs-relative Markdown paths plus the manifest into output routes, an ordering model, and per-directory `meta.json` page lists.
   It surfaces slug collisions and unbacked manifest routes for the caller to fail on rather than silently dropping or misordering a page.
-- `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, and step-heading TOC numbering.
+- `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, conditional-content gates, and step-heading TOC numbering.
+- `conditional-markers` holds the authoring grammar for conditional content, shared by the plugin that rewrites the markers and the sync that validates them.
 
 Everything here is pure and side-effect-free (no filesystem or network access), so the behavior can be pinned by unit tests without running the full sync.
 
@@ -29,6 +30,41 @@ The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<det
 It lives on a subpath rather than in the package barrel so the base package stays plugin-only: `fumadocs-mdx` is a peer dependency, pulled in only by consumers that run a Fumadocs MDX build.
 `rehype-raw` is a runtime dependency; the `fumadocs-mdx/config` import is type-only and erased at build.
 
+## Conditional content: gates and deployment values
+
+A page can show a block only to deployments that qualify, and can print a deployment's own values inline.
+Both are authored as plain HTML so the corpus stays valid `.md` and still renders on GitHub (decision: DOCS-768).
+
+| Marker                                        | Renders when                                       |
+| --------------------------------------------- | -------------------------------------------------- |
+| `<div data-cond="premium">…</div>`            | the deployment's license tier is exactly `premium` |
+| `<div data-cond="oss">…</div>`                | the deployment's license tier is exactly `oss`     |
+| `<div data-feature="workspace-proxies">…</div>` | that feature flag is enabled                       |
+| `<span data-var="access_url"></span>`         | always; prints the deployment value of that name   |
+
+`remarkConditionalContent` rewrites these into the `Gate` and `Var` components from `@coder/docs-ui`, which read the deployment's `DocsRenderContext` at render time.
+
+Write the markers exactly as above:
+
+- One marker attribute per tag, double-quoted, with no other attributes.
+- Gates are `div`s and must be closed by a matching `</div>`; deployment values are empty `span`s.
+- `data-cond` takes a license tier the engine knows (`oss`, `premium`), not a product name.
+
+Anything else is left as inert HTML, which the theme then hides, so a near miss removes the block from every reader.
+The sync catches that: `findConditionalMarkerDefects` reports each malformed marker with its file and line, and `syncDocSource` fails the build on it in strict mode.
+Markers inside code fences or inline code are treated as examples and ignored, so this page's own table is not a defect.
+
+### Gating is not an authorization boundary
+
+Gates decide what is **displayed**.
+Gated prose is compiled into the same bundle every reader downloads, so anyone can read it out of the page source regardless of the deployment's entitlements.
+Never gate a secret; gate the parts of the documentation that would only confuse or mislead a reader who cannot use them.
+
+What gating does guarantee is that it fails closed.
+Until the deployment context resolves (and if it never does), gated blocks render nothing, and any marker the pipeline did not rewrite is hidden by a theme rule rather than shown.
+Gated content is also excluded from the search index (refer to `remarkStructureOptions` in `mdx-config`): the index is built once and served to every deployment, so indexing gated text would surface premium-only prose to every reader through search.
+The trade-off is that gated content is not searchable even where it does render.
+
 ## Security: the corpus is untrusted
 
 The `docs/` corpus comes from the public `coder/coder` repository, so any contributor's Markdown (including literal raw HTML) is untrusted input.
@@ -49,6 +85,7 @@ Every render path in the engine was audited against that:
 - **Page body** (`@coder/docs-next` `createDocsPage` / `createVersionedDocs`): the compiled MDX component (`page.data.body`), sanitized by the pipeline above.
 - **Title, description, and TOC**: rendered as React text children and Next `Metadata`, which escape them; never as HTML.
 - **Static search index** (`createDocsSearchRoute`, Fumadocs Orama): indexes Fumadocs' `structuredData` (headings and text, extracted *after* the sanitize stage), and the client renders matches as text.
+  Content inside a gate is excluded from that extraction, so the shared index cannot leak gated prose.
 
 There is no `dangerouslySetInnerHTML` anywhere in the engine.
 The disk sync (`@coder/docs-build`) only writes `.md` and assets that re-enter this same pipeline.

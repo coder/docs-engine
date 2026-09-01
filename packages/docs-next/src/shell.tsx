@@ -1,10 +1,9 @@
-import { Copyright } from "@coder/docs-ui";
+import { Copyright, type DocsContextSource } from "@coder/docs-ui";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { ReactNode } from "react";
 import { createBaseOptions } from "./base-options";
 import { DocsProvider } from "./provider";
-import type { DocsContextSource } from "@coder/docs-ui";
 import type { DocsSource } from "./types";
 
 /**

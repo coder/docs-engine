@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FAIL_CLOSED_DOCS_RENDER_CONTEXT, parseDocsRenderContext } from "./render-context";
+import {
+  FAIL_CLOSED_DOCS_RENDER_CONTEXT,
+  isLicenseTier,
+  LICENSE_TIERS,
+  parseDocsRenderContext,
+} from "./render-context";
 
 test("parseDocsRenderContext accepts a full context and drops unknown keys", () => {
   const ctx = parseDocsRenderContext({
@@ -35,4 +40,21 @@ test("parseDocsRenderContext rejects malformed input with a labeled error", () =
 test("the fail-closed default grants nothing", () => {
   assert.deepEqual(FAIL_CLOSED_DOCS_RENDER_CONTEXT, { license: "oss", features: {}, vars: {} });
   assert.ok(Object.isFrozen(FAIL_CLOSED_DOCS_RENDER_CONTEXT));
+});
+
+test("a parsed context is frozen, so no consumer can widen it after validation", () => {
+  const ctx = parseDocsRenderContext({
+    license: "oss",
+    features: { "workspace-proxies": false },
+    vars: {},
+  });
+  assert.ok(Object.isFrozen(ctx), "context object");
+  assert.ok(Object.isFrozen(ctx.features), "features record");
+  assert.ok(Object.isFrozen(ctx.vars), "vars record");
+});
+
+test("the license tiers are the gating vocabulary", () => {
+  assert.deepEqual([...LICENSE_TIERS], ["oss", "premium"]);
+  assert.ok(isLicenseTier("premium"));
+  assert.ok(!isLicenseTier("enterprise"));
 });

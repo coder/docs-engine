@@ -16,6 +16,15 @@ async function compileMd(md: string): Promise<string> {
   return String(await processor.process({ value: md, path: "e2e.md" }));
 }
 
+// The compiled module exports the data Fumadocs feeds to the search index.
+// Isolating it keeps a search assertion from accidentally matching the page
+// body, where the same text legitimately appears.
+function structuredData(out: string): string {
+  const match = /structuredData\s*=\s*(\{[\s\S]*?\});/.exec(out);
+  assert.ok(match, "compiled output exports structuredData");
+  return match[1] as string;
+}
+
 test("e2e: raw <script> in a doc never reaches the compiled output", async () => {
   const out = await compileMd("hello\n\n<script>alert(1)</script>\n");
   assert.doesNotMatch(out, /alert\(1\)/);
@@ -93,4 +102,33 @@ test("e2e: conditional-content markers compile to Gate and Var elements", async 
   assert.match(out, /Callout/);
   // The rewritten output carries no raw marker attributes.
   assert.doesNotMatch(out, /data-cond/);
+});
+
+test("e2e: gated content is left out of the search index", async () => {
+  // The index is built once and served to every deployment, so anything the
+  // structure pass extracts is readable by anyone. Gated text must not be in
+  // it, while the surrounding public text still is.
+  const out = await compileMd(
+    [
+      "Public intro.",
+      "",
+      '<div data-cond="premium">',
+      "",
+      "## Premium heading",
+      "",
+      "Premium body text.",
+      "",
+      "</div>",
+      "",
+      "Public outro.",
+      "",
+    ].join("\n"),
+  );
+  const indexed = structuredData(out);
+  assert.match(indexed, /Public intro\./);
+  assert.match(indexed, /Public outro\./);
+  assert.doesNotMatch(indexed, /Premium body text\./);
+  assert.doesNotMatch(indexed, /Premium heading/);
+  // The gated text still renders for entitled readers, so it stays in the body.
+  assert.match(out, /Premium body text\./);
 });

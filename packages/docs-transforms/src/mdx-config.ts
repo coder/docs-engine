@@ -11,6 +11,32 @@ import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-conte
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts";
 
+// A node emitted by `remarkConditionalContent` for a conditional block. Its
+// children are visible only to deployments the gate admits.
+function isGate(node: { type: string; name?: string | null }): boolean {
+  return (
+    (node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") && node.name === "Gate"
+  );
+}
+
+// Fumadocs' own default element visibility, restated because its stringifier
+// does not export it and the gate rule below has to fall back to it. Keep in
+// step with `defaultStringifier` in fumadocs-core if that list grows.
+function defaultElementVisibility(node: { type: string; name?: string | null }):
+  | true
+  | "children-only" {
+  if (node.type !== "mdxJsxFlowElement" && node.type !== "mdxJsxTextElement") return true;
+  switch (node.name) {
+    case "File":
+    case "TypeTable":
+    case "Callout":
+    case "Card":
+      return true;
+    default:
+      return "children-only";
+  }
+}
+
 /**
  * The Coder docs MDX pipeline for `fumadocs-mdx`, shared by every consumer app
  * so a `source.config.ts` only has to spread it into `defineConfig`:
@@ -49,6 +75,24 @@ export const coderMdxOptions: DefaultMDXOptions = {
   // image to inject width/height and hard-fails on any missing file; images
   // render as plain <img> and the bundle is served unoptimized.
   remarkImageOptions: false,
+  // Keep gated content out of the search index. Fumadocs' structure pass walks
+  // the whole tree, so without this the text inside a `Gate` is extracted like
+  // any other paragraph and every reader can find premium-only prose in search,
+  // on a page where the gate itself renders nothing. The index is built once at
+  // build time and served to every deployment, so it cannot be gated per
+  // reader: it follows the same fail-closed rule as the components and omits
+  // gated content entirely (DOCS-774). The trade-off is that gated content is
+  // not searchable even on a deployment entitled to see it.
+  remarkStructureOptions: {
+    // Treating a gate as an indivisible "leaf" is what makes the structure walk
+    // skip its subtree instead of descending into the children.
+    mdxTypes: (node) => isGate(node) || !node.children || node.children.length === 0,
+    stringify: {
+      // `false` drops the element and its children from the extracted text.
+      // Everything else keeps Fumadocs' default visibility.
+      filterElement: (node) => (isGate(node) ? false : defaultElementVisibility(node)),
+    },
+  },
   // The corpus is emitted as plain Markdown (.md), which Fumadocs compiles with
   // NO JSX/expression parsing and by default DROPS raw HTML blocks (the corpus
   // has <table>, <details>, etc.). Keep raw HTML and parse it with rehype-raw so

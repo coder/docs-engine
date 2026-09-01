@@ -40,6 +40,11 @@ export {
 export { isHtml } from "./mdx-plugins/mdast";
 export type { MdastNode } from "./mdx-plugins/mdast";
 
+export { divDelta, splitAtClosingDiv } from "./mdx-plugins/html-delimiters";
+
+export { findConditionalMarkerDefects } from "./conditional-markers";
+export type { ConditionalMarkerDefect } from "./conditional-markers";
+
 export { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
 export type { HastNode } from "./mdx-plugins/rehype-step-toc-numbers";
 
@@ -51,7 +56,6 @@ export {
 export {
   remarkCoderTabs,
   canonicalOS,
-  divDelta,
   groupIdFor,
   splitOSLabel,
 } from "./mdx-plugins/remark-coder-tabs";

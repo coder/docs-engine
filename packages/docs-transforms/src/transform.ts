@@ -233,6 +233,20 @@ function mapProseLines(content: string, cb: (line: string) => string): string {
   return mapLines(content, (line, info) => (info.prose ? cb(line) : line));
 }
 
+/**
+ * One flag per line: true when the line is prose, false when it is a code fence
+ * delimiter or fenced content. Validators that scan raw text for authoring
+ * markers use this so an example inside a fence is documentation, not a defect.
+ */
+export function proseLineMask(content: string): boolean[] {
+  const mask: boolean[] = [];
+  mapLines(content, (line, info) => {
+    mask.push(info.prose);
+    return line;
+  });
+  return mask;
+}
+
 // Like mapProseLines, but also leaves raw HTML blocks untouched. The brace and
 // angle escapes use this because their inserted backslash would render literally
 // inside an HTML block (parse5 does not treat "\" as an escape) and corrupt content

@@ -174,7 +174,10 @@ test("strict mode reports an unterminated HTML comment by its source line", asyn
   const bad = source();
   // The opener sits on line 3 of the source file; the reported line must refer
   // to the file the author edits, not the internal post-strip body.
-  bad.files[2] = { path: "admin/users.md", content: "# Managing users\n\n<!-- never closed\n\nBody.\n" };
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<!-- never closed\n\nBody.\n",
+  };
   await assert.rejects(
     () => syncDocSource(bad, { contentDir, publicDir }),
     (err: unknown) => {
@@ -183,6 +186,42 @@ test("strict mode reports an unterminated HTML comment by its source line", asyn
       return true;
     },
   );
+});
+
+test("strict mode reports a conditional-content marker that will not gate", async () => {
+  const bad = source();
+  // A tier that does not exist: the compile step leaves the div alone and the
+  // theme's fail-closed rule then hides the section from everyone.
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: '# Managing users\n\n<div data-cond="enterprise">\n\nBody.\n\n</div>\n',
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.equal(err.issues.conditionalMarkers.length, 1);
+      assert.equal(err.issues.conditionalMarkers[0]?.source, "admin/users.md");
+      assert.equal(err.issues.conditionalMarkers[0]?.line, 3);
+      assert.match(err.issues.conditionalMarkers[0]?.reason ?? "", /unknown license tier/);
+      assert.match(err.message, /will not render as a gate/);
+      return true;
+    },
+  );
+});
+
+test("a well-formed gate syncs unchanged, markers and all", async () => {
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content:
+      '# Managing users\n\n<div data-cond="premium">\n\nAt <span data-var="access_url"></span>.\n\n</div>\n',
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.equal(result.issues.conditionalMarkers.length, 0);
+  const out = await read("admin/users.md");
+  assert.match(out, /<div data-cond="premium">/);
+  assert.match(out, /<span data-var="access_url"><\/span>/);
 });
 
 test("strict mode reports malformed frontmatter", async () => {
@@ -211,7 +250,10 @@ test("strict mode reports an output collision between manifest pages", async () 
       assert.ok(err instanceof DocSyncError);
       assert.equal(err.issues.outputCollisions.length, 1);
       assert.equal(err.issues.outputCollisions[0]?.outRel, "admin/index.md");
-      assert.deepEqual(err.issues.outputCollisions[0]?.sources.sort(), ["admin.md", "admin/index.md"]);
+      assert.deepEqual(err.issues.outputCollisions[0]?.sources.sort(), [
+        "admin.md",
+        "admin/index.md",
+      ]);
       return true;
     },
   );
@@ -288,14 +330,20 @@ test("imageRemote serves images from the remote base and skips the copy", async 
 
 test("sourceLink rewrites links that escape the docs corpus", async () => {
   const src = source();
-  src.files[2] = { path: "admin/users.md", content: "# Managing users\n\n[code](../../coderd/main.go)\n" };
+  src.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n[code](../../coderd/main.go)\n",
+  };
   await syncDocSource(src, {
     contentDir,
     publicDir,
     sourceLink: (repoRel) => `https://github.com/coder/coder/blob/main/${repoRel}`,
   });
   const users = await read("admin/users.md");
-  assert.match(users, /\[code\]\(https:\/\/github\.com\/coder\/coder\/blob\/main\/coderd\/main\.go\)/);
+  assert.match(
+    users,
+    /\[code\]\(https:\/\/github\.com\/coder\/coder\/blob\/main\/coderd\/main\.go\)/,
+  );
 });
 
 test("counts source files the manifest omits without writing them", async () => {

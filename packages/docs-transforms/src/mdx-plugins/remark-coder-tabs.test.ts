@@ -2,14 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { MdastNode } from "./mdast";
-import {
-  canonicalOS,
-  divDelta,
-  groupIdFor,
-  remarkCoderTabs,
-  splitAtClosingDiv,
-  splitOSLabel,
-} from "./remark-coder-tabs";
+import { canonicalOS, groupIdFor, remarkCoderTabs, splitOSLabel } from "./remark-coder-tabs";
 
 test("canonicalOS normalizes known spellings and rejects the rest", () => {
   assert.equal(canonicalOS("linux"), "Linux");
@@ -36,15 +29,6 @@ test("groupIdFor is order-independent and slugified", () => {
   assert.equal(groupIdFor(["UI", "CLI"]), "cli-ui");
   assert.equal(groupIdFor(["CLI", "UI"]), "cli-ui");
   assert.equal(groupIdFor(["Docker", "Kubernetes"]), "docker-kubernetes");
-});
-
-test("divDelta counts net <div> nesting from a raw html node", () => {
-  assert.equal(divDelta('<div class="tabs">'), 1);
-  assert.equal(divDelta("</div>"), -1);
-  assert.equal(divDelta("<div><div>"), 2);
-  assert.equal(divDelta("</div></div>"), -2);
-  assert.equal(divDelta("<div></div>"), 0);
-  assert.equal(divDelta("plain text"), 0);
 });
 
 const html = (value: string): MdastNode => ({ type: "html", value });
@@ -225,33 +209,6 @@ test("nested tabs are converted before the outer split", () => {
     kids(nested).map((tab) => attrAt(tab).value),
     ["Debian", "Ubuntu"],
   );
-});
-
-test("splitAtClosingDiv cuts at the </div> that closes the block and drops it", () => {
-  // Depth 1 entering: the sole </div> closes the block; content before it stays.
-  assert.deepEqual(splitAtClosingDiv("<table></table>\n</div>", 1), {
-    before: "<table></table>\n",
-    after: "",
-    closed: true,
-  });
-  // Content after the closing </div> is returned as a trailing sibling.
-  assert.deepEqual(splitAtClosingDiv("</div>after", 1), {
-    before: "",
-    after: "after",
-    closed: true,
-  });
-  // Depth 2 entering: the first </div> only drops to 1; the second one closes it.
-  assert.deepEqual(splitAtClosingDiv("</div></div>", 2), {
-    before: "</div>",
-    after: "",
-    closed: true,
-  });
-  // No balancing tag in this value: everything stays and `closed` is false.
-  assert.deepEqual(splitAtClosingDiv("<div>only opens", 1), {
-    before: "<div>only opens",
-    after: "",
-    closed: false,
-  });
 });
 
 test("content sharing the closing </div> node is preserved, not dropped", () => {

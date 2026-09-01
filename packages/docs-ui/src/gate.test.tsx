@@ -112,8 +112,71 @@ test("a rejected or malformed fetch stays fail-closed", async () => {
   );
   assert.equal(container.textContent, "");
   await render(
-    { fetch: () => Promise.resolve({ license: "enterprise" } as unknown as DocsRenderContext) },
+    {
+      fetch: () => Promise.resolve({ license: "enterprise" } as unknown as DocsRenderContext),
+      refreshKey: "malformed",
+    },
     <Gate cond="premium">secret</Gate>,
+  );
+  assert.equal(container.textContent, "");
+});
+
+test("an inline fetcher is not refetched on every re-render", async () => {
+  // Callers write `context={{ fetch: ... }}`, a fresh object (and a fresh
+  // closure) each render. Keying the effect on that identity would put the
+  // deployment API in a request loop.
+  let calls = 0;
+  const children = <Gate cond="premium">secret</Gate>;
+  for (let i = 0; i < 3; i++) {
+    await render(
+      {
+        fetch: () => {
+          calls++;
+          return Promise.resolve(premium);
+        },
+      },
+      children,
+    );
+  }
+  assert.equal(calls, 1);
+  assert.equal(container.textContent, "secret");
+});
+
+test("a refreshKey change closes gates until the new context resolves", async () => {
+  let release: (ctx: DocsRenderContext) => void = () => {};
+  await render(
+    { fetch: () => Promise.resolve(premium), refreshKey: "deployment-a" },
+    <Gate cond="premium">secret</Gate>,
+  );
+  assert.equal(container.textContent, "secret");
+
+  await render(
+    {
+      fetch: () =>
+        new Promise<DocsRenderContext>((resolve) => {
+          release = resolve;
+        }),
+      refreshKey: "deployment-b",
+    },
+    <Gate cond="premium">secret</Gate>,
+  );
+  // The previous deployment's context must not keep the gate open here.
+  assert.equal(container.textContent, "");
+
+  await act(async () => {
+    release({ license: "oss", features: {}, vars: {} });
+  });
+  assert.equal(container.textContent, "");
+});
+
+test("a gate with both cond and feature fails closed", async () => {
+  // The marker grammar cannot express this, but the component is exported and
+  // there is no defensible precedence between the two.
+  await render(
+    premium,
+    <Gate cond="premium" feature="workspace-proxies">
+      secret
+    </Gate>,
   );
   assert.equal(container.textContent, "");
 });

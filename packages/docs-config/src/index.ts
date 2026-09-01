@@ -24,8 +24,10 @@ export { manifestNodeSchema, manifestSchema, parseManifest } from "./manifest";
 export {
   docsRenderContextSchema,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
+  isLicenseTier,
+  LICENSE_TIERS,
   parseDocsRenderContext,
 } from "./render-context";
-export type { DocsRenderContext } from "./render-context";
+export type { DocsRenderContext, LicenseTier } from "./render-context";
 export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions";
 export type { DocChannel, DocVersion, VersionsProvider } from "./versions";

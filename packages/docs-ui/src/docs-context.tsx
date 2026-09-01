@@ -5,7 +5,7 @@ import {
   parseDocsRenderContext,
   type DocsRenderContext,
 } from "@coder/docs-config";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * Where the per-deployment render context comes from (decision: DOCS-770).
@@ -13,7 +13,18 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
  * `FAIL_CLOSED_DOCS_RENDER_CONTEXT`); the in-product embed passes a fetcher
  * over the deployment's existing authenticated API surface.
  */
-export type DocsContextSource = DocsRenderContext | { fetch: () => Promise<DocsRenderContext> };
+export type DocsContextSource =
+  | DocsRenderContext
+  | {
+      fetch: () => Promise<DocsRenderContext>;
+      /**
+       * Change this to refetch, for example when the reader switches
+       * deployment. The fetcher itself is deliberately not a dependency:
+       * callers pass an inline `{ fetch }`, whose identity changes on every
+       * render, and keying on it would refetch in a loop.
+       */
+      refreshKey?: string;
+    };
 
 // `null` means "not resolved": the fetch is pending, failed, or no provider is
 // mounted. Every consumer treats `null` as fail-closed.
@@ -37,13 +48,28 @@ export function DocsContextProvider({
   children: ReactNode;
 }) {
   const staticValue = source !== undefined && isStatic(source) ? source : null;
+  const fetcher = source !== undefined && !isStatic(source) ? source : null;
   const [fetched, setFetched] = useState<DocsRenderContext | null>(null);
 
+  // The effect runs the latest fetcher without depending on its identity, so an
+  // inline `{ fetch }` (the natural way to write this at a call site) cannot
+  // turn every re-render into another request.
+  const fetchRef = useRef(fetcher?.fetch);
+  fetchRef.current = fetcher?.fetch;
+
+  const hasFetcher = fetcher !== null;
+  const refreshKey = fetcher?.refreshKey ?? "";
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is a caller-controlled change signal, not a value the effect reads; dropping it would leave a new deployment gated on the old context
   useEffect(() => {
-    if (source === undefined || isStatic(source)) return;
+    // Whatever a previous fetcher resolved describes a previous deployment.
+    // Drop it first: gating on a stale context is the one thing this provider
+    // must never do.
+    setFetched(null);
+    const run = fetchRef.current;
+    if (!hasFetcher || !run) return;
     let cancelled = false;
-    source
-      .fetch()
+    run()
       .then((raw) => {
         const ctx = parseDocsRenderContext(raw);
         if (!cancelled) setFetched(ctx);
@@ -54,7 +80,7 @@ export function DocsContextProvider({
     return () => {
       cancelled = true;
     };
-  }, [source]);
+  }, [hasFetcher, refreshKey]);
 
   return <DocsContext.Provider value={staticValue ?? fetched}>{children}</DocsContext.Provider>;
 }
@@ -67,9 +93,12 @@ export function useDocsRenderContext(): DocsRenderContext | null {
 /**
  * Gate a block of docs content on the deployment context. Exactly one of
  * `cond` (required license tier) or `feature` (required feature flag) applies;
- * anything unresolved, unknown, or unspecified renders nothing (fail closed).
- * The sync pipeline emits this from `<div data-cond="...">` /
+ * anything unresolved, unknown, ambiguous, or unspecified renders nothing (fail
+ * closed). The sync pipeline emits this from `<div data-cond="...">` /
  * `<div data-feature="...">` markers (decision: DOCS-768).
+ *
+ * Gating controls what is DISPLAYED. Gated content is compiled into the bundle
+ * every reader downloads, so it is not a way to keep anything secret.
  */
 export function Gate({
   cond,
@@ -82,6 +111,8 @@ export function Gate({
 }) {
   const ctx = useDocsRenderContext();
   if (!ctx) return null;
+  // Two conditions on one gate have no defined precedence, so refuse to guess.
+  if (cond !== undefined && feature !== undefined) return null;
   if (cond !== undefined) {
     return cond === ctx.license ? <>{children}</> : null;
   }
