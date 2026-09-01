@@ -70,3 +70,27 @@ test("e2e: fenced code keeps Shiki classes and inline token styles", async () =>
   assert.match(out, /shiki/);
   assert.match(out, /style/);
 });
+
+test("e2e: conditional-content markers compile to Gate and Var elements", async () => {
+  const out = await compileMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      'Premium body with a var: <span data-var="access_url"></span>.',
+      "",
+      "> [!NOTE]",
+      "> a callout inside the gate",
+      "",
+      "</div>",
+      "",
+    ].join("\n"),
+  );
+  assert.match(out, /Gate/);
+  assert.match(out, /"premium"/);
+  assert.match(out, /Var/);
+  assert.match(out, /access_url/);
+  // The callout plugin still transforms inside the gate.
+  assert.match(out, /Callout/);
+  // The rewritten output carries no raw marker attributes.
+  assert.doesNotMatch(out, /data-cond/);
+});

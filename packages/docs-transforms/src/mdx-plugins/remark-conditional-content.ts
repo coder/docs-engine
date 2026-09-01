@@ -1,0 +1,159 @@
+// Rewrite the conditional-content authoring markers (decision: DOCS-768) into
+// gate components:
+//
+//   <div data-cond="premium">...</div>     -> <Gate cond="premium">...</Gate>
+//   <div data-feature="<flag>">...</div>   -> <Gate feature="<flag>">...</Gate>
+//   <span data-var="access_url"></span>    -> <Var name="access_url" />
+//
+// The markers are plain HTML, so they are valid in today's `.md` corpus and
+// render harmlessly on GitHub. The Gate/Var components (in @coder/docs-ui) read
+// the deployment's DocsRenderContext and FAIL CLOSED: gated content renders
+// only when the context grants it (DOCS-774). A marker this plugin does not
+// rewrite (malformed nesting, a renderer predating this plugin) is hidden by
+// the theme's `[data-cond],[data-feature]` rule as belt and braces.
+//
+// Delimiter handling reuses the tabs plugin's split machinery so content that
+// shares a raw-HTML node with a delimiter is re-injected, never dropped.
+
+import { isHtml, type MdastNode } from "./mdast";
+import { divDelta, splitAtClosingDiv } from "./remark-coder-tabs";
+
+// The opener names exactly one gate kind; a name is restricted to a conservative
+// token so an attribute cannot smuggle markup.
+const GATE_OPEN = /^\s*<div\s+data-(cond|feature)="([\w][\w.-]*)"\s*>/i;
+
+// Inline vars: remark parses `<span data-var="x"></span>` as two adjacent
+// inline html nodes and the self-closing form as one.
+const VAR_SELF_CLOSED = /^<span\s+data-var="([\w][\w.-]*)"\s*\/>$/i;
+const VAR_OPEN = /^<span\s+data-var="([\w][\w.-]*)"\s*>$/i;
+const VAR_CLOSE = /^<\/span>$/i;
+
+function stringAttribute(name: string, value: string): MdastNode {
+  return { type: "mdxJsxAttribute", name, value } as unknown as MdastNode;
+}
+
+function gateNode(kind: string, value: string, children: MdastNode[]): MdastNode {
+  return {
+    type: "mdxJsxFlowElement",
+    name: "Gate",
+    attributes: [stringAttribute(kind.toLowerCase() === "feature" ? "feature" : "cond", value)],
+    children,
+  };
+}
+
+function varNode(name: string): MdastNode {
+  return {
+    type: "mdxJsxTextElement",
+    name: "Var",
+    attributes: [stringAttribute("name", name)],
+    children: [],
+  };
+}
+
+type Built = { node: MdastNode; endIndex: number; after: string };
+
+// Collect a gate block: mirror of the tabs plugin's buildTabs, sharing its
+// delimiter-splitting so residual content in the opener/closer nodes survives.
+function buildGate(children: MdastNode[], openIndex: number): Built | null {
+  const openNode = children[openIndex];
+  if (!isHtml(openNode)) return null;
+  const open = GATE_OPEN.exec(openNode.value);
+  if (!open) return null;
+  const [, kind, value] = open as unknown as [string, string, string];
+
+  const openResidual = openNode.value.replace(GATE_OPEN, "");
+  const between: MdastNode[] = [];
+  let endIndex: number;
+  let after: string;
+
+  const openSplit = splitAtClosingDiv(openResidual, 1);
+  if (openSplit.closed) {
+    if (openSplit.before.trim()) between.push({ type: "html", value: openSplit.before });
+    endIndex = openIndex;
+    after = openSplit.after;
+  } else {
+    if (openResidual.trim()) between.push({ type: "html", value: openResidual });
+    let depth = divDelta(openNode.value);
+    let closeIndex = -1;
+    let depthBeforeClose = depth;
+    let closeNode: (MdastNode & { value: string }) | null = null;
+    for (let j = openIndex + 1; j < children.length; j++) {
+      const node = children[j];
+      if (isHtml(node)) {
+        const before = depth;
+        depth += divDelta(node.value);
+        if (depth <= 0) {
+          closeIndex = j;
+          depthBeforeClose = before;
+          closeNode = node;
+          break;
+        }
+      }
+    }
+    if (closeIndex === -1 || !closeNode) return null;
+    const closeSplit = splitAtClosingDiv(closeNode.value, depthBeforeClose);
+    between.push(...children.slice(openIndex + 1, closeIndex));
+    if (closeSplit.before.trim()) between.push({ type: "html", value: closeSplit.before });
+    endIndex = closeIndex;
+    after = closeSplit.after;
+  }
+
+  return { node: gateNode(kind, value, transformList(between)), endIndex, after };
+}
+
+// Replace var span markers within one inline child list. Only the empty forms
+// are rewritten; a span with content between its tags is not a var marker.
+function transformInline(nodes: MdastNode[]): MdastNode[] {
+  const out: MdastNode[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i] as MdastNode;
+    if (isHtml(node)) {
+      const selfClosed = VAR_SELF_CLOSED.exec(node.value);
+      if (selfClosed?.[1]) {
+        out.push(varNode(selfClosed[1]));
+        continue;
+      }
+      const open = VAR_OPEN.exec(node.value);
+      const next = nodes[i + 1];
+      if (open?.[1] && isHtml(next) && VAR_CLOSE.test(next.value)) {
+        out.push(varNode(open[1]));
+        i++;
+        continue;
+      }
+    }
+    out.push(node);
+  }
+  return out;
+}
+
+// Convert every gate block and var marker in a sibling list, recursing into
+// child lists first (the same shape as the tabs plugin's transformList).
+function transformList(nodes: MdastNode[]): MdastNode[] {
+  for (const node of nodes) {
+    if (node.children) node.children = transformList(node.children);
+  }
+
+  const inlined = transformInline(nodes);
+
+  const out: MdastNode[] = [];
+  for (let i = 0; i < inlined.length; i++) {
+    const node = inlined[i] as MdastNode;
+    if (isHtml(node) && GATE_OPEN.test(node.value)) {
+      const built = buildGate(inlined, i);
+      if (built) {
+        out.push(built.node);
+        if (built.after.trim()) out.push({ type: "html", value: built.after });
+        i = built.endIndex;
+        continue;
+      }
+    }
+    out.push(node);
+  }
+  return out;
+}
+
+export function remarkConditionalContent() {
+  return (tree: MdastNode): void => {
+    if (tree.children) tree.children = transformList(tree.children);
+  };
+}

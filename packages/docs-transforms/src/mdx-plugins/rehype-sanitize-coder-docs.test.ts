@@ -117,6 +117,17 @@ test("strips data-fd-step from non-heading elements (raw HTML cannot forge steps
   assert.doesNotMatch(out, /data-fd-step/);
 });
 
+test("admits the conditional-content marker attributes on their elements only", () => {
+  // The gating markers (decision: DOCS-768) must survive sanitize so the theme's
+  // fail-closed rule can hide any marker the remark plugin did not rewrite.
+  const kept = sanitizeHtml('<div data-cond="premium">x</div><div data-feature="f">y</div>');
+  assert.match(kept, /data-cond="premium"/);
+  assert.match(kept, /data-feature="f"/);
+  assert.match(sanitizeHtml('<span data-var="access_url"></span>'), /data-var="access_url"/);
+  // Not on arbitrary elements.
+  assert.doesNotMatch(sanitizeHtml('<td data-cond="premium">x</td>'), /data-cond/);
+});
+
 test("does not mutate the shared defaultSchema", () => {
   assert.ok(coderSanitizeSchema.tagNames?.includes("video"), "schema adds video");
   assert.ok(!defaultSchema.tagNames?.includes("video"), "default is left without video");

@@ -61,4 +61,5 @@ export {
   stripTags,
 } from "./mdx-plugins/remark-details-accordion";
 
+export { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content";
 export { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts";

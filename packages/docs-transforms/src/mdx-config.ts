@@ -7,6 +7,7 @@ import {
 } from "./mdx-plugins/rehype-sanitize-coder-docs";
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs";
+import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts";
 
@@ -34,6 +35,9 @@ export const coderMdxOptions: DefaultMDXOptions = {
   // structure; the `[step]` markers are baked into the synced source by
   // `normalizeStepHeadings`, so no custom step plugin runs here.
   remarkPlugins: (v) => [
+    // Conditional-content gates run first so the structural plugins below,
+    // which recurse into children, still convert callouts/tabs inside a gate.
+    remarkConditionalContent,
     remarkGithubCallouts,
     remarkCoderTabs,
     remarkDetailsAccordion,

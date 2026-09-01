@@ -183,6 +183,9 @@ importers:
 
   packages/docs-ui:
     dependencies:
+      '@coder/docs-config':
+        specifier: workspace:*
+        version: link:../docs-config
       '@phosphor-icons/react':
         specifier: 2.1.10
         version: 2.1.10(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

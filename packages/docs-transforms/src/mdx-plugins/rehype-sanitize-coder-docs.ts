@@ -101,6 +101,12 @@ export const coderSanitizeSchema: Schema = {
     ],
     source: ["src", "srcSet", "sizes", "media", "type"],
     track: ["src", "srcLang", "kind", "label", "default"],
+    // Conditional-content markers (decision: DOCS-768), scoped to the elements
+    // the authoring convention uses so raw HTML cannot stamp them elsewhere.
+    // They must survive sanitize for the theme's fail-closed hide rule to work
+    // on any marker the remark plugin did not rewrite.
+    div: [...(defaultSchema.attributes?.div ?? []), "dataCond", "dataFeature"],
+    span: [...(defaultSchema.attributes?.span ?? []), "dataVar"],
   },
   protocols: {
     ...defaultSchema.protocols,

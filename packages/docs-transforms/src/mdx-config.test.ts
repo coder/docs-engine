@@ -7,6 +7,7 @@ import { rehypeSanitizeCoderDocs } from "./mdx-plugins/rehype-sanitize-coder-doc
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
+import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts";
 
 // A stand-in for a caller-supplied plugin, matched by identity to assert the
@@ -18,7 +19,8 @@ type Resolve = (v: unknown[]) => unknown[];
 test("remarkPlugins prepends the Coder remark stack, then the caller's plugins", () => {
   assert.equal(typeof coderMdxOptions.remarkPlugins, "function");
   const out = (coderMdxOptions.remarkPlugins as Resolve)([callerPlugin]);
-  assert.deepEqual(out.slice(0, 4), [
+  assert.deepEqual(out.slice(0, 5), [
+    remarkConditionalContent,
     remarkGithubCallouts,
     remarkCoderTabs,
     remarkDetailsAccordion,
