@@ -16,6 +16,7 @@
     "lint": "biome lint ."
   },
   "dependencies": {
+    "@coder/docs-config": "workspace:*",
     "@phosphor-icons/react": "2.1.10",
     "fumadocs-ui": "catalog:"
   },

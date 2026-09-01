@@ -3,6 +3,7 @@ import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { ArrowSquareOut } from "@phosphor-icons/react/ssr";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { Gate, Var } from "./docs-context";
 import { OSTab } from "./os-tab";
 import type { MDXComponents } from "mdx/types";
 import type { AnchorHTMLAttributes, ElementType, ImgHTMLAttributes, ReactNode } from "react";
@@ -171,6 +172,8 @@ export function getMDXComponents(components?: MDXComponents) {
     Tabs,
     Tab,
     OSTab,
+    Gate,
+    Var,
     img: LocalImg,
     ...rest,
     a: createDocsLink(InternalLink),

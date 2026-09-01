@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { FAIL_CLOSED_DOCS_RENDER_CONTEXT, parseDocsRenderContext } from "./render-context";
+
+test("parseDocsRenderContext accepts a full context and drops unknown keys", () => {
+  const ctx = parseDocsRenderContext({
+    license: "premium",
+    features: { "workspace-proxies": true, experimental: false },
+    vars: { access_url: "https://coder.example.com" },
+    extra: "dropped",
+  });
+  assert.deepEqual(ctx, {
+    license: "premium",
+    features: { "workspace-proxies": true, experimental: false },
+    vars: { access_url: "https://coder.example.com" },
+  });
+});
+
+test("parseDocsRenderContext rejects malformed input with a labeled error", () => {
+  for (const bad of [
+    null,
+    "premium",
+    { license: "enterprise", features: {}, vars: {} },
+    { license: "oss", features: { x: "yes" }, vars: {} },
+    { license: "oss", features: {}, vars: { url: 42 } },
+    { license: "oss", features: {} },
+  ]) {
+    assert.throws(
+      () => parseDocsRenderContext(bad),
+      /@coder\/docs-config: invalid docs render context/,
+    );
+  }
+});
+
+test("the fail-closed default grants nothing", () => {
+  assert.deepEqual(FAIL_CLOSED_DOCS_RENDER_CONTEXT, { license: "oss", features: {}, vars: {} });
+  assert.ok(Object.isFrozen(FAIL_CLOSED_DOCS_RENDER_CONTEXT));
+});

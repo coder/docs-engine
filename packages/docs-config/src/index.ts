@@ -21,5 +21,11 @@ export { IMAGE_EXTENSIONS } from "./content";
 
 export { manifestNodeSchema, manifestSchema, parseManifest } from "./manifest";
 
+export {
+  docsRenderContextSchema,
+  FAIL_CLOSED_DOCS_RENDER_CONTEXT,
+  parseDocsRenderContext,
+} from "./render-context";
+export type { DocsRenderContext } from "./render-context";
 export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions";
 export type { DocChannel, DocVersion, VersionsProvider } from "./versions";

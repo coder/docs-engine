@@ -4,6 +4,7 @@ import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { ReactNode } from "react";
 import { createBaseOptions } from "./base-options";
 import { DocsProvider } from "./provider";
+import type { DocsContextSource } from "@coder/docs-ui";
 import type { DocsSource } from "./types";
 
 /**
@@ -18,6 +19,7 @@ export function DocsShell({
   options,
   sidebarBanner,
   copyrightYear,
+  context,
 }: {
   source: DocsSource;
   children: ReactNode;
@@ -33,10 +35,15 @@ export function DocsShell({
    * A frozen offline export pins its build year by passing this explicitly.
    */
   copyrightYear?: number;
+  /**
+   * Deployment context source for conditional content, forwarded to
+   * `DocsProvider` (refer to its docstring). Omitted, gating fails closed.
+   */
+  context?: DocsContextSource;
 }) {
   const year = copyrightYear ?? new Date().getFullYear();
   return (
-    <DocsProvider>
+    <DocsProvider context={context}>
       <DocsLayout
         tree={source.pageTree}
         sidebar={{
