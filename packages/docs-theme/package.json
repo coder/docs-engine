@@ -12,5 +12,5 @@
     ".": "./src/index.css",
     "./brand.css": "./src/brand.css"
   },
-  "files": ["src"]
+  "files": ["src", "assets"]
 }

@@ -14,6 +14,7 @@ export { createDocsPage } from "./page";
 export { DocsProvider } from "./provider";
 export { createDocsSearchRoute } from "./search";
 export { DocsShell } from "./shell";
+export { coderFaviconIcons } from "./favicons";
 export type { DocsSource } from "./types";
 export { createVersionedDocs } from "./versioned";
 export type { DocsRenderMode, VersionedDocsOptions } from "./versioned";
