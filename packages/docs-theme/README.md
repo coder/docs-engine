@@ -26,6 +26,11 @@ The theme references host-owned resources it deliberately does not ship:
 - **Fonts.** The stack is `Geist Variable` / `Geist Mono Variable` with a system fallback.
   Load the faces in the app (for example `@fontsource-variable/geist` and `@fontsource-variable/geist-mono`), or the fallback applies.
 
+One set of brand resources ships in this package rather than being host-owned: the favicons.
+
+- **Favicons.** `assets/favicons/` holds the theme-aware icon set (light and dark, svg and png), ported from coder/coder's offlinedocs favicon refresh.
+  Copy the four files into the app's `public/` so they serve from the site root, then wire them with `coderFaviconIcons` from `@coder/docs-next` (or equivalent link tags): the light icon serves dark browser chrome and the dark icon serves light chrome.
+
 ## Develop
 
 ```sh
