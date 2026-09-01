@@ -47,9 +47,9 @@ test("manifestRoute maps a node path and returns null for grouping nodes", () =>
 });
 
 test("buildFileMap flags distinct sources that slugify to one output path", () => {
-  // Space-vs-dash and case-only differences collapse to one route. (Underscores
-  // no longer collapse: they are preserved for production URL parity.)
-  const allMd = ["foo-bar.md", "Foo Bar.md", "unique.md"];
+  // Space-vs-dash differences collapse to one route. (Case and underscores no
+  // longer collapse: both are preserved for production URL parity.)
+  const allMd = ["foo-bar.md", "foo bar.md", "unique.md"];
   const { fileMap, collisions } = buildFileMap(allMd, buildDirRoutes(allMd));
   const fooBar = fileMap.get("foo-bar.md");
   assert(fooBar);
@@ -58,7 +58,7 @@ test("buildFileMap flags distinct sources that slugify to one output path", () =
   const [collision] = collisions;
   assert(collision);
   assert.equal(collision.outRel, "foo-bar.md");
-  assert.deepEqual([...collision.sources].sort(), ["Foo Bar.md", "foo-bar.md"]);
+  assert.deepEqual([...collision.sources].sort(), ["foo bar.md", "foo-bar.md"]);
 });
 
 test("buildFileMap reports no collision for distinct routes", () => {

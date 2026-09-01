@@ -15,12 +15,13 @@ const LANG_ALIAS: Record<string, string> = {
 };
 
 export function slugSegment(seg: string): string {
-  // Underscores survive: production URLs keep them (the CLI reference lives at
-  // /reference/cli/tokens_create), so collapsing `_` to `-` breaks URL parity.
+  // Case and underscores survive: production URLs are the source filenames
+  // verbatim (/about/contributing/CODE_OF_CONDUCT, /reference/cli/tokens_create),
+  // and the engine ships no redirect layer yet, so normalizing either breaks
+  // URL parity. Separator characters still collapse to dashes.
   const s = seg
-    .toLowerCase()
-    .replace(/\.md$/, "")
-    .replace(/[^a-z0-9_]+/g, "-")
+    .replace(/\.md$/i, "")
+    .replace(/[^a-zA-Z0-9_]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return s || "page";
 }

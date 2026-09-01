@@ -23,7 +23,10 @@ async function routes(dir, prefix = "") {
       if (["_next", "images", "brand", "api"].includes(entry.name)) continue;
       found.push(...(await routes(path.join(dir, entry.name), `${prefix}${entry.name}/`)));
     } else if (entry.name === "index.html") {
-      found.push(prefix.replace(/\/$/, ""));
+      const route = prefix.replace(/\/$/, "");
+      // Next build artifacts, not corpus pages.
+      if (route === "404" || route === "_not-found") continue;
+      found.push(route);
     }
   }
   return found;

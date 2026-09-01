@@ -20,13 +20,17 @@ import {
   rewriteContent,
 } from "./transform.js";
 
-test("slugSegment lowercases, strips .md, and dashes non-alphanumerics", () => {
-  assert.equal(slugSegment("Getting-Started.md"), "getting-started");
+test("slugSegment preserves case, strips .md, and dashes separators", () => {
+  // Case and underscores survive: production URLs are the source filenames
+  // verbatim (/about/contributing/CODE_OF_CONDUCT, /reference/cli/tokens_create),
+  // and the engine ships no redirects yet, so any normalization breaks parity.
+  assert.equal(slugSegment("Getting-Started.md"), "Getting-Started");
+  assert.equal(slugSegment("CODE_OF_CONDUCT.md"), "CODE_OF_CONDUCT");
   // Underscores are kept: production URLs for the CLI reference use them
   // (coder.com/docs/reference/cli/tokens_create), so collapsing them to
   // dashes breaks URL parity for every such page.
   assert.equal(slugSegment("tokens_create.md"), "tokens_create");
-  assert.equal(slugSegment("A B/C"), "a-b-c");
+  assert.equal(slugSegment("A B/C"), "A-B-C");
   assert.equal(slugSegment("---"), "page");
   assert.equal(slugSegment(""), "page");
 });
