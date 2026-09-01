@@ -3,7 +3,7 @@ import { createRelativeLink } from "fumadocs-ui/mdx";
 import { getMDXComponents } from "@coder/docs-ui";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import type { DocsSource } from "./types";
+import type { DocsSource } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
 // `undefined` at the index and a path-segment array elsewhere. A Next app reads

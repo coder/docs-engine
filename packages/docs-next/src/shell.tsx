@@ -2,10 +2,10 @@ import { Copyright } from "@coder/docs-ui";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { ReactNode } from "react";
-import { createBaseOptions } from "./base-options";
-import { DocsProvider } from "./provider";
+import { createBaseOptions } from "./base-options.js";
+import { DocsProvider } from "./provider.js";
 import type { DocsContextSource } from "@coder/docs-ui";
-import type { DocsSource } from "./types";
+import type { DocsSource } from "./types.js";
 
 /**
  * The docs shell: the provider wrapped around the Fumadocs docs layout (sidebar

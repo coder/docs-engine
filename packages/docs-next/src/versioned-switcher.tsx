@@ -3,7 +3,7 @@
 import type { DocVersion } from "@coder/docs-config";
 import { VersionSwitcher } from "@coder/docs-ui";
 import { usePathname } from "next/navigation";
-import { resolveSlug, versionSwitcherOptions } from "./version-routing";
+import { resolveSlug, versionSwitcherOptions } from "./version-routing.js";
 
 function slugFromPathname(pathname: string): string[] {
   return pathname.split("/").filter((segment) => segment.length > 0);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { rehypeStepTocNumbers, type HastNode } from "./rehype-step-toc-numbers";
+import { rehypeStepTocNumbers, type HastNode } from "./rehype-step-toc-numbers.js";
 
 const element = (
   tagName: string,

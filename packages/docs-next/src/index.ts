@@ -9,16 +9,16 @@
  * the wiring in between.
  */
 
-export { baseOptions, createBaseOptions } from "./base-options";
-export { createDocsPage } from "./page";
-export { DocsProvider } from "./provider";
-export { createDocsSearchRoute } from "./search";
-export { DocsShell } from "./shell";
-export { coderFaviconIcons } from "./favicons";
-export type { DocsSource } from "./types";
-export { createVersionedDocs } from "./versioned";
-export type { DocsRenderMode, VersionedDocsOptions } from "./versioned";
-export { VersionSwitcherNav } from "./versioned-switcher";
+export { baseOptions, createBaseOptions } from "./base-options.js";
+export { createDocsPage } from "./page.js";
+export { DocsProvider } from "./provider.js";
+export { createDocsSearchRoute } from "./search.js";
+export { DocsShell } from "./shell.js";
+export { coderFaviconIcons } from "./favicons.js";
+export type { DocsSource } from "./types.js";
+export { createVersionedDocs } from "./versioned.js";
+export type { DocsRenderMode, VersionedDocsOptions } from "./versioned.js";
+export { VersionSwitcherNav } from "./versioned-switcher.js";
 export {
   resolveSlug,
   switchHref,
@@ -27,5 +27,5 @@ export {
   versionPrefix,
   versionStaticParams,
   versionSwitcherOptions,
-} from "./version-routing";
-export type { ResolvedSlug } from "./version-routing";
+} from "./version-routing.js";
+export type { ResolvedSlug } from "./version-routing.js";

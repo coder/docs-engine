@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { MdastNode } from "./mdast";
+import type { MdastNode } from "./mdast.js";
 import {
   canonicalOS,
   divDelta,
@@ -9,7 +9,7 @@ import {
   remarkCoderTabs,
   splitAtClosingDiv,
   splitOSLabel,
-} from "./remark-coder-tabs";
+} from "./remark-coder-tabs.js";
 
 test("canonicalOS normalizes known spellings and rejects the rest", () => {
   assert.equal(canonicalOS("linux"), "Linux");

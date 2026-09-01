@@ -1,0 +1,41 @@
+{
+  "name": "@coder/offlinedocs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The offline docs app: a Next.js static export consuming the @coder/* engine packages end to end (single-version, static export).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "sync": "node --import tsx scripts/sync-docs.mjs",
+    "dev": "pnpm sync && next dev",
+    "build": "pnpm sync && next build",
+    "postsync": "fumadocs-mdx",
+    "typecheck": "pnpm sync && tsc -p tsconfig.json --noEmit",
+    "lint": "biome lint ."
+  },
+  "dependencies": {
+    "@coder/docs-build": "workspace:*",
+    "@coder/docs-config": "workspace:*",
+    "@coder/docs-next": "workspace:*",
+    "@coder/docs-sources": "workspace:*",
+    "@coder/docs-theme": "workspace:*",
+    "@coder/docs-transforms": "workspace:*",
+    "@coder/docs-ui": "workspace:*",
+    "fumadocs-core": "catalog:",
+    "fumadocs-mdx": "catalog:",
+    "fumadocs-ui": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.3",
+    "@types/mdx": "2.0.14",
+    "@types/node": "^22",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4",
+    "typescript": "catalog:"
+  }
+}

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { Tab } from "fumadocs-ui/components/tabs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { OSTab, detectOS } from "./os-tab";
+import { OSTab, detectOS } from "./os-tab.js";
 
 // These tests render OSTab against the real fumadocs-ui Tabs in a jsdom DOM
 // (set up by the test/jsdom-setup.mjs preload), so they exercise the actual

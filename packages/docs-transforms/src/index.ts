@@ -23,8 +23,8 @@ export {
   extractTitle,
   rewriteTarget,
   rewriteContent,
-} from "./transform";
-export type { RewriteContext } from "./transform";
+} from "./transform.js";
+export type { RewriteContext } from "./transform.js";
 
 export {
   buildDirRoutes,
@@ -35,18 +35,18 @@ export {
   findUnbackedManifestRoutes,
   buildDirModel,
   buildMeta,
-} from "./routes";
+} from "./routes.js";
 
-export { isHtml } from "./mdx-plugins/mdast";
-export type { MdastNode } from "./mdx-plugins/mdast";
+export { isHtml } from "./mdx-plugins/mdast.js";
+export type { MdastNode } from "./mdx-plugins/mdast.js";
 
-export { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
-export type { HastNode } from "./mdx-plugins/rehype-step-toc-numbers";
+export { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
+export type { HastNode } from "./mdx-plugins/rehype-step-toc-numbers.js";
 
 export {
   rehypeSanitizeCoderDocs,
   coderSanitizeSchema,
-} from "./mdx-plugins/rehype-sanitize-coder-docs";
+} from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 
 export {
   remarkCoderTabs,
@@ -54,12 +54,12 @@ export {
   divDelta,
   groupIdFor,
   splitOSLabel,
-} from "./mdx-plugins/remark-coder-tabs";
+} from "./mdx-plugins/remark-coder-tabs.js";
 
 export {
   remarkDetailsAccordion,
   stripTags,
-} from "./mdx-plugins/remark-details-accordion";
+} from "./mdx-plugins/remark-details-accordion.js";
 
-export { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content";
-export { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts";
+export { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
+export { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";

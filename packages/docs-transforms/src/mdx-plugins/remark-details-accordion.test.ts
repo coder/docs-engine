@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { MdastNode } from "./mdast";
-import { remarkDetailsAccordion, stripTags } from "./remark-details-accordion";
+import type { MdastNode } from "./mdast.js";
+import { remarkDetailsAccordion, stripTags } from "./remark-details-accordion.js";
 
 test("stripTags removes inline tags and collapses whitespace", () => {
   assert.equal(stripTags("<b>Hi</b>   there"), "Hi there");

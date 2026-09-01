@@ -1,5 +1,5 @@
 import { createFromSource } from "fumadocs-core/search/server";
-import type { DocsSource } from "./types";
+import type { DocsSource } from "./types.js";
 
 /**
  * Build the search route for a source.

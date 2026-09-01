@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coderFaviconIcons } from "./favicons";
+import { coderFaviconIcons } from "./favicons.js";
 
 // The wiring mirrors coder/coder#28820 exactly: the light icon serves dark
 // browser chrome and the dark icon serves light chrome, in svg (primary) and

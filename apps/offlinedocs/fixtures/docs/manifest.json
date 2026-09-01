@@ -1,0 +1,11 @@
+{
+  "versions": ["main"],
+  "routes": [
+    { "title": "Home", "path": "./README.md" },
+    {
+      "title": "Administration",
+      "path": "./admin/index.md",
+      "children": [{ "title": "Users", "path": "./admin/users.md", "state": ["premium"] }]
+    }
+  ]
+}

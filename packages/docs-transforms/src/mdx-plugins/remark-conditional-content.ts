@@ -15,8 +15,8 @@
 // Delimiter handling reuses the tabs plugin's split machinery so content that
 // shares a raw-HTML node with a delimiter is re-injected, never dropped.
 
-import { isHtml, type MdastNode } from "./mdast";
-import { divDelta, splitAtClosingDiv } from "./remark-coder-tabs";
+import { isHtml, type MdastNode } from "./mdast.js";
+import { divDelta, splitAtClosingDiv } from "./remark-coder-tabs.js";
 
 // The opener names exactly one gate kind; a name is restricted to a conservative
 // token so an attribute cannot smuggle markup.

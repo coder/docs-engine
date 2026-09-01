@@ -4,12 +4,12 @@ import rehypeRaw from "rehype-raw";
 import {
   MDX_PASSTHROUGH_TYPES,
   rehypeSanitizeCoderDocs,
-} from "./mdx-plugins/rehype-sanitize-coder-docs";
-import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
-import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs";
-import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content";
-import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
-import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts";
+} from "./mdx-plugins/rehype-sanitize-coder-docs.js";
+import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
+import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
+import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
+import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
+import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 
 /**
  * The Coder docs MDX pipeline for `fumadocs-mdx`, shared by every consumer app

@@ -2,7 +2,7 @@
 // Handles nested tabs, splits bundled OS labels (e.g. `Linux/macOS`) into one
 // tab per OS, and emits OS-only sets as `OSTab` and other sets as grouped `Tabs`.
 
-import { isHtml, type MdastNode } from "./mdast";
+import { isHtml, type MdastNode } from "./mdast.js";
 
 // Leading whitespace is tolerated so the same pattern can both detect an opener
 // and strip it from the node value.

@@ -3,8 +3,8 @@ import test from "node:test";
 import { raw } from "hast-util-raw";
 import { toHtml } from "hast-util-to-html";
 import { defaultSchema } from "hast-util-sanitize";
-import { coderSanitizeSchema, rehypeSanitizeCoderDocs } from "./rehype-sanitize-coder-docs";
-import type { HastNode } from "./rehype-step-toc-numbers";
+import { coderSanitizeSchema, rehypeSanitizeCoderDocs } from "./rehype-sanitize-coder-docs.js";
+import type { HastNode } from "./rehype-step-toc-numbers.js";
 
 // The dangerous input in production is the raw HTML that `rehype-raw` reparses
 // out of the `.md` corpus. `hast-util-raw`'s `raw()` is exactly what `rehype-raw`

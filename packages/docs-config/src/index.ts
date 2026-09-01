@@ -15,17 +15,17 @@ export type {
   Manifest,
   ManifestNode,
   RedirectMap,
-} from "./content";
+} from "./content.js";
 
-export { IMAGE_EXTENSIONS } from "./content";
+export { IMAGE_EXTENSIONS } from "./content.js";
 
-export { manifestNodeSchema, manifestSchema, parseManifest } from "./manifest";
+export { manifestNodeSchema, manifestSchema, parseManifest } from "./manifest.js";
 
 export {
   docsRenderContextSchema,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
   parseDocsRenderContext,
-} from "./render-context";
-export type { DocsRenderContext } from "./render-context";
-export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions";
-export type { DocChannel, DocVersion, VersionsProvider } from "./versions";
+} from "./render-context.js";
+export type { DocsRenderContext } from "./render-context.js";
+export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions.js";
+export type { DocChannel, DocVersion, VersionsProvider } from "./versions.js";

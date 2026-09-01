@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FAIL_CLOSED_DOCS_RENDER_CONTEXT, parseDocsRenderContext } from "./render-context";
+import { FAIL_CLOSED_DOCS_RENDER_CONTEXT, parseDocsRenderContext } from "./render-context.js";
 
 test("parseDocsRenderContext accepts a full context and drops unknown keys", () => {
   const ctx = parseDocsRenderContext({

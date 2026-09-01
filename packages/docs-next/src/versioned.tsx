@@ -4,8 +4,8 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { DocsSource } from "./types";
-import { resolveSlug, versionStaticParams } from "./version-routing";
+import type { DocsSource } from "./types.js";
+import { resolveSlug, versionStaticParams } from "./version-routing.js";
 
 type DocsRouteProps = {
   params: Promise<{ slug?: string[] }>;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isHtml, type MdastNode } from "./mdast";
+import { isHtml, type MdastNode } from "./mdast.js";
 
 test("isHtml accepts an html node with a string value", () => {
   assert.equal(isHtml({ type: "html", value: "<div>" }), true);

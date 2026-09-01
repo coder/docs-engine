@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { remarkSteps } from "fumadocs-core/mdx-plugins";
 import rehypeRaw from "rehype-raw";
-import { coderMdxOptions } from "./mdx-config";
-import { rehypeSanitizeCoderDocs } from "./mdx-plugins/rehype-sanitize-coder-docs";
-import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers";
-import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs";
-import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion";
-import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content";
-import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts";
+import { coderMdxOptions } from "./mdx-config.js";
+import { rehypeSanitizeCoderDocs } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
+import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
+import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
+import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
+import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
+import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 
 // A stand-in for a caller-supplied plugin, matched by identity to assert the
 // pipeline appends the caller's plugins after the Coder stack.

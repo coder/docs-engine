@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DocVersion } from "@coder/docs-config";
-import type { DocsSource } from "./types";
-import { createVersionedDocs } from "./versioned";
+import type { DocsSource } from "./types.js";
+import { createVersionedDocs } from "./versioned.js";
 
 const versions: DocVersion[] = [
   { id: "2.20", label: "2.20", ref: "v2.20.1", latest: true },

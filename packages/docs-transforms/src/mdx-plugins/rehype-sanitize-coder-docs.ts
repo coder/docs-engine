@@ -30,7 +30,7 @@
 
 import { randomUUID } from "node:crypto";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
-import type { HastNode } from "./rehype-step-toc-numbers";
+import type { HastNode } from "./rehype-step-toc-numbers.js";
 
 // Node types that `rehype-raw` must pass through (see `mdx-config.ts`, which
 // feeds this same list to rehype-raw's `passThrough`) and that

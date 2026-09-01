@@ -1,5 +1,5 @@
 import type { DocSource, DocVersion, VersionsProvider } from "@coder/docs-config";
-import { type ReadDocTreeOptions, readDocTree } from "./read-tree";
+import { type ReadDocTreeOptions, readDocTree } from "./read-tree.js";
 
 export interface LocalTreeProviderOptions extends ReadDocTreeOptions {
   /** Absolute path to the version's docs root (the folder holding `manifest.json`). */
