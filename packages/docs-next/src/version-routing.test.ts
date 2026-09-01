@@ -12,7 +12,7 @@ import {
 } from "./version-routing.js";
 
 const versions: DocVersion[] = [
-  { id: "next", label: "Main", ref: "main", channel: "main", hidden: true },
+  { id: "next", label: "Main", ref: "main", channel: "development", hidden: true },
   { id: "2.20", label: "2.20", ref: "v2.20.1", channel: "mainline", latest: true },
   { id: "2.19", label: "2.19", ref: "v2.19.4", channel: "stable" },
   { id: "nick/preview", label: "nick/preview", ref: "nick/preview" },

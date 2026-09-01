@@ -63,10 +63,10 @@ await rm(path.join(appDir, "content"), { recursive: true, force: true });
 const provider = createGitRefsProvider({ repo, versions, cacheDir });
 for (const version of versions) {
   const source = await provider.loadVersion(version);
-  // Historical releases cannot be patched, so only the living refs (latest
-  // stable and mainline) build strict; older versions sync leniently with
-  // every defect printed, per the DOCS-776 direction.
-  const strict = Boolean(version.latest) || version.channel === "mainline";
+  // Historical releases cannot be patched, so only the living refs (the
+  // latest release and the development branch) build strict; older versions
+  // sync leniently with every defect printed, per the DOCS-776 direction.
+  const strict = Boolean(version.latest) || version.channel === "development";
   const result = await syncDocSource(source, {
     contentDir: path.join(appDir, "content", version.id),
     publicDir: path.join(appDir, "public"),

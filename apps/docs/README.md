@@ -1,7 +1,7 @@
 # @coder/docs-site
 
 The public docs site preview: a multi-version Next.js static export consuming the `@coder/*` engine packages end to end (DOCS-789).
-The `latest` stable release serves at the site root and every other version lives under an `@<id>` prefix, with the version switcher in the sidebar.
+The `latest` (mainline) release serves at the site root and every other version lives under an `@<id>` prefix, with the version switcher in the sidebar.
 
 ## How it builds
 
@@ -27,7 +27,7 @@ Adding a version means one entry there plus a collection slot in `source.config.
 
 ## Strictness
 
-The living refs (latest stable and mainline) sync strict: any content defect fails the build.
+The living refs (the latest release and the development branch) sync strict: any content defect fails the build.
 Historical releases cannot be patched, so they sync leniently, with every defect printed in the build log (refer to DOCS-776; v2.36.4 carries one dead style-guide link, for example).
 
 ## Known preview limitations

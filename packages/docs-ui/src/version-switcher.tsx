@@ -19,7 +19,7 @@ const CHANNEL_LABELS: Record<string, string> = {
   stable: "Stable",
   security: "Security",
   esr: "ESR",
-  main: "Main",
+  development: "Development",
 };
 
 function ChannelBadge({ channel }: { channel: string }) {
