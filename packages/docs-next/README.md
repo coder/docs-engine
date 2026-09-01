@@ -36,11 +36,13 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
 import { createDocsPage } from "@coder/docs-next";
 import { source } from "@/lib/source";
 
-const { Page, generateStaticParams, generateMetadata, dynamicParams } =
-  createDocsPage(source);
+const { Page, generateStaticParams, generateMetadata } = createDocsPage(source);
 
 export default Page;
-export { generateStaticParams, generateMetadata, dynamicParams };
+export { generateStaticParams, generateMetadata };
+// Route-segment config must be statically analyzable under Turbopack, so the
+// value is written out rather than re-exported; createDocsPage pins it false.
+export const dynamicParams = false;
 ```
 
 ### `app/api/search/route.ts`
@@ -112,11 +114,17 @@ The `latest` version renders at the site root; the others live under an `@<id>` 
 import { createVersionedDocs } from "@coder/docs-next";
 import { versions, sourceFor } from "@/lib/versions";
 
-const { Page, generateStaticParams, generateMetadata, dynamicParams } =
-  createVersionedDocs({ versions, source: sourceFor });
+const { Page, generateStaticParams, generateMetadata } = createVersionedDocs({
+  versions,
+  source: sourceFor,
+});
 
 export default Page;
-export { generateStaticParams, generateMetadata, dynamicParams };
+export { generateStaticParams, generateMetadata };
+// Statically analyzable segment config (refer to the single-version note):
+// static mode pins false; use `export const dynamicParams = true` with
+// mode: "server" for on-demand refs.
+export const dynamicParams = false;
 ```
 
 `sourceFor(versionId)` returns that version's `loader()` output (loaded with `baseUrl: versionBaseUrl(version)`), or `undefined` for an unknown id.
@@ -146,7 +154,7 @@ These stay in the consumer app; this package deliberately does not provide them:
 - The `fumadocs-mdx` generated source (the `.source` output) and a `src/lib/source.ts` that calls `loader()`, for example:
 
   ```tsx
-  import { docs } from "@/.source";
+  import { docs } from "@/.source/server";
   import { loader } from "fumadocs-core/source";
 
   export const source = loader({ baseUrl: "/", source: docs.toFumadocsSource() });

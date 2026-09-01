@@ -1,0 +1,58 @@
+// Sync the docs corpus into content/docs + public/ before `next build`.
+//
+// Corpus selection, in order:
+//   1. DOCS_ROOT       — a docs tree on disk (local dev against a coder/coder
+//                        checkout, and offline/air-gapped builds).
+//   2. DOCS_REPO       — a git URL/path; clones once into .cache/docs-clone and
+//                        loads DOCS_REF (default `main`).
+//   3. fixtures/docs   — the committed fixture corpus, so CI and a fresh clone
+//                        build without network or a coder/coder checkout.
+//
+// TODO(DOCS-773 content side): switch the DOCS_REPO path to
+// `createGitRefsProviderFromContent` once coder/coder ships docs/versions.json;
+// until then the ref is named explicitly.
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { syncDocSource } from "@coder/docs-build";
+import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
+
+const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+const version = {
+  id: "main",
+  label: "main",
+  ref: process.env.DOCS_REF ?? "main",
+  latest: true,
+};
+
+let provider;
+let sourceLink;
+if (process.env.DOCS_ROOT) {
+  provider = createLocalTreeProvider({ docsRoot: process.env.DOCS_ROOT, version });
+  console.log(`[sync] corpus: local tree at ${process.env.DOCS_ROOT}`);
+} else if (process.env.DOCS_REPO) {
+  provider = createGitRefsProvider({
+    repo: process.env.DOCS_REPO,
+    versions: [version],
+    cacheDir: path.join(appDir, ".cache", "docs-clone"),
+  });
+  sourceLink = (repoRel) => `https://github.com/coder/coder/blob/${version.ref}/${repoRel}`;
+  console.log(`[sync] corpus: git ${process.env.DOCS_REPO} @ ${version.ref}`);
+} else {
+  provider = createLocalTreeProvider({
+    docsRoot: path.join(appDir, "fixtures", "docs"),
+    version,
+  });
+  console.log("[sync] corpus: committed fixture (set DOCS_ROOT or DOCS_REPO for the real corpus)");
+}
+
+const source = await provider.loadVersion(version);
+const result = await syncDocSource(source, {
+  contentDir: path.join(appDir, "content", "docs"),
+  publicDir: path.join(appDir, "public"),
+  rootTitle: "Home",
+  sourceLink,
+});
+console.log(
+  `[sync] ${result.pagesWritten} pages, ${result.metaFilesWritten} meta files, ${result.imagesCopied} images (${result.skippedNonManifest} non-manifest files skipped)`,
+);
