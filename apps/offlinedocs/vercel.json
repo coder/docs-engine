@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "cd ../.. && pnpm turbo run build --filter=@coder/offlinedocs",
+  "outputDirectory": "out",
+  "build": {
+    "env": {
+      "DOCS_REPO": "https://github.com/coder/coder"
+    }
+  }
+}
