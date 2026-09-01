@@ -2,7 +2,7 @@
 // Runs at the mdast level; walks the tree manually rather than via
 // `unist-util-visit`, which is not guaranteed to resolve under pnpm here.
 
-import type { MdastNode } from "./mdast";
+import type { MdastNode } from "./mdast.js";
 
 type GithubAlert = "NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION";
 

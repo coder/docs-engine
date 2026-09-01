@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Manifest } from "./content";
+import type { Manifest } from "./content.js";
 
 /**
  * Zod schema for one node in coder/coder's `manifest.json` route tree, mirroring

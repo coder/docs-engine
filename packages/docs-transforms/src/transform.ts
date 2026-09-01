@@ -15,10 +15,12 @@ const LANG_ALIAS: Record<string, string> = {
 };
 
 export function slugSegment(seg: string): string {
+  // Underscores survive: production URLs keep them (the CLI reference lives at
+  // /reference/cli/tokens_create), so collapsing `_` to `-` breaks URL parity.
   const s = seg
     .toLowerCase()
     .replace(/\.md$/, "")
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/[^a-z0-9_]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return s || "page";
 }

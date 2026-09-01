@@ -7,7 +7,7 @@
  * `getMDXComponents`.
  */
 
-export { getMDXComponents } from "./mdx";
+export { getMDXComponents } from "./mdx.js";
 export {
   DocsContextProvider,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
@@ -15,8 +15,8 @@ export {
   useDocsRenderContext,
   Var,
   type DocsContextSource,
-} from "./docs-context";
-export { OSTab, detectOS } from "./os-tab";
-export { CoderMark } from "./coder-mark";
-export { Copyright } from "./copyright";
-export { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher";
+} from "./docs-context.js";
+export { OSTab, detectOS } from "./os-tab.js";
+export { CoderMark } from "./coder-mark.js";
+export { Copyright } from "./copyright.js";
+export { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";

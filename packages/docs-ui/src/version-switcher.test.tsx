@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher";
+import { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";
 
 // Rendered against a jsdom DOM (set up by test/jsdom-setup.mjs). VersionSwitcher
 // is a presentational `<details>`, so its whole option list is in the DOM

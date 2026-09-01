@@ -9,7 +9,7 @@ import {
   versionPrefix,
   versionStaticParams,
   versionSwitcherOptions,
-} from "./version-routing";
+} from "./version-routing.js";
 
 const versions: DocVersion[] = [
   { id: "next", label: "Main", ref: "main", channel: "main", hidden: true },

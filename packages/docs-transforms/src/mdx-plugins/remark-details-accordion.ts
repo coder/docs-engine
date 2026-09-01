@@ -2,7 +2,7 @@
 // In the plain-Markdown pipeline these arrive as separate raw `html` mdast
 // nodes; this lifts the summary into a title and wraps the body in an Accordion.
 
-import { isHtml, type MdastNode } from "./mdast";
+import { isHtml, type MdastNode } from "./mdast.js";
 
 // Recognized only when `<details>`/`</details>` are clean sibling raw-HTML nodes;
 // trailing markup (`</details><br>`) or a nested `<details>` fall back to a native disclosure.

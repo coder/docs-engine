@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { MdastNode } from "./mdast";
-import { remarkConditionalContent } from "./remark-conditional-content";
+import type { MdastNode } from "./mdast.js";
+import { remarkConditionalContent } from "./remark-conditional-content.js";
 
 const html = (value: string): MdastNode => ({ type: "html", value });
 const text = (value: string): MdastNode => ({ type: "text", value });

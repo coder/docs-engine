@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DocSource } from "./content";
+import type { DocSource } from "./content.js";
 
 /**
  * The support line a version belongs to, surfaced as a badge in the version

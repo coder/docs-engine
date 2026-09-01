@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { readDocTree } from "./read-tree";
+import { readDocTree } from "./read-tree.js";
 
 let root: string;
 

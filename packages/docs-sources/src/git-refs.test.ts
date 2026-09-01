@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { promisify } from "node:util";
 import type { DocVersion } from "@coder/docs-config";
-import { createGitRefsProvider, createGitRefsProviderFromContent } from "./git-refs";
+import { createGitRefsProvider, createGitRefsProviderFromContent } from "./git-refs.js";
 
 const execFileAsync = promisify(execFile);
 

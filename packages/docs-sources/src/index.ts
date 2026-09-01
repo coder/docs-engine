@@ -6,11 +6,11 @@
  */
 // Re-exported for backward compatibility: manifest validation moved to @coder/docs-config.
 export { parseManifest } from "@coder/docs-config";
-export { type ReadDocTreeOptions, readDocTree } from "./read-tree";
-export { type LocalTreeProviderOptions, createLocalTreeProvider } from "./local-tree";
+export { type ReadDocTreeOptions, readDocTree } from "./read-tree.js";
+export { type LocalTreeProviderOptions, createLocalTreeProvider } from "./local-tree.js";
 export {
   type GitRefsContentProviderOptions,
   type GitRefsProviderOptions,
   createGitRefsProvider,
   createGitRefsProviderFromContent,
-} from "./git-refs";
+} from "./git-refs.js";

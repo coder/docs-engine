@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Gate } from "@coder/docs-ui";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DocsProvider } from "./provider";
+import { DocsProvider } from "./provider.js";
 
 // Server-render the provider (a static export prerenders exactly this way) and
 // assert the gating contract: content appears only when a static context grants

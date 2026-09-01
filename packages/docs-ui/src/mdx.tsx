@@ -3,8 +3,8 @@ import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { ArrowSquareOut } from "@phosphor-icons/react/ssr";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
-import { Gate, Var } from "./docs-context";
-import { OSTab } from "./os-tab";
+import { Gate, Var } from "./docs-context.js";
+import { OSTab } from "./os-tab.js";
 import type { MDXComponents } from "mdx/types";
 import type { AnchorHTMLAttributes, ElementType, ImgHTMLAttributes, ReactNode } from "react";
 

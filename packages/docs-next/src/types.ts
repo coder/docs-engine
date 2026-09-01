@@ -25,10 +25,22 @@ export interface DocsPageData extends PageData {
  * whose `pageData` is the base `PageData`), which lacks `body`/`toc`/`full`.
  * The page route reads those, so the source is pinned to `LoaderOutput` over a
  * config whose page carries `DocsPageData`. `i18n: undefined` keeps `pageTree`
- * a single `Root` rather than a per-locale record.
+ * a single `Root` rather than a per-locale record, and the page locale is
+ * `undefined` to match.
+ *
+ * `resolveHref` is loosened: its `parent` parameter is contravariant, so the
+ * pinned form would reject every real loader output (whose parameter is that
+ * app's own, narrower page type). No building block calls `resolveHref`, so
+ * accepting any parent keeps consumer outputs assignable without a cast.
  */
-export type DocsSource = LoaderOutput<{
-  page: Page<string | undefined, DocsPageData>;
-  meta: Meta;
-  i18n: undefined;
-}>;
+export type DocsSource = Omit<
+  LoaderOutput<{
+    page: Page<undefined, DocsPageData>;
+    meta: Meta;
+    i18n: undefined;
+  }>,
+  "resolveHref"
+> & {
+  // biome-ignore lint/suspicious/noExplicitAny: deliberate — see the docstring.
+  resolveHref: (href: string, parent?: any) => string;
+};

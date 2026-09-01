@@ -18,10 +18,14 @@ import {
   parseFrontmatter,
   rewriteTarget,
   rewriteContent,
-} from "./transform";
+} from "./transform.js";
 
 test("slugSegment lowercases, strips .md, and dashes non-alphanumerics", () => {
   assert.equal(slugSegment("Getting-Started.md"), "getting-started");
+  // Underscores are kept: production URLs for the CLI reference use them
+  // (coder.com/docs/reference/cli/tokens_create), so collapsing them to
+  // dashes breaks URL parity for every such page.
+  assert.equal(slugSegment("tokens_create.md"), "tokens_create");
   assert.equal(slugSegment("A B/C"), "a-b-c");
   assert.equal(slugSegment("---"), "page");
   assert.equal(slugSegment(""), "page");

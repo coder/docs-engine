@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseManifest } from "./manifest";
+import { parseManifest } from "./manifest.js";
 
 test("parseManifest keeps versions and the nested route tree", () => {
   const manifest = parseManifest({

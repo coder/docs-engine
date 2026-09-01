@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Copyright } from "./copyright";
+import { Copyright } from "./copyright.js";
 
 // Rendered against react-dom in the jsdom DOM set up by test/jsdom-setup.mjs, so
 // the assertions read the real text the footer emits.

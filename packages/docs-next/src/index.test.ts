@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createBaseOptions } from "./base-options";
-import { createDocsPage } from "./page";
-import { createDocsSearchRoute } from "./search";
-import type { DocsSource } from "./types";
+import { createBaseOptions } from "./base-options.js";
+import { createDocsPage } from "./page.js";
+import { createDocsSearchRoute } from "./search.js";
+import type { DocsSource } from "./types.js";
 
 // A minimal stand-in for a Fumadocs loader output. The smoke test only checks
 // how the factories wire a source, so the mock implements just the members the

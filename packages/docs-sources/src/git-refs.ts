@@ -11,7 +11,7 @@ import {
   parseVersions,
   type VersionsProvider,
 } from "@coder/docs-config";
-import { type ReadDocTreeOptions, readDocTree } from "./read-tree";
+import { type ReadDocTreeOptions, readDocTree } from "./read-tree.js";
 
 const execFileAsync = promisify(execFile);
 

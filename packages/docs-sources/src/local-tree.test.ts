@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import type { DocVersion } from "@coder/docs-config";
-import { createLocalTreeProvider } from "./local-tree";
+import { createLocalTreeProvider } from "./local-tree.js";
 
 const version: DocVersion = { id: "main", label: "Main", ref: "main", latest: true };
 let root: string;

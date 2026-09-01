@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DocSource, DocVersion, VersionsProvider } from "./index";
-import { parseVersions } from "./index";
+import type { DocSource, DocVersion, VersionsProvider } from "./index.js";
+import { parseVersions } from "./index.js";
 
 const valid: unknown = [
   { id: "next", label: "Next", ref: "main", hidden: true },

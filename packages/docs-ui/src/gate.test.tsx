@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import type { DocsRenderContext } from "@coder/docs-config";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { DocsContextProvider, Gate, Var, type DocsContextSource } from "./docs-context";
+import { DocsContextProvider, Gate, Var, type DocsContextSource } from "./docs-context.js";
 
 // Rendered against a real jsdom DOM (test/jsdom-setup.mjs preload) so the
 // fetch-delivered context path exercises actual effects, not a reimplementation.

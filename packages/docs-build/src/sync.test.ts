@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import type { DocSource } from "@coder/docs-config";
-import { DocSyncError, syncDocSource } from "./sync";
+import { DocSyncError, syncDocSource } from "./sync.js";
 
 let dir: string;
 let contentDir: string;

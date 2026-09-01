@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createProcessor } from "@mdx-js/mdx";
 import { applyMdxPreset } from "fumadocs-mdx/config";
-import { coderMdxOptions } from "./mdx-config";
+import { coderMdxOptions } from "./mdx-config.js";
 
 // End-to-end pins for the interactions no unit test can see: compile real .md
 // through the exact plugin chain `fumadocs-mdx` builds from `coderMdxOptions`

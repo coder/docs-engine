@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { remarkGithubCallouts } from "./remark-github-callouts";
-import type { MdastNode } from "./mdast";
+import { remarkGithubCallouts } from "./remark-github-callouts.js";
+import type { MdastNode } from "./mdast.js";
 
 const text = (value: string): MdastNode => ({ type: "text", value });
 const para = (children: MdastNode[]): MdastNode => ({
