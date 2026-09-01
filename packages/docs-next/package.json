@@ -7,7 +7,16 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./version-routing": {
+      "types": "./dist/version-routing.d.ts",
+      "default": "./dist/version-routing.js"
+    }
+  },
   "files": ["dist"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -21,7 +30,11 @@
     "fumadocs-core": "catalog:",
     "fumadocs-ui": "catalog:"
   },
-  "peerDependencies": { "next": ">=16", "react": ">=19", "react-dom": ">=19" },
+  "peerDependencies": {
+    "next": ">=16",
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
   "devDependencies": {
     "@types/mdx": "2.0.14",
     "@types/node": "^22",
