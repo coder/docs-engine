@@ -10,7 +10,8 @@
   },
   "exports": {
     ".": "./src/index.css",
-    "./brand.css": "./src/brand.css"
+    "./brand.css": "./src/brand.css",
+    "./assets/*": "./assets/*"
   },
   "files": ["src", "assets"]
 }

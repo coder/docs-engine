@@ -52,6 +52,21 @@ test("resolveSlug: @tag and multi-segment @branch resolve, stripping the prefix"
   });
 });
 
+test("resolveSlug: percent-encoded segments resolve (Next encodes prerendered params)", () => {
+  // During static generation Next passes params URL-encoded: "@2.19" arrives
+  // as "%402.19". Without decoding, every prerendered non-mainline page 404s.
+  assert.deepEqual(resolveSlug(versions, ["%402.19", "admin", "x"]), {
+    version: tag,
+    slug: ["admin", "x"],
+  });
+  assert.deepEqual(resolveSlug(versions, ["%40nick", "preview", "guide"]), {
+    version: branch,
+    slug: ["guide"],
+  });
+  // A malformed sequence is left as-is rather than throwing.
+  assert.deepEqual(resolveSlug(versions, ["%E0%"]), { version: mainline, slug: ["%E0%"] });
+});
+
 test("resolveSlug: an unknown version or an @-aliased mainline is unresolved", () => {
   assert.equal(resolveSlug(versions, ["@9.99", "x"]), undefined);
   assert.equal(resolveSlug(versions, ["@2.20"]), undefined);

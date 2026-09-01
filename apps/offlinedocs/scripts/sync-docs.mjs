@@ -11,6 +11,7 @@
 // TODO(DOCS-773 content side): switch the DOCS_REPO path to
 // `createGitRefsProviderFromContent` once coder/coder ships docs/versions.json;
 // until then the ref is named explicitly.
+import { cp } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { syncDocSource } from "@coder/docs-build";
@@ -56,3 +57,11 @@ const result = await syncDocSource(source, {
 console.log(
   `[sync] ${result.pagesWritten} pages, ${result.metaFilesWritten} meta files, ${result.imagesCopied} images (${result.skippedNonManifest} non-manifest files skipped)`,
 );
+
+// The favicon files ship in @coder/docs-theme (the root layout references them
+// via coderFaviconIcons); copy them beside the synced images so they serve
+// from the site root.
+const favicons = path.dirname(
+  fileURLToPath(import.meta.resolve("@coder/docs-theme/assets/favicons/favicon-light.svg")),
+);
+await cp(favicons, path.join(appDir, "public"), { recursive: true });

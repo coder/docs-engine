@@ -56,6 +56,10 @@ async function ensureFixtureRepo() {
 const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
 console.log(`[sync] corpus: git ${repo} (${versions.map((v) => v.ref).join(", ")})`);
 
+// Start from an empty content/ so switching between the fixture and a real
+// corpus never leaves a stale version directory behind.
+await rm(path.join(appDir, "content"), { recursive: true, force: true });
+
 const provider = createGitRefsProvider({ repo, versions, cacheDir });
 for (const version of versions) {
   const source = await provider.loadVersion(version);
@@ -82,3 +86,11 @@ for (const version of versions) {
     }
   }
 }
+
+// The favicon files ship in @coder/docs-theme (the root layout references them
+// via coderFaviconIcons); copy them beside the synced images so they serve
+// from the site root.
+const favicons = path.dirname(
+  fileURLToPath(import.meta.resolve("@coder/docs-theme/assets/favicons/favicon-light.svg")),
+);
+await cp(favicons, path.join(appDir, "public"), { recursive: true });
