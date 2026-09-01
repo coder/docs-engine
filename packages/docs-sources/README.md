@@ -14,6 +14,10 @@ The write-side counterpart is `@coder/docs-build`'s `syncDocSource`, which mater
 - `git-refs` (`createGitRefsProvider`) clones the content repo once into a cache directory and loads each version from a detached worktree checked out at its `ref`.
   A branch ref is a preview and a tag ref is a release; both are git refs, so one provider covers branches and tags.
   A full clone keeps the history and every ref available.
+  `createGitRefsProvider` takes an explicit version list from deploy config, which remains the override path for previews.
+  `createGitRefsProviderFromContent` instead reads the list from `versions.json` on the content repo's default branch (`<docsPath>/versions.json` unless `versionsFile` says otherwise), making the content repo authoritative.
+  Publishing or hiding a docs version is a content PR, not a deploy config change.
+  A missing or malformed `versions.json` fails the build loudly, naming the resolved path and ref.
 
 Both providers implement the same `VersionsProvider` interface, so a static-export build (offline, in-product) and a server build (the public site) consume them identically.
 Per-version redirect data rides along on the `DocSource`; resolving it across versions is engine behavior handled separately.
