@@ -1,7 +1,7 @@
-# @coder/docs-app
+# @coder/offlinedocs
 
-The docs site: a Next.js app that consumes the `@coder/*` engine packages end to end and builds a static export (DOCS-788).
-It is single-version today; multi-version routing and the version switcher are the planned follow-up on this same app.
+The offline docs app: a Next.js app that consumes the `@coder/*` engine packages end to end and builds a static export (DOCS-788).
+It renders exactly one version from a local tree or a single ref, which is the offline-export target's shape; the multi-version public site is its own app.
 
 ## How it builds
 

@@ -1,8 +1,8 @@
 {
-  "name": "@coder/docs-app",
+  "name": "@coder/offlinedocs",
   "version": "0.0.0",
   "private": true,
-  "description": "The docs site: a Next.js app consuming the @coder/* engine packages end to end (single-version, static export).",
+  "description": "The offline docs app: a Next.js static export consuming the @coder/* engine packages end to end (single-version, static export).",
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
