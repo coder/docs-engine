@@ -49,7 +49,8 @@ export interface SyncDocSourceOptions {
    * Resolve a repo-relative path that escapes the docs corpus (for example a
    * `../../coderd` source-tree link) to an absolute URL, typically a GitHub
    * `blob`/`tree` link at the version's ref. Omitted, such links are left
-   * unchanged.
+   * unchanged. Offline exports keep external links as-is by decision, dead in
+   * the air gap but honest about where the content lives; refer to DOCS-777.
    */
   sourceLink?: (repoRel: string) => string | null;
   /**

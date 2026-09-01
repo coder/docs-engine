@@ -1,0 +1,124 @@
+# Architecture
+
+This document describes the docs-engine repository as it is today, plus the design decisions recorded for the seams that are decided but not yet built.
+Refer to the package READMEs for per-package detail.
+
+## The engine in one paragraph
+
+Documentation content lives in [`coder/coder`](https://github.com/coder/coder) under `docs/`.
+This repository is the engine that renders that content: the sync, the remark/rehype transforms, the theme, the UI components, and the Next.js adapter.
+The engine is implemented as seven `@coder/*` packages in a pnpm + Turborepo monorepo.
+The engine holds no content of its own, and because the repository license is still being finalized, nothing here is published to npm yet.
+
+## Package graph
+
+| Package                  | Responsibility                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `@coder/docs-config`     | Typed configuration schema and shared content contracts (`DocVersion`, `VersionsProvider`, `DocSource`, `Manifest`) |
+| `@coder/docs-sources`    | Versions/content providers: git refs (`createGitRefsProvider`) and a local tree (`createLocalTreeProvider`)         |
+| `@coder/docs-transforms` | Pure content transforms, the remark/rehype plugins, and the `coderMdxOptions` pipeline including the sanitizer      |
+| `@coder/docs-build`      | The docs sync: `syncDocSource` materializes a provider `DocSource` onto disk as a Fumadocs content tree             |
+| `@coder/docs-ui`         | Framework-agnostic React components (MDX map, OS-aware tabs, brand mark, copyright, version switcher)               |
+| `@coder/docs-theme`      | Fumadocs token overrides and brand CSS, CSS-only with no build step                                                 |
+| `@coder/docs-next`       | Fumadocs App Router (Next.js) adapter: page/search route factories, `DocsProvider`/`DocsShell`, version routing     |
+
+The workspace dependency edges, verified against each `package.json`:
+
+```text
+docs-sources ────► docs-config ◄──── docs-transforms
+                        ▲                   ▲
+docs-next ──────────────┤                   │
+    │                   └────── docs-build ─┘
+    ▼
+docs-ui        docs-theme (no dependencies)
+```
+
+- `@coder/docs-config` is the root contract package and depends on no other workspace package.
+- `@coder/docs-sources` depends on `docs-config`.
+- `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume).
+- `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
+- `@coder/docs-next` depends on `docs-config` and `docs-ui`.
+- `@coder/docs-ui` depends on no workspace package; its external base is `fumadocs-ui`.
+- `@coder/docs-theme` depends on nothing; it ships plain CSS.
+
+## The three build targets
+
+The same packages serve three deployment shapes.
+
+### Offline export
+
+A static, air-gapped bundle for customers whose deployments cannot reach the internet.
+The `createLocalTreeProvider` reads a docs tree already on disk (no git, no network), `syncDocSource` materializes it with local image copies (`imageRemote` unset), and the Next.js app builds with `output: "export"` into a self-contained directory.
+`DocsProvider` configures static, client-side search so the bundle needs no server, and the consumer pins `copyrightYear` so the frozen export keeps its build year.
+
+### Public docs site
+
+The multi-version site, deployed on Vercel.
+The `createGitRefsProvider` clones `coder/coder` once and loads each version from a detached worktree at its ref, `syncDocSource` runs once per version with `baseUrl: versionBaseUrl(version)`, and `createVersionedDocs` resolves the `@<id>` prefix in the catch-all slug across one Fumadocs source per version.
+The `latest` version serves at the site root, `VersionSwitcherNav` renders the switcher in the sidebar, and `mode: "server"` allows on-demand branch previews.
+
+### In-product docs
+
+Docs embedded inline in the Coder dashboard SPA, not in an iframe.
+Like the offline export, the content is bundled at build time from a local tree, pinned to that release's version.
+The rendered pages inherit the dashboard's DOM and Content Security Policy, which is why the build-time sanitizer in `@coder/docs-transforms` is the primary defense for this target (refer to the design decisions below).
+`DocsShell` and the `@coder/docs-ui` components stay framework-agnostic so the dashboard can mount them without pulling in a second app shell.
+
+## The content pipeline
+
+One version of the docs flows through four stages:
+
+1. **Provider.** A `VersionsProvider` from `@coder/docs-sources` loads the version into a `DocSource`: raw `.md` files, the `manifest.json` sidebar model, resolved images, and optional redirects.
+2. **Sync.** `syncDocSource` (`@coder/docs-build`) validates the source (dead links, broken images, route collisions, stale manifest entries) and writes a Fumadocs content tree: `.md` files with injected frontmatter, rewritten links and image paths, per-directory `meta.json`, and copied images.
+   Only pages named by the manifest are emitted.
+3. **Compile.** `fumadocs-mdx` compiles the synced tree using `coderMdxOptions` (`@coder/docs-transforms/mdx-config`): the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions, steps), then `rehype-raw` to reparse the corpus's raw HTML, then the sanitizer, then Shiki highlighting with a fallback language for unbundled fences.
+4. **Render.** The `@coder/docs-next` route factories render the compiled MDX body through the `@coder/docs-ui` component map inside `DocsShell`, styled by `@coder/docs-theme`.
+
+The sanitizer (`rehypeSanitizeCoderDocs`) is the security core of the pipeline.
+The corpus is untrusted public-contributor Markdown that also renders inside the authenticated dashboard, so the sanitizer strips scripts, iframes, event handlers, inline styles, and dangerous URL schemes immediately after `rehype-raw`, while preserving the MDX nodes the engine's own plugins emit.
+This design rests on a `.md`-only precondition: the sync emits only `.md` files, which Fumadocs compiles with no JSX or expression parsing, so corpus HTML stays inert text until `rehype-raw` reparses it into a tree the sanitizer then cleans.
+Emitting `.mdx` would let corpus content execute at compile time and bypass the sanitizer entirely.
+Refer to "Security: the corpus is untrusted" in the `@coder/docs-transforms` README for the full invariant.
+
+## Design decisions (2026-08-31)
+
+These seams are decided and recorded, but not all are implemented yet.
+Each pointer is a Linear ticket in the DOCS project.
+
+### Context delivery (DOCS-770)
+
+Pages need deployment context (edition, feature flags, deployment values) to gate what they show.
+The contract is a `DocsRenderContext` type in `@coder/docs-config`.
+`DocsProvider`/`DocsShell` accept either a static context or a fetcher.
+The in-product target fetches from coderd's existing entitlements, experiments, and deployment APIs.
+The public site and the offline export pass a fail-closed constant: oss edition, no flags, empty deployment values.
+Gated content renders nothing until the context resolves, so nothing premium-only ever flashes for an oss reader.
+
+### Authoring convention (DOCS-768)
+
+Conditional content is authored in the corpus as data-attribute divs: `<div data-cond="premium">` for edition gating, `<div data-feature="<flag>">` for feature-flag gating, and `<span data-var="access_url"></span>` for deployment-value substitution.
+A remark plugin rewrites these markers into the gate components at compile time.
+A theme rule hides the raw markers in stale renderers that predate the plugin, so ungated leakage degrades to hidden rather than visible (DOCS-774).
+
+### Version source of truth (DOCS-773)
+
+The list of published versions lives in a `versions.json` on `coder/coder`'s default branch, validated by `parseVersions` in `@coder/docs-config`.
+Deploy configuration may override the list for previews.
+
+### Offline external links (DOCS-777)
+
+External links in the offline export are kept as-is.
+They are dead in the air gap but honest about where the content lives, and there is no per-target link policy in the engine.
+
+### Embedding shape (DOCS-770, DOCS-779)
+
+In-product docs render inline in the dashboard SPA, with no iframe boundary.
+The docs therefore inherit the dashboard's CSP and DOM, so the build-time sanitizer is the primary in-product defense rather than any serving-layer isolation.
+
+## Open decisions
+
+- Per-version asset strategy, since `publicDir` images are additive across versions (DOCS-771).
+- Search index shape for the multi-version site (DOCS-772).
+- How leniently the pipeline should treat defects in historical versions it cannot patch (DOCS-776).
+- Cross-version redirects when a page moves between versions (DOCS-740).
+- The Content Security Policy for the public docs host (DOCS-779).
