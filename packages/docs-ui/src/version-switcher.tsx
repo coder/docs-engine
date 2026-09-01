@@ -1,3 +1,9 @@
+"use client";
+
+import { CaretUpDown, Check } from "@phosphor-icons/react/ssr";
+import { Popover, PopoverContent, PopoverTrigger } from "fumadocs-ui/components/ui/popover";
+import { useState } from "react";
+
 /**
  * One entry in the version switcher: a version `id`, its display `label`, the
  * `href` to navigate to when picked (already resolved by the host to the
@@ -30,30 +36,13 @@ function ChannelBadge({ channel }: { channel: string }) {
   );
 }
 
-// A plain disclosure chevron. Inline SVG (rather than an icon dependency) keeps
-// this a decorative affordance, not one of the content icons the switcher omits.
-function Chevron({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={className}>
-      <path
-        d="M4 6l4 4 4-4"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 /**
- * The docs version switcher: a disclosure dropdown styled like the Fumadocs
- * sidebar product switcher but without item icons, flagging each version's
- * support-line `channel` (mainline, stable, security, esr, main). It is purely
- * presentational - the host resolves each option's `href` and marks the
- * `current` one - so it never imports `next/*` and renders the same in a static
- * export and a server app. It uses a native `<details>` element, so it opens
- * without JavaScript.
+ * The docs version switcher: an animated popover dropdown that mirrors the
+ * Fumadocs sidebar tabs dropdown (`SidebarTabsDropdown`) - the same trigger,
+ * overlay, and option styling - with a channel badge where that component puts
+ * icons and descriptions. The host resolves each option's `href` and marks the
+ * `current` one; options are plain anchors, so it never imports `next/*` and
+ * renders the same in a static export and a server app.
  */
 export function VersionSwitcher({
   options,
@@ -62,32 +51,37 @@ export function VersionSwitcher({
   options: VersionSwitcherOption[];
   className?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const current = options.find((option) => option.current) ?? options[0];
   if (!current) return null;
   return (
-    <details className={`group ${className ?? ""}`.trim()}>
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-fd-border bg-fd-secondary/50 px-2.5 py-1.5 text-sm font-medium text-fd-foreground hover:bg-fd-accent">
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        className={`flex w-full items-center gap-2 rounded-lg border bg-fd-secondary/50 p-2 text-start text-sm font-medium text-fd-secondary-foreground transition-colors hover:bg-fd-accent data-[state=open]:bg-fd-accent data-[state=open]:text-fd-accent-foreground ${className ?? ""}`.trim()}
+      >
         <span className="flex min-w-0 items-center">
           <span className="truncate">{current.label}</span>
           {current.channel ? <ChannelBadge channel={current.channel} /> : null}
         </span>
-        <Chevron className="size-4 shrink-0 text-fd-muted-foreground transition-transform group-open:rotate-180" />
-      </summary>
-      <ul className="mt-1 flex flex-col gap-0.5 rounded-lg border border-fd-border bg-fd-popover p-1">
+        <CaretUpDown className="ms-auto size-4 shrink-0 text-fd-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent className="flex w-(--radix-popover-trigger-width) flex-col gap-1 p-1 fd-scroll-container">
         {options.map((option) => (
-          <li key={option.id}>
-            <a
-              href={option.href}
-              aria-current={option.current ? "true" : undefined}
-              data-current={option.current ? "true" : undefined}
-              className="flex items-center rounded-md px-2 py-1.5 text-sm text-fd-popover-foreground hover:bg-fd-accent data-[current=true]:bg-fd-accent data-[current=true]:font-medium"
-            >
-              <span className="min-w-0 truncate">{option.label}</span>
-              {option.channel ? <ChannelBadge channel={option.channel} /> : null}
-            </a>
-          </li>
+          <a
+            key={option.id}
+            href={option.href}
+            onClick={() => setOpen(false)}
+            aria-current={option.current ? "true" : undefined}
+            className="flex items-center gap-2 rounded-lg p-1.5 text-sm hover:bg-fd-accent hover:text-fd-accent-foreground"
+          >
+            <span className="min-w-0 truncate font-medium">{option.label}</span>
+            {option.channel ? <ChannelBadge channel={option.channel} /> : null}
+            <Check
+              className={`ms-auto size-3.5 shrink-0 text-fd-primary ${option.current ? "" : "invisible"}`.trim()}
+            />
+          </a>
         ))}
-      </ul>
-    </details>
+      </PopoverContent>
+    </Popover>
   );
 }

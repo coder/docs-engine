@@ -18,7 +18,7 @@ The `latest` (mainline) release serves at the site root and every other version 
 | unset       | A generated three-ref fixture git repo, so CI and fresh clones build offline.       |
 
 ```sh
-DOCS_REPO=~/git/coder/coder pnpm build   # the real corpus, three versions
+DOCS_REPO=~/git/coder/coder pnpm build   # the real corpus, six versions
 pnpm build                               # the fixture (offline, what CI runs)
 ```
 

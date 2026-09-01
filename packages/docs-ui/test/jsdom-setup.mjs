@@ -35,8 +35,23 @@ for (const [key, value] of [
   Object.defineProperty(globalThis, key, { value, configurable: true });
 }
 
-globalThis.HTMLElement = window.HTMLElement;
-globalThis.Node = window.Node;
+// Expose every DOM interface jsdom defines (Element, NodeFilter, CustomEvent,
+// HTMLInputElement, ...) rather than an ever-growing hand-picked list: Radix
+// popovers and floating-ui instanceof-check and construct many of them, and
+// each one they touch must come from the same jsdom realm. Node globals that
+// already exist are left alone.
+for (const key of Object.getOwnPropertyNames(window)) {
+  if (/^[A-Z]/.test(key) && !(key in globalThis)) {
+    Object.defineProperty(globalThis, key, { value: window[key], configurable: true });
+  }
+}
+// Node ships its own Event/CustomEvent globals, which the loop above therefore
+// skips - but events constructed from Node's classes are rejected by jsdom's
+// dispatchEvent ("parameter 1 is not of type 'Event'"), so the event family
+// must come from the jsdom realm.
+for (const key of ["Event", "CustomEvent", "EventTarget", "MessageEvent"]) {
+  Object.defineProperty(globalThis, key, { value: window[key], configurable: true });
+}
 globalThis.getComputedStyle = window.getComputedStyle.bind(window);
 
 class ResizeObserverStub {

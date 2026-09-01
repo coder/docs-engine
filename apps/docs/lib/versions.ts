@@ -11,6 +11,9 @@ import type { DocVersion } from "@coder/docs-config";
 const real: DocVersion[] = [
   { id: "2.37", label: "v2.37", ref: "v2.37.0", channel: "mainline", latest: true },
   { id: "2.36", label: "v2.36", ref: "v2.36.4", channel: "stable" },
+  { id: "2.35", label: "v2.35", ref: "v2.35.7", channel: "security" },
+  { id: "2.34", label: "v2.34", ref: "v2.34.9", channel: "esr" },
+  { id: "2.29", label: "v2.29", ref: "v2.29.19", channel: "esr" },
   { id: "main", label: "main", ref: "main", channel: "development" },
 ];
 

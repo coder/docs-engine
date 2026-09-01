@@ -1,12 +1,12 @@
 import type { DocsSource } from "@coder/docs-next";
 import { versionBaseUrl } from "@coder/docs-next";
 import { loader } from "fumadocs-core/source";
-import { docsV0, docsV1, docsV2 } from "@/.source/server";
+import { docsV0, docsV1, docsV2, docsV3, docsV4, docsV5 } from "@/.source/server";
 import { versions } from "./versions";
 
 // One Fumadocs source per version, each loaded with the version's URL prefix
 // so page URLs and relative links carry it (mainline `latest` sits at "/").
-const collections = [docsV0, docsV1, docsV2];
+const collections = [docsV0, docsV1, docsV2, docsV3, docsV4, docsV5];
 
 const byId = new Map<string, DocsSource>(
   versions.map((version, index) => {
