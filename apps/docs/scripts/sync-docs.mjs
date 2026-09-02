@@ -87,10 +87,16 @@ for (const version of versions) {
   }
 }
 
-// The favicon files ship in @coder/docs-theme (the root layout references them
-// via coderFaviconIcons); copy them beside the synced images so they serve
-// from the site root.
-const favicons = path.dirname(
-  fileURLToPath(import.meta.resolve("@coder/docs-theme/assets/favicons/favicon-light.svg")),
+// The favicon files and the supergraphic screenshot backdrops ship in
+// @coder/docs-theme (the root layout references the favicons via
+// coderFaviconIcons; brand.css references /brand/screenshot-bg-*.webp); copy
+// them beside the synced images so they serve from the site root.
+const themeAssets = path.dirname(
+  path.dirname(
+    fileURLToPath(import.meta.resolve("@coder/docs-theme/assets/favicons/favicon-light.svg")),
+  ),
 );
-await cp(favicons, path.join(appDir, "public"), { recursive: true });
+await cp(path.join(themeAssets, "favicons"), path.join(appDir, "public"), { recursive: true });
+await cp(path.join(themeAssets, "brand"), path.join(appDir, "public", "brand"), {
+  recursive: true,
+});
