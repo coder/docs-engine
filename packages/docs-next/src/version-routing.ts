@@ -43,10 +43,14 @@ export interface ResolvedSlug {
 
 // Next.js URL-encodes dynamic route params during static generation, so a
 // prerendered page receives ["%402.36", ...] for the /@2.36 prefix even though
-// generateStaticParams emitted "@2.36" raw. A malformed sequence stays as-is.
+// generateStaticParams emitted "@2.36" raw. A malformed sequence stays as-is,
+// and so does one whose decoded form contains "/": an encoded slash (%2F) must
+// not smuggle a path separator into version matching, where it would alias
+// every versioned page at extra URLs in `mode: "server"`.
 function decodeSegment(segment: string): string {
   try {
-    return decodeURIComponent(segment);
+    const decoded = decodeURIComponent(segment);
+    return decoded.includes("/") ? segment : decoded;
   } catch {
     return segment;
   }
@@ -84,17 +88,30 @@ export function resolveSlug(
 /**
  * Build the static params for every version's pages, each prefixed with its URL
  * prefix. `pageSlugs(version)` yields that version's page slugs (typically from
- * its source's `generateParams()`).
+ * its source's `generateParams()`). Throws when two versions produce the same
+ * route (overlapping ids like `nick` and `nick/my-branch`): longest-first
+ * matching in `resolveSlug` would silently serve one version's content for the
+ * other's URL, so the collision fails the build loudly instead.
  */
 export function versionStaticParams(
   versions: DocVersion[],
   pageSlugs: (version: DocVersion) => string[][],
 ): { slug: string[] }[] {
   const params: { slug: string[] }[] = [];
+  const routeOwners = new Map<string, string>();
   for (const version of versions) {
     const prefix = versionPrefix(version);
     for (const slug of pageSlugs(version)) {
-      params.push({ slug: [...prefix, ...slug] });
+      const full = [...prefix, ...slug];
+      const route = full.join("/");
+      const owner = routeOwners.get(route);
+      if (owner !== undefined && owner !== version.id) {
+        throw new Error(
+          `versions "${owner}" and "${version.id}" both produce the route "/${route}"; version ids must not overlap`,
+        );
+      }
+      routeOwners.set(route, version.id);
+      params.push({ slug: full });
     }
   }
   return params;

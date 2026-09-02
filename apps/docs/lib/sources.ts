@@ -33,10 +33,12 @@ export const latestSource: DocsSource = (() => {
   return source;
 })();
 
-/** Per-version page slugs (unprefixed), for same-page version switching. */
-export const slugsByVersion: Record<string, string[][]> = Object.fromEntries(
-  versions.map((version) => [
-    version.id,
-    (byId.get(version.id)?.generateParams() ?? []).map((param) => param.slug ?? []),
-  ]),
-);
+/**
+ * Whether a version holds a page at the given (unprefixed) slug, answered from
+ * the server-side source maps. The layout uses this to resolve same-page
+ * version-switch targets at render time, so no per-version slug list is ever
+ * serialized into the client payload.
+ */
+export function versionHasSlug(versionId: string, slug: string[]): boolean {
+  return byId.get(versionId)?.getPage(slug) !== undefined;
+}

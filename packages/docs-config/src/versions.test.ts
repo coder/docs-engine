@@ -36,6 +36,23 @@ test("parseVersions rejects duplicate ids", () => {
   );
 });
 
+test("parseVersions rejects a version id that is a path-prefix of another", () => {
+  // Routing matches ids across URL segments longest-first, so "nick" and
+  // "nick/my-branch" collide: /@nick/my-branch/... would serve either version.
+  assert.throws(() =>
+    parseVersions([
+      { id: "nick", label: "nick", ref: "nick", latest: true },
+      { id: "nick/my-branch", label: "nick/my-branch", ref: "nick/my-branch" },
+    ]),
+  );
+  // A string prefix that is not a path-prefix is fine ("2.2" vs "2.20").
+  const parsed = parseVersions([
+    { id: "2.2", label: "2.2", ref: "v2.2.0", latest: true },
+    { id: "2.20", label: "2.20", ref: "v2.20.1" },
+  ]);
+  assert.equal(parsed.length, 2);
+});
+
 test("parseVersions rejects malformed entries", () => {
   assert.throws(() => parseVersions([{ id: "", label: "A", ref: "main", latest: true }]));
   assert.throws(() => parseVersions([{ id: "a", ref: "main", latest: true }]));

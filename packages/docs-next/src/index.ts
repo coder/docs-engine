@@ -18,7 +18,6 @@ export { coderFaviconIcons } from "./favicons.js";
 export type { DocsSource } from "./types.js";
 export { createVersionedDocs } from "./versioned.js";
 export type { DocsRenderMode, VersionedDocsOptions } from "./versioned.js";
-export { VersionSwitcherNav } from "./versioned-switcher.js";
 export {
   resolveSlug,
   switchHref,
