@@ -57,7 +57,11 @@ function collectStrings(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
-test("e2e: raw corpus HTML never reaches the exported search index", async () => {
+// The security invariant: no indexed string may contain a RAW '<' — entities
+// (`&lt;`) are allowed and inert, because the dialog's remark pass decodes a
+// character reference into a text node and rehype-raw only reparses raw html
+// nodes, so an escaped bracket can never open a tag.
+test("e2e: no executable markup ever reaches the exported search index", async () => {
   const structuredData = await compileToStructuredData(
     '# Guide\n\nBefore <iframe srcdoc="<script>alert(1)</script>"> after.\n',
   );
@@ -68,8 +72,40 @@ test("e2e: raw corpus HTML never reaches the exported search index", async () =>
 
   const index = await exportIndex(structuredData);
   for (const value of collectStrings(index)) {
-    assert.ok(!value.includes("<"), `indexed string still contains '<': ${JSON.stringify(value)}`);
+    assert.ok(
+      !value.includes("<"),
+      `indexed string still contains a raw '<': ${JSON.stringify(value)}`,
+    );
   }
+});
+
+test("e2e: prose placeholders survive as escaped, searchable text", async () => {
+  const structuredData = await compileToStructuredData(
+    "# Guide\n\nFirst set <your-token> in your env, then run `coder login <organization>`.\n",
+  );
+  const strings = collectStrings(await exportIndex(structuredData));
+  // The invariant still holds: nothing raw...
+  for (const value of strings) {
+    assert.ok(
+      !value.includes("<"),
+      `indexed string still contains a raw '<': ${JSON.stringify(value)}`,
+    );
+  }
+  // ...but the placeholders are preserved as escaped literal text, so they are
+  // searchable and visible in result snippets instead of vanishing.
+  assert.ok(
+    strings.some((value) => value.includes("&lt;your-token&gt;")),
+    "prose placeholder was stripped from the index instead of escaped",
+  );
+  assert.ok(
+    strings.some((value) => value.includes("&lt;organization&gt;")),
+    "inline-code placeholder was stripped from the index instead of escaped",
+  );
+  // Orama tokenized the placeholder words, so a query for them can match.
+  assert.ok(
+    strings.some((value) => value === "token" || value.includes("your-token")),
+    "placeholder text was not tokenized into the index",
+  );
 });
 
 test("e2e: gated content is searchable by nobody while public content stays indexed", async () => {
@@ -104,11 +140,27 @@ test("e2e: gated content is searchable by nobody while public content stays inde
   );
 });
 
-test("toSearchText strips tags, including split and attribute-embedded ones", () => {
-  assert.ok(!toSearchText("a <scr<b>ipt>alert(1)</script> b").includes("<"));
-  assert.ok(!toSearchText('<iframe srcdoc="<script>alert(1)</script>">x').includes("<"));
+test("toSearchText strips real tags, split and attribute-embedded ones included", () => {
+  // Split openers: the tag-shaped `<scr<b>` has no HTML name, so it is escaped
+  // rather than stripped — either way nothing raw survives.
+  const split = toSearchText("a <scr<b>ipt>alert(1)</script> b");
+  assert.ok(!split.includes("<"), `raw '<' survived: ${split}`);
+  assert.equal(split, "a &lt;scr&lt;b&gt;ipt&gt;alert(1) b");
+  // A tag hidden inside another tag's attribute is consumed with its host.
+  assert.equal(toSearchText('<iframe srcdoc="<script>alert(1)</script>">x'), 'alert(1) "&gt;x');
   // Plain prose passes through untouched.
   assert.equal(toSearchText("plain **text** stays"), "plain **text** stays");
+});
+
+test("toSearchText escapes non-tag angle-bracket text instead of deleting it", () => {
+  // Prose placeholders keep their text, entity-escaped so the dialog renders
+  // them literally and they can never parse as markup.
+  assert.equal(
+    toSearchText("set <your-token> and <user>@<host>"),
+    "set &lt;your-token&gt; and &lt;user&gt;@&lt;host&gt;",
+  );
+  // `&` is escaped first, so escaping cannot compound.
+  assert.equal(toSearchText("Tom & Jerry"), "Tom &amp; Jerry");
 });
 
 test("toSearchText decodes entities exactly once and re-strips what they form", () => {
@@ -116,6 +168,11 @@ test("toSearchText decodes entities exactly once and re-strips what they form", 
   assert.equal(toSearchText("&lt;script&gt;alert(1)&lt;/script&gt;"), "alert(1)");
   // Numeric references behave the same.
   assert.equal(toSearchText("&#60;script&#62;&#x61;"), "a");
-  // Double-encoding cannot smuggle a bracket through the single decode pass.
-  assert.ok(!toSearchText("&amp;lt;script&amp;gt;").includes("<"));
+  // Double-encoding cannot smuggle a bracket through the single decode pass:
+  // the lone decode yields `&lt;script&gt;`, whose `&` is re-escaped.
+  const doubled = toSearchText("&amp;lt;script&amp;gt;");
+  assert.ok(!doubled.includes("<"), `raw '<' survived: ${doubled}`);
+  assert.equal(doubled, "&amp;lt;script&amp;gt;");
+  // NUL and lone-surrogate references are junk, not smuggled characters.
+  assert.equal(toSearchText("&#0;x&#xD800;y"), "x y");
 });

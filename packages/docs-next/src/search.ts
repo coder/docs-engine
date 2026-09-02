@@ -2,9 +2,45 @@ import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { createFromSource } from "fumadocs-core/search/server";
 import type { DocsSource } from "./types.js";
 
-// Anything tag-shaped. `[^>]*` deliberately admits `<`, so a split opener like
-// `<scr<b>ipt>` collapses across passes of the fixpoint loop below.
+// Anything tag-shaped. `[^>]*` deliberately admits `<`, matching how an HTML
+// parser tokenizes (`<b<b>` is one tag named `b<b`), so a split opener like
+// `<scr<b>ipt>` can never expose an inner tag the strip pass missed.
 const TAG_LIKE = /<[^>]*>/g;
+
+// The tag name an HTML parser would see for a tag-shaped span: `<` (optionally
+// `</`), then everything up to whitespace, `/`, or `>`.
+const TAG_NAME = /^<\/?([a-zA-Z][^\s/>]*)/;
+
+// Every element name the WHATWG HTML parser knows (current and obsolete), plus
+// the `svg`/`math` foreign-content roots. A tag-shaped span with one of these
+// names is real markup and is stripped; any other tag-shaped text (placeholders
+// like `<your-token>` or `<organization>`) is prose and is entity-escaped
+// instead, so it stays searchable. The set is cosmetic, not load-bearing for
+// security: every angle bracket that survives stripping is escaped regardless.
+const HTML_TAG_NAMES = new Set(
+  `a abbr address area article aside audio b base bdi bdo blockquote body br
+   button canvas caption cite code col colgroup data datalist dd del details
+   dfn dialog div dl dt em embed fieldset figcaption figure footer form
+   h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd
+   label legend li link main map mark menu meta meter nav noscript object ol
+   optgroup option output p picture pre progress q rp rt ruby s samp script
+   search section select slot small source span strong style sub summary sup
+   table tbody td template textarea tfoot th thead time title tr track u ul
+   var video wbr
+   acronym applet basefont bgsound big blink center dir font frame frameset
+   isindex keygen listing marquee menuitem nobr noembed noframes param
+   plaintext rb rtc spacer strike tt xmp
+   svg math`.split(/\s+/),
+);
+
+// Real markup: comments/doctypes/processing instructions, and tag-shaped spans
+// whose name is an HTML element. `<your-token>` has an unknown name and is NOT
+// markup here — it is preserved (escaped) as prose.
+function isHtmlMarkup(tagLike: string): boolean {
+  if (tagLike.startsWith("<!") || tagLike.startsWith("<?")) return true;
+  const name = TAG_NAME.exec(tagLike)?.[1];
+  return name !== undefined && HTML_TAG_NAMES.has(name.toLowerCase());
+}
 
 const NAMED_ENTITIES: Record<string, string> = {
   lt: "<",
@@ -24,7 +60,16 @@ function decodeEntities(value: string): string {
     (match, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
       if (named) return NAMED_ENTITIES[named.toLowerCase()] ?? match;
       const code = hex ? Number.parseInt(hex, 16) : Number(dec);
-      if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return " ";
+      // Reject NUL (`&#0;`) and lone surrogates (`&#xD800;`) too: not
+      // exploitable, but junk in a JSON file other tools consume.
+      if (
+        !Number.isInteger(code) ||
+        code <= 0 ||
+        (code >= 0xd800 && code <= 0xdfff) ||
+        code > 0x10ffff
+      ) {
+        return " ";
+      }
       try {
         return String.fromCodePoint(code);
       } catch {
@@ -34,35 +79,51 @@ function decodeEntities(value: string): string {
   );
 }
 
-function stripTagLike(value: string): string {
+// Strip real HTML tags to a fixpoint (stripping can join fragments into new
+// tag-shaped spans), leaving non-markup tag-shaped text in place for the
+// escape step in `toSearchText`.
+function stripHtmlTags(value: string): string {
   let out = value;
   let prev: string;
   do {
     prev = out;
-    out = out.replace(TAG_LIKE, " ");
+    out = out.replace(TAG_LIKE, (match) => (isHtmlMarkup(match) ? " " : match));
   } while (out !== prev);
   return out;
 }
 
 /**
- * Reduce an indexed string to plain text with no markup left in it.
+ * Reduce an indexed string to text that can never parse as markup.
  *
  * `structuredData` is produced at the remark stage, BEFORE
  * `rehypeSanitizeCoderDocs` runs, so raw inline HTML from the corpus survives
  * in it verbatim — and the search dialog re-renders matches with
  * `allowDangerousHtml`, so an indexed `<script>` would execute in every
- * visitor's browser (stored XSS). Strip tags, decode what remains into plain
- * text, and drop any angle bracket that survives, so no indexed string can
- * ever parse as markup.
+ * visitor's browser (stored XSS). Strip real HTML tags, decode what remains
+ * into plain text, strip again, then entity-escape every surviving angle
+ * bracket (`&` first, so escaping cannot compound).
+ *
+ * The invariant is "no RAW `<` in any indexed string" — entities are allowed
+ * and inert: the dialog's remark pass decodes `&lt;` into a **text** node, and
+ * `rehype-raw` only reparses raw `html` nodes, so a bracket originating from a
+ * character reference can never open a tag even with `allowDangerousHtml`.
+ * Escaping instead of deleting keeps prose placeholders like `<your-token>`
+ * and inline code like `<user>@<host>` searchable and visible in result
+ * snippets, which Coder's CLI docs rely on.
  *
  * Exported for tests; not part of the package surface (`index.ts` does not
  * re-export it).
  */
 export function toSearchText(value: string): string {
-  const decoded = decodeEntities(stripTagLike(value));
+  const decoded = decodeEntities(stripHtmlTags(value));
   // Decoding can resurrect tag-shaped text (`&lt;script&gt;` -> `<script>`);
-  // strip again, then drop stray brackets so no `<` remains at all.
-  return stripTagLike(decoded).replace(/[<>]/g, " ").replace(/\s+/g, " ").trim();
+  // strip again, then escape whatever brackets remain so nothing raw is left.
+  return stripHtmlTags(decoded)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function sanitizeStructuredData(data: StructuredData): StructuredData {
