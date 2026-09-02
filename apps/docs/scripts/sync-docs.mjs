@@ -17,6 +17,12 @@ import { syncDocSource } from "@coder/docs-build";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import { createGitRefsProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
+import {
+  assertDeployHasCorpus,
+  githubBlobSourceLink,
+  latestLastSyncOrder,
+  redactRepoUrl,
+} from "./sync-helpers.mjs";
 
 const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -53,15 +59,20 @@ async function ensureFixtureRepo() {
   return repo;
 }
 
+// A deploy must never silently publish the fixture corpus.
+assertDeployHasCorpus(process.env);
+
 const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
-console.log(`[sync] corpus: git ${repo} (${versions.map((v) => v.ref).join(", ")})`);
+console.log(`[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`);
 
 // Start from an empty content/ so switching between the fixture and a real
 // corpus never leaves a stale version directory behind.
 await rm(path.join(appDir, "content"), { recursive: true, force: true });
 
 const provider = createGitRefsProvider({ repo, versions, cacheDir });
-for (const version of versions) {
+// Latest syncs last: images share one unversioned public/, so the version
+// synced last wins path collisions, and that must be the pinned release.
+for (const version of latestLastSyncOrder(versions)) {
   const source = await provider.loadVersion(version);
   // Historical releases cannot be patched, so only the living refs (the
   // latest release and the development branch) build strict; older versions
@@ -73,9 +84,7 @@ for (const version of versions) {
     baseUrl: versionBaseUrl(version),
     rootTitle: "Home",
     strict,
-    sourceLink: process.env.DOCS_REPO
-      ? (repoRel) => `https://github.com/coder/coder/blob/${version.ref}/${repoRel}`
-      : undefined,
+    sourceLink: githubBlobSourceLink(process.env.DOCS_REPO, version.ref),
   });
   console.log(
     `[sync] ${version.id}: ${result.pagesWritten} pages, ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,

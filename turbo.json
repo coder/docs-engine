@@ -1,10 +1,35 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "remoteCache": {
+    "signature": true
+  },
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF"],
       "outputs": ["dist/**"]
+    },
+    "sync": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "VERCEL"]
+    },
+    "@coder/docs-site#build": {
+      "dependsOn": ["^build", "sync"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF"],
+      "inputs": ["$TURBO_DEFAULT$", "content/**", "public/**"],
+      "outputs": ["out/**", ".next/**", "!.next/cache/**"]
+    },
+    "@coder/offlinedocs#build": {
+      "dependsOn": ["^build", "sync"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF"],
+      "inputs": ["$TURBO_DEFAULT$", "content/**", "public/**"],
+      "outputs": ["out/**", ".next/**", "!.next/cache/**"]
+    },
+    "@coder/docs-site#typecheck": {
+      "dependsOn": ["^build", "sync"]
+    },
+    "@coder/offlinedocs#typecheck": {
+      "dependsOn": ["^build", "sync"]
     },
     "typecheck": {
       "dependsOn": ["^build"]

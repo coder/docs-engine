@@ -40,3 +40,8 @@ pnpm typecheck  # turbo run typecheck
 pnpm test       # turbo run test
 pnpm lint       # biome lint
 ```
+
+## Remote cache
+
+`turbo.json` enables remote-cache artifact signing (`remoteCache.signature`), so preview builds cannot upload artifacts that production replays.
+`TURBO_REMOTE_CACHE_SIGNATURE_KEY` must be set in the production Vercel environment (and any other environment that shares the remote cache); without it, remote cache reads and writes fail closed instead of trusting unsigned artifacts.

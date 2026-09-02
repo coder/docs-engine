@@ -16,8 +16,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { syncDocSource } from "@coder/docs-build";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
+import { assertDeployHasCorpus, githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+// A deploy must never silently publish the fixture corpus.
+assertDeployHasCorpus(process.env);
 
 const version = {
   id: "main",
@@ -37,8 +41,8 @@ if (process.env.DOCS_ROOT) {
     versions: [version],
     cacheDir: path.join(appDir, ".cache", "docs-clone"),
   });
-  sourceLink = (repoRel) => `https://github.com/coder/coder/blob/${version.ref}/${repoRel}`;
-  console.log(`[sync] corpus: git ${process.env.DOCS_REPO} @ ${version.ref}`);
+  sourceLink = githubBlobSourceLink(process.env.DOCS_REPO, version.ref);
+  console.log(`[sync] corpus: git ${redactRepoUrl(process.env.DOCS_REPO)} @ ${version.ref}`);
 } else {
   provider = createLocalTreeProvider({
     docsRoot: path.join(appDir, "fixtures", "docs"),
