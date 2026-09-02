@@ -216,6 +216,39 @@ test("scanHtmlContent measures element nesting depth, ignoring voids and autolin
   assert.equal(scanHtmlContent("</div></div><div>x</div>").maxNestingDepth, 1);
 });
 
+test("scanHtmlContent catches tags that span lines (a newline inside the tag)", () => {
+  // CommonMark HTML-block openers and MDX JSX tags may legally span lines, so
+  // a newline inside the tag must not bypass any of the three checks.
+  // (1) A multi-line <include> is still recorded AND stripped from the output.
+  const inc = scanHtmlContent("before\n\n<include\n>../../../../.env</include>\n\nafter\n");
+  assert.deepEqual(inc.includeLines, [3]);
+  assert.doesNotMatch(inc.content, /include|\.env/);
+  assert.equal(inc.content.split("\n").length, 7);
+  // A quoted ">" inside a multi-line include tag does not end it early.
+  const quoted = scanHtmlContent('<include data-x="a>b"\n>secret</include>\n');
+  assert.deepEqual(quoted.includeLines, [1]);
+  assert.doesNotMatch(quoted.content, /secret|include/);
+  // (2) `<script` alone still opens a type-1 HTML block; report it whether its
+  // ">" arrives on a later line or never arrives at all.
+  assert.deepEqual(scanHtmlContent("<script\nsrc=x>\nSwallowed.\n").unclosedRawText, {
+    tag: "script",
+    line: 1,
+  });
+  assert.deepEqual(scanHtmlContent("# T\n\n<script\nsrc=x\nSwallowed.\n").unclosedRawText, {
+    tag: "script",
+    line: 3,
+  });
+  // ...and a multi-line script that IS closed stays clean.
+  assert.equal(scanHtmlContent("<script\nsrc=x>\n</script>\n").unclosedRawText, null);
+  // (3) Multi-line open tags still count toward nesting depth.
+  const nested = scanHtmlContent("<div\nclass=a>\n<div\nclass=b>x</div></div>");
+  assert.equal(nested.maxNestingDepth, 2);
+  assert.equal(nested.maxNestingLine, 3);
+  // Non-include multi-line tags are preserved byte-identical in the content.
+  const keep = scanHtmlContent("<div\nclass=a>x</div>");
+  assert.equal(keep.content, "<div\nclass=a>x</div>");
+});
+
 test("escapeCurlyBraces leaves braces inside a raw HTML block untouched", () => {
   // A block-level tag on its own line is a CommonMark HTML block. rehype-raw parses
   // it with parse5, where a markdown backslash is not an escape but literal text, so

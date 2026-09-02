@@ -431,6 +431,50 @@ const VOID_SET = new Set(VOID_ELEMENTS.split("|"));
 // backtrack pathologically on unclosed input.
 const HTML_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
 
+// A tag opener alone, without requiring the closing ">" on the same line.
+// CommonMark HTML-block openers, CommonMark inline raw HTML, and MDX JSX tags
+// may all legally span lines (`<script` alone still opens a type-1 HTML block),
+// so a tag HTML_TAG cannot see on one line must carry pending state into the
+// next lines instead of silently passing the scan. The lookahead mirrors
+// HTML_TAG's: a name must be followed by whitespace, "/", ">" (handled by
+// HTML_TAG itself), or end of line, so `<https://x>` autolinks never match.
+const PARTIAL_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/]|$)/g;
+
+// A tag opener whose ">" has not been seen yet: the scan is inside the tag,
+// consuming attribute text (possibly across lines) until an unquoted ">".
+interface PendingTag {
+  tag: string;
+  isClose: boolean;
+  /** 1-based line of the opener, for issue attribution. */
+  line: number;
+  /** Attribute text accumulated so far, to detect a self-closing "/". */
+  attrs: string;
+  /** Open quote character when the line ended inside a quoted value. */
+  quote: string | null;
+}
+
+// Index of the first ">" in `line` at or after `pos` that is outside quoted
+// attribute values (per parse5, a quoted value may contain ">"), or null when
+// the line ends first; `quote` carries an open quote in and out across lines.
+function tagTerminator(
+  line: string,
+  pos: number,
+  quote: string | null,
+): { end: number | null; quote: string | null } {
+  let q = quote;
+  for (let k = pos; k < line.length; k++) {
+    const c = line[k] as string;
+    if (q !== null) {
+      if (c === q) q = null;
+    } else if (c === '"' || c === "'") {
+      q = c;
+    } else if (c === ">") {
+      return { end: k, quote: null };
+    }
+  }
+  return { end: null, quote: q };
+}
+
 /** Result of `scanHtmlContent`: structural defects in a page's raw HTML. */
 export interface HtmlScanResult {
   /** The input with every `<include>` element removed, line count preserved. */
@@ -484,13 +528,44 @@ export function scanHtmlContent(content: string): HtmlScanResult {
   let rawTag: string | null = null;
   let rawOpenLine = -1;
   let inInclude = false;
+  let pending: PendingTag | null = null;
   const includeLines: number[] = [];
   let depth = 0;
   let maxNestingDepth = 0;
   let maxNestingLine = 0;
+  // Apply one completed tag's structural effect: include capture, raw-text
+  // open, nesting depth. `line1` is the 1-based line of the tag's "<" for
+  // issue attribution (a multi-line tag is attributed to its opener line).
+  const applyTag = (tag: string, isClose: boolean, selfClosed: boolean, line1: number): void => {
+    if (tag === "include") {
+      // The element is dropped from the content by the caller; a stray close
+      // tag is dropped too and is otherwise inert.
+      if (!isClose && !selfClosed) inInclude = true;
+      return;
+    }
+    if (RAW_TEXT_ELEMENTS.has(tag)) {
+      // A close tag outside any raw-text body is inert.
+      if (!isClose) {
+        rawTag = tag;
+        rawOpenLine = line1;
+      }
+      return;
+    }
+    if (VOID_SET.has(tag)) return;
+    if (isClose) {
+      depth = Math.max(0, depth - 1);
+      return;
+    }
+    if (selfClosed) return;
+    depth++;
+    if (depth > maxNestingDepth) {
+      maxNestingDepth = depth;
+      maxNestingLine = line1;
+    }
+  };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
-    if (rawTag === null && !inInclude) {
+    if (rawTag === null && !inInclude && pending === null) {
       const s = stepFence(line, plain, quoted);
       plain = s.plain;
       quoted = s.quoted;
@@ -499,6 +574,25 @@ export function scanHtmlContent(content: string): HtmlScanResult {
     let result = "";
     let pos = 0;
     while (pos < line.length) {
+      if (pending !== null) {
+        // Inside a tag that opened on an earlier line: consume attribute text
+        // until the unquoted ">" that ends it. An <include>'s innards are
+        // dropped; any other tag's are preserved verbatim.
+        const t = tagTerminator(line, pos, pending.quote);
+        if (t.end === null) {
+          if (pending.tag !== "include") result += line.slice(pos);
+          pending.attrs += line.slice(pos);
+          pending.quote = t.quote;
+          pos = line.length;
+          continue;
+        }
+        const attrs = pending.attrs + line.slice(pos, t.end);
+        if (pending.tag !== "include") result += line.slice(pos, t.end + 1);
+        applyTag(pending.tag, pending.isClose, attrs.trim().endsWith("/"), pending.line);
+        pending = null;
+        pos = t.end + 1;
+        continue;
+      }
       if (rawTag !== null) {
         const end = closeTagEnd(line, rawTag, pos);
         if (end === null) {
@@ -519,58 +613,73 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         continue;
       }
       // An inline code span is opaque: a tag inside backticks is not HTML.
-      // Handle whichever comes first, the span or the next tag.
+      // Handle whichever comes first, the span or the next tag. When no
+      // complete tag closes on this line, a bare opener (PARTIAL_TAG) still
+      // starts a tag that spans lines, so it must not pass as plain text.
       const tick = line.indexOf("`", pos);
       HTML_TAG.lastIndex = pos;
       const m = HTML_TAG.exec(line);
-      if (!m && tick === -1) {
+      let partial: RegExpExecArray | null = null;
+      if (!m) {
+        PARTIAL_TAG.lastIndex = pos;
+        partial = PARTIAL_TAG.exec(line);
+      }
+      if (!m && !partial && tick === -1) {
         result += line.slice(pos);
         pos = line.length;
         continue;
       }
-      if (tick !== -1 && (!m || tick < m.index)) {
+      if (tick !== -1 && (!m || tick < m.index) && (!partial || tick < partial.index)) {
         result += line.slice(pos, tick);
         const spanLen = inlineCodeSpanLen(line, tick);
         result += line.slice(tick, tick + spanLen);
         pos = tick + spanLen;
         continue;
       }
+      if (partial !== null) {
+        // A tag opener whose ">" is not on this line. Usually the tag spans
+        // lines (carry PendingTag state); when malformed quoting hid an
+        // unquoted ">" from HTML_TAG, the tag still ends there per parse5.
+        const isClose = partial[1] === "/";
+        const tag = (partial[2] as string).toLowerCase();
+        const nameEnd = partial.index + partial[0].length;
+        if (tag === "include") {
+          if (!isClose) includeLines.push(i + 1);
+          result += line.slice(pos, partial.index);
+        }
+        const t = tagTerminator(line, nameEnd, null);
+        if (t.end === null) {
+          if (tag !== "include") result += line.slice(pos);
+          pending = { tag, isClose, line: i + 1, attrs: line.slice(nameEnd), quote: t.quote };
+          pos = line.length;
+        } else {
+          if (tag !== "include") result += line.slice(pos, t.end + 1);
+          applyTag(tag, isClose, line.slice(nameEnd, t.end).trim().endsWith("/"), i + 1);
+          pos = t.end + 1;
+        }
+        continue;
+      }
       const match = m as RegExpExecArray;
       const tag = (match[2] as string).toLowerCase();
       const isClose = match[1] === "/";
-      const selfClosed = (match[3] as string).trim().endsWith("/");
       result += line.slice(pos, match.index);
       pos = match.index + match[0].length;
       if (tag === "include") {
         // Open tag and body are dropped; a stray close tag is dropped too.
-        if (!isClose) {
-          includeLines.push(i + 1);
-          if (!selfClosed) inInclude = true;
-        }
-        continue;
+        if (!isClose) includeLines.push(i + 1);
+      } else {
+        result += match[0];
       }
-      result += match[0];
-      if (RAW_TEXT_ELEMENTS.has(tag)) {
-        // A close tag outside any raw-text body is inert.
-        if (!isClose) {
-          rawTag = tag;
-          rawOpenLine = i + 1;
-        }
-        continue;
-      }
-      if (VOID_SET.has(tag)) continue;
-      if (isClose) {
-        depth = Math.max(0, depth - 1);
-        continue;
-      }
-      if (selfClosed) continue;
-      depth++;
-      if (depth > maxNestingDepth) {
-        maxNestingDepth = depth;
-        maxNestingLine = i + 1;
-      }
+      applyTag(tag, isClose, (match[3] as string).trim().endsWith("/"), i + 1);
     }
     if (result !== line) lines[i] = result.trimEnd();
+  }
+  // A raw-text opener still inside its tag at EOF (its ">" never arrived)
+  // still opened a CommonMark type-1 HTML block, which swallows the rest of
+  // the page just the same: report it as unclosed.
+  if (pending !== null && !pending.isClose && RAW_TEXT_ELEMENTS.has(pending.tag)) {
+    rawTag = pending.tag;
+    rawOpenLine = pending.line;
   }
   return {
     content: lines.join("\n"),

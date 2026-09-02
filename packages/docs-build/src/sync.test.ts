@@ -259,6 +259,30 @@ test("lenient mode strips an <include> element from the output and records it", 
   assert.match(users, /Body\./);
 });
 
+test("an <include> tag spanning lines is still rejected (strict) and stripped (lenient)", async () => {
+  // MDX JSX tags may legally contain a newline, so `<include\n>` must not
+  // slip past the scan: the arbitrary-file-read primitive must never survive
+  // a sync in either mode.
+  const bad = source();
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<include\n>../../../../.env</include>\n\nBody.\n",
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
+      return true;
+    },
+  );
+  const lenient = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.deepEqual(lenient.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
+  const users = await read("admin/users.md");
+  assert.doesNotMatch(users, /include|\.env/);
+  assert.match(users, /Body\./);
+});
+
 test("strict mode rejects HTML nested deeper than the depth cap", async () => {
   const bad = source();
   // 150 nested divs: past the cap the recursive sanitizer walk is the next
