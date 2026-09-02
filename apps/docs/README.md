@@ -15,6 +15,8 @@ The `latest` (mainline) release serves at the site root and every other version 
 
 `pnpm test:e2e` builds the offline fixture both ways and asserts the stitched site matches the monolithic export.
 
+Vercel skips a build via `ignoreCommand` in `vercel.json` when nothing under `apps/docs`, `packages`, or the root workspace files changed.
+
 ## Choosing the corpus
 
 | Environment | Corpus |

@@ -3,6 +3,7 @@
   "framework": null,
   "buildCommand": "cd ../.. && pnpm turbo run build --filter=@coder/docs-site",
   "outputDirectory": "out",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- :/apps/docs :/packages :/package.json :/pnpm-lock.yaml :/pnpm-workspace.yaml :/turbo.json || exit 1",
   "build": {
     "env": {
       "DOCS_REPO": "https://github.com/coder/coder"
