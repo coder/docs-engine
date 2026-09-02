@@ -148,6 +148,27 @@ test("selfCloseVoidElements keeps a '>' inside a quoted attribute value", () => 
   );
 });
 
+test("selfCloseVoidElements does not backtrack catastrophically on an unclosed opener", () => {
+  // Overlapping VOID_TAG alternatives used to backtrack exponentially (~4-5x per
+  // 2 chars) on a void-tag opener full of alternating quotes with no ">" closing
+  // the tag. 44 quote chars is where the old regex measured >1s but still
+  // terminated, so a regression fails the assertion below instead of hanging the
+  // runner (node:test's timeout cannot interrupt a synchronous regex). The "a > b"
+  // prefix keeps the segment past the includes(">") fast path so the regex itself
+  // is exercised; the ">" sits before "<hr", so the opener is still unclosed.
+  const payload = `a > b <hr ${"'\"".repeat(22)}`;
+  const start = performance.now();
+  assert.equal(selfCloseVoidElements(payload), payload);
+  assert.ok(performance.now() - start < 1000, "VOID_TAG backtracked catastrophically");
+});
+
+test("selfCloseVoidElements leaves an opener with an unpaired quote unmatched", () => {
+  // Disjoint alternatives mean an unpaired quote kills the match: this was
+  // self-closed before the ReDoS fix and is intentionally left alone now.
+  // Malformed HTML, and the transform is an .mdx-forward no-op today.
+  assert.equal(selfCloseVoidElements("<img alt=Bob's>"), "<img alt=Bob's>");
+});
+
 test("escapeCurlyBraces leaves braces inside a raw HTML block untouched", () => {
   // A block-level tag on its own line is a CommonMark HTML block. rehype-raw parses
   // it with parse5, where a markdown backslash is not an escape but literal text, so
@@ -245,6 +266,49 @@ test("extractTitle reads frontmatter and ignores the make gen comment", () => {
   });
 });
 
+test("extractTitle ignores an H1 inside an HTML comment", () => {
+  // Extraction runs on raw content before sync.ts strips comments, so a commented
+  // "# TODO" must not ship as the frontmatter title over the real H1 below it.
+  assert.deepEqual(extractTitle("<!--\n# TODO -->\n# Real Title\n\nbody", "x"), {
+    title: "Real Title",
+    h1Line: 2,
+    frontmatterEnd: 0,
+    description: null,
+  });
+  // A "<!--" opened mid-line is inline raw HTML, not an HTML block (no CommonMark
+  // start condition matches line 0), so only comment-stripping catches it. Without
+  // it, "TODO: rename this" ships as the title while stripHtmlComments in sync.ts
+  // removes that H1 from the body, leaving "# Real Title" as a duplicate heading.
+  assert.deepEqual(
+    extractTitle("Intro paragraph. <!--\n# TODO: rename this\n-->\n\n# Real Title", "x"),
+    {
+      title: "Real Title",
+      h1Line: 4,
+      frontmatterEnd: 0,
+      description: null,
+    },
+  );
+});
+
+test("extractTitle treats U+2028/U+2029 in an H1 as line content", () => {
+  // The file is only split on "\n", so these terminators sit inside a "line";
+  // a "."-based regex excludes them and would silently skip the H1, leaving it
+  // unstripped and the title on a fallback.
+  assert.deepEqual(extractTitle("# Real\u2028Title\n\nbody", "x"), {
+    title: "Real\u2028Title",
+    h1Line: 0,
+    frontmatterEnd: 0,
+    description: null,
+  });
+  // A trailing U+2029 is whitespace, not part of the title.
+  assert.deepEqual(extractTitle("# Title\u2029\n\nbody", "x"), {
+    title: "Title",
+    h1Line: 0,
+    frontmatterEnd: 0,
+    description: null,
+  });
+});
+
 test("parseFrontmatter reads a flat block and ignores non-frontmatter", () => {
   // A make gen block: the comment line is skipped and endLine is the first body line.
   assert.deepEqual(
@@ -322,6 +386,28 @@ test("parseFrontmatter throws a labeled FrontmatterError on invalid YAML", () =>
       typeof err.reason === "string" &&
       err.reason.length > 0,
   );
+});
+
+test("parseFrontmatter rejects a closing delimiter with trailing text", () => {
+  // The YAML parser closes "---# Heading" mid-line; counting whole lines would
+  // silently delete "# Heading" from the body, so the close is rejected and the
+  // whole block stays content.
+  assert.deepEqual(parseFrontmatter("---\ntitle: X\n---# Heading\nbody"), {
+    title: null,
+    description: null,
+    endLine: 0,
+  });
+  assert.deepEqual(parseFrontmatter("---\ntitle: X\n--- trailing\nbody"), {
+    title: null,
+    description: null,
+    endLine: 0,
+  });
+  // A close directly at EOF (no trailing newline) is still frontmatter.
+  assert.deepEqual(parseFrontmatter("---\ntitle: X\n---"), {
+    title: "X",
+    description: null,
+    endLine: 3,
+  });
 });
 
 test("rewriteTarget resolves .md links and images through ctx", () => {
@@ -404,4 +490,113 @@ test("rewriteContent rewrites markdown links and html attrs, skips fences", () =
   );
   // A plain blockquote (no fence) is prose, so its link is still rewritten.
   assert.equal(rewriteContent("> see [x](b.md)", "a.md", ctx), "> see [x](/b)");
+});
+
+test("rewriteContent rewrites reference-style link definitions", () => {
+  const ctx = {
+    imageRemote: "",
+    resolveMd: (rel: string) => (rel === "b.md" ? "/b" : null),
+    copyImage: (rel: string) => `/assets/${rel}`,
+  };
+  // A .md destination resolves to its route; an image copies through ctx.copyImage.
+  assert.equal(rewriteContent("[guide]: ./b.md", "a.md", ctx), "[guide]: /b");
+  assert.equal(
+    rewriteContent("[shot]: ../images/x.png", "sub/a.md", ctx),
+    "[shot]: /assets/images/x.png",
+  );
+  // A title after the destination survives, and an anchor is kept.
+  assert.equal(rewriteContent('[guide]: b.md "Guide"', "a.md", ctx), '[guide]: /b "Guide"');
+  assert.equal(rewriteContent("[guide]: b.md#sec", "a.md", ctx), "[guide]: /b#sec");
+  // An angle-bracket destination is unwrapped, rewritten, and rewrapped.
+  assert.equal(rewriteContent("[guide]: <./b.md>", "a.md", ctx), "[guide]: </b>");
+  // A footnote definition is prose, not a link definition: left verbatim.
+  assert.equal(
+    rewriteContent("[^1]: see b.md for details", "a.md", ctx),
+    "[^1]: see b.md for details",
+  );
+});
+
+test("rewriteContent routes reference definitions through the resolvers so dead links surface", () => {
+  // The sync's resolveMd/copyImage record strict-mode issues; a definition that
+  // skipped them shipped a broken link past validation with no issue at all.
+  const seen: string[] = [];
+  const ctx = {
+    imageRemote: "",
+    resolveMd: (rel: string) => {
+      seen.push(rel);
+      return null;
+    },
+    copyImage: (rel: string) => {
+      seen.push(rel);
+      return null;
+    },
+  };
+  assert.equal(rewriteContent("[dead]: ./missing.md", "a.md", ctx), "[dead]: ./missing.md");
+  assert.equal(rewriteContent("[gone]: images/x.png", "a.md", ctx), "[gone]: images/x.png");
+  assert.deepEqual(seen, ["missing.md", "images/x.png"]);
+});
+
+test("rewriteContent rewrites angle-bracket inline destinations", () => {
+  const ctx = {
+    imageRemote: "",
+    resolveMd: (rel: string) => (rel === "file name.md" ? "/file-name" : null),
+    copyImage: (rel: string) => `/assets/${rel}`,
+  };
+  // The bracketed form exists for destinations with spaces, which the plain
+  // ](…) matcher cannot span.
+  assert.equal(rewriteContent("[x](<./file name.md>)", "a.md", ctx), "[x](</file-name>)");
+  assert.equal(
+    rewriteContent("![shot](<./img dir/x.png>)", "a.md", ctx),
+    "![shot](</assets/img dir/x.png>)",
+  );
+  // A title after the destination survives.
+  assert.equal(
+    rewriteContent('[x](<./file name.md> "T")', "a.md", ctx),
+    '[x](</file-name> "T")',
+  );
+  // An unresolvable destination is left verbatim.
+  assert.equal(rewriteContent("[x](<./other.md>)", "a.md", ctx), "[x](<./other.md>)");
+});
+
+test("rewriteContent does not reprocess a rewritten angle-bracket destination", () => {
+  // Without (?!<) on the plain ](…) matcher, the "](<href>)" the angle replacer
+  // just emitted is scanned again with the "<>" inside the target. A sourceLink
+  // href carrying ".md#anchor" then splits as rawPath "<https…guide.md", which
+  // ends in ".md" and re-enters resolveMd as garbage — a spurious strict issue.
+  const seen: string[] = [];
+  const ctx = {
+    imageRemote: "",
+    resolveMd: (rel: string) => {
+      seen.push(rel);
+      return null;
+    },
+    copyImage: () => null,
+    sourceLink: (repoRel: string) => `https://github.com/coder/coder/blob/main/${repoRel}`,
+  };
+  assert.equal(
+    rewriteContent("[x](<../guide.md#install>)", "a.md", ctx),
+    "[x](<https://github.com/coder/coder/blob/main/guide.md#install>)",
+  );
+  assert.deepEqual(seen, []);
+});
+
+test("rewriteContent rewrites unquoted src/href attribute values", () => {
+  const ctx = {
+    imageRemote: "",
+    resolveMd: (rel: string) => (rel === "b.md" ? "/b" : null),
+    copyImage: (rel: string) => `/assets/${rel}`,
+  };
+  // Unquoted values are rewritten and emitted quoted (the .mdx-safe form).
+  assert.equal(
+    rewriteContent("<img src=images/x.png>", "a.md", ctx),
+    '<img src="/assets/images/x.png">',
+  );
+  assert.equal(rewriteContent("<a href=b.md>x</a>", "a.md", ctx), '<a href="/b">x</a>');
+  // The value ends at whitespace, so a following attribute is untouched.
+  assert.equal(
+    rewriteContent('<img src=images/x.png alt="y">', "a.md", ctx),
+    '<img src="/assets/images/x.png" alt="y">',
+  );
+  // Quoted values still go through the quoted matcher, keeping their quote style.
+  assert.equal(rewriteContent("<a href='b.md'>x</a>", "a.md", ctx), "<a href='/b'>x</a>");
 });

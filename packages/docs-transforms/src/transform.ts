@@ -394,13 +394,23 @@ export function escapeCurlyBraces(content: string): string {
 // .mdx-forward normalization, no-op in the current .md pipeline: self-close void
 // elements so a future .mdx flip does not error on a bare "<br>".
 const VOID_ELEMENTS = "area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr";
-const VOID_TAG = new RegExp(`<(${VOID_ELEMENTS})\\b((?:"[^"]*"|'[^']*'|[^>])*?)\\s*(/?)>`, "gi");
+// The attribute-region alternatives must stay disjoint: a quote character can only
+// ever start a quoted-string alternative, never the catch-all class. Overlapping
+// alternatives ([^>] admitted quotes too) backtracked exponentially against an
+// unclosed opener full of quotes — a ReDoS on attacker-influenced synced markdown.
+const VOID_TAG = new RegExp(
+  `<(${VOID_ELEMENTS})\\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\\s*(/?)>`,
+  "gi",
+);
 
 export function selfCloseVoidElements(content: string): string {
   return mapProseLines(content, (line) =>
-    mapOutsideInlineCode(line, (seg) =>
-      seg.replace(VOID_TAG, (m, tag, attrs, slash) => (slash ? m : `<${tag}${attrs} />`)),
-    ),
+    mapOutsideInlineCode(line, (seg) => {
+      // VOID_TAG cannot match without a ">", and skipping such segments outright
+      // removes the residual quadratic case (many "<hr " starts, no ">").
+      if (!seg.includes(">")) return seg;
+      return seg.replace(VOID_TAG, (m, tag, attrs, slash) => (slash ? m : `<${tag}${attrs} />`));
+    }),
   );
 }
 
@@ -442,6 +452,15 @@ export function parseFrontmatter(content: string): {
   }
   const obj = data as Record<string, unknown>;
   const pick = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : null);
+  // The parser accepts a closing delimiter with trailing text on the same line
+  // ("---# Heading"), but endLine counts whole lines, so that text would be
+  // silently deleted from the body. Reject such a close: the block stays content.
+  if (!matter.endsWith("\n")) {
+    const rest = content.slice(matter.length);
+    const nl = rest.indexOf("\n");
+    const trailing = nl === -1 ? rest : rest.slice(0, nl);
+    if (trailing.trim() !== "") return none;
+  }
   // matter spans both "---" delimiters plus a trailing newline (when there is a
   // body); subtract that newline so the empty split tail is not a body line.
   const lineCount = matter.split("\n").length;
@@ -470,9 +489,16 @@ export function extractTitle(
   const body = fm.endLine > 0 ? content.split("\n").slice(fm.endLine).join("\n") : content;
   let h1Title: string | null = null;
   let h1BodyLine = -1;
-  mapLines(body, (line, info) => {
-    if (h1Title === null && info.prose) {
-      const m = /^#\s+(.+?)\s*#*\s*$/.exec(line);
+  // Comments are opaque to title extraction. stripHtmlComments preserves the
+  // line count, so info.index stays an original-body line, and it also catches
+  // a "<!--" opened mid-line, which no HTML-block start condition matches. The
+  // !info.htmlBlock guard still skips genuine (non-comment) raw HTML blocks.
+  mapLines(stripHtmlComments(body).content, (line, info) => {
+    if (h1Title === null && info.prose && !info.htmlBlock) {
+      // [^\n] rather than ".": a U+2028/U+2029 in the heading is line content
+      // here (the file is only split on "\n"), but "." excludes both, which
+      // would silently defeat extraction and leave the H1 unstripped.
+      const m = /^#\s+([^\n]+?)\s*#*\s*$/.exec(line);
       if (m) {
         h1Title = (m[1] as string).replace(/`/g, "").trim();
         h1BodyLine = info.index;
@@ -545,11 +571,39 @@ export function rewriteTarget(
   return null;
 }
 
+// A link reference definition ("[label]: dest" optionally followed by a title).
+// The lookahead excludes footnote definitions ("[^1]: prose"), whose body is prose,
+// and the strict optional-title tail keeps prose like "[a]: b then c" untouched.
+const REF_DEF =
+  /^( {0,3}\[(?!\^)(?:\\.|[^\\\[\]])+\]:[ \t]*)(<[^<>]*>|[^\s<]\S*)([ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
+
 function rewriteLine(line: string, currentRel: string, ctx: RewriteContext): string {
-  // Route both replacers through the inline-code scanner so a link inside "..." stays verbatim.
+  // A reference definition owns the whole line, so handle it before the inline
+  // scan; a dead target still routes through ctx so the resolvers record issues.
+  const def = REF_DEF.exec(line);
+  if (def) {
+    const raw = def[2] as string;
+    const bracketed = raw.startsWith("<");
+    const next = rewriteTarget(bracketed ? raw.slice(1, -1) : raw, currentRel, ctx);
+    if (next === null) return line;
+    return `${def[1] as string}${bracketed ? `<${next}>` : next}${def[3] ?? ""}`;
+  }
+  // Route the replacers through the inline-code scanner so a link inside "..." stays verbatim.
   return mapOutsideInlineCode(line, (seg) => {
+    // Angle-bracket destinations first (they may contain spaces the plain form cannot).
     let out = seg.replace(
-      /(\]\()([^)\s]+)(\s+"[^"]*")?(\))/g,
+      /(\]\()<([^<>]*)>(\s+"[^"]*")?(\))/g,
+      (full, open, target, title, close) => {
+        const next = rewriteTarget(target, currentRel, ctx);
+        return next ? `${open}<${next}>${title || ""}${close}` : full;
+      },
+    );
+    // (?!<) keeps this matcher off the angle-bracket form the replacer above just
+    // emitted: without it, a rewritten "](<href>)" is scanned again with the "<>"
+    // included in the target, and an href holding a ".md#anchor" (a sourceLink
+    // rewrite) re-enters resolveMd as garbage and records a spurious issue.
+    out = out.replace(
+      /(\]\()(?!<)([^)\s]+)(\s+"[^"]*")?(\))/g,
       (full, open, target, title, close) => {
         const next = rewriteTarget(target, currentRel, ctx);
         return next ? `${open}${next}${title || ""}${close}` : full;
@@ -559,11 +613,19 @@ function rewriteLine(line: string, currentRel: string, ctx: RewriteContext): str
       const next = rewriteTarget(target, currentRel, ctx);
       return next ? `${attr}=${q}${next}${q}` : full;
     });
+    // Unquoted attribute values (ended by whitespace, ">", or another delimiter);
+    // the lookahead leaves the quoted form to the replacer above. Rewrites are
+    // emitted quoted, the .mdx-safe form.
+    out = out.replace(/\b(src|href)=(?!["'])([^\s"'=<>`]+)/g, (full, attr, target) => {
+      const next = rewriteTarget(target, currentRel, ctx);
+      return next ? `${attr}="${next}"` : full;
+    });
     return out;
   });
 }
 
-// Rewrite Markdown links and inline HTML src/href; skip fenced and inline code.
+// Rewrite Markdown links (inline and reference-style) and inline HTML src/href;
+// skip fenced and inline code.
 export function rewriteContent(content: string, currentRel: string, ctx: RewriteContext): string {
   return mapLines(content, (line, info) =>
     info.prose ? rewriteLine(line, currentRel, ctx) : line,
