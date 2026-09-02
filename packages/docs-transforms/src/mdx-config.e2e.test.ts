@@ -277,6 +277,135 @@ test("e2e: a literal </div> in a bogus comment does not leak gated content", asy
   }
 });
 
+test("e2e: a literal </div> in raw-text element content does not leak gated content", async () => {
+  // CommonMark HTML block type 1 hands the whole `<style>…</style>` (or
+  // `<script>…</script>`) block to the plugin as one raw html node — and the
+  // HTML parser tokenizes raw-text element content as text, so the literal
+  // `</div>` inside never closes anything. Counting it would close the Gate at
+  // the phantom tag, rewrite the marker (killing the `[data-cond]` CSS
+  // backstop), and ship "Secret B." ungated.
+  for (const construct of [
+    "<style>/* a literal </div> in css */</style>",
+    "<script>if (a </div> b) {}</script>",
+    "<textarea>a literal </div> in a textarea</textarea>",
+    "<title>a literal </div> in a title</title>",
+  ]) {
+    const tree = await renderMd(
+      [
+        '<div data-cond="premium">',
+        "",
+        construct,
+        "",
+        "Secret B.",
+        "",
+        "</div>",
+        "",
+        "Public tail.",
+        "",
+      ].join("\n"),
+    );
+    const gates = findAll(tree, "Gate");
+    assert.equal(gates.length, 1, construct);
+    assert.match(collectText(gates[0]), /Secret B\./, construct);
+    const ungated = collectText(tree, "Gate");
+    assert.doesNotMatch(ungated, /Secret/, construct);
+    assert.match(ungated, /Public tail\./, construct);
+  }
+});
+
+test("e2e: an unquoted attribute value with a quote character keeps the gate balanced", async () => {
+  // The HTML tokenizer only enters a quoted state in attribute-value position;
+  // `class=it's` is an ordinary unquoted value and the tag ends at `>`. A
+  // scanner that treats the apostrophe as opening a quote swallows the `>`,
+  // bails, and drops the inner open — the first real `</div>` then closes the
+  // Gate early and "Secret B." ships ungated with the marker rewritten.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      "<div class=it's>",
+      "",
+      "Secret A.",
+      "",
+      "</div>",
+      "",
+      "Secret B.",
+      "",
+      "</div>",
+      "",
+      "Public tail.",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  const gated = collectText(gates[0]);
+  assert.match(gated, /Secret A\./);
+  assert.match(gated, /Secret B\./);
+  const ungated = collectText(tree, "Gate");
+  assert.doesNotMatch(ungated, /Secret/);
+  assert.match(ungated, /Public tail\./);
+});
+
+test("e2e: a truncated inner tag never closes the gate early at a later </div>", async () => {
+  // The truncated node is NOT the closing one: a scanner that merely stops
+  // scanning contributes 0 for this node, leaves the running depth too low,
+  // and the outer Gate then closes early at the inner `</div>` — emitting
+  // "Secret B." ungated with the marker rewritten (backstop dead). The bail
+  // instead contributes an extra open, so depth can only be inflated: the
+  // Gate closes at the final `</div>` (or not at all), and every secret
+  // stays gated.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      '<div class="unterminated',
+      "",
+      "Secret A.",
+      "",
+      "</div>",
+      "",
+      "Secret B.",
+      "",
+      "</div>",
+      "",
+      "Public tail.",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  const gated = collectText(gates[0]);
+  assert.match(gated, /Secret A\./);
+  assert.match(gated, /Secret B\./);
+  const ungated = collectText(tree, "Gate");
+  assert.doesNotMatch(ungated, /Secret/);
+  assert.match(ungated, /Public tail\./);
+});
+
+test("e2e: a gate whose only close follows truncated markup stays un-rewritten", async () => {
+  // Cross-node fail-closed: the bail in the truncated node can never be
+  // balanced, so the single real `</div>` no longer closes the Gate. buildGate
+  // returns null, the marker stays un-rewritten, the sanitizer keeps
+  // `data-cond` on the div, and the `[data-cond]{display:none}` CSS backstop
+  // hides the content.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      '<div class="unterminated',
+      "",
+      "Secret A.",
+      "",
+      "</div>",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(findAll(tree, "Gate").length, 0);
+  const divs = findAll(tree, "div").filter((div) => div.props["data-cond"] === "premium");
+  assert.equal(divs.length, 1);
+});
+
 test("e2e: an unclosed gate marker fails closed as an un-rewritten data-cond div", async () => {
   // With no well-formed close, buildGate leaves the marker alone; the sanitizer
   // keeps `data-cond` on the div, so the theme CSS hides the content.

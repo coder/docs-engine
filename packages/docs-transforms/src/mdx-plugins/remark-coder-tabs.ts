@@ -12,12 +12,29 @@ const TABS_OPEN = /^\s*<div\s+class="tabs"\s*>/i;
 // in the scanned value and whether it opens or closes a div.
 type DivTag = { index: number; end: number; open: boolean };
 
+// Elements whose content the HTML tokenizer emits as text, not markup (raw text
+// and escapable raw text), so a literal `</div>` inside one never counts.
+// `pre` is deliberately absent — its content IS parsed as markup.
+const RAW_TEXT = new Set(["script", "style", "textarea", "title", "xmp", "iframe"]);
+
+// Malformed or unterminated markup must fail CLOSED: emit an open tag that can
+// never be balanced, so the enclosing tabs/Gate block is never closed and the
+// caller leaves the marker un-rewritten (keeping the `[data-cond]` CSS backstop
+// alive). Merely truncating the scan would fail open — dropping opens not yet
+// emitted leaves the depth count too low, and the block would then close early
+// at a later, unrelated `</div>`.
+function bail(tags: DivTag[], value: string): DivTag[] {
+  tags.push({ index: value.length, end: value.length, open: true });
+  return tags;
+}
+
 // Tokenize a raw html node's text into the `<div>`/`</div>` tags that count
-// toward nesting depth. HTML comments, bogus comments, and quoted attribute
-// values are skipped, so a literal `</div>` inside any of them never counts —
-// a phantom close would end a tabs (or Gate) block early and emit the rest of
-// the block as ungated siblings. A tag or comment left unterminated in this
-// value ends the scan: nothing after it can be trusted as a delimiter, so the
+// toward nesting depth. HTML comments, bogus comments, quoted attribute
+// values, and raw-text element content (`<style>`, `<script>`, …) are skipped,
+// so a literal `</div>` inside any of them never counts — a phantom close
+// would end a tabs (or Gate) block early and emit the rest of the block as
+// ungated siblings. A tag, comment, or raw-text element left unterminated in
+// this value ends the scan with an unbalanceable open (see `bail`), so the
 // block stays unclosed (and the caller leaves the markup un-rewritten) rather
 // than closing early.
 function scanDivTags(value: string): DivTag[] {
@@ -27,8 +44,18 @@ function scanDivTags(value: string): DivTag[] {
     const lt = value.indexOf("<", i);
     if (lt === -1) break;
     if (value.startsWith("<!--", lt)) {
+      // `<!-->` and `<!--->` are complete (empty) comments per the spec; the
+      // `indexOf` below would never terminate them.
+      if (value.startsWith("<!-->", lt)) {
+        i = lt + 5;
+        continue;
+      }
+      if (value.startsWith("<!--->", lt)) {
+        i = lt + 6;
+        continue;
+      }
       const end = value.indexOf("-->", lt + 4);
-      if (end === -1) return tags;
+      if (end === -1) return bail(tags, value);
       i = end + 3;
       continue;
     }
@@ -47,7 +74,7 @@ function scanDivTags(value: string): DivTag[] {
       (next === "/" && !/^[a-zA-Z]$/.test(value[lt + 2] ?? ""))
     ) {
       const end = value.indexOf(">", lt + 2);
-      if (end === -1) return tags;
+      if (end === -1) return bail(tags, value);
       i = end + 1;
       continue;
     }
@@ -57,24 +84,47 @@ function scanDivTags(value: string): DivTag[] {
       continue;
     }
     // Advance to the tag's real `>`, honoring quoted attribute values on every
-    // tag (an `alt="</div>"` on an <img> must not count either).
+    // tag (an `alt="</div>"` on an <img> must not count either). Like the HTML
+    // tokenizer, only enter a quoted state in attribute-value position — right
+    // after `=`, whitespace allowed. A quote anywhere else (`class=it's`) is
+    // ordinary unquoted-value text and the tag still ends at the next `>`.
     let j = lt + 1 + name.length;
     let quote: string | null = null;
+    let expectValue = false;
     for (; j < value.length; j++) {
-      const ch = value[j];
+      const ch = value[j] ?? "";
       if (quote) {
         if (ch === quote) quote = null;
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
+      } else if (expectValue) {
+        if (ch === '"' || ch === "'") {
+          quote = ch;
+          expectValue = false;
+        } else if (ch === ">") {
+          break;
+        } else if (!/\s/.test(ch)) {
+          expectValue = false;
+        }
+      } else if (ch === "=") {
+        expectValue = true;
       } else if (ch === ">") {
         break;
       }
     }
-    if (j >= value.length) return tags;
+    if (j >= value.length) return bail(tags, value);
     const lower = name.toLowerCase();
     if (lower === "div") tags.push({ index: lt, end: j + 1, open: true });
     else if (lower === "/div") tags.push({ index: lt, end: j + 1, open: false });
     i = j + 1;
+    // Raw-text and escapable-raw-text elements: the tokenizer emits their
+    // content as text, so a literal `</div>` inside one must never count. Only
+    // the matching end tag (`</style` + whitespace, `/`, or `>`) leaves that
+    // state; with none present the construct is unterminated and the scan ends
+    // fail-closed like any other.
+    if (RAW_TEXT.has(lower)) {
+      const close = new RegExp(`</${lower}[\\s/>]`, "i").exec(value.slice(i));
+      if (!close) return bail(tags, value);
+      i += close.index;
+    }
   }
   return tags;
 }

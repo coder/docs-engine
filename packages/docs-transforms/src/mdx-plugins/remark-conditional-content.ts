@@ -57,8 +57,10 @@ type Built = { node: MdastNode; endIndex: number; after: string };
 // FAIL CLOSED: every `return null` below leaves the marker un-rewritten, so the
 // sanitizer keeps the `data-cond`/`data-feature` attribute and the theme CSS
 // hides the content. The shared split machinery ignores `</div>` text inside
-// HTML comments and quoted attribute values, so a phantom close can neither end
-// the gate early nor leak its remainder as ungated siblings.
+// HTML comments, quoted attribute values, and raw-text element content
+// (`<style>`, `<script>`, …), and treats unterminated markup as an open that
+// can never be balanced — so a phantom close can neither end the gate early
+// nor leak its remainder as ungated siblings.
 function buildGate(children: MdastNode[], openIndex: number): Built | null {
   const openNode = children[openIndex];
   if (!isHtml(openNode)) return null;
