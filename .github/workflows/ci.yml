@@ -28,6 +28,8 @@ jobs:
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+      - name: Stitch parity e2e (apps/docs)
+        run: pnpm --filter @coder/docs-site test:e2e
       # Tests run serially (--concurrency=1): parallel tsx-loaded suites
       # starve under CPU contention and fail whole-file (DOCS-778 has the analysis).
       - name: Test

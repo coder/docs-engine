@@ -3,8 +3,9 @@
 // names under _next/ differ per pass by design), the latest version's root
 // files must be present once, public/ must land, and the version switcher
 // must still resolve same-page targets across versions from the slug
-// manifest. Builds the offline fixture twice (about two minutes), so it runs
-// through `pnpm test:e2e`, never the default `test` glob.
+// manifest. Builds the offline fixture twice (about half a minute on the
+// fixture), so it runs through `pnpm test:e2e`, never the default `test`
+// glob.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdir, readFile, rm } from "node:fs/promises";
@@ -52,7 +53,8 @@ test(
     const monolithic = comparable(await listFiles(outDir));
 
     run(process.execPath, ["--import", "tsx", path.join(appDir, "scripts", "build-versions.mjs")]);
-    const stitched = comparable(await listFiles(outDir));
+    const stitchedFiles = await listFiles(outDir);
+    const stitched = comparable(stitchedFiles);
 
     assert.deepEqual(stitched, monolithic);
     assert.ok(stitched.includes("index.html"), "the latest version serves the root");
@@ -72,5 +74,21 @@ test(
     const flight = admin.replace(/\\"/g, '"');
     assert.ok(flight.includes('"href":"/admin"'), "same-page target in v0.2 (root-served)");
     assert.ok(flight.includes('"href":"/@main/admin"'), "same-page target in main");
+
+    // Every /_next/static/... reference in the stitched HTML must resolve to
+    // a real file in out/: unionInto's byte-identity check keeps a same-named
+    // chunk from silently diverging across passes, but only walking the
+    // actual references catches a chunk one pass emits and no stage's
+    // union ever carries into out/ at all.
+    const stitchedPaths = new Set(stitchedFiles.map((file) => file.split(path.sep).join("/")));
+    const missing = [];
+    for (const file of stitchedFiles.filter((f) => f.endsWith(".html"))) {
+      const html = (await readFile(path.join(outDir, file), "utf8")).replace(/\\"/g, '"');
+      for (const match of html.matchAll(/\/_next\/static\/[^"'\s)]+/g)) {
+        const referenced = match[0].slice(1);
+        if (!stitchedPaths.has(referenced)) missing.push(`${file}: ${match[0]}`);
+      }
+    }
+    assert.deepEqual(missing, []);
   },
 );

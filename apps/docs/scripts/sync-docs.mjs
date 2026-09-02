@@ -68,8 +68,11 @@ const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
 console.log(`[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`);
 
 // Start from an empty content/ so switching between the fixture and a real
-// corpus never leaves a stale version directory behind.
+// corpus never leaves a stale version directory behind. Clear the slug
+// manifest too, so a sync that fails partway through cannot leave a stale
+// one for a later build to trust.
 await rm(path.join(appDir, "content"), { recursive: true, force: true });
+await rm(slugManifestPath(appDir), { force: true });
 
 const provider = createGitRefsProvider({ repo, versions, cacheDir });
 // Latest syncs last: images share one unversioned public/, so the version

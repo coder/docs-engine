@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { holdPaths, pathsToHold, restorePaths, unionInto } from "./build-helpers.mjs";
+import { countPages, holdPaths, pathsToHold, restorePaths, unionInto } from "./build-helpers.mjs";
 
 let dir;
 
@@ -92,4 +92,71 @@ test("unionInto overlays sources in order so the last one wins a path collision"
 
 test("unionInto refuses a missing source instead of silently skipping a version", async () => {
   await assert.rejects(unionInto(path.join(dir, "out"), [path.join(dir, "stage", "absent")]));
+});
+
+// DOCS-845: each pass emits its own hashed _next/ chunks, so a same-named
+// chunk from a later stage must be byte-identical to the one already
+// unioned in, or a page could load another pass's code.
+test("unionInto accepts a _next/ chunk that collides with identical bytes", async () => {
+  await write("stage/a/_next/static/chunks/x.js", "same bytes");
+  await write("stage/b/_next/static/chunks/x.js", "same bytes");
+  const out = path.join(dir, "out");
+
+  await unionInto(out, [path.join(dir, "stage", "a"), path.join(dir, "stage", "b")]);
+
+  assert.equal(
+    await readFile(path.join(out, "_next/static/chunks/x.js"), "utf8"),
+    "same bytes",
+  );
+});
+
+test("unionInto rejects a _next/ chunk that collides with different bytes", async () => {
+  await write("stage/a/_next/static/chunks/x.js", "from stage a");
+  await write("stage/b/_next/static/chunks/x.js", "from stage b");
+
+  await assert.rejects(
+    unionInto(path.join(dir, "out"), [path.join(dir, "stage", "a"), path.join(dir, "stage", "b")]),
+    /chunk collision with different content: .*_next.*x\.js/,
+  );
+});
+
+test("unionInto still last-wins a non-_next/ path that differs across stages", async () => {
+  await write("stage/a/404.html", "404 from a");
+  await write("stage/b/404.html", "404 from b");
+  const out = path.join(dir, "out");
+
+  await unionInto(out, [path.join(dir, "stage", "a"), path.join(dir, "stage", "b")]);
+
+  assert.equal(await readFile(path.join(out, "404.html"), "utf8"), "404 from b");
+});
+
+// DOCS-845: countPages backs the per-pass page assertion against the slug
+// manifest.
+test("countPages counts index.html under the root prefix, excluding 404/_not-found/@-versions", async () => {
+  await write("stage/index.html", "root");
+  await write("stage/admin/index.html", "admin");
+  await write("stage/404/index.html", "404 page");
+  await write("stage/_not-found/index.html", "not found");
+  await write("stage/@0.1/index.html", "other version root");
+
+  assert.equal(await countPages(path.join(dir, "stage"), []), 2);
+});
+
+test("countPages counts index.html under a version prefix, including its own root", async () => {
+  await write("stage/@0.1/index.html", "v0.1 root");
+  await write("stage/@0.1/admin/users/index.html", "v0.1 admin users");
+
+  assert.equal(await countPages(path.join(dir, "stage"), ["@0.1"]), 2);
+});
+
+test("countPages works with a nested (slashed) version prefix", async () => {
+  await write("stage/@release/2.36/index.html", "release root");
+  await write("stage/@release/2.36/admin/index.html", "release admin");
+
+  assert.equal(await countPages(path.join(dir, "stage"), ["@release", "2.36"]), 2);
+});
+
+test("countPages returns 0 for a missing prefix directory instead of throwing", async () => {
+  await write("stage/index.html", "root");
+  assert.equal(await countPages(path.join(dir, "stage"), ["@absent"]), 0);
 });
