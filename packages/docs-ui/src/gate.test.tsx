@@ -186,7 +186,10 @@ test("a fetch that keeps failing stops after bounded retries and stays fail-clos
   assert.equal(container.textContent, "");
 });
 
-test("re-rendering with the identical source object does not refetch", async () => {
+test("remounting with the identical source object does not refetch", async () => {
+  // A same-root re-render never re-fires `useEffect([source])`, so only a full
+  // unmount/remount (or a strict-mode effect replay) can observe the per-source
+  // dedupe: without it, each remount's effect starts a fresh fetch.
   let calls = 0;
   const source: DocsContextSource = {
     fetch: () => {
@@ -195,8 +198,12 @@ test("re-rendering with the identical source object does not refetch", async () 
     },
   };
   await render(source, <Gate cond="premium">secret</Gate>);
+  assert.equal(container.textContent, "secret");
+  await act(async () => {
+    root.unmount();
+  });
+  root = createRoot(container);
   await render(source, <Gate cond="premium">secret</Gate>);
-  await render(source, <Gate cond="premium">secret</Gate>);
-  assert.equal(calls, 1, "the in-flight fetch is shared across re-renders");
+  assert.equal(calls, 1, "the remount reuses the fetch cached for this source object");
   assert.equal(container.textContent, "secret");
 });
