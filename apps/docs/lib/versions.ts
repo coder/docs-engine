@@ -1,4 +1,5 @@
 import type { DocVersion } from "@coder/docs-config";
+import { scopeVersionsForEnv } from "../scripts/version-scope.mjs";
 
 // The deploy-config version list: the sanctioned override path until
 // coder/coder ships docs/versions.json (refer to DOCS-773). The mainline
@@ -25,4 +26,11 @@ const fixture: DocVersion[] = [
   { id: "main", label: "main", ref: "main", channel: "development" },
 ];
 
-export const versions: DocVersion[] = process.env.DOCS_REPO ? real : fixture;
+// On a Vercel preview deployment (DOCS-856), scope down to just the latest
+// version and `main`: a preview is for reviewing the app, not for publishing
+// every historical release, and two build passes instead of six cut a
+// preview by roughly 2.5-4.5 minutes.
+export const versions: DocVersion[] = scopeVersionsForEnv(
+  process.env.DOCS_REPO ? real : fixture,
+  process.env,
+);
