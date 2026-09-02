@@ -63,6 +63,22 @@ test("divDelta ignores div tags inside comments and quoted attribute values", ()
   assert.equal(divDelta('<div class="unterminated'), 0);
 });
 
+test("divDelta ignores div tags inside bogus comments (CommonMark HTML blocks 3-5)", () => {
+  // A spec parser treats `<?`, `<!x`, and `<![CDATA[` (outside foreign
+  // content) as bogus comments consumed through the first `>`, swallowing any
+  // literal `</div>` inside — so counting one would be a phantom close.
+  assert.equal(divDelta("<![CDATA[ </div> ]]>"), 0);
+  assert.equal(divDelta("<? </div> ?>"), 0);
+  assert.equal(divDelta("<!x </div> >"), 0);
+  // `</` followed by anything but a tag name is a bogus comment too.
+  assert.equal(divDelta("</ </div> >"), 0);
+  // The scan resumes after the construct's terminating `>`.
+  assert.equal(divDelta("<!doctype html>\n</div>"), -1);
+  assert.equal(divDelta("<? pi ?>\n<div>"), 1);
+  // A bogus comment with no `>` at all fails closed: the scan ends there.
+  assert.equal(divDelta("<div> <? swallows the rest </div"), 1);
+});
+
 const html = (value: string): MdastNode => ({ type: "html", value });
 const heading = (depth: number, value: string): MdastNode => ({
   type: "heading",
@@ -280,6 +296,22 @@ test("splitAtClosingDiv never closes at a </div> inside a comment or attribute",
   });
   assert.deepEqual(splitAtClosingDiv('<img alt="</div>">still inside\n</div>tail', 1), {
     before: '<img alt="</div>">still inside\n',
+    after: "tail",
+    closed: true,
+  });
+});
+
+test("splitAtClosingDiv never closes at a </div> inside a bogus comment", () => {
+  for (const value of ["<![CDATA[ </div> ]]>", "<? </div> ?>", "<!x </div> >", "</ </div> >"]) {
+    assert.deepEqual(
+      splitAtClosingDiv(value, 1),
+      { before: value, after: "", closed: false },
+      `phantom close in ${JSON.stringify(value)}`,
+    );
+  }
+  // The real close after the construct still binds.
+  assert.deepEqual(splitAtClosingDiv("<? pi ?>inside\n</div>tail", 1), {
+    before: "<? pi ?>inside\n",
     after: "tail",
     closed: true,
   });

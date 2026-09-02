@@ -13,12 +13,13 @@ const TABS_OPEN = /^\s*<div\s+class="tabs"\s*>/i;
 type DivTag = { index: number; end: number; open: boolean };
 
 // Tokenize a raw html node's text into the `<div>`/`</div>` tags that count
-// toward nesting depth. HTML comments and quoted attribute values are skipped,
-// so a literal `</div>` inside either never counts — a phantom close would end
-// a tabs (or Gate) block early and emit the rest of the block as ungated
-// siblings. A tag or comment left unterminated in this value ends the scan:
-// nothing after it can be trusted as a delimiter, so the block stays unclosed
-// (and the caller leaves the markup un-rewritten) rather than closing early.
+// toward nesting depth. HTML comments, bogus comments, and quoted attribute
+// values are skipped, so a literal `</div>` inside any of them never counts —
+// a phantom close would end a tabs (or Gate) block early and emit the rest of
+// the block as ungated siblings. A tag or comment left unterminated in this
+// value ends the scan: nothing after it can be trusted as a delimiter, so the
+// block stays unclosed (and the caller leaves the markup un-rewritten) rather
+// than closing early.
 function scanDivTags(value: string): DivTag[] {
   const tags: DivTag[] = [];
   let i = 0;
@@ -29,6 +30,25 @@ function scanDivTags(value: string): DivTag[] {
       const end = value.indexOf("-->", lt + 4);
       if (end === -1) return tags;
       i = end + 3;
+      continue;
+    }
+    // `<?` and every `<!` form other than `<!--` (doctype, `<![CDATA[`, `<!x`)
+    // open a bogus comment per the HTML spec, consumed through the first `>` —
+    // a spec-compliant parser (parse5 in rehype-raw, browsers) swallows any
+    // literal `</div>` inside one, so counting it here would be a phantom
+    // close. `</` followed by anything but a tag name is the same construct
+    // (and `</>` is dropped whole). CommonMark hands these to the plugin as
+    // raw html blocks (types 3-5), so they must be skipped, not counted; with
+    // no terminating `>` the scan ends, failing closed.
+    const next = value[lt + 1];
+    if (
+      next === "!" ||
+      next === "?" ||
+      (next === "/" && !/^[a-zA-Z]$/.test(value[lt + 2] ?? ""))
+    ) {
+      const end = value.indexOf(">", lt + 2);
+      if (end === -1) return tags;
+      i = end + 1;
       continue;
     }
     const name = /^\/?[a-zA-Z][a-zA-Z0-9-]*/.exec(value.slice(lt + 1))?.[0];

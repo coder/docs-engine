@@ -105,6 +105,31 @@ test("a literal </div> inside a quoted attribute value does not close the gate e
   assert.match(JSON.stringify(gate.children), /Secret two\./);
 });
 
+test("a literal </div> inside a bogus comment does not close the gate early", () => {
+  // CommonMark HTML blocks types 3-5 (`<?`, `<!x`, `<![CDATA[`) reach the
+  // plugin as raw html nodes; a spec parser consumes each as a bogus comment
+  // through the first `>`, swallowing the `</div>` inside.
+  for (const construct of [
+    "<? a stray </div> in a processing instruction ?>",
+    "<!X a stray </div> in a declaration >",
+    "<![CDATA[ a stray </div> in a cdata section ]]>",
+  ]) {
+    const out = run([
+      html('<div data-cond="premium">'),
+      para([text("Secret one.")]),
+      html(construct),
+      para([text("Secret two.")]),
+      html("</div>"),
+      para([text("Public tail.")]),
+    ]);
+    assert.equal(out.length, 2, construct);
+    const gate = out[0] as MdastNode;
+    assert.equal(gate.name, "Gate", construct);
+    assert.match(JSON.stringify(gate.children), /Secret two\./);
+    assert.doesNotMatch(JSON.stringify(out[1]), /Secret/);
+  }
+});
+
 test("an unterminated gate div is left untouched", () => {
   const input = [html('<div data-cond="premium">'), para([text("Body.")])];
   const out = run(input);

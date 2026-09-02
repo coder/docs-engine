@@ -238,6 +238,45 @@ test("e2e: a literal </div> in a quoted attribute value does not leak gated cont
   assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
 });
 
+test("e2e: a literal </div> in a bogus comment does not leak gated content", async () => {
+  // `<?…?>`, `<!X…>`, and `<![CDATA[…]]>` are CommonMark HTML blocks (types
+  // 3-5), so remark hands them to the plugin as raw html nodes — and a
+  // spec-compliant HTML parser treats each as a bogus comment consumed through
+  // the first `>`, swallowing the literal `</div>` inside. Counting that tag
+  // would close the Gate at the phantom tag, rewrite the marker (killing the
+  // `[data-cond]` CSS backstop), and ship "Secret two." ungated.
+  for (const construct of [
+    "<? a literal </div> in a processing instruction ?>",
+    "<!X a literal </div> in a declaration >",
+    "<![CDATA[ a literal </div> in a cdata section ]]>",
+  ]) {
+    const tree = await renderMd(
+      [
+        '<div data-cond="premium">',
+        "",
+        "Secret one.",
+        "",
+        construct,
+        "",
+        "Secret two.",
+        "",
+        "</div>",
+        "",
+        "Public tail.",
+        "",
+      ].join("\n"),
+    );
+    const gates = findAll(tree, "Gate");
+    assert.equal(gates.length, 1, construct);
+    const gated = collectText(gates[0]);
+    assert.match(gated, /Secret one\./);
+    assert.match(gated, /Secret two\./);
+    const ungated = collectText(tree, "Gate");
+    assert.doesNotMatch(ungated, /Secret/);
+    assert.match(ungated, /Public tail\./);
+  }
+});
+
 test("e2e: an unclosed gate marker fails closed as an un-rewritten data-cond div", async () => {
   // With no well-formed close, buildGate leaves the marker alone; the sanitizer
   // keeps `data-cond` on the div, so the theme CSS hides the content.
