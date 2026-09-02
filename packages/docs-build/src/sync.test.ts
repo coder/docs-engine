@@ -541,3 +541,9 @@ test("non-strict mode reports issues in the result instead of throwing", async (
   assert.equal(result.issues.unmappedLinks.length, 1);
   assert.equal(result.pagesWritten, 3);
 });
+
+test("lists the route of every written page for cross-version slug lookups", async () => {
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  assert.deepEqual([...result.pages].sort(), ["", "admin", "admin/users"]);
+  assert.equal(result.pages.length, result.pagesWritten);
+});
