@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, rm, stat } from "node:fs/promises";
-import os from "node:os";
+import type { Dirent } from "node:fs";
+import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import {
@@ -11,20 +11,39 @@ import {
   parseVersions,
   type VersionsProvider,
 } from "@coder/docs-config";
-import { type ReadDocTreeOptions, readDocTree } from "./read-tree.js";
+import {
+  DEFAULT_MAX_FILE_BYTES,
+  DEFAULT_MAX_TOTAL_BYTES,
+  type ReadDocTreeOptions,
+  readDocTree,
+} from "./read-tree.js";
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * Directory under `cacheDir` holding the provider's own state: temporary
+ * worktrees, persisted per-commit image bytes, and tag-resolution bookkeeping.
+ * It lives inside `cacheDir` (not a fixed `os.tmpdir()` path) so the state is
+ * scoped to the caller's cache: a world-shared predictable tmp path invites
+ * cross-build races and TOCTOU substitution on shared hosts.
+ */
+const STATE_DIR = ".docs-sources";
+
+/** Per-commit image dirs untouched for this long are reaped before a persist. */
+const STALE_IMAGE_DIR_MS = 24 * 60 * 60 * 1000;
+
 export interface GitRefsProviderOptions extends ReadDocTreeOptions {
   /**
-   * The content repository to clone: any git URL or local path `git clone`
-   * accepts, for example `https://github.com/coder/coder.git`.
+   * The content repository to clone. Allowed forms: an `https` or `ssh` URL
+   * (the scp-like `user@host:path` shorthand included) or a local filesystem
+   * path. Other transports — notably git's `ext::` remote helper, which turns
+   * a repo string into arbitrary command execution — are refused.
    */
   repo: string;
   /**
-   * The versions to serve. Each `version.ref` is any git ref in `repo`: a
-   * branch (a preview), a tag (a release), or a commit SHA. Branches and tags
-   * are both just refs, so one provider covers both.
+   * The versions to serve. Each `version.ref` is a git ref in `repo`: a
+   * branch (a preview), a tag (a release), or a full 40-hex commit SHA.
+   * Branches and tags are both just refs, so one provider covers both.
    */
   versions: DocVersion[];
   /** Local directory the repo is cloned into and reused across loads. */
@@ -122,8 +141,10 @@ interface GitCore {
  */
 function createGitCore(options: Omit<GitRefsProviderOptions, "versions">): GitCore {
   const { repo, cacheDir, docsPath = "docs", ...readOptions } = options;
-  const worktreeRoot = path.join(os.tmpdir(), "coder-docs-sources-worktrees");
-  const imagesRoot = path.join(os.tmpdir(), "coder-docs-sources-images");
+  const worktreeRoot = path.join(cacheDir, STATE_DIR, "worktrees");
+  const imagesRoot = path.join(cacheDir, STATE_DIR, "images");
+  const maxFileBytes = readOptions.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+  const maxTotalBytes = readOptions.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
 
   let prepared: Promise<void> | undefined;
   const prepare = (): Promise<void> => {
@@ -162,11 +183,15 @@ function createGitCore(options: Omit<GitRefsProviderOptions, "versions">): GitCo
           const source = await readDocTree(path.join(worktree, docsPath), readOptions);
           // The worktree is disposed in the finally below, but the DocImage
           // contract promises sourcePath is readable at build time — so image
-          // bytes are copied to a per-commit dir that outlives this call. These
-          // dirs are never removed here (the provider cannot know when the
-          // caller is done reading them): growth is bounded by distinct commits
-          // loaded, and reclamation leans on OS tmp reaping.
-          const images = await persistImages(source.images, path.join(imagesRoot, commit));
+          // bytes are copied to a per-commit dir that outlives this call. The
+          // provider cannot know when the caller is done reading them, so
+          // dirs from earlier builds are only reaped best-effort once stale,
+          // keeping growth bounded on persistent machines.
+          await reapStaleImageDirs(imagesRoot, commit);
+          const images = await persistImages(source.images, path.join(imagesRoot, commit), {
+            maxFileBytes,
+            maxTotalBytes,
+          });
           return { ...source, images };
         } finally {
           await runGit(["-C", cacheDir, "worktree", "remove", "--force", worktree]).catch(
@@ -190,7 +215,7 @@ async function readContentVersions(
 ): Promise<DocVersion[]> {
   const branch = await resolveDefaultBranch(cacheDir, repo);
   const commit = await resolveCommit(cacheDir, branch, repo);
-  const location = `"${file}" at ${branch} (${commit.slice(0, 12)}) in ${repo}`;
+  const location = `"${file}" at ${branch} (${commit.slice(0, 12)}) in ${redactRepoUrl(repo)}`;
   let raw: string;
   try {
     raw = await runGit(["-C", cacheDir, "show", `${commit}:${file}`]);
@@ -240,77 +265,275 @@ async function resolveDefaultBranch(cacheDir: string, repo: string): Promise<str
   if (fromLocal) {
     return fromLocal;
   }
-  throw new Error(`@coder/docs-sources: could not determine the default branch of ${repo}`);
+  throw new Error(
+    `@coder/docs-sources: could not determine the default branch of ${redactRepoUrl(repo)}`,
+  );
+}
+
+/**
+ * Strip URL userinfo (`user:token@`) from a repo URL so credential-bearing
+ * `DOCS_REPO`-style values never reach build logs or error messages. The
+ * scp-like `user@host:path` shorthand drops its user part too; values that
+ * are neither (local paths) pass through unchanged.
+ */
+export function redactRepoUrl(repo: string): string {
+  try {
+    const url = new URL(repo);
+    if (url.username || url.password) {
+      url.username = "";
+      url.password = "";
+      return url.href;
+    }
+    return repo;
+  } catch {
+    // Not a WHATWG URL: cover git's scp-like `user@host:path` shorthand.
+    return repo.replace(/^[^@/\s]+@(?=[^/:]+:)/, "");
+  }
+}
+
+/** Matches `scheme://user[:pass]@` so userinfo can be scrubbed from any text. */
+const URL_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;
+
+/**
+ * Run git for an operation whose failure output can echo the remote URL (clone
+ * and fetch both print it in their errors). The thrown message is scrubbed so
+ * credentials embedded in the repo URL never reach logs.
+ */
+async function runGitRedactingRepo(args: string[], repo: string): Promise<string> {
+  try {
+    return await runGit(args);
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error);
+    const message = raw.split(repo).join(redactRepoUrl(repo)).replace(URL_USERINFO, "$1");
+    throw new Error(message, { cause: error });
+  }
+}
+
+/**
+ * Allow only the transports the docs build needs: `https` and `ssh` URLs (the
+ * scp-like `user@host:path` shorthand included) and local filesystem paths.
+ * Everything else — notably git's `ext::` remote helper, which turns an
+ * env-var-controlled repo value into arbitrary command execution — is refused
+ * before git ever sees it.
+ */
+function assertAllowedRepo(repo: string): void {
+  // git's remote-helper form `<helper>::<address>` (`ext::`, `fd::`, …).
+  if (/^[A-Za-z][A-Za-z0-9+.-]*::/.test(repo)) {
+    throw new Error(
+      `@coder/docs-sources: refusing repo "${redactRepoUrl(repo)}": remote-helper transports are not allowed`,
+    );
+  }
+  const scheme = repo.match(/^([A-Za-z][A-Za-z0-9+.-]*):\/\//)?.[1]?.toLowerCase();
+  if (scheme && scheme !== "https" && scheme !== "ssh") {
+    throw new Error(
+      `@coder/docs-sources: refusing repo "${redactRepoUrl(repo)}": scheme "${scheme}:" is not allowed (use https, ssh, or a local path)`,
+    );
+  }
 }
 
 async function ensureClone(repo: string, cacheDir: string): Promise<void> {
+  assertAllowedRepo(repo);
   if (await isDirectory(path.join(cacheDir, ".git"))) {
     const origin = (
       await runGit(["-C", cacheDir, "remote", "get-url", "origin"]).catch(() => "")
     ).trim();
     if (origin === repo) {
-      await runGit([
-        "-C",
-        cacheDir,
-        "fetch",
-        "--tags",
-        "--prune",
-        "--prune-tags",
-        "--force",
-        "origin",
-      ]);
+      // `protocol.ext.allow=never` is pinned per invocation so a tampered
+      // clone config can never re-enable the command-execution transport.
+      await runGitRedactingRepo(
+        [
+          "-C",
+          cacheDir,
+          "-c",
+          "protocol.ext.allow=never",
+          "fetch",
+          "--tags",
+          "--prune",
+          "--prune-tags",
+          "--force",
+          "origin",
+        ],
+        repo,
+      );
       return;
     }
     // The cached clone points at a different repo than requested (a provider
     // reconfigured to a fork or mirror while reusing cacheDir). Fetching would
     // serve the old origin's content, so discard the stale clone and re-clone.
-    await rm(cacheDir, { recursive: true, force: true });
   }
+  // Discard whatever occupies cacheDir: the different-origin clone above, or a
+  // leftover without a `.git` directory (an interrupted clone or cleanup) that
+  // would make `git clone` refuse the non-empty destination on every build.
+  await rm(cacheDir, { recursive: true, force: true });
   await mkdir(path.dirname(cacheDir), { recursive: true });
-  await runGit(["clone", "--", repo, cacheDir]);
+  await runGitRedactingRepo(
+    ["-c", "protocol.ext.allow=never", "clone", "--", repo, cacheDir],
+    repo,
+  );
+}
+
+interface RefCandidate {
+  rev: string;
+  kind: "branch" | "tag" | "object";
 }
 
 /**
- * Resolve a ref to a concrete commit SHA. Try the `origin/<ref>` remote-tracking
- * form first, then the bare ref. A warm clone keeps a stale local copy of the
- * default branch (git never fast-forwards a checked-out branch on fetch), so
- * preferring `origin/<ref>` serves the freshly fetched commit instead of that
- * stale local branch; tags and bare SHAs have no `origin/` form and fall through
- * to the bare ref.
+ * Resolve a ref to a concrete commit SHA using fully-qualified forms only:
+ * `refs/remotes/origin/<ref>` (the remote-tracking branch — a warm clone's
+ * local branch is stale because git never fast-forwards a checked-out branch
+ * on fetch), then `refs/tags/<ref>`, then — only when the ref is exactly 40
+ * hex characters — the object itself. Bare short names are never passed to
+ * rev-parse: git's own disambiguation prefers tags over remote-tracking
+ * branches, so a pushed tag literally named `origin/main` would hijack the
+ * real branch. When two forms resolve to different commits (for example a
+ * pushed branch named after a release tag) the ref is genuinely ambiguous and
+ * the build fails loudly instead of silently publishing either side's tree.
  */
 async function resolveCommit(cacheDir: string, ref: string, repo: string): Promise<string> {
-  for (const candidate of [`origin/${ref}`, ref]) {
-    const commit = await revParse(cacheDir, candidate);
+  const candidates: RefCandidate[] = [
+    { rev: `refs/remotes/origin/${ref}`, kind: "branch" },
+    { rev: `refs/tags/${ref}`, kind: "tag" },
+  ];
+  if (/^[0-9a-f]{40}$/.test(ref)) {
+    candidates.push({ rev: ref, kind: "object" });
+  }
+  const resolved: { kind: RefCandidate["kind"]; commit: string }[] = [];
+  for (const candidate of candidates) {
+    const commit = await revParse(cacheDir, candidate.rev);
     if (commit) {
-      return commit;
+      resolved.push({ kind: candidate.kind, commit });
     }
   }
-  throw new Error(`@coder/docs-sources: could not resolve git ref "${ref}" in ${repo}`);
+  const first = resolved[0];
+  if (!first) {
+    throw new Error(
+      `@coder/docs-sources: could not resolve git ref "${ref}" in ${redactRepoUrl(repo)}`,
+    );
+  }
+  if (resolved.some((entry) => entry.commit !== first.commit)) {
+    const forms = resolved.map((entry) => `${entry.kind} ${entry.commit.slice(0, 12)}`).join(", ");
+    throw new Error(
+      `@coder/docs-sources: git ref "${ref}" in ${redactRepoUrl(repo)} is ambiguous (${forms}); rename the conflicting ref or pin a full commit SHA`,
+    );
+  }
+  if (first.kind === "tag") {
+    await warnOnMovedTag(cacheDir, repo, ref, first.commit);
+  }
+  return first.commit;
+}
+
+/**
+ * Tags pin release docs but are mutable: the `fetch --tags --force` in
+ * `ensureClone` silently accepts an upstream tag move, retargeting a "pinned"
+ * version with no release. Record the SHA each tag resolved to (in a JSON file
+ * under cacheDir) and warn loudly, naming both SHAs, when a previously seen
+ * tag now names a different commit. Branches never reach here — they move by
+ * design — and the bookkeeping is best-effort: it must never fail a build.
+ */
+async function warnOnMovedTag(
+  cacheDir: string,
+  repo: string,
+  ref: string,
+  commit: string,
+): Promise<void> {
+  const file = path.join(cacheDir, STATE_DIR, "resolved-tags.json");
+  let record: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      record = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // First resolution for this cacheDir, or an unreadable file: start fresh.
+  }
+  const previous = Object.hasOwn(record, ref) ? record[ref] : undefined;
+  if (previous === commit) {
+    return;
+  }
+  if (typeof previous === "string") {
+    console.warn(
+      `@coder/docs-sources: WARNING: tag "${ref}" in ${redactRepoUrl(repo)} moved from ${previous} to ${commit}; release docs pinned to this tag now build from different content`,
+    );
+  }
+  record[ref] = commit;
+  try {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, `${JSON.stringify(record, null, 2)}\n`);
+  } catch {
+    // Best-effort bookkeeping: the resolved commit is still returned.
+  }
 }
 
 async function revParse(cacheDir: string, rev: string): Promise<string | undefined> {
   try {
-    const stdout = await runGit([
-      "-C",
-      cacheDir,
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      `${rev}^{commit}`,
-    ]);
+    const stdout = await runGit(["-C", cacheDir, "rev-parse", "--verify", `${rev}^{commit}`]);
     const commit = stdout.trim();
     return commit.length > 0 ? commit : undefined;
   } catch {
+    // An unresolvable candidate form is an expected probe, not an error; the
+    // caller decides whether any form resolved.
     return undefined;
   }
 }
 
-async function persistImages(images: DocImage[], destRoot: string): Promise<DocImage[]> {
+/**
+ * Best-effort removal of per-commit image dirs left by earlier builds. The
+ * provider cannot know when a caller finishes reading a prior build's
+ * sourcePaths, so only dirs untouched for `STALE_IMAGE_DIR_MS` — long past any
+ * build's lifetime — are removed, and every failure is swallowed.
+ */
+async function reapStaleImageDirs(imagesRoot: string, keepCommit: string): Promise<void> {
+  let entries: Dirent[];
+  try {
+    entries = await readdir(imagesRoot, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  const cutoff = Date.now() - STALE_IMAGE_DIR_MS;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name === keepCommit) {
+      continue;
+    }
+    const dir = path.join(imagesRoot, entry.name);
+    try {
+      if ((await stat(dir)).mtimeMs < cutoff) {
+        await rm(dir, { recursive: true, force: true });
+      }
+    } catch {
+      // Best-effort: a dir that cannot be statted or removed is left behind.
+    }
+  }
+}
+
+async function persistImages(
+  images: DocImage[],
+  destRoot: string,
+  limits: { maxFileBytes: number; maxTotalBytes: number },
+): Promise<DocImage[]> {
   const persisted: DocImage[] = [];
+  let totalBytes = 0;
   for (const image of images) {
+    // Re-check sizes at copy time: readDocTree capped what it read, but the
+    // copy is a second pass over attacker-influenced bytes.
+    const { size } = await stat(image.sourcePath);
+    if (size > limits.maxFileBytes) {
+      throw new Error(
+        `@coder/docs-sources: image ${image.path} is ${size} bytes, over the ${limits.maxFileBytes}-byte per-file limit`,
+      );
+    }
+    totalBytes += size;
+    if (totalBytes > limits.maxTotalBytes) {
+      throw new Error(
+        `@coder/docs-sources: persisted images exceed the ${limits.maxTotalBytes}-byte aggregate limit at ${image.path}`,
+      );
+    }
     const dest = path.join(destRoot, image.path.replace(/^\/+/, ""));
     await mkdir(path.dirname(dest), { recursive: true });
-    await cp(image.sourcePath, dest);
+    // Copy atomically (temp + rename) so a concurrent build persisting the
+    // same commit never lets a reader observe a truncated file.
+    const tmp = `${dest}.tmp-${randomUUID()}`;
+    await cp(image.sourcePath, tmp);
+    await rename(tmp, dest);
     persisted.push({ ...image, sourcePath: dest });
   }
   return persisted;

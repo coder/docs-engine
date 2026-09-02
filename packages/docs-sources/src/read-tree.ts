@@ -1,4 +1,4 @@
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   IMAGE_EXTENSIONS,
@@ -10,6 +10,12 @@ import {
 
 /** File extensions read as documentation content when none are configured. */
 const DEFAULT_DOC_EXTENSIONS = [".md", ".mdx"];
+
+/** Default per-file size cap for doc files and images: 25 MiB. */
+export const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+/** Default aggregate size cap across one version's doc files and images: 1 GiB. */
+export const DEFAULT_MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 
 export interface ReadDocTreeOptions {
   /** Manifest filename relative to the docs root. Defaults to `manifest.json`. */
@@ -23,6 +29,16 @@ export interface ReadDocTreeOptions {
    * `.style/`). Defaults to `false` so tooling folders stay out of the content.
    */
   includeDotfiles?: boolean;
+  /**
+   * Per-file size cap in bytes for doc files and images. Defaults to
+   * `DEFAULT_MAX_FILE_BYTES` (25 MiB).
+   */
+  maxFileBytes?: number;
+  /**
+   * Aggregate size cap in bytes across every doc file and image in one
+   * version's tree. Defaults to `DEFAULT_MAX_TOTAL_BYTES` (1 GiB).
+   */
+  maxTotalBytes?: number;
 }
 
 interface TreeEntry {
@@ -51,14 +67,37 @@ export async function readDocTree(
   const docExtensions = options.docExtensions ?? DEFAULT_DOC_EXTENSIONS;
   const imageExtensions = options.imageExtensions ?? IMAGE_EXTENSIONS;
   const includeDotfiles = options.includeDotfiles ?? false;
+  const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+  const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
 
   const files: DocFile[] = [];
   const images: DocImage[] = [];
+  let totalBytes = 0;
   for (const entry of await walk(docsRoot, includeDotfiles)) {
     const ext = path.extname(entry.relPath).toLowerCase();
-    if (docExtensions.includes(ext)) {
+    const isDoc = docExtensions.includes(ext);
+    const isImage = !isDoc && imageExtensions.includes(ext);
+    if (!isDoc && !isImage) {
+      continue;
+    }
+    // Size caps bound what one merged blob can make the build read and copy
+    // around, failing loudly with the offending path named. Sizes are checked
+    // before the read so an oversized file is never pulled into memory.
+    const { size } = await stat(entry.absPath);
+    if (size > maxFileBytes) {
+      throw new Error(
+        `@coder/docs-sources: ${entry.relPath} is ${size} bytes, over the ${maxFileBytes}-byte per-file limit`,
+      );
+    }
+    totalBytes += size;
+    if (totalBytes > maxTotalBytes) {
+      throw new Error(
+        `@coder/docs-sources: the docs tree exceeds the ${maxTotalBytes}-byte aggregate size limit at ${entry.relPath}`,
+      );
+    }
+    if (isDoc) {
       files.push({ path: entry.relPath, content: await readFile(entry.absPath, "utf8") });
-    } else if (imageExtensions.includes(ext)) {
+    } else {
       images.push({ path: `/${entry.relPath}`, sourcePath: entry.absPath });
     }
   }

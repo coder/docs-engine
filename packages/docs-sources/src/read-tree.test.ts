@@ -68,3 +68,29 @@ test("readDocTree throws when the manifest is missing", async () => {
   await write("index.md", "# Index\n");
   await assert.rejects(() => readDocTree(root));
 });
+
+test("readDocTree rejects a file over the per-file size cap, naming it", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write("big.md", "x".repeat(64));
+  await assert.rejects(() => readDocTree(root, { maxFileBytes: 16 }), /big\.md.*per-file limit/);
+});
+
+test("readDocTree rejects a tree over the aggregate size cap", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write("a.md", "x".repeat(40));
+  await write("images/b.png", "x".repeat(40));
+  await assert.rejects(
+    () => readDocTree(root, { maxFileBytes: 64, maxTotalBytes: 64 }),
+    /aggregate size limit/,
+  );
+});
+
+test("readDocTree leaves ordinary trees under the default caps alone", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write("index.md", "# Index\n");
+  const source = await readDocTree(root);
+  assert.deepEqual(
+    source.files.map((file) => file.path),
+    ["index.md"],
+  );
+});
