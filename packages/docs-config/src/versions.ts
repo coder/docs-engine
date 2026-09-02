@@ -32,8 +32,10 @@ export type DocVersion = z.infer<typeof docVersionSchema>;
 /**
  * The content-side version list (a `versions.json` authored in the content
  * repo). Beyond validating each entry, it enforces the invariants the engine
- * relies on: version ids are unique, and a non-empty list marks exactly one
- * version `latest` (the root alias).
+ * relies on: version ids are unique and prefix-free (no id is a path-prefix of
+ * another, since routing matches ids across URL segments longest-first and a
+ * prefixed pair would silently serve wrong-version content), and a non-empty
+ * list marks exactly one version `latest` (the root alias).
  *
  * `@coder/docs-sources`' `createGitRefsProviderFromContent` consumes this:
  * it reads `versions.json` from the content repo's default branch, so that
@@ -45,6 +47,10 @@ export const versionsSchema = z
   .refine((versions) => new Set(versions.map((v) => v.id)).size === versions.length, {
     message: "version ids must be unique",
   })
+  .refine(
+    (versions) => !versions.some((a) => versions.some((b) => b.id.startsWith(`${a.id}/`))),
+    { message: "no version id may be a path-prefix of another" },
+  )
   .refine(
     (versions) => versions.length === 0 || versions.filter((v) => v.latest === true).length === 1,
     { message: "exactly one version must be marked latest" },

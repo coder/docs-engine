@@ -55,7 +55,7 @@ The `createLocalTreeProvider` reads a docs tree already on disk (no git, no netw
 
 The multi-version site, deployed on Vercel.
 The `createGitRefsProvider` clones `coder/coder` once and loads each version from a detached worktree at its ref, `syncDocSource` runs once per version with `baseUrl: versionBaseUrl(version)`, and `createVersionedDocs` resolves the `@<id>` prefix in the catch-all slug across one Fumadocs source per version.
-The `latest` version serves at the site root, `VersionSwitcherNav` renders the switcher in the sidebar, and `mode: "server"` allows on-demand branch previews.
+The `latest` version serves at the site root, the layout resolves `versionSwitcherOptions` server-side and renders the `@coder/docs-ui` `VersionSwitcher` in the sidebar, and `mode: "server"` allows on-demand branch previews.
 
 ### In-product docs
 

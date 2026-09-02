@@ -67,6 +67,18 @@ test("resolveSlug: percent-encoded segments resolve (Next encodes prerendered pa
   assert.deepEqual(resolveSlug(versions, ["%E0%"]), { version: mainline, slug: ["%E0%"] });
 });
 
+test("resolveSlug: an encoded slash cannot smuggle a path separator into matching", () => {
+  // "@nick%2Fpreview" decodes to "@nick/preview"; decoding it would alias the
+  // branch at a second URL in server mode, so the segment stays raw and
+  // matches no version.
+  assert.equal(resolveSlug(versions, ["@nick%2Fpreview", "guide"]), undefined);
+  // A page segment with an encoded slash likewise stays one raw segment.
+  assert.deepEqual(resolveSlug(versions, ["admin%2Fx"]), {
+    version: mainline,
+    slug: ["admin%2Fx"],
+  });
+});
+
 test("resolveSlug: an unknown version or an @-aliased mainline is unresolved", () => {
   assert.equal(resolveSlug(versions, ["@9.99", "x"]), undefined);
   assert.equal(resolveSlug(versions, ["@2.20"]), undefined);
@@ -80,6 +92,19 @@ test("versionStaticParams prefixes each version's page slugs", () => {
   assert.ok(params.includes("admin")); // mainline page, unprefixed
   assert.ok(params.includes("@2.19/guide")); // tag, prefixed
   assert.ok(params.includes("@nick/preview/guide")); // branch, prefixed across segments
+});
+
+test("versionStaticParams rejects colliding routes from overlapping version ids", () => {
+  const overlapping: DocVersion[] = [
+    { id: "2.20", label: "2.20", ref: "v2.20.1", latest: true },
+    { id: "nick", label: "nick", ref: "nick" },
+    { id: "nick/my-branch", label: "nick/my-branch", ref: "nick/my-branch" },
+  ];
+  // "nick" page my-branch/guide and "nick/my-branch" page guide both emit
+  // /@nick/my-branch/guide; longest-first matching would serve only one.
+  const pageSlugs = (version: DocVersion): string[][] =>
+    version.id === "nick" ? [["my-branch", "guide"]] : [["guide"]];
+  assert.throws(() => versionStaticParams(overlapping, pageSlugs), /@nick\/my-branch\/guide/);
 });
 
 test("switchHref keeps the same slug when the target has it, else the home", () => {

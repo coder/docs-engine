@@ -21,9 +21,6 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   It does NOT render `<html>`/`<body>`.
 - `createVersionedDocs({ versions, source, mode? })` returns the same route module shape as `createDocsPage`, but over N versions: it resolves the `@version` prefix in the catch-all slug (the `latest` version at the site root, others under `@<id>`, a slashed branch id spanning segments), picks that version's source, and generates params across every version.
   `mode` is `"static"` (default; `dynamicParams: false`, every version prerendered) or `"server"` (`dynamicParams: true`, so on-demand refs like branch previews render on request).
-- `VersionSwitcherNav({ versions, slugsByVersion?, className? })` is the switcher wired for Next (marked `"use client"`): it reads the pathname for the active version and page, resolves each version's switch target, and renders the `@coder/docs-ui` `VersionSwitcher`.
-  Put it in `DocsShell`'s `sidebarBanner`.
-  `slugsByVersion` (per-version page slugs) keeps the reader on the same page across a switch, falling back to the target version's home.
 - The `version-routing` helpers are the pure URL logic behind the factory and the switcher: `resolveSlug`, `versionPrefix`, `versionHref`, `versionBaseUrl`, `versionStaticParams`, `switchHref`, and `versionSwitcherOptions` (plus the `ResolvedSlug` type).
   Consumers use `versionBaseUrl` to load each version's source with the right `baseUrl`.
 - `DocsSource` (type) is `ReturnType`-compatible with Fumadocs' `loader()` output whose pages carry `body`, `toc`, and `full` (refer to Types below).
@@ -132,19 +129,29 @@ Pass `mode: "server"` for on-demand branch previews.
 
 ### Switcher in the sidebar
 
-Render `VersionSwitcherNav` in `DocsShell`'s `sidebarBanner` so it sits above the nav tree:
+Resolve the switcher options in a server layout with `versionSwitcherOptions` and render the `@coder/docs-ui` `VersionSwitcher` in `DocsShell`'s `sidebarBanner` so it sits above the nav tree:
 
 ```tsx
-import { DocsShell, VersionSwitcherNav } from "@coder/docs-next";
-import { versions } from "@/lib/versions";
+import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
+import { VersionSwitcher } from "@coder/docs-ui";
+import { versions, sourceFor } from "@/lib/versions";
 
-<DocsShell source={source} sidebarBanner={<VersionSwitcherNav versions={versions} />}>
+const { slug } = await params;
+const resolved = resolveSlug(versions, slug);
+const options = versionSwitcherOptions(
+  versions,
+  resolved?.version.id ?? "",
+  resolved?.slug ?? [],
+  (version, pageSlug) => sourceFor(version.id)?.getPage(pageSlug) !== undefined,
+);
+
+<DocsShell source={source} sidebarBanner={<VersionSwitcher options={options} />}>
   {children}
 </DocsShell>;
 ```
 
-The sidebar nav tree comes from whichever `source` you give `DocsShell`; the switcher itself is version-aware from the pathname.
-Pass `slugsByVersion` to `VersionSwitcherNav` to carry the reader to the same page across a switch.
+The sidebar nav tree comes from whichever `source` you give `DocsShell`.
+The `hasSlug` callback keeps the reader on the same page across a switch (falling back to the target version's home), answered from the server-side sources so no per-version slug list reaches the client payload.
 
 ## Consumer contracts (owned by the app)
 
