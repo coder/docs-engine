@@ -27,9 +27,13 @@ For each version, in `latestLastSyncOrder(versions)`:
    `public/` is held because `next build` copies it into `out/`, and nothing needs the image files at build time (`images.unoptimized`, links only), so each pass's output stays image-free.
 2. Regenerate `.source/` with the `fumadocs-mdx` CLI, synchronously, before the build.
    The Next plugin also regenerates it during `next build` but does not await that work, so Turbopack can resolve against the previous pass's `.source/` whenever `content/` changed in between; this surfaced as intermittent pass-boundary failures during implementation and disappears once each pass starts from a `.source/` that matches its content.
-   Then remove `.next/` and `out/`, run `next build` as a child process, and rename `out/` to `.stage/<id>`.
+   Then remove `.next/` and `out/`, run `next build` as a child process, and rename `out/` to `.stage/pass-<n>` (keyed by pass index, so no version id can collide with the hold directory `.stage/.hold` or nest inside another stage).
    A cold `.next` per pass is deliberate: a warm Turbopack cache from a different graph costs memory and time rather than saving them.
-3. Restore the held paths, in a `finally`, so a failed pass leaves `content/` and `public/` intact and the build exits non-zero without a partial `out/`.
+   After the build, assert the stage holds exactly as many pages under the version's URL prefix as the slug manifest lists for that version; this encodes "each pass emits exactly its own pages" as a build-time check, so an empty or wrong pass fails at pass 1 instead of after six.
+3. Restore the held paths, in a `finally`, so a failed pass leaves `content/` and `public/` intact and the build exits non-zero without a partial `out/`; a restore failure is logged but never masks the build error that caused it.
+
+Before the first pass the orchestrator fails fast unless the sync's outputs are present (`.generated/slug-manifest.json` and `content/<id>` for every version), and it refuses to start if `.stage/.hold` is non-empty from an interrupted run, telling the operator to run `pnpm sync` (which regenerates the held copies, which are derived data) and delete `.stage/`.
+A missing binary surfaces as its own error rather than as an exit code of `null`.
 
 Measured behavior this relies on: a pass for a non-latest version emits exactly its own `@<id>/…` pages (457/457 for v2.36, zero path differences against the monolith), the root emits only `404`/`_not-found`, and no other version's pages appear.
 
