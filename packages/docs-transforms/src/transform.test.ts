@@ -312,6 +312,70 @@ test("scanHtmlContent reports a non-raw-text tag left unterminated at EOF", () =
   assert.equal(scanHtmlContent("<div a=1>x</div>").unterminatedTag, null);
 });
 
+test("scanHtmlContent: a quote in prose angle brackets is not an attribute value", () => {
+  // parse5 enters the quoted-attribute state only from attribute-value
+  // position — directly after "=", optional whitespace allowed. A stray quote
+  // anywhere else is an attribute-name character. Pre-fix, the apostrophe in
+  // "team's" opened a phantom quoted value, hid the ">", consumed to EOF, and
+  // landed plain prose in the strict-fatal unterminatedTags group.
+  const prose = scanHtmlContent("Enter <your team's name> here.\n\nMore prose.\n");
+  assert.equal(prose.unterminatedTag, null);
+  assert.equal(prose.unclosedRawText, null);
+  assert.deepEqual(prose.includeLines, []);
+  assert.equal(prose.content, "Enter <your team's name> here.\n\nMore prose.\n");
+  // Close cousins: a double quote in bracketed prose, and an apostrophe among
+  // attributes after a real tag name (the tag still ends at its ">").
+  assert.equal(scanHtmlContent('See <the "big red" switch> to enable it.\n').unterminatedTag, null);
+  const attrs = scanHtmlContent("<div data-x note's title=ok>x</div>");
+  assert.equal(attrs.unterminatedTag, null);
+  assert.equal(attrs.maxNestingDepth, 1);
+  // A contraction right after a complete tag is plain text.
+  const after = scanHtmlContent("the <code>'s content, or the <div>'s\n</div>");
+  assert.equal(after.unterminatedTag, null);
+  assert.equal(after.unclosedRawText, null);
+  // Whitespace between "=" and the quote still opens a value (parse5's
+  // before-attribute-value state skips whitespace), including across lines.
+  const spaced = scanHtmlContent('<div a =\n"x > y">z</div>');
+  assert.equal(spaced.unterminatedTag, null);
+  assert.equal(spaced.maxNestingDepth, 1);
+  // A quote after an unquoted value has begun is literal text, not a value
+  // opener: the ">" still terminates the tag.
+  assert.equal(scanHtmlContent("<div\ntitle=it's>x</div>").unterminatedTag, null);
+});
+
+test("scanHtmlContent: quoted-value and partial-opener protections still hold", () => {
+  // A quoted attribute value may contain a close tag; it never counts.
+  const img = scanHtmlContent('<div><img alt="</div>" src=x></div>');
+  assert.equal(img.maxNestingDepth, 1);
+  assert.equal(img.unterminatedTag, null);
+  assert.equal(img.content, '<div><img alt="</div>" src=x></div>');
+  // An unterminated quoted value opened after "=" still latches the opener.
+  assert.deepEqual(scanHtmlContent('<style x="a <b>').unclosedRawText, {
+    tag: "style",
+    line: 1,
+  });
+  // A genuinely unterminated tag still reports.
+  assert.deepEqual(scanHtmlContent('<div a="\nSwallowed.\n').unterminatedTag, {
+    tag: "div",
+    line: 1,
+  });
+});
+
+test("scanHtmlContent raw-text list matches scanDivTags: noembed and noframes", () => {
+  // With scriptingEnabled: false, parse5 still treats noembed/noframes content
+  // as raw text unconditionally — same list as remark-coder-tabs's RAW_TEXT.
+  assert.deepEqual(scanHtmlContent("<noembed>\nSwallowed.\n").unclosedRawText, {
+    tag: "noembed",
+    line: 1,
+  });
+  assert.deepEqual(scanHtmlContent("<noframes>\nSwallowed.\n").unclosedRawText, {
+    tag: "noframes",
+    line: 1,
+  });
+  assert.equal(scanHtmlContent("<noembed>x</noembed>").unclosedRawText, null);
+  assert.equal(scanHtmlContent("<noframes>x</noframes>").unclosedRawText, null);
+});
+
 test("escapeCurlyBraces leaves braces inside a raw HTML block untouched", () => {
   // A block-level tag on its own line is a CommonMark HTML block. rehype-raw parses
   // it with parse5, where a markdown backslash is not an escape but literal text, so

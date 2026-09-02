@@ -346,6 +346,24 @@ test("strict mode reports a tag left unterminated at end of file", async () => {
   );
 });
 
+test("prose with an apostrophe inside angle brackets passes the strict scan", async () => {
+  // parse5 only enters the quoted-attribute state directly after "="; the
+  // apostrophe in "team's" is not a value opener. Pre-fix it latched a phantom
+  // quote, consumed to EOF, and hard-failed strict syncs (the latest deploy)
+  // on plain English via the unterminatedTags group.
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\nEnter <your team's name> here.\n\nMore body.\n",
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.deepEqual(result.issues.unterminatedTags, []);
+  assert.deepEqual(result.issues.unclosedRawText, []);
+  const users = await read("admin/users.md");
+  assert.match(users, /Enter <your team's name> here\./);
+  assert.match(users, /More body\./);
+});
+
 test("strict mode rejects HTML nested deeper than the depth cap", async () => {
   const bad = source();
   // 150 nested divs: past the cap the recursive sanitizer walk is the next

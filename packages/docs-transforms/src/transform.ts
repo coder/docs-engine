@@ -418,8 +418,22 @@ export function selfCloseVoidElements(content: string): string {
 // text until the matching close tag, so an unclosed one swallows every block
 // after it and the sanitizer then strips the lot, silently reducing the page
 // to whatever preceded the opener. parse5 also ignores the self-closing slash
-// on them, so `<iframe src=... />` swallows content the same way.
-const RAW_TEXT_ELEMENTS = new Set(["script", "style", "iframe", "textarea", "title", "xmp"]);
+// on them, so `<iframe src=... />` swallows content the same way. The list
+// matches RAW_TEXT in mdx-plugins/remark-coder-tabs.ts (the same tokenizer
+// semantics, verified there by direct parse5 probe with scriptingEnabled:
+// false): `noscript` and `pre` are deliberately absent — their content IS
+// parsed as markup — and `plaintext` (raw text to EOF, no end tag exists) is
+// left to the planned tokenizer consolidation.
+const RAW_TEXT_ELEMENTS = new Set([
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "xmp",
+  "iframe",
+  "noembed",
+  "noframes",
+]);
 
 // Void elements never take a close tag, so they are depth-neutral in the
 // nesting scan below.
@@ -451,28 +465,48 @@ interface PendingTag {
   attrs: string;
   /** Open quote character when the line ended inside a quoted value. */
   quote: string | null;
+  /** True when the line ended in attribute-value position (just after "="). */
+  expectValue: boolean;
 }
 
 // Index of the first ">" in `line` at or after `pos` that is outside quoted
 // attribute values (per parse5, a quoted value may contain ">"), or null when
-// the line ends first; `quote` carries an open quote in and out across lines.
+// the line ends first. A quote opens a value ONLY in attribute-value position:
+// parse5 enters the quoted state from "before attribute value", i.e. directly
+// after "=" with optional whitespace. A stray quote anywhere else (`<your
+// team's name>` in prose) is an attribute-name/unquoted-value character and
+// must not hide the tag's ">" and swallow the rest of the file. This is the
+// same model as scanDivTags's expectValue flag in remark-coder-tabs.ts.
+// `quote` and `expectValue` carry the state in and out across lines.
 function tagTerminator(
   line: string,
   pos: number,
   quote: string | null,
-): { end: number | null; quote: string | null } {
+  expectValue: boolean,
+): { end: number | null; quote: string | null; expectValue: boolean } {
   let q = quote;
+  let expect = expectValue;
   for (let k = pos; k < line.length; k++) {
     const c = line[k] as string;
     if (q !== null) {
       if (c === q) q = null;
-    } else if (c === '"' || c === "'") {
-      q = c;
+    } else if (expect) {
+      if (c === '"' || c === "'") {
+        q = c;
+        expect = false;
+      } else if (c === ">") {
+        return { end: k, quote: null, expectValue: false };
+      } else if (!/\s/.test(c)) {
+        // An unquoted value begins; quotes inside it are literal characters.
+        expect = false;
+      }
+    } else if (c === "=") {
+      expect = true;
     } else if (c === ">") {
-      return { end: k, quote: null };
+      return { end: k, quote: null, expectValue: false };
     }
   }
-  return { end: null, quote: q };
+  return { end: null, quote: q, expectValue: expect };
 }
 
 /** Result of `scanHtmlContent`: structural defects in a page's raw HTML. */
@@ -600,13 +634,14 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         // Inside a tag that opened on an earlier line: consume attribute text
         // until the unquoted ">" that ends it. An <include>'s innards are
         // dropped; any other tag's are preserved verbatim.
-        const t = tagTerminator(line, pos, pending.quote);
+        const t = tagTerminator(line, pos, pending.quote, pending.expectValue);
         if (t.end === null) {
           // The attribute text is opaque, but not to the include scan: a
           // quoted value left open swallows an <include> on a later line.
           if (pending.tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
           pending.attrs += line.slice(pos);
           pending.quote = t.quote;
+          pending.expectValue = t.expectValue;
           pos = line.length;
           continue;
         }
@@ -674,12 +709,19 @@ export function scanHtmlContent(content: string): HtmlScanResult {
           if (!isClose) includeLines.push(i + 1);
           result += line.slice(pos, partial.index);
         }
-        const t = tagTerminator(line, nameEnd, null);
+        const t = tagTerminator(line, nameEnd, null, false);
         if (t.end === null) {
           // The tail is opaque attribute text consuming to end of line (and
           // possibly to EOF): keep the include scan alive in it too.
           if (tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
-          pending = { tag, isClose, line: i + 1, attrs: line.slice(nameEnd), quote: t.quote };
+          pending = {
+            tag,
+            isClose,
+            line: i + 1,
+            attrs: line.slice(nameEnd),
+            quote: t.quote,
+            expectValue: t.expectValue,
+          };
           pos = line.length;
         } else {
           if (tag !== "include") result += line.slice(pos, t.end + 1);
