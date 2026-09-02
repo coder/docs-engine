@@ -137,6 +137,30 @@ test("an unterminated gate div is left untouched", () => {
   assert.equal((out[0] as MdastNode).value, '<div data-cond="premium">');
 });
 
+test("malformed markup inside a gate makes the gate swallow every remaining sibling", () => {
+  // The truncated tag poisons the depth count (divDelta = Infinity), so no
+  // later `</div>` — however many — can close the block. The gate must then
+  // consume to the end of the sibling list: leaving the marker un-rewritten
+  // fails open downstream, because rehype-raw drops the unterminated tag at
+  // the raw-node boundary and the next real `</div>` closes the kept marker
+  // div, pushing later siblings outside the CSS backstop.
+  const out = run([
+    html('<div data-cond="premium">'),
+    html('<div class="unterminated'),
+    html("</div> </div>"),
+    para([text("Secret C.")]),
+    html("</div>"),
+    para([text("Trailing public text.")]),
+  ]);
+  assert.equal(out.length, 1);
+  const gate = out[0] as MdastNode;
+  assert.equal(gate.name, "Gate");
+  const gated = JSON.stringify(gate.children);
+  assert.match(gated, /Secret C\./);
+  // Fail closed: trailing content is over-hidden rather than risking a leak.
+  assert.match(gated, /Trailing public text\./);
+});
+
 test("a non-gate div is left untouched", () => {
   const out = run([html('<div align="center">'), para([text("x")]), html("</div>")]);
   assert.equal((out[0] as MdastNode).type, "html");

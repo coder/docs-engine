@@ -13,20 +13,27 @@ const TABS_OPEN = /^\s*<div\s+class="tabs"\s*>/i;
 type DivTag = { index: number; end: number; open: boolean };
 
 // Elements whose content the HTML tokenizer emits as text, not markup (raw text
-// and escapable raw text), so a literal `</div>` inside one never counts.
-// `pre` is deliberately absent — its content IS parsed as markup.
-const RAW_TEXT = new Set(["script", "style", "textarea", "title", "xmp", "iframe"]);
+// and escapable raw text), so a literal `</div>` inside one never counts. The
+// pipeline's parser (parse5 via rehype-raw) runs with `scriptingEnabled: false`,
+// which still treats `noembed`/`noframes` content as raw text unconditionally —
+// verified by direct parse5 probe. `noscript` is deliberately absent: with
+// scripting off its content IS parsed as markup, so a `</div>` inside it really
+// closes. `pre` is deliberately absent for the same reason. `plaintext` is
+// special-cased in `scanDivTags` (raw text to EOF, no end tag exists).
+const RAW_TEXT = new Set([
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "xmp",
+  "iframe",
+  "noembed",
+  "noframes",
+]);
 
-// Malformed or unterminated markup must fail CLOSED: emit an open tag that can
-// never be balanced, so the enclosing tabs/Gate block is never closed and the
-// caller leaves the marker un-rewritten (keeping the `[data-cond]` CSS backstop
-// alive). Merely truncating the scan would fail open — dropping opens not yet
-// emitted leaves the depth count too low, and the block would then close early
-// at a later, unrelated `</div>`.
-function bail(tags: DivTag[], value: string): DivTag[] {
-  tags.push({ index: value.length, end: value.length, open: true });
-  return tags;
-}
+// The tags scanned out of one raw html node, plus whether the scan bailed on
+// malformed or unterminated markup before reaching the end of the value.
+type DivScan = { tags: DivTag[]; bailed: boolean };
 
 // Tokenize a raw html node's text into the `<div>`/`</div>` tags that count
 // toward nesting depth. HTML comments, bogus comments, quoted attribute
@@ -34,10 +41,15 @@ function bail(tags: DivTag[], value: string): DivTag[] {
 // so a literal `</div>` inside any of them never counts — a phantom close
 // would end a tabs (or Gate) block early and emit the rest of the block as
 // ungated siblings. A tag, comment, or raw-text element left unterminated in
-// this value ends the scan with an unbalanceable open (see `bail`), so the
-// block stays unclosed (and the caller leaves the markup un-rewritten) rather
-// than closing early.
-function scanDivTags(value: string): DivTag[] {
+// this value marks the scan `bailed`: malformed input must fail CLOSED, and the
+// callers translate `bailed` into "this block can never close" (see `divDelta`
+// and `splitAtClosingDiv`) — a tabs marker is then left un-rewritten, and a
+// gate swallows every remaining sibling (see `buildGate`). Anything weaker
+// fails open: merely truncating the scan drops opens not yet emitted, and
+// inflating depth by a fixed amount is outrun by a value holding more closes
+// than the inflation — either way the block closes early at a later, unrelated
+// `</div>`.
+function scanDivTags(value: string): DivScan {
   const tags: DivTag[] = [];
   let i = 0;
   while (i < value.length) {
@@ -55,7 +67,7 @@ function scanDivTags(value: string): DivTag[] {
         continue;
       }
       const end = value.indexOf("-->", lt + 4);
-      if (end === -1) return bail(tags, value);
+      if (end === -1) return { tags, bailed: true };
       i = end + 3;
       continue;
     }
@@ -74,7 +86,7 @@ function scanDivTags(value: string): DivTag[] {
       (next === "/" && !/^[a-zA-Z]$/.test(value[lt + 2] ?? ""))
     ) {
       const end = value.indexOf(">", lt + 2);
-      if (end === -1) return bail(tags, value);
+      if (end === -1) return { tags, bailed: true };
       i = end + 1;
       continue;
     }
@@ -110,11 +122,16 @@ function scanDivTags(value: string): DivTag[] {
         break;
       }
     }
-    if (j >= value.length) return bail(tags, value);
+    if (j >= value.length) return { tags, bailed: true };
     const lower = name.toLowerCase();
     if (lower === "div") tags.push({ index: lt, end: j + 1, open: true });
     else if (lower === "/div") tags.push({ index: lt, end: j + 1, open: false });
     i = j + 1;
+    // `<plaintext>` switches the tokenizer to raw text until EOF — no end tag
+    // exists (`</plaintext>` is content), so the enclosing div can never close
+    // again. parse5 agrees: it force-closes nothing and swallows the rest of
+    // the document as text. Treat it like any unterminated construct.
+    if (lower === "plaintext") return { tags, bailed: true };
     // Raw-text and escapable-raw-text elements: the tokenizer emits their
     // content as text, so a literal `</div>` inside one must never count. Only
     // the matching end tag (`</style` + whitespace, `/`, or `>`) leaves that
@@ -122,17 +139,24 @@ function scanDivTags(value: string): DivTag[] {
     // fail-closed like any other.
     if (RAW_TEXT.has(lower)) {
       const close = new RegExp(`</${lower}[\\s/>]`, "i").exec(value.slice(i));
-      if (!close) return bail(tags, value);
+      if (!close) return { tags, bailed: true };
       i += close.index;
     }
   }
-  return tags;
+  return { tags, bailed: false };
 }
 
-// Net `<div>` nesting change contributed by a raw html node's text.
+// Net `<div>` nesting change contributed by a raw html node's text. Malformed
+// or unterminated markup returns `Infinity`: the poisoned depth can never
+// return to zero no matter how many `</div>`s later nodes contribute, so the
+// enclosing tabs/Gate block is never closed by a later, unrelated `</div>`.
+// A finite inflation would not be enough — a following node holding more
+// closes than the inflation covers would still close the block early.
 export function divDelta(value: string): number {
+  const scan = scanDivTags(value);
+  if (scan.bailed) return Number.POSITIVE_INFINITY;
   let delta = 0;
-  for (const tag of scanDivTags(value)) delta += tag.open ? 1 : -1;
+  for (const tag of scan.tags) delta += tag.open ? 1 : -1;
   return delta;
 }
 
@@ -140,20 +164,26 @@ export function divDelta(value: string): number {
 // to zero (given the depth entering this node). Content before that tag belongs
 // to the tabs block; content after it is a sibling that follows the block. The
 // `</div>` delimiter itself is dropped. `closed` reports whether the balancing
-// tag was found in this value at all.
+// tag was found in this value at all. A value holding malformed or unterminated
+// markup never closes, even at a balancing tag scanned before the bad region —
+// mirroring `divDelta`'s poisoned depth, so every caller agrees the block stays
+// unclosed and the marker is left un-rewritten.
 export function splitAtClosingDiv(
   value: string,
   enterDepth: number,
 ): { before: string; after: string; closed: boolean } {
-  let depth = enterDepth;
-  for (const tag of scanDivTags(value)) {
-    depth += tag.open ? 1 : -1;
-    if (depth <= 0) {
-      return {
-        before: value.slice(0, tag.index),
-        after: value.slice(tag.end),
-        closed: true,
-      };
+  const scan = scanDivTags(value);
+  if (!scan.bailed) {
+    let depth = enterDepth;
+    for (const tag of scan.tags) {
+      depth += tag.open ? 1 : -1;
+      if (depth <= 0) {
+        return {
+          before: value.slice(0, tag.index),
+          after: value.slice(tag.end),
+          closed: true,
+        };
+      }
     }
   }
   return { before: value, after: "", closed: false };

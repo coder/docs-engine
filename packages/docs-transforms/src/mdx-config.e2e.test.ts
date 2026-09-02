@@ -283,12 +283,19 @@ test("e2e: a literal </div> in raw-text element content does not leak gated cont
   // HTML parser tokenizes raw-text element content as text, so the literal
   // `</div>` inside never closes anything. Counting it would close the Gate at
   // the phantom tag, rewrite the marker (killing the `[data-cond]` CSS
-  // backstop), and ship "Secret B." ungated.
+  // backstop), and ship "Secret B." ungated. noembed/noframes are raw text to
+  // parse5 even with `scriptingEnabled: false` (rehype-raw's setting), so they
+  // are the same bypass via elements outside the classic list.
   for (const construct of [
     "<style>/* a literal </div> in css */</style>",
     "<script>if (a </div> b) {}</script>",
     "<textarea>a literal </div> in a textarea</textarea>",
     "<title>a literal </div> in a title</title>",
+    // noembed is not in CommonMark's type-6 tag list, so a bare line would
+    // parse as inline HTML and never reach the scanner; the wrapping <div>
+    // starts the block and hands all three lines over as one raw html node.
+    "<div>\n<noembed>a literal </div> in a noembed</noembed>\n</div>",
+    "<noframes>a literal </div> in a noframes</noframes>",
   ]) {
     const tree = await renderMd(
       [
@@ -351,10 +358,13 @@ test("e2e: a truncated inner tag never closes the gate early at a later </div>",
   // The truncated node is NOT the closing one: a scanner that merely stops
   // scanning contributes 0 for this node, leaves the running depth too low,
   // and the outer Gate then closes early at the inner `</div>` — emitting
-  // "Secret B." ungated with the marker rewritten (backstop dead). The bail
-  // instead contributes an extra open, so depth can only be inflated: the
-  // Gate closes at the final `</div>` (or not at all), and every secret
-  // stays gated.
+  // "Secret B." ungated with the marker rewritten (backstop dead). A finite
+  // inflation (bail contributes +1) is still fail-open — see the next test.
+  // And leaving the marker un-rewritten is not safe either: rehype-raw drops
+  // the unterminated tag at the raw-node boundary and the real `</div>` then
+  // CLOSES the marker div, pushing "Secret B." outside the CSS backstop. The
+  // poisoned gate must swallow every remaining sibling — over-hiding "Public
+  // tail." (fail closed), never leaking a secret.
   const tree = await renderMd(
     [
       '<div data-cond="premium">',
@@ -378,17 +388,67 @@ test("e2e: a truncated inner tag never closes the gate early at a later </div>",
   const gated = collectText(gates[0]);
   assert.match(gated, /Secret A\./);
   assert.match(gated, /Secret B\./);
-  const ungated = collectText(tree, "Gate");
-  assert.doesNotMatch(ungated, /Secret/);
-  assert.match(ungated, /Public tail\./);
+  // Fail closed: the trailing public content is swallowed too, so nothing —
+  // secret or not — renders outside the Gate.
+  assert.match(gated, /Public tail\./);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret|Public tail/);
 });
 
-test("e2e: a gate whose only close follows truncated markup stays un-rewritten", async () => {
-  // Cross-node fail-closed: the bail in the truncated node can never be
-  // balanced, so the single real `</div>` no longer closes the Gate. buildGate
-  // returns null, the marker stays un-rewritten, the sanitizer keeps
-  // `data-cond` on the div, and the `[data-cond]{display:none}` CSS backstop
-  // hides the content.
+test("e2e: a truncated tag followed by extra closes never leaks past the gate", async () => {
+  // Regression for the fail-open +1 bail: inflating depth by exactly one is
+  // outrun by a later node holding MORE closes than the inflation covers —
+  // here `</div> </div>` contributes -2, the Gate closes at the second one,
+  // and "Secret C." ships ungated with the marker rewritten (backstop dead).
+  // The bail must poison the whole block search instead: the depth never
+  // returns to zero and the gate swallows every remaining sibling.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      '<div class="unterminated',
+      "",
+      "</div> </div> Secret C.",
+      "",
+      "</div>",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+});
+
+test("e2e: a <plaintext> element inside a gate never leaks past the gate", async () => {
+  // `<plaintext>` switches the HTML tokenizer to raw text until EOF — no end
+  // tag exists (`</plaintext>` is content), so to parse5 the gate div can
+  // never close again. Counting the literal `</div>` after it would close the
+  // Gate early; the scan poisons the block search instead and the gate
+  // swallows everything to the end. The wrapping <div> starts the CommonMark
+  // type-6 block (plaintext is not in the tag list), so all three lines reach
+  // the scanner as one raw html node.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      "<div>",
+      "<plaintext></div>Secret P.",
+      "</div>",
+      "",
+      "</div>",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(findAll(tree, "Gate").length, 1);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+});
+
+test("e2e: a gate whose only close follows truncated markup swallows the block", async () => {
+  // Cross-node fail-closed: the bail in the truncated node poisons the depth,
+  // so the single real `</div>` no longer closes the Gate and the gate
+  // swallows everything to the end instead. (Keeping the marker un-rewritten
+  // would not do: rehype-raw drops the unterminated tag at the raw-node
+  // boundary, so that same `</div>` would close the kept marker div and any
+  // later sibling would render outside the CSS backstop.)
   const tree = await renderMd(
     [
       '<div data-cond="premium">',
@@ -401,9 +461,10 @@ test("e2e: a gate whose only close follows truncated markup stays un-rewritten",
       "",
     ].join("\n"),
   );
-  assert.equal(findAll(tree, "Gate").length, 0);
-  const divs = findAll(tree, "div").filter((div) => div.props["data-cond"] === "premium");
-  assert.equal(divs.length, 1);
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  assert.match(collectText(gates[0]), /Secret A\./);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
 });
 
 test("e2e: an unclosed gate marker fails closed as an un-rewritten data-cond div", async () => {

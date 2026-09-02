@@ -58,12 +58,14 @@ test("divDelta ignores div tags inside comments and quoted attribute values", ()
   assert.equal(divDelta('<img alt="</div>" src="x.png">'), 0);
   assert.equal(divDelta("<div title='</div>'>"), 1);
   assert.equal(divDelta('<div data-x="<div><div>"></div>'), 0);
-  // An unterminated comment or tag ends the scan FAIL-CLOSED: it contributes
-  // an open that can never be balanced, so the enclosing block stays unclosed
-  // and the caller leaves the marker un-rewritten. (Truncating to 0 would fail
-  // open — depth left too low closes the block early at an unrelated </div>.)
-  assert.equal(divDelta("<!-- open comment <div>"), 1);
-  assert.equal(divDelta('<div class="unterminated'), 1);
+  // An unterminated comment or tag poisons the delta FAIL-CLOSED: Infinity can
+  // never be balanced by later closes, so the enclosing block stays unclosed
+  // and the caller leaves the marker un-rewritten. (Truncating to 0 fails open
+  // — depth left too low closes the block early at an unrelated </div>. A
+  // finite +1 also fails open when a later node holds more closes than the
+  // inflation covers.)
+  assert.equal(divDelta("<!-- open comment <div>"), Number.POSITIVE_INFINITY);
+  assert.equal(divDelta('<div class="unterminated'), Number.POSITIVE_INFINITY);
   // A quote outside attribute-value position is unquoted-value text (parse5
   // ends this tag at the `>`), not the start of a quoted value.
   assert.equal(divDelta("<div class=it's>"), 1);
@@ -83,6 +85,16 @@ test("divDelta treats raw-text element content as opaque text", () => {
   assert.equal(divDelta("<title></div></title>"), 0);
   assert.equal(divDelta("<xmp></div></xmp>"), 0);
   assert.equal(divDelta("<iframe></div></iframe>"), 0);
+  // With the pipeline's `scriptingEnabled: false` (rehype-raw), parse5 still
+  // treats noembed/noframes content as raw text unconditionally.
+  assert.equal(divDelta("<noembed></div></noembed>"), 0);
+  assert.equal(divDelta("<noframes></div></noframes>"), 0);
+  // …but noscript content IS parsed as markup with scripting off, so a </div>
+  // inside it really closes and must count.
+  assert.equal(divDelta("<noscript></div></noscript>"), -1);
+  // `<plaintext>` is raw text to EOF — no end tag exists, so the enclosing div
+  // can never close again; the scan poisons the delta.
+  assert.equal(divDelta("<plaintext></div></plaintext>"), Number.POSITIVE_INFINITY);
   // Case-insensitive, on both the element and its end tag.
   assert.equal(divDelta("<STYLE></div></STYLE>"), 0);
   // Scanning resumes after the matching end tag.
@@ -92,8 +104,8 @@ test("divDelta treats raw-text element content as opaque text", () => {
   assert.equal(divDelta("<style></script></div></style>"), 0);
   // An unterminated raw-text element fails closed: without this, a later
   // </div> (raw text to the browser) would be counted as a phantom close.
-  assert.equal(divDelta("<style>unterminated"), 1);
-  assert.equal(divDelta("<style>unterminated</div>"), 1);
+  assert.equal(divDelta("<style>unterminated"), Number.POSITIVE_INFINITY);
+  assert.equal(divDelta("<style>unterminated</div>"), Number.POSITIVE_INFINITY);
   // `pre` content is parsed as markup, so its tags still count.
   assert.equal(divDelta("<pre></div></pre>"), -1);
 });
@@ -110,9 +122,9 @@ test("divDelta ignores div tags inside bogus comments (CommonMark HTML blocks 3-
   // The scan resumes after the construct's terminating `>`.
   assert.equal(divDelta("<!doctype html>\n</div>"), -1);
   assert.equal(divDelta("<? pi ?>\n<div>"), 1);
-  // A bogus comment with no `>` at all fails closed: the scan ends with an
-  // unbalanceable open, so the enclosing block can never be closed.
-  assert.equal(divDelta("<div> <? swallows the rest </div"), 2);
+  // A bogus comment with no `>` at all fails closed: the poisoned delta can
+  // never be balanced, so the enclosing block can never be closed.
+  assert.equal(divDelta("<div> <? swallows the rest </div"), Number.POSITIVE_INFINITY);
 });
 
 const html = (value: string): MdastNode => ({ type: "html", value });
@@ -360,10 +372,18 @@ test("splitAtClosingDiv never closes at a </div> inside raw-text content or afte
     after: "",
     closed: false,
   });
-  // Unterminated markup bails with an unbalanceable open, so a later real
-  // </div> in the same value can no longer close the block (fail closed).
+  // Unterminated markup poisons the scan, so a later real </div> in the same
+  // value can no longer close the block (fail closed).
   assert.deepEqual(splitAtClosingDiv('<div class="unterminated\n</div>', 1), {
     before: '<div class="unterminated\n</div>',
+    after: "",
+    closed: false,
+  });
+  // The poison also covers a balancing close scanned BEFORE the bad region:
+  // any malformed markup in the value means the block never closes here, in
+  // agreement with divDelta's Infinity.
+  assert.deepEqual(splitAtClosingDiv('</div>tail <div class="unterminated', 1), {
+    before: '</div>tail <div class="unterminated',
     after: "",
     closed: false,
   });
