@@ -1,18 +1,34 @@
 import { z } from "zod";
 
 /**
+ * Every license tier a deployment can report. Gate markers name the tier they
+ * require, so the authoring-time validator checks `data-cond` values against
+ * this list rather than accepting any token and hiding the block at runtime.
+ */
+export const LICENSE_TIERS = ["oss", "premium"] as const;
+
+/** A deployment's license tier. */
+export type LicenseTier = (typeof LICENSE_TIERS)[number];
+
+/**
  * Zod schema for the per-deployment render context the engine gates content on
  * (decision: DOCS-770). The shape is deliberately small:
  *
  *   - `license`: the deployment's tier; gate blocks name the tier they require.
  *   - `features`: enabled feature flags by name; anything absent is off.
  *   - `vars`: deployment values injected inline (for example `access_url`).
+ *
+ * The schema is `readonly` throughout, so a parsed context is frozen and the
+ * inferred type rejects mutation at compile time. Gating decisions are read
+ * from this object all over the tree; nothing may edit one in place.
  */
-export const docsRenderContextSchema = z.object({
-  license: z.enum(["oss", "premium"]),
-  features: z.record(z.string(), z.boolean()),
-  vars: z.record(z.string(), z.string()),
-});
+export const docsRenderContextSchema = z
+  .object({
+    license: z.enum(LICENSE_TIERS),
+    features: z.record(z.string(), z.boolean()).readonly(),
+    vars: z.record(z.string(), z.string()).readonly(),
+  })
+  .readonly();
 
 /** The per-deployment context conditional docs content renders against. */
 export type DocsRenderContext = z.infer<typeof docsRenderContextSchema>;
@@ -31,6 +47,11 @@ export const FAIL_CLOSED_DOCS_RENDER_CONTEXT: DocsRenderContext = Object.freeze(
   features: Object.freeze({}),
   vars: Object.freeze({}),
 });
+
+/** Whether a string names a license tier this engine knows how to gate on. */
+export function isLicenseTier(value: string): value is LicenseTier {
+  return (LICENSE_TIERS as readonly string[]).includes(value);
+}
 
 /**
  * Parse and validate a docs render context, typically an API response from the

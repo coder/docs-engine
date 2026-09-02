@@ -226,3 +226,16 @@ test("remounting with the identical source object does not refetch", async () =>
   assert.equal(calls, 1, "the remount reuses the fetch cached for this source object");
   assert.equal(container.textContent, "secret");
 });
+
+test("a gate with both cond and feature fails closed", async () => {
+  // The marker grammar cannot express this, but the component is exported and
+  // there is no defensible precedence between the two. Both conditions hold
+  // individually here, so honoring either one would show the content.
+  await render(
+    premium,
+    <Gate cond="premium" feature="workspace-proxies">
+      secret
+    </Gate>,
+  );
+  assert.equal(container.textContent, "");
+});

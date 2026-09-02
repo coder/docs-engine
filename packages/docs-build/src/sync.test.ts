@@ -386,6 +386,86 @@ test("strict mode rejects HTML nested deeper than the depth cap", async () => {
   );
 });
 
+test("strict mode reports a conditional-content marker that will not gate", async () => {
+  const bad = source();
+  // A tier that does not exist: the compile step leaves the div alone and the
+  // theme's fail-closed rule then hides the section from everyone.
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: '# Managing users\n\n<div data-cond="enterprise">\n\nBody.\n\n</div>\n',
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.equal(err.issues.conditionalMarkers.length, 1);
+      assert.equal(err.issues.conditionalMarkers[0]?.source, "admin/users.md");
+      assert.equal(err.issues.conditionalMarkers[0]?.line, 3);
+      assert.match(err.issues.conditionalMarkers[0]?.reason ?? "", /unknown license tier/);
+      assert.match(err.message, /will not render as a gate/);
+      return true;
+    },
+  );
+});
+
+test("a well-formed gate syncs unchanged, markers and all", async () => {
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content:
+      '# Managing users\n\n<div data-cond="premium">\n\nAt <span data-var="access_url"></span>.\n\n</div>\n',
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.equal(result.issues.conditionalMarkers.length, 0);
+  const out = await read("admin/users.md");
+  assert.match(out, /<div data-cond="premium">/);
+  assert.match(out, /<span data-var="access_url"><\/span>/);
+});
+
+test("frontmatter that mentions the marker syntax is metadata, not a defect", async () => {
+  const ok = source();
+  // The description names `data-cond=` the way an authoring guide would. The
+  // marker scan must not read frontmatter as markup; only the body counts.
+  ok.files[2] = {
+    path: "admin/users.md",
+    content:
+      '---\ntitle: Managing users\ndescription: How data-cond="premium" gates work\n---\n\n# Managing users\n\nBody.\n',
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.equal(result.issues.conditionalMarkers.length, 0);
+});
+
+test("body prose that mentions the marker syntax is not a defect", async () => {
+  // An authoring page naming `data-cond=` without backticks must not fail the
+  // deploy: nothing is hidden, so nothing is wrong (PR #57 review, finding 3).
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content:
+      "# Managing users\n\n<strong>Gating</strong>\n\nSet data-cond= to the tier you need, then press <kbd>Enter</kbd>.\n",
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.equal(result.issues.conditionalMarkers.length, 0);
+});
+
+test("a marker defect below frontmatter is still reported at its source line", async () => {
+  const bad = source();
+  bad.files[2] = {
+    path: "admin/users.md",
+    content:
+      '---\ntitle: Managing users\n---\n\n# Managing users\n\n<div data-cond="enterprise">\n\nBody.\n\n</div>\n',
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      // Line 7 of the file the author edits, frontmatter included.
+      assert.equal(err.issues.conditionalMarkers[0]?.line, 7);
+      return true;
+    },
+  );
+});
+
 test("strict mode reports malformed frontmatter", async () => {
   const bad = source();
   bad.files[2] = { path: "admin/users.md", content: "---\ntitle: [unclosed\n---\n\nBody.\n" };

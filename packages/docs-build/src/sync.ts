@@ -8,6 +8,7 @@ import {
   buildManifestModel,
   buildMeta,
   extractTitle,
+  findConditionalMarkerDefects,
   findUnbackedManifestRoutes,
   FrontmatterError,
   normalizeFences,
@@ -126,6 +127,15 @@ export interface SyncIssues {
    * after the first would otherwise fail on a legitimately changed image.
    */
   imageCollisions: { path: string; source: string }[];
+  /**
+   * Conditional-content markers the MDX pipeline will not rewrite. Left alone
+   * they are hidden from every reader by the theme's fail-closed rule, so the
+   * page silently loses a section. Strict (fatal) on every version including
+   * `latest`, like unmapped links: a marker mistake must never ship a page
+   * with a hole in it. If advisory-on-`latest` is ever wanted, ride the
+   * `imageCollisions` advisory mechanism rather than inventing a parallel one.
+   */
+  conditionalMarkers: { source: string; line: number; marker: string; reason: string }[];
 }
 
 /** Summary returned by a successful `syncDocSource`. */
@@ -165,6 +175,7 @@ function emptyIssues(): SyncIssues {
     outputCollisions: [],
     missingManifestRoutes: [],
     imageCollisions: [],
+    conditionalMarkers: [],
   };
 }
 
@@ -181,7 +192,8 @@ function hasIssues(i: SyncIssues): boolean {
     i.excessiveNesting.length > 0 ||
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
-    i.missingManifestRoutes.length > 0
+    i.missingManifestRoutes.length > 0 ||
+    i.conditionalMarkers.length > 0
   );
 }
 
@@ -264,6 +276,13 @@ function formatIssues(i: SyncIssues): string {
                 : ""
             }`,
         )
+        .join("\n")}`,
+    );
+  }
+  if (i.conditionalMarkers.length > 0) {
+    parts.push(
+      `${i.conditionalMarkers.length} conditional-content marker(s) that will not render as a gate:\n${i.conditionalMarkers
+        .map((u) => `  ${u.source}:${u.line}: ${u.marker}\n    ${u.reason}`)
         .join("\n")}`,
     );
   }
@@ -447,6 +466,18 @@ export async function syncDocSource(
         line: scanned.maxNestingLine,
         depth: scanned.maxNestingDepth,
       });
+    }
+
+    // Gates and deployment values are rewritten at compile time only when they
+    // match the authoring grammar exactly. A near miss renders as inert HTML
+    // that the theme then hides, so report it here with a line the author can
+    // find rather than shipping a page with a hole in it. The scan runs on the
+    // same frontmatter-blanked, line-count-preserved content as the structural
+    // scan above (with any <include> already removed), so a `description:`
+    // that merely mentions the syntax is metadata, not markup, and defect
+    // lines still point at the file the author edits.
+    for (const defect of findConditionalMarkerDefects(scanned.content)) {
+      issues.conditionalMarkers.push({ source: rel, ...defect });
     }
 
     // Strip the leading frontmatter block and the body H1 in one pass so neither

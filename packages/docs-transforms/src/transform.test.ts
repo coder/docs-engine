@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { divDelta } from "./mdx-plugins/html-delimiters.js";
 import {
   slugSegment,
   isIndexFile,
@@ -806,4 +807,20 @@ test("rewriteContent rewrites unquoted src/href attribute values", () => {
   );
   // Quoted values still go through the quoted matcher, keeping their quote style.
   assert.equal(rewriteContent("<a href='b.md'>x</a>", "a.md", ctx), "<a href='/b'>x</a>");
+});
+
+test("scanHtmlContent treats <plaintext> as raw text that never closes, like the div scanner", () => {
+  // The two tokenizers once diverged here: the div scanner bailed on
+  // `<plaintext>` (raw text to EOF, no end tag exists) while this scan let it
+  // pass as an ordinary element. parse5 never leaves the PLAINTEXT state, so
+  // `</plaintext>` is content and the rest of the page is swallowed: report it
+  // as an unclosed raw-text element from the shared vocabulary.
+  assert.deepEqual(scanHtmlContent("# T\n\n<plaintext>\nx\n</plaintext>\nAfter.\n").unclosedRawText, {
+    tag: "plaintext",
+    line: 3,
+  });
+  // A stray close tag outside any raw-text body is inert, as for every element.
+  assert.equal(scanHtmlContent("</plaintext>\n").unclosedRawText, null);
+  // The div scanner agrees: the enclosing block can never close again.
+  assert.equal(divDelta("<plaintext></div>"), Number.POSITIVE_INFINITY);
 });

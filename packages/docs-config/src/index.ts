@@ -29,8 +29,10 @@ export {
 export {
   docsRenderContextSchema,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
+  isLicenseTier,
+  LICENSE_TIERS,
   parseDocsRenderContext,
 } from "./render-context.js";
-export type { DocsRenderContext } from "./render-context.js";
+export type { DocsRenderContext, LicenseTier } from "./render-context.js";
 export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions.js";
 export type { DocChannel, DocVersion, VersionsProvider } from "./versions.js";
