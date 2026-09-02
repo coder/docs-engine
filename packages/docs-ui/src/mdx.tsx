@@ -110,9 +110,16 @@ function LocalImg({ src, alt, width, height, title, align, ...rest }: LocalImgPr
 const EXTERNAL_HREF = /^(https?:)?[\\/]{2}/i;
 const SAFE_SCHEMES = new Set(["http", "https", "irc", "ircs", "mailto", "xmpp", "tel"]);
 
-function hasUnsafeScheme(href: string): boolean {
+// Every classification below runs on this cleaned form, never on the raw href:
+// browsers strip whitespace and C0 controls when parsing, so a guard reading
+// the raw string sees a different URL than the one the browser navigates to
+// (`" //evil.example"` is relative raw but protocol-relative once parsed).
+function cleanHref(href: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping C0 controls is deliberate - browsers strip them when parsing URLs, so the guard must too
-  const cleaned = href.replace(/[\u0000-\u0020\u007f]+/g, "");
+  return href.replace(/[\u0000-\u0020\u007f]+/g, "");
+}
+
+function hasUnsafeScheme(cleaned: string): boolean {
   const delim = cleaned.search(/[:/?#\\]/);
   if (delim === -1 || cleaned[delim] !== ":") {
     // No scheme before the first path/query/fragment delimiter: relative URL.
@@ -129,7 +136,13 @@ function hasUnsafeScheme(href: string): boolean {
 function createDocsLink(InternalLink: ElementType) {
   return function DocsLink({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
     const url = typeof href === "string" ? href : undefined;
-    if (url !== undefined && EXTERNAL_HREF.test(url)) {
+    // Classify on the cleaned string, exactly like the unsafe-scheme check: a
+    // whitespace-masked protocol-relative href (`" //evil.example"`) is a raw
+    // string the EXTERNAL_HREF regex calls relative, but the browser strips
+    // the space and navigates cross-origin — it must get the external
+    // treatment (icon, new tab, safe rel), not internal presentation.
+    const cleaned = url !== undefined ? cleanHref(url) : undefined;
+    if (cleaned !== undefined && EXTERNAL_HREF.test(cleaned)) {
       return (
         // Spread caller props first so the safe external-link defaults below
         // (target/rel) always win over any same-named attribute in props.
@@ -139,7 +152,7 @@ function createDocsLink(InternalLink: ElementType) {
         </a>
       );
     }
-    if (url !== undefined && hasUnsafeScheme(url)) {
+    if (cleaned !== undefined && hasUnsafeScheme(cleaned)) {
       // Neutralize a script-capable href rather than passing it to the internal
       // resolver, which would emit a live `<a href="javascript:...">`. Render a
       // <span> — an href-less <a> is not a link and not focusable, so a span is

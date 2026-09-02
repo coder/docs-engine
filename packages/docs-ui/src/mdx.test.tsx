@@ -106,6 +106,17 @@ test("a: protocol-relative hrefs get the external treatment", () => {
   assert.doesNotMatch(out, /data-internal/);
 });
 
+test("a: whitespace-masked protocol-relative hrefs get the external treatment", () => {
+  // Browsers strip leading whitespace before parsing, so " //evil.com/x"
+  // navigates cross-origin. Classifying the raw string would call it relative
+  // and ship it with internal-link presentation (no icon, no target/rel) — an
+  // internal-looking phishing link.
+  const out = renderLink(" //evil.com/coder-login");
+  assert.match(out, /target="_blank"/);
+  assert.match(out, /rel="noopener noreferrer"/);
+  assert.doesNotMatch(out, /data-internal/);
+});
+
 test("a: backslash-slashed https href gets the external treatment", () => {
   // Browsers normalize "https:\\host" to "https://host".
   const out = renderLink("https:\\\\evil.example\\x");
