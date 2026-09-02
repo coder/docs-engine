@@ -8,13 +8,62 @@ import { isHtml, type MdastNode } from "./mdast.js";
 // and strip it from the node value.
 const TABS_OPEN = /^\s*<div\s+class="tabs"\s*>/i;
 
-// Net `<div>` nesting change contributed by a raw html node's text. Tag matching
-// here and in `splitAtClosingDiv` is deliberately approximate: it assumes
-// well-formed `<div ...>` tags and no `>` inside attribute values.
+// One `<div ...>` or `</div>` tag found by `scanDivTags`: its character range
+// in the scanned value and whether it opens or closes a div.
+type DivTag = { index: number; end: number; open: boolean };
+
+// Tokenize a raw html node's text into the `<div>`/`</div>` tags that count
+// toward nesting depth. HTML comments and quoted attribute values are skipped,
+// so a literal `</div>` inside either never counts — a phantom close would end
+// a tabs (or Gate) block early and emit the rest of the block as ungated
+// siblings. A tag or comment left unterminated in this value ends the scan:
+// nothing after it can be trusted as a delimiter, so the block stays unclosed
+// (and the caller leaves the markup un-rewritten) rather than closing early.
+function scanDivTags(value: string): DivTag[] {
+  const tags: DivTag[] = [];
+  let i = 0;
+  while (i < value.length) {
+    const lt = value.indexOf("<", i);
+    if (lt === -1) break;
+    if (value.startsWith("<!--", lt)) {
+      const end = value.indexOf("-->", lt + 4);
+      if (end === -1) return tags;
+      i = end + 3;
+      continue;
+    }
+    const name = /^\/?[a-zA-Z][a-zA-Z0-9-]*/.exec(value.slice(lt + 1))?.[0];
+    if (!name) {
+      i = lt + 1;
+      continue;
+    }
+    // Advance to the tag's real `>`, honoring quoted attribute values on every
+    // tag (an `alt="</div>"` on an <img> must not count either).
+    let j = lt + 1 + name.length;
+    let quote: string | null = null;
+    for (; j < value.length; j++) {
+      const ch = value[j];
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === ">") {
+        break;
+      }
+    }
+    if (j >= value.length) return tags;
+    const lower = name.toLowerCase();
+    if (lower === "div") tags.push({ index: lt, end: j + 1, open: true });
+    else if (lower === "/div") tags.push({ index: lt, end: j + 1, open: false });
+    i = j + 1;
+  }
+  return tags;
+}
+
+// Net `<div>` nesting change contributed by a raw html node's text.
 export function divDelta(value: string): number {
-  const opens = (value.match(/<div\b/gi) ?? []).length;
-  const closes = (value.match(/<\/div>/gi) ?? []).length;
-  return opens - closes;
+  let delta = 0;
+  for (const tag of scanDivTags(value)) delta += tag.open ? 1 : -1;
+  return delta;
 }
 
 // Split a raw-HTML node at the `</div>` that returns the running `<div>` depth
@@ -26,14 +75,13 @@ export function splitAtClosingDiv(
   value: string,
   enterDepth: number,
 ): { before: string; after: string; closed: boolean } {
-  const tag = /<div\b[^>]*>|<\/div>/gi;
   let depth = enterDepth;
-  for (let m = tag.exec(value); m !== null; m = tag.exec(value)) {
-    depth += m[0].startsWith("</") ? -1 : 1;
+  for (const tag of scanDivTags(value)) {
+    depth += tag.open ? 1 : -1;
     if (depth <= 0) {
       return {
-        before: value.slice(0, m.index),
-        after: value.slice(m.index + m[0].length),
+        before: value.slice(0, tag.index),
+        after: value.slice(tag.end),
         closed: true,
       };
     }
@@ -45,6 +93,21 @@ function flattenText(node: MdastNode): string {
   if (node.type === "text" || node.type === "inlineCode") return node.value ?? "";
   if (node.children) return node.children.map(flattenText).join("");
   return "";
+}
+
+// Alt text of any images under the node, the fallback label for a heading with
+// no text of its own.
+function flattenAlt(node: MdastNode): string {
+  if (node.type === "image") return typeof node.alt === "string" ? node.alt : "";
+  if (node.children) return node.children.map(flattenAlt).join("");
+  return "";
+}
+
+// Tab label for a delimiter heading. An image-only heading (`### ![icon](…)`)
+// flattens to "", and fumadocs-ui's `Tab` throws on `value=""` at prerender —
+// so fall back to the image alt text, then to a positional `Tab N`.
+function tabLabel(heading: MdastNode, index: number): string {
+  return flattenText(heading).trim() || flattenAlt(heading).trim() || `Tab ${index + 1}`;
 }
 
 // Canonical OS names keyed by their lowercased spellings.
@@ -147,13 +210,19 @@ function trueAttribute(name: string) {
 }
 
 // Stable slug identifier so tab sets that share a label set stay in sync.
+// fumadocs-ui's Tabs uses the groupId verbatim as a localStorage key on the
+// docs origin, and the labels come from the content repo — so the id is
+// namespaced with a prefix no other consumer of that storage uses. Without it,
+// a heading set collapsing to e.g. `theme` (next-themes) or `os` (OSTab's
+// reserved group, see @coder/docs-ui os-tab.tsx) would clobber that key.
 export function groupIdFor(labels: string[]): string {
-  return [...labels]
+  const slug = [...labels]
     .map((label) => label.toLowerCase().trim())
     .sort()
     .join("|")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+  return `coder-docs-tab:${slug}`;
 }
 
 type TabDef = { label: string; content: MdastNode[] };
@@ -247,7 +316,7 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
   for (const node of inner) {
     if (node.type === "heading" && (tabDepth === null || node.depth === tabDepth)) {
       if (tabDepth === null) tabDepth = node.depth ?? null;
-      current = { label: flattenText(node).trim(), content: [] };
+      current = { label: tabLabel(node, tabs.length), content: [] };
       tabs.push(current);
     } else if (current) {
       current.content.push(node);

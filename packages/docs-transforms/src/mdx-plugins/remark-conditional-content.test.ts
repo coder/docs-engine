@@ -72,6 +72,39 @@ test("nested plain divs inside a gate stay balanced", () => {
   assert.match(JSON.stringify(out[1]), /After\./);
 });
 
+test("a literal </div> inside an HTML comment does not close the gate early", () => {
+  // A phantom close here would rewrite the marker but emit "Secret two." as an
+  // ungated sibling — leaking it past both the Gate and the CSS backstop.
+  const out = run([
+    html('<div data-cond="premium">'),
+    para([text("Secret one.")]),
+    html("<!-- a stray </div> in a comment -->"),
+    para([text("Secret two.")]),
+    html("</div>"),
+    para([text("Public tail.")]),
+  ]);
+  assert.equal(out.length, 2);
+  const gate = out[0] as MdastNode;
+  assert.equal(gate.name, "Gate");
+  assert.match(JSON.stringify(gate.children), /Secret one\./);
+  assert.match(JSON.stringify(gate.children), /Secret two\./);
+  assert.doesNotMatch(JSON.stringify(out[1]), /Secret/);
+});
+
+test("a literal </div> inside a quoted attribute value does not close the gate early", () => {
+  const out = run([
+    html('<div data-cond="premium">'),
+    para([text("Secret one.")]),
+    html('<img alt="</div>" src="./x.png">'),
+    para([text("Secret two.")]),
+    html("</div>"),
+  ]);
+  assert.equal(out.length, 1);
+  const gate = out[0] as MdastNode;
+  assert.equal(gate.name, "Gate");
+  assert.match(JSON.stringify(gate.children), /Secret two\./);
+});
+
 test("an unterminated gate div is left untouched", () => {
   const input = [html('<div data-cond="premium">'), para([text("Body.")])];
   const out = run(input);

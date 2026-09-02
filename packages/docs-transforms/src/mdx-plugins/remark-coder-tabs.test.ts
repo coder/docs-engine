@@ -32,10 +32,15 @@ test("splitOSLabel splits OS-only labels (and dedupes), else returns null", () =
   assert.equal(splitOSLabel(""), null);
 });
 
-test("groupIdFor is order-independent and slugified", () => {
-  assert.equal(groupIdFor(["UI", "CLI"]), "cli-ui");
-  assert.equal(groupIdFor(["CLI", "UI"]), "cli-ui");
-  assert.equal(groupIdFor(["Docker", "Kubernetes"]), "docker-kubernetes");
+test("groupIdFor is order-independent, slugified, and namespaced", () => {
+  assert.equal(groupIdFor(["UI", "CLI"]), "coder-docs-tab:cli-ui");
+  assert.equal(groupIdFor(["CLI", "UI"]), "coder-docs-tab:cli-ui");
+  assert.equal(groupIdFor(["Docker", "Kubernetes"]), "coder-docs-tab:docker-kubernetes");
+  // Content-derived labels choose a localStorage key on the docs origin; the
+  // namespace keeps them from clobbering another consumer's key — next-themes'
+  // `theme`, or the bare `os` key reserved for OSTab's group.
+  assert.notEqual(groupIdFor(["Theme"]), "theme");
+  assert.notEqual(groupIdFor(["OS"]), "os");
 });
 
 test("divDelta counts net <div> nesting from a raw html node", () => {
@@ -45,6 +50,17 @@ test("divDelta counts net <div> nesting from a raw html node", () => {
   assert.equal(divDelta("</div></div>"), -2);
   assert.equal(divDelta("<div></div>"), 0);
   assert.equal(divDelta("plain text"), 0);
+});
+
+test("divDelta ignores div tags inside comments and quoted attribute values", () => {
+  assert.equal(divDelta("<!-- </div> -->"), 0);
+  assert.equal(divDelta("<!-- <div> -->"), 0);
+  assert.equal(divDelta('<img alt="</div>" src="x.png">'), 0);
+  assert.equal(divDelta("<div title='</div>'>"), 1);
+  assert.equal(divDelta('<div data-x="<div><div>"></div>'), 0);
+  // An unterminated comment or tag ends the scan: nothing after it counts.
+  assert.equal(divDelta("<!-- open comment <div>"), 0);
+  assert.equal(divDelta('<div class="unterminated'), 0);
 });
 
 const html = (value: string): MdastNode => ({ type: "html", value });
@@ -252,6 +268,56 @@ test("splitAtClosingDiv cuts at the </div> that closes the block and drops it", 
     after: "",
     closed: false,
   });
+});
+
+test("splitAtClosingDiv never closes at a </div> inside a comment or attribute", () => {
+  // A phantom close would end a tabs (or Gate) block early and emit the rest
+  // as siblings outside the block.
+  assert.deepEqual(splitAtClosingDiv("<!-- </div> -->still inside", 1), {
+    before: "<!-- </div> -->still inside",
+    after: "",
+    closed: false,
+  });
+  assert.deepEqual(splitAtClosingDiv('<img alt="</div>">still inside\n</div>tail', 1), {
+    before: '<img alt="</div>">still inside\n',
+    after: "tail",
+    closed: true,
+  });
+});
+
+test("an image-only heading uses the image alt text as the tab label", () => {
+  // `### ![Docker](…)` flattens to no text; `<Tab value="">` crashes the
+  // fumadocs-ui prerender, so the label must fall back to the alt text.
+  const tree = run([
+    html('<div class="tabs">'),
+    { type: "heading", depth: 3, children: [{ type: "image", url: "./icon.png", alt: "Docker" }] },
+    para("docker body"),
+    heading(3, "CLI"),
+    para("cli"),
+    html("</div>"),
+  ]);
+  const tabs = at(tree);
+  assert.equal(tabs.name, "Tabs");
+  assert.deepEqual(
+    kids(tabs).map((tab) => attrAt(tab).value),
+    ["Docker", "CLI"],
+  );
+});
+
+test("an image-only heading with no alt text falls back to a positional label", () => {
+  const tree = run([
+    html('<div class="tabs">'),
+    { type: "heading", depth: 3, children: [{ type: "image", url: "./icon.png", alt: "" }] },
+    para("body one"),
+    heading(3, "CLI"),
+    para("cli"),
+    html("</div>"),
+  ]);
+  const tabs = at(tree);
+  assert.deepEqual(
+    kids(tabs).map((tab) => attrAt(tab).value),
+    ["Tab 1", "CLI"],
+  );
 });
 
 test("content sharing the closing </div> node is preserved, not dropped", () => {

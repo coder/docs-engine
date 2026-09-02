@@ -11,6 +11,14 @@ test("stripTags removes inline tags and collapses whitespace", () => {
   assert.equal(stripTags(""), "");
 });
 
+test("stripTags decodes character references after stripping tags", () => {
+  // Decoded after stripping, so `&lt;code&gt;` yields the literal text (as
+  // GitHub renders it) instead of shipping the entity into the title verbatim.
+  assert.equal(stripTags("Use &lt;code&gt; here"), "Use <code> here");
+  assert.equal(stripTags("A &amp; B"), "A & B");
+  assert.equal(stripTags("<b>&quot;quoted&quot;</b>"), '"quoted"');
+});
+
 const html = (value: string): MdastNode => ({ type: "html", value });
 const para = (value: string): MdastNode => ({
   type: "paragraph",
@@ -84,6 +92,16 @@ test("inline tags in the summary are stripped from the title", () => {
   ]);
   const accordion = at(at(tree));
   assert.equal(attrAt(accordion).value, "Show config.yaml");
+});
+
+test("character references in the summary decode to literal text in the title", () => {
+  const tree = run([
+    html("<details><summary>Use &lt;code&gt; blocks</summary>"),
+    para("body"),
+    html("</details>"),
+  ]);
+  const accordion = at(at(tree));
+  assert.equal(attrAt(accordion).value, "Use <code> blocks");
 });
 
 test("an unclosed <details> block is left untouched", () => {

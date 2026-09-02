@@ -54,6 +54,11 @@ type Built = { node: MdastNode; endIndex: number; after: string };
 
 // Collect a gate block: mirror of the tabs plugin's buildTabs, sharing its
 // delimiter-splitting so residual content in the opener/closer nodes survives.
+// FAIL CLOSED: every `return null` below leaves the marker un-rewritten, so the
+// sanitizer keeps the `data-cond`/`data-feature` attribute and the theme CSS
+// hides the content. The shared split machinery ignores `</div>` text inside
+// HTML comments and quoted attribute values, so a phantom close can neither end
+// the gate early nor leak its remainder as ungated siblings.
 function buildGate(children: MdastNode[], openIndex: number): Built | null {
   const openNode = children[openIndex];
   if (!isHtml(openNode)) return null;

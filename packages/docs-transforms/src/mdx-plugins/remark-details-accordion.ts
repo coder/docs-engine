@@ -2,6 +2,7 @@
 // In the plain-Markdown pipeline these arrive as separate raw `html` mdast
 // nodes; this lifts the summary into a title and wraps the body in an Accordion.
 
+import { parseEntities } from "parse-entities";
 import { isHtml, type MdastNode } from "./mdast.js";
 
 // Recognized only when `<details>`/`</details>` are clean sibling raw-HTML nodes;
@@ -10,11 +11,17 @@ const DETAILS_OPEN = /^<details\b[^>]*>/i;
 const DETAILS_CLOSE = /<\/details>\s*$/i;
 const SUMMARY = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
 
+// The summary is raw HTML but the emitted `title` attribute is plain text, so
+// character references are decoded after tag stripping (decoding first would
+// let `&lt;code&gt;` be stripped as a tag; not decoding renders the entity
+// text literally, diverging from GitHub).
 export function stripTags(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return parseEntities(
+    html
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
 }
 
 type Built = { node: MdastNode; endIndex: number };

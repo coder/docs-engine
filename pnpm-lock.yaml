@@ -292,6 +292,9 @@ importers:
       hast-util-sanitize:
         specifier: 5.0.2
         version: 5.0.2
+      parse-entities:
+        specifier: 4.0.2
+        version: 4.0.2
       rehype-raw:
         specifier: 7.0.0
         version: 7.0.0
