@@ -29,6 +29,7 @@ pnpm build                               # the fixture (offline, what CI runs)
 
 The version list is deploy config in `lib/versions.ts`, the sanctioned override path until coder/coder ships `docs/versions.json` (refer to DOCS-773).
 Adding a version means one entry there plus a collection slot in `source.config.ts`.
+A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest release and `main`; production and local builds keep the full list (refer to DOCS-856).
 
 ## Strictness
 
