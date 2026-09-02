@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import {
@@ -26,8 +26,17 @@ const execFileAsync = promisify(execFile);
  * It lives inside `cacheDir` (not a fixed `os.tmpdir()` path) so the state is
  * scoped to the caller's cache: a world-shared predictable tmp path invites
  * cross-build races and TOCTOU substitution on shared hosts.
+ *
+ * It lives under `.git/` specifically because that is the one path inside
+ * `cacheDir` that git never checks out: `cacheDir` itself is the clone's
+ * working tree, so any other location is content-controlled — a symlink
+ * committed at that path on the content repo's default branch would be checked
+ * out and silently redirect the provider's writes (and, worst, the recursive
+ * `rm` in `reapStaleImageDirs`) to wherever the content repo pointed it.
+ * Being inside `cacheDir`'s `.git` also means the state is still discarded by
+ * the re-clone `rm` in `ensureClone`, exactly like before.
  */
-const STATE_DIR = ".docs-sources";
+const STATE_DIR = path.join(".git", "docs-sources");
 
 /** Per-commit image dirs untouched for this long are reaped before a persist. */
 const STALE_IMAGE_DIR_MS = 24 * 60 * 60 * 1000;
@@ -105,6 +114,7 @@ export function createGitRefsProviderFromContent(
   const { versionsFile, ...coreOptions } = options;
   const { repo, cacheDir, docsPath = "docs" } = coreOptions;
   const file = versionsFile ?? path.posix.join(docsPath, "versions.json");
+  const maxFileBytes = coreOptions.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   const core = createGitCore(coreOptions);
 
   let listed: Promise<DocVersion[]> | undefined;
@@ -115,7 +125,7 @@ export function createGitRefsProviderFromContent(
       listed = core
         .withLock(async () => {
           await core.prepare();
-          return readContentVersions(repo, cacheDir, file);
+          return readContentVersions(repo, cacheDir, file, maxFileBytes);
         })
         .catch((error) => {
           listed = undefined;
@@ -212,10 +222,28 @@ async function readContentVersions(
   repo: string,
   cacheDir: string,
   file: string,
+  maxFileBytes: number,
 ): Promise<DocVersion[]> {
   const branch = await resolveDefaultBranch(cacheDir, repo);
   const commit = await resolveCommit(cacheDir, branch, repo);
   const location = `"${file}" at ${branch} (${commit.slice(0, 12)}) in ${redactRepoUrl(repo)}`;
+  // Size the blob before `git show` materializes it: without this the read is
+  // bounded only by runGit's maxBuffer, and this file is read on every load.
+  let sizeRaw: string;
+  try {
+    sizeRaw = await runGit(["-C", cacheDir, "cat-file", "-s", `${commit}:${file}`]);
+  } catch (error) {
+    throw new Error(
+      `@coder/docs-sources: could not read ${location}: the default branch has no such file`,
+      { cause: error },
+    );
+  }
+  const size = Number.parseInt(sizeRaw.trim(), 10);
+  if (Number.isFinite(size) && size > maxFileBytes) {
+    throw new Error(
+      `@coder/docs-sources: ${location} is ${size} bytes, over the ${maxFileBytes}-byte per-file limit`,
+    );
+  }
   let raw: string;
   try {
     raw = await runGit(["-C", cacheDir, "show", `${commit}:${file}`]);
@@ -251,9 +279,20 @@ async function readContentVersions(
  * symref is kept as a fallback for remotes that do not report one.
  */
 async function resolveDefaultBranch(cacheDir: string, repo: string): Promise<string> {
-  const remote = await runGit(["-C", cacheDir, "ls-remote", "--symref", "origin", "HEAD"]).catch(
-    () => "",
-  );
+  // `ls-remote` is a network op against origin's configured URL, so pin
+  // `protocol.ext.allow=never` here exactly as clone/fetch do — a tampered
+  // clone config (or a `url.<base>.insteadOf` rewrite) must not be able to
+  // drive the command-execution transport through this call either.
+  const remote = await runGit([
+    "-C",
+    cacheDir,
+    "-c",
+    "protocol.ext.allow=never",
+    "ls-remote",
+    "--symref",
+    "origin",
+    "HEAD",
+  ]).catch(() => "");
   const fromRemote = remote.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD$/m)?.[1];
   if (fromRemote) {
     return fromRemote;
@@ -331,6 +370,20 @@ async function runGitRedactingRepo(args: string[], repo: string): Promise<string
  * before git ever sees it.
  */
 function assertAllowedRepo(repo: string): void {
+  // Anchor the checks below: leading whitespace would let ` ext::…` skirt the
+  // helper regex, and a leading `-` reads as a git option at any call site
+  // that forgets `--`. Neither is reachable today, but the function's safety
+  // should be intrinsic, not dependent on call-site details.
+  if (repo === "" || repo.trim() !== repo) {
+    throw new Error(
+      `@coder/docs-sources: refusing repo "${redactRepoUrl(repo)}": empty, or leading/trailing whitespace`,
+    );
+  }
+  if (repo.startsWith("-")) {
+    throw new Error(
+      `@coder/docs-sources: refusing repo "${redactRepoUrl(repo)}": a repo may not start with "-"`,
+    );
+  }
   // git's remote-helper form `<helper>::<address>` (`ext::`, `fd::`, …).
   if (/^[A-Za-z][A-Za-z0-9+.-]*::/.test(repo)) {
     throw new Error(
@@ -345,6 +398,15 @@ function assertAllowedRepo(repo: string): void {
   }
 }
 
+/**
+ * Clone `repo` into `cacheDir`, or fetch when a clone of the same origin is
+ * already there.
+ *
+ * WARNING: when `cacheDir` holds anything other than a clone of `repo` — a
+ * clone of a different origin, or a `.git`-less leftover — it is recursively
+ * DELETED and re-cloned. Callers must pass a directory dedicated to this
+ * provider's cache, never a path that can alias user data.
+ */
 async function ensureClone(repo: string, cacheDir: string): Promise<void> {
   assertAllowedRepo(repo);
   if (await isDirectory(path.join(cacheDir, ".git"))) {
@@ -494,7 +556,16 @@ async function revParse(cacheDir: string, rev: string): Promise<string | undefin
  * Best-effort removal of per-commit image dirs left by earlier builds. The
  * provider cannot know when a caller finishes reading a prior build's
  * sourcePaths, so only dirs untouched for `STALE_IMAGE_DIR_MS` — long past any
- * build's lifetime — are removed, and every failure is swallowed.
+ * build's lifetime — are removed, and every failure is swallowed. "Untouched"
+ * is `mtime`, i.e. last *written*: reading a sourcePath does not refresh it,
+ * so the DocImage readability window for a commit that stops being persisted
+ * is implicitly `STALE_IMAGE_DIR_MS` after its last persist.
+ *
+ * Symlinks are never followed: every candidate is `lstat`ed and only real
+ * directories are removed, so even a link smuggled into the images root cannot
+ * turn the recursive `rm` into a delete outside the cache. (`fs.rm` itself
+ * also unlinks rather than follows a symlink, but the invariant should not
+ * depend on that.)
  */
 async function reapStaleImageDirs(imagesRoot: string, keepCommit: string): Promise<void> {
   let entries: Dirent[];
@@ -510,7 +581,10 @@ async function reapStaleImageDirs(imagesRoot: string, keepCommit: string): Promi
     }
     const dir = path.join(imagesRoot, entry.name);
     try {
-      if ((await stat(dir)).mtimeMs < cutoff) {
+      // lstat, never stat: a symlink's own age must not delete (or worse,
+      // traverse into) whatever it points at.
+      const info = await lstat(dir);
+      if (info.isDirectory() && info.mtimeMs < cutoff) {
         await rm(dir, { recursive: true, force: true });
       }
     } catch {

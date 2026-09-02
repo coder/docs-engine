@@ -85,6 +85,29 @@ test("readDocTree rejects a tree over the aggregate size cap", async () => {
   );
 });
 
+test("readDocTree rejects a manifest over the per-file size cap, naming it", async () => {
+  // The manifest is neither a doc nor an image extension, so the capped loop
+  // skips it — yet it is read on every load. It must be capped like the rest.
+  await write("index.md", "# ok\n");
+  await write(
+    "manifest.json",
+    JSON.stringify({ versions: [], routes: [], pad: "x".repeat(64) }),
+  );
+  await assert.rejects(
+    () => readDocTree(root, { maxFileBytes: 32 }),
+    /manifest\.json.*per-file limit/,
+  );
+});
+
+test("readDocTree counts the manifest toward the aggregate size cap", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write("a.md", "x".repeat(48));
+  await assert.rejects(
+    () => readDocTree(root, { maxTotalBytes: 64 }),
+    /aggregate size limit at manifest\.json/,
+  );
+});
+
 test("readDocTree leaves ordinary trees under the default caps alone", async () => {
   await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
   await write("index.md", "# Index\n");

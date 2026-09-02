@@ -104,7 +104,24 @@ export async function readDocTree(
   files.sort(byPath);
   images.sort(byPath);
 
-  const manifestRaw = await readFile(path.join(docsRoot, manifestFile), "utf8");
+  // The manifest is neither a doc extension nor an image extension, so the
+  // capped loop above never sees it — and it is the one file read on every
+  // load. Cap it the same way: stat before read, so an oversized manifest is
+  // never pulled into memory, and count it toward the aggregate.
+  const manifestPath = path.join(docsRoot, manifestFile);
+  const manifestSize = (await stat(manifestPath)).size;
+  if (manifestSize > maxFileBytes) {
+    throw new Error(
+      `@coder/docs-sources: ${manifestFile} is ${manifestSize} bytes, over the ${maxFileBytes}-byte per-file limit`,
+    );
+  }
+  totalBytes += manifestSize;
+  if (totalBytes > maxTotalBytes) {
+    throw new Error(
+      `@coder/docs-sources: the docs tree exceeds the ${maxTotalBytes}-byte aggregate size limit at ${manifestFile}`,
+    );
+  }
+  const manifestRaw = await readFile(manifestPath, "utf8");
   const manifest = parseManifest(JSON.parse(manifestRaw));
 
   return { files, manifest, images };

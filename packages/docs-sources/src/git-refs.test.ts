@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  lutimes,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -378,14 +390,16 @@ test("createGitRefsProvider does not warn when a branch moves (branches move by 
   );
 });
 
-test("createGitRefsProvider persists image bytes under cacheDir, not os.tmpdir()", async () => {
+test("createGitRefsProvider persists image bytes under the clone's .git state dir", async () => {
   const provider = createGitRefsProvider({ repo, versions, cacheDir });
   const source = await provider.loadVersion(versions[0] as DocVersion);
   const image = source.images.find((i) => i.path === "/images/logo.svg");
   assert.ok(image, "expected the fixture image in the DocSource");
+  // Under `.git` specifically: everywhere else in cacheDir is the clone's
+  // working tree, i.e. a path the content repo's default branch controls.
   assert.ok(
-    image.sourcePath.startsWith(path.join(cacheDir, ".docs-sources") + path.sep),
-    `expected ${image.sourcePath} under the provider's cacheDir state dir`,
+    image.sourcePath.startsWith(path.join(cacheDir, ".git", "docs-sources") + path.sep),
+    `expected ${image.sourcePath} under the provider's .git state dir`,
   );
 });
 
@@ -395,7 +409,7 @@ test("createGitRefsProvider reaps stale per-commit image dirs", async () => {
 
   // A leftover per-commit dir from a long-gone build, aged past the reap
   // threshold; the fresh dir the load above created must survive.
-  const imagesRoot = path.join(cacheDir, ".docs-sources", "images");
+  const imagesRoot = path.join(cacheDir, ".git", "docs-sources", "images");
   const stale = path.join(imagesRoot, "0".repeat(40));
   await mkdir(stale, { recursive: true });
   const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
@@ -406,6 +420,76 @@ test("createGitRefsProvider reaps stale per-commit image dirs", async () => {
   const image = fresh.images.find((i) => i.path === "/images/logo.svg");
   assert.ok(image, "expected the fixture image in the DocSource");
   assert.equal(await readFile(image.sourcePath, "utf8"), "<svg>fixture</svg>");
+});
+
+test("a symlink committed at .docs-sources cannot redirect the provider's state or its reap", async () => {
+  // The reported bypass: cacheDir is the clone's working tree, so a symlink
+  // committed at the provider's old state path (`.docs-sources`) on the content
+  // repo's default branch gets checked out into cacheDir. If the state lived
+  // there, the stale-image reap's recursive rm would run inside the symlink's
+  // target — a content-controlled arbitrary delete. The state must live where
+  // git never checks anything out, and the rm must never escape the cache.
+  const victim = path.join(tmp, "victim");
+  const staleDir = path.join(victim, "images", "a".repeat(40));
+  await mkdir(staleDir, { recursive: true });
+  const precious = path.join(staleDir, "precious.txt");
+  await writeFile(precious, "must survive");
+  // Aged past the reap threshold: if the reap ran under the victim, this dir
+  // would be recursively deleted.
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  await utimes(staleDir, twoDaysAgo, twoDaysAgo);
+
+  await symlink(victim, path.join(repo, ".docs-sources"));
+  await git(repo, ["add", "-A"]);
+  await git(repo, ["commit", "-m", "plant a .docs-sources symlink"]);
+
+  const mainVersion: DocVersion = { id: "main", label: "main", ref: "main" };
+  const provider = createGitRefsProvider({ repo, versions: [mainVersion], cacheDir });
+  const source = await provider.loadVersion(mainVersion);
+  assert.ok(source.files.length > 0, "expected the load itself to succeed");
+
+  // The hostile symlink really was checked out into cacheDir…
+  const planted = await lstat(path.join(cacheDir, ".docs-sources"));
+  assert.ok(planted.isSymbolicLink(), "expected the committed symlink in the checkout");
+  // …and nothing traversed it: the aged victim dir survived the reap intact,
+  // and no provider state (worktrees/, resolved-tags.json) was written there.
+  assert.equal(await readFile(precious, "utf8"), "must survive");
+  assert.deepEqual(await readdir(victim), ["images"]);
+});
+
+test("the stale-image reap never follows a symlink planted in the images root", async () => {
+  const provider = createGitRefsProvider({ repo, versions, cacheDir });
+  await provider.loadVersion(versions[0] as DocVersion);
+
+  const victim = path.join(tmp, "victim-images");
+  await mkdir(victim, { recursive: true });
+  const precious = path.join(victim, "precious.txt");
+  await writeFile(precious, "must survive");
+
+  // A symlink swapped into the images root, aged past the reap threshold —
+  // the TOCTOU shape: it must be skipped (lstat), never followed and rm'd.
+  const imagesRoot = path.join(cacheDir, ".git", "docs-sources", "images");
+  const link = path.join(imagesRoot, "b".repeat(40));
+  await symlink(victim, link);
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  await lutimes(link, twoDaysAgo, twoDaysAgo);
+  await utimes(victim, twoDaysAgo, twoDaysAgo);
+
+  await provider.loadVersion(versions[1] as DocVersion);
+  assert.equal(await readFile(precious, "utf8"), "must survive");
+});
+
+test("createGitRefsProvider refuses empty, whitespace-anchored, and dash-prefixed repo values", async () => {
+  for (const bad of ["", " ext::sh -c date", "-upload-pack=date"]) {
+    const provider = createGitRefsProvider({ repo: bad, versions, cacheDir });
+    await assert.rejects(() => provider.loadVersion(versions[0] as DocVersion), /refusing repo/);
+  }
+});
+
+test("createGitRefsProviderFromContent rejects an oversized versions.json before reading it", async () => {
+  await commitVersionsJson(JSON.stringify(versions));
+  const provider = createGitRefsProviderFromContent({ repo, cacheDir, maxFileBytes: 16 });
+  await assert.rejects(provider.listVersions(), /versions\.json.*per-file limit/s);
 });
 
 test("createGitRefsProvider forwards size caps to the tree read", async () => {
