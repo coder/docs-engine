@@ -151,6 +151,25 @@ test("a rejected or malformed fetch stays fail-closed", async () => {
   assert.equal(container.textContent, "");
 });
 
+test("a malformed payload fails closed immediately without spending the retry budget", async () => {
+  // A schema violation is deterministic: refetching the same endpoint cannot
+  // fix it, so a parse failure must not burn the retries (and their backoff).
+  let calls = 0;
+  const source: DocsContextSource = {
+    fetch: () => {
+      calls += 1;
+      return Promise.resolve({ license: "enterprise" } as unknown as DocsRenderContext);
+    },
+  };
+  await render(source, <Gate cond="premium">secret</Gate>);
+  // Wait out the full retry window (250ms + 500ms backoff) to prove no retry fires.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+  });
+  assert.equal(calls, 1, "a parse failure is not retried");
+  assert.equal(container.textContent, "");
+});
+
 test("a rejected fetch retries and gates open when the retry succeeds", async () => {
   let calls = 0;
   const source: DocsContextSource = {

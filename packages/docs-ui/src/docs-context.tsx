@@ -17,6 +17,11 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
  * the provider keys the fetch — and its in-flight dedupe — on the object's
  * identity, so an inline object literal recreated per render starts a new
  * fetch on every render.
+ *
+ * That identity keying is also the caching contract: a successfully resolved
+ * context is pinned for the lifetime of the source object, so "the deployment
+ * context changed" is only expressible by handing the provider a *new* source
+ * object. Only a failed fetch is evicted (a fresh mount may retry it).
  */
 export type DocsContextSource = DocsRenderContext | { fetch: () => Promise<DocsRenderContext> };
 
@@ -28,8 +33,10 @@ function isStatic(source: DocsContextSource): source is DocsRenderContext {
   return !("fetch" in source);
 }
 
-// Retry a rejected or malformed fetch a bounded number of times with a short
-// linear backoff, then give up (the provider stays fail-closed).
+// Retry a rejected fetch a bounded number of times with a short linear
+// backoff, then give up (the provider stays fail-closed). A malformed payload
+// is deterministic — a schema violation will not fix itself on retry — so a
+// parse failure fails closed immediately instead of spending the retry budget.
 const FETCH_RETRIES = 2;
 const RETRY_BACKOFF_MS = 250;
 
@@ -43,11 +50,14 @@ async function fetchWithRetry(source: {
   let lastError: unknown;
   for (let attempt = 0; attempt <= FETCH_RETRIES; attempt++) {
     if (attempt > 0) await delay(RETRY_BACKOFF_MS * attempt);
+    let raw: DocsRenderContext;
     try {
-      return parseDocsRenderContext(await source.fetch());
+      raw = await source.fetch();
     } catch (error) {
       lastError = error;
+      continue;
     }
+    return parseDocsRenderContext(raw);
   }
   throw lastError;
 }
@@ -78,9 +88,9 @@ type FetchState =
 /**
  * Provide the deployment context to the gate components. Until a fetched
  * context resolves and validates, consumers see `null` and FAIL CLOSED: gated
- * content is hidden rather than leaked (DOCS-774). A rejected or malformed
- * fetch is retried a bounded number of times, then stays closed and logs a
- * warning; it never throws into the tree.
+ * content is hidden rather than leaked (DOCS-774). A rejected fetch is retried
+ * a bounded number of times; a malformed payload fails immediately. Either way
+ * the provider stays closed and logs a warning; it never throws into the tree.
  */
 export function DocsContextProvider({
   source,
