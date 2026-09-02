@@ -159,8 +159,11 @@ samp {
 /*
  * Doc screenshots sit on a Coder brand backdrop. The frame adds padding so
  * the backdrop shows as a border around the screenshot, and swaps the
- * backdrop image with the theme (light vs dark brand art). The images are
- * bundled locally under /brand so the offline bundle needs no network.
+ * backdrop with the theme. The built-in backdrop is a subtle token-derived
+ * gradient so the theme needs no external files; a host can supply real
+ * supergraphic art (refer to DOCS-811) by overriding
+ * `--docs-screenshot-backdrop` / `--docs-screenshot-backdrop-dark` with a
+ * `url(...)` it serves itself.
  */
 .doc-image-frame {
   display: block;
@@ -168,14 +171,28 @@ samp {
   margin-block: 1.5rem;
   border-radius: 8px;
   border: 1px solid var(--color-fd-border);
-  background-image: url("/brand/screenshot-bg-light.webp");
+  background-image: var(
+    --docs-screenshot-backdrop,
+    linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--color-fd-primary) 8%, var(--color-fd-secondary)),
+      var(--color-fd-secondary) 65%
+    )
+  );
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
 }
 
 .dark .doc-image-frame {
-  background-image: url("/brand/screenshot-bg-dark.webp");
+  background-image: var(
+    --docs-screenshot-backdrop-dark,
+    linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--color-fd-primary) 14%, var(--color-fd-secondary)),
+      var(--color-fd-secondary) 65%
+    )
+  );
 }
 
 /*

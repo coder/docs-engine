@@ -21,8 +21,8 @@ Import the theme in the host app's global stylesheet, AFTER Tailwind and the Fum
 The theme references host-owned resources it deliberately does not ship:
 
 - **Fumadocs preset.** The overrides target the `--color-fd-*` tokens from `fumadocs-ui/css/preset.css`, so the app must import that preset before this theme.
-- **Brand backdrop images.** `.doc-image-frame` loads `/brand/screenshot-bg-light.webp` and `/brand/screenshot-bg-dark.webp`.
-  Serve them at the site root (for example from the app's `public/brand/`).
+- **Screenshot backdrops (optional).** `.doc-image-frame` renders a built-in token-derived gradient backdrop, so no files are required.
+  A host with real supergraphic art (refer to DOCS-811) serves the images itself and overrides `--docs-screenshot-backdrop` and `--docs-screenshot-backdrop-dark` with `url(...)` values.
 - **Fonts.** The stack is `Geist Variable` / `Geist Mono Variable` with a system fallback.
   Load the faces in the app (for example `@fontsource-variable/geist` and `@fontsource-variable/geist-mono`), or the fallback applies.
 
