@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/p
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { promisify } from "node:util";
+import { inspect, promisify } from "node:util";
 import type { DocVersion } from "@coder/docs-config";
 import {
   createGitRefsProvider,
@@ -292,6 +292,37 @@ test("createGitRefsProvider refuses non-allowlisted URL schemes and redacts cred
 test("createGitRefsProvider refuses file:// URLs (plain local paths are the supported form)", async () => {
   const provider = createGitRefsProvider({ repo: `file://${repo}`, versions, cacheDir });
   await assert.rejects(() => provider.loadVersion(versions[0] as DocVersion), /refusing repo/);
+});
+
+test("createGitRefsProvider redacts credentials everywhere on a failed clone's error", async () => {
+  // A clone against a credentialed URL that fails after git runs (nothing
+  // listens on 127.0.0.1:1, so no DNS and a fast connection failure). The
+  // execFile error's message/cmd/stderr all carry the credentialed command
+  // line; neither sync script catches top-level errors, so Node prints the
+  // full error — cause chain and enumerable properties included — for an
+  // uncaught rejection. The credential must not survive anywhere util.inspect
+  // (what Node's uncaught-error dump renders) can see.
+  const provider = createGitRefsProvider({
+    repo: "https://user:hunter2token@127.0.0.1:1/x.git",
+    versions,
+    cacheDir,
+  });
+  await assert.rejects(
+    () => provider.loadVersion(versions[0] as DocVersion),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      const printed = inspect(error, { depth: Number.POSITIVE_INFINITY, getters: true, showHidden: true });
+      assert.ok(
+        !printed.includes("hunter2token"),
+        `credential leaked into the printed error:\n${printed}`,
+      );
+      assert.ok(
+        printed.includes("https://127.0.0.1:1/x.git"),
+        "expected the redacted URL to remain for diagnostics",
+      );
+      return true;
+    },
+  );
 });
 
 test("redactRepoUrl strips URL userinfo and leaves other repo values alone", () => {

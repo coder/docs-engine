@@ -296,16 +296,30 @@ const URL_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;
 
 /**
  * Run git for an operation whose failure output can echo the remote URL (clone
- * and fetch both print it in their errors). The thrown message is scrubbed so
- * credentials embedded in the repo URL never reach logs.
+ * and fetch both print it in their errors, and execFile puts the full command
+ * line in the error). The thrown error is scrubbed so credentials embedded in
+ * the repo URL never reach logs.
+ *
+ * The raw execFile error is deliberately NOT attached as `cause`: its
+ * `message`, `cmd`, and `stderr` carry the credentialed command line verbatim,
+ * and Node prints the whole cause chain (enumerable properties included) for
+ * any uncaught error — which would leak the exact secret this redaction
+ * exists to keep out of logs. The redacted message already contains the
+ * command line and git's stderr, and the exit code is copied over, so no
+ * diagnostic signal is lost.
  */
 async function runGitRedactingRepo(args: string[], repo: string): Promise<string> {
   try {
     return await runGit(args);
   } catch (error) {
+    const redact = (text: string): string =>
+      text.split(repo).join(redactRepoUrl(repo)).replace(URL_USERINFO, "$1");
     const raw = error instanceof Error ? error.message : String(error);
-    const message = raw.split(repo).join(redactRepoUrl(repo)).replace(URL_USERINFO, "$1");
-    throw new Error(message, { cause: error });
+    const redacted = new Error(redact(raw));
+    if (error && typeof error === "object" && "code" in error) {
+      (redacted as Error & { code?: unknown }).code = (error as { code?: unknown }).code;
+    }
+    throw redacted;
   }
 }
 
