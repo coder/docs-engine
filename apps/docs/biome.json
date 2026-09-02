@@ -2,6 +2,6 @@
   "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
   "extends": ["../../biome.json"],
   "files": {
-    "ignore": [".next", ".source", ".cache", "content", "out", "public", "next-env.d.ts"]
+    "ignore": [".next", ".source", ".cache", ".generated", "content", "out", "public", "next-env.d.ts"]
   }
 }
