@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createProcessor, run } from "@mdx-js/mdx";
 import { applyMdxPreset } from "fumadocs-mdx/config";
+import { findConditionalMarkerDefects } from "./conditional-markers.js";
 import { coderMdxOptions } from "./mdx-config.js";
 
 // End-to-end pins for the interactions no unit test can see: compile real .md
@@ -534,4 +535,20 @@ test("e2e: gated content renders in the page body but is withheld from structure
   // Ungated siblings on both sides of the gate are still indexed.
   assert.match(structuredData, /Public paragraph/);
   assert.match(structuredData, /Trailing public paragraph/);
+});
+
+test("e2e: a gate closer indented into a list item is un-rewritten, and the validator says so", async () => {
+  // The `</div>` is a child of the list item, not a root-level html sibling, so
+  // the rewrite never finds it: the marker stays and the theme hides the block
+  // from every reader. The sync-time validator must reach the same verdict
+  // from the same mdast (PR #57 review, finding 2) — a flat text scan found
+  // the `</div>` and reported nothing.
+  const md = '<div data-cond="premium">\n\n- Step one\n\n  </div>\n';
+  const tree = await renderMd(md);
+  assert.equal(findAll(tree, "Gate").length, 0);
+  const divs = findAll(tree, "div").filter((div) => div.props["data-cond"] === "premium");
+  assert.equal(divs.length, 1, "the marker div survives un-rewritten");
+  const defects = findConditionalMarkerDefects(md);
+  assert.equal(defects.length, 1);
+  assert.match(defects[0]?.reason ?? "", /never closed/);
 });

@@ -435,6 +435,19 @@ test("frontmatter that mentions the marker syntax is metadata, not a defect", as
   assert.equal(result.issues.conditionalMarkers.length, 0);
 });
 
+test("body prose that mentions the marker syntax is not a defect", async () => {
+  // An authoring page naming `data-cond=` without backticks must not fail the
+  // deploy: nothing is hidden, so nothing is wrong (PR #57 review, finding 3).
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content:
+      "# Managing users\n\n<strong>Gating</strong>\n\nSet data-cond= to the tier you need, then press <kbd>Enter</kbd>.\n",
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.equal(result.issues.conditionalMarkers.length, 0);
+});
+
 test("a marker defect below frontmatter is still reported at its source line", async () => {
   const bad = source();
   bad.files[2] = {

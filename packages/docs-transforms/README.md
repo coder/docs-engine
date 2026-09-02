@@ -8,7 +8,10 @@ The pure logic behind the Coder docs sync: the part that turns the `docs/` corpu
 - `routes` maps docs-relative Markdown paths plus the manifest into output routes, an ordering model, and per-directory `meta.json` page lists.
   It surfaces slug collisions and unbacked manifest routes for the caller to fail on rather than silently dropping or misordering a page.
 - `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, conditional-content gates, and step-heading TOC numbering.
-- `conditional-markers` holds the authoring grammar for conditional content, shared by the plugin that rewrites the markers and the sync that validates them.
+- `conditional-markers` is the build-time validator for the conditional-content markers.
+  It parses a page into the same mdast the rewrite plugin walks and judges every marker with the plugin's own exported grammar and gate-termination walk, so the validator and the rewrite cannot disagree about what is a marker or whether a gate is closed.
+- `mdx-plugins/html-delimiters` is the one home of the raw-HTML tag tokenizer (DOCS-846): the `<div>` delimiter arithmetic the tabs and gate plugins split blocks with, the tag scan the marker validator uses, and the raw-text element vocabulary and quote-aware tag terminator that `transform`'s line-oriented structural scan shares.
+  Tokenizer behavior is added there, never beside a consumer; two copies have disagreed before, and each disagreement was a real defect.
 
 Everything here is pure and side-effect-free (no filesystem or network access), so the behavior can be pinned by unit tests without running the full sync.
 
@@ -48,11 +51,14 @@ Write the markers exactly as above:
 
 - One marker attribute per tag, double-quoted, with no other attributes.
 - Gates are `div`s and must be closed by a matching `</div>`; deployment values are empty `span`s.
+- A gate's `<div>` starts its own HTML block (blank line before it), and its `</div>` closes it at the same level: a `</div>` indented into a list item or a paragraph does not count.
+- Deployment values sit inline in Markdown prose; a `span` inside a raw HTML block is left as written.
 - `data-cond` takes a license tier the engine knows (`oss`, `premium`), not a product name.
 
 Anything else is left as inert HTML, which the theme then hides, so a near miss removes the block from every reader.
-The sync catches that: `findConditionalMarkerDefects` reports each malformed marker with its file and line, and `syncDocSource` fails the build on it in strict mode.
-Markers inside code fences or inline code are treated as examples and ignored, so this page's own table is not a defect.
+The sync catches that: `findConditionalMarkerDefects` reports each malformed marker with its file and line, and `syncDocSource` fails the build on it in strict mode (on every version, `latest` included, like an unmapped link).
+The validator parses the page into the same mdast the rewrite walks and asks the rewrite's own grammar and termination walk, so a reported defect is a marker the pipeline really would have left un-rewritten.
+Markers inside code fences, indented code, or inline code are examples and ignored, so this page's own table is not a defect; prose that merely mentions the syntax (`data-cond=`) is not one either.
 
 ### Gating is not an authorization boundary
 
@@ -62,7 +68,8 @@ Never gate a secret; gate the parts of the documentation that would only confuse
 
 What gating does guarantee is that it fails closed.
 Until the deployment context resolves (and if it never does), gated blocks render nothing, and any marker the pipeline did not rewrite is hidden by a theme rule rather than shown.
-Keeping gated text out of the shared build-time search index is tracked separately (DOCS-830): the index is built once and served to every deployment, so until that lands, treat gated prose as fully searchable too.
+Gated text is also kept out of the shared build-time search index (DOCS-830): `coderMdxOptions` makes the structure extraction that feeds the index skip every `Gate` subtree, because that index is built once and served to every deployment.
+That is still a display property, not secrecy; the gated prose remains in the page bundle.
 
 ## Security: the corpus is untrusted
 
