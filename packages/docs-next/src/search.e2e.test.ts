@@ -1,0 +1,233 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { createProcessor } from "@mdx-js/mdx";
+import type { StructuredData } from "fumadocs-core/mdx-plugins";
+import { applyMdxPreset } from "fumadocs-mdx/config";
+import { createDocsSearchRoute, toSearchText } from "./search.js";
+import type { DocsSource } from "./types.js";
+
+// End-to-end pins for the search index: compile real .md through the exact
+// plugin chain `fumadocs-mdx` builds from `coderMdxOptions` (the same
+// `applyMdxPreset` expansion its processor uses), then feed the resulting
+// `structuredData` through `createDocsSearchRoute` and inspect the exported
+// Orama index — the file the client-side search dialog fetches and re-renders.
+
+async function compileToStructuredData(md: string): Promise<StructuredData> {
+  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+  const processor = createProcessor({ ...resolved, format: "md" });
+  const file = await processor.process({ value: md, path: "e2e.md" });
+  const data = (file.data as { structuredData?: StructuredData }).structuredData;
+  assert.ok(data, "expected the pipeline to emit structuredData");
+  return data;
+}
+
+// A minimal loader output carrying one compiled page: just the members
+// `createFromSource` touches when building the static index.
+function sourceFor(structuredData: StructuredData): DocsSource {
+  return {
+    getPages: () => [
+      {
+        path: "guide.md",
+        url: "/guide",
+        locale: undefined,
+        data: { title: "Guide", structuredData },
+      },
+    ],
+    getPageTree: () => ({ name: "", children: [] }),
+  } as unknown as DocsSource;
+}
+
+async function exportIndex(structuredData: StructuredData): Promise<unknown> {
+  const route = createDocsSearchRoute(sourceFor(structuredData));
+  const response = await route.GET();
+  return await response.json();
+}
+
+// Every string anywhere in the exported index dump, including Orama's
+// internal token structures — all of them derive from indexed content.
+function collectStrings(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") {
+    out.push(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectStrings(item, out);
+  } else if (value && typeof value === "object") {
+    for (const item of Object.values(value)) collectStrings(item, out);
+  }
+  return out;
+}
+
+// The security invariant: no indexed string may contain a RAW '<' — entities
+// (`&lt;`) are allowed and inert, because the dialog's remark pass decodes a
+// character reference into a text node and rehype-raw only reparses raw html
+// nodes, so an escaped bracket can never open a tag.
+test("e2e: no executable markup ever reaches the exported search index", async () => {
+  const structuredData = await compileToStructuredData(
+    '# Guide\n\nBefore <iframe srcdoc="<script>alert(1)</script>"> after.\n',
+  );
+  // The remark-stage structuredData still carries the raw HTML verbatim (the
+  // sanitizer only runs in the rehype render pipeline) — this is exactly the
+  // exposure the index build must close.
+  assert.match(JSON.stringify(structuredData), /<iframe/);
+
+  const index = await exportIndex(structuredData);
+  for (const value of collectStrings(index)) {
+    assert.ok(
+      !value.includes("<"),
+      `indexed string still contains a raw '<': ${JSON.stringify(value)}`,
+    );
+  }
+});
+
+test("e2e: prose placeholders survive as escaped, searchable text", async () => {
+  const structuredData = await compileToStructuredData(
+    "# Guide\n\nFirst set <your-token> in your env, then run `coder login <organization>`.\n",
+  );
+  const strings = collectStrings(await exportIndex(structuredData));
+  // The invariant still holds: nothing raw...
+  for (const value of strings) {
+    assert.ok(
+      !value.includes("<"),
+      `indexed string still contains a raw '<': ${JSON.stringify(value)}`,
+    );
+  }
+  // ...but the placeholders are preserved as escaped literal text, so they are
+  // searchable and visible in result snippets instead of vanishing.
+  assert.ok(
+    strings.some((value) => value.includes("&lt;your-token&gt;")),
+    "prose placeholder was stripped from the index instead of escaped",
+  );
+  assert.ok(
+    strings.some((value) => value.includes("&lt;organization&gt;")),
+    "inline-code placeholder was stripped from the index instead of escaped",
+  );
+  // Orama tokenized the placeholder words, so a query for them can match.
+  assert.ok(
+    strings.some((value) => value === "token" || value.includes("your-token")),
+    "placeholder text was not tokenized into the index",
+  );
+});
+
+test("e2e: element-named placeholders like <template> stay searchable", async () => {
+  // `template`, `var` and `select` are HTML element names AND Coder
+  // vocabulary. Markup is classified by shape, not by name, so these bare
+  // placeholders must survive into the index as escaped text.
+  const structuredData = await compileToStructuredData(
+    "# Guide\n\nRun `coder create --template <template>`, then bind <var> and pick <select>.\n",
+  );
+  const strings = collectStrings(await exportIndex(structuredData));
+  for (const value of strings) {
+    assert.ok(
+      !value.includes("<"),
+      `indexed string still contains a raw '<': ${JSON.stringify(value)}`,
+    );
+  }
+  for (const placeholder of ["&lt;template&gt;", "&lt;var&gt;", "&lt;select&gt;"]) {
+    assert.ok(
+      strings.some((value) => value.includes(placeholder)),
+      `element-named placeholder ${placeholder} was stripped from the index instead of escaped`,
+    );
+  }
+  // Orama tokenized "template", so a query for Coder's most important noun matches.
+  assert.ok(
+    strings.some((value) => value.includes("template")),
+    "placeholder text was not tokenized into the index",
+  );
+});
+
+test("e2e: gated content is searchable by nobody while public content stays indexed", async () => {
+  const structuredData = await compileToStructuredData(
+    [
+      "# Guide",
+      "",
+      "A publicvisible paragraph.",
+      "",
+      '<div data-cond="premium">',
+      "",
+      "## Premium heading",
+      "",
+      "The premiumsecret body.",
+      "",
+      "</div>",
+      "",
+    ].join("\n"),
+  );
+  const strings = collectStrings(await exportIndex(structuredData));
+  assert.ok(
+    !strings.some((value) => value.toLowerCase().includes("premiumsecret")),
+    "gated body text leaked into the search index",
+  );
+  assert.ok(
+    !strings.some((value) => value.toLowerCase().includes("premium heading")),
+    "gated heading leaked into the search index",
+  );
+  assert.ok(
+    strings.some((value) => value.toLowerCase().includes("publicvisible")),
+    "ungated content should still be indexed",
+  );
+});
+
+test("toSearchText strips real tags, split and attribute-embedded ones included", () => {
+  // Split openers: the tag-shaped `<scr<b>` has no HTML name, so it is escaped
+  // rather than stripped — either way nothing raw survives.
+  const split = toSearchText("a <scr<b>ipt>alert(1)</script> b");
+  assert.ok(!split.includes("<"), `raw '<' survived: ${split}`);
+  assert.equal(split, "a &lt;scr&lt;b&gt;ipt&gt;alert(1) b");
+  // A tag hidden inside another tag's attribute is consumed with its host.
+  assert.equal(toSearchText('<iframe srcdoc="<script>alert(1)</script>">x'), 'alert(1) "&gt;x');
+  // Plain prose passes through untouched.
+  assert.equal(toSearchText("plain **text** stays"), "plain **text** stays");
+});
+
+test("toSearchText escapes non-tag angle-bracket text instead of deleting it", () => {
+  // Prose placeholders keep their text, entity-escaped so the dialog renders
+  // them literally and they can never parse as markup.
+  assert.equal(
+    toSearchText("set <your-token> and <user>@<host>"),
+    "set &lt;your-token&gt; and &lt;user&gt;@&lt;host&gt;",
+  );
+  // `&` is escaped first, so escaping cannot compound.
+  assert.equal(toSearchText("Tom & Jerry"), "Tom &amp; Jerry");
+});
+
+test("toSearchText classifies markup by shape, not by element name", () => {
+  // Element-named placeholders — Coder's own vocabulary — are prose: a bare
+  // `<word>` carries no closing slash, no attributes, and is not a close tag,
+  // so it is escaped and stays searchable. Under the old WHATWG name-list
+  // predicate every one of these vanished from the index.
+  assert.equal(
+    toSearchText("coder create --template <template>"),
+    "coder create --template &lt;template&gt;",
+  );
+  assert.equal(toSearchText("declare <var> and <select>"), "declare &lt;var&gt; and &lt;select&gt;");
+  assert.equal(toSearchText("pipe <output> into <data> at <time>"), "pipe &lt;output&gt; into &lt;data&gt; at &lt;time&gt;");
+  // Real markup shapes are still stripped, whatever the name: a close tag...
+  assert.equal(toSearchText("a</template>b"), "a b");
+  // ...a self-closing tag...
+  assert.equal(toSearchText("line<br/>break"), "line break");
+  assert.equal(toSearchText("<custom-thing/>x"), "x");
+  // ...and an open tag carrying attributes.
+  assert.equal(toSearchText("an <img src=x> here"), "an here");
+  assert.equal(toSearchText('<iframe srcdoc="payload">x'), "x");
+  // Comments, doctypes and processing instructions are markup too.
+  assert.equal(toSearchText("a <!-- hidden --> b <!DOCTYPE html> c <?php ?> d"), "a b c d");
+  // A bare `<script>` opener is prose-shaped: escaped to inert text, never a
+  // raw bracket. The close tag that would make it execute is stripped.
+  assert.equal(toSearchText("<script>alert(1)</script>"), "&lt;script&gt;alert(1)");
+});
+
+test("toSearchText decodes entities exactly once and re-strips what they form", () => {
+  // Encoded markup decodes to tag-shaped text: the close tag is markup by
+  // shape and is stripped, while the bare `<script>` opener is prose-shaped
+  // and is re-escaped to inert text.
+  assert.equal(toSearchText("&lt;script&gt;alert(1)&lt;/script&gt;"), "&lt;script&gt;alert(1)");
+  // Numeric references behave the same.
+  assert.equal(toSearchText("&#60;script&#62;&#x61;"), "&lt;script&gt;a");
+  // Double-encoding cannot smuggle a bracket through the single decode pass:
+  // the lone decode yields `&lt;script&gt;`, whose `&` is re-escaped.
+  const doubled = toSearchText("&amp;lt;script&amp;gt;");
+  assert.ok(!doubled.includes("<"), `raw '<' survived: ${doubled}`);
+  assert.equal(doubled, "&amp;lt;script&amp;gt;");
+  // NUL and lone-surrogate references are junk, not smuggled characters.
+  assert.equal(toSearchText("&#0;x&#xD800;y"), "x y");
+});

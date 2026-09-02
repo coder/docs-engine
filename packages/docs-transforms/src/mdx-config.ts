@@ -1,4 +1,4 @@
-import { remarkSteps } from "fumadocs-core/mdx-plugins";
+import { remarkSteps, remarkStructureDefaultOptions } from "fumadocs-core/mdx-plugins";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
 import {
@@ -44,6 +44,38 @@ export const coderMdxOptions: DefaultMDXOptions = {
     remarkSteps,
     ...v,
   ],
+  // Gate rendering fails closed, but the search index is built from the
+  // `structuredData` that fumadocs' `remarkStructure` extracts — and that pass
+  // runs after `remarkConditionalContent` (the preset appends it after the
+  // plugins above) and by default descends into a Gate's children, so gated
+  // text would be searchable by every tier (DOCS-830). Treat a Gate as a
+  // single content block (`mdxTypes`) that stringifies to nothing
+  // (`filterElement: false`), so the structure visitor skips the whole gated
+  // subtree while the tree itself — and therefore the rendered page — is left
+  // untouched.
+  remarkStructureOptions: {
+    mdxTypes: (node) => node.name === "Gate" || remarkStructureDefaultOptions.mdxTypes(node),
+    stringify: {
+      filterElement: (node) => {
+        if (node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") {
+          if (node.name === "Gate") return false;
+          // Restate fumadocs' default allowlist: providing `filterElement`
+          // replaces it wholesale, and the default keeps these as blocks
+          // while flattening every other JSX element to its children.
+          switch (node.name) {
+            case "File":
+            case "TypeTable":
+            case "Callout":
+            case "Card":
+              return true;
+            default:
+              return "children-only";
+          }
+        }
+        return true;
+      },
+    },
+  },
   // Doc images are copied into the bundle and referenced by root-absolute paths
   // (/images/...). Disable Fumadocs' remark-image, which otherwise reads every
   // image to inject width/height and hard-fails on any missing file; images

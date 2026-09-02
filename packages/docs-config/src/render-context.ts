@@ -21,7 +21,10 @@ export type DocsRenderContext = z.infer<typeof docsRenderContextSchema>;
  * The fail-closed context: open-source, no flags, no vars. The public site and
  * the offline export render with this, and the in-product provider falls back
  * to it while (or if) the live context has not resolved — gated content is
- * hidden rather than leaked.
+ * not RENDERED without an entitlement, but it is still DELIVERED: gated
+ * subtrees ship in every page's static payload today, and hiding happens
+ * client-side. Do not gate genuinely sensitive content until server-side
+ * stripping lands (DOCS-829).
  */
 export const FAIL_CLOSED_DOCS_RENDER_CONTEXT: DocsRenderContext = Object.freeze({
   license: "oss",
