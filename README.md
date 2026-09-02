@@ -45,4 +45,4 @@ pnpm lint       # biome lint
 
 `turbo.json` enables remote-cache artifact signing (`remoteCache.signature`), so preview builds cannot upload artifacts that production replays.
 `TURBO_REMOTE_CACHE_SIGNATURE_KEY` must be set in the production Vercel environment (and any other environment that shares the remote cache); without it, remote cache reads and writes fail closed instead of trusting unsigned artifacts.
-The two app builds (`@coder/docs-site#build`, `@coder/offlinedocs#build`) are deliberately uncacheable (`"cache": false` in `turbo.json`): they consume the docs corpus fetched by the uncacheable `sync` task in the same run, and Turbo hashes inputs before dependencies execute, so a cached app build could silently replay a stale corpus on deploy.
+The app `build` and `typecheck` tasks (`@coder/docs-site#build`, `@coder/offlinedocs#build`, and their `#typecheck` counterparts) are deliberately uncacheable (`"cache": false` in `turbo.json`): they consume the docs corpus fetched by the uncacheable `sync` task in the same run, and Turbo hashes inputs before dependencies execute, so a cached run could silently replay (or skip checking) a stale corpus on deploy.

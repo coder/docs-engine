@@ -17,9 +17,10 @@
     // `sync` task in the same run. Turbo hashes a task's inputs BEFORE its
     // dependencies execute, so nothing sync fetches can ever reach the build
     // hash — on a fresh clone (Vercel) the hash is identical every deploy and
-    // a warm cache would silently replay a stale corpus. The builds must
-    // therefore never be cached (DOCS-805). Outputs stay declared (DOCS-797)
-    // to document the real artifacts should caching ever become safe.
+    // a warm cache would silently replay a stale corpus. Every task that
+    // depends on sync — build and typecheck alike — must therefore never be
+    // cached (DOCS-805). Outputs stay declared (DOCS-797) to document the
+    // real artifacts should caching ever become safe.
     "@coder/docs-site#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
@@ -33,9 +34,11 @@
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "@coder/docs-site#typecheck": {
+      "cache": false,
       "dependsOn": ["^build", "sync"]
     },
     "@coder/offlinedocs#typecheck": {
+      "cache": false,
       "dependsOn": ["^build", "sync"]
     },
     "typecheck": {

@@ -83,3 +83,22 @@ test("vercel.json serves synced SVGs sandboxed and sets global security headers"
   // the global CSP rule.
   assert.ok(config.headers.indexOf(svgRule) > config.headers.indexOf(globalRule));
 });
+
+// DOCS-805 (review follow-up): turbo hashes a task's inputs before its
+// dependencies run, and the synced corpus is gitignored, so any cacheable
+// task that depends on the uncacheable `sync` has a constant hash per commit
+// and would silently cache-hit past a corpus change. Pin that every
+// sync-dependent task — typecheck included — is itself uncacheable.
+test("turbo.json marks every sync-dependent task uncacheable", async () => {
+  const raw = await readFile(path.join(appDir, "..", "..", "turbo.json"), "utf8");
+  const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
+  const syncDependents = Object.entries(config.tasks).filter(([, task]) =>
+    (task.dependsOn ?? []).includes("sync"),
+  );
+  const names = syncDependents.map(([name]) => name);
+  assert.ok(names.includes("@coder/offlinedocs#build"));
+  assert.ok(names.includes("@coder/offlinedocs#typecheck"));
+  for (const [name, task] of syncDependents) {
+    assert.equal(task.cache, false, `${name} depends on sync but is cacheable`);
+  }
+});
