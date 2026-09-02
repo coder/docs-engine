@@ -108,6 +108,33 @@ test("e2e: prose placeholders survive as escaped, searchable text", async () => 
   );
 });
 
+test("e2e: element-named placeholders like <template> stay searchable", async () => {
+  // `template`, `var` and `select` are HTML element names AND Coder
+  // vocabulary. Markup is classified by shape, not by name, so these bare
+  // placeholders must survive into the index as escaped text.
+  const structuredData = await compileToStructuredData(
+    "# Guide\n\nRun `coder create --template <template>`, then bind <var> and pick <select>.\n",
+  );
+  const strings = collectStrings(await exportIndex(structuredData));
+  for (const value of strings) {
+    assert.ok(
+      !value.includes("<"),
+      `indexed string still contains a raw '<': ${JSON.stringify(value)}`,
+    );
+  }
+  for (const placeholder of ["&lt;template&gt;", "&lt;var&gt;", "&lt;select&gt;"]) {
+    assert.ok(
+      strings.some((value) => value.includes(placeholder)),
+      `element-named placeholder ${placeholder} was stripped from the index instead of escaped`,
+    );
+  }
+  // Orama tokenized "template", so a query for Coder's most important noun matches.
+  assert.ok(
+    strings.some((value) => value.includes("template")),
+    "placeholder text was not tokenized into the index",
+  );
+});
+
 test("e2e: gated content is searchable by nobody while public content stays indexed", async () => {
   const structuredData = await compileToStructuredData(
     [
@@ -163,11 +190,39 @@ test("toSearchText escapes non-tag angle-bracket text instead of deleting it", (
   assert.equal(toSearchText("Tom & Jerry"), "Tom &amp; Jerry");
 });
 
+test("toSearchText classifies markup by shape, not by element name", () => {
+  // Element-named placeholders — Coder's own vocabulary — are prose: a bare
+  // `<word>` carries no closing slash, no attributes, and is not a close tag,
+  // so it is escaped and stays searchable. Under the old WHATWG name-list
+  // predicate every one of these vanished from the index.
+  assert.equal(
+    toSearchText("coder create --template <template>"),
+    "coder create --template &lt;template&gt;",
+  );
+  assert.equal(toSearchText("declare <var> and <select>"), "declare &lt;var&gt; and &lt;select&gt;");
+  assert.equal(toSearchText("pipe <output> into <data> at <time>"), "pipe &lt;output&gt; into &lt;data&gt; at &lt;time&gt;");
+  // Real markup shapes are still stripped, whatever the name: a close tag...
+  assert.equal(toSearchText("a</template>b"), "a b");
+  // ...a self-closing tag...
+  assert.equal(toSearchText("line<br/>break"), "line break");
+  assert.equal(toSearchText("<custom-thing/>x"), "x");
+  // ...and an open tag carrying attributes.
+  assert.equal(toSearchText("an <img src=x> here"), "an here");
+  assert.equal(toSearchText('<iframe srcdoc="payload">x'), "x");
+  // Comments, doctypes and processing instructions are markup too.
+  assert.equal(toSearchText("a <!-- hidden --> b <!DOCTYPE html> c <?php ?> d"), "a b c d");
+  // A bare `<script>` opener is prose-shaped: escaped to inert text, never a
+  // raw bracket. The close tag that would make it execute is stripped.
+  assert.equal(toSearchText("<script>alert(1)</script>"), "&lt;script&gt;alert(1)");
+});
+
 test("toSearchText decodes entities exactly once and re-strips what they form", () => {
-  // Encoded markup decodes to tags, which are then stripped.
-  assert.equal(toSearchText("&lt;script&gt;alert(1)&lt;/script&gt;"), "alert(1)");
+  // Encoded markup decodes to tag-shaped text: the close tag is markup by
+  // shape and is stripped, while the bare `<script>` opener is prose-shaped
+  // and is re-escaped to inert text.
+  assert.equal(toSearchText("&lt;script&gt;alert(1)&lt;/script&gt;"), "&lt;script&gt;alert(1)");
   // Numeric references behave the same.
-  assert.equal(toSearchText("&#60;script&#62;&#x61;"), "a");
+  assert.equal(toSearchText("&#60;script&#62;&#x61;"), "&lt;script&gt;a");
   // Double-encoding cannot smuggle a bracket through the single decode pass:
   // the lone decode yields `&lt;script&gt;`, whose `&` is re-escaped.
   const doubled = toSearchText("&amp;lt;script&amp;gt;");

@@ -7,39 +7,22 @@ import type { DocsSource } from "./types.js";
 // `<scr<b>ipt>` can never expose an inner tag the strip pass missed.
 const TAG_LIKE = /<[^>]*>/g;
 
-// The tag name an HTML parser would see for a tag-shaped span: `<` (optionally
-// `</`), then everything up to whitespace, `/`, or `>`.
-const TAG_NAME = /^<\/?([a-zA-Z][^\s/>]*)/;
-
-// Every element name the WHATWG HTML parser knows (current and obsolete), plus
-// the `svg`/`math` foreign-content roots. A tag-shaped span with one of these
-// names is real markup and is stripped; any other tag-shaped text (placeholders
-// like `<your-token>` or `<organization>`) is prose and is entity-escaped
-// instead, so it stays searchable. The set is cosmetic, not load-bearing for
-// security: every angle bracket that survives stripping is escaped regardless.
-const HTML_TAG_NAMES = new Set(
-  `a abbr address area article aside audio b base bdi bdo blockquote body br
-   button canvas caption cite code col colgroup data datalist dd del details
-   dfn dialog div dl dt em embed fieldset figcaption figure footer form
-   h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd
-   label legend li link main map mark menu meta meter nav noscript object ol
-   optgroup option output p picture pre progress q rp rt ruby s samp script
-   search section select slot small source span strong style sub summary sup
-   table tbody td template textarea tfoot th thead time title tr track u ul
-   var video wbr
-   acronym applet basefont bgsound big blink center dir font frame frameset
-   isindex keygen listing marquee menuitem nobr noembed noframes param
-   plaintext rb rtc spacer strike tt xmp
-   svg math`.split(/\s+/),
-);
-
-// Real markup: comments/doctypes/processing instructions, and tag-shaped spans
-// whose name is an HTML element. `<your-token>` has an unknown name and is NOT
-// markup here — it is preserved (escaped) as prose.
+// A tag-shaped span is real markup only if it looks like markup structurally:
+// a comment/doctype/processing instruction (`<!--`, `<!`, `<?`), a close tag
+// (`</name>`), a self-closing form (`.../>`), or an open tag carrying
+// attributes (a name followed by whitespace and more content). A bare `<word>`
+// with nothing after the name is a prose placeholder — `<template>`,
+// `<organization>`, `<your-token>` — and is entity-escaped rather than
+// stripped, so it stays searchable. Names are deliberately not consulted:
+// `<template>`, `<data>`, `<var>`, `<select>` and a dozen other HTML element
+// names are Coder's own vocabulary far more often than they are markup in docs
+// prose. The classification is cosmetic, not load-bearing for security: every
+// angle bracket that survives stripping is escaped regardless.
 function isHtmlMarkup(tagLike: string): boolean {
   if (tagLike.startsWith("<!") || tagLike.startsWith("<?")) return true;
-  const name = TAG_NAME.exec(tagLike)?.[1];
-  return name !== undefined && HTML_TAG_NAMES.has(name.toLowerCase());
+  if (tagLike.startsWith("</")) return true;
+  if (tagLike.endsWith("/>")) return true;
+  return /^<[a-zA-Z][^\s/>]*\s[^>]*>$/.test(tagLike);
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -107,9 +90,11 @@ function stripHtmlTags(value: string): string {
  * and inert: the dialog's remark pass decodes `&lt;` into a **text** node, and
  * `rehype-raw` only reparses raw `html` nodes, so a bracket originating from a
  * character reference can never open a tag even with `allowDangerousHtml`.
- * Escaping instead of deleting keeps prose placeholders like `<your-token>`
- * and inline code like `<user>@<host>` searchable and visible in result
- * snippets, which Coder's CLI docs rely on.
+ * Escaping instead of deleting keeps prose placeholders like `<template>`,
+ * `<your-token>` and inline code like `<user>@<host>` searchable and visible
+ * in result snippets, which Coder's CLI docs rely on — markup is recognized by
+ * shape (close tag, self-closing, attributes), never by element name, so a
+ * bare `<script>` in prose is escaped to inert text rather than removed.
  *
  * Exported for tests; not part of the package surface (`index.ts` does not
  * re-export it).
