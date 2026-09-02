@@ -150,13 +150,23 @@ test("selfCloseVoidElements keeps a '>' inside a quoted attribute value", () => 
 
 test("selfCloseVoidElements does not backtrack catastrophically on an unclosed opener", () => {
   // Overlapping VOID_TAG alternatives used to backtrack exponentially (~4-5x per
-  // 2 chars) on a void-tag opener full of alternating quotes with no closing ">":
-  // measured >1s at 44 quote chars, so this 80-char payload hung the sync until
-  // the CI timeout. Must now fail to match near-instantly.
-  const payload = `<hr ${"'\"".repeat(40)}`;
+  // 2 chars) on a void-tag opener full of alternating quotes with no ">" closing
+  // the tag. 44 quote chars is where the old regex measured >1s but still
+  // terminated, so a regression fails the assertion below instead of hanging the
+  // runner (node:test's timeout cannot interrupt a synchronous regex). The "a > b"
+  // prefix keeps the segment past the includes(">") fast path so the regex itself
+  // is exercised; the ">" sits before "<hr", so the opener is still unclosed.
+  const payload = `a > b <hr ${"'\"".repeat(22)}`;
   const start = performance.now();
   assert.equal(selfCloseVoidElements(payload), payload);
   assert.ok(performance.now() - start < 1000, "VOID_TAG backtracked catastrophically");
+});
+
+test("selfCloseVoidElements leaves an opener with an unpaired quote unmatched", () => {
+  // Disjoint alternatives mean an unpaired quote kills the match: this was
+  // self-closed before the ReDoS fix and is intentionally left alone now.
+  // Malformed HTML, and the transform is an .mdx-forward no-op today.
+  assert.equal(selfCloseVoidElements("<img alt=Bob's>"), "<img alt=Bob's>");
 });
 
 test("escapeCurlyBraces leaves braces inside a raw HTML block untouched", () => {
@@ -257,7 +267,7 @@ test("extractTitle reads frontmatter and ignores the make gen comment", () => {
 });
 
 test("extractTitle ignores an H1 inside an HTML comment", () => {
-  // Extraction runs on raw content before comments are stripped, so a commented
+  // Extraction runs on raw content before sync.ts strips comments, so a commented
   // "# TODO" must not ship as the frontmatter title over the real H1 below it.
   assert.deepEqual(extractTitle("<!--\n# TODO -->\n# Real Title\n\nbody", "x"), {
     title: "Real Title",
@@ -265,13 +275,19 @@ test("extractTitle ignores an H1 inside an HTML comment", () => {
     frontmatterEnd: 0,
     description: null,
   });
-  // A single-line comment before the H1 is skipped the same way.
-  assert.deepEqual(extractTitle("<!-- # nope -->\n# Real Title", "x"), {
-    title: "Real Title",
-    h1Line: 1,
-    frontmatterEnd: 0,
-    description: null,
-  });
+  // A "<!--" opened mid-line is inline raw HTML, not an HTML block (no CommonMark
+  // start condition matches line 0), so only comment-stripping catches it. Without
+  // it, "TODO: rename this" ships as the title while stripHtmlComments in sync.ts
+  // removes that H1 from the body, leaving "# Real Title" as a duplicate heading.
+  assert.deepEqual(
+    extractTitle("Intro paragraph. <!--\n# TODO: rename this\n-->\n\n# Real Title", "x"),
+    {
+      title: "Real Title",
+      h1Line: 4,
+      frontmatterEnd: 0,
+      description: null,
+    },
+  );
 });
 
 test("extractTitle treats U+2028/U+2029 in an H1 as line content", () => {
@@ -540,6 +556,28 @@ test("rewriteContent rewrites angle-bracket inline destinations", () => {
   );
   // An unresolvable destination is left verbatim.
   assert.equal(rewriteContent("[x](<./other.md>)", "a.md", ctx), "[x](<./other.md>)");
+});
+
+test("rewriteContent does not reprocess a rewritten angle-bracket destination", () => {
+  // Without (?!<) on the plain ](…) matcher, the "](<href>)" the angle replacer
+  // just emitted is scanned again with the "<>" inside the target. A sourceLink
+  // href carrying ".md#anchor" then splits as rawPath "<https…guide.md", which
+  // ends in ".md" and re-enters resolveMd as garbage — a spurious strict issue.
+  const seen: string[] = [];
+  const ctx = {
+    imageRemote: "",
+    resolveMd: (rel: string) => {
+      seen.push(rel);
+      return null;
+    },
+    copyImage: () => null,
+    sourceLink: (repoRel: string) => `https://github.com/coder/coder/blob/main/${repoRel}`,
+  };
+  assert.equal(
+    rewriteContent("[x](<../guide.md#install>)", "a.md", ctx),
+    "[x](<https://github.com/coder/coder/blob/main/guide.md#install>)",
+  );
+  assert.deepEqual(seen, []);
 });
 
 test("rewriteContent rewrites unquoted src/href attribute values", () => {

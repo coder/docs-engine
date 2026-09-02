@@ -405,9 +405,12 @@ const VOID_TAG = new RegExp(
 
 export function selfCloseVoidElements(content: string): string {
   return mapProseLines(content, (line) =>
-    mapOutsideInlineCode(line, (seg) =>
-      seg.replace(VOID_TAG, (m, tag, attrs, slash) => (slash ? m : `<${tag}${attrs} />`)),
-    ),
+    mapOutsideInlineCode(line, (seg) => {
+      // VOID_TAG cannot match without a ">", and skipping such segments outright
+      // removes the residual quadratic case (many "<hr " starts, no ">").
+      if (!seg.includes(">")) return seg;
+      return seg.replace(VOID_TAG, (m, tag, attrs, slash) => (slash ? m : `<${tag}${attrs} />`));
+    }),
   );
 }
 
@@ -486,9 +489,11 @@ export function extractTitle(
   const body = fm.endLine > 0 ? content.split("\n").slice(fm.endLine).join("\n") : content;
   let h1Title: string | null = null;
   let h1BodyLine = -1;
-  mapLines(body, (line, info) => {
-    // Skip raw HTML blocks: extraction runs before comments are stripped, so an
-    // H1 inside "<!-- ... -->" must not win over the real title below it.
+  // Comments are opaque to title extraction. stripHtmlComments preserves the
+  // line count, so info.index stays an original-body line, and it also catches
+  // a "<!--" opened mid-line, which no HTML-block start condition matches. The
+  // !info.htmlBlock guard still skips genuine (non-comment) raw HTML blocks.
+  mapLines(stripHtmlComments(body).content, (line, info) => {
     if (h1Title === null && info.prose && !info.htmlBlock) {
       // [^\n] rather than ".": a U+2028/U+2029 in the heading is line content
       // here (the file is only split on "\n"), but "." excludes both, which
@@ -593,8 +598,12 @@ function rewriteLine(line: string, currentRel: string, ctx: RewriteContext): str
         return next ? `${open}<${next}>${title || ""}${close}` : full;
       },
     );
+    // (?!<) keeps this matcher off the angle-bracket form the replacer above just
+    // emitted: without it, a rewritten "](<href>)" is scanned again with the "<>"
+    // included in the target, and an href holding a ".md#anchor" (a sourceLink
+    // rewrite) re-enters resolveMd as garbage and records a spurious issue.
     out = out.replace(
-      /(\]\()([^)\s]+)(\s+"[^"]*")?(\))/g,
+      /(\]\()(?!<)([^)\s]+)(\s+"[^"]*")?(\))/g,
       (full, open, target, title, close) => {
         const next = rewriteTarget(target, currentRel, ctx);
         return next ? `${open}${next}${title || ""}${close}` : full;
