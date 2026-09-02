@@ -86,9 +86,13 @@ test("e2e: a table row inside a Gate inside a table survives intact", async () =
     ].join("\n"),
   );
   assert.match(out, /Gate/);
-  // The row compiles as a td element whose child is the text — never as a bare
-  // text child of the Gate.
-  assert.match(out, /_components\.td, \{\s*children: "premium row"/);
+  // The tr/td compile as elements that are the Gate's OWN children — not
+  // unwrapped to a bare text child of the Gate, and not foster-parented out of
+  // the Gate into the surrounding table.
+  assert.match(
+    out,
+    /Gate, \{\s*cond: "premium",\s*children: _jsx\(_components\.tr, \{\s*children: _jsx\(_components\.td, \{\s*children: "premium row"/,
+  );
   assert.doesNotMatch(out, /Gate, \{\s*cond: "premium",\s*children: "premium row"/);
 });
 
@@ -127,8 +131,9 @@ test("e2e: conditional-content markers compile to Gate and Var elements", async 
 
 test("e2e: a gating marker the remark plugin does not rewrite keeps its attribute", async () => {
   // Only div markers are rewritten to Gate; any other marker must keep its
-  // attribute so the theme's fail-closed rule ([data-cond]{display:none})
-  // hides the content instead of shipping it to every tier.
+  // attribute so the theme's backstop rule ([data-cond]{display:none}) hides
+  // the content instead of displaying it to every tier. (The backstop is a
+  // visual mitigation — the bytes still ship; content removal is DOCS-829.)
   const out = await compileMd(
     '| plan |\n| - |\n| <span data-cond="premium">premium-only</span> |\n',
   );

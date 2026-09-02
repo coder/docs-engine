@@ -87,11 +87,16 @@ export const coderSanitizeSchema: Schema = {
     ...defaultSchema.attributes,
     // Conditional-content markers (decision: DOCS-768) are admitted on EVERY
     // element, not just the div/span the authoring convention uses: the
-    // theme's fail-closed rule (`[data-cond],[data-feature]{display:none}`)
+    // theme's backstop rule (`[data-cond],[data-feature]{display:none}`)
     // only works on markers that survive sanitize. Stripping the attribute
     // from a `<span data-cond>` or `<td data-cond>` would keep the content but
     // lose the marker — gating fails OPEN. A stray marker attribute can only
     // ever hide content, never reveal it, so admitting it globally is safe.
+    //
+    // NOTE: that CSS rule is a visual MITIGATION, not content removal — the
+    // gated text still ships in the prerendered HTML, view-source, and
+    // structuredData. It is not a gating guarantee; removing gated content
+    // from the export at build time is DOCS-829.
     "*": [...(defaultSchema.attributes?.["*"] ?? []), "dataCond", "dataFeature"],
     h1: [...(defaultSchema.attributes?.h1 ?? []), "dataFdStep"],
     h2: [...(defaultSchema.attributes?.h2 ?? []), "dataFdStep"],
@@ -201,19 +206,6 @@ function restoreMdx(children: HastNode[], state: MaskState, used: Set<number>): 
   return out;
 }
 
-// Sanitize one child list as a fragment: mask MDX nodes, run `sanitize` once
-// over the whole fragment (ancestor constraints intact), restore the MDX nodes.
-function sanitizeFragment(children: HastNode[], schema: Schema, token: string): HastNode[] {
-  const state: MaskState = { token, stash: [] };
-  const masked = maskMdx(children, state);
-  const clean = sanitize(
-    { type: "root", children: masked } as unknown as SanitizeInput,
-    withMarker(schema),
-  ) as unknown as HastNode;
-  const kept = Array.isArray(clean.children) ? clean.children : [];
-  return restoreMdx(kept, state, new Set());
-}
-
 // The schema must admit the placeholder element or `sanitize` would delete it.
 function withMarker(schema: Schema): Schema {
   return {
@@ -228,10 +220,20 @@ function withMarker(schema: Schema): Schema {
 
 // Unified attacher. Used bare (`rehypeSanitizeCoderDocs`) it applies
 // `coderSanitizeSchema`; `[rehypeSanitizeCoderDocs, schema]` overrides it.
+// One pass over the whole tree — mask MDX nodes, run `sanitize` once (ancestor
+// constraints see the real tree shape), restore the MDX nodes.
 export function rehypeSanitizeCoderDocs(schema: Schema = coderSanitizeSchema) {
   return (tree: HastNode): void => {
-    if (Array.isArray(tree.children)) {
-      tree.children = sanitizeFragment(tree.children, schema, randomUUID());
+    if (!Array.isArray(tree.children)) {
+      return;
     }
+    const state: MaskState = { token: randomUUID(), stash: [] };
+    const masked = maskMdx(tree.children, state);
+    const clean = sanitize(
+      { type: "root", children: masked } as unknown as SanitizeInput,
+      withMarker(schema),
+    ) as unknown as HastNode;
+    const kept = Array.isArray(clean.children) ? clean.children : [];
+    tree.children = restoreMdx(kept, state, new Set());
   };
 }
