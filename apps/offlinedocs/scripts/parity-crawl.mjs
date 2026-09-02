@@ -4,33 +4,53 @@
 // deltas so a reviewer can approve or chase each one.
 //
 //   pnpm sync && next build   # with DOCS_ROOT/DOCS_REPO pointing at the corpus
-//   node scripts/parity-crawl.mjs [--limit N | --limit=N]
+//   node scripts/parity-crawl.mjs [--limit N | --limit=N] [--out-dir DIR | --out-dir=DIR]
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-// PARITY_OUT_DIR points the crawl at another export (tests use an empty dir).
-const outDir = process.env.PARITY_OUT_DIR ?? path.join(appDir, "out");
+const DEFAULT_OUT_DIR = path.join(appDir, "out");
 const PROD = "https://coder.com/docs";
 const CONCURRENCY = 6;
 // Next build artifacts and asset dirs, skipped only at the out/ root: a corpus
 // section at depth (reference/api) is a real page tree that must be compared.
 const ROOT_SKIP_DIRS = ["_next", "images", "brand", "api"];
 
-// Parse --limit from argv, accepting both "--limit N" and "--limit=N".
-// Throws on a missing or non-numeric value rather than silently comparing
-// zero routes (Number(undefined) is NaN, and slice(0, NaN) is empty).
+// Read one "--flag VALUE" / "--flag=VALUE" option from argv, returning
+// undefined when the flag is absent and the raw (possibly undefined) value
+// when it is present.
+function flagValue(argv, flag) {
+  const eqForm = argv.find((arg) => arg.startsWith(`${flag}=`));
+  const flagIndex = argv.indexOf(flag);
+  if (!eqForm && flagIndex === -1) return undefined;
+  return { raw: eqForm ? eqForm.slice(flag.length + 1) : argv[flagIndex + 1] };
+}
+
+// Parse --limit from argv. Throws on a missing or non-numeric value rather
+// than silently comparing zero routes (Number(undefined) is NaN, and
+// slice(0, NaN) is empty).
 export function parseLimit(argv) {
-  const eqForm = argv.find((arg) => arg.startsWith("--limit="));
-  const flagIndex = argv.indexOf("--limit");
-  if (!eqForm && flagIndex === -1) return Number.POSITIVE_INFINITY;
-  const raw = eqForm ? eqForm.slice("--limit=".length) : argv[flagIndex + 1];
-  const limit = Number(raw);
-  if (!Number.isFinite(limit) || !Number.isInteger(limit) || limit < 1) {
-    throw new Error(`--limit expects a positive integer, got ${JSON.stringify(raw ?? "")}`);
+  const found = flagValue(argv, "--limit");
+  if (!found) return Number.POSITIVE_INFINITY;
+  const limit = Number(found.raw);
+  // Number.isInteger already excludes NaN and the infinities.
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error(`--limit expects a positive integer, got ${JSON.stringify(found.raw ?? "")}`);
   }
   return limit;
+}
+
+// Parse --out-dir from argv (points the crawl at another export; tests use a
+// temp dir). A CLI flag rather than an env var so an ambient variable cannot
+// silently redirect a parity run at the wrong export.
+export function parseOutDir(argv) {
+  const found = flagValue(argv, "--out-dir");
+  if (!found) return DEFAULT_OUT_DIR;
+  if (!found.raw) {
+    throw new Error("--out-dir expects a directory path");
+  }
+  return found.raw;
 }
 
 export async function routes(dir, prefix = "") {
@@ -75,8 +95,11 @@ export function pageDeltas(route, local, prod) {
 
 async function main() {
   let limit;
+  let outDir;
   try {
-    limit = parseLimit(process.argv.slice(2));
+    const argv = process.argv.slice(2);
+    limit = parseLimit(argv);
+    outDir = parseOutDir(argv);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

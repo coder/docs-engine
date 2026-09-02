@@ -48,6 +48,8 @@ export const versionsSchema = z
     message: "version ids must be unique",
   })
   .refine(
+    // The `${a.id}/` suffix means an id can never match itself, so the a === b
+    // self-comparison is harmless (and `2.2` / `2.20` stays a legal pair).
     (versions) => !versions.some((a) => versions.some((b) => b.id.startsWith(`${a.id}/`))),
     { message: "no version id may be a path-prefix of another" },
   )

@@ -18,5 +18,6 @@ export {
 } from "./docs-context.js";
 export { OSTab, detectOS } from "./os-tab.js";
 export { CoderMark } from "./coder-mark.js";
+export { ErrorPage } from "./error-page.js";
 export { Copyright } from "./copyright.js";
 export { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";

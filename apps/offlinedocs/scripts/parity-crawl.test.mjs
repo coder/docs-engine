@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { pageDeltas, parseLimit, routes } from "./parity-crawl.mjs";
+import { pageDeltas, parseLimit, parseOutDir, routes } from "./parity-crawl.mjs";
 
 const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "parity-crawl.mjs");
 const run = promisify(execFile);
@@ -30,6 +30,13 @@ test("parseLimit rejects a missing or non-numeric value instead of comparing zer
   assert.throws(() => parseLimit(["--limit", "abc"]), /positive integer/);
   assert.throws(() => parseLimit(["--limit", "0"]), /positive integer/);
   assert.throws(() => parseLimit(["--limit=1.5"]), /positive integer/);
+});
+
+test("parseOutDir accepts --out-dir DIR and --out-dir=DIR, defaulting to the app's out/", () => {
+  assert.equal(parseOutDir(["--out-dir", "/tmp/export"]), "/tmp/export");
+  assert.equal(parseOutDir(["--out-dir=/tmp/export"]), "/tmp/export");
+  assert.match(parseOutDir([]), /out$/);
+  assert.throws(() => parseOutDir(["--out-dir"]), /directory path/);
 });
 
 test("routes prunes the skip list only at the out/ root, not at depth", async () => {
@@ -60,7 +67,7 @@ test("pageDeltas reports h1 and title drift and matches identical pages", () => 
 test("the crawl exits nonzero when zero routes would be compared", async () => {
   const empty = await mkdtemp(path.join(os.tmpdir(), "parity-crawl-empty-"));
   await assert.rejects(
-    run(process.execPath, [scriptPath], { env: { ...process.env, PARITY_OUT_DIR: empty } }),
+    run(process.execPath, [scriptPath, "--out-dir", empty]),
     (error) => {
       assert.notEqual(error.code, 0);
       assert.match(String(error.stderr), /no routes to compare/);
@@ -70,10 +77,9 @@ test("the crawl exits nonzero when zero routes would be compared", async () => {
 });
 
 test("the crawl exits nonzero on an invalid --limit", async () => {
+  const empty = await mkdtemp(path.join(os.tmpdir(), "parity-crawl-limit-"));
   await assert.rejects(
-    run(process.execPath, [scriptPath, "--limit"], {
-      env: { ...process.env, PARITY_OUT_DIR: os.tmpdir() },
-    }),
+    run(process.execPath, [scriptPath, "--limit", `--out-dir=${empty}`]),
     (error) => {
       assert.notEqual(error.code, 0);
       assert.match(String(error.stderr), /positive integer/);
