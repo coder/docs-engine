@@ -157,10 +157,17 @@ samp {
 }
 
 /*
- * Doc screenshots sit on a Coder brand backdrop. The frame adds padding so
+ * Doc screenshots sit on the Coder supergraphic. The frame adds padding so
  * the backdrop shows as a border around the screenshot, and swaps the
- * backdrop image with the theme (light vs dark brand art). The images are
- * bundled locally under /brand so the offline bundle needs no network.
+ * backdrop with the theme (the brand's light and dark partial crops, shipped
+ * in this package under assets/brand/ and copied to /brand by each app's
+ * sync script). The backdrop stacks two layers: the supergraphic image on
+ * top and a gradient sampled from that same art beneath, so a host that does
+ * not serve the images still renders a brand-true frame, not a 404 hole. A
+ * host can
+ * swap the art (refer to DOCS-811) by overriding
+ * `--docs-screenshot-backdrop` / `--docs-screenshot-backdrop-dark` with a
+ * `url(...)` it serves itself.
  */
 .doc-image-frame {
   display: block;
@@ -168,14 +175,18 @@ samp {
   margin-block: 1.5rem;
   border-radius: 8px;
   border: 1px solid var(--color-fd-border);
-  background-image: url("/brand/screenshot-bg-light.webp");
+  background-image:
+    var(--docs-screenshot-backdrop, url("/brand/screenshot-bg-light.webp")),
+    linear-gradient(135deg, #d2b8f3, #d9d2fc 30%, #f0daf0 55%, #facfd7 80%, #ffd5db);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
 }
 
 .dark .doc-image-frame {
-  background-image: url("/brand/screenshot-bg-dark.webp");
+  background-image:
+    var(--docs-screenshot-backdrop-dark, url("/brand/screenshot-bg-dark.webp")),
+    linear-gradient(135deg, #352e43, #222752 30%, #26182d 55%, #31181a 80%, #4a1513);
 }
 
 /*
