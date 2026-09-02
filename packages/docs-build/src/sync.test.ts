@@ -185,6 +185,102 @@ test("strict mode reports an unterminated HTML comment by its source line", asyn
   );
 });
 
+test("strict mode reports an unclosed raw-text element by tag and source line", async () => {
+  const bad = source();
+  // With allowDangerousHtml + rehype-raw an unclosed <script> swallows every
+  // following block and the sanitizer strips the lot, so the page would ship
+  // reduced to its H1 with no error.
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<script>\nvar x = 1\n\nSwallowed body.\n",
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.unclosedRawText, [
+        { source: "admin/users.md", line: 3, tag: "script" },
+      ]);
+      return true;
+    },
+  );
+});
+
+test("a closed raw-text element and code-fenced tags pass the strict scan", async () => {
+  const src = source();
+  src.files[2] = {
+    path: "admin/users.md",
+    content:
+      '# Managing users\n\n<iframe src="https://x"></iframe>\n\n```html\n<script>\n```\n\nUse the `<textarea>` tag.\n',
+  };
+  const result = await syncDocSource(src, { contentDir, publicDir });
+  assert.equal(result.issues.unclosedRawText.length, 0);
+});
+
+test("lenient mode records an unclosed raw-text element and still writes the page", async () => {
+  const bad = source();
+  bad.files[2] = { path: "admin/users.md", content: "# Managing users\n\n<textarea>\n\nBody.\n" };
+  const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.deepEqual(result.issues.unclosedRawText, [
+    { source: "admin/users.md", line: 3, tag: "textarea" },
+  ]);
+  assert.equal(result.pagesWritten, 3);
+});
+
+test("strict mode rejects an <include> element", async () => {
+  const bad = source();
+  // fumadocs-mdx's remarkInclude resolves <include> as a build-machine file
+  // read the moment the pipeline emits .mdx, so it must never survive a sync.
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<include>../../../../.env</include>\n\nBody.\n",
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
+      assert.match(err.message, /<include>/);
+      return true;
+    },
+  );
+});
+
+test("lenient mode strips an <include> element from the output and records it", async () => {
+  const bad = source();
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<include>../../../../.env</include>\n\nBody.\n",
+  };
+  const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.deepEqual(result.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
+  const users = await read("admin/users.md");
+  assert.doesNotMatch(users, /include|\.env/);
+  assert.match(users, /Body\./);
+});
+
+test("strict mode rejects HTML nested deeper than the depth cap", async () => {
+  const bad = source();
+  // 150 nested divs: past the cap the recursive sanitizer walk is the next
+  // stop, so the sync must fail with an attributed issue instead.
+  const depth = 150;
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: `# Managing users\n\n${"<div>".repeat(depth)}x${"</div>".repeat(depth)}\n`,
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.excessiveNesting, [
+        { source: "admin/users.md", line: 3, depth },
+      ]);
+      assert.match(err.message, /deeper than 100 levels/);
+      return true;
+    },
+  );
+});
+
 test("strict mode reports malformed frontmatter", async () => {
   const bad = source();
   bad.files[2] = { path: "admin/users.md", content: "---\ntitle: [unclosed\n---\n\nBody.\n" };
@@ -305,6 +401,32 @@ test("counts source files the manifest omits without writing them", async () => 
   assert.equal(result.pagesWritten, 3);
   assert.equal(result.skippedNonManifest, 1);
   await assert.rejects(() => read("orphan.md"));
+});
+
+test("overwriting a shared publicDir image with different bytes is recorded, not fatal", async () => {
+  // Two versions share one publicDir today (main syncs last), so a same-path
+  // copy with different bytes silently changes what the earlier-synced version
+  // serves. That is recorded as an advisory issue — never a strict failure —
+  // until DOCS-771 decides per-version image paths.
+  await syncDocSource(source(), { contentDir, publicDir });
+  const otherSrc = path.join(dir, "src-images", "logo-v2.svg");
+  await writeFile(otherSrc, "<svg><title>changed</title></svg>");
+  const second = source();
+  second.images = [{ path: "/images/logo.svg", sourcePath: otherSrc }];
+  // Strict mode must not throw on the collision.
+  const result = await syncDocSource(second, { contentDir, publicDir });
+  assert.deepEqual(result.issues.imageCollisions, [
+    { path: "images/logo.svg", source: otherSrc },
+  ]);
+  // The copy still happens: last writer wins, as before.
+  const copied = await readFile(path.join(publicDir, "images", "logo.svg"), "utf8");
+  assert.match(copied, /changed/);
+});
+
+test("re-copying an identical image records no collision", async () => {
+  await syncDocSource(source(), { contentDir, publicDir });
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  assert.deepEqual(result.issues.imageCollisions, []);
 });
 
 test("non-strict mode reports issues in the result instead of throwing", async () => {

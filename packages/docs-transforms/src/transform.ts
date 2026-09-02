@@ -414,6 +414,173 @@ export function selfCloseVoidElements(content: string): string {
   );
 }
 
+// Raw-text elements: parse5 (via rehype-raw) treats their content as opaque
+// text until the matching close tag, so an unclosed one swallows every block
+// after it and the sanitizer then strips the lot, silently reducing the page
+// to whatever preceded the opener. parse5 also ignores the self-closing slash
+// on them, so `<iframe src=... />` swallows content the same way.
+const RAW_TEXT_ELEMENTS = new Set(["script", "style", "iframe", "textarea", "title", "xmp"]);
+
+// Void elements never take a close tag, so they are depth-neutral in the
+// nesting scan below.
+const VOID_SET = new Set(VOID_ELEMENTS.split("|"));
+
+// Any open or close tag. The lookahead after the name rejects autolink-shaped
+// text (`<https://x>`); the attribute alternatives are disjoint (quoted values
+// may contain ">", nothing matches more than one branch), so the regex cannot
+// backtrack pathologically on unclosed input.
+const HTML_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+
+/** Result of `scanHtmlContent`: structural defects in a page's raw HTML. */
+export interface HtmlScanResult {
+  /** The input with every `<include>` element removed, line count preserved. */
+  content: string;
+  /** First raw-text element opened but never closed (1-based line), else null. */
+  unclosedRawText: { tag: string; line: number } | null;
+  /** 1-based lines of `<include>` open tags (all removed from `content`). */
+  includeLines: number[];
+  /** Deepest HTML element nesting reached outside code. */
+  maxNestingDepth: number;
+  /** 1-based line where `maxNestingDepth` was first reached (0 at depth 0). */
+  maxNestingLine: number;
+}
+
+// Index just past the `</tag ...>` close tag in `line` at or after `pos`, or
+// null when the tag is not closed on this line. Case-insensitive; the name
+// must be followed by ">", "/", or whitespace so `</scriptx>` does not close.
+function closeTagEnd(line: string, tag: string, pos: number): number | null {
+  const lower = line.toLowerCase();
+  const token = `</${tag}`;
+  let at = lower.indexOf(token, pos);
+  while (at !== -1) {
+    const after = lower[at + token.length];
+    if (after === ">" || after === "/" || (after !== undefined && /\s/.test(after))) {
+      const gt = line.indexOf(">", at + token.length);
+      if (gt !== -1) return gt + 1;
+    }
+    at = lower.indexOf(token, at + 1);
+  }
+  return null;
+}
+
+// Structural scan of a page's raw HTML, outside fenced and inline code, for the
+// sync-time validation in @coder/docs-build. Line-count preserving, so reported
+// lines refer to the file the author edits (run it on comment-stripped content):
+//
+// - Raw-text elements (script, style, iframe, ...) opened but never closed are
+//   reported: with allowDangerousHtml + rehype-raw one such opener swallows the
+//   rest of the page (see RAW_TEXT_ELEMENTS above).
+// - `<include>` elements are removed from the content and their lines reported:
+//   fumadocs-mdx's remarkInclude resolves them as build-machine file reads, an
+//   arbitrary-file-read primitive the day the pipeline emits .mdx.
+// - Element nesting depth is measured (a simple tag-depth count) so the caller
+//   can cap it before pathological nesting reaches the recursive sanitizer walk.
+export function scanHtmlContent(content: string): HtmlScanResult {
+  const lines = content.split("\n");
+  let plain: FenceState = { inFence: false, marker: "", markerLen: 0 };
+  let quoted: FenceState = { inFence: false, marker: "", markerLen: 0 };
+  // Inside a raw-text element or an <include> the body is opaque: no markdown,
+  // no nested tags, only the matching close tag ends it.
+  let rawTag: string | null = null;
+  let rawOpenLine = -1;
+  let inInclude = false;
+  const includeLines: number[] = [];
+  let depth = 0;
+  let maxNestingDepth = 0;
+  let maxNestingLine = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    if (rawTag === null && !inInclude) {
+      const s = stepFence(line, plain, quoted);
+      plain = s.plain;
+      quoted = s.quoted;
+      if (s.fenced) continue;
+    }
+    let result = "";
+    let pos = 0;
+    while (pos < line.length) {
+      if (rawTag !== null) {
+        const end = closeTagEnd(line, rawTag, pos);
+        if (end === null) {
+          result += line.slice(pos);
+          pos = line.length;
+        } else {
+          result += line.slice(pos, end);
+          pos = end;
+          rawTag = null;
+        }
+        continue;
+      }
+      if (inInclude) {
+        // The include body (a file path) is dropped along with the element.
+        const end = closeTagEnd(line, "include", pos);
+        pos = end === null ? line.length : end;
+        if (end !== null) inInclude = false;
+        continue;
+      }
+      // An inline code span is opaque: a tag inside backticks is not HTML.
+      // Handle whichever comes first, the span or the next tag.
+      const tick = line.indexOf("`", pos);
+      HTML_TAG.lastIndex = pos;
+      const m = HTML_TAG.exec(line);
+      if (!m && tick === -1) {
+        result += line.slice(pos);
+        pos = line.length;
+        continue;
+      }
+      if (tick !== -1 && (!m || tick < m.index)) {
+        result += line.slice(pos, tick);
+        const spanLen = inlineCodeSpanLen(line, tick);
+        result += line.slice(tick, tick + spanLen);
+        pos = tick + spanLen;
+        continue;
+      }
+      const match = m as RegExpExecArray;
+      const tag = (match[2] as string).toLowerCase();
+      const isClose = match[1] === "/";
+      const selfClosed = (match[3] as string).trim().endsWith("/");
+      result += line.slice(pos, match.index);
+      pos = match.index + match[0].length;
+      if (tag === "include") {
+        // Open tag and body are dropped; a stray close tag is dropped too.
+        if (!isClose) {
+          includeLines.push(i + 1);
+          if (!selfClosed) inInclude = true;
+        }
+        continue;
+      }
+      result += match[0];
+      if (RAW_TEXT_ELEMENTS.has(tag)) {
+        // A close tag outside any raw-text body is inert.
+        if (!isClose) {
+          rawTag = tag;
+          rawOpenLine = i + 1;
+        }
+        continue;
+      }
+      if (VOID_SET.has(tag)) continue;
+      if (isClose) {
+        depth = Math.max(0, depth - 1);
+        continue;
+      }
+      if (selfClosed) continue;
+      depth++;
+      if (depth > maxNestingDepth) {
+        maxNestingDepth = depth;
+        maxNestingLine = i + 1;
+      }
+    }
+    if (result !== line) lines[i] = result.trimEnd();
+  }
+  return {
+    content: lines.join("\n"),
+    unclosedRawText: rawTag === null ? null : { tag: rawTag, line: rawOpenLine },
+    includeLines,
+    maxNestingDepth,
+    maxNestingLine,
+  };
+}
+
 // Thrown by parseFrontmatter for an invalid leading YAML block, so callers can
 // attribute the failure to the source file instead of a raw YAMLException.
 export class FrontmatterError extends Error {

@@ -18,13 +18,14 @@ export {
   normalizeAngleBrackets,
   escapeCurlyBraces,
   selfCloseVoidElements,
+  scanHtmlContent,
   parseFrontmatter,
   FrontmatterError,
   extractTitle,
   rewriteTarget,
   rewriteContent,
 } from "./transform.js";
-export type { RewriteContext } from "./transform.js";
+export type { HtmlScanResult, RewriteContext } from "./transform.js";
 
 export {
   buildDirRoutes,

@@ -13,6 +13,7 @@ import {
   normalizeAngleBrackets,
   escapeCurlyBraces,
   selfCloseVoidElements,
+  scanHtmlContent,
   extractTitle,
   FrontmatterError,
   parseFrontmatter,
@@ -167,6 +168,52 @@ test("selfCloseVoidElements leaves an opener with an unpaired quote unmatched", 
   // self-closed before the ReDoS fix and is intentionally left alone now.
   // Malformed HTML, and the transform is an .mdx-forward no-op today.
   assert.equal(selfCloseVoidElements("<img alt=Bob's>"), "<img alt=Bob's>");
+});
+
+test("scanHtmlContent reports an unclosed raw-text element by tag and source line", () => {
+  const { unclosedRawText } = scanHtmlContent("# T\n\n<script>\nvar x = 1\n\nSwallowed.\n");
+  assert.deepEqual(unclosedRawText, { tag: "script", line: 3 });
+  // parse5 ignores the self-closing slash on raw-text elements, so a
+  // "self-closed" iframe swallows content the same way.
+  const iframe = scanHtmlContent('<iframe src="https://x" />\n\nSwallowed.\n');
+  assert.deepEqual(iframe.unclosedRawText, { tag: "iframe", line: 1 });
+});
+
+test("scanHtmlContent accepts closed raw-text elements and code-span/fence mentions", () => {
+  assert.equal(scanHtmlContent("<script>\nvar x = 1\n</script>\n").unclosedRawText, null);
+  assert.equal(scanHtmlContent('<iframe src="x"></iframe>').unclosedRawText, null);
+  // Inside inline code or a fence a tag is a code node, never raw HTML.
+  assert.equal(scanHtmlContent("use the `<script>` tag").unclosedRawText, null);
+  assert.equal(scanHtmlContent("```html\n<script>\n```\n").unclosedRawText, null);
+  // `</scriptx>` must not close a script element.
+  assert.deepEqual(scanHtmlContent("<script></scriptx>").unclosedRawText, {
+    tag: "script",
+    line: 1,
+  });
+});
+
+test("scanHtmlContent strips <include> elements and records their lines", () => {
+  const scan = scanHtmlContent("before\n\n<include>../../../../.env</include>\n\nafter\n");
+  assert.deepEqual(scan.includeLines, [3]);
+  assert.doesNotMatch(scan.content, /include|\.env/);
+  // Line count is preserved so caller-side line attribution stays valid.
+  assert.equal(scan.content.split("\n").length, 6);
+  assert.match(scan.content, /before\n\n\n\nafter\n/);
+  // Inside a fence an include is a code example, not an element.
+  const fenced = scanHtmlContent("```\n<include>x</include>\n```\n");
+  assert.deepEqual(fenced.includeLines, []);
+  assert.match(fenced.content, /<include>x<\/include>/);
+});
+
+test("scanHtmlContent measures element nesting depth, ignoring voids and autolinks", () => {
+  const nested = scanHtmlContent("<div><div><span>x</span></div></div>");
+  assert.equal(nested.maxNestingDepth, 3);
+  assert.equal(nested.maxNestingLine, 1);
+  // Void elements and self-closed tags never nest; autolinks are not tags.
+  const flat = scanHtmlContent("<br>\n<img src=x>\n<Gate feature=x />\n<https://example.com>\n");
+  assert.equal(flat.maxNestingDepth, 0);
+  // An unbalanced close never drives the depth negative.
+  assert.equal(scanHtmlContent("</div></div><div>x</div>").maxNestingDepth, 1);
 });
 
 test("escapeCurlyBraces leaves braces inside a raw HTML block untouched", () => {
