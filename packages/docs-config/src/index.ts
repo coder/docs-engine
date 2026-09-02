@@ -19,7 +19,12 @@ export type {
 
 export { IMAGE_EXTENSIONS } from "./content.js";
 
-export { manifestNodeSchema, manifestSchema, parseManifest } from "./manifest.js";
+export {
+  manifestNodeSchema,
+  manifestSchema,
+  MAX_MANIFEST_DEPTH,
+  parseManifest,
+} from "./manifest.js";
 
 export {
   docsRenderContextSchema,

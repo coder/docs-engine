@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { DocImage, DocSource } from "@coder/docs-config";
 import {
@@ -14,9 +14,18 @@ import {
   normalizeStepHeadings,
   rewriteContent,
   type RewriteContext,
+  scanHtmlContent,
   selfCloseVoidElements,
   stripHtmlComments,
 } from "@coder/docs-transforms";
+
+/**
+ * Maximum HTML element nesting depth allowed in one page. The real corpus nests
+ * a handful of levels (tables inside tabs inside gates); the rehype sanitizer
+ * walks the tree recursively, so pathological nesting must fail here with an
+ * attributed issue instead of a bare RangeError mid-build.
+ */
+const MAX_HTML_NESTING_DEPTH = 100;
 
 /**
  * Options for `syncDocSource`.
@@ -82,12 +91,41 @@ export interface SyncIssues {
   unresolvedImages: { source: string; target: string }[];
   /** Files with an HTML comment opened with `<!--` that never closes. */
   unclosedComments: { source: string; line: number }[];
+  /**
+   * Files with a raw-text element (`script`, `style`, `iframe`, `textarea`,
+   * `title`, `xmp`) opened but never closed. rehype-raw parses such an opener
+   * as swallowing every following block, which the sanitizer then strips.
+   */
+  unclosedRawText: { source: string; line: number; tag: string }[];
+  /**
+   * Files with a tag whose closing ">" never arrives by end of file (a
+   * non-raw-text name, e.g. `<div a="` left open). parse5's tokenizer stays
+   * inside the tag to end of input, so the rest of the page is swallowed
+   * exactly as with an unclosed raw-text element.
+   */
+  unterminatedTags: { source: string; line: number; tag: string }[];
+  /**
+   * Files containing an `<include>` element. fumadocs-mdx's remarkInclude
+   * resolves it as a build-machine file read, an arbitrary-file-read primitive
+   * the day the pipeline emits `.mdx`; lenient mode strips it from the output.
+   */
+  includeElements: { source: string; line: number }[];
+  /** Files whose HTML element nesting exceeds `MAX_HTML_NESTING_DEPTH`. */
+  excessiveNesting: { source: string; line: number; depth: number }[];
   /** Files whose leading `---` block is not valid YAML frontmatter. */
   malformedFrontmatter: { source: string; reason: string }[];
   /** Output paths claimed by more than one source file. */
   outputCollisions: { outRel: string; sources: string[] }[];
   /** Manifest routes with no backing source file. */
   missingManifestRoutes: { route: string; path: string | null }[];
+  /**
+   * Images copied over an existing `publicDir` file with different bytes, with
+   * the incoming source path (the prior writer is unknown). Advisory only,
+   * never a strict failure: the multi-version apps intentionally share one
+   * `publicDir` until DOCS-771 decides per-version image paths, so every sync
+   * after the first would otherwise fail on a legitimately changed image.
+   */
+  imageCollisions: { path: string; source: string }[];
 }
 
 /** Summary returned by a successful `syncDocSource`. */
@@ -119,17 +157,28 @@ function emptyIssues(): SyncIssues {
     unmappedLinks: [],
     unresolvedImages: [],
     unclosedComments: [],
+    unclosedRawText: [],
+    unterminatedTags: [],
+    includeElements: [],
+    excessiveNesting: [],
     malformedFrontmatter: [],
     outputCollisions: [],
     missingManifestRoutes: [],
+    imageCollisions: [],
   };
 }
 
+// imageCollisions is deliberately absent: it is advisory only (see SyncIssues)
+// and is collected during the write phase, after this strict-mode check ran.
 function hasIssues(i: SyncIssues): boolean {
   return (
     i.unmappedLinks.length > 0 ||
     i.unresolvedImages.length > 0 ||
     i.unclosedComments.length > 0 ||
+    i.unclosedRawText.length > 0 ||
+    i.unterminatedTags.length > 0 ||
+    i.includeElements.length > 0 ||
+    i.excessiveNesting.length > 0 ||
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
     i.missingManifestRoutes.length > 0
@@ -156,6 +205,34 @@ function formatIssues(i: SyncIssues): string {
     parts.push(
       `${i.unclosedComments.length} unterminated HTML comment(s):\n${i.unclosedComments
         .map((u) => `  ${u.source}:${u.line}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.unclosedRawText.length > 0) {
+    parts.push(
+      `${i.unclosedRawText.length} unclosed raw-text element(s) (swallows the rest of the page):\n${i.unclosedRawText
+        .map((u) => `  ${u.source}:${u.line} <${u.tag}>`)
+        .join("\n")}`,
+    );
+  }
+  if (i.unterminatedTags.length > 0) {
+    parts.push(
+      `${i.unterminatedTags.length} tag(s) never terminated by ">" (swallows the rest of the page):\n${i.unterminatedTags
+        .map((u) => `  ${u.source}:${u.line} <${u.tag}>`)
+        .join("\n")}`,
+    );
+  }
+  if (i.includeElements.length > 0) {
+    parts.push(
+      `${i.includeElements.length} <include> element(s) (not supported; resolves as a build-machine file read under .mdx):\n${i.includeElements
+        .map((u) => `  ${u.source}:${u.line}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.excessiveNesting.length > 0) {
+    parts.push(
+      `${i.excessiveNesting.length} file(s) with HTML nested deeper than ${MAX_HTML_NESTING_DEPTH} levels:\n${i.excessiveNesting
+        .map((u) => `  ${u.source}:${u.line} (depth ${u.depth})`)
         .join("\n")}`,
     );
   }
@@ -344,9 +421,39 @@ export async function syncDocSource(
       issues.unclosedComments.push({ source: rel, line: stripped.unclosedCommentLine });
     }
 
+    // Structural HTML validation on the comment-stripped, line-count-preserved
+    // content, so its reported lines match the source file too. Frontmatter
+    // lines are blanked first (they are dropped just below anyway) so YAML that
+    // merely mentions a tag cannot trip the scan.
+    let scanInput = stripped.content;
+    if (frontmatterEnd > 0) {
+      const scanLines = scanInput.split("\n");
+      for (let i = 0; i < frontmatterEnd && i < scanLines.length; i++) scanLines[i] = "";
+      scanInput = scanLines.join("\n");
+    }
+    const scanned = scanHtmlContent(scanInput);
+    if (scanned.unclosedRawText !== null) {
+      issues.unclosedRawText.push({ source: rel, ...scanned.unclosedRawText });
+    }
+    if (scanned.unterminatedTag !== null) {
+      issues.unterminatedTags.push({ source: rel, ...scanned.unterminatedTag });
+    }
+    for (const line of scanned.includeLines) {
+      issues.includeElements.push({ source: rel, line });
+    }
+    if (scanned.maxNestingDepth > MAX_HTML_NESTING_DEPTH) {
+      issues.excessiveNesting.push({
+        source: rel,
+        line: scanned.maxNestingLine,
+        depth: scanned.maxNestingDepth,
+      });
+    }
+
     // Strip the leading frontmatter block and the body H1 in one pass so neither
-    // survives beneath the injected frontmatter.
-    let body = stripped.content;
+    // survives beneath the injected frontmatter. The scanned content (with any
+    // <include> elements removed) carries forward; in strict mode an include
+    // already failed above, in lenient mode the recorded strip is the output.
+    let body = scanned.content;
     if (frontmatterEnd > 0 || h1Line >= 0) {
       const lines = body.split("\n");
       const drop = new Set<number>();
@@ -420,6 +527,14 @@ export async function syncDocSource(
       const rel = image.path.replace(/^\/+/, "");
       const dest = path.join(publicDir, rel);
       await mkdir(path.dirname(dest), { recursive: true });
+      // publicDir may be shared across versions (and main syncs last today), so
+      // overwriting an existing copy with different bytes silently changes what
+      // an already-synced version serves. Record it — advisory only, never a
+      // strict failure (see SyncIssues.imageCollisions) — before overwriting.
+      const existing = await readFile(dest).catch(() => null);
+      if (existing !== null && !existing.equals(await readFile(image.sourcePath))) {
+        issues.imageCollisions.push({ path: rel, source: image.sourcePath });
+      }
       await cp(image.sourcePath, dest);
       imagesCopied++;
     }
