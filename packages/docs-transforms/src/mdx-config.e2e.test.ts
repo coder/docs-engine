@@ -10,10 +10,14 @@ import { coderMdxOptions } from "./mdx-config.js";
 // compiled output. These exist because the sanitizer sits mid-pipeline, and its
 // failure mode is silent stripping of whatever another plugin produced.
 
-async function compileMd(md: string): Promise<string> {
+async function compileMdFile(md: string) {
   const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
   const processor = createProcessor({ ...resolved, format: "md" });
-  return String(await processor.process({ value: md, path: "e2e.md" }));
+  return await processor.process({ value: md, path: "e2e.md" });
+}
+
+async function compileMd(md: string): Promise<string> {
+  return String(await compileMdFile(md));
 }
 
 // One node of the tree `renderMd` returns: the JSX type (a string — intrinsic
@@ -494,4 +498,40 @@ test("e2e: an accordion title with character references renders the literal text
   const accordions = findAll(tree, "Accordion");
   assert.equal(accordions.length, 1);
   assert.equal(accordions[0]?.props.title, "Use <code> blocks");
+});
+
+test("e2e: gated content renders in the page body but is withheld from structuredData", async () => {
+  // `remarkStructure` runs after `remarkConditionalContent` and by default
+  // descends into a Gate's children, which would make gated text searchable
+  // by every tier. `remarkStructureOptions` withholds the Gate subtree from
+  // the structure pass while leaving the tree — and so the rendered body —
+  // untouched.
+  const file = await compileMdFile(
+    [
+      "# Title",
+      "",
+      "Public paragraph.",
+      "",
+      '<div data-cond="premium">',
+      "",
+      "## Premium heading",
+      "",
+      "Premium-only secret body.",
+      "",
+      "</div>",
+      "",
+      "Trailing public paragraph.",
+      "",
+    ].join("\n"),
+  );
+  const out = String(file);
+  assert.match(out, /Gate/);
+  assert.match(out, /Premium-only secret body/);
+
+  const structuredData = JSON.stringify(file.data.structuredData);
+  assert.doesNotMatch(structuredData, /Premium-only secret body/);
+  assert.doesNotMatch(structuredData, /Premium heading/);
+  // Ungated siblings on both sides of the gate are still indexed.
+  assert.match(structuredData, /Public paragraph/);
+  assert.match(structuredData, /Trailing public paragraph/);
 });
