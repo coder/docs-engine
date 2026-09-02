@@ -16,7 +16,7 @@ This is the presentation layer the renderer mounts around synced content: no bui
 
 ## Conditional content (`docs-context`)
 
-`DocsContextProvider` supplies the deployment's `DocsRenderContext` to the `Gate` and `Var` components the MDX pipeline emits from the corpus's conditional-content markers (decisions: DOCS-768, DOCS-770).
+`DocsContextProvider` supplies the deployment's `DocsRenderContext` to the `Gate` and `Var` components the MDX pipeline emits from the corpus's conditional-content markers.
 The authoring side of that contract is documented in the `@coder/docs-transforms` README.
 
 A source is either a static context (the public site and the offline export pass `FAIL_CLOSED_DOCS_RENDER_CONTEXT`) or `{ fetch }`, which the in-product embed uses to read the live context from the deployment's authenticated API.

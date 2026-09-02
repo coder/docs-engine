@@ -1,5 +1,5 @@
-// The one home of the raw-HTML tag tokenizer (DOCS-846), shared by every
-// consumer that must agree on what a tag is:
+// The one home of the raw-HTML tag tokenizer, shared by every consumer that
+// must agree on what a tag is:
 //
 // - the plugins that convert a `<div ...>` block into a component (tabs,
 //   conditional-content gates) use `divDelta`/`splitAtClosingDiv` to find the
@@ -45,9 +45,9 @@ export const RAW_TEXT_ELEMENTS: ReadonlySet<string> = new Set([
 // as text. Every consumer treats it as raw text that can never be closed:
 // `scanTags` bails (an enclosing div can never close again, so the block fails
 // closed), and `scanHtmlContent` reports it as an unclosed raw-text element.
-// Before DOCS-846 the two scanners diverged here — one bailed, the other let it
-// pass as an ordinary tag — which is exactly the class of drift this module
-// exists to end.
+// The two scanners once diverged here — one bailed, the other let it pass as
+// an ordinary tag — which is exactly the class of drift this module exists to
+// end.
 export const PLAINTEXT_ELEMENT = "plaintext";
 
 /** Whether `name` (lowercased) opens raw text: the listed elements or `plaintext`. */

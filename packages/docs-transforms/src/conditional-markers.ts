@@ -1,4 +1,4 @@
-// Build-time validation of the conditional-content markers (decision: DOCS-768):
+// Build-time validation of the conditional-content markers:
 //
 //   <div data-cond="premium">...</div>     -> <Gate cond="premium">...</Gate>
 //   <div data-feature="<flag>">...</div>   -> <Gate feature="<flag>">...</Gate>

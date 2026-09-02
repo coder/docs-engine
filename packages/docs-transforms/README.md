@@ -10,7 +10,7 @@ The pure logic behind the Coder docs sync: the part that turns the `docs/` corpu
 - `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, conditional-content gates, and step-heading TOC numbering.
 - `conditional-markers` is the build-time validator for the conditional-content markers.
   It parses a page into the same mdast the rewrite plugin walks and judges every marker with the plugin's own exported grammar and gate-termination walk, so the validator and the rewrite cannot disagree about what is a marker or whether a gate is closed.
-- `mdx-plugins/html-delimiters` is the one home of the raw-HTML tag tokenizer (DOCS-846): the `<div>` delimiter arithmetic the tabs and gate plugins split blocks with, the tag scan the marker validator uses, and the raw-text element vocabulary and quote-aware tag terminator that `transform`'s line-oriented structural scan shares.
+- `mdx-plugins/html-delimiters` is the one home of the raw-HTML tag tokenizer: the `<div>` delimiter arithmetic the tabs and gate plugins split blocks with, the tag scan the marker validator uses, and the raw-text element vocabulary and quote-aware tag terminator that `transform`'s line-oriented structural scan shares.
   Tokenizer behavior is added there, never beside a consumer; two copies have disagreed before, and each disagreement was a real defect.
 
 Everything here is pure and side-effect-free (no filesystem or network access), so the behavior can be pinned by unit tests without running the full sync.
@@ -36,7 +36,7 @@ It lives on a subpath rather than in the package barrel so the base package stay
 ## Conditional content: gates and deployment values
 
 A page can show a block only to deployments that qualify, and can print a deployment's own values inline.
-Both are authored as plain HTML so the corpus stays valid `.md` and still renders on GitHub (decision: DOCS-768).
+Both are authored as plain HTML so the corpus stays valid `.md` and still renders on GitHub.
 
 | Marker                                          | Renders when                                       |
 | ----------------------------------------------- | -------------------------------------------------- |
@@ -68,7 +68,7 @@ Never gate a secret; gate the parts of the documentation that would only confuse
 
 What gating does guarantee is that it fails closed.
 Until the deployment context resolves (and if it never does), gated blocks render nothing, and any marker the pipeline did not rewrite is hidden by a theme rule rather than shown.
-Gated text is also kept out of the shared build-time search index (DOCS-830): `coderMdxOptions` makes the structure extraction that feeds the index skip every `Gate` subtree, because that index is built once and served to every deployment.
+Gated text is also kept out of the shared build-time search index: `coderMdxOptions` makes the structure extraction that feeds the index skip every `Gate` subtree, because that index is built once and served to every deployment.
 That is still a display property, not secrecy; the gated prose remains in the page bundle.
 
 ## Security: the corpus is untrusted

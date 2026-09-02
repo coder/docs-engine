@@ -810,7 +810,7 @@ test("rewriteContent rewrites unquoted src/href attribute values", () => {
 });
 
 test("scanHtmlContent treats <plaintext> as raw text that never closes, like the div scanner", () => {
-  // Before DOCS-846 the two tokenizers diverged here: the div scanner bailed on
+  // The two tokenizers once diverged here: the div scanner bailed on
   // `<plaintext>` (raw text to EOF, no end tag exists) while this scan let it
   // pass as an ordinary element. parse5 never leaves the PLAINTEXT state, so
   // `</plaintext>` is content and the rest of the page is swallowed: report it

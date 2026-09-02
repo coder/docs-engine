@@ -422,7 +422,7 @@ export function selfCloseVoidElements(content: string): string {
 // on them, so `<iframe src=... />` swallows content the same way. The element
 // vocabulary (`RAW_TEXT_ELEMENTS`, `PLAINTEXT_ELEMENT`) and the quote-aware
 // tag terminator are imported from mdx-plugins/html-delimiters.ts, the one
-// home of the tokenizer (DOCS-846), so this line-oriented scan and the
+// home of the tokenizer, so this line-oriented scan and the
 // per-node `<div>` scanner the plugins use can never disagree on what is
 // raw text or where a tag ends. What stays here is the driver they do not
 // share: walking Markdown source line by line, masking fences and inline
