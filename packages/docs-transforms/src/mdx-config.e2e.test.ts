@@ -54,12 +54,46 @@ test("e2e: a tabs block inside raw wrapper HTML still renders as Tabs", async ()
 });
 
 test("e2e: a markdown table inside a tabs block keeps its cells", async () => {
-  // The sanitizer sanitizes Tab children as their own fragment; the table must
-  // satisfy its own ancestor constraints there instead of being dropped.
+  // Tab children pass through the sanitizer inside their placeholder; the
+  // table must satisfy its own ancestor constraints there instead of being
+  // dropped.
   const out = await compileMd('<div class="tabs">\n\n## UI\n\n| H |\n| - |\n| cellA |\n\n</div>\n');
   assert.match(out, /Tabs/);
   assert.match(out, /cellA/);
   assert.match(out, /"td"/);
+});
+
+test("e2e: a table row inside a Gate inside a table survives intact", async () => {
+  // The Gate's tr/td have their table ancestor OUTSIDE the MDX node. If the
+  // sanitizer detached the Gate's children into their own fragment, the row
+  // would lose its ancestry, unwrap to bare text, and foster-parent outside
+  // the table.
+  const out = await compileMd(
+    [
+      "<table>",
+      "<tbody>",
+      "<tr><td>always</td></tr>",
+      "",
+      '<div data-cond="premium">',
+      "",
+      "<tr><td>premium row</td></tr>",
+      "",
+      "</div>",
+      "",
+      "</tbody>",
+      "</table>",
+      "",
+    ].join("\n"),
+  );
+  assert.match(out, /Gate/);
+  // The tr/td compile as elements that are the Gate's OWN children — not
+  // unwrapped to a bare text child of the Gate, and not foster-parented out of
+  // the Gate into the surrounding table.
+  assert.match(
+    out,
+    /Gate, \{\s*cond: "premium",\s*children: _jsx\(_components\.tr, \{\s*children: _jsx\(_components\.td, \{\s*children: "premium row"/,
+  );
+  assert.doesNotMatch(out, /Gate, \{\s*cond: "premium",\s*children: "premium row"/);
 });
 
 test("e2e: fenced code keeps Shiki classes and inline token styles", async () => {
@@ -93,4 +127,15 @@ test("e2e: conditional-content markers compile to Gate and Var elements", async 
   assert.match(out, /Callout/);
   // The rewritten output carries no raw marker attributes.
   assert.doesNotMatch(out, /data-cond/);
+});
+
+test("e2e: a gating marker the remark plugin does not rewrite keeps its attribute", async () => {
+  // Only div markers are rewritten to Gate; any other marker must keep its
+  // attribute so the theme's backstop rule ([data-cond]{display:none}) hides
+  // the content instead of displaying it to every tier. (The backstop is a
+  // visual mitigation — the bytes still ship; content removal is DOCS-829.)
+  const out = await compileMd(
+    '| plan |\n| - |\n| <span data-cond="premium">premium-only</span> |\n',
+  );
+  assert.match(out, /"data-cond": "premium"/);
 });

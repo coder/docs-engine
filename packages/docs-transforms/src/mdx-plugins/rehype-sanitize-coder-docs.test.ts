@@ -117,15 +117,28 @@ test("strips data-fd-step from non-heading elements (raw HTML cannot forge steps
   assert.doesNotMatch(out, /data-fd-step/);
 });
 
-test("admits the conditional-content marker attributes on their elements only", () => {
+test("admits the gating marker attributes on every element (fail closed)", () => {
   // The gating markers (decision: DOCS-768) must survive sanitize so the theme's
-  // fail-closed rule can hide any marker the remark plugin did not rewrite.
+  // fail-closed rule (`[data-cond],[data-feature]{display:none}`) can hide any
+  // marker the remark plugin did not rewrite. Stripping the attribute from a
+  // non-div element would keep the content but lose the marker — gating would
+  // fail OPEN. A stray marker attribute can only hide content, never reveal it.
   const kept = sanitizeHtml('<div data-cond="premium">x</div><div data-feature="f">y</div>');
   assert.match(kept, /data-cond="premium"/);
   assert.match(kept, /data-feature="f"/);
+  assert.match(sanitizeHtml('<span data-cond="premium">x</span>'), /data-cond="premium"/);
+  assert.match(
+    sanitizeHtml('<table><tbody><tr><td data-cond="premium">x</td></tr></tbody></table>'),
+    /<td data-cond="premium">x<\/td>/,
+  );
+});
+
+test("admits the var marker attribute on span only", () => {
+  // Unlike the gating attributes, data-var has no fail-closed CSS backstop to
+  // feed (Var renders content rather than hiding it), so it stays scoped to
+  // the one element the authoring convention uses.
   assert.match(sanitizeHtml('<span data-var="access_url"></span>'), /data-var="access_url"/);
-  // Not on arbitrary elements.
-  assert.doesNotMatch(sanitizeHtml('<td data-cond="premium">x</td>'), /data-cond/);
+  assert.doesNotMatch(sanitizeHtml('<p data-var="access_url">x</p>'), /data-var/);
 });
 
 test("does not mutate the shared defaultSchema", () => {
@@ -232,6 +245,31 @@ test("preserves an MDX node nested inside a plain hast element", () => {
   assert.ok(callout, "Callout survives inside the list item");
   assert.equal(callout.name, "Callout");
   assert.match(JSON.stringify(callout.children), /inside a list/);
+});
+
+test("keeps ancestor context across an MDX boundary: a row inside a Gate inside a table", () => {
+  // MDX children must not be sanitized as a detached fragment: a tr/td whose
+  // table ancestor sits OUTSIDE the Gate would lose its ancestry and get
+  // unwrapped to text that foster-parents outside the table.
+  const gate: HastNode = {
+    type: "mdxJsxFlowElement",
+    name: "Gate",
+    attributes: [{ type: "mdxJsxAttribute", name: "cond", value: "premium" }],
+    children: [el("tr", [el("td", [text("premium cell")])])],
+  };
+  const tree: HastNode = {
+    type: "root",
+    children: [el("table", [el("tbody", [el("tr", [el("td", [text("always")])]), gate])])],
+  };
+
+  rehypeSanitizeCoderDocs()(tree);
+
+  const restored = JSON.stringify(tree);
+  assert.match(restored, /"Gate"/);
+  assert.match(restored, /premium cell/);
+  // The row survives as elements inside the Gate, not as unwrapped text.
+  const gateTags = collectTags(gate);
+  assert.deepEqual(gateTags, ["tr", "td"]);
 });
 
 test("keeps ancestor context: a table nested under a wrapper keeps its cells", () => {

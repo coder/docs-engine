@@ -23,10 +23,14 @@
 // walk below replaces each one with an inert placeholder element carrying an
 // unguessable per-run token, sanitizes the whole tree in a single pass (so the
 // schema's ancestor constraints — td needs its table, li its list — see the
-// real tree shape), and then restores the originals. MDX children are
-// sanitized recursively the same way first. Attacker HTML cannot forge a
-// placeholder: it cannot know the token, and every placeholder left over after
-// restoration is deleted.
+// real tree shape), and then restores the originals. An MDX node's own hast
+// children ride along inside its placeholder rather than being detached into
+// a separate fragment, so they keep their real ancestors during that single
+// pass: a tr inside a Gate inside a table still sees the table and survives
+// (`hast-util-sanitize` walks the full ancestor stack, and the placeholder in
+// between does not break it). Attacker HTML cannot forge a placeholder: it
+// cannot know the token, and every placeholder left over after restoration is
+// deleted.
 
 import { randomUUID } from "node:crypto";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
@@ -81,6 +85,19 @@ export const coderSanitizeSchema: Schema = {
   tagNames: [...(defaultSchema.tagNames ?? []), "video", "track"],
   attributes: {
     ...defaultSchema.attributes,
+    // Conditional-content markers (decision: DOCS-768) are admitted on EVERY
+    // element, not just the div/span the authoring convention uses: the
+    // theme's backstop rule (`[data-cond],[data-feature]{display:none}`)
+    // only works on markers that survive sanitize. Stripping the attribute
+    // from a `<span data-cond>` or `<td data-cond>` would keep the content but
+    // lose the marker — gating fails OPEN. A stray marker attribute can only
+    // ever hide content, never reveal it, so admitting it globally is safe.
+    //
+    // NOTE: that CSS rule is a visual MITIGATION, not content removal — the
+    // gated text still ships in the prerendered HTML, view-source, and
+    // structuredData. It is not a gating guarantee; removing gated content
+    // from the export at build time is DOCS-829.
+    "*": [...(defaultSchema.attributes?.["*"] ?? []), "dataCond", "dataFeature"],
     h1: [...(defaultSchema.attributes?.h1 ?? []), "dataFdStep"],
     h2: [...(defaultSchema.attributes?.h2 ?? []), "dataFdStep"],
     h3: [...(defaultSchema.attributes?.h3 ?? []), "dataFdStep"],
@@ -101,11 +118,9 @@ export const coderSanitizeSchema: Schema = {
     ],
     source: ["src", "srcSet", "sizes", "media", "type"],
     track: ["src", "srcLang", "kind", "label", "default"],
-    // Conditional-content markers (decision: DOCS-768), scoped to the elements
-    // the authoring convention uses so raw HTML cannot stamp them elsewhere.
-    // They must survive sanitize for the theme's fail-closed hide rule to work
-    // on any marker the remark plugin did not rewrite.
-    div: [...(defaultSchema.attributes?.div ?? []), "dataCond", "dataFeature"],
+    // The var marker (also DOCS-768) stays span-scoped: unlike the gating
+    // attributes it has no fail-closed CSS backstop to feed, and Var renders
+    // content rather than hiding it.
     span: [...(defaultSchema.attributes?.span ?? []), "dataVar"],
   },
   protocols: {
@@ -127,30 +142,30 @@ interface MaskState {
   stash: HastNode[];
 }
 
-// Depth-first: swap every MDX node (at any depth) for a placeholder element,
-// recursing into the MDX node's own children first so raw HTML inside a
-// Tab/Callout is sanitized too. Non-renderable leftovers (`raw`, `doctype`)
-// are dropped here; everything else is left for `sanitize` to judge in place.
-function maskMdx(children: HastNode[], schema: Schema, state: MaskState): HastNode[] {
+// Depth-first: swap every MDX node (at any depth) for a placeholder element.
+// The MDX node's own hast children are masked recursively and carried INSIDE
+// the placeholder — not sanitized as a detached fragment — so the single
+// `sanitize` pass sees their real ancestor stack (a tr inside a Gate inside a
+// table keeps its table) while raw HTML inside a Tab/Callout is sanitized too.
+// Non-renderable leftovers (`raw`, `doctype`) are dropped here; everything
+// else is left for `sanitize` to judge in place.
+function maskMdx(children: HastNode[], state: MaskState): HastNode[] {
   const out: HastNode[] = [];
   for (const node of children) {
     if (MDX_PASSTHROUGH.has(node.type)) {
-      if (Array.isArray(node.children)) {
-        node.children = sanitizeFragment(node.children, schema, state.token);
-      }
       const slot = state.stash.length;
       state.stash.push(node);
       out.push({
         type: "element",
         tagName: MARKER_TAG,
         properties: { dataMdxSlot: `${state.token}:${slot}` },
-        children: [],
+        children: Array.isArray(node.children) ? maskMdx(node.children, state) : [],
       });
       continue;
     }
     if (node.type === "element" || node.type === "text" || node.type === "comment") {
       if (node.type === "element" && Array.isArray(node.children)) {
-        node.children = maskMdx(node.children, schema, state);
+        node.children = maskMdx(node.children, state);
       }
       out.push(node);
     }
@@ -158,8 +173,9 @@ function maskMdx(children: HastNode[], schema: Schema, state: MaskState): HastNo
   return out;
 }
 
-// Swap placeholders back for their stashed MDX nodes. A marker that does not
-// carry this run's token (attacker-authored raw HTML) or that reuses a slot is
+// Swap placeholders back for their stashed MDX nodes, adopting the marker's
+// now-sanitized children as the MDX node's own. A marker that does not carry
+// this run's token (attacker-authored raw HTML) or that reuses a slot is
 // deleted rather than resolved.
 function restoreMdx(children: HastNode[], state: MaskState, used: Set<number>): HastNode[] {
   const out: HastNode[] = [];
@@ -170,7 +186,15 @@ function restoreMdx(children: HastNode[], state: MaskState, used: Set<number>): 
       const slot = Number(index);
       if (token === state.token && Number.isInteger(slot) && !used.has(slot) && state.stash[slot]) {
         used.add(slot);
-        out.push(state.stash[slot] as HastNode);
+        const original = state.stash[slot] as HastNode;
+        if (Array.isArray(original.children)) {
+          original.children = restoreMdx(
+            Array.isArray(node.children) ? node.children : [],
+            state,
+            used,
+          );
+        }
+        out.push(original);
       }
       continue;
     }
@@ -180,19 +204,6 @@ function restoreMdx(children: HastNode[], state: MaskState, used: Set<number>): 
     out.push(node);
   }
   return out;
-}
-
-// Sanitize one child list as a fragment: mask MDX nodes, run `sanitize` once
-// over the whole fragment (ancestor constraints intact), restore the MDX nodes.
-function sanitizeFragment(children: HastNode[], schema: Schema, token: string): HastNode[] {
-  const state: MaskState = { token, stash: [] };
-  const masked = maskMdx(children, schema, state);
-  const clean = sanitize(
-    { type: "root", children: masked } as unknown as SanitizeInput,
-    withMarker(schema),
-  ) as unknown as HastNode;
-  const kept = Array.isArray(clean.children) ? clean.children : [];
-  return restoreMdx(kept, state, new Set());
 }
 
 // The schema must admit the placeholder element or `sanitize` would delete it.
@@ -209,10 +220,20 @@ function withMarker(schema: Schema): Schema {
 
 // Unified attacher. Used bare (`rehypeSanitizeCoderDocs`) it applies
 // `coderSanitizeSchema`; `[rehypeSanitizeCoderDocs, schema]` overrides it.
+// One pass over the whole tree — mask MDX nodes, run `sanitize` once (ancestor
+// constraints see the real tree shape), restore the MDX nodes.
 export function rehypeSanitizeCoderDocs(schema: Schema = coderSanitizeSchema) {
   return (tree: HastNode): void => {
-    if (Array.isArray(tree.children)) {
-      tree.children = sanitizeFragment(tree.children, schema, randomUUID());
+    if (!Array.isArray(tree.children)) {
+      return;
     }
+    const state: MaskState = { token: randomUUID(), stash: [] };
+    const masked = maskMdx(tree.children, state);
+    const clean = sanitize(
+      { type: "root", children: masked } as unknown as SanitizeInput,
+      withMarker(schema),
+    ) as unknown as HastNode;
+    const kept = Array.isArray(clean.children) ? clean.children : [];
+    tree.children = restoreMdx(kept, state, new Set());
   };
 }
