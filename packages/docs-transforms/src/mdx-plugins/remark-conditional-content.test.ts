@@ -72,11 +72,93 @@ test("nested plain divs inside a gate stay balanced", () => {
   assert.match(JSON.stringify(out[1]), /After\./);
 });
 
+test("a literal </div> inside an HTML comment does not close the gate early", () => {
+  // A phantom close here would rewrite the marker but emit "Secret two." as an
+  // ungated sibling — leaking it past both the Gate and the CSS backstop.
+  const out = run([
+    html('<div data-cond="premium">'),
+    para([text("Secret one.")]),
+    html("<!-- a stray </div> in a comment -->"),
+    para([text("Secret two.")]),
+    html("</div>"),
+    para([text("Public tail.")]),
+  ]);
+  assert.equal(out.length, 2);
+  const gate = out[0] as MdastNode;
+  assert.equal(gate.name, "Gate");
+  assert.match(JSON.stringify(gate.children), /Secret one\./);
+  assert.match(JSON.stringify(gate.children), /Secret two\./);
+  assert.doesNotMatch(JSON.stringify(out[1]), /Secret/);
+});
+
+test("a literal </div> inside a quoted attribute value does not close the gate early", () => {
+  const out = run([
+    html('<div data-cond="premium">'),
+    para([text("Secret one.")]),
+    html('<img alt="</div>" src="./x.png">'),
+    para([text("Secret two.")]),
+    html("</div>"),
+  ]);
+  assert.equal(out.length, 1);
+  const gate = out[0] as MdastNode;
+  assert.equal(gate.name, "Gate");
+  assert.match(JSON.stringify(gate.children), /Secret two\./);
+});
+
+test("a literal </div> inside a bogus comment does not close the gate early", () => {
+  // CommonMark HTML blocks types 3-5 (`<?`, `<!x`, `<![CDATA[`) reach the
+  // plugin as raw html nodes; a spec parser consumes each as a bogus comment
+  // through the first `>`, swallowing the `</div>` inside.
+  for (const construct of [
+    "<? a stray </div> in a processing instruction ?>",
+    "<!X a stray </div> in a declaration >",
+    "<![CDATA[ a stray </div> in a cdata section ]]>",
+  ]) {
+    const out = run([
+      html('<div data-cond="premium">'),
+      para([text("Secret one.")]),
+      html(construct),
+      para([text("Secret two.")]),
+      html("</div>"),
+      para([text("Public tail.")]),
+    ]);
+    assert.equal(out.length, 2, construct);
+    const gate = out[0] as MdastNode;
+    assert.equal(gate.name, "Gate", construct);
+    assert.match(JSON.stringify(gate.children), /Secret two\./);
+    assert.doesNotMatch(JSON.stringify(out[1]), /Secret/);
+  }
+});
+
 test("an unterminated gate div is left untouched", () => {
   const input = [html('<div data-cond="premium">'), para([text("Body.")])];
   const out = run(input);
   assert.equal((out[0] as MdastNode).type, "html");
   assert.equal((out[0] as MdastNode).value, '<div data-cond="premium">');
+});
+
+test("malformed markup inside a gate makes the gate swallow every remaining sibling", () => {
+  // The truncated tag poisons the depth count (divDelta = Infinity), so no
+  // later `</div>` — however many — can close the block. The gate must then
+  // consume to the end of the sibling list: leaving the marker un-rewritten
+  // fails open downstream, because rehype-raw drops the unterminated tag at
+  // the raw-node boundary and the next real `</div>` closes the kept marker
+  // div, pushing later siblings outside the CSS backstop.
+  const out = run([
+    html('<div data-cond="premium">'),
+    html('<div class="unterminated'),
+    html("</div> </div>"),
+    para([text("Secret C.")]),
+    html("</div>"),
+    para([text("Trailing public text.")]),
+  ]);
+  assert.equal(out.length, 1);
+  const gate = out[0] as MdastNode;
+  assert.equal(gate.name, "Gate");
+  const gated = JSON.stringify(gate.children);
+  assert.match(gated, /Secret C\./);
+  // Fail closed: trailing content is over-hidden rather than risking a leak.
+  assert.match(gated, /Trailing public text\./);
 });
 
 test("a non-gate div is left untouched", () => {

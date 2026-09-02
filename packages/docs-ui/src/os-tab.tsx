@@ -17,7 +17,10 @@ import {
 
 // Shared identifier so every OS tab set on the site stays in sync (and syncs
 // with itself across client navigations). Must match the value the Fumadocs
-// `Tabs` `groupId` store reads and writes.
+// `Tabs` `groupId` store reads and writes. The bare `os` storage key is
+// reserved for this group: the tabs plugin (`groupIdFor` in
+// @coder/docs-transforms) namespaces every content-derived group id with a
+// `coder-docs-tab:` prefix, so no heading set can squat or clobber this key.
 const OS_GROUP = "os";
 
 // Preference order used when the user agent matches more than one OS. Also the

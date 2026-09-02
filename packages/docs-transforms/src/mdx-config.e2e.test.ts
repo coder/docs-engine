@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createProcessor } from "@mdx-js/mdx";
+import { createProcessor, run } from "@mdx-js/mdx";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { coderMdxOptions } from "./mdx-config.js";
 
@@ -14,6 +14,51 @@ async function compileMd(md: string): Promise<string> {
   const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
   const processor = createProcessor({ ...resolved, format: "md" });
   return String(await processor.process({ value: md, path: "e2e.md" }));
+}
+
+// One node of the tree `renderMd` returns: the JSX type (a string — intrinsic
+// tag name or stubbed component name) plus the evaluated props, children
+// included. Structural assertions (what ended up INSIDE a Gate or Tab) need
+// this; the compiled-source string can't express containment.
+type Rendered = { type: unknown; props: Record<string, unknown> };
+
+// Compile through the same chain as `compileMd`, then evaluate the compiled
+// module with a plain-object jsx runtime and name-string component stubs, so
+// tests can walk the element tree the page would render.
+async function renderMd(md: string): Promise<Rendered> {
+  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+  const processor = createProcessor({ ...resolved, format: "md", outputFormat: "function-body" });
+  const code = String(await processor.process({ value: md, path: "e2e.md" }));
+  const jsx = (type: unknown, props: Record<string, unknown>): Rendered => ({ type, props });
+  const mod = await run(code, { Fragment: "Fragment", jsx, jsxs: jsx, baseUrl: import.meta.url });
+  const components = Object.fromEntries(
+    ["Gate", "Var", "Tabs", "Tab", "OSTab", "Callout", "Accordions", "Accordion"].map((name) => [
+      name,
+      name,
+    ]),
+  );
+  return (mod as { default: (props: unknown) => Rendered }).default({ components });
+}
+
+function isRendered(node: unknown): node is Rendered {
+  return typeof node === "object" && node !== null && "type" in node && "props" in node;
+}
+
+// Every node in the rendered tree with the given type, depth-first.
+function findAll(node: unknown, type: string): Rendered[] {
+  if (Array.isArray(node)) return node.flatMap((child) => findAll(child, type));
+  if (!isRendered(node)) return [];
+  const rest = findAll(node.props.children, type);
+  return node.type === type ? [node, ...rest] : rest;
+}
+
+// All text under a node. `skipType` prunes matching subtrees, so text OUTSIDE
+// every Gate is `collectText(tree, "Gate")`.
+function collectText(node: unknown, skipType?: string): string {
+  if (typeof node === "string") return node;
+  if (Array.isArray(node)) return node.map((child) => collectText(child, skipType)).join("");
+  if (!isRendered(node) || node.type === skipType) return "";
+  return collectText(node.props.children, skipType);
 }
 
 test("e2e: raw <script> in a doc never reaches the compiled output", async () => {
@@ -138,4 +183,315 @@ test("e2e: a gating marker the remark plugin does not rewrite keeps its attribut
     '| plan |\n| - |\n| <span data-cond="premium">premium-only</span> |\n',
   );
   assert.match(out, /"data-cond": "premium"/);
+});
+
+test("e2e: a literal </div> in an HTML comment does not leak gated content", async () => {
+  // A phantom close at the comment's `</div>` would emit "Secret two." as an
+  // ungated sibling — and with the marker rewritten, the CSS backstop
+  // (`[data-cond]{display:none}`) could never fire.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      "Secret one.",
+      "",
+      "<!-- a literal </div> in a comment -->",
+      "",
+      "Secret two.",
+      "",
+      "</div>",
+      "",
+      "Public tail.",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  const gated = collectText(gates[0]);
+  assert.match(gated, /Secret one\./);
+  assert.match(gated, /Secret two\./);
+  const ungated = collectText(tree, "Gate");
+  assert.doesNotMatch(ungated, /Secret/);
+  assert.match(ungated, /Public tail\./);
+});
+
+test("e2e: a literal </div> in a quoted attribute value does not leak gated content", async () => {
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      "Secret one.",
+      "",
+      '<img alt="</div>" src="./x.png">',
+      "",
+      "Secret two.",
+      "",
+      "</div>",
+      "",
+      "Public tail.",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  assert.match(collectText(gates[0]), /Secret two\./);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+});
+
+test("e2e: a literal </div> in a bogus comment does not leak gated content", async () => {
+  // `<?…?>`, `<!X…>`, and `<![CDATA[…]]>` are CommonMark HTML blocks (types
+  // 3-5), so remark hands them to the plugin as raw html nodes — and a
+  // spec-compliant HTML parser treats each as a bogus comment consumed through
+  // the first `>`, swallowing the literal `</div>` inside. Counting that tag
+  // would close the Gate at the phantom tag, rewrite the marker (killing the
+  // `[data-cond]` CSS backstop), and ship "Secret two." ungated.
+  for (const construct of [
+    "<? a literal </div> in a processing instruction ?>",
+    "<!X a literal </div> in a declaration >",
+    "<![CDATA[ a literal </div> in a cdata section ]]>",
+  ]) {
+    const tree = await renderMd(
+      [
+        '<div data-cond="premium">',
+        "",
+        "Secret one.",
+        "",
+        construct,
+        "",
+        "Secret two.",
+        "",
+        "</div>",
+        "",
+        "Public tail.",
+        "",
+      ].join("\n"),
+    );
+    const gates = findAll(tree, "Gate");
+    assert.equal(gates.length, 1, construct);
+    const gated = collectText(gates[0]);
+    assert.match(gated, /Secret one\./);
+    assert.match(gated, /Secret two\./);
+    const ungated = collectText(tree, "Gate");
+    assert.doesNotMatch(ungated, /Secret/);
+    assert.match(ungated, /Public tail\./);
+  }
+});
+
+test("e2e: a literal </div> in raw-text element content does not leak gated content", async () => {
+  // CommonMark HTML block type 1 hands the whole `<style>…</style>` (or
+  // `<script>…</script>`) block to the plugin as one raw html node — and the
+  // HTML parser tokenizes raw-text element content as text, so the literal
+  // `</div>` inside never closes anything. Counting it would close the Gate at
+  // the phantom tag, rewrite the marker (killing the `[data-cond]` CSS
+  // backstop), and ship "Secret B." ungated. noembed/noframes are raw text to
+  // parse5 even with `scriptingEnabled: false` (rehype-raw's setting), so they
+  // are the same bypass via elements outside the classic list.
+  for (const construct of [
+    "<style>/* a literal </div> in css */</style>",
+    "<script>if (a </div> b) {}</script>",
+    "<textarea>a literal </div> in a textarea</textarea>",
+    "<title>a literal </div> in a title</title>",
+    // noembed is not in CommonMark's type-6 tag list, so a bare line would
+    // parse as inline HTML and never reach the scanner; the wrapping <div>
+    // starts the block and hands all three lines over as one raw html node.
+    "<div>\n<noembed>a literal </div> in a noembed</noembed>\n</div>",
+    "<noframes>a literal </div> in a noframes</noframes>",
+  ]) {
+    const tree = await renderMd(
+      [
+        '<div data-cond="premium">',
+        "",
+        construct,
+        "",
+        "Secret B.",
+        "",
+        "</div>",
+        "",
+        "Public tail.",
+        "",
+      ].join("\n"),
+    );
+    const gates = findAll(tree, "Gate");
+    assert.equal(gates.length, 1, construct);
+    assert.match(collectText(gates[0]), /Secret B\./, construct);
+    const ungated = collectText(tree, "Gate");
+    assert.doesNotMatch(ungated, /Secret/, construct);
+    assert.match(ungated, /Public tail\./, construct);
+  }
+});
+
+test("e2e: an unquoted attribute value with a quote character keeps the gate balanced", async () => {
+  // The HTML tokenizer only enters a quoted state in attribute-value position;
+  // `class=it's` is an ordinary unquoted value and the tag ends at `>`. A
+  // scanner that treats the apostrophe as opening a quote swallows the `>`,
+  // bails, and drops the inner open — the first real `</div>` then closes the
+  // Gate early and "Secret B." ships ungated with the marker rewritten.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      "<div class=it's>",
+      "",
+      "Secret A.",
+      "",
+      "</div>",
+      "",
+      "Secret B.",
+      "",
+      "</div>",
+      "",
+      "Public tail.",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  const gated = collectText(gates[0]);
+  assert.match(gated, /Secret A\./);
+  assert.match(gated, /Secret B\./);
+  const ungated = collectText(tree, "Gate");
+  assert.doesNotMatch(ungated, /Secret/);
+  assert.match(ungated, /Public tail\./);
+});
+
+test("e2e: a truncated inner tag never closes the gate early at a later </div>", async () => {
+  // The truncated node is NOT the closing one: a scanner that merely stops
+  // scanning contributes 0 for this node, leaves the running depth too low,
+  // and the outer Gate then closes early at the inner `</div>` — emitting
+  // "Secret B." ungated with the marker rewritten (backstop dead). A finite
+  // inflation (bail contributes +1) is still fail-open — see the next test.
+  // And leaving the marker un-rewritten is not safe either: rehype-raw drops
+  // the unterminated tag at the raw-node boundary and the real `</div>` then
+  // CLOSES the marker div, pushing "Secret B." outside the CSS backstop. The
+  // poisoned gate must swallow every remaining sibling — over-hiding "Public
+  // tail." (fail closed), never leaking a secret.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      '<div class="unterminated',
+      "",
+      "Secret A.",
+      "",
+      "</div>",
+      "",
+      "Secret B.",
+      "",
+      "</div>",
+      "",
+      "Public tail.",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  const gated = collectText(gates[0]);
+  assert.match(gated, /Secret A\./);
+  assert.match(gated, /Secret B\./);
+  // Fail closed: the trailing public content is swallowed too, so nothing —
+  // secret or not — renders outside the Gate.
+  assert.match(gated, /Public tail\./);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret|Public tail/);
+});
+
+test("e2e: a truncated tag followed by extra closes never leaks past the gate", async () => {
+  // Regression for the fail-open +1 bail: inflating depth by exactly one is
+  // outrun by a later node holding MORE closes than the inflation covers —
+  // here `</div> </div>` contributes -2, the Gate closes at the second one,
+  // and "Secret C." ships ungated with the marker rewritten (backstop dead).
+  // The bail must poison the whole block search instead: the depth never
+  // returns to zero and the gate swallows every remaining sibling.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      '<div class="unterminated',
+      "",
+      "</div> </div> Secret C.",
+      "",
+      "</div>",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+});
+
+test("e2e: a <plaintext> element inside a gate never leaks past the gate", async () => {
+  // `<plaintext>` switches the HTML tokenizer to raw text until EOF — no end
+  // tag exists (`</plaintext>` is content), so to parse5 the gate div can
+  // never close again. Counting the literal `</div>` after it would close the
+  // Gate early; the scan poisons the block search instead and the gate
+  // swallows everything to the end. The wrapping <div> starts the CommonMark
+  // type-6 block (plaintext is not in the tag list), so all three lines reach
+  // the scanner as one raw html node.
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      "<div>",
+      "<plaintext></div>Secret P.",
+      "</div>",
+      "",
+      "</div>",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(findAll(tree, "Gate").length, 1);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+});
+
+test("e2e: a gate whose only close follows truncated markup swallows the block", async () => {
+  // Cross-node fail-closed: the bail in the truncated node poisons the depth,
+  // so the single real `</div>` no longer closes the Gate and the gate
+  // swallows everything to the end instead. (Keeping the marker un-rewritten
+  // would not do: rehype-raw drops the unterminated tag at the raw-node
+  // boundary, so that same `</div>` would close the kept marker div and any
+  // later sibling would render outside the CSS backstop.)
+  const tree = await renderMd(
+    [
+      '<div data-cond="premium">',
+      "",
+      '<div class="unterminated',
+      "",
+      "Secret A.",
+      "",
+      "</div>",
+      "",
+    ].join("\n"),
+  );
+  const gates = findAll(tree, "Gate");
+  assert.equal(gates.length, 1);
+  assert.match(collectText(gates[0]), /Secret A\./);
+  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+});
+
+test("e2e: an unclosed gate marker fails closed as an un-rewritten data-cond div", async () => {
+  // With no well-formed close, buildGate leaves the marker alone; the sanitizer
+  // keeps `data-cond` on the div, so the theme CSS hides the content.
+  const tree = await renderMd('<div data-cond="premium">\n\nSecret body.\n\nNo close tag.\n');
+  assert.equal(findAll(tree, "Gate").length, 0);
+  const divs = findAll(tree, "div").filter((div) => div.props["data-cond"] === "premium");
+  assert.equal(divs.length, 1);
+  assert.match(collectText(divs[0]), /Secret body\./);
+});
+
+test("e2e: an image-only tab heading gets its label from the alt text", async () => {
+  // `flattenText` on `### ![Docker](…)` is empty, and `<Tab value="">` throws
+  // in fumadocs-ui at prerender; the alt text must become the label instead.
+  const tree = await renderMd(
+    '<div class="tabs">\n\n### ![Docker](./icon.png)\n\ndocker body\n\n### CLI\n\ncli body\n\n</div>\n',
+  );
+  const values = findAll(tree, "Tab").map((tab) => tab.props.value);
+  assert.deepEqual(values, ["Docker", "CLI"]);
+});
+
+test("e2e: an accordion title with character references renders the literal text once", async () => {
+  const tree = await renderMd(
+    "<details><summary>Use &lt;code&gt; blocks</summary>\n\nbody\n\n</details>\n",
+  );
+  const accordions = findAll(tree, "Accordion");
+  assert.equal(accordions.length, 1);
+  assert.equal(accordions[0]?.props.title, "Use <code> blocks");
 });

@@ -54,6 +54,23 @@ type Built = { node: MdastNode; endIndex: number; after: string };
 
 // Collect a gate block: mirror of the tabs plugin's buildTabs, sharing its
 // delimiter-splitting so residual content in the opener/closer nodes survives.
+// FAIL CLOSED: every `return null` below leaves the marker un-rewritten, so the
+// sanitizer keeps the `data-cond`/`data-feature` attribute and the theme CSS
+// hides the content (rehype-raw nests every following sibling inside the
+// unclosed div, so the rule covers them all). The shared split machinery
+// ignores `</div>` text inside HTML comments, quoted attribute values, and
+// raw-text element content (`<style>`, `<script>`, …), so a phantom close can
+// neither end the gate early nor leak its remainder as ungated siblings.
+//
+// Malformed or unterminated markup inside the block (`divDelta` = Infinity)
+// poisons the depth count, and the gate then swallows every remaining sibling
+// instead of returning null. Keeping the marker is NOT safe there: rehype-raw
+// (hast-util-raw) drops an unterminated tag at the raw-node boundary and keeps
+// parsing, so a later real `</div>` would CLOSE the kept marker div and
+// everything after it would render outside the CSS backstop — verified against
+// the real compile chain. Consuming to the end of the sibling list matches the
+// HTML spec's view of the source (an unclosed `<div>` contains the rest of its
+// parent): it can over-hide trailing public content, never leak gated content.
 function buildGate(children: MdastNode[], openIndex: number): Built | null {
   const openNode = children[openIndex];
   if (!isHtml(openNode)) return null;
@@ -90,7 +107,21 @@ function buildGate(children: MdastNode[], openIndex: number): Built | null {
         }
       }
     }
-    if (closeIndex === -1 || !closeNode) return null;
+    if (closeIndex === -1 || !closeNode) {
+      // No balancing close. A well-formed but unclosed block (finite depth)
+      // keeps the marker: rehype-raw nests all following siblings inside the
+      // unclosed div and the CSS backstop hides them. A poisoned depth means
+      // malformed markup somewhere in the block — there the marker cannot be
+      // trusted downstream (see the doc comment above), so the gate swallows
+      // every remaining sibling instead.
+      if (Number.isFinite(depth)) return null;
+      between.push(...children.slice(openIndex + 1));
+      return {
+        node: gateNode(kind, value, transformList(between)),
+        endIndex: children.length - 1,
+        after: "",
+      };
+    }
     const closeSplit = splitAtClosingDiv(closeNode.value, depthBeforeClose);
     between.push(...children.slice(openIndex + 1, closeIndex));
     if (closeSplit.before.trim()) between.push({ type: "html", value: closeSplit.before });
