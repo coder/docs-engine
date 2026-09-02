@@ -73,5 +73,5 @@ The monolithic dev build (`next dev`) and `typecheck` run the same sync first, s
 ## Out of scope
 
 `turbo.json` and `next.config.mjs` do not change.
-`vercel.json` drops only its `outputDirectory` override: Vercel's Next.js preset resolves that setting as Next's `distDir` and, for a static export, cannot find `routes-manifest.json` in an export directory there.
+The app's `vercel.json` sets `framework` to `null` and `outputDirectory` to `out`, so the stitched export is served as a plain static site: Vercel's Next.js preset derives a deployment's routes from the last `next build`'s manifests, not from `out/`, and served only the latest version once the passes were stitched.
 The `offlinedocs` app is unaffected beyond the additive `pages` field on `SyncResult`.

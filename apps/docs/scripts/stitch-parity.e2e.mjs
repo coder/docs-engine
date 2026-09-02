@@ -84,14 +84,17 @@ test(
     // union ever carries into out/ at all.
     const stitchedPaths = new Set(stitchedFiles.map((file) => file.split(path.sep).join("/")));
     const missing = [];
+    let referenceCount = 0;
     for (const file of stitchedFiles.filter((f) => f.endsWith(".html"))) {
       const html = (await readFile(path.join(outDir, file), "utf8")).replace(/\\"/g, '"');
       for (const match of html.matchAll(/\/_next\/static\/[^"'\s)]+/g)) {
+        referenceCount++;
         const referenced = match[0].slice(1);
         if (!stitchedPaths.has(referenced)) missing.push(`${file}: ${match[0]}`);
       }
     }
     assert.deepEqual(missing, []);
+    assert.ok(referenceCount > 0, "the stitched pages reference _next/static assets");
 
     // Every non-latest pass emits an EMPTY api/search (its latestSource
     // collection is empty); the shipped index is the latest pass's only

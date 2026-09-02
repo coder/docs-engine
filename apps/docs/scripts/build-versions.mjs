@@ -60,8 +60,9 @@ const runNextBuild = () => run(nextBin, ["build"], "next build");
 async function isNonEmptyDir(dir) {
   try {
     return (await readdir(dir)).length > 0;
-  } catch {
-    return false;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
   }
 }
 
@@ -82,13 +83,18 @@ for (const hold of [holdDir, legacyHoldDir]) {
 // Fail fast on a missing or stale sync, before any pass runs: a per-pass page
 // assertion below needs the manifest, and every pass needs content/<id>.
 const manifestFile = slugManifestPath(appDir);
+const manifestInvalid = (detail) =>
+  new Error(
+    `${path.relative(appDir, manifestFile)} is missing or unparsable: run \`pnpm sync\` first (${detail})`,
+  );
 let manifest;
 try {
   manifest = JSON.parse(await readFile(manifestFile, "utf8"));
 } catch (error) {
-  throw new Error(
-    `${path.relative(appDir, manifestFile)} is missing or unparsable: run \`pnpm sync\` first (${error.message})`,
-  );
+  throw manifestInvalid(error.message);
+}
+if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
+  throw manifestInvalid(`expected an object, got ${Array.isArray(manifest) ? "an array" : typeof manifest}`);
 }
 
 // A manifest from a previous version list is worse than a missing one: it
@@ -172,6 +178,11 @@ for (const [index, version] of order.entries()) {
   } finally {
     try {
       await restorePaths(moved);
+      // A restored pass leaves its now-empty numbered hold directories
+      // (.stage/.hold/0/, .stage/.hold/1/, …) behind; clear them so a later
+      // failed pass never finds a stale one and trips the stranded-hold guard.
+      await rm(holdDir, { recursive: true, force: true });
+      await mkdir(holdDir, { recursive: true });
     } catch (restoreError) {
       if (failure) {
         console.error(`[build] restoring held paths also failed: ${restoreError.message}`);
