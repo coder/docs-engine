@@ -98,6 +98,13 @@ export interface SyncIssues {
    */
   unclosedRawText: { source: string; line: number; tag: string }[];
   /**
+   * Files with a tag whose closing ">" never arrives by end of file (a
+   * non-raw-text name, e.g. `<div a="` left open). parse5's tokenizer stays
+   * inside the tag to end of input, so the rest of the page is swallowed
+   * exactly as with an unclosed raw-text element.
+   */
+  unterminatedTags: { source: string; line: number; tag: string }[];
+  /**
    * Files containing an `<include>` element. fumadocs-mdx's remarkInclude
    * resolves it as a build-machine file read, an arbitrary-file-read primitive
    * the day the pipeline emits `.mdx`; lenient mode strips it from the output.
@@ -151,6 +158,7 @@ function emptyIssues(): SyncIssues {
     unresolvedImages: [],
     unclosedComments: [],
     unclosedRawText: [],
+    unterminatedTags: [],
     includeElements: [],
     excessiveNesting: [],
     malformedFrontmatter: [],
@@ -168,6 +176,7 @@ function hasIssues(i: SyncIssues): boolean {
     i.unresolvedImages.length > 0 ||
     i.unclosedComments.length > 0 ||
     i.unclosedRawText.length > 0 ||
+    i.unterminatedTags.length > 0 ||
     i.includeElements.length > 0 ||
     i.excessiveNesting.length > 0 ||
     i.malformedFrontmatter.length > 0 ||
@@ -202,6 +211,13 @@ function formatIssues(i: SyncIssues): string {
   if (i.unclosedRawText.length > 0) {
     parts.push(
       `${i.unclosedRawText.length} unclosed raw-text element(s) (swallows the rest of the page):\n${i.unclosedRawText
+        .map((u) => `  ${u.source}:${u.line} <${u.tag}>`)
+        .join("\n")}`,
+    );
+  }
+  if (i.unterminatedTags.length > 0) {
+    parts.push(
+      `${i.unterminatedTags.length} tag(s) never terminated by ">" (swallows the rest of the page):\n${i.unterminatedTags
         .map((u) => `  ${u.source}:${u.line} <${u.tag}>`)
         .join("\n")}`,
     );
@@ -418,6 +434,9 @@ export async function syncDocSource(
     const scanned = scanHtmlContent(scanInput);
     if (scanned.unclosedRawText !== null) {
       issues.unclosedRawText.push({ source: rel, ...scanned.unclosedRawText });
+    }
+    if (scanned.unterminatedTag !== null) {
+      issues.unterminatedTags.push({ source: rel, ...scanned.unterminatedTag });
     }
     for (const line of scanned.includeLines) {
       issues.includeElements.push({ source: rel, line });

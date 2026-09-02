@@ -283,6 +283,69 @@ test("an <include> tag spanning lines is still rejected (strict) and stripped (l
   assert.match(users, /Body\./);
 });
 
+test("an <include> behind an unclosed raw-text element is still stripped and recorded", async () => {
+  // Historical versions sync with strict: false, where an unclosed <script>
+  // only records an issue and the page is written anyway. The <include>
+  // removal is unconditional: it must not ship just because a raw-text opener
+  // earlier in the file made the rest of it opaque to the scanner.
+  const bad = source();
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<script>\nvar x = 1\n<include>../../../../.env</include>\n",
+  };
+  const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.deepEqual(result.issues.unclosedRawText, [
+    { source: "admin/users.md", line: 3, tag: "script" },
+  ]);
+  assert.deepEqual(result.issues.includeElements, [{ source: "admin/users.md", line: 5 }]);
+  const users = await read("admin/users.md");
+  assert.doesNotMatch(users, /<include/i);
+});
+
+test("an <include> shadow-hidden by a partial opener is still rejected and stripped", async () => {
+  // `<include x="a <b>`: the unterminated quoted attribute hides the include's
+  // ">" from the complete-tag regex, which then matches the later <b> — the
+  // opener must still be caught in both modes.
+  const bad = source();
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: '# Managing users\n\n<include x="a <b>\n../../../../.env\n',
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
+      return true;
+    },
+  );
+  const lenient = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.deepEqual(lenient.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
+  const users = await read("admin/users.md");
+  assert.doesNotMatch(users, /include|\.env/);
+});
+
+test("strict mode reports a tag left unterminated at end of file", async () => {
+  // `<div a="` keeps parse5's tokenizer inside the tag to end of input, so the
+  // rest of the page is swallowed exactly as with an unclosed raw-text element.
+  const bad = source();
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: '# Managing users\n\n<div a="\nSwallowed body.\n',
+  };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.unterminatedTags, [
+        { source: "admin/users.md", line: 3, tag: "div" },
+      ]);
+      assert.equal(err.issues.unclosedRawText.length, 0);
+      return true;
+    },
+  );
+});
+
 test("strict mode rejects HTML nested deeper than the depth cap", async () => {
   const bad = source();
   // 150 nested divs: past the cap the recursive sanitizer walk is the next

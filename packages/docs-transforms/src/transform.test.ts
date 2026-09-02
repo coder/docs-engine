@@ -249,6 +249,69 @@ test("scanHtmlContent catches tags that span lines (a newline inside the tag)", 
   assert.equal(keep.content, "<div\nclass=a>x</div>");
 });
 
+test("scanHtmlContent: a partial opener is not shadowed by a complete tag later on the line", () => {
+  // An unterminated quoted attribute hides the opener's own ">" from the
+  // complete-tag regex, which then matches the later <b>; the opener must win
+  // (it starts first), not vanish as plain text.
+  assert.deepEqual(scanHtmlContent('<style x="a <b>').unclosedRawText, {
+    tag: "style",
+    line: 1,
+  });
+  assert.deepEqual(scanHtmlContent('# T\n\n<style x="a <b>\nSwallowed.\n').unclosedRawText, {
+    tag: "style",
+    line: 3,
+  });
+  // The include scan is bypassed by the same shadowing.
+  const inc = scanHtmlContent('<include x="a <b>\n../../../../.env\n');
+  assert.deepEqual(inc.includeLines, [1]);
+  assert.doesNotMatch(inc.content, /include|\.env/);
+  // A quoted ">" inside the partial region does not terminate the opener.
+  assert.deepEqual(scanHtmlContent('<style x="a > b <i>\nSwallowed.\n').unclosedRawText, {
+    tag: "style",
+    line: 1,
+  });
+  // The phantom later tag must not skew the nesting depth either.
+  assert.equal(scanHtmlContent('<style x="a <b>').maxNestingDepth, 0);
+  // Well-formed tags still win over their own bare-opener prefix.
+  const fine = scanHtmlContent('<div class="a">x</div>');
+  assert.equal(fine.maxNestingDepth, 1);
+  assert.equal(fine.content, '<div class="a">x</div>');
+  assert.equal(fine.unclosedRawText, null);
+  assert.equal(fine.unterminatedTag, null);
+});
+
+test("scanHtmlContent: an opaque region does not blind the include scan", () => {
+  // An unclosed raw-text element consumes to EOF, but the <include> removal is
+  // unconditional: the element must still be stripped and reported.
+  const raw = scanHtmlContent("<script>\nvar x = 1\n<include>../../../../.env</include>\nrest\n");
+  assert.deepEqual(raw.unclosedRawText, { tag: "script", line: 1 });
+  assert.deepEqual(raw.includeLines, [3]);
+  assert.doesNotMatch(raw.content, /<include/i);
+  // Same for an include hidden inside an unterminated quoted attribute.
+  const pend = scanHtmlContent('<div a="\n<include>../../../../.env</include>\n');
+  assert.deepEqual(pend.includeLines, [2]);
+  assert.doesNotMatch(pend.content, /<include/i);
+  // A properly closed raw-text body still reports and strips an include.
+  const closed = scanHtmlContent("<script>\n<include>x</include>\n</script>\n");
+  assert.deepEqual(closed.includeLines, [2]);
+  assert.doesNotMatch(closed.content, /<include/i);
+  assert.equal(closed.unclosedRawText, null);
+});
+
+test("scanHtmlContent reports a non-raw-text tag left unterminated at EOF", () => {
+  // `<div a="` keeps parse5's tokenizer inside the tag to end of input,
+  // swallowing the rest of the page exactly like an unclosed <script>.
+  const scan = scanHtmlContent('# T\n\n<div a="\nSwallowed.\n');
+  assert.deepEqual(scan.unterminatedTag, { tag: "div", line: 3 });
+  assert.equal(scan.unclosedRawText, null);
+  // A raw-text opener in the same state reports as unclosed raw text instead.
+  const rawText = scanHtmlContent('<script a="\nSwallowed.\n');
+  assert.deepEqual(rawText.unclosedRawText, { tag: "script", line: 1 });
+  assert.equal(rawText.unterminatedTag, null);
+  // Terminated tags report nothing.
+  assert.equal(scanHtmlContent("<div a=1>x</div>").unterminatedTag, null);
+});
+
 test("escapeCurlyBraces leaves braces inside a raw HTML block untouched", () => {
   // A block-level tag on its own line is a CommonMark HTML block. rehype-raw parses
   // it with parse5, where a markdown backslash is not an escape but literal text, so

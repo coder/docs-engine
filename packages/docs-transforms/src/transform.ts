@@ -479,8 +479,20 @@ function tagTerminator(
 export interface HtmlScanResult {
   /** The input with every `<include>` element removed, line count preserved. */
   content: string;
-  /** First raw-text element opened but never closed (1-based line), else null. */
+  /**
+   * First raw-text element opened but never closed (1-based line), else null.
+   * At most one per file by construction: the first unclosed opener consumes
+   * everything to EOF, so any later defect is inside its opaque body.
+   */
   unclosedRawText: { tag: string; line: number } | null;
+  /**
+   * Tag whose "<" was seen but whose closing ">" never arrived by EOF, for a
+   * non-raw-text tag name (raw-text ones report as `unclosedRawText`). parse5's
+   * tokenizer stays inside the tag to end of input — `<div a="` swallows the
+   * rest of the page exactly like an unclosed `<script>` does. Null when none;
+   * at most one per file, since the tag consumes everything to EOF.
+   */
+  unterminatedTag: { tag: string; line: number } | null;
   /** 1-based lines of `<include>` open tags (all removed from `content`). */
   includeLines: number[];
   /** Deepest HTML element nesting reached outside code. */
@@ -533,6 +545,16 @@ export function scanHtmlContent(content: string): HtmlScanResult {
   let depth = 0;
   let maxNestingDepth = 0;
   let maxNestingLine = 0;
+  // Opaque regions (a raw-text body, a pending tag's attribute text) must not
+  // blind the <include> scan: an unclosed <script> earlier in the file would
+  // otherwise let an <include> reach the written output in lenient mode, and
+  // the removal is meant to be unconditional. Strips any include opener from
+  // the consumed text and records its line.
+  const stripIncludes = (text: string, line1: number): string => {
+    if (!/<include(?=[\s/>]|$)/i.test(text)) return text;
+    includeLines.push(line1);
+    return text.replace(/<include\b[^>]*>?/gi, "");
+  };
   // Apply one completed tag's structural effect: include capture, raw-text
   // open, nesting depth. `line1` is the 1-based line of the tag's "<" for
   // issue attribution (a multi-line tag is attributed to its opener line).
@@ -580,7 +602,9 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         // dropped; any other tag's are preserved verbatim.
         const t = tagTerminator(line, pos, pending.quote);
         if (t.end === null) {
-          if (pending.tag !== "include") result += line.slice(pos);
+          // The attribute text is opaque, but not to the include scan: a
+          // quoted value left open swallows an <include> on a later line.
+          if (pending.tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
           pending.attrs += line.slice(pos);
           pending.quote = t.quote;
           pos = line.length;
@@ -595,14 +619,12 @@ export function scanHtmlContent(content: string): HtmlScanResult {
       }
       if (rawTag !== null) {
         const end = closeTagEnd(line, rawTag, pos);
-        if (end === null) {
-          result += line.slice(pos);
-          pos = line.length;
-        } else {
-          result += line.slice(pos, end);
-          pos = end;
-          rawTag = null;
-        }
+        const consumed = end === null ? line.slice(pos) : line.slice(pos, end);
+        // The raw-text body is opaque to markdown, but not to the include scan
+        // (see stripIncludes above).
+        result += stripIncludes(consumed, i + 1);
+        pos = end === null ? line.length : end;
+        if (end !== null) rawTag = null;
         continue;
       }
       if (inInclude) {
@@ -613,17 +635,22 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         continue;
       }
       // An inline code span is opaque: a tag inside backticks is not HTML.
-      // Handle whichever comes first, the span or the next tag. When no
-      // complete tag closes on this line, a bare opener (PARTIAL_TAG) still
-      // starts a tag that spans lines, so it must not pass as plain text.
+      // Handle whichever comes first, the span or the next tag. A bare opener
+      // (PARTIAL_TAG) starts a tag even when HTML_TAG completes no tag at that
+      // position — the tag may span lines, or malformed quoting may hide its
+      // ">" — so it must not pass as plain text.
       const tick = line.indexOf("`", pos);
       HTML_TAG.lastIndex = pos;
-      const m = HTML_TAG.exec(line);
-      let partial: RegExpExecArray | null = null;
-      if (!m) {
-        PARTIAL_TAG.lastIndex = pos;
-        partial = PARTIAL_TAG.exec(line);
-      }
+      let m = HTML_TAG.exec(line);
+      PARTIAL_TAG.lastIndex = pos;
+      const bare = PARTIAL_TAG.exec(line);
+      // A bare opener that starts strictly before the next complete tag wins:
+      // an unterminated quoted attribute (`<style x="a <b>`) hides its own ">"
+      // from HTML_TAG, and taking the later complete tag would drop the opener
+      // entirely. For a well-formed tag both match at the same index and the
+      // complete tag wins; PARTIAL_TAG's lookahead never matches `<div>`.
+      const partial = bare !== null && (m === null || bare.index < m.index) ? bare : null;
+      if (partial !== null) m = null;
       if (!m && !partial && tick === -1) {
         result += line.slice(pos);
         pos = line.length;
@@ -649,7 +676,9 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         }
         const t = tagTerminator(line, nameEnd, null);
         if (t.end === null) {
-          if (tag !== "include") result += line.slice(pos);
+          // The tail is opaque attribute text consuming to end of line (and
+          // possibly to EOF): keep the include scan alive in it too.
+          if (tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
           pending = { tag, isClose, line: i + 1, attrs: line.slice(nameEnd), quote: t.quote };
           pos = line.length;
         } else {
@@ -674,16 +703,24 @@ export function scanHtmlContent(content: string): HtmlScanResult {
     }
     if (result !== line) lines[i] = result.trimEnd();
   }
-  // A raw-text opener still inside its tag at EOF (its ">" never arrived)
-  // still opened a CommonMark type-1 HTML block, which swallows the rest of
-  // the page just the same: report it as unclosed.
-  if (pending !== null && !pending.isClose && RAW_TEXT_ELEMENTS.has(pending.tag)) {
-    rawTag = pending.tag;
-    rawOpenLine = pending.line;
+  // A tag still inside its "<...>" at EOF (its ">" never arrived) swallows the
+  // rest of the page: a raw-text opener still opened a CommonMark type-1 HTML
+  // block, and any other tag keeps parse5's tokenizer in tag state to end of
+  // input. Report the raw-text case as unclosed raw text and the rest — close
+  // tags included — under their own group.
+  let unterminatedTag: { tag: string; line: number } | null = null;
+  if (pending !== null) {
+    if (!pending.isClose && RAW_TEXT_ELEMENTS.has(pending.tag)) {
+      rawTag = pending.tag;
+      rawOpenLine = pending.line;
+    } else {
+      unterminatedTag = { tag: pending.tag, line: pending.line };
+    }
   }
   return {
     content: lines.join("\n"),
     unclosedRawText: rawTag === null ? null : { tag: rawTag, line: rawOpenLine },
+    unterminatedTag,
     includeLines,
     maxNestingDepth,
     maxNestingLine,
