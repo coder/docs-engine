@@ -651,10 +651,12 @@ import { fileURLToPath } from "node:url";
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outDir = path.join(appDir, "out");
 
-// DOCS_REPO unset selects the three-ref fixture list in lib/versions.ts.
-const env = { ...process.env };
-delete env.DOCS_REPO;
-delete env.DOCS_ROOT;
+// DOCS_REPO unset selects the three-ref fixture list in lib/versions.ts. The
+// keys are filtered out rather than deleted: Biome's noDelete rule, and no
+// undefined values reach the child environment.
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => key !== "DOCS_REPO" && key !== "DOCS_ROOT"),
+);
 
 function run(file, args) {
   execFileSync(file, args, { cwd: appDir, env, stdio: "inherit" });
@@ -764,13 +766,21 @@ const stageDir = path.join(appDir, ".stage");
 const holdDir = path.join(stageDir, "hold");
 const outDir = path.join(appDir, "out");
 const nextBin = path.join(appDir, "node_modules", ".bin", "next");
+const fumadocsMdxBin = path.join(appDir, "node_modules", ".bin", "fumadocs-mdx");
 
-function runNextBuild() {
-  const result = spawnSync(nextBin, ["build"], { cwd: appDir, env: process.env, stdio: "inherit" });
+function run(bin, args, what) {
+  const result = spawnSync(bin, args, { cwd: appDir, env: process.env, stdio: "inherit" });
   if (result.status !== 0) {
-    throw new Error(`next build exited with ${result.status ?? `signal ${result.signal}`}`);
+    throw new Error(`${what} exited with ${result.status ?? `signal ${result.signal}`}`);
   }
 }
+
+// fumadocs-mdx's Next plugin regenerates .source/ during `next build` but does
+// not await it, so Turbopack can resolve against the previous pass's .source/
+// whenever content/ changed in between. Regenerate synchronously first, so a
+// pass's collections are exactly its content.
+const regenerateSource = () => run(fumadocsMdxBin, [], "fumadocs-mdx");
+const runNextBuild = () => run(nextBin, ["build"], "next build");
 
 await rm(stageDir, { recursive: true, force: true });
 await mkdir(holdDir, { recursive: true });
@@ -783,6 +793,7 @@ for (const [index, version] of order.entries()) {
   console.log(`[build] pass ${index + 1}/${order.length}: ${version.id}`);
   const moved = await holdPaths(holdDir, pathsToHold(appDir, versions, version.id));
   try {
+    regenerateSource();
     // A cold .next per pass: a warm Turbopack cache from a different graph
     // costs memory and time rather than saving them.
     await rm(path.join(appDir, ".next"), { recursive: true, force: true });

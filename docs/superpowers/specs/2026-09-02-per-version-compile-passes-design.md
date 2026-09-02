@@ -25,7 +25,9 @@ For each version, in `latestLastSyncOrder(versions)`:
 1. Move every other version's `content/<id>` and the shared `public/` into a holding directory (`.stage/hold/`) with same-filesystem renames, so the pass sees only its own content.
    The collection slots in `source.config.ts` glob nonexistent directories and compile to empty collections; the full version list stays available to routing and the switcher.
    `public/` is held because `next build` copies it into `out/`, and nothing needs the image files at build time (`images.unoptimized`, links only), so each pass's output stays image-free.
-2. Remove `.next/` and `out/`, run `next build` as a child process, and rename `out/` to `.stage/<id>`.
+2. Regenerate `.source/` with the `fumadocs-mdx` CLI, synchronously, before the build.
+   The Next plugin also regenerates it during `next build` but does not await that work, so Turbopack can resolve against the previous pass's `.source/` whenever `content/` changed in between; this surfaced as intermittent pass-boundary failures during implementation and disappears once each pass starts from a `.source/` that matches its content.
+   Then remove `.next/` and `out/`, run `next build` as a child process, and rename `out/` to `.stage/<id>`.
    A cold `.next` per pass is deliberate: a warm Turbopack cache from a different graph costs memory and time rather than saving them.
 3. Restore the held paths, in a `finally`, so a failed pass leaves `content/` and `public/` intact and the build exits non-zero without a partial `out/`.
 
