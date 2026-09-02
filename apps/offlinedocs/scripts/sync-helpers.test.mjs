@@ -102,3 +102,16 @@ test("turbo.json marks every sync-dependent task uncacheable", async () => {
     assert.equal(task.cache, false, `${name} depends on sync but is cacheable`);
   }
 });
+
+// DOCS-794 (review follow-up): remote-cache signing was evaluated and
+// rejected. The signature key is an HMAC integrity check shared by every
+// environment using the cache, so a preview build holding the key can sign
+// artifacts production accepts — integrity, not the preview/production
+// authorization boundary DOCS-794 needs. And TURBO_REMOTE_CACHE_SIGNATURE_KEY
+// is set in no Vercel environment, so enabling it would fail the next deploy.
+// Pin that signing stays off until DOCS-794 lands per-environment cache scopes.
+test("turbo.json does not enable remote-cache signing", async () => {
+  const raw = await readFile(path.join(appDir, "..", "..", "turbo.json"), "utf8");
+  const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
+  assert.notEqual(config.remoteCache?.signature, true);
+});
