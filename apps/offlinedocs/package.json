@@ -7,11 +7,13 @@
   "type": "module",
   "scripts": {
     "sync": "node --import tsx scripts/sync-docs.mjs",
-    "dev": "pnpm sync && next dev",
-    "build": "pnpm sync && next build",
     "postsync": "fumadocs-mdx",
-    "typecheck": "pnpm sync && tsc -p tsconfig.json --noEmit",
-    "test": "node --test \"scripts/*.test.mjs\"",
+    "dev": "pnpm sync && next dev",
+    "prebuild": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
+    "build": "next build",
+    "pretypecheck": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test \"scripts/**/*.test.mjs\"",
     "lint": "biome lint ."
   },
   "dependencies": {
