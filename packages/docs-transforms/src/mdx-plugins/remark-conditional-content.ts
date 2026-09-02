@@ -10,23 +10,22 @@
 // the deployment's DocsRenderContext and FAIL CLOSED: gated content renders
 // only when the context grants it (DOCS-774). A marker this plugin does not
 // rewrite (malformed nesting, a renderer predating this plugin) is hidden by
-// the theme's `[data-cond],[data-feature]` rule as belt and braces.
+// the theme's `[data-cond],[data-feature]` rule as belt and braces, and the
+// sync's `findConditionalMarkerDefects` fails the build so the author hears
+// about it instead of losing the section silently.
 //
-// Delimiter handling reuses the tabs plugin's split machinery so content that
+// Gating decides what is DISPLAYED; it is not an authorization boundary. Gated
+// prose is compiled into the bundle every reader downloads, so never gate
+// anything that must stay secret.
+//
+// The marker grammar lives in ../conditional-markers so the rewrite and the
+// build-time validation cannot disagree about what counts as a marker.
+// Delimiter handling reuses the shared `<div>` split helpers so content that
 // shares a raw-HTML node with a delimiter is re-injected, never dropped.
 
+import { GATE_OPEN, VAR_CLOSE, VAR_OPEN, VAR_SELF_CLOSED } from "../conditional-markers.js";
+import { divDelta, splitAtClosingDiv } from "./html-delimiters.js";
 import { isHtml, type MdastNode } from "./mdast.js";
-import { divDelta, splitAtClosingDiv } from "./remark-coder-tabs.js";
-
-// The opener names exactly one gate kind; a name is restricted to a conservative
-// token so an attribute cannot smuggle markup.
-const GATE_OPEN = /^\s*<div\s+data-(cond|feature)="([\w][\w.-]*)"\s*>/i;
-
-// Inline vars: remark parses `<span data-var="x"></span>` as two adjacent
-// inline html nodes and the self-closing form as one.
-const VAR_SELF_CLOSED = /^<span\s+data-var="([\w][\w.-]*)"\s*\/>$/i;
-const VAR_OPEN = /^<span\s+data-var="([\w][\w.-]*)"\s*>$/i;
-const VAR_CLOSE = /^<\/span>$/i;
 
 function stringAttribute(name: string, value: string): MdastNode {
   return { type: "mdxJsxAttribute", name, value } as unknown as MdastNode;

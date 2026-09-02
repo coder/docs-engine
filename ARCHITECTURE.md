@@ -30,15 +30,15 @@ docs-sources ────► docs-config ◄──── docs-transforms
 docs-next ──────────────┤                   │
     │                   └────── docs-build ─┘
     ▼
-docs-ui        docs-theme (no dependencies)
+docs-ui ────► docs-config      docs-theme (no dependencies)
 ```
 
 - `@coder/docs-config` is the root contract package and depends on no other workspace package.
 - `@coder/docs-sources` depends on `docs-config`.
-- `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume).
+- `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the license tiers the conditional-content markers name).
 - `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
 - `@coder/docs-next` depends on `docs-config` and `docs-ui`.
-- `@coder/docs-ui` depends on no workspace package; its external base is `fumadocs-ui`.
+- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its gate components read; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
 
 ## The three build targets
@@ -93,12 +93,15 @@ The contract is a `DocsRenderContext` type in `@coder/docs-config`.
 The in-product target fetches from coderd's existing entitlements, experiments, and deployment APIs.
 The public site and the offline export pass a fail-closed constant: oss edition, no flags, empty deployment values.
 Gated content renders nothing until the context resolves, so nothing premium-only ever flashes for an oss reader.
+A context is validated and frozen on arrival.
 
 ### Authoring convention (DOCS-768)
 
 Conditional content is authored in the corpus as data-attribute divs: `<div data-cond="premium">` for edition gating, `<div data-feature="<flag>">` for feature-flag gating, and `<span data-var="access_url"></span>` for deployment-value substitution.
 A remark plugin rewrites these markers into the gate components at compile time.
 A theme rule hides the raw markers in stale renderers that predate the plugin, so ungated leakage degrades to hidden rather than visible (DOCS-774).
+Because that hiding is silent, the sync validates the same grammar against the corpus and fails the build on a marker that would not be rewritten, naming the file and line.
+Gating governs display, not access: gated prose ships in the bundle every reader downloads.
 
 ### Version source of truth (DOCS-773)
 

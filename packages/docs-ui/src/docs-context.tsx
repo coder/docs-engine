@@ -131,9 +131,12 @@ export function useDocsRenderContext(): DocsRenderContext | null {
 /**
  * Gate a block of docs content on the deployment context. Exactly one of
  * `cond` (required license tier) or `feature` (required feature flag) applies;
- * anything unresolved, unknown, or unspecified renders nothing (fail closed).
- * The sync pipeline emits this from `<div data-cond="...">` /
+ * anything unresolved, unknown, ambiguous, or unspecified renders nothing (fail
+ * closed). The sync pipeline emits this from `<div data-cond="...">` /
  * `<div data-feature="...">` markers (decision: DOCS-768).
+ *
+ * Gating controls what is DISPLAYED. Gated content is compiled into the bundle
+ * every reader downloads, so it is not a way to keep anything secret.
  */
 export function Gate({
   cond,
@@ -146,6 +149,8 @@ export function Gate({
 }) {
   const ctx = useDocsRenderContext();
   if (!ctx) return null;
+  // Two conditions on one gate have no defined precedence, so refuse to guess.
+  if (cond !== undefined && feature !== undefined) return null;
   if (cond !== undefined) {
     return cond === ctx.license ? <>{children}</> : null;
   }
