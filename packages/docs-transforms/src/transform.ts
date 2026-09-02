@@ -3,6 +3,7 @@
 import { posix } from "node:path";
 import { IMAGE_EXTENSIONS } from "@coder/docs-config";
 import { frontmatter as parseYamlFrontmatter } from "fumadocs-core/content/md/frontmatter";
+import { isRawTextElement, PLAINTEXT_ELEMENT, tagTerminator } from "./mdx-plugins/html-delimiters.js";
 
 // The image-extension set comes from the shared @coder/docs-config contract so
 // this link rewriter and the content loader never disagree on what is an image.
@@ -236,20 +237,6 @@ function mapProseLines(content: string, cb: (line: string) => string): string {
   return mapLines(content, (line, info) => (info.prose ? cb(line) : line));
 }
 
-/**
- * One flag per line: true when the line is prose, false when it is a code fence
- * delimiter or fenced content. Validators that scan raw text for authoring
- * markers use this so an example inside a fence is documentation, not a defect.
- */
-export function proseLineMask(content: string): boolean[] {
-  const mask: boolean[] = [];
-  mapLines(content, (line, info) => {
-    mask.push(info.prose);
-    return line;
-  });
-  return mask;
-}
-
 // Like mapProseLines, but also leaves raw HTML blocks untouched. The brace and
 // angle escapes use this because their inserted backslash would render literally
 // inside an HTML block (parse5 does not treat "\" as an escape) and corrupt content
@@ -432,22 +419,15 @@ export function selfCloseVoidElements(content: string): string {
 // text until the matching close tag, so an unclosed one swallows every block
 // after it and the sanitizer then strips the lot, silently reducing the page
 // to whatever preceded the opener. parse5 also ignores the self-closing slash
-// on them, so `<iframe src=... />` swallows content the same way. The list
-// matches RAW_TEXT in mdx-plugins/remark-coder-tabs.ts (the same tokenizer
-// semantics, verified there by direct parse5 probe with scriptingEnabled:
-// false): `noscript` and `pre` are deliberately absent — their content IS
-// parsed as markup — and `plaintext` (raw text to EOF, no end tag exists) is
-// left to the planned tokenizer consolidation.
-const RAW_TEXT_ELEMENTS = new Set([
-  "script",
-  "style",
-  "textarea",
-  "title",
-  "xmp",
-  "iframe",
-  "noembed",
-  "noframes",
-]);
+// on them, so `<iframe src=... />` swallows content the same way. The element
+// vocabulary (`RAW_TEXT_ELEMENTS`, `PLAINTEXT_ELEMENT`) and the quote-aware
+// tag terminator are imported from mdx-plugins/html-delimiters.ts, the one
+// home of the tokenizer (DOCS-846), so this line-oriented scan and the
+// per-node `<div>` scanner the plugins use can never disagree on what is
+// raw text or where a tag ends. What stays here is the driver they do not
+// share: walking Markdown source line by line, masking fences and inline
+// code, carrying a tag that spans lines as `PendingTag` state, stripping
+// `<include>`, and measuring nesting depth.
 
 // Void elements never take a close tag, so they are depth-neutral in the
 // nesting scan below.
@@ -481,46 +461,6 @@ interface PendingTag {
   quote: string | null;
   /** True when the line ended in attribute-value position (just after "="). */
   expectValue: boolean;
-}
-
-// Index of the first ">" in `line` at or after `pos` that is outside quoted
-// attribute values (per parse5, a quoted value may contain ">"), or null when
-// the line ends first. A quote opens a value ONLY in attribute-value position:
-// parse5 enters the quoted state from "before attribute value", i.e. directly
-// after "=" with optional whitespace. A stray quote anywhere else (`<your
-// team's name>` in prose) is an attribute-name/unquoted-value character and
-// must not hide the tag's ">" and swallow the rest of the file. This is the
-// same model as scanDivTags's expectValue flag in remark-coder-tabs.ts.
-// `quote` and `expectValue` carry the state in and out across lines.
-function tagTerminator(
-  line: string,
-  pos: number,
-  quote: string | null,
-  expectValue: boolean,
-): { end: number | null; quote: string | null; expectValue: boolean } {
-  let q = quote;
-  let expect = expectValue;
-  for (let k = pos; k < line.length; k++) {
-    const c = line[k] as string;
-    if (q !== null) {
-      if (c === q) q = null;
-    } else if (expect) {
-      if (c === '"' || c === "'") {
-        q = c;
-        expect = false;
-      } else if (c === ">") {
-        return { end: k, quote: null, expectValue: false };
-      } else if (!/\s/.test(c)) {
-        // An unquoted value begins; quotes inside it are literal characters.
-        expect = false;
-      }
-    } else if (c === "=") {
-      expect = true;
-    } else if (c === ">") {
-      return { end: k, quote: null, expectValue: false };
-    }
-  }
-  return { end: null, quote: q, expectValue: expect };
 }
 
 /** Result of `scanHtmlContent`: structural defects in a page's raw HTML. */
@@ -573,7 +513,8 @@ function closeTagEnd(line: string, tag: string, pos: number): number | null {
 //
 // - Raw-text elements (script, style, iframe, ...) opened but never closed are
 //   reported: with allowDangerousHtml + rehype-raw one such opener swallows the
-//   rest of the page (see RAW_TEXT_ELEMENTS above).
+//   rest of the page (see RAW_TEXT_ELEMENTS in mdx-plugins/html-delimiters.ts;
+//   `<plaintext>` is raw text to EOF with no end tag, so it is always one).
 // - `<include>` elements are removed from the content and their lines reported:
 //   fumadocs-mdx's remarkInclude resolves them as build-machine file reads, an
 //   arbitrary-file-read primitive the day the pipeline emits .mdx.
@@ -613,7 +554,7 @@ export function scanHtmlContent(content: string): HtmlScanResult {
       if (!isClose && !selfClosed) inInclude = true;
       return;
     }
-    if (RAW_TEXT_ELEMENTS.has(tag)) {
+    if (isRawTextElement(tag)) {
       // A close tag outside any raw-text body is inert.
       if (!isClose) {
         rawTag = tag;
@@ -667,7 +608,8 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         continue;
       }
       if (rawTag !== null) {
-        const end = closeTagEnd(line, rawTag, pos);
+        // `<plaintext>` has no end tag: raw text to EOF, so it never closes.
+        const end = rawTag === PLAINTEXT_ELEMENT ? null : closeTagEnd(line, rawTag, pos);
         const consumed = end === null ? line.slice(pos) : line.slice(pos, end);
         // The raw-text body is opaque to markdown, but not to the include scan
         // (see stripIncludes above).
@@ -766,7 +708,7 @@ export function scanHtmlContent(content: string): HtmlScanResult {
   // tags included — under their own group.
   let unterminatedTag: { tag: string; line: number } | null = null;
   if (pending !== null) {
-    if (!pending.isClose && RAW_TEXT_ELEMENTS.has(pending.tag)) {
+    if (!pending.isClose && isRawTextElement(pending.tag)) {
       rawTag = pending.tag;
       rawOpenLine = pending.line;
     } else {
