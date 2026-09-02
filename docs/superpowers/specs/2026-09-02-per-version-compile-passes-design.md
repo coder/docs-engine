@@ -1,6 +1,6 @@
 # Per-version compile passes: sub-project 1 (scoped compile + union stitch)
 
-Design for the first deliverable of DOCS-845, agreed with Nick on 2026-09-02 and updated the same day with the spike measurements recorded on that ticket.
+Design for the first sub-project of the per-version compile work, agreed with Nick on 2026-09-02 and updated the same day with the spike measurements recorded then.
 Sub-projects 2–4 (content-addressed artifacts, invalidation policy, cross-pass search) are out of scope here and depend on this one.
 
 ## Problem
@@ -22,7 +22,7 @@ A new orchestrator, `scripts/build-versions.mjs`, replaces `next build` as the a
 It assumes a completed sync (`content/<id>` for every version, the shared `public/`, and the slug manifest below): under turbo the `sync` task runs first, and `pnpm build` runs it through `prebuild`.
 For each version, in `latestLastSyncOrder(versions)`:
 
-1. Move every other version's `content/<id>` and the shared `public/` into a holding directory (`.stage/hold/`) with same-filesystem renames, so the pass sees only its own content.
+1. Move every other version's `content/<id>` and the shared `public/` into a holding directory (`.stage/.hold/`) with same-filesystem renames, so the pass sees only its own content.
    The collection slots in `source.config.ts` glob nonexistent directories and compile to empty collections; the full version list stays available to routing and the switcher.
    `public/` is held because `next build` copies it into `out/`, and nothing needs the image files at build time (`images.unoptimized`, links only), so each pass's output stays image-free.
 2. Regenerate `.source/` with the `fumadocs-mdx` CLI, synchronously, before the build.
@@ -39,13 +39,13 @@ Measured behavior this relies on: a pass for a non-latest version emits exactly 
 
 ### Stitch = ordered directory union
 
-After the passes, `out/` is rebuilt as the union of `.stage/<id>` for every version in the same latest-last order, so the root files every pass emits (`404.html`, `_not-found/*`, `api/search`) resolve last-wins to the latest version, the same principle as the `public/` ordering from #53.
+After the passes, the first stage (`.stage/pass-<n>` for the first version in the same latest-last order) is renamed directly into `out/`, halving the peak disk footprint against copying every stage into a fresh directory, and the remaining stages are overlaid onto it in order, so the root files every pass emits (`404.html`, `_not-found/*`, `api/search`) resolve last-wins to the latest version, the same principle as the sync's existing `public/` ordering.
 `public/` is then copied into `out/` exactly once, and `.stage/` is removed.
 Chunk duplication is accepted: each pass carries ~1.9 MB of `_next/static` under its own hashes (only 3 of 25 chunk names coincide across builds), which is not worth deduplicating.
 
 ### Cross-version slug manifest
 
-The version switcher resolves same-page targets on the server through `versionHasSlug(versionId, slug)` in `apps/docs/lib/sources.ts` (from #56), which today asks the target version's compiled collection.
+The version switcher resolves same-page targets on the server through `versionHasSlug(versionId, slug)` in `apps/docs/lib/sources.ts`, which today asks the target version's compiled collection.
 In a pass every other collection is empty, so without a change every switch would land on the target's home page: a user-visible regression this sub-project must not ship.
 
 The sync becomes the source of truth:
@@ -65,12 +65,13 @@ The monolithic dev build (`next dev`) and `typecheck` run the same sync first, s
 
 ## Conditions carried by later sub-projects (not this one)
 
-- DOCS-794 (per-environment cache scopes) before production reads compiled passes from a remote cache.
+- Per-environment cache scopes before production reads compiled passes from a remote cache.
 - Per-version sync scoping keyed on the resolved SHA.
 - A runtime version-list manifest so stale historical pages list newly shipped versions.
-- Cross-pass search assembly (DOCS-772).
+- Cross-pass search assembly.
 
 ## Out of scope
 
-`turbo.json`, `vercel.json`, and `next.config.mjs` do not change.
+`turbo.json` and `next.config.mjs` do not change.
+`vercel.json` drops only its `outputDirectory` override: Vercel's Next.js preset resolves that setting as Next's `distDir` and, for a static export, cannot find `routes-manifest.json` in an export directory there.
 The `offlinedocs` app is unaffected beyond the additive `pages` field on `SyncResult`.

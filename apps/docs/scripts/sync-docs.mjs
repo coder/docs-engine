@@ -106,7 +106,7 @@ for (const version of latestLastSyncOrder(versions)) {
 // Cross-version slug manifest: lib/sources.ts answers "does version X have
 // page Y" from this file instead of from X's compiled collection, so a
 // per-version build pass (which compiles one version's content) still
-// resolves same-page switcher targets for every other version (DOCS-845).
+// resolves same-page switcher targets for every other version.
 const manifestFile = slugManifestPath(appDir);
 await mkdir(path.dirname(manifestFile), { recursive: true });
 await writeFile(manifestFile, `${JSON.stringify(buildSlugManifest(slugEntries), null, 2)}\n`);

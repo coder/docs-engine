@@ -135,9 +135,9 @@ test("turbo.json does not enable remote-cache signing", async () => {
   assert.notEqual(config.remoteCache?.signature, true);
 });
 
-// DOCS-845: the per-version build compiles one version per pass, so the
-// switcher's same-page targets for every other version come from a manifest
-// the sync writes, not from compiled collections.
+// The per-version build compiles one version per pass, so the switcher's
+// same-page targets for every other version come from a manifest the sync
+// writes, not from compiled collections.
 test("buildSlugManifest keys sorted, deduplicated routes by version id", () => {
   assert.deepEqual(
     buildSlugManifest([

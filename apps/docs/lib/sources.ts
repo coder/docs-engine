@@ -37,7 +37,7 @@ export const latestSource: DocsSource = (() => {
 // Written by scripts/sync-docs.mjs for every version in one sync, so it covers
 // versions this build did not compile: under the per-version build
 // (scripts/build-versions.mjs) only one version's collection has pages, and
-// the switcher still needs to know which pages the others hold (DOCS-845).
+// the switcher still needs to know which pages the others hold.
 const slugsByVersion = new Map<string, Set<string>>(
   Object.entries(slugManifest as Record<string, string[]>).map(([id, routes]) => [
     id,

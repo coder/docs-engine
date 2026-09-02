@@ -1,5 +1,5 @@
 // Pure helpers for scripts/build-versions.mjs, split out so they can be unit
-// tested without running a build (DOCS-845).
+// tested without running a build.
 import { cp, mkdir, readdir, readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -138,6 +138,21 @@ function isExcludedRootTopLevel(rel) {
 }
 
 /**
+ * Total bytes of every file under dir, recursively (directory entries
+ * themselves are not counted). Backs the `[build] stitching N stages (X MB)`
+ * log line: the peak disk cost of holding every completed pass at once,
+ * before the stitch frees them.
+ *
+ * @param {string} dir
+ * @returns {Promise<number>}
+ */
+export async function dirSize(dir) {
+  const files = await listFiles(dir);
+  const stats = await Promise.all(files.map((rel) => stat(path.join(dir, rel))));
+  return stats.reduce((total, fileStat) => total + fileStat.size, 0);
+}
+
+/**
  * Every file under dir, recursively, as paths relative to dir. Kept private
  * to this module: the parity e2e deliberately keeps its own copy rather than
  * importing this one, so a change here cannot silently change what the e2e
@@ -162,7 +177,8 @@ async function exists(file) {
   try {
     await stat(file);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
   }
 }

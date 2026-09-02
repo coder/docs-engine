@@ -1,4 +1,4 @@
-// Stitch parity (DOCS-845): the per-version build must produce the same site
+// Stitch parity: the per-version build must produce the same site
 // as one monolithic `next build`. Every page and asset path must match (chunk
 // names under _next/ differ per pass by design), the latest version's root
 // files must be present once, public/ must land, and the version switcher
@@ -6,6 +6,8 @@
 // manifest. Builds the offline fixture twice (about half a minute on the
 // fixture), so it runs through `pnpm test:e2e`, never the default `test`
 // glob.
+// This guard runs against the three-ref offline fixture; the six-version
+// production corpus is verified by hand and reported in the PR.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdir, readFile, rm } from "node:fs/promises";
@@ -90,5 +92,16 @@ test(
       }
     }
     assert.deepEqual(missing, []);
+
+    // Every non-latest pass emits an EMPTY api/search (its latestSource
+    // collection is empty); the shipped index is the latest pass's only
+    // because latest is stitched last. Pin that, so a reordering cannot
+    // silently ship an empty index.
+    const searchIndex = await readFile(path.join(outDir, "api", "search"), "utf8");
+    assert.ok(searchIndex.length > 0, "the stitched search index is not empty");
+    assert.ok(
+      searchIndex.includes("admin"),
+      "the stitched search index is the latest version's, not an empty pass's",
+    );
   },
 );

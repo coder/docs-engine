@@ -2,11 +2,13 @@
 //
 // The monolithic `next build` compiles every version's MDX into one Turbopack
 // graph, which needs more than 8 GB and is OOM-killed on a standard Vercel
-// machine; one version at a time peaks near 6 GB (DOCS-845). Each pass sees
+// machine; one version at a time peaks near 6 GB. Each pass sees
 // only its own content/<id> — the other versions' dirs and public/ are moved
 // aside, so their collection slots compile empty — and exports just its own
-// pages. The passes are then overlaid into out/ latest-last and public/ is
-// copied once.
+// pages. To stitch, the first stage (in latest-last order) is renamed
+// directly into out/ and the remaining stages are overlaid onto it — halving
+// the peak disk footprint against copying every stage into a fresh out/ —
+// then public/ is copied once.
 //
 // Requires a completed sync (content/, public/, .generated/slug-manifest.json):
 // under turbo the `sync` task runs first; `pnpm build` runs it via prebuild.
@@ -22,7 +24,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { versionPrefix } from "@coder/docs-next/version-routing";
 import { versions } from "../lib/versions.ts";
-import { countPages, holdPaths, pathsToHold, restorePaths, unionInto } from "./build-helpers.mjs";
+import {
+  countPages,
+  dirSize,
+  holdPaths,
+  pathsToHold,
+  restorePaths,
+  unionInto,
+} from "./build-helpers.mjs";
 import { latestLastSyncOrder, slugManifestPath } from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -81,6 +90,25 @@ try {
     `${path.relative(appDir, manifestFile)} is missing or unparsable: run \`pnpm sync\` first (${error.message})`,
   );
 }
+
+// A manifest from a previous version list is worse than a missing one: it
+// parses fine and the per-pass page assertion below would silently check
+// each pass against the wrong (or a nonexistent) entry. Pin the two key sets
+// equal rather than merely checking each version's key is present.
+const manifestIds = new Set(Object.keys(manifest));
+const versionIds = new Set(versions.map((version) => version.id));
+const missingFromManifest = versions
+  .map((version) => version.id)
+  .filter((id) => !manifestIds.has(id));
+const extraInManifest = [...manifestIds].filter((id) => !versionIds.has(id));
+if (missingFromManifest.length > 0 || extraInManifest.length > 0) {
+  const missingText = missingFromManifest.length > 0 ? missingFromManifest.join(", ") : "(none)";
+  const extraText = extraInManifest.length > 0 ? extraInManifest.join(", ") : "(none)";
+  throw new Error(
+    `${path.relative(appDir, manifestFile)} does not match lib/versions.ts: missing from the manifest: ${missingText}; extra in the manifest: ${extraText}. Run \`pnpm sync\`.`,
+  );
+}
+
 const missingContent = [];
 for (const version of versions) {
   try {
@@ -93,6 +121,16 @@ if (missingContent.length > 0) {
   throw new Error(
     `content/ is missing for version(s) ${missingContent.join(", ")}: run \`pnpm sync\` first`,
   );
+}
+
+// The stitch order and the shipped root files (404, _not-found, the search
+// index) all assume exactly one latest version; lib/versions.ts is
+// hand-written and not schema-validated, so a second (or missing) `latest`
+// would silently ship the wrong version's root files instead of failing.
+const latest = versions.filter((version) => version.latest);
+if (latest.length !== 1) {
+  const ids = latest.length ? ` (${latest.map((version) => version.id).join(", ")})` : "";
+  throw new Error(`exactly one version must be marked latest; found ${latest.length}${ids}`);
 }
 
 await rm(stageDir, { recursive: true, force: true });
@@ -148,11 +186,22 @@ for (const [index, version] of order.entries()) {
   );
 }
 
-await rm(outDir, { recursive: true, force: true });
-await unionInto(
-  outDir,
-  order.map((_, index) => path.join(stageDir, `pass-${index}`)),
+const stages = order.map((_, index) => path.join(stageDir, `pass-${index}`));
+const stageBytes = await Promise.all(stages.map(dirSize));
+const totalBytes = stageBytes.reduce((total, bytes) => total + bytes, 0);
+console.log(
+  `[build] stitching ${stages.length} stages (${(totalBytes / (1024 * 1024)).toFixed(1)} MB)`,
 );
+
+// Halve the peak disk footprint: instead of copying every stage into a fresh
+// out/ (a second full copy of the largest stage, on top of .stage/ itself),
+// rename the first stage directly into out/ and overlay the rest onto it.
+// unionInto's _next/ collision check still runs on every overlaid stage; only
+// the first stage's own chunks are never compared, since nothing precedes them.
+await rm(outDir, { recursive: true, force: true });
+const [firstStage, ...remainingStages] = stages;
+await rename(firstStage, outDir);
+await unionInto(outDir, remainingStages);
 await cp(path.join(appDir, "public"), outDir, { recursive: true, force: true });
 await rm(stageDir, { recursive: true, force: true });
 console.log(`[build] stitched ${order.length} passes into out/`);

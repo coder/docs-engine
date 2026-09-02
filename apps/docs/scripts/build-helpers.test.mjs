@@ -3,7 +3,14 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { countPages, holdPaths, pathsToHold, restorePaths, unionInto } from "./build-helpers.mjs";
+import {
+  countPages,
+  dirSize,
+  holdPaths,
+  pathsToHold,
+  restorePaths,
+  unionInto,
+} from "./build-helpers.mjs";
 
 let dir;
 
@@ -27,9 +34,9 @@ const exists = (rel) =>
     () => false,
   );
 
-// DOCS-845: a pass must see only its own version's content, and never the
-// shared public/ (next build copies public/ into out/; the stitch copies it
-// once instead).
+// A pass must see only its own version's content, and never the shared
+// public/ (next build copies public/ into out/; the stitch copies it once
+// instead).
 test("pathsToHold names every other version's content dir plus public/", () => {
   const versions = [{ id: "2.37", latest: true }, { id: "2.36" }, { id: "main" }];
   assert.deepEqual(pathsToHold(dir, versions, "2.36"), [
@@ -76,6 +83,14 @@ test("holdPaths keeps two paths with the same basename apart", async () => {
   assert.equal(await readFile(path.join(dir, "other/main/index.md"), "utf8"), "something else called main");
 });
 
+test("holdPaths rejects a non-ENOENT stat failure instead of silently skipping it", async () => {
+  await write("dir/blocker", "a regular file, not a directory");
+  await assert.rejects(
+    holdPaths(path.join(dir, "hold"), [path.join(dir, "dir", "blocker", "child")]),
+    { code: "ENOTDIR" },
+  );
+});
+
 test("unionInto overlays sources in order so the last one wins a path collision", async () => {
   await write("stage/2.36/@2.36/admin/index.html", "v2.36 admin");
   await write("stage/2.36/404.html", "404 from 2.36");
@@ -91,12 +106,14 @@ test("unionInto overlays sources in order so the last one wins a path collision"
 });
 
 test("unionInto refuses a missing source instead of silently skipping a version", async () => {
-  await assert.rejects(unionInto(path.join(dir, "out"), [path.join(dir, "stage", "absent")]));
+  await assert.rejects(unionInto(path.join(dir, "out"), [path.join(dir, "stage", "absent")]), {
+    code: "ENOENT",
+  });
 });
 
-// DOCS-845: each pass emits its own hashed _next/ chunks, so a same-named
-// chunk from a later stage must be byte-identical to the one already
-// unioned in, or a page could load another pass's code.
+// Each pass emits its own hashed _next/ chunks, so a same-named chunk from a
+// later stage must be byte-identical to the one already unioned in, or a
+// page could load another pass's code.
 test("unionInto accepts a _next/ chunk that collides with identical bytes", async () => {
   await write("stage/a/_next/static/chunks/x.js", "same bytes");
   await write("stage/b/_next/static/chunks/x.js", "same bytes");
@@ -130,8 +147,7 @@ test("unionInto still last-wins a non-_next/ path that differs across stages", a
   assert.equal(await readFile(path.join(out, "404.html"), "utf8"), "404 from b");
 });
 
-// DOCS-845: countPages backs the per-pass page assertion against the slug
-// manifest.
+// countPages backs the per-pass page assertion against the slug manifest.
 test("countPages counts index.html under the root prefix, excluding 404/_not-found/@-versions", async () => {
   await write("stage/index.html", "root");
   await write("stage/admin/index.html", "admin");
@@ -159,4 +175,17 @@ test("countPages works with a nested (slashed) version prefix", async () => {
 test("countPages returns 0 for a missing prefix directory instead of throwing", async () => {
   await write("stage/index.html", "root");
   assert.equal(await countPages(path.join(dir, "stage"), ["@absent"]), 0);
+});
+
+// dirSize backs the `[build] stitching N stages (X MB)` log line.
+test("dirSize sums the bytes of every file under dir, recursively", async () => {
+  await write("stage/a.txt", "12345");
+  await write("stage/nested/b.txt", "1234567890");
+
+  assert.equal(await dirSize(path.join(dir, "stage")), 5 + 10);
+});
+
+test("dirSize returns 0 for an empty directory", async () => {
+  await mkdir(path.join(dir, "empty"), { recursive: true });
+  assert.equal(await dirSize(path.join(dir, "empty")), 0);
 });
