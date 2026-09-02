@@ -359,8 +359,10 @@ Expected: clean (`pretypecheck` runs the sync first, so the JSON exists; `resolv
 
 - [ ] **Step 3: Verify same-page switching still resolves in a monolithic build**
 
-Run: `cd apps/docs && rm -rf .next out && pnpm sync && node_modules/.bin/next build && grep -oE 'href="/(@|%40)?[^"]*admin/?"' 'out/@0.1/admin/index.html' | sort -u`
-Expected: the output includes `href="/admin"` or `href="/admin/"` (v0.2, root-served) and an `href` for `@main/admin` — if the manifest lookup were broken every switch would degrade to the version's home (`/` and `/@main`) instead.
+The switcher is a popover, so its option anchors are not in the exported DOM; the resolved options travel as props in the RSC flight data embedded in the page, as JSON with escaped quotes. Unescape and look for the resolved hrefs:
+
+Run: `cd apps/docs && rm -rf .next out && pnpm sync && node_modules/.bin/next build && sed 's/\\"/"/g' 'out/@0.1/admin/index.html' | grep -oE '"href":"/(@main/)?admin"' | sort -u`
+Expected: exactly `"href":"/@main/admin"` and `"href":"/admin"` (main and v0.2, the latter root-served) — if the manifest lookup were broken every switch would degrade to the version's home (`"/"` and `"/@main"`) instead. Those two strings can only come from the switcher: the page's own sidebar and breadcrumb link to `/@0.1/…`.
 
 - [ ] **Step 4: Lint and commit**
 
@@ -695,10 +697,15 @@ test(
     // From v0.1's admin page the switcher must point at the same page in
     // v0.2 (root-served) and main. Neither collection was compiled in the
     // v0.1 pass, so only the slug manifest can answer this; without it both
-    // would degrade to the versions' home pages ("/" and "/@main").
+    // would degrade to the versions' home pages ("/" and "/@main"). The
+    // switcher is a popover, so its anchors are not in the exported DOM: the
+    // resolved options travel as props in the RSC flight data embedded in
+    // the page, JSON with escaped quotes. Only the switcher can produce these
+    // two hrefs here; the page's own links all start with /@0.1/.
     const admin = await readFile(path.join(outDir, "@0.1", "admin", "index.html"), "utf8");
-    assert.match(admin, /href="\/admin\/?"/);
-    assert.match(admin, /href="\/(?:@|%40)main\/admin\/?"/);
+    const flight = admin.replace(/\\"/g, '"');
+    assert.ok(flight.includes('"href":"/admin"'), "same-page target in v0.2 (root-served)");
+    assert.ok(flight.includes('"href":"/@main/admin"'), "same-page target in main");
   },
 );
 ```
