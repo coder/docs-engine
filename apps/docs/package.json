@@ -10,10 +10,11 @@
     "postsync": "fumadocs-mdx",
     "dev": "pnpm sync && next dev",
     "prebuild": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
-    "build": "next build",
+    "build": "node --import tsx scripts/build-versions.mjs",
     "pretypecheck": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"scripts/**/*.test.mjs\"",
+    "test:e2e": "node --test \"scripts/*.e2e.mjs\"",
     "lint": "biome lint ."
   },
   "dependencies": {

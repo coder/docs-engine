@@ -1,0 +1,184 @@
+// Pure helpers for scripts/build-versions.mjs, split out so they can be unit
+// tested without running a build.
+import { cp, mkdir, readdir, readFile, rename, stat } from "node:fs/promises";
+import path from "node:path";
+
+/**
+ * Everything a single-version pass must not see: every other version's
+ * content/<id> (so its collection slot compiles empty) and the shared
+ * public/ (next build copies public/ into out/; the stitch copies it once
+ * instead, keeping each pass's output image-free).
+ *
+ * @param {string} appDir
+ * @param {ReadonlyArray<{ id: string }>} versions
+ * @param {string} keepId - the version this pass compiles
+ * @returns {string[]} absolute paths
+ */
+export function pathsToHold(appDir, versions, keepId) {
+  const others = versions
+    .filter((version) => version.id !== keepId)
+    .map((version) => path.join(appDir, "content", version.id));
+  return [...others, path.join(appDir, "public")];
+}
+
+/**
+ * Move each existing path under holdDir with a same-filesystem rename, so it
+ * is instant and reversible. Each move gets its own numbered directory:
+ * basenames can collide (a version id and a directory can both be "main").
+ * Missing paths are skipped.
+ *
+ * @param {string} holdDir
+ * @param {readonly string[]} paths - absolute paths
+ * @returns {Promise<Array<{ from: string; to: string }>>} the moves, for restorePaths
+ */
+export async function holdPaths(holdDir, paths) {
+  const moves = [];
+  for (const [index, from] of paths.entries()) {
+    if (!(await exists(from))) continue;
+    const to = path.join(holdDir, String(index), path.basename(from));
+    await mkdir(path.dirname(to), { recursive: true });
+    await rename(from, to);
+    moves.push({ from, to });
+  }
+  return moves;
+}
+
+/**
+ * Undo holdPaths, last move first, recreating any parent directory a nested
+ * version id (`release/2.36`) needs.
+ *
+ * @param {ReadonlyArray<{ from: string; to: string }>} moves
+ */
+export async function restorePaths(moves) {
+  for (const { from, to } of [...moves].reverse()) {
+    await mkdir(path.dirname(from), { recursive: true });
+    await rename(to, from);
+  }
+}
+
+const NEXT_CHUNKS_PREFIX = `_next${path.sep}`;
+
+/**
+ * Overlay each source tree onto destDir in order, so a path present in
+ * several sources ends up with the LAST one's file. The caller passes the
+ * latest version last, so the root files every pass emits (404.html,
+ * _not-found, the search index) ship from the latest version, the same
+ * principle as the sync's public/ ordering. A missing source throws: a pass
+ * that produced nothing is a build bug, not something to skip.
+ *
+ * Before copying, every `_next/`-prefixed file already present in destDir is
+ * checked for byte identity against the incoming one: each pass emits its
+ * own hashed chunks, so a same-named chunk must be byte-identical across
+ * passes, or a page from one pass could end up loading another pass's code.
+ * Every other path keeps last-wins semantics (a colliding 404.html or
+ * _not-found page still overwrites, by design).
+ *
+ * @param {string} destDir
+ * @param {readonly string[]} sourceDirs
+ */
+export async function unionInto(destDir, sourceDirs) {
+  await mkdir(destDir, { recursive: true });
+  for (const source of sourceDirs) {
+    for (const rel of await listFiles(source)) {
+      if (!rel.startsWith(NEXT_CHUNKS_PREFIX)) continue;
+      const destFile = path.join(destDir, rel);
+      if (!(await exists(destFile))) continue;
+      const [incoming, existing] = await Promise.all([
+        readFile(path.join(source, rel)),
+        readFile(destFile),
+      ]);
+      if (!incoming.equals(existing)) {
+        throw new Error(`chunk collision with different content: ${rel}`);
+      }
+    }
+    await cp(source, destDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The number of pages (`index.html` files) a completed stage emitted for one
+ * version, for the per-pass assertion against the slug manifest. `stageDir`
+ * is a pass's renamed `out/`; `prefixSegments` is that version's URL prefix
+ * (`versionPrefix(version)`: `[]` for the latest version, `["@id", ...]`
+ * otherwise). The `index.html` at the prefix root itself counts — it is the
+ * version's root page, route `""`. For the latest version (`prefixSegments`
+ * empty, served at the site root) the top-level `404/`, `_not-found/`, and
+ * any `@`-prefixed directory are excluded: those are shared build output and
+ * other versions' pages, not this version's. A missing prefix directory
+ * returns 0 rather than throwing, so the caller can report the mismatch
+ * itself.
+ *
+ * @param {string} stageDir
+ * @param {readonly string[]} prefixSegments
+ * @returns {Promise<number>}
+ */
+export async function countPages(stageDir, prefixSegments) {
+  const root = path.join(stageDir, ...prefixSegments);
+  if (!(await exists(root))) return 0;
+  const pages = (await listFiles(root)).filter((rel) => path.basename(rel) === "index.html");
+  if (prefixSegments.length > 0) return pages.length;
+  return pages.filter((rel) => !isExcludedRootTopLevel(rel)).length;
+}
+
+/**
+ * Whether a path (relative to the root-served latest version) falls under a
+ * top-level directory that is not one of that version's own pages: the
+ * shared 404/_not-found pair, or another version's `@`-prefixed directory. A
+ * top-level file itself (no directory component, e.g. `index.html`) is never
+ * excluded.
+ *
+ * @param {string} rel
+ * @returns {boolean}
+ */
+function isExcludedRootTopLevel(rel) {
+  const segments = rel.split(path.sep);
+  if (segments.length < 2) return false;
+  const top = segments[0];
+  return top === "404" || top === "_not-found" || top.startsWith("@");
+}
+
+/**
+ * Total bytes of every file under dir, recursively (directory entries
+ * themselves are not counted). Backs the `[build] stitching N stages (X MB)`
+ * log line: the peak disk cost of holding every completed pass at once,
+ * before the stitch frees them.
+ *
+ * @param {string} dir
+ * @returns {Promise<number>}
+ */
+export async function dirSize(dir) {
+  const files = await listFiles(dir);
+  const stats = await Promise.all(files.map((rel) => stat(path.join(dir, rel))));
+  return stats.reduce((total, fileStat) => total + fileStat.size, 0);
+}
+
+/**
+ * Every file under dir, recursively, as paths relative to dir. Kept private
+ * to this module: the parity e2e deliberately keeps its own copy rather than
+ * importing this one, so a change here cannot silently change what the e2e
+ * verifies.
+ *
+ * @param {string} dir
+ * @param {string} [rel]
+ * @returns {Promise<string[]>}
+ */
+async function listFiles(dir, rel = "") {
+  const entries = await readdir(path.join(dir, rel), { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const entryRel = path.join(rel, entry.name);
+    if (entry.isDirectory()) files.push(...(await listFiles(dir, entryRel)));
+    else files.push(entryRel);
+  }
+  return files;
+}
+
+async function exists(file) {
+  try {
+    await stat(file);
+    return true;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}

@@ -145,6 +145,14 @@ export interface SyncResult {
   imagesCopied: number;
   /** Files present in the source but omitted because the manifest omits them. */
   skippedNonManifest: number;
+  /**
+   * Route of every page written, relative to `baseUrl`: `""` for the root
+   * page, otherwise slash-joined segments with no leading slash
+   * (`"admin/users"`). These are the routes inter-doc links were rewritten
+   * to, so a consumer answering "does this version have page X" from them
+   * (the version switcher under the per-version build) matches the URLs.
+   */
+  pages: string[];
   issues: SyncIssues;
 }
 
@@ -411,7 +419,7 @@ export async function syncDocSource(
   // pass 3: rewrite content in memory. Writes happen only after validation so
   // a strict failure never cleans away or partially overwrites the previous
   // good output.
-  const pageWrites: { outRel: string; out: string }[] = [];
+  const pageWrites: { outRel: string; route: string; out: string }[] = [];
   for (const rel of manifestMd) {
     const mapped = fileMap.get(rel);
     const raw = contentByRel.get(rel);
@@ -516,7 +524,7 @@ export async function syncDocSource(
     const fm = [`title: ${yamlString(title)}`];
     if (description) fm.push(`description: ${yamlString(description)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
-    pageWrites.push({ outRel, out });
+    pageWrites.push({ outRel, route, out });
   }
 
   // pass 4: meta.json per directory, still in memory.
@@ -535,11 +543,13 @@ export async function syncDocSource(
   await mkdir(contentDir, { recursive: true });
 
   let pagesWritten = 0;
-  for (const { outRel, out } of pageWrites) {
+  const pages: string[] = [];
+  for (const { outRel, route, out } of pageWrites) {
     const dest = path.join(contentDir, outRel);
     await mkdir(path.dirname(dest), { recursive: true });
     await writeFile(dest, out);
     pagesWritten++;
+    pages.push(route);
   }
 
   let metaFilesWritten = 0;
@@ -576,6 +586,7 @@ export async function syncDocSource(
     metaFilesWritten,
     imagesCopied,
     skippedNonManifest: allMd.length - manifestMd.length,
+    pages,
     issues,
   };
 }

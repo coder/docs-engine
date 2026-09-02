@@ -19,9 +19,11 @@ import { createGitRefsProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
 import {
   assertDeployHasCorpus,
+  buildSlugManifest,
   githubBlobSourceLink,
   latestLastSyncOrder,
   redactRepoUrl,
+  slugManifestPath,
 } from "./sync-helpers.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -66,12 +68,16 @@ const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
 console.log(`[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`);
 
 // Start from an empty content/ so switching between the fixture and a real
-// corpus never leaves a stale version directory behind.
+// corpus never leaves a stale version directory behind. Clear the slug
+// manifest too, so a sync that fails partway through cannot leave a stale
+// one for a later build to trust.
 await rm(path.join(appDir, "content"), { recursive: true, force: true });
+await rm(slugManifestPath(appDir), { force: true });
 
 const provider = createGitRefsProvider({ repo, versions, cacheDir });
 // Latest syncs last: images share one unversioned public/, so the version
 // synced last wins path collisions, and that must be the pinned release.
+const slugEntries = [];
 for (const version of latestLastSyncOrder(versions)) {
   const source = await provider.loadVersion(version);
   // Historical releases cannot be patched, so only the living refs (the
@@ -86,6 +92,7 @@ for (const version of latestLastSyncOrder(versions)) {
     strict,
     sourceLink: githubBlobSourceLink(process.env.DOCS_REPO, version.ref),
   });
+  slugEntries.push({ id: version.id, pages: result.pages });
   console.log(
     `[sync] ${version.id}: ${result.pagesWritten} pages, ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,
   );
@@ -95,6 +102,14 @@ for (const version of latestLastSyncOrder(versions)) {
     }
   }
 }
+
+// Cross-version slug manifest: lib/sources.ts answers "does version X have
+// page Y" from this file instead of from X's compiled collection, so a
+// per-version build pass (which compiles one version's content) still
+// resolves same-page switcher targets for every other version.
+const manifestFile = slugManifestPath(appDir);
+await mkdir(path.dirname(manifestFile), { recursive: true });
+await writeFile(manifestFile, `${JSON.stringify(buildSlugManifest(slugEntries), null, 2)}\n`);
 
 // The favicon files and the supergraphic screenshot backdrops ship in
 // @coder/docs-theme (the root layout references the favicons via

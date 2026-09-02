@@ -5,9 +5,11 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   assertDeployHasCorpus,
+  buildSlugManifest,
   githubBlobSourceLink,
   latestLastSyncOrder,
   redactRepoUrl,
+  slugManifestPath,
 } from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -131,4 +133,24 @@ test("turbo.json does not enable remote-cache signing", async () => {
   const raw = await readFile(path.join(appDir, "..", "..", "turbo.json"), "utf8");
   const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
   assert.notEqual(config.remoteCache?.signature, true);
+});
+
+// The per-version build compiles one version per pass, so the switcher's
+// same-page targets for every other version come from a manifest the sync
+// writes, not from compiled collections.
+test("buildSlugManifest keys sorted, deduplicated routes by version id", () => {
+  assert.deepEqual(
+    buildSlugManifest([
+      { id: "2.36", pages: ["admin", "", "admin/users", "admin"] },
+      { id: "main", pages: [] },
+    ]),
+    { "2.36": ["", "admin", "admin/users"], main: [] },
+  );
+});
+
+test("slugManifestPath lives under the gitignored .generated directory", async () => {
+  const manifest = slugManifestPath(appDir);
+  assert.equal(path.relative(appDir, manifest), path.join(".generated", "slug-manifest.json"));
+  const ignore = await readFile(path.join(appDir, ".gitignore"), "utf8");
+  assert.match(ignore, /^\/\.generated\/$/m);
 });

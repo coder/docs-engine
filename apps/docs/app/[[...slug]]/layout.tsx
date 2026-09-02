@@ -7,8 +7,9 @@ import { versions } from "@/lib/versions";
 // The sidebar tree follows the version the slug resolves to. The switcher in
 // the sidebar banner keeps the reader on the same page across a switch when
 // the target version has it; each option's href is resolved here on the
-// server from the source maps, so the client payload carries only the
-// finished options rather than every version's slug list.
+// server from the sync's slug manifest (.generated/slug-manifest.json, via
+// versionHasSlug), so the client payload carries only the finished options
+// rather than every version's slug list.
 export default async function VersionedLayout({
   params,
   children,

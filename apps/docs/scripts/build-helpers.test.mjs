@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import {
+  countPages,
+  dirSize,
+  holdPaths,
+  pathsToHold,
+  restorePaths,
+  unionInto,
+} from "./build-helpers.mjs";
+
+let dir;
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), "docs-build-helpers-"));
+});
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+async function write(rel, content) {
+  const file = path.join(dir, rel);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, content);
+}
+
+const exists = (rel) =>
+  stat(path.join(dir, rel)).then(
+    () => true,
+    () => false,
+  );
+
+// A pass must see only its own version's content, and never the shared
+// public/ (next build copies public/ into out/; the stitch copies it once
+// instead).
+test("pathsToHold names every other version's content dir plus public/", () => {
+  const versions = [{ id: "2.37", latest: true }, { id: "2.36" }, { id: "main" }];
+  assert.deepEqual(pathsToHold(dir, versions, "2.36"), [
+    path.join(dir, "content", "2.37"),
+    path.join(dir, "content", "main"),
+    path.join(dir, "public"),
+  ]);
+});
+
+test("holdPaths moves existing paths aside and restorePaths brings them back intact", async () => {
+  await write("content/2.37/index.md", "latest");
+  await write("content/release/2.36/index.md", "nested id");
+  await write("public/images/logo.svg", "<svg/>");
+  const hold = path.join(dir, ".stage", "hold");
+
+  const moves = await holdPaths(hold, [
+    path.join(dir, "content", "2.37"),
+    path.join(dir, "content", "release", "2.36"),
+    path.join(dir, "content", "missing"),
+    path.join(dir, "public"),
+  ]);
+
+  assert.equal(moves.length, 3, "a missing path is skipped, not an error");
+  assert.equal(await exists("content/2.37"), false);
+  assert.equal(await exists("content/release/2.36"), false);
+  assert.equal(await exists("public"), false);
+
+  await restorePaths(moves);
+  assert.equal(await readFile(path.join(dir, "content/2.37/index.md"), "utf8"), "latest");
+  assert.equal(await readFile(path.join(dir, "content/release/2.36/index.md"), "utf8"), "nested id");
+  assert.equal(await readFile(path.join(dir, "public/images/logo.svg"), "utf8"), "<svg/>");
+});
+
+test("holdPaths keeps two paths with the same basename apart", async () => {
+  await write("content/main/index.md", "a version called main");
+  await write("other/main/index.md", "something else called main");
+  const moves = await holdPaths(path.join(dir, "hold"), [
+    path.join(dir, "content", "main"),
+    path.join(dir, "other", "main"),
+  ]);
+  assert.equal(moves.length, 2);
+  assert.notEqual(moves[0].to, moves[1].to);
+  await restorePaths(moves);
+  assert.equal(await readFile(path.join(dir, "other/main/index.md"), "utf8"), "something else called main");
+});
+
+test("holdPaths rejects a non-ENOENT stat failure instead of silently skipping it", async () => {
+  await write("dir/blocker", "a regular file, not a directory");
+  await assert.rejects(
+    holdPaths(path.join(dir, "hold"), [path.join(dir, "dir", "blocker", "child")]),
+    { code: "ENOTDIR" },
+  );
+});
+
+test("unionInto overlays sources in order so the last one wins a path collision", async () => {
+  await write("stage/2.36/@2.36/admin/index.html", "v2.36 admin");
+  await write("stage/2.36/404.html", "404 from 2.36");
+  await write("stage/2.37/index.html", "root from latest");
+  await write("stage/2.37/404.html", "404 from latest");
+  const out = path.join(dir, "out");
+
+  await unionInto(out, [path.join(dir, "stage", "2.36"), path.join(dir, "stage", "2.37")]);
+
+  assert.equal(await readFile(path.join(out, "@2.36/admin/index.html"), "utf8"), "v2.36 admin");
+  assert.equal(await readFile(path.join(out, "index.html"), "utf8"), "root from latest");
+  assert.equal(await readFile(path.join(out, "404.html"), "utf8"), "404 from latest");
+});
+
+test("unionInto refuses a missing source instead of silently skipping a version", async () => {
+  await assert.rejects(unionInto(path.join(dir, "out"), [path.join(dir, "stage", "absent")]), {
+    code: "ENOENT",
+  });
+});
+
+// Each pass emits its own hashed _next/ chunks, so a same-named chunk from a
+// later stage must be byte-identical to the one already unioned in, or a
+// page could load another pass's code.
+test("unionInto accepts a _next/ chunk that collides with identical bytes", async () => {
+  await write("stage/a/_next/static/chunks/x.js", "same bytes");
+  await write("stage/b/_next/static/chunks/x.js", "same bytes");
+  const out = path.join(dir, "out");
+
+  await unionInto(out, [path.join(dir, "stage", "a"), path.join(dir, "stage", "b")]);
+
+  assert.equal(
+    await readFile(path.join(out, "_next/static/chunks/x.js"), "utf8"),
+    "same bytes",
+  );
+});
+
+test("unionInto rejects a _next/ chunk that collides with different bytes", async () => {
+  await write("stage/a/_next/static/chunks/x.js", "from stage a");
+  await write("stage/b/_next/static/chunks/x.js", "from stage b");
+
+  await assert.rejects(
+    unionInto(path.join(dir, "out"), [path.join(dir, "stage", "a"), path.join(dir, "stage", "b")]),
+    /chunk collision with different content: .*_next.*x\.js/,
+  );
+});
+
+test("unionInto still last-wins a non-_next/ path that differs across stages", async () => {
+  await write("stage/a/404.html", "404 from a");
+  await write("stage/b/404.html", "404 from b");
+  const out = path.join(dir, "out");
+
+  await unionInto(out, [path.join(dir, "stage", "a"), path.join(dir, "stage", "b")]);
+
+  assert.equal(await readFile(path.join(out, "404.html"), "utf8"), "404 from b");
+});
+
+// countPages backs the per-pass page assertion against the slug manifest.
+test("countPages counts index.html under the root prefix, excluding 404/_not-found/@-versions", async () => {
+  await write("stage/index.html", "root");
+  await write("stage/admin/index.html", "admin");
+  await write("stage/404/index.html", "404 page");
+  await write("stage/_not-found/index.html", "not found");
+  await write("stage/@0.1/index.html", "other version root");
+
+  assert.equal(await countPages(path.join(dir, "stage"), []), 2);
+});
+
+test("countPages counts index.html under a version prefix, including its own root", async () => {
+  await write("stage/@0.1/index.html", "v0.1 root");
+  await write("stage/@0.1/admin/users/index.html", "v0.1 admin users");
+
+  assert.equal(await countPages(path.join(dir, "stage"), ["@0.1"]), 2);
+});
+
+test("countPages works with a nested (slashed) version prefix", async () => {
+  await write("stage/@release/2.36/index.html", "release root");
+  await write("stage/@release/2.36/admin/index.html", "release admin");
+
+  assert.equal(await countPages(path.join(dir, "stage"), ["@release", "2.36"]), 2);
+});
+
+test("countPages returns 0 for a missing prefix directory instead of throwing", async () => {
+  await write("stage/index.html", "root");
+  assert.equal(await countPages(path.join(dir, "stage"), ["@absent"]), 0);
+});
+
+// dirSize backs the `[build] stitching N stages (X MB)` log line.
+test("dirSize sums the bytes of every file under dir, recursively", async () => {
+  await write("stage/a.txt", "12345");
+  await write("stage/nested/b.txt", "1234567890");
+
+  assert.equal(await dirSize(path.join(dir, "stage")), 5 + 10);
+});
+
+test("dirSize returns 0 for an empty directory", async () => {
+  await mkdir(path.join(dir, "empty"), { recursive: true });
+  assert.equal(await dirSize(path.join(dir, "empty")), 0);
+});
