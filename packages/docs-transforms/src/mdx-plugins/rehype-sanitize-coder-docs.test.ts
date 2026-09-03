@@ -217,6 +217,30 @@ test("attacker HTML cannot forge the trusted-id stash to smuggle a bare id back"
   assert.doesNotMatch(html, /data-coder-trusted-id/);
 });
 
+test("restore throws instead of silently discarding stashes when no token was recorded", () => {
+  // A missing token means rehypeProtectTrustedIds never ran for this compile
+  // (a wiring bug — the two plugins are exported separately, so a downstream
+  // source.config.ts can register one without the other or in the wrong
+  // order) — indistinguishable, from inside restore, from "every remaining
+  // stash is legitimate and about to be silently erased". Throw rather than
+  // erase every heading/footnote id in the document with no indication why.
+  const tree: HastNode = {
+    type: "root",
+    children: [
+      {
+        type: "element",
+        tagName: "h2",
+        properties: { dataCoderTrustedId: "some-token:usage" },
+        children: [],
+      },
+    ],
+  };
+  assert.throws(
+    () => rehypeRestoreTrustedIds()(tree, { data: {} }),
+    /rehypeProtectTrustedIds/,
+  );
+});
+
 test("does not mutate the shared defaultSchema", () => {
   assert.ok(coderSanitizeSchema.tagNames?.includes("video"), "schema adds video");
   assert.ok(!defaultSchema.tagNames?.includes("video"), "default is left without video");

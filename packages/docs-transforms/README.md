@@ -81,7 +81,8 @@ The same pages render as a public static export and inside the authenticated Cod
 That schema is GitHub's default with `<video>` added and inline `style` stripped.
 The plugin removes `<script>`/`<iframe>`, event-handler attributes, and disallowed URL schemes (`javascript:`, `data:`), while preserving the MDX nodes our remark plugins and Fumadocs emit (`MDX_PASSTHROUGH_TYPES`).
 `id`/`name` attributes that came from raw HTML are prefixed with `user-content-`, so an author cannot shadow a `window`/`document` global (DOM clobbering) with something like `<div id="location">`.
-`rehypeProtectTrustedIds` (before `rehype-raw`) and `rehypeRestoreTrustedIds` (right after the sanitizer) keep this from touching ids fumadocs itself assigns, such as heading anchors and GFM footnote ids, and rewrite in-page `#fragment` links that targeted a raw id to its new prefixed form, so those links keep working.
+`rehypeProtectTrustedIds` (before `rehype-raw`) and `rehypeRestoreTrustedIds` (right after the sanitizer) keep this from touching ids fumadocs itself assigns, such as heading anchors and GFM footnote ids, and rewrite an in-page `#fragment` link that targeted a raw id to its new prefixed form only when the bare fragment would otherwise resolve to nothing, so a colliding raw id can never hijack a link that already resolves to a heading or footnote.
+Deep links from other pages or from outside the corpus into a raw-HTML anchor are not rewritten, so they must already use (or be updated to) the `user-content-` form.
 Both `rehypeSanitizeCoderDocs` and `coderSanitizeSchema` are exported from the package.
 Refer to the source comments for the per-attribute reasoning (`data-fd-step` and the rest).
 

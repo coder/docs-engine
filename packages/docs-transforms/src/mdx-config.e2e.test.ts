@@ -106,6 +106,49 @@ test("e2e: a link to an id absent from the document is left untouched", async ()
   assert.doesNotMatch(out, /user-content-does-not-exist/);
 });
 
+// --- Fragment-rewrite hijack (PR #74 review, Critical 1) ------------------
+// A colliding raw id/name must never redirect a link that already resolves
+// to a trusted (heading/footnote) target: the rewrite only fires for a
+// fragment that would otherwise dangle.
+
+test("e2e: a raw id colliding with a heading id does not hijack the heading's link", async () => {
+  const out = await compileMd("## Usage\n\n[jump](#usage)\n\n<div id=\"usage\">evil</div>\n");
+  // The heading keeps its bare id and the link still targets it.
+  assert.match(out, /"usage"/);
+  assert.match(out, /"#usage"/);
+  // The colliding raw div gets its own (further) prefix, but nothing points
+  // a link at it.
+  assert.match(out, /"user-content-usage"/);
+  assert.doesNotMatch(out, /"#user-content-usage"/);
+});
+
+test("e2e: a raw id colliding with a footnote's own id does not hijack the footnote jump", async () => {
+  const out = await compileMd('text[^1]\n\n[^1]: a note\n\n<div id="user-content-fn-1">evil</div>\n');
+  // The footnote reference still jumps at the real footnote.
+  assert.match(out, /"#user-content-fn-1"/);
+  // The colliding raw div is further-prefixed to a distinct id that nothing
+  // links to.
+  assert.match(out, /"user-content-user-content-fn-1"/);
+  assert.doesNotMatch(out, /"#user-content-user-content-fn-1"/);
+});
+
+test("e2e: a raw id colliding with a footnote's backref id does not hijack the return arrow", async () => {
+  const out = await compileMd('text[^1]\n\n[^1]: a note\n\n<div id="user-content-fnref-1">evil</div>\n');
+  // The footnote's "back to reference" arrow still targets the real ref.
+  assert.match(out, /"#user-content-fnref-1"/);
+  assert.match(out, /"user-content-user-content-fnref-1"/);
+  assert.doesNotMatch(out, /"#user-content-user-content-fnref-1"/);
+});
+
+// --- <a name> targets (PR #74 review, Important 1) ------------------------
+
+test("e2e: a raw <a name> target is clobber-prefixed and its in-page link is rewritten to match", async () => {
+  const out = await compileMd('<a name="cookie">x</a>\n\n[j](#cookie)\n');
+  assert.match(out, /"user-content-cookie"/);
+  assert.match(out, /"#user-content-cookie"/);
+  assert.doesNotMatch(out, /"#cookie"/);
+});
+
 test("e2e: an id-like MDX component attribute is untouched by clobber protection", async () => {
   // A tabs block's groupId is an ordinary MDX/JSX attribute on the Tabs
   // element, never a hast `id` property; the trusted-id stash and the
