@@ -729,8 +729,8 @@ test("static compile of the fixture page keeps the premium body, labels it, and 
   const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT }) });
   assert.equal(findAll(rendered, "PremiumNote").length, 1);
   assert.equal(findAll(rendered, "Premium").length, 0);
-  assert.match(textOf(rendered), /Premium body\./);
-  assert.match(textOf(findAll(rendered, "PremiumCallout")[0]), /Requires a Coder Premium license/);
+  assert.match(collectText(rendered), /Premium body\./);
+  assert.match(collectText(findAll(rendered, "PremiumCallout")[0]), /Requires a Coder Premium license/);
 });
 
 test("premium_callout frontmatter replaces the default callout through the real pipeline", async () => {
@@ -740,7 +740,7 @@ test("premium_callout frontmatter replaces the default callout through the real 
     frontmatter: { premium_callout: "Custom <em>note</em> with [a link](https://coder.com/pricing)." },
   });
   const callout = findAll(rendered, "PremiumCallout")[0];
-  assert.match(textOf(callout), /Custom note with a link/);
+  assert.match(collectText(callout), /Custom note with a link/);
   assert.equal(findAll(callout, "em").length, 1);
 });
 
@@ -754,7 +754,7 @@ test("the runtime compile emits Experimental with the page's display name and ex
 });
 ```
 
-(`textOf` is the existing all-text helper in that file; reuse its name.)
+(`collectText` is the existing all-text helper in that file.)
 
 - [ ] **Step 7: Run the package suite, lint, and build**
 
@@ -1331,7 +1331,7 @@ In `apps/docs/scripts/stitch-parity.e2e.mjs`, inside the existing test after the
     }
 ```
 
-If the fixture page path differs in the export (`admin/users.html` versus `admin/users/index.html`), use whichever `listFiles(outDir)` reports; `apps/docs` exports without trailing slashes today.
+Both apps export pages as `<route>/index.html` today; if that changes, use the path `listFiles(outDir)` reports.
 
 - [ ] **Step 4: Build and run**
 
