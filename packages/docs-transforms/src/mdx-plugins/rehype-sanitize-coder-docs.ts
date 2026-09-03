@@ -392,12 +392,16 @@ function collectRawTargets(node: HastNode, prefix: string, out: RawTarget[]): vo
   if (node.type === "element" && node.properties) {
     const properties = node.properties as Record<string, unknown>;
     const id = properties.id;
-    if (typeof id === "string" && id.startsWith(prefix) && id.length > prefix.length) {
+    // `id.length >= prefix.length` (not `>`): an empty raw `id=""` clobbers to
+    // exactly the bare prefix (bare = ""), which must still be collected and
+    // deduped — it can collide with, e.g., an explicit heading id syntax
+    // landing on the same string (round 3 review, D4).
+    if (typeof id === "string" && id.startsWith(prefix) && id.length >= prefix.length) {
       out.push({ node, key: "id", bare: id.slice(prefix.length) });
     }
     if (isNameFragmentTarget(node)) {
       const name = properties.name;
-      if (typeof name === "string" && name.startsWith(prefix) && name.length > prefix.length) {
+      if (typeof name === "string" && name.startsWith(prefix) && name.length >= prefix.length) {
         out.push({ node, key: "name", bare: name.slice(prefix.length) });
       }
     }
@@ -468,24 +472,42 @@ function restoreTrustedProperties(node: HastNode, token: string | undefined, res
 // even being involved.
 //
 // Trusted ids/names are NEVER changed: `claimed` starts pre-seeded with every
-// value `restoreTrustedProperties` just restored. Each raw target is
-// re-prefixed (`user-content-` again, repeated as needed) until its value is
-// not already claimed, then that value is itself claimed — which also means
-// two raw targets that happen to collide with EACH OTHER (already possible,
-// and already inert, before this PR) end up unique too, as a side effect of
-// the same loop, though that case is not what this pass exists to fix.
-// Returns the bare-to-FINAL-value map the fragment-rewrite pass needs, since
-// a re-prefixed target's landing place is no longer its first-computed one.
+// value `restoreTrustedProperties` just restored. The FIRST raw target for a
+// given bare value is re-prefixed (`user-content-` again, repeated as
+// needed) until its value is not already claimed, then that value is itself
+// claimed AND cached by bare form; every LATER raw target sharing the same
+// bare value reuses the cached value directly rather than being re-prefixed
+// again itself.
+//
+// That "first claim wins, rest reuse it" rule is load-bearing, not just an
+// optimization (round 3 review, D2/D3): naively re-deriving and re-claiming a
+// fresh value per occurrence made N raw duplicates of one bare id
+// (`<div id="d">` repeated) balloon to ids of length `prefixLength * N` each —
+// quadratic output size from a linear number of duplicate, otherwise-inert
+// ids. Reusing the cached value keeps every duplicate at the SAME short id
+// (matching `main`'s existing behavior for plain duplicate ids: harmless,
+// `document.getElementById` returns the first), keeps output size linear, and
+// makes the fragment-rewrite map (built from this function's return value)
+// point at that one shared value — the first element in tree order, matching
+// how a browser resolves a duplicate id — instead of whichever occurrence
+// happened to be collected last. It also fixes the `id` vs `name` fragment
+// precedence for free: if `<div id="x">` is collected before `<a name="x">`,
+// the `<a>`'s `name` reuses the div's already-claimed `id` value, so a
+// `#fragment` rewrite lands on the same string an id lookup would find first
+// per the HTML standard, rather than inverting that precedence.
 function dedupeRawTargets(rawTargets: RawTarget[], prefix: string, claimed: Set<string>): Map<string, string> {
   const rawTargetsByBare = new Map<string, string>();
   for (const target of rawTargets) {
-    let finalValue = `${prefix}${target.bare}`;
-    while (claimed.has(finalValue)) {
-      finalValue = `${prefix}${finalValue}`;
+    let finalValue = rawTargetsByBare.get(target.bare);
+    if (finalValue === undefined) {
+      finalValue = `${prefix}${target.bare}`;
+      while (claimed.has(finalValue)) {
+        finalValue = `${prefix}${finalValue}`;
+      }
+      claimed.add(finalValue);
+      rawTargetsByBare.set(target.bare, finalValue);
     }
-    claimed.add(finalValue);
     (target.node.properties as Record<string, unknown>)[target.key] = finalValue;
-    rawTargetsByBare.set(target.bare, finalValue);
   }
   return rawTargetsByBare;
 }

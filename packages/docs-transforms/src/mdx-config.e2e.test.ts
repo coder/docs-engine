@@ -183,6 +183,67 @@ test("e2e: a raw id prefixing to exactly a heading's slug is repaired, and a lin
   assert.doesNotMatch(out, /"#user-content-user-content-usage"/);
 });
 
+// Every `id: "…"` value in a compiled module's source, in order — used to
+// pin the exact ids raw duplicate elements ended up with.
+function compiledIds(out: string): string[] {
+  return [...out.matchAll(/id:\s*"([^"]*)"/g)].map((m) => m[1] ?? "");
+}
+
+// --- Duplicate raw ids: shared final id, linear output (PR #74 review, round 3, D2/D3) ---
+// Naively re-deriving and re-claiming a fresh value per raw occurrence of the
+// SAME bare id made N duplicates balloon to ids of length prefixLength*N each
+// (quadratic output from a linear, otherwise-inert number of duplicates).
+// "First claim wins, later occurrences reuse it" keeps every duplicate at one
+// short, shared id — matching `main`'s existing (harmless) duplicate-id
+// behavior — and, as the same fix, makes a rewritten link point at that one
+// shared value (the first element in tree order, like a browser resolves a
+// duplicate id) instead of whichever occurrence was collected last, and makes
+// `id` beat a same-bare `name` the way the HTML fragment algorithm does.
+
+test("e2e: 50 raw duplicates of the same bare id all share one final id, and output length stays linear in the id itself", async () => {
+  const many = Array.from({ length: 50 }, () => '<div id="d">x</div>').join("\n\n");
+  const out = await compileMd(`${many}\n`);
+  const ids = compiledIds(out).filter((id) => id.startsWith("user-content-"));
+  assert.equal(ids.length, 50, "every duplicate div kept an id");
+  assert.deepEqual([...new Set(ids)], ["user-content-d"], "every duplicate shares the SAME final id");
+  for (const id of ids) {
+    // Bounded by the single-prefix length, not by (prefix length * count):
+    // the regression this guards against grows this without bound as N grows.
+    assert.ok(id.length <= "user-content-".length + 1, `id "${id}" must not grow with duplicate count`);
+  }
+});
+
+test("e2e: three raw duplicates of the same bare id share it, and a dangling link resolves to that one shared id", async () => {
+  const out = await compileMd('<div id="d">1</div>\n\n<div id="d">2</div>\n\n<div id="d">3</div>\n\n[jump](#d)\n');
+  const ids = compiledIds(out).filter((id) => id.startsWith("user-content-"));
+  assert.deepEqual(ids, ["user-content-d", "user-content-d", "user-content-d"]);
+  assert.match(out, /"#user-content-d"/);
+});
+
+test("e2e: a raw id and a same-bare raw <a name> share one value, matching id-beats-name fragment precedence", async () => {
+  const out = await compileMd('<div id="x">1</div>\n\n<a name="x">2</a>\n\n[jump](#x)\n');
+  assert.match(out, /id:\s*"user-content-x"/);
+  assert.match(out, /name:\s*"user-content-x"/);
+  assert.doesNotMatch(out, /user-content-user-content-x/);
+  // The rewritten link lands on the shared value — an id lookup finds it
+  // first per the HTML standard, so this is the div, not the <a name>.
+  assert.match(out, /"#user-content-x"/);
+});
+
+// --- Empty raw id (PR #74 review, round 3, D4) -----------------------------
+// `id=""` clobbers to EXACTLY the bare prefix (`bare = ""`); a collection
+// guard of `id.length > prefix.length` (instead of `>=`) silently skipped
+// this case, so it was never deduped and could collide with, e.g., a heading
+// using the explicit `[#id]` syntax to land on the same string.
+
+test("e2e: an empty raw id (clobbers to exactly the bare prefix) is deduped against a colliding explicit heading id", async () => {
+  const out = await compileMd('<div id="">evil</div>\n\n## User content [#user-content-]\n');
+  // The heading (trusted, explicit id syntax) keeps the plain prefix string.
+  assert.match(out, /id:\s*"user-content-"/);
+  // The raw div was repaired to a distinct, non-colliding id.
+  assert.match(out, /id:\s*"user-content-user-content-"/);
+});
+
 // --- <a name> targets (PR #74 review, Important 1) ------------------------
 
 test("e2e: a raw <a name> target is clobber-prefixed and its in-page link is rewritten to match", async () => {

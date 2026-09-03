@@ -122,12 +122,18 @@ export const coderMdxOptions: DefaultMDXOptions = {
     // Restores the ids/names rehypeProtectTrustedIds stashed (now that
     // clobber-prefixing has already run and can no longer touch them),
     // re-prefixes any raw id/name whose clobber-prefixed value landed on a
-    // trusted one by coincidence (so no two elements ever share an id/name),
-    // then rewrites an in-page `#fragment` link that targeted a raw id/name
-    // to its new `user-content-` form — but only when the bare fragment
-    // would otherwise dangle, so a colliding raw id/name can never hijack a
-    // link that already resolves to a heading, footnote, or other trusted
-    // target.
+    // trusted one by coincidence, or on a different raw bare value's already-
+    // claimed one, so no raw-HTML element ends up sharing an id or name with
+    // a trusted element or with a different raw bare value — then rewrites
+    // an in-page `#fragment` link that targeted a raw id/name to its new
+    // `user-content-` form, but only when the bare fragment would otherwise
+    // dangle, so a colliding raw id/name can never hijack a link that
+    // already resolves to a heading, footnote, or other trusted target.
+    // Markdown heading ids (including the explicit `[#id]` syntax) remain
+    // author-controlled and are NOT deduplicated by any of this: a heading
+    // may duplicate a generated footnote id, another heading, or emit a bare
+    // id with no `user-content-` prefix at all — out of scope here since
+    // deduping a trusted id would change the anchor content already links to.
     rehypeRestoreTrustedIds,
     // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
     // `remarkSteps` set into a camelCased string, which makes the default
