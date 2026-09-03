@@ -21,8 +21,11 @@ function headerRoute(entry) {
 /**
  * The Build Output API v3 `config.json` for a Next.js static export built
  * with `trailingSlash: true`: the app's security headers on every response,
- * a redirect that gives extensionless paths their trailing slash, directory
- * index resolution after a filesystem miss, and the exported 404 page for
+ * directory index resolution after a filesystem miss, a redirect that gives
+ * extensionless paths their trailing slash (checked only once the
+ * filesystem has already missed, so a real extensionless static file, such
+ * as the exported search index, is served untouched instead of being
+ * redirected to a path that doesn't exist), and the exported 404 page for
  * anything else.
  *
  * @param {{ headers?: Array<{ source: string, headers: Array<{ key: string, value: string }> }>, staticFiles: string[] }} input
@@ -32,10 +35,10 @@ function headerRoute(entry) {
 export function buildOutputConfig({ headers = [], staticFiles }) {
   const routes = [
     ...headers.map(headerRoute),
-    { src: "^/((?:[^/]+/)*[^/.]+)$", headers: { Location: "/$1/" }, status: 308 },
     { handle: "filesystem" },
     { src: "^/$", dest: "/index.html", check: true },
     { src: "^/(.+)/$", dest: "/$1/index.html", check: true },
+    { src: "^/((?:[^/]+/)*[^/.]+)$", headers: { Location: "/$1/" }, status: 308 },
   ];
   if (staticFiles.includes("404.html")) {
     routes.push({ handle: "error" }, { src: "^.*$", dest: "/404.html", status: 404 });

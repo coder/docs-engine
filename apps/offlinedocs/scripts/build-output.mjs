@@ -27,7 +27,9 @@ await cp(outDir, staticDir, { recursive: true });
 
 const staticFiles = (await readdir(staticDir, { recursive: true, withFileTypes: true }))
   .filter((entry) => entry.isFile())
-  .map((entry) => path.relative(staticDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"))
+  .map((entry) =>
+    path.relative(staticDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
+  )
   .sort();
 
 const vercelJson = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
