@@ -1,7 +1,12 @@
 // Verifies every <script> the static export emits is permitted by the
-// script-src this app ships in vercel.json, so a Next.js or fumadocs
+// script-src an app ships in its vercel.json, so a Next.js or fumadocs
 // upgrade that adds a new inline or off-origin script fails CI instead of
 // quietly shipping past the CSP.
+//
+// Shared by every app that ships this CSP shape (apps/offlinedocs,
+// apps/docs): `node csp-check.mjs [appDir]` checks `appDir` (its `out/` and
+// its `vercel.json`), resolved against the current working directory;
+// omitted, it defaults to this script's own app (apps/offlinedocs).
 //
 // Requires a completed `next build` (out/ present).
 import { readFile, readdir } from "node:fs/promises";
@@ -9,7 +14,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkScript, extractScripts, parseCsp } from "./csp-check-helpers.mjs";
 
-const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const ownAppDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const appDir = process.argv[2] ? path.resolve(process.cwd(), process.argv[2]) : ownAppDir;
 const outDir = path.join(appDir, "out");
 
 const outEntries = await readdir(outDir, { recursive: true, withFileTypes: true }).catch(

@@ -21,10 +21,54 @@ export function parseCsp(csp) {
   return directives;
 }
 
+// The HTML spec's "JavaScript MIME type essence match" set (plus `module`
+// and the no-`type`/empty-`type` cases handled below): a `<script>` whose
+// `type` is anything else — `application/json`, `application/ld+json`,
+// `importmap`, `speculationrules`, etc. — is a data block browsers never
+// hand to script-src, so it needs no policy coverage.
+const JAVASCRIPT_MIME_TYPES = new Set([
+  "application/ecmascript",
+  "application/javascript",
+  "application/x-ecmascript",
+  "application/x-javascript",
+  "text/ecmascript",
+  "text/javascript",
+  "text/javascript1.0",
+  "text/javascript1.1",
+  "text/javascript1.2",
+  "text/javascript1.3",
+  "text/javascript1.4",
+  "text/javascript1.5",
+  "text/jscript",
+  "text/livescript",
+  "text/x-ecmascript",
+  "text/x-javascript",
+]);
+
 /**
- * Extract every `<script>` tag from one HTML document: the same-origin
- * chunk tags and inline bootstrap/flight scripts a Next.js static export
- * emits.
+ * Is a `<script>`'s `type` attribute value one that makes it executable
+ * script, per the HTML spec (case-insensitive, surrounding whitespace
+ * trimmed)? No `type` attribute, an empty `type`, `module`, and the
+ * JavaScript MIME types all count; anything else (`application/json`,
+ * `importmap`, `speculationrules`, ...) is a data block.
+ *
+ * @param {string | undefined} type
+ * @returns {boolean}
+ */
+export function isJavaScriptScriptType(type) {
+  if (type === undefined) return true;
+  const normalized = type.trim().toLowerCase();
+  if (normalized === "" || normalized === "module") return true;
+  return JAVASCRIPT_MIME_TYPES.has(normalized);
+}
+
+/**
+ * Extract every executable `<script>` tag from one HTML document: the
+ * same-origin chunk tags and inline bootstrap/flight scripts a Next.js
+ * static export emits. A `<script type="...">` whose type is not a
+ * JavaScript MIME type (`application/json`, `importmap`,
+ * `speculationrules`, ...) is a data block, not code — browsers never apply
+ * script-src to it, so it is skipped.
  * Matching is a plain regex over the serialized HTML, not a full parse: it
  * is only asked to find `<script ...>...</script>` tags, which Next always
  * emits well-formed and un-nested.
@@ -38,10 +82,14 @@ export function extractScripts(html) {
   let match = scriptTag.exec(html);
   while (match !== null) {
     const [, attrs, body] = match;
-    const srcMatch = attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    scripts.push(
-      srcMatch ? { type: "src", src: srcMatch[1] ?? srcMatch[2] } : { type: "inline", body },
-    );
+    const typeMatch = attrs.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const scriptType = typeMatch ? (typeMatch[1] ?? typeMatch[2]) : undefined;
+    if (isJavaScriptScriptType(scriptType)) {
+      const srcMatch = attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+      scripts.push(
+        srcMatch ? { type: "src", src: srcMatch[1] ?? srcMatch[2] } : { type: "inline", body },
+      );
+    }
     match = scriptTag.exec(html);
   }
   return scripts;

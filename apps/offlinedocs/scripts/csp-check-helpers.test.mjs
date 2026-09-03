@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   checkScript,
   extractScripts,
+  isJavaScriptScriptType,
   isSameOriginSrc,
   parseCsp,
   scriptHash,
@@ -48,6 +49,52 @@ test("extractScripts accepts single-quoted src attributes", () => {
 
 test("extractScripts returns nothing for HTML with no script tags", () => {
   assert.deepEqual(extractScripts("<html><body>hi</body></html>"), []);
+});
+
+test("extractScripts skips a script type=application/json data block", () => {
+  assert.deepEqual(extractScripts('<script type="application/json">{"a":1}</script>'), []);
+});
+
+test("extractScripts skips a script type=application/ld+json data block", () => {
+  assert.deepEqual(
+    extractScripts('<script type="application/ld+json">{"@type":"Thing"}</script>'),
+    [],
+  );
+});
+
+test("extractScripts skips a script type=importmap data block", () => {
+  assert.deepEqual(extractScripts('<script type="importmap">{"imports":{}}</script>'), []);
+});
+
+test("extractScripts counts a script type=module", () => {
+  assert.deepEqual(extractScripts('<script type="module">import "./a.js";</script>'), [
+    { type: "inline", body: 'import "./a.js";' },
+  ]);
+});
+
+test("extractScripts counts a script type=text/javascript", () => {
+  assert.deepEqual(extractScripts('<script type="text/javascript">doThing();</script>'), [
+    { type: "inline", body: "doThing();" },
+  ]);
+});
+
+test("extractScripts counts a script type in mixed case", () => {
+  assert.deepEqual(extractScripts('<script type="Text/JavaScript">doThing();</script>'), [
+    { type: "inline", body: "doThing();" },
+  ]);
+});
+
+test("isJavaScriptScriptType treats no type, empty type, and module as JavaScript", () => {
+  assert.equal(isJavaScriptScriptType(undefined), true);
+  assert.equal(isJavaScriptScriptType(""), true);
+  assert.equal(isJavaScriptScriptType("module"), true);
+});
+
+test("isJavaScriptScriptType rejects data-block types", () => {
+  assert.equal(isJavaScriptScriptType("application/json"), false);
+  assert.equal(isJavaScriptScriptType("application/ld+json"), false);
+  assert.equal(isJavaScriptScriptType("importmap"), false);
+  assert.equal(isJavaScriptScriptType("speculationrules"), false);
 });
 
 test("scriptHash is the base64 SHA-256 of the exact text, single-quoted for CSP", () => {
