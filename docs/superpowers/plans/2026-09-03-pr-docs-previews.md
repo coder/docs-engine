@@ -33,10 +33,9 @@ The job binds to a GitHub Environment named `docs-preview` in whichever reposito
 
 - The spec names the coder/coder workflow `docs-preview.yml`; that file already exists there (it posts the changed-pages checklist).
   The new caller is `docs-preview-deploy.yaml` and its comment uses its own marker, so the two comments coexist.
-- The spec says "a deploy token per Vercel project".
-  Vercel access tokens are scoped to an account or a team, never to one project, so the token in the `docs-preview` environment can deploy to any codercom project.
-  The compensating controls are that the token is reachable only after approval and that `VERCEL_PROJECT_ID` is fixed in the same environment.
-  Record this in the security dossier when S4 ships.
+- The spec says "a deploy token per Vercel project", and Vercel supports that: a token can be scoped to a single project (`vercel tokens add --project`).
+  The token in the `docs-preview` environment is scoped to `coder-docs-pr-preview` only, so it cannot deploy to or promote anything on `coder-docs`.
+  `VERCEL_PROJECT_ID` is fixed in the same environment, and the token is reachable only after approval.
 - docs-engine is a private repository.
   Two one-time settings make the cross-repository call work: docs-engine's Actions access must allow "repositories in the coder organization" to use its workflows, and coder/coder's `docs-preview` environment needs a `DOCS_ENGINE_READ_TOKEN` (a GitHub App installation token or fine-grained token with contents read on coder/docs-engine) so the job can check the engine out.
 - The build of approved content and the deploy token currently share one job.
@@ -662,10 +661,10 @@ Confirm with `get_project_deployment_protection`: `ssoProtection.deploymentType`
 - [ ] **Step 2: Create a Vercel token for the workflow**
 
 ```sh
-vercel tokens add docs-pr-preview-ci --scope codercom
+vercel tokens add docs-pr-preview-ci --project coder-docs-pr-preview --scope codercom
 ```
 
-Expected: the token value is printed once.
+Expected: the token value is printed once, scoped to the preview project alone; the dashboard's Create Token dialog offers the same project choice under the codercom team.
 It goes only into environment secrets in the next step; it is never stored in a repository secret or a file.
 
 - [ ] **Step 3: Create the docs-engine `docs-preview` environment with a required reviewer and the secrets**
