@@ -38,7 +38,7 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 - `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the license tiers the conditional-content markers name).
 - `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
 - `@coder/docs-next` depends on `docs-config` and `docs-ui`.
-- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its gate components read; its external base is `fumadocs-ui`.
+- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
 
 ## The three build targets
@@ -111,7 +111,7 @@ A context is validated and frozen on arrival.
 ### Authoring convention (DOCS-768)
 
 Conditional content is authored in the corpus as data-attribute divs: `<div data-cond="premium">` for edition gating, `<div data-feature="<flag>">` for feature-flag gating, and `<span data-var="access_url"></span>` for deployment-value substitution.
-A remark plugin rewrites these markers into the gate components at compile time.
+A remark plugin rewrites these markers at compile time into annotation components: `PremiumNote`/`PremiumCallout`/`ExperimentalNote` from `@coder/docs-ui` for a static context, or its runtime `Premium`/`Experimental` for the in-product build.
 A theme rule hides raw markers in stale renderers that predate the plugin, and the sync fails the build on a marker the plugin would not rewrite, naming the file and line.
 A page overrides the Premium callout text with `premium_callout` frontmatter (Markdown); the sync validates every `data-feature` flag against the version's `docs/experiments.json`, generated in coder/coder from the experiments the code defines.
 Premium and experimental content is public documentation; only the in-product docs hide an experimental block, and only when the deployment has not enabled its flag.
