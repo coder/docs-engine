@@ -977,7 +977,8 @@ export function ExperimentalNote({
 In `docs-context.tsx`, delete `Gate` and add:
 
 ```tsx
-import { ExperimentalNote, PremiumNote } from "./annotations.js";
+import { isValidElement } from "react";
+import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
 
 /**
  * Runtime premium annotation for the in-product docs. The body always renders.
@@ -989,11 +990,15 @@ import { ExperimentalNote, PremiumNote } from "./annotations.js";
 export function Premium({ children }: { children?: ReactNode }) {
   const ctx = useDocsRenderContext();
   const items = Array.isArray(children) ? children : [children];
-  const [callout, ...body] = items;
+  // The callout is recognised by type wherever it appears, so a body is never
+  // mistaken for it and never dropped; the compiler emits it first, but a
+  // hand-authored page need not.
+  const callouts = items.filter((child) => isValidElement(child) && child.type === PremiumCallout);
+  const body = items.filter((child) => !(isValidElement(child) && child.type === PremiumCallout));
   if (ctx?.license === "premium") return <>{body}</>;
   return (
     <PremiumNote>
-      {callout}
+      {callouts}
       {body}
     </PremiumNote>
   );
