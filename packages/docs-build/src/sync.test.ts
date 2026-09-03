@@ -697,17 +697,36 @@ test("sync fails strictly on a data-feature flag the version does not know", asy
   );
 });
 
-test("sync skips flag validation with a warning when the version has no experiments.json", async () => {
-  const src = fixtureSource({
-    "index.md": '# Home\n\n<div data-feature="anything">\n\nA\n\n</div>\n',
-  });
+// One test, three assertions in order, because the "warn once" state is a
+// module-level flag: a corpus with no `data-feature` marker must be silent, the
+// first version that has one warns, and no later version warns again. Splitting
+// these would make each case depend on which of the others ran first.
+test("the missing-experiments.json warning fires once per process, and only for a corpus that uses a flag", async () => {
   const warnings: string[] = [];
   const original = console.warn;
   console.warn = (message: string) => warnings.push(String(message));
   try {
-    const result = await syncDocSource(src, { contentDir, publicDir });
+    // No experiments.json and no marker anywhere: nothing to validate, so
+    // nothing to say.
+    const silent = await syncDocSource(fixtureSource({ "index.md": "# Home\n\nBody.\n" }), {
+      contentDir,
+      publicDir,
+    });
+    assert.equal(silent.experimentsValidated, false);
+    assert.deepEqual(
+      warnings.filter((w) => /experiments\.json/.test(w)),
+      [],
+    );
+
+    const withFlag = () =>
+      fixtureSource({ "index.md": '# Home\n\n<div data-feature="anything">\n\nA\n\n</div>\n' });
+    const result = await syncDocSource(withFlag(), { contentDir, publicDir });
     assert.equal(result.experimentsValidated, false);
-    assert.ok(warnings.some((w) => /experiments\.json/.test(w)));
+    assert.equal(warnings.filter((w) => /experiments\.json/.test(w)).length, 1);
+
+    // A second version of the same corpus adds no new information.
+    await syncDocSource(withFlag(), { contentDir, publicDir });
+    assert.equal(warnings.filter((w) => /experiments\.json/.test(w)).length, 1);
   } finally {
     console.warn = original;
   }

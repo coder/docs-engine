@@ -2,8 +2,8 @@
 //
 //   <div data-cond="premium">...</div>     -> <Premium>…</Premium> (runtime) or
 //                                             <PremiumNote>…</PremiumNote> / bare body (static)
-//   <div data-feature="<flag>">...</div>   -> <Experimental flag displayName>…</Experimental> (runtime) or
-//                                             <ExperimentalNote …>…</ExperimentalNote> / dropped (static)
+//   <div data-feature="<flag>">...</div>   -> <Experimental flag displayName href>…</Experimental> (runtime) or
+//                                             <ExperimentalNote …>…</ExperimentalNote> (static)
 //   <span data-var="access_url"></span>    -> <Var name="access_url" /> (runtime) or its value (static)
 //
 // Premium content is public documentation of paid features: it always renders,
@@ -11,12 +11,15 @@
 // experimental block is ever hidden, and only where a live deployment context
 // says the flag is off (the runtime `Experimental` component). With a static
 // context the resolution happens here at compile time and no runtime component
-// is emitted. Under a static PREMIUM context specifically, a swallowing gate's
-// siblings are spliced back in as ordinary content, same as a closed one — a
-// premium block always renders there too — so the "over-hide, never leak"
-// property the termination walk's doc comment describes only holds for the
-// runtime and static-oss pipelines; a static-premium compile has nothing left
-// to hide.
+// is emitted; a static context's `features` is the literal "all", so a static
+// compile labels every experimental block and deletes none. Nothing here ever
+// strips content from a static export.
+//
+// Under a static PREMIUM context specifically, a swallowing gate's siblings are
+// spliced back in as ordinary content, same as a closed one — a premium block
+// always renders there too — so the "over-hide, never leak" property the
+// termination walk's doc comment describes only holds for the runtime and
+// static-oss pipelines; a static-premium compile has nothing left to hide.
 //
 // `data-cond` accepts exactly one value, `premium`: a block that applies to
 // every deployment needs no marker at all. Any other value (including the
@@ -156,11 +159,6 @@ function displayNameOf(frontmatter: PageFrontmatter, flag: string): string {
     if (typeof name === "string" && name.trim() !== "") return name;
   }
   return flag;
-}
-
-function flagEnabled(context: StaticDocsRenderContext, flag: string): boolean {
-  if (context.features === "all") return true;
-  return Object.hasOwn(context.features, flag) && context.features[flag] === true;
 }
 
 function stringAttribute(name: string, value: string): MdastNode {
@@ -305,8 +303,12 @@ function annotate(kind: string, value: string, body: MdastNode[], ctx: CompileCt
       ["displayName", displayName],
       ["href", `${ctx.linkPrefix}${FEATURE_STAGES_PATH}`],
     ];
+    // A static context always has `features: "all"` (the type admits nothing
+    // else), so a static compile never deletes an experimental block: it
+    // renders labelled and the reader decides. Only the runtime component,
+    // asking a live deployment, ever hides one.
     if (!ctx.context) return [element("Experimental", attributes, body)];
-    return flagEnabled(ctx.context, value) ? [element("ExperimentalNote", attributes, body)] : [];
+    return [element("ExperimentalNote", attributes, body)];
   }
   const callout = element("PremiumCallout", [], calloutChildren(ctx));
   if (!ctx.context) return [element("Premium", [], [callout, ...body])];

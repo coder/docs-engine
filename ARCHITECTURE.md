@@ -102,7 +102,7 @@ Each pointer is a Linear ticket in the DOCS project.
 ### Context delivery (DOCS-770)
 
 Pages carry deployment context (license tier, enabled experiments, deployment values) to decide how conditional content is framed, not whether it exists.
-The contract is a `DocsRenderContext` type in `@coder/docs-config`, plus a `StaticDocsRenderContext` whose `features` may be `"all"`.
+The contract is a `DocsRenderContext` type in `@coder/docs-config`, plus a `StaticDocsRenderContext` whose `features` is the literal `"all"` — a static compile cannot express "this flag is off", so it can never strip content from an export.
 The public site and the offline export compile against `STATIC_DOCS_RENDER_CONTEXT` (oss, all experiments shown), so every premium block renders with a Premium label and callout and every experimental block renders with an Experimental label, and no runtime context is needed.
 The in-product target fetches its context from coderd's entitlements and experiments APIs through the dashboard's authenticated session; nothing in the embed overrides it, so the premium presentation cannot be produced without a premium license.
 Until a fetched context resolves and validates, premium blocks render labelled and experimental blocks render nothing.

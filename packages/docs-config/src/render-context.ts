@@ -1,9 +1,13 @@
 import { z } from "zod";
 
 /**
- * Every license tier a deployment can report. Gate markers name the tier they
- * require, so the authoring-time validator checks `data-cond` values against
- * this list rather than accepting any token and hiding the block at runtime.
+ * Every license tier a deployment can report, for the `license` field of a
+ * render context. It is NOT the set of values `data-cond` accepts: a marker
+ * names a condition, not a tier, and `premium` is the only condition
+ * (`@coder/docs-transforms`'s `remark-conditional-content` and its validator
+ * both compare against that literal). Adding a tier here therefore widens what
+ * a deployment may report, and nothing else — it does not make
+ * `data-cond="<new tier>"` start validating.
  */
 export const LICENSE_TIERS = ["oss", "premium"] as const;
 
@@ -35,15 +39,22 @@ export type DocsRenderContext = z.infer<typeof docsRenderContextSchema>;
 
 /**
  * The context a static surface compiles against. It differs from a fetched
- * context in one way: `features` may be the literal `"all"`, meaning every
+ * context in one way: `features` is the literal `"all"`, meaning every
  * experimental block renders (labelled Experimental) because there is no
  * deployment to ask. `parseDocsRenderContext` rejects `"all"`: a fetched
  * context must name the flags the deployment actually enables.
+ *
+ * `"all"` is the ONLY value the literal admits, and that is load-bearing: the
+ * compile step deletes an experimental block whose flag is off, so a
+ * record-typed `features` here would produce a static export with experimental
+ * content stripped out of the HTML — exactly the build-time stripping the
+ * annotation contract forbids. A per-deployment `features` record belongs to
+ * `DocsRenderContext`, which only the runtime provider consumes.
  */
 export const staticDocsRenderContextSchema = z
   .object({
     license: z.enum(LICENSE_TIERS),
-    features: z.union([z.literal("all"), z.record(z.string(), z.boolean()).readonly()]),
+    features: z.literal("all"),
     vars: z.record(z.string(), z.string()).readonly(),
   })
   .readonly();
@@ -86,11 +97,6 @@ export const FAIL_CLOSED_DOCS_RENDER_CONTEXT: DocsRenderContext = Object.freeze(
   features: Object.freeze({}),
   vars: Object.freeze({}),
 });
-
-/** Whether a string names a license tier this engine knows how to gate on. */
-export function isLicenseTier(value: string): value is LicenseTier {
-  return (LICENSE_TIERS as readonly string[]).includes(value);
-}
 
 /**
  * Parse and validate a docs render context, typically an API response from the

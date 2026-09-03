@@ -38,7 +38,7 @@ function attr(node: MdastNode, name: string): unknown {
 const oss: StaticDocsRenderContext = { license: "oss", features: "all", vars: {} };
 const premium: StaticDocsRenderContext = {
   license: "premium",
-  features: { on: true },
+  features: "all",
   vars: { access_url: "https://x" },
 };
 
@@ -88,43 +88,23 @@ test("the display name falls back to the flag id when the page lists no experime
   assert.equal(attr(node as MdastNode, "displayName"), "x-y");
 });
 
-test("a static context with features: all emits an ExperimentalNote; a disabled flag drops the block", () => {
-  const block = [
+test("every static context labels an experimental block and deletes none", () => {
+  // `StaticDocsRenderContext.features` is the literal "all", so "the flag is
+  // off" is not expressible at compile time: a static compile can never strip
+  // an experimental block out of the exported HTML. Both the OSS and the
+  // premium context must keep the block AND its trailing sibling.
+  const block = () => [
     html('<div data-feature="on">'),
     para([text("F.")]),
     html("</div>"),
     para([text("After.")]),
   ];
-  const [note, after] = run(block, { context: oss });
-  assert.equal(note?.name, "ExperimentalNote");
-  assert.match(JSON.stringify(after), /After\./);
-  const off = run(
-    [html('<div data-feature="off">'), para([text("F.")]), html("</div>"), para([text("After.")])],
-    {
-      context: premium,
-    },
-  );
-  assert.equal(off.length, 1);
-  assert.match(JSON.stringify(off[0]), /After\./);
-});
-
-test("a static context with an explicit feature map emits ExperimentalNote only for a flag set to true", () => {
-  const explicit: StaticDocsRenderContext = {
-    license: "oss",
-    features: { on: true, off: false },
-    vars: {},
-  };
-  const [onNode] = run(
-    [html('<div data-feature="on">'), para([text("F.")]), html("</div>")],
-    { context: explicit },
-  );
-  assert.equal(onNode?.name, "ExperimentalNote");
-  const offOut = run(
-    [html('<div data-feature="off">'), para([text("F.")]), html("</div>"), para([text("After.")])],
-    { context: explicit },
-  );
-  assert.equal(offOut.length, 1);
-  assert.match(JSON.stringify(offOut[0]), /After\./);
+  for (const context of [oss, premium]) {
+    const [note, after] = run(block(), { context });
+    assert.equal(note?.name, "ExperimentalNote");
+    assert.equal(attr(note as MdastNode, "flag"), "on");
+    assert.match(JSON.stringify(after), /After\./);
+  }
 });
 
 // The two links this plugin injects are added AFTER the sync has prefixed

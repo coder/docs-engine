@@ -29,7 +29,6 @@ export {
 export {
   docsRenderContextSchema,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
-  isLicenseTier,
   LICENSE_TIERS,
   parseDocsRenderContext,
   parseStaticDocsRenderContext,

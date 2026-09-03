@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
-  isLicenseTier,
   LICENSE_TIERS,
   parseDocsRenderContext,
   parseStaticDocsRenderContext,
@@ -55,10 +54,15 @@ test("a parsed context is frozen, so no consumer can widen it after validation",
   assert.ok(Object.isFrozen(ctx.vars), "vars record");
 });
 
-test("the license tiers are the gating vocabulary", () => {
+test("the license tiers are the vocabulary of a context's license field", () => {
+  // Not the vocabulary of `data-cond`, which accepts only `premium`; see the
+  // constant's doc comment.
   assert.deepEqual([...LICENSE_TIERS], ["oss", "premium"]);
-  assert.ok(isLicenseTier("premium"));
-  assert.ok(!isLicenseTier("enterprise"));
+  assert.equal(parseDocsRenderContext({ license: "premium", features: {}, vars: {} }).license, "premium");
+  assert.throws(
+    () => parseDocsRenderContext({ license: "enterprise", features: {}, vars: {} }),
+    /license/,
+  );
 });
 
 test("the static context shows every experiment and is frozen", () => {
@@ -74,6 +78,21 @@ test("features: all is valid only for a static context", () => {
   );
   assert.throws(
     () => parseDocsRenderContext({ license: "oss", features: "all", vars: {} }),
+    /features/,
+  );
+});
+
+test("a static context rejects a features record, so a compile cannot strip content", () => {
+  // The compile step deletes an experimental block whose flag is off, so a
+  // record here would produce a static export with experimental content
+  // stripped out of the HTML. "all" is the only value the schema admits, and
+  // the type says so too, so a host cannot reach that path by convention alone.
+  assert.throws(
+    () => parseStaticDocsRenderContext({ license: "oss", features: {}, vars: {} }),
+    /features/,
+  );
+  assert.throws(
+    () => parseStaticDocsRenderContext({ license: "oss", features: { alpha: true }, vars: {} }),
     /features/,
   );
 });

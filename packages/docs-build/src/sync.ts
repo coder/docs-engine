@@ -37,6 +37,25 @@ const MAX_HTML_NESTING_DEPTH = 100;
 const MAX_PREMIUM_CALLOUT_CHARS = 1000;
 
 /**
+ * "This version has no docs/experiments.json" is a property of the corpus, not
+ * of a page or a version, so it is worth saying exactly once per process. A
+ * multi-version build syncs six versions of the same repository; six identical
+ * lines say nothing the first does not, and train a reader to skip sync
+ * warnings. The warning is also deferred until a page actually uses a
+ * `data-feature` marker: with no marker anywhere, the missing list validates
+ * nothing and there is no defect to report.
+ */
+let warnedMissingExperiments = false;
+
+function warnMissingExperiments(): void {
+  if (warnedMissingExperiments) return;
+  warnedMissingExperiments = true;
+  console.warn(
+    "[sync] this version has no docs/experiments.json; data-feature flags are not validated",
+  );
+}
+
+/**
  * Options for `syncDocSource`.
  *
  * `contentDir` and `publicDir` are the only required inputs: one version's
@@ -468,11 +487,6 @@ export async function syncDocSource(
   // The version's known data-feature flags, computed once: see the flag
   // validation below, per page.
   const knownFlags = source.experiments ? new Set(source.experiments.map((e) => e.id)) : undefined;
-  if (knownFlags === undefined) {
-    console.warn(
-      "[sync] this version has no docs/experiments.json; data-feature flags are not validated",
-    );
-  }
   const pageWrites: { outRel: string; route: string; out: string }[] = [];
   for (const rel of manifestMd) {
     const mapped = fileMap.get(rel);
@@ -553,6 +567,7 @@ export async function syncDocSource(
     // the version's list; a ref that predates experiments.json is synced with
     // one warning instead of failing every historical version.
     const pageFlags = findFeatureFlags(scanned.content);
+    if (knownFlags === undefined && pageFlags.length > 0) warnMissingExperiments();
     for (const { flag, line } of pageFlags) {
       if (knownFlags && !knownFlags.has(flag)) {
         issues.unknownExperiments.push({ source: rel, line, flag });

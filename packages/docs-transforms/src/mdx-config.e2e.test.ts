@@ -806,7 +806,7 @@ test("the runtime compile emits Experimental with the page's display name and ex
 });
 
 test("a static premium context splices the premium body in place with no label", async () => {
-  const context: StaticDocsRenderContext = { license: "premium", features: {}, vars: {} };
+  const context: StaticDocsRenderContext = { license: "premium", features: "all", vars: {} };
   const md = '<div data-cond="premium">\n\nPremium body.\n\n</div>\n\nPublic body.\n';
   const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: context }) });
   assert.equal(findAll(rendered, "PremiumNote").length, 0);
@@ -816,12 +816,16 @@ test("a static premium context splices the premium body in place with no label",
   assert.match(collectText(rendered), /Public body\./);
 });
 
-test("a static context with the flag off drops the experimental block entirely", async () => {
-  const context: StaticDocsRenderContext = { license: "oss", features: {}, vars: {} };
+test("no static context can strip an experimental block from the export", async () => {
+  // `features` is the literal "all" (@coder/docs-config), so a static compile
+  // has no way to express "this flag is off" and therefore no way to delete
+  // content. A premium context is the strictest case: it drops the premium
+  // LABEL and still keeps every experimental block, labelled.
+  const context: StaticDocsRenderContext = { license: "premium", features: "all", vars: {} };
   const md = '<div data-feature="mcp-server-http">\n\nFlag body.\n\n</div>\n\nPublic body.\n';
   const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: context }) });
-  assert.equal(findAll(rendered, "ExperimentalNote").length, 0);
+  assert.equal(findAll(rendered, "ExperimentalNote").length, 1);
   assert.equal(findAll(rendered, "Experimental").length, 0);
-  assert.doesNotMatch(collectText(rendered), /Flag body/);
+  assert.match(collectText(rendered), /Flag body/);
   assert.match(collectText(rendered), /Public body\./);
 });
