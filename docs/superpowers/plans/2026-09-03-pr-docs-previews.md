@@ -24,6 +24,7 @@ The job binds to a GitHub Environment named `docs-preview` in whichever reposito
 - The preview is a single version with no version picker, built from a directory (`DOCS_ROOT`), never from a git provider.
 - The runner has at least 16 GB of memory: `depot-ubuntu-22.04-4` (4 CPUs, 16 GB) when the repository owner is `coder`, `ubuntu-latest` otherwise.
 - Every third-party action is pinned to a full commit SHA with the version in a trailing comment, matching `.github/workflows/ci.yml`; the Vercel CLI is pinned to `59.3.0`.
+- Workflow inputs and event data never appear inside a `run:` script as `${{ … }}`; they pass through `env:` and are shape-validated before use.
 - Committed files carry no issue-tracker identifiers.
 - Markdown is written one sentence per line.
 - Commit messages end with the trailer `Assisted-by: AI`; pull request bodies end with `🤖 Built with AI assistance.` after a `---` rule.
@@ -458,13 +459,21 @@ jobs:
         working-directory: engine/apps/offlinedocs
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
+          CONTENT_REF: ${{ inputs.content_ref }}
+          PR_NUMBER: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
+          # Inputs arrive from the caller; refuse anything that is not the shape
+          # the workflow expects before it reaches a command line.
+          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+          [[ "$CONTENT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "content_ref must be a full 40-hex commit SHA" >&2; exit 1; }
+          [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "pr_number must be empty or numeric" >&2; exit 1; }
           npx --yes "vercel@${VERCEL_CLI_VERSION}" pull --yes --environment=preview --token="$VERCEL_TOKEN"
           url=$(npx --yes "vercel@${VERCEL_CLI_VERSION}" deploy --prebuilt --archive=tgz --yes \
-            --meta content_repository="${{ inputs.content_repository }}" \
-            --meta content_ref="${{ inputs.content_ref }}" \
-            --meta pr_number="${{ inputs.pr_number }}" \
+            --meta content_repository="$CONTENT_REPOSITORY" \
+            --meta content_ref="$CONTENT_REF" \
+            --meta pr_number="$PR_NUMBER" \
             --token="$VERCEL_TOKEN")
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Preview: $url"
