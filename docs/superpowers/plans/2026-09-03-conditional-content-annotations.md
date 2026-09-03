@@ -23,6 +23,8 @@ The static apps pass a static context through a new `createCoderMdxOptions` fact
 - `premium_callout` is Markdown, non-empty, at most 1,000 characters; the sync reports a bad value as a frontmatter issue naming the file.
 - An unknown `data-feature` flag is a strict sync failure naming file and line when the version has `experiments.json`; a version without the file syncs with one warning and no flag validation.
 - `Gate` is removed from the engine's exports; `Var` behaviour is unchanged.
+- `data-cond` accepts exactly one value, `premium`; the sync validator reports any other value as a marker defect and the plugin leaves such a marker un-rewritten.
+- `createCoderMdxOptions` and `DEFAULT_PREMIUM_CALLOUT` are exported from the `mdx-config` subpath only, keeping the package barrel plugin-only.
 - The theme's `[data-cond],[data-feature] { display: none }` rule stays.
 - Committed files carry no issue-tracker identifiers; Markdown is one sentence per line; commit messages end with the trailer `Assisted-by: AI`.
 - Tests are `node:test`; run a package's suite with `pnpm --filter <pkg> test` from the repository root and lint with `pnpm --filter <pkg> lint` (biome 1.9.4, lineWidth 100).
@@ -719,7 +721,7 @@ export const coderMdxOptions: DefaultMDXOptions = createCoderMdxOptions();
 ```
 
 Keep every existing comment that explains an option; only the two blocks above change.
-Export `createCoderMdxOptions` and `DEFAULT_PREMIUM_CALLOUT` from `packages/docs-transforms/src/index.ts` (and from the `mdx-config` subpath, which already exports `coderMdxOptions`).
+Export `createCoderMdxOptions` and `DEFAULT_PREMIUM_CALLOUT` from the `mdx-config` subpath only (which already exports `coderMdxOptions`); the package barrel stays plugin-only, as its README states.
 
 - [ ] **Step 6: Write the config and e2e tests**
 
