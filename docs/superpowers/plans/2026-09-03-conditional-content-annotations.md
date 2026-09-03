@@ -812,6 +812,7 @@ Assisted-by: AI"
 - Modify: `packages/docs-ui/src/docs-context.tsx`
 - Rename: `packages/docs-ui/src/gate.test.tsx` → `packages/docs-ui/src/docs-context.test.tsx` (and rewrite)
 - Modify: `packages/docs-ui/src/mdx.tsx`, `packages/docs-ui/src/index.ts`, `packages/docs-ui/README.md`
+- Modify: `packages/docs-next/src/provider.test.tsx` (it imported `Gate`; retarget to `Premium`/`Experimental`) and `packages/docs-next/src/search.e2e.test.ts` (the index now carries premium bodies but not callouts or, under the runtime pipeline, experimental bodies)
 
 **Interfaces:**
 - Consumes: the component names and attributes emitted by Task 3.
