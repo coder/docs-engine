@@ -308,6 +308,18 @@ test("readDocTree leaves experiments undefined for a tree without the file", asy
   assert.equal(source.experiments, undefined);
 });
 
+test("readDocTree counts experiments.json toward the aggregate size cap", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write(
+    "experiments.json",
+    JSON.stringify({ schemaVersion: 1, experiments: [], pad: "x".repeat(64) }),
+  );
+  await assert.rejects(
+    () => readDocTree(root, { maxTotalBytes: 64 }),
+    /aggregate size limit at experiments\.json/,
+  );
+});
+
 test("readDocTree rejects a malformed experiments.json, naming the file", async () => {
   await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
   await write("experiments.json", JSON.stringify({ schemaVersion: 1, experiments: [{ id: 1 }] }));
@@ -336,6 +348,12 @@ In `packages/docs-sources/src/read-tree.ts`, import `parseExperiments` and `type
     if (experimentsStat.size > maxFileBytes) {
       throw new Error(
         `@coder/docs-sources: experiments.json is ${experimentsStat.size} bytes, over the ${maxFileBytes}-byte per-file limit`,
+      );
+    }
+    totalBytes += experimentsStat.size;
+    if (totalBytes > maxTotalBytes) {
+      throw new Error(
+        `@coder/docs-sources: the docs tree exceeds the ${maxTotalBytes}-byte aggregate size limit at experiments.json`,
       );
     }
     try {
