@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Gate } from "@coder/docs-ui";
+import { Experimental, Premium, PremiumCallout } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DocsProvider } from "./provider.js";
@@ -35,38 +35,52 @@ function getCaptured(): Omit<StubProviderProps, "children"> | undefined {
 }
 
 // Server-render the provider (a static export prerenders exactly this way) and
-// assert the gating contract: content appears only when a static context grants
-// it, and the default is fail-closed.
+// assert the context contract: a passed static or fetched context flows
+// through to the annotation components, and the default is fail-closed.
 
-test("DocsProvider with a static premium context opens matching gates", () => {
+test("DocsProvider with a static premium context hides the Premium callout", () => {
   const out = renderToStaticMarkup(
     <DocsProvider context={{ license: "premium", features: {}, vars: {} }}>
-      <Gate cond="premium">secret</Gate>
+      <Premium>
+        <PremiumCallout>callout</PremiumCallout>
+        body
+      </Premium>
     </DocsProvider>,
   );
-  assert.match(out, /secret/);
+  assert.doesNotMatch(out, /callout/);
+  assert.match(out, /body/);
 });
 
 test("DocsProvider defaults to the fail-closed context", () => {
   const out = renderToStaticMarkup(
     <DocsProvider>
-      <Gate cond="premium">secret</Gate>
-      <Gate cond="oss">visible on oss</Gate>
+      <Premium>
+        <PremiumCallout>callout</PremiumCallout>
+        body
+      </Premium>
+      <Experimental flag="x" displayName="X">
+        experimentbody
+      </Experimental>
     </DocsProvider>,
   );
-  assert.doesNotMatch(out, /secret/);
-  assert.match(out, /visible on oss/);
+  assert.match(out, /callout/);
+  assert.match(out, /body/);
+  assert.doesNotMatch(out, /experimentbody/);
 });
 
-test("DocsProvider with a fetcher renders gated content hidden in static output", () => {
+test("DocsProvider with a fetcher renders the Premium callout in static output", () => {
   // The fetch resolves only in the browser; the prerendered HTML must carry the
-  // closed state.
+  // closed (unresolved) state.
   const out = renderToStaticMarkup(
     <DocsProvider context={{ fetch: () => Promise.reject(new Error("not in SSR")) }}>
-      <Gate cond="premium">secret</Gate>
+      <Premium>
+        <PremiumCallout>callout</PremiumCallout>
+        body
+      </Premium>
     </DocsProvider>,
   );
-  assert.doesNotMatch(out, /secret/);
+  assert.match(out, /callout/);
+  assert.match(out, /body/);
 });
 
 // Embed seam (`options`): defaults unchanged, and each field reaches the
