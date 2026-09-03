@@ -89,6 +89,31 @@ test("e2e: GFM footnote ids keep their single prefix and match their hrefs", asy
   assert.doesNotMatch(out, /user-content-user-content-/);
 });
 
+test("e2e: a raw HTML id is clobber-prefixed and its in-page link is rewritten to match", async () => {
+  // The DOM-clobbering fix: an untrusted `<div id="location">` gets prefixed
+  // (it could otherwise shadow `window.location`), and the existing
+  // `[jump](#location)` anchor is rewritten alongside it so the link keeps
+  // working in the static export.
+  const out = await compileMd('<div id="location">\n\ntarget\n\n</div>\n\n[jump](#location)\n');
+  assert.match(out, /"user-content-location"/);
+  assert.match(out, /"#user-content-location"/);
+  assert.doesNotMatch(out, /"#location"/);
+});
+
+test("e2e: a link to an id absent from the document is left untouched", async () => {
+  const out = await compileMd("[nowhere](#does-not-exist)\n");
+  assert.match(out, /"#does-not-exist"/);
+  assert.doesNotMatch(out, /user-content-does-not-exist/);
+});
+
+test("e2e: an id-like MDX component attribute is untouched by clobber protection", async () => {
+  // A tabs block's groupId is an ordinary MDX/JSX attribute on the Tabs
+  // element, never a hast `id` property; the trusted-id stash and the
+  // sanitizer's clobber list must never reach into it.
+  const out = await compileMd('<div class="tabs">\n\n## One\n\nbody one\n\n</div>\n');
+  assert.match(out, /groupId: "coder-docs-tab:one"/);
+});
+
 test("e2e: a callout inside a list item still renders as a Callout", async () => {
   const out = await compileMd("- item\n\n  > [!NOTE]\n  > inside a list\n");
   assert.match(out, /Callout/);

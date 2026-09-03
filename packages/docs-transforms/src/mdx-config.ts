@@ -3,6 +3,8 @@ import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
 import {
   MDX_PASSTHROUGH_TYPES,
+  rehypeProtectTrustedIds,
+  rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
@@ -87,6 +89,15 @@ export const coderMdxOptions: DefaultMDXOptions = {
   // those render like GitHub shows them.
   remarkRehypeOptions: { allowDangerousHtml: true },
   rehypePlugins: (v) => [
+    // Runs before rehype-raw, while raw HTML in the corpus is still an
+    // unparsed string: every element already in the tree at this point (a
+    // heading with its remarkHeading-assigned id, a GFM footnote link/section
+    // already namespaced by remark-rehype) is therefore trusted, not
+    // author-controlled raw HTML. Stashes their id/name so the clobber
+    // protection rehypeSanitizeCoderDocs applies below only ever touches
+    // ids/names that actually came from raw HTML. See that plugin's module
+    // for the full explanation.
+    rehypeProtectTrustedIds,
     // Fumadocs injects MDX ESM/expression nodes (frontmatter exports, TOC,
     // structuredData) even for .md files; rehype-raw must pass those through
     // untouched instead of trying to serialise them as HTML. It runs first so
@@ -108,6 +119,11 @@ export const coderMdxOptions: DefaultMDXOptions = {
     // styles are added afterward and survive, and before rehypeStepTocNumbers,
     // which normalizes the `data-fd-step` this schema deliberately preserves.
     rehypeSanitizeCoderDocs,
+    // Restores the ids/names rehypeProtectTrustedIds stashed (now that
+    // clobber-prefixing has already run and can no longer touch them) and
+    // rewrites any in-page `#fragment` link that targeted a raw id to that
+    // id's new `user-content-` form, so those anchors keep working.
+    rehypeRestoreTrustedIds,
     // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
     // `remarkSteps` set into a camelCased string, which makes the default
     // `rehypeToc` drop step numbers from the TOC. Restore it to a number before

@@ -3,7 +3,12 @@ import test from "node:test";
 import { raw } from "hast-util-raw";
 import { toHtml } from "hast-util-to-html";
 import { defaultSchema } from "hast-util-sanitize";
-import { coderSanitizeSchema, rehypeSanitizeCoderDocs } from "./rehype-sanitize-coder-docs.js";
+import {
+  coderSanitizeSchema,
+  rehypeProtectTrustedIds,
+  rehypeRestoreTrustedIds,
+  rehypeSanitizeCoderDocs,
+} from "./rehype-sanitize-coder-docs.js";
 import type { HastNode } from "./rehype-step-toc-numbers.js";
 
 // The dangerous input in production is the raw HTML that `rehype-raw` reparses
@@ -15,6 +20,20 @@ function sanitizeHtml(html: string): string {
   const tree = raw({ type: "root", children: [{ type: "raw", value: html }] });
   rehypeSanitizeCoderDocs()(tree as unknown as HastNode);
   return toHtml(tree);
+}
+
+// Runs the full trusted-id chain the pipeline wires in `mdx-config.ts`:
+// protect (pre-raw) -> rehype-raw -> sanitize -> restore. `preRawTree` is the
+// hast produced by the remark-rehype bridge, i.e. what a real compile hands
+// `rehypeProtectTrustedIds` — headings/footnotes already carry `id`, raw HTML
+// is still a `raw` string node.
+function compilePipeline(preRawTree: HastNode): HastNode {
+  const file = { data: {} as Record<string, unknown> };
+  rehypeProtectTrustedIds()(preRawTree, file);
+  const reparsed = raw(preRawTree as never) as unknown as HastNode;
+  rehypeSanitizeCoderDocs()(reparsed);
+  rehypeRestoreTrustedIds()(reparsed, file);
+  return reparsed;
 }
 
 test("strips <script>, keeping surrounding content", () => {
@@ -43,15 +62,21 @@ test("strips inline style", () => {
   assert.doesNotMatch(out, /style=/i);
 });
 
-test("drops class but keeps ids verbatim (clobbering disabled)", () => {
-  // Heading ids are assigned by fumadocs at the remark stage and footnote ids
-  // arrive pre-namespaced from remark-rehype; GitHub-style user-content-
-  // prefixing rewrites both while their #fragment hrefs keep the bare form,
-  // breaking every anchor in a static export. See the schema comment.
+test("drops class and clobber-prefixes a raw HTML id", () => {
+  // This is exactly the DOM-clobbering vector the schema guards against: an
+  // untrusted `<div id="foo">` becomes `id="user-content-foo"` so it cannot
+  // shadow a same-named `window`/`document` property. (Trusted ids — headings,
+  // footnotes — never reach `rehypeSanitizeCoderDocs` in this raw form; they
+  // are stashed by `rehypeProtectTrustedIds` before `rehype-raw` runs, which
+  // this helper does not exercise. See `mdx-config.e2e.test.ts` for those.)
   const out = sanitizeHtml('<div class="tabs" id="foo">x</div>');
   assert.doesNotMatch(out, /class=/i);
-  assert.match(out, /id="foo"/);
-  assert.doesNotMatch(out, /user-content-/);
+  assert.match(out, /id="user-content-foo"/);
+});
+
+test("clobber-prefixes a raw HTML name attribute", () => {
+  const out = sanitizeHtml('<a name="cookie">x</a>');
+  assert.match(out, /name="user-content-cookie"/);
 });
 
 test("drops javascript: href on a raw anchor", () => {
@@ -139,6 +164,57 @@ test("admits the var marker attribute on span only", () => {
   // the one element the authoring convention uses.
   assert.match(sanitizeHtml('<span data-var="access_url"></span>'), /data-var="access_url"/);
   assert.doesNotMatch(sanitizeHtml('<p data-var="access_url">x</p>'), /data-var/);
+});
+
+// --- Trusted-id protection ------------------------------------------------
+// Unit-level pins for `rehypeProtectTrustedIds`/`rehypeRestoreTrustedIds`
+// exercising the same chain `mdx-config.ts` wires (see `compilePipeline`
+// above); `mdx-config.e2e.test.ts` exercises the same behavior through a real
+// `.md` compile.
+
+test("a heading id set before rehype-raw survives clobber protection untouched", () => {
+  const heading: HastNode = {
+    type: "element",
+    tagName: "h2",
+    properties: { id: "usage" },
+    children: [{ type: "text", value: "Usage" }],
+  };
+  const tree: HastNode = { type: "root", children: [heading] };
+  const out = compilePipeline(tree);
+  const html = toHtml(out as never);
+  assert.match(html, /id="usage"/);
+  assert.doesNotMatch(html, /user-content-usage/);
+});
+
+test("a raw HTML id alongside a trusted heading id: only the raw one is prefixed", () => {
+  const heading: HastNode = {
+    type: "element",
+    tagName: "h2",
+    properties: { id: "usage" },
+    children: [{ type: "text", value: "Usage" }],
+  };
+  const tree: HastNode = {
+    type: "root",
+    children: [heading, { type: "raw", value: '<div id="location">x</div>' }],
+  };
+  const out = compilePipeline(tree);
+  const html = toHtml(out as never);
+  assert.match(html, /id="usage"/);
+  assert.match(html, /id="user-content-location"/);
+  assert.doesNotMatch(html, /id="location"/);
+});
+
+test("attacker HTML cannot forge the trusted-id stash to smuggle a bare id back", () => {
+  // If a raw-HTML author names their own attribute `data-coder-trusted-id`,
+  // it must not be resolved back to a bare `id` — it carries no valid token.
+  const tree: HastNode = {
+    type: "root",
+    children: [{ type: "raw", value: '<div data-coder-trusted-id="evil:location">x</div>' }],
+  };
+  const out = compilePipeline(tree);
+  const html = toHtml(out as never);
+  assert.doesNotMatch(html, /id="location"/);
+  assert.doesNotMatch(html, /data-coder-trusted-id/);
 });
 
 test("does not mutate the shared defaultSchema", () => {
@@ -339,4 +415,22 @@ test("sanitizes attacker attributes on raw HTML nested in a Callout", () => {
   assert.equal(img.tagName, "img");
   assert.equal((img.properties as Record<string, unknown>).src, "/a.png");
   assert.equal((img.properties as Record<string, unknown>).onError, undefined);
+});
+
+test("an MDX component's own `id`-named JSX attribute is untouched by clobber protection", () => {
+  // `mdxJsxFlowElement.attributes` is a different shape from a hast element's
+  // `properties` (it's the component's JSX props, not DOM attributes); an
+  // attribute literally named "id" here must not be treated as a clobberable
+  // DOM id, since the whole node is masked out of the sanitize pass and
+  // restored verbatim.
+  const idAttribute = { type: "mdxJsxAttribute", name: "id", value: "engine-assigned" };
+  const tree: HastNode = {
+    type: "root",
+    children: [{ type: "mdxJsxFlowElement", name: "Card", attributes: [idAttribute], children: [] }],
+  };
+
+  rehypeSanitizeCoderDocs()(tree);
+
+  const card = tree.children?.[0] as HastNode;
+  assert.deepEqual(card.attributes, [idAttribute]);
 });
