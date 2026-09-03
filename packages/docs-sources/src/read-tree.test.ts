@@ -155,3 +155,15 @@ test("readDocTree rejects a malformed experiments.json, naming the file", async 
   await write("experiments.json", JSON.stringify({ schemaVersion: 1, experiments: [{ id: 1 }] }));
   await assert.rejects(() => readDocTree(root), /experiments\.json/);
 });
+
+test("readDocTree counts experiments.json toward the aggregate size cap", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write(
+    "experiments.json",
+    JSON.stringify({ schemaVersion: 1, experiments: [], pad: "x".repeat(48) }),
+  );
+  await assert.rejects(
+    () => readDocTree(root, { maxTotalBytes: 64 }),
+    /aggregate size limit at experiments\.json/,
+  );
+});

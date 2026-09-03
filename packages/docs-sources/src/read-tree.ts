@@ -162,6 +162,12 @@ export async function readDocTree(
         `@coder/docs-sources: experiments.json is ${experimentsStat.size} bytes, over the ${maxFileBytes}-byte per-file limit`,
       );
     }
+    totalBytes += experimentsStat.size;
+    if (totalBytes > maxTotalBytes) {
+      throw new Error(
+        `@coder/docs-sources: the docs tree exceeds the ${maxTotalBytes}-byte aggregate size limit at experiments.json`,
+      );
+    }
     try {
       experiments = parseExperiments(JSON.parse(await readFile(experimentsPath, "utf8")));
     } catch (error) {
