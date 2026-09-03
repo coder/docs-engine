@@ -5,6 +5,8 @@ import {
   isLicenseTier,
   LICENSE_TIERS,
   parseDocsRenderContext,
+  parseStaticDocsRenderContext,
+  STATIC_DOCS_RENDER_CONTEXT,
 } from "./render-context.js";
 
 test("parseDocsRenderContext accepts a full context and drops unknown keys", () => {
@@ -57,4 +59,21 @@ test("the license tiers are the gating vocabulary", () => {
   assert.deepEqual([...LICENSE_TIERS], ["oss", "premium"]);
   assert.ok(isLicenseTier("premium"));
   assert.ok(!isLicenseTier("enterprise"));
+});
+
+test("the static context shows every experiment and is frozen", () => {
+  assert.equal(STATIC_DOCS_RENDER_CONTEXT.features, "all");
+  assert.equal(STATIC_DOCS_RENDER_CONTEXT.license, "oss");
+  assert.ok(Object.isFrozen(STATIC_DOCS_RENDER_CONTEXT));
+});
+
+test("features: all is valid only for a static context", () => {
+  assert.equal(
+    parseStaticDocsRenderContext({ license: "premium", features: "all", vars: {} }).features,
+    "all",
+  );
+  assert.throws(
+    () => parseDocsRenderContext({ license: "oss", features: "all", vars: {} }),
+    /features/,
+  );
 });

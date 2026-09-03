@@ -34,13 +34,52 @@ export const docsRenderContextSchema = z
 export type DocsRenderContext = z.infer<typeof docsRenderContextSchema>;
 
 /**
- * The fail-closed context: open-source, no flags, no vars. The public site and
- * the offline export render with this, and the in-product provider falls back
- * to it while (or if) the live context has not resolved — gated content is
- * not RENDERED without an entitlement, but it is still DELIVERED: gated
- * subtrees ship in every page's static payload today, and hiding happens
- * client-side. Do not gate genuinely sensitive content until server-side
- * stripping lands (DOCS-829).
+ * The context a static surface compiles against. It differs from a fetched
+ * context in one way: `features` may be the literal `"all"`, meaning every
+ * experimental block renders (labelled Experimental) because there is no
+ * deployment to ask. `parseDocsRenderContext` rejects `"all"`: a fetched
+ * context must name the flags the deployment actually enables.
+ */
+export const staticDocsRenderContextSchema = z
+  .object({
+    license: z.enum(LICENSE_TIERS),
+    features: z.union([z.literal("all"), z.record(z.string(), z.boolean()).readonly()]),
+    vars: z.record(z.string(), z.string()).readonly(),
+  })
+  .readonly();
+
+export type StaticDocsRenderContext = z.infer<typeof staticDocsRenderContextSchema>;
+
+/**
+ * What the public site and the offline export compile against: an OSS reader
+ * who sees every premium block with its Premium label and every experimental
+ * block with its Experimental label.
+ */
+export const STATIC_DOCS_RENDER_CONTEXT: StaticDocsRenderContext = Object.freeze({
+  license: "oss",
+  features: "all",
+  vars: Object.freeze({}),
+});
+
+export function parseStaticDocsRenderContext(input: unknown): StaticDocsRenderContext {
+  const result = staticDocsRenderContextSchema.safeParse(input);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const at = issue && issue.path.length > 0 ? issue.path.join(".") : "context";
+    throw new Error(
+      `@coder/docs-config: invalid static docs render context: ${at}: ${issue?.message ?? "unknown error"}`,
+    );
+  }
+  return result.data;
+}
+
+/**
+ * The unresolved state of a fetched context: open-source, no flags, no vars.
+ * The in-product provider exposes this until the deployment's context resolves
+ * and validates, so a premium block renders with its Premium label and an
+ * experimental block renders nothing until the deployment says otherwise. The
+ * static surfaces do not use it; they compile against
+ * `STATIC_DOCS_RENDER_CONTEXT`.
  */
 export const FAIL_CLOSED_DOCS_RENDER_CONTEXT: DocsRenderContext = Object.freeze({
   license: "oss",
