@@ -61,6 +61,26 @@ The remark plugin that recognises these markers today keeps its grammar and its 
 The Premium callout text and its link target are engine constants, not corpus content, so they can change without touching coder/coder.
 The Experimental label shows the flag's display name and its identifier, and links to the feature-stages page of the version being read.
 
+### Per-page callout text
+
+The Premium callout defaults to an engine constant ("Premium feature. Requires a Coder Premium license.", linking to the licensing page of the version being read), so a page needs nothing to get a correct callout.
+A page can replace that text with its own through a frontmatter key, following the corpus's existing snake_case frontmatter (`title`, `markdown_url`):
+
+```yaml
+---
+title: Workspace proxies
+premium_callout: |
+  Workspace proxies need a **Premium** license.
+  See [pricing](https://coder.com/pricing) or ask your account team about a trial.
+---
+```
+
+The value is Markdown, and because Markdown admits inline HTML it may be HTML too.
+It is compiled by the same pipeline as the page body (remark, `rehype-raw`, the sanitizer), so it can carry links, emphasis, and inline HTML, and it can carry nothing the body could not.
+The key applies to every Premium block on that page; there is no per-block override, since a page documents one feature and one callout per page is the requested granularity.
+The sync validates the key (a non-empty string, at most 1,000 characters) and reports a malformed value as a frontmatter issue with the file named, the same way it reports invalid YAML today.
+The static compile inlines the compiled callout into each `PremiumNote`; the in-product `Premium` component receives it as a prop from the page's frontmatter.
+
 The theme's `[data-cond],[data-feature] { display: none }` backstop stays: it only ever matches a marker the pipeline did not rewrite, and the sync still fails the build on such markers for the latest version.
 
 ## The experiments list
@@ -125,7 +145,7 @@ Nobody edits either file by hand, and each ref of coder/coder carries the list t
 3. docs-engine: static-context resolution, `PremiumNote`/`ExperimentalNote`, runtime `Premium`/`Experimental`, per-surface contexts, ARCHITECTURE.md and comment rewrites.
 4. docs-engine: flag validation in the sync, enabled once `experiments.json` exists on `main` of coder/coder.
 
-## Open decisions for Nick
+## Decisions taken with Nick (2026-09-03)
 
-- Premium callout copy and link target (default proposal: "Premium feature. Requires a Coder Premium license." linking to the licensing page in the same version's docs).
-- Whether `--experiments=*` should be documented as the recommended way to enable the opt-in set, given `ExperimentsSafe` is empty today.
+- Premium callout default copy: "Premium feature. Requires a Coder Premium license.", linking to the licensing page in the same version's docs; pages override it with `premium_callout` frontmatter.
+- The feature-stages page documents `--experiments=*` as the way to enable the opt-in set even while that set is empty; this is a coder/coder docs change independent of the engine and is ticketed separately.
