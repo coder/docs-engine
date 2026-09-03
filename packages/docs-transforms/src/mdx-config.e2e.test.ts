@@ -140,6 +140,49 @@ test("e2e: a raw id colliding with a footnote's backref id does not hijack the r
   assert.doesNotMatch(out, /"#user-content-user-content-fnref-1"/);
 });
 
+// --- Manufactured id collisions (PR #74 review, round 2) ------------------
+// Clobber-prefixing is a fixed transform (`bare -> user-content-bare`), so a
+// raw id/name can land EXACTLY on a value fumadocs itself already assigned —
+// not merely a bare fragment that happens to match (round 1's fix), but a
+// literal duplicate `id` in the rendered document. Left alone, which element
+// a browser's `getElementById`/fragment lookup lands on depends on DOM order,
+// handing the attacker the trusted element's incoming links without the
+// rewrite pass even being involved. The dedup pass must re-prefix the raw
+// element until it is unique, and the trusted element must never change.
+
+test("e2e: a raw id prefixing to exactly a footnote's id is repaired, and the footnote jump still resolves to the footnote", async () => {
+  const out = await compileMd('<div id="fn-1">evil</div>\n\ntext[^1]\n\n[^1]: a note\n');
+  // The trusted footnote list item keeps the id GFM assigned.
+  assert.match(out, /"user-content-fn-1"/);
+  // The footnote reference still jumps there.
+  assert.match(out, /"#user-content-fn-1"/);
+  // The raw div was repaired to a distinct, non-colliding id.
+  assert.match(out, /"user-content-user-content-fn-1"/);
+});
+
+test("e2e: a raw id prefixing to exactly a footnote's backref id is repaired, and the backref still resolves to it", async () => {
+  const out = await compileMd('<div id="fnref-1">evil</div>\n\ntext[^1]\n\n[^1]: a note\n');
+  assert.match(out, /"user-content-fnref-1"/);
+  assert.match(out, /"#user-content-fnref-1"/);
+  assert.match(out, /"user-content-user-content-fnref-1"/);
+});
+
+test("e2e: a raw id prefixing to exactly a heading's slug is repaired, and a link to the heading still resolves to it", async () => {
+  // "User content usage" slugs (github-slugger) to exactly "user-content-usage" —
+  // the same string a raw `id="usage"` clobber-prefixes to.
+  const out = await compileMd(
+    '<div id="usage">evil</div>\n\n## User content usage\n\n[jump](#user-content-usage)\n',
+  );
+  // The heading keeps the plain, single-prefixed slug id, and the link
+  // targets it.
+  assert.match(out, /"user-content-usage"/);
+  assert.match(out, /"#user-content-usage"/);
+  // The raw div was repaired to a distinct, non-colliding id — nothing
+  // points a link at it.
+  assert.match(out, /"user-content-user-content-usage"/);
+  assert.doesNotMatch(out, /"#user-content-user-content-usage"/);
+});
+
 // --- <a name> targets (PR #74 review, Important 1) ------------------------
 
 test("e2e: a raw <a name> target is clobber-prefixed and its in-page link is rewritten to match", async () => {

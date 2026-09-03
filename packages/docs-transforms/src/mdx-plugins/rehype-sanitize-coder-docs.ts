@@ -291,20 +291,40 @@ export function rehypeSanitizeCoderDocs(schema: Schema = coderSanitizeSchema) {
 // `rehypeRestoreTrustedIds` runs immediately after `rehypeSanitizeCoderDocs`.
 // It reads back only stash values carrying the SAME run's token (an attacker
 // who raw-HTML-authored the stash property name directly gets no token match,
-// so the attribute is dropped, never resolved to `id`/`name`), then rewrites
-// in-page `#fragment` links that targeted a raw id/name to its new
-// `user-content-` form — but ONLY when the bare fragment no longer resolves
-// to anything in the fully-restored document. A raw id/name is not the only
-// thing that can produce a given bare string: a heading, a GFM footnote, or
-// another raw element can too, and a `#fragment` link to one of those already
-// works. Rewriting it anyway toward a same-named raw element would silently
-// hijack a working link — an attacker picking `id="usage"` to collide with
-// `## Usage` would otherwise redirect every `[…](#usage)` link to their own
-// element. So the rewrite fires only for a fragment that would otherwise
-// dangle: `bare` resolves to nothing, but `user-content-bare` does.
+// so the attribute is dropped, never resolved to `id`/`name`), repairs any
+// collision clobber-prefixing itself manufactured against a trusted id/name
+// (see `dedupeRawTargets`), and then rewrites in-page `#fragment` links that
+// targeted a raw id/name to its new `user-content-` form — but ONLY when the
+// bare fragment no longer resolves to anything in the fully-restored
+// document. A raw id/name is not the only thing that can produce a given bare
+// string: a heading, a GFM footnote, or another raw element can too, and a
+// `#fragment` link to one of those already works. Rewriting it anyway toward
+// a same-named raw element would silently hijack a working link — an
+// attacker picking `id="usage"` to collide with `## Usage` would otherwise
+// redirect every `[…](#usage)` link to their own element. So the rewrite
+// fires only for a fragment that would otherwise dangle: `bare` resolves to
+// nothing, but `user-content-bare` does.
+//
+// Only `<a>`'s `name` is treated as a fragment target anywhere below (in the
+// dedup pass, the live-target set, and the rewrite map): per the HTML
+// standard's fragment-resolution algorithm, an id match always wins, and a
+// bare-name match is checked ONLY on `<a>` elements as the fallback. A `name`
+// on any other tag (`<input>`, a stray `<form>`) still gets clobber-prefixed
+// by the schema like any other `name` (the library's `clobber` list is not
+// tag-scoped), but is never itself a link target, so treating it as one here
+// would be misleading bookkeeping — collision "repair" or a rewritten link
+// aimed at an attribute nothing can navigate to.
 
 const TRUSTED_ID_PROP = "dataCoderTrustedId";
 const TRUSTED_NAME_PROP = "dataCoderTrustedName";
+
+// See the module comment above: only `<a>`'s `name` functions as a
+// fragment-navigation target.
+const NAME_FRAGMENT_TAGS = new Set(["a"]);
+
+function isNameFragmentTarget(node: HastNode): boolean {
+  return node.type === "element" && typeof node.tagName === "string" && NAME_FRAGMENT_TAGS.has(node.tagName);
+}
 
 // Keyed into `file.data` so the token set by the (pre-`rehype-raw`) protect
 // step reaches the (post-`sanitize`) restore step across the two separate
@@ -351,32 +371,49 @@ export function rehypeProtectTrustedIds() {
   };
 }
 
-// First pass, BEFORE trusted ids are restored: every `id`/`name` still
-// sitting in `properties` at this point is a raw-HTML one (trusted ones are
-// still hidden under `TRUSTED_ID_PROP`/`TRUSTED_NAME_PROP`), so one that
-// starts with the clobber prefix is exactly one `clobber` just rewrote. Maps
-// its bare (pre-clobber) form to the prefixed form; `id` and `name` share one
-// map since a `#fragment` link can resolve to either.
-function collectClobberedRawTargets(node: HastNode, prefix: string, out: Map<string, string>): void {
+// A raw element's clobber-prefixed id/name, captured live (see
+// `collectRawTargets`): `node`/`key` let `dedupeRawTargets` reassign the
+// property in place if it collides; `bare` is the pre-clobber form the
+// fragment-rewrite map is keyed on.
+interface RawTarget {
+  node: HastNode;
+  key: "id" | "name";
+  bare: string;
+}
+
+// Pass 1, BEFORE trusted ids are restored: every `id`/`name` still sitting in
+// `properties` at this point is a raw-HTML one (trusted ones are still
+// hidden under `TRUSTED_ID_PROP`/`TRUSTED_NAME_PROP`) and already carries the
+// clobber prefix unconditionally (`clobber` prefixes every `id`/`name` it
+// sees, with no exceptions), so every match here IS one `clobber` just
+// rewrote. Collects a live reference to each one rather than just its value,
+// since `dedupeRawTargets` may need to reassign it.
+function collectRawTargets(node: HastNode, prefix: string, out: RawTarget[]): void {
   if (node.type === "element" && node.properties) {
     const properties = node.properties as Record<string, unknown>;
-    for (const key of ["id", "name"] as const) {
-      const value = properties[key];
-      if (typeof value === "string" && value.startsWith(prefix) && value.length > prefix.length) {
-        out.set(value.slice(prefix.length), value);
+    const id = properties.id;
+    if (typeof id === "string" && id.startsWith(prefix) && id.length > prefix.length) {
+      out.push({ node, key: "id", bare: id.slice(prefix.length) });
+    }
+    if (isNameFragmentTarget(node)) {
+      const name = properties.name;
+      if (typeof name === "string" && name.startsWith(prefix) && name.length > prefix.length) {
+        out.push({ node, key: "name", bare: name.slice(prefix.length) });
       }
     }
   }
   if (Array.isArray(node.children)) {
-    for (const child of node.children) collectClobberedRawTargets(child, prefix, out);
+    for (const child of node.children) collectRawTargets(child, prefix, out);
   }
 }
 
 // Restores one stashed property. A value carrying this run's token is
-// trusted and restored; the stash property is deleted either way. A value
-// present but NOT carrying the token (a mismatch) is an attacker-authored
-// raw HTML attribute forging the stash's property name — dropped, never
-// resolved, same as an unrecognized MDX-passthrough marker.
+// trusted and restored (and recorded into `restoredValues`, so
+// `dedupeRawTargets` can tell a trusted value apart from a raw one); the
+// stash property is deleted either way. A value present but NOT carrying the
+// token (a mismatch) is an attacker-authored raw HTML attribute forging the
+// stash's property name — dropped, never resolved, same as an unrecognized
+// MDX-passthrough marker.
 //
 // A completely MISSING token (`token === undefined`, as opposed to a
 // mismatched one) means `rehypeProtectTrustedIds` never ran for this
@@ -389,6 +426,7 @@ function restoreProperty(
   stashKey: string,
   destKey: string,
   token: string | undefined,
+  restoredValues: Set<string>,
 ): void {
   const value = properties[stashKey];
   if (typeof value !== "string") {
@@ -401,44 +439,81 @@ function restoreProperty(
   }
   const marker = `${token}:`;
   if (value.startsWith(marker)) {
-    properties[destKey] = value.slice(marker.length);
+    const restored = value.slice(marker.length);
+    properties[destKey] = restored;
+    restoredValues.add(restored);
   }
   delete properties[stashKey];
 }
 
-function restoreTrustedProperties(node: HastNode, token: string | undefined): void {
+function restoreTrustedProperties(node: HastNode, token: string | undefined, restoredValues: Set<string>): void {
   if (node.type === "element" && node.properties) {
     const properties = node.properties as Record<string, unknown>;
-    restoreProperty(properties, TRUSTED_ID_PROP, "id", token);
-    restoreProperty(properties, TRUSTED_NAME_PROP, "name", token);
+    restoreProperty(properties, TRUSTED_ID_PROP, "id", token, restoredValues);
+    restoreProperty(properties, TRUSTED_NAME_PROP, "name", token, restoredValues);
   }
   if (Array.isArray(node.children)) {
-    for (const child of node.children) restoreTrustedProperties(child, token);
+    for (const child of node.children) restoreTrustedProperties(child, token, restoredValues);
   }
 }
 
-// Second pass, AFTER trusted ids are restored: every `id`/`name` in the tree
-// now — heading, footnote, other trusted content, and raw HTML alike — is a
-// live fragment target. Used to decide whether a link needs rewriting at
-// all: rewriting a link that already resolves is exactly how a colliding raw
-// id would hijack it (Critical finding, PR #74 review).
+// Pass 3: clobber-prefixing is a fixed, deterministic transform
+// (`bare -> prefix + bare`), so a raw id/name can land EXACTLY on a value
+// fumadocs itself already assigned — e.g. a raw `<div id="fn-1">` prefixes to
+// `user-content-fn-1`, identical to the id GFM's footnote handling gives the
+// real footnote (PR #74 review, round 2). Left alone, the document would
+// carry two elements with the same id, and which one a browser's
+// fragment/`getElementById` lookup lands on depends on DOM order — handing
+// the attacker the trusted element's incoming links without the rewrite pass
+// even being involved.
+//
+// Trusted ids/names are NEVER changed: `claimed` starts pre-seeded with every
+// value `restoreTrustedProperties` just restored. Each raw target is
+// re-prefixed (`user-content-` again, repeated as needed) until its value is
+// not already claimed, then that value is itself claimed — which also means
+// two raw targets that happen to collide with EACH OTHER (already possible,
+// and already inert, before this PR) end up unique too, as a side effect of
+// the same loop, though that case is not what this pass exists to fix.
+// Returns the bare-to-FINAL-value map the fragment-rewrite pass needs, since
+// a re-prefixed target's landing place is no longer its first-computed one.
+function dedupeRawTargets(rawTargets: RawTarget[], prefix: string, claimed: Set<string>): Map<string, string> {
+  const rawTargetsByBare = new Map<string, string>();
+  for (const target of rawTargets) {
+    let finalValue = `${prefix}${target.bare}`;
+    while (claimed.has(finalValue)) {
+      finalValue = `${prefix}${finalValue}`;
+    }
+    claimed.add(finalValue);
+    (target.node.properties as Record<string, unknown>)[target.key] = finalValue;
+    rawTargetsByBare.set(target.bare, finalValue);
+  }
+  return rawTargetsByBare;
+}
+
+// Pass 4, AFTER trusted ids are restored and raw collisions are repaired:
+// every `id`/`name` in the tree now — heading, footnote, other trusted
+// content, and raw HTML alike — is live, unique, and a genuine fragment
+// target. Used to decide whether a link needs rewriting at all: rewriting a
+// link that already resolves is exactly how a colliding raw id could hijack
+// it (Critical finding, PR #74 review).
 function collectLiveTargets(node: HastNode, out: Set<string>): void {
   if (node.type === "element" && node.properties) {
     const properties = node.properties as Record<string, unknown>;
     if (typeof properties.id === "string") out.add(properties.id);
-    if (typeof properties.name === "string") out.add(properties.name);
+    if (isNameFragmentTarget(node) && typeof properties.name === "string") out.add(properties.name);
   }
   if (Array.isArray(node.children)) {
     for (const child of node.children) collectLiveTargets(child, out);
   }
 }
 
-// Third pass: rewrite `href="#bare"` to `#prefixed` only when `bare` no
-// longer resolves to anything (dangling) and `prefixed` does. A `bare` that
-// still resolves — to a heading, a footnote, or any other live target — is
-// left alone even though a raw id/name also clobber-prefixed to the same
-// bare form, so an attacker cannot redirect an already-working link toward
-// their own colliding element.
+// Pass 5: rewrite `href="#bare"` to `#prefixed` only when `bare` no longer
+// resolves to anything (dangling) and `prefixed` does. A `bare` that still
+// resolves — to a heading, a footnote, or any other live target — is left
+// alone even though a raw id/name also clobber-prefixed toward that bare
+// form, so an attacker cannot redirect an already-working link toward their
+// own colliding element; `dedupeRawTargets` already moved that element to a
+// non-colliding id/name of its own.
 function rewriteDanglingFragmentLinks(
   node: HastNode,
   rawTargetsByBare: Map<string, string>,
@@ -465,14 +540,18 @@ function rewriteDanglingFragmentLinks(
 export function rehypeRestoreTrustedIds() {
   return (tree: HastNode, file: VFileLike): void => {
     const prefix = coderSanitizeSchema.clobberPrefix ?? "user-content-";
+
     // Collected BEFORE restoring, while trusted ids/names are still hidden —
-    // see collectClobberedRawTargets.
-    const rawTargetsByBare = new Map<string, string>();
-    collectClobberedRawTargets(tree, prefix, rawTargetsByBare);
+    // see collectRawTargets.
+    const rawTargets: RawTarget[] = [];
+    collectRawTargets(tree, prefix, rawTargets);
 
     const tokenValue = file.data[TRUSTED_TOKEN_DATA_KEY];
     const token = typeof tokenValue === "string" ? tokenValue : undefined;
-    restoreTrustedProperties(tree, token);
+    const restoredValues = new Set<string>();
+    restoreTrustedProperties(tree, token, restoredValues);
+
+    const rawTargetsByBare = dedupeRawTargets(rawTargets, prefix, restoredValues);
 
     const liveTargets = new Set<string>();
     collectLiveTargets(tree, liveTargets);

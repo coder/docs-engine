@@ -120,9 +120,14 @@ export const coderMdxOptions: DefaultMDXOptions = {
     // which normalizes the `data-fd-step` this schema deliberately preserves.
     rehypeSanitizeCoderDocs,
     // Restores the ids/names rehypeProtectTrustedIds stashed (now that
-    // clobber-prefixing has already run and can no longer touch them) and
-    // rewrites any in-page `#fragment` link that targeted a raw id to that
-    // id's new `user-content-` form, so those anchors keep working.
+    // clobber-prefixing has already run and can no longer touch them),
+    // re-prefixes any raw id/name whose clobber-prefixed value landed on a
+    // trusted one by coincidence (so no two elements ever share an id/name),
+    // then rewrites an in-page `#fragment` link that targeted a raw id/name
+    // to its new `user-content-` form — but only when the bare fragment
+    // would otherwise dangle, so a colliding raw id/name can never hijack a
+    // link that already resolves to a heading, footnote, or other trusted
+    // target.
     rehypeRestoreTrustedIds,
     // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
     // `remarkSteps` set into a camelCased string, which makes the default
