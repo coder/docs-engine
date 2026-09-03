@@ -106,5 +106,18 @@ test(
       searchIndex.includes("admin"),
       "the stitched search index is the latest version's, not an empty pass's",
     );
+
+    // Annotation contract: premium and experimental fixture bodies ship on the
+    // public surface, labelled, and no raw marker attribute survives compile.
+    const usersHtml = await readFile(path.join(outDir, "admin", "users", "index.html"), "utf8");
+    assert.match(usersHtml, /Premium-gated body/);
+    assert.match(usersHtml, /data-annotation="premium"/);
+    assert.match(usersHtml, /needs a <strong>Premium<\/strong> license/);
+    assert.match(usersHtml, /Experimental: Fixture Flag/);
+    assert.match(usersHtml, /Experimental body/);
+    for (const file of (await listFiles(outDir)).filter((f) => f.endsWith(".html"))) {
+      const html = await readFile(path.join(outDir, file), "utf8");
+      assert.doesNotMatch(html, /data-(cond|feature)=/, `${file} still carries a raw marker`);
+    }
   },
 );

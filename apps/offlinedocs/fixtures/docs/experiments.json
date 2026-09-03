@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "experiments": [
+    {
+      "id": "fixture-flag",
+      "displayName": "Fixture Flag",
+      "description": "Exists so the fixture exercises experimental content.",
+      "safe": true
+    }
+  ]
+}
