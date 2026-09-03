@@ -35,10 +35,10 @@ html > body[data-scroll-locked] {
 }
 
 /*
- * Fail-closed gating (refer to DOCS-774): raw conditional-content markers that
- * a renderer did not rewrite into Gate components must hide their content, not
- * show it. The remark plugin strips these attributes when it rewrites, so this
- * rule only ever matches stale or malformed markers.
+ * Raw conditional-content markers that the remark plugin did not rewrite must
+ * hide their content, not show it, in a renderer that predates the plugin.
+ * The plugin strips these attributes when it rewrites a marker, so this rule
+ * only ever matches a marker it left behind.
  */
 [data-cond],
 [data-feature] {

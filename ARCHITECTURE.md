@@ -67,7 +67,9 @@ Preview deployments build only the latest version and `main`; production builds 
 Docs embedded inline in the Coder dashboard SPA, not in an iframe.
 Like the offline export, the content is bundled at build time from a local tree, pinned to that release's version.
 The rendered pages inherit the dashboard's DOM and Content Security Policy, which is why the build-time sanitizer in `@coder/docs-transforms` is the primary defense for this target (refer to the design decisions below).
-`DocsShell` and the `@coder/docs-ui` components stay framework-agnostic so the dashboard can mount them without pulling in a second app shell.
+The `@coder/docs-ui` components stay framework-agnostic, but `DocsShell` is Next-only: it renders fumadocs' Next `DocsLayout`, whose sidebar requires the Next `RootProvider`.
+A non-Next host instead composes `DocsProvider` with `options.provider` set to fumadocs' `provider/base` or `provider/react-router` and supplies its own layout.
+`basePath` on the version-routing helpers (`versionHref`, `switchHref`, `versionSwitcherOptions`) prefixes only the version-switcher's own anchors; loader-generated links rely on the host's own base-path handling.
 
 ### Search
 
@@ -99,21 +101,20 @@ Each pointer is a Linear ticket in the DOCS project.
 
 ### Context delivery (DOCS-770)
 
-Pages need deployment context (edition, feature flags, deployment values) to gate what they show.
-The contract is a `DocsRenderContext` type in `@coder/docs-config`.
-`DocsProvider`/`DocsShell` accept either a static context or a fetcher.
-The in-product target fetches from coderd's existing entitlements, experiments, and deployment APIs.
-The public site and the offline export pass a fail-closed constant: oss edition, no flags, empty deployment values.
-Gated content renders nothing until the context resolves, so nothing premium-only ever flashes for an oss reader.
+Pages carry deployment context (license tier, enabled experiments, deployment values) to decide how conditional content is framed, not whether it exists.
+The contract is a `DocsRenderContext` type in `@coder/docs-config`, plus a `StaticDocsRenderContext` whose `features` may be `"all"`.
+The public site and the offline export compile against `STATIC_DOCS_RENDER_CONTEXT` (oss, all experiments shown), so every premium block renders with a Premium label and callout and every experimental block renders with an Experimental label, and no runtime context is needed.
+The in-product target fetches its context from coderd's entitlements and experiments APIs through the dashboard's authenticated session; nothing in the embed overrides it, so the premium presentation cannot be produced without a premium license.
+Until a fetched context resolves and validates, premium blocks render labelled and experimental blocks render nothing.
 A context is validated and frozen on arrival.
 
 ### Authoring convention (DOCS-768)
 
 Conditional content is authored in the corpus as data-attribute divs: `<div data-cond="premium">` for edition gating, `<div data-feature="<flag>">` for feature-flag gating, and `<span data-var="access_url"></span>` for deployment-value substitution.
 A remark plugin rewrites these markers into the gate components at compile time.
-A theme rule hides the raw markers in stale renderers that predate the plugin, so ungated leakage degrades to hidden rather than visible (DOCS-774).
-Because that hiding is silent, the sync validates the same grammar against the corpus and fails the build on a marker that would not be rewritten, naming the file and line.
-Gating governs display, not access: gated prose ships in the bundle every reader downloads.
+A theme rule hides raw markers in stale renderers that predate the plugin, and the sync fails the build on a marker the plugin would not rewrite, naming the file and line.
+A page overrides the Premium callout text with `premium_callout` frontmatter (Markdown); the sync validates every `data-feature` flag against the version's `docs/experiments.json`, generated in coder/coder from the experiments the code defines.
+Premium and experimental content is public documentation; only the in-product docs hide an experimental block, and only when the deployment has not enabled its flag.
 
 ### Version source of truth (DOCS-773)
 

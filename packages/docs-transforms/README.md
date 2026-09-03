@@ -22,14 +22,24 @@ Everything here is pure and side-effect-free (no filesystem or network access), 
 The `mdx-config` subpath is an opt-in export that composes the plugins above into the full `fumadocs-mdx` pipeline the Coder docs corpus needs, so a consumer's `source.config.ts` only has to spread it into `defineConfig`:
 
 ```tsx
+import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
+import { coderPageSchema, createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
 import { defineConfig, defineDocs } from "fumadocs-mdx/config";
-import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
 
-export const docs = defineDocs({ dir: "content/docs" });
-export default defineConfig({ mdxOptions: coderMdxOptions });
+export const docs = defineDocs({ dir: "content/docs", docs: { schema: coderPageSchema } });
+export default defineConfig({
+  mdxOptions: createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT }),
+});
 ```
 
-`coderMdxOptions` is typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread is guaranteed assignable.
+`docs.schema` must be `coderPageSchema`, not fumadocs' default `pageSchema`.
+Fumadocs validates every page's frontmatter against that schema before any remark plugin sees it, and a zod object schema silently drops keys it does not declare.
+`premium_callout` and `experiments` are the sync's frontmatter (see `@coder/docs-build`'s sync), so without `coderPageSchema` they never reach `remarkConditionalContent`: every Premium block would silently fall back to the default callout copy and every Experimental label would silently show the raw flag id instead of its display name.
+`coderPageSchema` is `pageSchema` (from `fumadocs-core/source/schema`) extended with those two optional fields; it validates them only loosely (the sync's own validation, which can name the offending file, is the strict check).
+
+`createCoderMdxOptions({ renderContext })` builds the pipeline; a static surface (the public site, the offline export) passes `renderContext: STATIC_DOCS_RENDER_CONTEXT` (from `@coder/docs-config`) so conditional content resolves at compile time, and the in-product build omits it so conditional content resolves in the browser instead.
+`coderMdxOptions` is the same pipeline pre-built with no `renderContext`, exported for a consumer that only ever needs the runtime pipeline.
+Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough) and restores step TOC numbers, disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
 
 It lives on a subpath rather than in the package barrel so the base package stays plugin-only: `fumadocs-mdx` is a peer dependency, pulled in only by consumers that run a Fumadocs MDX build.
