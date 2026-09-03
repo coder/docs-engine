@@ -14,20 +14,23 @@ This is the presentation layer the renderer mounts around synced content: no bui
 - `version-switcher` is the docs `VersionSwitcher`: a disclosure dropdown styled like the Fumadocs sidebar product switcher but without item icons, flagging each version's support-line `channel` badge.
   It is presentational (the host resolves each option's `href` and `current` flag) and opens without JavaScript (a native `<details>`).
 
-## Conditional content (`docs-context`)
+## Conditional content (`docs-context`, `annotations`)
 
-`DocsContextProvider` supplies the deployment's `DocsRenderContext` to the `Gate` and `Var` components the MDX pipeline emits from the corpus's conditional-content markers.
+`DocsContextProvider` supplies the deployment's `DocsRenderContext` to the `Premium`, `Experimental`, and `Var` components the MDX pipeline emits from the corpus's conditional-content markers.
 The authoring side of that contract is documented in the `@coder/docs-transforms` README.
 
 A source is either a static context (the public site and the offline export pass `FAIL_CLOSED_DOCS_RENDER_CONTEXT`) or `{ fetch }`, which the in-product embed uses to read the live context from the deployment's authenticated API.
 
-Everything about this component fails closed:
+- `Premium` always renders its body.
+  For an unresolved or non-premium context it also shows the `PremiumCallout` the compiler placed as its first child; a premium context drops the callout.
+- `Experimental` renders its labelled body only when the fetched context enables the named `flag`; an unresolved, failed, or disabled context renders nothing.
+- `Var` renders one deployment value inline; an unresolved context or an unknown name renders nothing.
+- `PremiumNote`, `PremiumCallout`, and `ExperimentalNote` are the presentational pieces the compiler emits for static surfaces (and that `Premium`/`Experimental` reuse at runtime): no context, no logic, just markup.
 
-- No provider, a pending fetch, a rejected fetch, or a context that fails validation all leave gates rendering nothing.
-- A gate with an unknown tier, an unknown flag, no props, or both `cond` and `feature` renders nothing rather than guessing.
+Everything about this fails closed: no provider, a pending fetch, a rejected fetch, or a context that fails validation all leave `Var` and `Experimental` rendering nothing, and leave `Premium` showing the callout.
+Premium content is never hidden; only the callout is conditional, so a reader always sees the body.
 
-Gating controls display only.
-Gated prose ships in the bundle every reader downloads, so it must never hold anything secret.
+Both the callout and the body ship in the bundle every reader downloads, so neither may hold anything secret.
 
 ## Develop
 
