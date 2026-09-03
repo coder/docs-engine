@@ -11,6 +11,7 @@
     "dev": "pnpm sync && next dev",
     "prebuild": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
     "build": "next build",
+    "build:output": "node scripts/build-output.mjs",
     "pretypecheck": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"scripts/**/*.test.mjs\"",
