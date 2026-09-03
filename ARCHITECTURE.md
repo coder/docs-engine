@@ -49,13 +49,18 @@ The same packages serve three deployment shapes.
 
 A static, air-gapped bundle for customers whose deployments cannot reach the internet.
 The `createLocalTreeProvider` reads a docs tree already on disk (no git, no network), `syncDocSource` materializes it with local image copies (`imageRemote` unset), and the Next.js app builds with `output: "export"` into a self-contained directory.
-`DocsProvider` configures static, client-side search so the bundle needs no server, and the consumer pins `copyrightYear` so the frozen export keeps its build year.
+Search is the static index described under "Search" below, so the bundle needs no server, and the consumer pins `copyrightYear` so the frozen export keeps its build year.
 
 ### Public docs site
 
 The multi-version site, deployed on Vercel.
 The `createGitRefsProvider` clones `coder/coder` once and loads each version from a detached worktree at its ref, `syncDocSource` runs once per version with `baseUrl: versionBaseUrl(version)`, and `createVersionedDocs` resolves the `@<id>` prefix in the catch-all slug across one Fumadocs source per version.
-The `latest` version serves at the site root, the layout resolves `versionSwitcherOptions` server-side and renders the `@coder/docs-ui` `VersionSwitcher` in the sidebar, and `mode: "server"` allows on-demand branch previews.
+The `latest` version serves at the site root, and the layout resolves `versionSwitcherOptions` at build time and renders the `@coder/docs-ui` `VersionSwitcher` in the sidebar.
+The site is a static export, not a server: `createVersionedDocs` runs in its default `static` mode, the page sets `dynamicParams = false`, `next.config.mjs` sets `output: "export"`, and Vercel serves the exported `out/` as plain static files with no framework preset (`framework: null` in `vercel.json`).
+The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicParams: true`) is unused by both apps, so there are no on-demand branch previews; the per-version publishing design in `docs/superpowers/specs/` is where previews of unlisted refs are planned.
+The build runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
+Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
+Preview deployments build only the latest version and `main`; production builds every listed version.
 
 ### In-product docs
 
@@ -63,6 +68,13 @@ Docs embedded inline in the Coder dashboard SPA, not in an iframe.
 Like the offline export, the content is bundled at build time from a local tree, pinned to that release's version.
 The rendered pages inherit the dashboard's DOM and Content Security Policy, which is why the build-time sanitizer in `@coder/docs-transforms` is the primary defense for this target (refer to the design decisions below).
 `DocsShell` and the `@coder/docs-ui` components stay framework-agnostic so the dashboard can mount them without pulling in a second app shell.
+
+### Search
+
+Search works the same way in every target and never runs on a server.
+`createDocsSearchRoute` (`@coder/docs-next`) builds an Orama index at build time through Fumadocs' `staticGET`, and the static export writes it out as the file `api/search`.
+`DocsProvider` configures the Fumadocs client with `type: "static"`, so the browser downloads that file and runs every query locally.
+On the public site each build pass indexes only its own version and the stitch keeps the latest pass's file, so public search covers the latest version only; the other versions have no index (refer to the open decision on the search index shape).
 
 ## The content pipeline
 
@@ -105,8 +117,8 @@ Gating governs display, not access: gated prose ships in the bundle every reader
 
 ### Version source of truth (DOCS-773)
 
-The list of published versions lives in a `versions.json` on `coder/coder`'s default branch, validated by `parseVersions` in `@coder/docs-config`.
-Deploy configuration may override the list for previews.
+The decided source of truth is a `versions.json` on `coder/coder`'s default branch, validated by `parseVersions` in `@coder/docs-config`; `createGitRefsProviderFromContent` in `@coder/docs-sources` reads it and fails the build loudly when it is missing or malformed.
+Until `coder/coder` ships that file, the public site uses the deploy-configuration list in `apps/docs/lib/versions.ts`, which pins each version to a release tag (`v2.36.4`, not `release/2.36`) plus `main`, and preview deployments narrow that list to the latest version and `main`.
 
 ### Offline external links (DOCS-777)
 
