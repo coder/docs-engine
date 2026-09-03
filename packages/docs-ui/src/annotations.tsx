@@ -26,22 +26,31 @@ export function PremiumCallout({ children }: { children?: ReactNode }) {
   );
 }
 
+/**
+ * The feature-stages page as the corpus routes it, for a surface served at the
+ * site root. It is only the default: the compile step sets `href` on every
+ * `ExperimentalNote` it emits, carrying the version prefix of the page being
+ * read, so an archived version's block links within that version.
+ */
+export const FEATURE_STAGES_HREF = "/install/releases/feature-stages";
+
 /** An experimental block: label naming the flag, then the body. */
 export function ExperimentalNote({
   flag,
   displayName,
+  href = FEATURE_STAGES_HREF,
   children,
 }: {
   flag: string;
   displayName: string;
+  href?: string;
   children?: ReactNode;
 }) {
   return (
     <section data-annotation="experimental" className="docs-annotation docs-annotation-experimental">
       <Callout type="warn" title={`Experimental: ${displayName}`}>
         This feature is behind the <code>{flag}</code> experiment flag and is not enabled by
-        default. See <a href="/install/releases/feature-stages">feature stages</a> for how to
-        enable it.
+        default. See <a href={href}>feature stages</a> for how to enable it.
       </Callout>
       {children}
     </section>

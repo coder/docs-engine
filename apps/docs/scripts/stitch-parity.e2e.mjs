@@ -88,13 +88,22 @@ test(
     // re-reading every exported HTML file a second time.
     const stitchedPaths = new Set(stitchedFiles.map((file) => file.split(path.sep).join("/")));
     const usersHtmlRel = path.join("admin", "users", "index.html");
+    const archivedUsersHtmlRel = path.join("@0.1", "admin", "users", "index.html");
+    const adminHtmlRel = path.join("admin", "index.html");
+    const archivedAdminHtmlRel = path.join("@0.1", "admin", "index.html");
+    const captured = new Map();
+    const capture = new Set([
+      usersHtmlRel,
+      archivedUsersHtmlRel,
+      adminHtmlRel,
+      archivedAdminHtmlRel,
+    ]);
     const missing = [];
     let referenceCount = 0;
-    let usersHtml;
     for (const file of stitchedFiles.filter((f) => f.endsWith(".html"))) {
       const raw = await readFile(path.join(outDir, file), "utf8");
       assert.doesNotMatch(raw, /data-(cond|feature)=/, `${file} still carries a raw marker`);
-      if (file === usersHtmlRel) usersHtml = raw;
+      if (capture.has(file)) captured.set(file, raw);
       const html = raw.replace(/\\"/g, '"');
       for (const match of html.matchAll(/\/_next\/static\/[^"'\s)]+/g)) {
         referenceCount++;
@@ -120,11 +129,38 @@ test(
     // public surface, labelled (the raw-marker sweep above already confirmed
     // no page in the export still carries a `data-cond`/`data-feature`
     // attribute).
+    const usersHtml = captured.get(usersHtmlRel);
     assert.ok(usersHtml, "admin/users/index.html was in the stitched export");
     assert.match(usersHtml, /Premium-gated body/);
     assert.match(usersHtml, /data-annotation="premium"/);
     assert.match(usersHtml, /needs a <strong>Premium<\/strong> license/);
     assert.match(usersHtml, /Experimental: Fixture Flag/);
     assert.match(usersHtml, /Experimental body/);
+
+    // Version prefix on the two links the ENGINE injects. Every corpus link is
+    // prefixed at sync time, but these two are added afterwards by the compile
+    // step, so only `linkPrefix` (source.config.ts, from the same
+    // `versionBaseUrl` the sync uses) can carry the version into them. The
+    // latest version serves at the root and must stay unprefixed; v0.1 must
+    // point inside /@0.1 or an archived reader silently lands on the mainline
+    // feature-stages / licensing page. admin/index.html is the fixture page
+    // that sets no `premium_callout`, so it renders the default callout copy
+    // and the licensing link inside it. The licensing link is Markdown and
+    // renders through the MDX `a` component, so Next appends the export's
+    // trailing slash; the feature-stages link is a plain anchor inside
+    // ExperimentalNote and keeps its href verbatim.
+    const archivedUsersHtml = captured.get(archivedUsersHtmlRel);
+    assert.ok(archivedUsersHtml, "@0.1/admin/users/index.html was in the stitched export");
+    assert.match(archivedUsersHtml, /href="\/@0\.1\/install\/releases\/feature-stages\/?"/);
+    assert.doesNotMatch(archivedUsersHtml, /href="\/install\/releases\/feature-stages\/?"/);
+    assert.match(usersHtml, /href="\/install\/releases\/feature-stages\/?"/);
+
+    const adminHtml = captured.get(adminHtmlRel);
+    const archivedAdminHtml = captured.get(archivedAdminHtmlRel);
+    assert.ok(adminHtml, "admin/index.html was in the stitched export");
+    assert.ok(archivedAdminHtml, "@0.1/admin/index.html was in the stitched export");
+    assert.match(adminHtml, /href="\/admin\/licensing\/?"/);
+    assert.match(archivedAdminHtml, /href="\/@0\.1\/admin\/licensing\/?"/);
+    assert.doesNotMatch(archivedAdminHtml, /href="\/admin\/licensing\/?"/);
   },
 );

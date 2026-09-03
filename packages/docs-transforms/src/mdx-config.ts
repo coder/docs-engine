@@ -13,6 +13,7 @@ import {
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
+  assertLinkPrefix,
   DEFAULT_PREMIUM_CALLOUT,
   remarkConditionalContent,
 } from "./mdx-plugins/remark-conditional-content.js";
@@ -54,6 +55,20 @@ export interface CoderMdxOptionsInput {
    * omits it and resolves the context in the browser.
    */
   renderContext?: StaticDocsRenderContext;
+  /**
+   * Root-absolute prefix for the two links the conditional-content plugin
+   * injects (the licensing link in the default premium callout and the
+   * feature-stages link on an experimental block). Every corpus link is
+   * prefixed at sync time; these two are added afterwards, so the compile has
+   * to be told the same prefix or they leave the version being read.
+   *
+   * Empty (the default) for a surface served at the site root — the offline
+   * export, the in-product embed, and the public site's `latest` version.
+   * A non-latest version passes its own prefix (`"/@2.29"`). Must be empty or
+   * start with `"/"` with no trailing slash; anything else throws here rather
+   * than shipping a build of broken links.
+   */
+  linkPrefix?: string;
 }
 
 /**
@@ -73,7 +88,13 @@ export interface CoderMdxOptionsInput {
  */
 export function createCoderMdxOptions({
   renderContext,
+  linkPrefix = "",
 }: CoderMdxOptionsInput = {}): DefaultMDXOptions {
+  // Validate eagerly, at config-load time: `remarkPlugins` is a callback the
+  // bundler invokes later, so a bad value would otherwise surface as a stack
+  // trace deep inside the MDX build instead of at the `source.config.ts` line
+  // that set it.
+  assertLinkPrefix(linkPrefix);
   return {
     // Rewrite GitHub-style alerts (`> [!NOTE]`) into `Callout`, `<div class="tabs">`
     // blocks into `Tabs`/`Tab`, and `<details>`/`<summary>` into `Accordions`, all
@@ -87,7 +108,7 @@ export function createCoderMdxOptions({
       // Conditional-content annotations run first so the structural plugins
       // below, which recurse into children, still convert callouts/tabs
       // inside them.
-      [remarkConditionalContent, { context: renderContext }],
+      [remarkConditionalContent, { context: renderContext, linkPrefix }],
       remarkGithubCallouts,
       remarkCoderTabs,
       remarkDetailsAccordion,

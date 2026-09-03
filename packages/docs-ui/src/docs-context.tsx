@@ -167,10 +167,12 @@ export function Premium({ children }: { children?: ReactNode }) {
 export function Experimental({
   flag,
   displayName,
+  href,
   children,
 }: {
   flag: string;
   displayName: string;
+  href?: string;
   children?: ReactNode;
 }) {
   const ctx = useDocsRenderContext();
@@ -179,8 +181,11 @@ export function Experimental({
   // from ever reaching the comparison; only the deployment's own flags count.
   const enabled = Object.hasOwn(ctx.features, flag) && ctx.features[flag] === true;
   if (!enabled) return null;
+  // `href` is the compile step's, forwarded verbatim: the in-product embed is
+  // single-version so it is the unprefixed default there, but the prop keeps
+  // the runtime and static pipelines emitting the same link.
   return (
-    <ExperimentalNote flag={flag} displayName={displayName}>
+    <ExperimentalNote flag={flag} displayName={displayName} href={href}>
       {children}
     </ExperimentalNote>
   );

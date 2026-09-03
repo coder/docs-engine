@@ -53,9 +53,48 @@ export const VAR_SELF_CLOSED = /^<span\s+data-var="([\w][\w.-]*)"\s*\/>$/i;
 export const VAR_OPEN = /^<span\s+data-var="([\w][\w.-]*)"\s*>$/i;
 export const VAR_CLOSE = /^<\/span>$/i;
 
-/** Copy used when a page sets no `premium_callout`. */
-export const DEFAULT_PREMIUM_CALLOUT =
-  "Premium feature. Requires a Coder Premium license. [Learn about licensing](/admin/licensing)";
+/**
+ * The two in-docs pages the engine's own annotation copy links to, as the
+ * corpus routes them (no version prefix). Both are prefixed with the compile's
+ * `linkPrefix` before they are emitted, because these links are injected after
+ * the sync has already prefixed every corpus link and nothing downstream
+ * rewrites a root-absolute href.
+ */
+export const LICENSING_PATH = "/admin/licensing";
+export const FEATURE_STAGES_PATH = "/install/releases/feature-stages";
+
+/** Copy used when a page sets no `premium_callout`, for one link prefix. */
+export function defaultPremiumCallout(linkPrefix = ""): string {
+  return `Premium feature. Requires a Coder Premium license. [Learn about licensing](${linkPrefix}${LICENSING_PATH})`;
+}
+
+/** The unprefixed default callout copy (a site served at the origin root). */
+export const DEFAULT_PREMIUM_CALLOUT = defaultPremiumCallout();
+
+/**
+ * Reject a `linkPrefix` that is not a bare root-absolute path prefix, matching
+ * the rules `@coder/docs-next`'s `normalizeBasePath` applies to the version
+ * switcher's hrefs (this package cannot import that one — it sits below
+ * docs-next in the dependency graph — so the rules are restated, not shared).
+ * Unlike that function this one does not strip a trailing slash: a compile
+ * option is written once in a `source.config.ts`, so a wrong value should fail
+ * the build rather than be silently repaired.
+ */
+export function assertLinkPrefix(linkPrefix: string): string {
+  if (linkPrefix === "") return linkPrefix;
+  if (
+    !linkPrefix.startsWith("/") ||
+    linkPrefix.endsWith("/") ||
+    linkPrefix.includes("//") ||
+    linkPrefix.includes("?") ||
+    linkPrefix.includes("#")
+  ) {
+    throw new Error(
+      `linkPrefix must be empty or start with "/" with no trailing slash and no "//", "?", or "#" (got ${JSON.stringify(linkPrefix)})`,
+    );
+  }
+  return linkPrefix;
+}
 
 export interface ConditionalContentOptions {
   /**
@@ -65,6 +104,13 @@ export interface ConditionalContentOptions {
    * fetched in the browser.
    */
   context?: StaticDocsRenderContext;
+  /**
+   * Root-absolute prefix for the two links this plugin injects (the licensing
+   * link in the premium callout and the feature-stages link on an experimental
+   * block), so they resolve within the version being read. Empty (the default)
+   * for a surface served at the site root; `"/@2.29"` for an archived version.
+   */
+  linkPrefix?: string;
 }
 
 // What the sync wrote into the page's frontmatter for this plugin: fumadocs
@@ -79,10 +125,27 @@ function frontmatterOf(file: unknown): PageFrontmatter {
   return data && typeof data === "object" ? (data as PageFrontmatter) : {};
 }
 
-function calloutChildren(frontmatter: PageFrontmatter): MdastNode[] {
+/**
+ * What one compile pass holds constant while it walks a page: the page's own
+ * frontmatter, the static context (undefined for the runtime pipeline), and
+ * the version prefix the injected links carry.
+ */
+interface CompileCtx {
+  frontmatter: PageFrontmatter;
+  context: StaticDocsRenderContext | undefined;
+  linkPrefix: string;
+}
+
+function calloutChildren(ctx: CompileCtx): MdastNode[] {
   const custom =
-    typeof frontmatter.premium_callout === "string" ? frontmatter.premium_callout.trim() : "";
-  const source = custom !== "" ? custom : DEFAULT_PREMIUM_CALLOUT;
+    typeof ctx.frontmatter.premium_callout === "string"
+      ? ctx.frontmatter.premium_callout.trim()
+      : "";
+  // `linkPrefix` applies to the default copy only: that copy is the engine's
+  // own, injected here after the sync has prefixed every corpus link. A page's
+  // `premium_callout` is author Markdown the sync passes through verbatim, so
+  // rewriting links inside it belongs to the sync's link pass, not here.
+  const source = custom !== "" ? custom : defaultPremiumCallout(ctx.linkPrefix);
   return (fromMarkdown(source) as unknown as MdastNode).children ?? [];
 }
 
@@ -230,25 +293,26 @@ export function gateTermination(children: MdastNode[], openIndex: number): GateT
 }
 
 // The nodes that replace one gate block, given how the page is compiled.
-function annotate(
-  kind: string,
-  value: string,
-  body: MdastNode[],
-  frontmatter: PageFrontmatter,
-  context: StaticDocsRenderContext | undefined,
-): MdastNode[] {
+// Both links the engine injects here — the feature-stages link on an
+// experimental block and the licensing link in the default premium callout —
+// carry `ctx.linkPrefix`, so a reader of an archived version stays in that
+// version instead of being sent to the mainline page.
+function annotate(kind: string, value: string, body: MdastNode[], ctx: CompileCtx): MdastNode[] {
   if (kind.toLowerCase() === "feature") {
-    const displayName = displayNameOf(frontmatter, value);
+    const displayName = displayNameOf(ctx.frontmatter, value);
     const attributes: [string, string][] = [
       ["flag", value],
       ["displayName", displayName],
+      ["href", `${ctx.linkPrefix}${FEATURE_STAGES_PATH}`],
     ];
-    if (!context) return [element("Experimental", attributes, body)];
-    return flagEnabled(context, value) ? [element("ExperimentalNote", attributes, body)] : [];
+    if (!ctx.context) return [element("Experimental", attributes, body)];
+    return flagEnabled(ctx.context, value) ? [element("ExperimentalNote", attributes, body)] : [];
   }
-  const callout = element("PremiumCallout", [], calloutChildren(frontmatter));
-  if (!context) return [element("Premium", [], [callout, ...body])];
-  return context.license === "premium" ? body : [element("PremiumNote", [], [callout, ...body])];
+  const callout = element("PremiumCallout", [], calloutChildren(ctx));
+  if (!ctx.context) return [element("Premium", [], [callout, ...body])];
+  return ctx.context.license === "premium"
+    ? body
+    : [element("PremiumNote", [], [callout, ...body])];
 }
 
 type Built = { nodes: MdastNode[]; endIndex: number; after: string };
@@ -257,12 +321,7 @@ type Built = { nodes: MdastNode[]; endIndex: number; after: string };
 // delimiter-splitting so residual content in the opener/closer nodes survives.
 // Every `return null` leaves the marker un-rewritten (fail closed, see
 // `findGateClose`).
-function buildGate(
-  children: MdastNode[],
-  openIndex: number,
-  frontmatter: PageFrontmatter,
-  context: StaticDocsRenderContext | undefined,
-): Built | null {
+function buildGate(children: MdastNode[], openIndex: number, ctx: CompileCtx): Built | null {
   const openNode = children[openIndex];
   if (!isHtml(openNode)) return null;
   const open = GATE_OPEN.exec(openNode.value);
@@ -275,13 +334,7 @@ function buildGate(
 
   const close = findGateClose(children, openIndex);
   if (!close || close.kind === "unclosed") return null;
-  const nodes = annotate(
-    kind,
-    value,
-    transformList(close.between, frontmatter, context),
-    frontmatter,
-    context,
-  );
+  const nodes = annotate(kind, value, transformList(close.between, ctx), ctx);
   if (close.kind === "swallows") {
     return { nodes, endIndex: children.length - 1, after: "" };
   }
@@ -325,22 +378,18 @@ function transformInline(
 
 // Convert every gate block and var marker in a sibling list, recursing into
 // child lists first (the same shape as the tabs plugin's transformList).
-function transformList(
-  nodes: MdastNode[],
-  frontmatter: PageFrontmatter,
-  context: StaticDocsRenderContext | undefined,
-): MdastNode[] {
+function transformList(nodes: MdastNode[], ctx: CompileCtx): MdastNode[] {
   for (const node of nodes) {
-    if (node.children) node.children = transformList(node.children, frontmatter, context);
+    if (node.children) node.children = transformList(node.children, ctx);
   }
 
-  const inlined = transformInline(nodes, context);
+  const inlined = transformInline(nodes, ctx.context);
 
   const out: MdastNode[] = [];
   for (let i = 0; i < inlined.length; i++) {
     const node = inlined[i] as MdastNode;
     if (isHtml(node) && GATE_OPEN.test(node.value)) {
-      const built = buildGate(inlined, i, frontmatter, context);
+      const built = buildGate(inlined, i, ctx);
       if (built) {
         out.push(...built.nodes);
         if (built.after.trim()) out.push({ type: "html", value: built.after });
@@ -354,8 +403,13 @@ function transformList(
 }
 
 export function remarkConditionalContent(options: ConditionalContentOptions = {}) {
+  const linkPrefix = assertLinkPrefix(options.linkPrefix ?? "");
   return (tree: MdastNode, file?: unknown): void => {
-    const frontmatter = frontmatterOf(file);
-    if (tree.children) tree.children = transformList(tree.children, frontmatter, options.context);
+    const ctx: CompileCtx = {
+      frontmatter: frontmatterOf(file),
+      context: options.context,
+      linkPrefix,
+    };
+    if (tree.children) tree.children = transformList(tree.children, ctx);
   };
 }

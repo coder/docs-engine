@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { StaticDocsRenderContext } from "@coder/docs-config";
 import type { MdastNode } from "./mdast.js";
-import { remarkConditionalContent } from "./remark-conditional-content.js";
+import {
+  assertLinkPrefix,
+  FEATURE_STAGES_PATH,
+  LICENSING_PATH,
+  remarkConditionalContent,
+} from "./remark-conditional-content.js";
 
 const html = (value: string): MdastNode => ({ type: "html", value });
 const text = (value: string): MdastNode => ({ type: "text", value });
@@ -10,11 +15,18 @@ const para = (children: MdastNode[]): MdastNode => ({ type: "paragraph", childre
 
 function run(
   children: MdastNode[],
-  options: { context?: StaticDocsRenderContext; frontmatter?: Record<string, unknown> } = {},
+  options: {
+    context?: StaticDocsRenderContext;
+    frontmatter?: Record<string, unknown>;
+    linkPrefix?: string;
+  } = {},
 ): MdastNode[] {
   const tree: MdastNode = { type: "root", children };
   const file = { data: { frontmatter: options.frontmatter ?? {} } };
-  remarkConditionalContent({ context: options.context })(tree, file);
+  remarkConditionalContent({ context: options.context, linkPrefix: options.linkPrefix })(
+    tree,
+    file,
+  );
   return tree.children ?? [];
 }
 
@@ -113,6 +125,58 @@ test("a static context with an explicit feature map emits ExperimentalNote only 
   );
   assert.equal(offOut.length, 1);
   assert.match(JSON.stringify(offOut[0]), /After\./);
+});
+
+// The two links this plugin injects are added AFTER the sync has prefixed
+// every corpus link, and nothing downstream rewrites a root-absolute href, so
+// without `linkPrefix` an archived version's annotations send the reader to
+// the mainline pages.
+const premiumBlock = [html('<div data-cond="premium">'), para([text("Body.")]), html("</div>")];
+const featureBlock = [html('<div data-feature="alpha">'), para([text("F.")]), html("</div>")];
+
+test("linkPrefix prefixes both engine-generated annotation links", () => {
+  const [note] = run(premiumBlock, { context: oss, linkPrefix: "/@0.1" });
+  assert.match(JSON.stringify(note?.children?.[0]?.children), /"\/@0\.1\/admin\/licensing"/);
+
+  const [experimental] = run(featureBlock, { context: oss, linkPrefix: "/@0.1" });
+  assert.equal(attr(experimental as MdastNode, "href"), "/@0.1/install/releases/feature-stages");
+
+  // The runtime pipeline (no static context) carries the same prop, so the
+  // two pipelines cannot drift on where the link points.
+  const [runtime] = run(featureBlock, { linkPrefix: "/@0.1" });
+  assert.equal(runtime?.name, "Experimental");
+  assert.equal(attr(runtime as MdastNode, "href"), "/@0.1/install/releases/feature-stages");
+});
+
+test("without a linkPrefix both annotation links are the bare corpus paths", () => {
+  const [note] = run(premiumBlock, { context: oss });
+  assert.match(
+    JSON.stringify(note?.children?.[0]?.children),
+    new RegExp(`"${LICENSING_PATH.replace(/\//g, "\\/")}"`),
+  );
+  const [experimental] = run(featureBlock, { context: oss });
+  assert.equal(attr(experimental as MdastNode, "href"), FEATURE_STAGES_PATH);
+});
+
+test("a page's own premium_callout is passed through unprefixed", () => {
+  // It is author Markdown the sync writes through verbatim; the prefix applies
+  // to the engine's own default copy only.
+  const [note] = run(premiumBlock, {
+    context: oss,
+    linkPrefix: "/@0.1",
+    frontmatter: { premium_callout: "See [pricing](https://coder.com/pricing)." },
+  });
+  const callout = JSON.stringify(note?.children?.[0]?.children);
+  assert.match(callout, /"https:\/\/coder\.com\/pricing"/);
+  assert.doesNotMatch(callout, /@0\.1/);
+});
+
+test("a linkPrefix that is not a bare root-absolute path prefix throws", () => {
+  assert.equal(assertLinkPrefix(""), "");
+  assert.equal(assertLinkPrefix("/@2.29"), "/@2.29");
+  for (const bad of ["@2.29", "/@2.29/", "//@2.29", "/@2.29?v=1", "/@2.29#top"]) {
+    assert.throws(() => assertLinkPrefix(bad), /linkPrefix must be empty or start with/);
+  }
 });
 
 test("a data-cond value other than premium is left un-rewritten", () => {

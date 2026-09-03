@@ -74,6 +74,28 @@ assertPresent(
 );
 assertPresent(/Experimental: Fixture Flag/, 'the "Experimental: Fixture Flag" label');
 
+// The offline export is served from the bundle root and carries no version
+// prefix, so both links the engine injects must be the bare corpus paths. The
+// feature-stages link is on the users page; the default premium callout (and
+// the licensing link in it) renders on admin/index.html, the fixture page that
+// sets no `premium_callout` override. The licensing link is Markdown, so it
+// renders through the MDX `a` component and Next appends the export's trailing
+// slash; the feature-stages link is a plain anchor inside ExperimentalNote and
+// keeps the href verbatim. Both forms are accepted.
+assertPresent(
+  /href="\/install\/releases\/feature-stages\/?"/,
+  "the unprefixed feature-stages link on the experimental block",
+);
+
+const adminHtmlRel = path.join("admin", "index.html");
+const adminHtmlPath = path.join(outDir, adminHtmlRel);
+const adminHtml = await readFile(adminHtmlPath, "utf8").catch((error) => {
+  throw new Error(`annotations-check: ${adminHtmlPath} is missing (${error.message})`);
+});
+if (!/href="\/admin\/licensing\/?"/.test(adminHtml)) {
+  violations.push(`${adminHtmlRel}: missing the unprefixed licensing link in the default callout`);
+}
+
 if (violations.length > 0) {
   console.error(`[annotations-check] ${violations.length} violation(s):`);
   for (const violation of violations) console.error(`  - ${violation}`);
