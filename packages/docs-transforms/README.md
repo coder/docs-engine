@@ -10,6 +10,8 @@ The pure logic behind the Coder docs sync: the part that turns the `docs/` corpu
 - `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, conditional-content gates, and step-heading TOC numbering.
 - `conditional-markers` is the build-time validator for the conditional-content markers.
   It parses a page into the same mdast the rewrite plugin walks and judges every marker with the plugin's own exported grammar and gate-termination walk, so the validator and the rewrite cannot disagree about what is a marker or whether a gate is closed.
+  Its sibling `findFeatureFlags` lists the `data-feature` flags a page actually gates on, one entry per flag per line, so the sync can validate them against a version's `docs/experiments.json` and write their display names into the page's `experiments` frontmatter.
+  It counts only an opener that begins its own raw HTML node, the same position the rewrite itself requires, so a tag the pipeline would never turn into a gate is never counted as one of the page's flags either.
 - `mdx-plugins/html-delimiters` is the one home of the raw-HTML tag tokenizer: the `<div>` delimiter arithmetic the tabs and gate plugins split blocks with, the tag scan the marker validator uses, and the raw-text element vocabulary and quote-aware tag terminator that `transform`'s line-oriented structural scan shares.
   Tokenizer behavior is added there, never beside a consumer; two copies have disagreed before, and each disagreement was a real defect.
 

@@ -57,23 +57,28 @@ function source(): DocSource {
 }
 
 // A minimal DocSource for tests that only care about one or two files: pass a
-// map of relative path -> content, plus an optional "experiments" array (the
-// version's docs/experiments.json, when the fixture wants one). The manifest
-// lists every file as a flat top-level route so buildFileMap/buildManifestModel
-// see every page as backed and included, without needing the full nested
-// admin/users shape the other tests exercise.
-function fixtureSource(input: Record<string, string | Experiment[]>): DocSource {
-  const experiments = input.experiments as Experiment[] | undefined;
-  const paths = Object.keys(input).filter((key) => key !== "experiments");
+// map of relative path -> content, plus an optional `experiments` list (the
+// version's docs/experiments.json, when the fixture wants one) as a separate
+// options argument, so a fixture page actually named "experiments" (or
+// "experiments.md") is never swallowed into the experiments list instead of
+// being written as a file. The manifest lists every file as a flat top-level
+// route so buildFileMap/buildManifestModel see every page as backed and
+// included, without needing the full nested admin/users shape the other
+// tests exercise.
+function fixtureSource(
+  files: Record<string, string>,
+  options: { experiments?: Experiment[] } = {},
+): DocSource {
+  const paths = Object.keys(files);
   const source: DocSource = {
-    files: paths.map((p) => ({ path: p, content: input[p] as string })),
+    files: paths.map((p) => ({ path: p, content: files[p] as string })),
     manifest: {
       versions: ["main"],
       routes: paths.map((p) => ({ title: p, path: `./${p}` })),
     },
     images: [],
   };
-  if (experiments) source.experiments = experiments;
+  if (options.experiments) source.experiments = options.experiments;
   return source;
 }
 
@@ -200,7 +205,10 @@ test("strict mode reports an unterminated HTML comment by its source line", asyn
   const bad = source();
   // The opener sits on line 3 of the source file; the reported line must refer
   // to the file the author edits, not the internal post-strip body.
-  bad.files[2] = { path: "admin/users.md", content: "# Managing users\n\n<!-- never closed\n\nBody.\n" };
+  bad.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n<!-- never closed\n\nBody.\n",
+  };
   await assert.rejects(
     () => syncDocSource(bad, { contentDir, publicDir }),
     (err: unknown) => {
@@ -403,9 +411,7 @@ test("strict mode rejects HTML nested deeper than the depth cap", async () => {
     () => syncDocSource(bad, { contentDir, publicDir }),
     (err: unknown) => {
       assert.ok(err instanceof DocSyncError);
-      assert.deepEqual(err.issues.excessiveNesting, [
-        { source: "admin/users.md", line: 3, depth },
-      ]);
+      assert.deepEqual(err.issues.excessiveNesting, [{ source: "admin/users.md", line: 3, depth }]);
       assert.match(err.message, /deeper than 100 levels/);
       return true;
     },
@@ -428,7 +434,10 @@ test("strict mode reports a conditional-content marker that will not gate", asyn
       assert.equal(err.issues.conditionalMarkers.length, 1);
       assert.equal(err.issues.conditionalMarkers[0]?.source, "admin/users.md");
       assert.equal(err.issues.conditionalMarkers[0]?.line, 3);
-      assert.match(err.issues.conditionalMarkers[0]?.reason ?? "", /data-cond accepts only "premium"/);
+      assert.match(
+        err.issues.conditionalMarkers[0]?.reason ?? "",
+        /data-cond accepts only "premium"/,
+      );
       assert.match(err.message, /will not render as a gate/);
       return true;
     },
@@ -519,7 +528,10 @@ test("strict mode reports an output collision between manifest pages", async () 
       assert.ok(err instanceof DocSyncError);
       assert.equal(err.issues.outputCollisions.length, 1);
       assert.equal(err.issues.outputCollisions[0]?.outRel, "admin/index.md");
-      assert.deepEqual(err.issues.outputCollisions[0]?.sources.sort(), ["admin.md", "admin/index.md"]);
+      assert.deepEqual(err.issues.outputCollisions[0]?.sources.sort(), [
+        "admin.md",
+        "admin/index.md",
+      ]);
       return true;
     },
   );
@@ -596,14 +608,20 @@ test("imageRemote serves images from the remote base and skips the copy", async 
 
 test("sourceLink rewrites links that escape the docs corpus", async () => {
   const src = source();
-  src.files[2] = { path: "admin/users.md", content: "# Managing users\n\n[code](../../coderd/main.go)\n" };
+  src.files[2] = {
+    path: "admin/users.md",
+    content: "# Managing users\n\n[code](../../coderd/main.go)\n",
+  };
   await syncDocSource(src, {
     contentDir,
     publicDir,
     sourceLink: (repoRel) => `https://github.com/coder/coder/blob/main/${repoRel}`,
   });
   const users = await read("admin/users.md");
-  assert.match(users, /\[code\]\(https:\/\/github\.com\/coder\/coder\/blob\/main\/coderd\/main\.go\)/);
+  assert.match(
+    users,
+    /\[code\]\(https:\/\/github\.com\/coder\/coder\/blob\/main\/coderd\/main\.go\)/,
+  );
 });
 
 test("counts source files the manifest omits without writing them", async () => {
@@ -627,9 +645,7 @@ test("overwriting a shared publicDir image with different bytes is recorded, not
   second.images = [{ path: "/images/logo.svg", sourcePath: otherSrc }];
   // Strict mode must not throw on the collision.
   const result = await syncDocSource(second, { contentDir, publicDir });
-  assert.deepEqual(result.issues.imageCollisions, [
-    { path: "images/logo.svg", source: otherSrc },
-  ]);
+  assert.deepEqual(result.issues.imageCollisions, [{ path: "images/logo.svg", source: otherSrc }]);
   // The copy still happens: last writer wins, as before.
   const copied = await readFile(path.join(publicDir, "images", "logo.svg"), "utf8");
   assert.match(copied, /changed/);
@@ -656,10 +672,13 @@ test("lists the route of every written page for cross-version slug lookups", asy
 });
 
 test("sync passes premium_callout through and lists the page's experiments in frontmatter", async () => {
-  const src = fixtureSource({
-    "index.md": '---\ntitle: Home\npremium_callout: Needs **Premium**.\n---\n\n<div data-cond="premium">\n\nP\n\n</div>\n\n<div data-feature="alpha">\n\nA\n\n</div>\n',
-    experiments: [{ id: "alpha", displayName: "Alpha Flag", description: "", safe: true }],
-  });
+  const src = fixtureSource(
+    {
+      "index.md":
+        '---\ntitle: Home\npremium_callout: Needs **Premium**.\n---\n\n<div data-cond="premium">\n\nP\n\n</div>\n\n<div data-feature="alpha">\n\nA\n\n</div>\n',
+    },
+    { experiments: [{ id: "alpha", displayName: "Alpha Flag", description: "", safe: true }] },
+  );
   const result = await syncDocSource(src, { contentDir, publicDir });
   const out = await read("index.md");
   assert.match(out, /^premium_callout: "Needs \*\*Premium\*\*\."$/m);
@@ -668,10 +687,10 @@ test("sync passes premium_callout through and lists the page's experiments in fr
 });
 
 test("sync fails strictly on a data-feature flag the version does not know", async () => {
-  const src = fixtureSource({
-    "index.md": '# Home\n\n<div data-feature="nope">\n\nA\n\n</div>\n',
-    experiments: [],
-  });
+  const src = fixtureSource(
+    { "index.md": '# Home\n\n<div data-feature="nope">\n\nA\n\n</div>\n' },
+    { experiments: [] },
+  );
   await assert.rejects(
     () => syncDocSource(src, { contentDir, publicDir }),
     /nope.*index\.md:3|index\.md:3.*nope/s,
@@ -679,7 +698,9 @@ test("sync fails strictly on a data-feature flag the version does not know", asy
 });
 
 test("sync skips flag validation with a warning when the version has no experiments.json", async () => {
-  const src = fixtureSource({ "index.md": '# Home\n\n<div data-feature="anything">\n\nA\n\n</div>\n' });
+  const src = fixtureSource({
+    "index.md": '# Home\n\n<div data-feature="anything">\n\nA\n\n</div>\n',
+  });
   const warnings: string[] = [];
   const original = console.warn;
   console.warn = (message: string) => warnings.push(String(message));
@@ -692,16 +713,74 @@ test("sync skips flag validation with a warning when the version has no experime
   }
 });
 
-test("sync rejects an empty or oversized premium_callout, naming the file", async () => {
+// Each of these names a distinct malformed premium_callout shape (the spec's
+// "non-empty string, at most 1,000 characters") and asserts on the reported
+// `issues.invalidPremiumCallout` entry itself, not just that the sync throws,
+// so a future change that quietly stopped reporting one shape (while still
+// throwing for some other, unrelated reason) would not stay green.
+function assertInvalidPremiumCallout(err: unknown): true {
+  assert.ok(err instanceof DocSyncError);
+  assert.equal(err.issues.invalidPremiumCallout.length, 1);
+  assert.equal(err.issues.invalidPremiumCallout[0]?.source, "index.md");
+  assert.match(err.issues.invalidPremiumCallout[0]?.reason ?? "", /premium_callout/);
+  assert.match(err.message, /index\.md.*premium_callout|premium_callout.*index\.md/s);
+  return true;
+}
+
+test("sync rejects an oversized premium_callout, naming the file", async () => {
   const long = "x".repeat(1001);
-  const src = fixtureSource({
-    "index.md": `---\ntitle: Home\npremium_callout: ${long}\n---\n\nBody\n`,
+  const src = fixtureSource(
+    { "index.md": `---\ntitle: Home\npremium_callout: ${long}\n---\n\nBody\n` },
     // Not the flag-validation test: give it an experiments list so it does
     // not also trip the no-docs/experiments.json warning.
-    experiments: [],
-  });
+    { experiments: [] },
+  );
   await assert.rejects(
     () => syncDocSource(src, { contentDir, publicDir }),
-    /premium_callout.*index\.md|index\.md.*premium_callout/s,
+    assertInvalidPremiumCallout,
+  );
+});
+
+test("sync rejects an empty premium_callout, naming the file", async () => {
+  const src = fixtureSource(
+    { "index.md": '---\ntitle: Home\npremium_callout: ""\n---\n\nBody\n' },
+    { experiments: [] },
+  );
+  await assert.rejects(
+    () => syncDocSource(src, { contentDir, publicDir }),
+    assertInvalidPremiumCallout,
+  );
+});
+
+test("sync rejects a whitespace-only premium_callout, naming the file", async () => {
+  const src = fixtureSource(
+    { "index.md": '---\ntitle: Home\npremium_callout: "   "\n---\n\nBody\n' },
+    { experiments: [] },
+  );
+  await assert.rejects(
+    () => syncDocSource(src, { contentDir, publicDir }),
+    assertInvalidPremiumCallout,
+  );
+});
+
+test("sync rejects a non-string premium_callout (a number), naming the file", async () => {
+  const src = fixtureSource(
+    { "index.md": "---\ntitle: Home\npremium_callout: 42\n---\n\nBody\n" },
+    { experiments: [] },
+  );
+  await assert.rejects(
+    () => syncDocSource(src, { contentDir, publicDir }),
+    assertInvalidPremiumCallout,
+  );
+});
+
+test("sync rejects a non-string premium_callout (a YAML list), naming the file", async () => {
+  const src = fixtureSource(
+    { "index.md": "---\ntitle: Home\npremium_callout:\n  - a\n  - b\n---\n\nBody\n" },
+    { experiments: [] },
+  );
+  await assert.rejects(
+    () => syncDocSource(src, { contentDir, publicDir }),
+    assertInvalidPremiumCallout,
   );
 });

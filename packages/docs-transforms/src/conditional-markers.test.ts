@@ -216,9 +216,12 @@ test("a gate opener glued to preceding markup is not rewritten, and is reported"
 test("a var span inside a raw HTML block is not injected, and is reported", () => {
   // Without blank lines the whole gate is one html node; the span inside it is
   // never an inline html node of its own, so the rewrite leaves it as written.
-  const src = ['<div data-cond="premium">', 'At <span data-var="access_url"></span>.', "</div>", ""].join(
-    "\n",
-  );
+  const src = [
+    '<div data-cond="premium">',
+    'At <span data-var="access_url"></span>.',
+    "</div>",
+    "",
+  ].join("\n");
   const defects = findConditionalMarkerDefects(src);
   assert.equal(defects.length, 1);
   assert.equal(defects[0]?.line, 2);
@@ -263,7 +266,9 @@ test("prose that mentions the marker syntax is not a defect", () => {
   // Prose absorbed into an HTML block (no blank line after the opener) is
   // still prose: the attribute is outside any tag the tokenizer recognizes.
   assert.deepEqual(
-    findConditionalMarkerDefects('<div data-cond="premium">\nSet data-cond= to the tier.\n</div>\n'),
+    findConditionalMarkerDefects(
+      '<div data-cond="premium">\nSet data-cond= to the tier.\n</div>\n',
+    ),
     [],
   );
 });
@@ -335,9 +340,29 @@ test("validator and rewrite agree: accepted forms are rewritten, rejected forms 
 });
 
 test("findFeatureFlags lists each data-feature opener with its line, once per flag per line", () => {
-  const md = '# T\n\n<div data-feature="alpha">\n\nA\n\n</div>\n\n<div data-feature="beta">\n\nB\n\n</div>\n\n`<div data-feature="in-code">`\n';
+  const md =
+    '# T\n\n<div data-feature="alpha">\n\nA\n\n</div>\n\n<div data-feature="beta">\n\nB\n\n</div>\n\n`<div data-feature="in-code">`\n';
   assert.deepEqual(findFeatureFlags(md), [
     { flag: "alpha", line: 3 },
     { flag: "beta", line: 9 },
   ]);
+});
+
+test("findFeatureFlags deduplicates two openers for the same flag on the same line", () => {
+  // Both tags are glued onto one line with no blank line between them, so
+  // remark hands them to the rewrite as one html node; even once the
+  // position rule below drops the second (it does not begin the node), the
+  // dedup must still hold for any other way a flag/line pair could repeat.
+  const md = '<div data-feature="a"><div data-feature="a">\n\nx\n\n</div>\n\n</div>\n';
+  assert.deepEqual(findFeatureFlags(md), [{ flag: "a", line: 1 }]);
+});
+
+test("findFeatureFlags does not count an opener glued to preceding markup in the same node", () => {
+  // No blank line before the <div>, so remark hands the table and the opener
+  // to the rewrite as ONE html node whose value starts with "<table"; the
+  // opener pattern (anchored at the node start) never matches, and the
+  // rewrite leaves the tag as inert HTML. It must not be counted as one of
+  // the page's flags either.
+  const md = '<p>hi</p>\n<div data-feature="ghost">\n\nx\n\n</div>\n';
+  assert.deepEqual(findFeatureFlags(md), []);
 });

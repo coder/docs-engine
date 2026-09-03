@@ -467,11 +467,11 @@ export async function syncDocSource(
   // good output.
   // The version's known data-feature flags, computed once: see the flag
   // validation below, per page.
-  const knownFlags = source.experiments
-    ? new Set(source.experiments.map((e) => e.id))
-    : undefined;
+  const knownFlags = source.experiments ? new Set(source.experiments.map((e) => e.id)) : undefined;
   if (knownFlags === undefined) {
-    console.warn("[sync] this version has no docs/experiments.json; data-feature flags are not validated");
+    console.warn(
+      "[sync] this version has no docs/experiments.json; data-feature flags are not validated",
+    );
   }
   const pageWrites: { outRel: string; route: string; out: string }[] = [];
   for (const rel of manifestMd) {
@@ -494,7 +494,7 @@ export async function syncDocSource(
       h1Line,
       frontmatterEnd,
       description: fmDescription,
-      premiumCallout,
+      premiumCalloutRaw,
     } = extracted;
     const title =
       route === "" && options.rootTitle !== undefined ? options.rootTitle : extractedTitle;
@@ -565,14 +565,26 @@ export async function syncDocSource(
       ]),
     );
 
-    if (
-      premiumCallout !== null &&
-      (premiumCallout.trim() === "" || premiumCallout.length > MAX_PREMIUM_CALLOUT_CHARS)
-    ) {
-      issues.invalidPremiumCallout.push({
-        source: rel,
-        reason: `premium_callout must be non-empty Markdown of at most ${MAX_PREMIUM_CALLOUT_CHARS} characters`,
-      });
+    // Validated against the raw frontmatter value, not the picked/narrowed
+    // one: `pick` already collapses "absent", "empty", and "not a string"
+    // into the same null, so checking the picked value here could never see
+    // a present-but-malformed premium_callout (a number, a YAML list, an
+    // empty or whitespace-only string) and would silently ship the page with
+    // its default callout instead of reporting the author's mistake.
+    let premiumCallout: string | null = null;
+    if (premiumCalloutRaw !== undefined) {
+      if (
+        typeof premiumCalloutRaw === "string" &&
+        premiumCalloutRaw.trim() !== "" &&
+        premiumCalloutRaw.length <= MAX_PREMIUM_CALLOUT_CHARS
+      ) {
+        premiumCallout = premiumCalloutRaw;
+      } else {
+        issues.invalidPremiumCallout.push({
+          source: rel,
+          reason: `premium_callout must be non-empty Markdown of at most ${MAX_PREMIUM_CALLOUT_CHARS} characters`,
+        });
+      }
     }
 
     // Strip the leading frontmatter block and the body H1 in one pass so neither
@@ -611,7 +623,8 @@ export async function syncDocSource(
     const fm = [`title: ${yamlString(title)}`];
     if (description) fm.push(`description: ${yamlString(description)}`);
     if (premiumCallout !== null) fm.push(`premium_callout: ${yamlString(premiumCallout)}`);
-    if (Object.keys(experimentNames).length > 0) fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
+    if (Object.keys(experimentNames).length > 0)
+      fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
     pageWrites.push({ outRel, route, out });
   }

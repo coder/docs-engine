@@ -249,13 +249,17 @@ export function findConditionalMarkerDefects(content: string): ConditionalMarker
 }
 
 /**
- * Every `data-feature` opener in the page with its 1-based line, in document
- * order, deduplicated per flag and line. Markers in code are never visited
- * (they are `code`/`inlineCode` nodes), matching the defect scan.
+ * Every `data-feature` opener in the page that begins its own raw HTML node —
+ * the same `GATE_OPEN` position `checkGate` requires, so a tag buried after
+ * other markup in the same node (never turned into a gate by the rewrite) is
+ * not counted — with its 1-based line, in document order, deduplicated per
+ * flag and line. Markers in code are never visited (they are
+ * `code`/`inlineCode` nodes), matching the defect scan.
  */
 export function findFeatureFlags(content: string): { flag: string; line: number }[] {
   const tree = fromMarkdown(content) as unknown as MdastNode;
   const flags: { flag: string; line: number }[] = [];
+  const seen = new Set<string>();
   const visit = (nodes: MdastNode[]): void => {
     for (const node of nodes) {
       if (node.children) visit(node.children);
@@ -263,9 +267,18 @@ export function findFeatureFlags(content: string): { flag: string; line: number 
       for (const scanned of scanTags(node.value).tags) {
         const text = node.value.slice(scanned.index, scanned.end);
         const gate = GATE_TAG.exec(text);
-        if (gate && (gate[1] as string).toLowerCase() === "feature") {
-          flags.push({ flag: gate[2] as string, line: lineOf(node, scanned.index) });
-        }
+        if (!gate || (gate[1] as string).toLowerCase() !== "feature") continue;
+        // Mirrors checkGate's own position check: a gate only opens when its
+        // tag begins the node, so a tag glued after other markup (no blank
+        // line separating them) never becomes a gate and is not one of the
+        // page's flags.
+        if (node.value.slice(0, scanned.index).trim() !== "") continue;
+        const flag = gate[2] as string;
+        const line = lineOf(node, scanned.index);
+        const key = `${flag} ${line}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        flags.push({ flag, line });
       }
     }
   };

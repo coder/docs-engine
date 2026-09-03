@@ -608,6 +608,24 @@ test("parseFrontmatter returns premium_callout when set", () => {
   assert.equal(parseFrontmatter("---\ntitle: T\n---\nBody\n").premiumCallout, null);
 });
 
+test("parseFrontmatter exposes the raw premium_callout value, untouched by pick", () => {
+  // A caller that must tell "absent" apart from "present but not a usable
+  // string" (to report the latter as malformed) needs the type-preserving raw
+  // value: pick() already collapses both to null on premiumCallout.
+  const withValue = parseFrontmatter(
+    "---\ntitle: T\npremium_callout: Needs **Premium**.\n---\nBody\n",
+  );
+  assert.equal(withValue.premiumCalloutRaw, "Needs **Premium**.");
+  const absent = parseFrontmatter("---\ntitle: T\n---\nBody\n");
+  assert.equal("premiumCalloutRaw" in absent, false);
+  const empty = parseFrontmatter('---\ntitle: T\npremium_callout: ""\n---\nBody\n');
+  assert.equal(empty.premiumCalloutRaw, "");
+  const numeric = parseFrontmatter("---\ntitle: T\npremium_callout: 42\n---\nBody\n");
+  assert.equal(numeric.premiumCalloutRaw, 42);
+  const list = parseFrontmatter("---\ntitle: T\npremium_callout:\n  - a\n  - b\n---\nBody\n");
+  assert.deepEqual(list.premiumCalloutRaw, ["a", "b"]);
+});
+
 test("parseFrontmatter throws a labeled FrontmatterError on invalid YAML", () => {
   // An opened/closed block whose body is invalid YAML throws a labeled
   // FrontmatterError so the sync can name the offending file.
@@ -786,10 +804,7 @@ test("rewriteContent rewrites angle-bracket inline destinations", () => {
     "![shot](</assets/img dir/x.png>)",
   );
   // A title after the destination survives.
-  assert.equal(
-    rewriteContent('[x](<./file name.md> "T")', "a.md", ctx),
-    '[x](</file-name> "T")',
-  );
+  assert.equal(rewriteContent('[x](<./file name.md> "T")', "a.md", ctx), '[x](</file-name> "T")');
   // An unresolvable destination is left verbatim.
   assert.equal(rewriteContent("[x](<./other.md>)", "a.md", ctx), "[x](<./other.md>)");
 });
@@ -843,10 +858,13 @@ test("scanHtmlContent treats <plaintext> as raw text that never closes, like the
   // pass as an ordinary element. parse5 never leaves the PLAINTEXT state, so
   // `</plaintext>` is content and the rest of the page is swallowed: report it
   // as an unclosed raw-text element from the shared vocabulary.
-  assert.deepEqual(scanHtmlContent("# T\n\n<plaintext>\nx\n</plaintext>\nAfter.\n").unclosedRawText, {
-    tag: "plaintext",
-    line: 3,
-  });
+  assert.deepEqual(
+    scanHtmlContent("# T\n\n<plaintext>\nx\n</plaintext>\nAfter.\n").unclosedRawText,
+    {
+      tag: "plaintext",
+      line: 3,
+    },
+  );
   // A stray close tag outside any raw-text body is inert, as for every element.
   assert.equal(scanHtmlContent("</plaintext>\n").unclosedRawText, null);
   // The div scanner agrees: the enclosing block can never close again.
