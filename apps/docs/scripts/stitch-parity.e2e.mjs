@@ -81,12 +81,21 @@ test(
     // a real file in out/: unionInto's byte-identity check keeps a same-named
     // chunk from silently diverging across passes, but only walking the
     // actual references catches a chunk one pass emits and no stage's
-    // union ever carries into out/ at all.
+    // union ever carries into out/ at all. The same pass also captures
+    // admin/users/index.html (the annotation-contract fixture) and asserts
+    // no page anywhere in the export still carries a raw `data-cond`/
+    // `data-feature` marker, so this one walk covers both checks instead of
+    // re-reading every exported HTML file a second time.
     const stitchedPaths = new Set(stitchedFiles.map((file) => file.split(path.sep).join("/")));
+    const usersHtmlRel = path.join("admin", "users", "index.html");
     const missing = [];
     let referenceCount = 0;
+    let usersHtml;
     for (const file of stitchedFiles.filter((f) => f.endsWith(".html"))) {
-      const html = (await readFile(path.join(outDir, file), "utf8")).replace(/\\"/g, '"');
+      const raw = await readFile(path.join(outDir, file), "utf8");
+      assert.doesNotMatch(raw, /data-(cond|feature)=/, `${file} still carries a raw marker`);
+      if (file === usersHtmlRel) usersHtml = raw;
+      const html = raw.replace(/\\"/g, '"');
       for (const match of html.matchAll(/\/_next\/static\/[^"'\s)]+/g)) {
         referenceCount++;
         const referenced = match[0].slice(1);
@@ -108,16 +117,14 @@ test(
     );
 
     // Annotation contract: premium and experimental fixture bodies ship on the
-    // public surface, labelled, and no raw marker attribute survives compile.
-    const usersHtml = await readFile(path.join(outDir, "admin", "users", "index.html"), "utf8");
+    // public surface, labelled (the raw-marker sweep above already confirmed
+    // no page in the export still carries a `data-cond`/`data-feature`
+    // attribute).
+    assert.ok(usersHtml, "admin/users/index.html was in the stitched export");
     assert.match(usersHtml, /Premium-gated body/);
     assert.match(usersHtml, /data-annotation="premium"/);
     assert.match(usersHtml, /needs a <strong>Premium<\/strong> license/);
     assert.match(usersHtml, /Experimental: Fixture Flag/);
     assert.match(usersHtml, /Experimental body/);
-    for (const file of (await listFiles(outDir)).filter((f) => f.endsWith(".html"))) {
-      const html = await readFile(path.join(outDir, file), "utf8");
-      assert.doesNotMatch(html, /data-(cond|feature)=/, `${file} still carries a raw marker`);
-    }
   },
 );

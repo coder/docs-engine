@@ -31,6 +31,16 @@ export { DEFAULT_PREMIUM_CALLOUT };
  * premium callout would silently fall back to the default copy and every
  * experimental block would silently display its flag id instead of its name.
  * Each app's `defineDocs({ docs: { schema: coderPageSchema } })` keeps them.
+ *
+ * Both fields are declared looser than the sync's own contract (non-empty,
+ * at most 1000 characters for `premium_callout`; known flag ids for
+ * `experiments`, both validated in `@coder/docs-build`'s sync): validation
+ * belongs to the sync, which can name the offending file in its report; this
+ * schema exists only to keep the keys from being stripped before the remark
+ * plugins run. A stricter schema here would instead fail the whole Next
+ * build with an opaque fumadocs frontmatter error, for content the plugin
+ * already degrades safely on (an empty `premium_callout` falls back to
+ * `DEFAULT_PREMIUM_CALLOUT`).
  */
 export const coderPageSchema = pageSchema.extend({
   premium_callout: z.string().optional(),

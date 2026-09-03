@@ -37,6 +37,8 @@ Run it after a real-corpus build.
 The export compiles against the static render context: an OSS reader who sees every premium block with a Premium label and callout, and every experimental block with an Experimental label.
 Nothing is hidden in the offline docs; only the in-product docs hide an experiment whose flag the deployment has not enabled.
 A page replaces the default Premium callout with `premium_callout` frontmatter (Markdown), and the sync validates `data-feature` flags against the corpus's `experiments.json` when that version has one.
+`pnpm --filter @coder/offlinedocs annotations:check` (wired into CI after the build) asserts this contract against `out/`: the fixture page carries one labelled premium block with its callout override and one labelled experimental block, and no page anywhere in the export still carries a raw `data-cond`/`data-feature` marker.
+apps/docs asserts the same contract as part of its stitch-parity e2e (`pnpm --filter @coder/docs-site test:e2e`), since that app already rebuilds twice per run.
 
 ## Content Security Policy
 

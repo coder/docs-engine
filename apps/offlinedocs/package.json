@@ -13,6 +13,7 @@
     "build": "next build",
     "build:output": "node scripts/build-output.mjs",
     "csp:check": "node scripts/csp-check.mjs",
+    "annotations:check": "node scripts/annotations-check.mjs",
     "pretypecheck": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"scripts/**/*.test.mjs\"",
