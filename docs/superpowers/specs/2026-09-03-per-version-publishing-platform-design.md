@@ -95,13 +95,15 @@ The support matrix lives in docs-engine's version config for now (the same place
 #### Storage, limits, and read cost
 
 Global Config (formerly Edge Config) stores are capped at 1 MB on every plan; the compact items — ref, SHA, deployment id, and publish time, about 100 bytes each — total about 40 KB today (49 lines and 371 tags) and grow roughly 1 KB per month at 10–15 tags a month, so size is not a constraint.
-Reads are billed per SDK or REST call regardless of how many items the call returns (`getAll()` is one read), at $3 per million on the Pro plan; writes are billed per write, on the order of $1 per 100 (the pricing and limits pages state the unit differently, so the implementation plan verifies it), and propagate globally within 10 seconds.
+Reads are billed per SDK or REST call regardless of how many items the call returns (`getAll()` is one read), at $3 per million on the Pro plan with 100,000 a month included; writes are billed per REST call regardless of how many items the call changes, at $1 per 100 with 100 a month included, and propagate globally within 10 seconds.
+The Pro included allotments are per team, shared with any other Global Config use on the same team.
 The router's middleware reads the whole map with one `getAll()` per refresh and serves requests from an in-isolate copy refreshed on a 60-second interval, so reads scale with the number of edge isolates and the interval rather than with page views: an isolate that serves a minute of traffic costs one read however many pages it served.
 The middleware matcher excludes static assets (`/_next/*`, images, favicons), so only document requests reach the resolver at all.
 In the worst case of no caching, the monthly read cost is page views ÷ 1,000,000 × $3 — $1.50 at 500,000 docs page views, $6 at 2,000,000, $30 at 10,000,000 — and with in-isolate caching it is bounded by isolate refreshes instead, a few dollars a month at any traffic level.
-Writes are one or two per publish at one to three publishes a day, well under a few hundred a month.
+A publish makes exactly one write: a single `PATCH …/items` request whose `items` array upserts every item that publish touches (the version item, and `mainline` or `support` when they change), applied atomically and leaving every other item untouched.
+At one to three publishes a day that is 30–90 writes a month, inside the included 100; a month of 300 publishes would cost $2.
 Vercel's Usage dashboard charts Global Config reads and writes per project, so the first week after the router ships yields the real read rate; the plan records it against this model, and the alternative — enabling Web Analytics on the docs project to count page views — has its own metered cost and is not required for this decision.
-Publishers write through the Vercel REST API with one upsert per version, using a token dedicated to that purpose.
+Publishers write through the Vercel REST API with one request per publish, using a token dedicated to that purpose.
 
 For each tag the publisher also records `releasedAt` and `releaseUrl` from the GitHub release, so consumers other than the picker — a download page, for example — can answer "which versions exist, which are supported, when each was released, and where it is" from one document.
 
@@ -138,7 +140,7 @@ Deployments are immutable, are never promoted to production, and the project's r
 2. For a tag: if `tag:<id>` already exists in Global Config, stop (a tag is published once).
 3. Build the version (root variant when the ref is the mainline line).
 4. `vercel deploy --prebuilt` to the archive project; capture the deployment URL.
-5. Write the version's Global Config item; for the mainline line also write `mainline`.
+5. Send one `PATCH …/items` request upserting the version's Global Config item, plus `mainline` when the ref is the mainline line and `support` when the matrix changed.
 6. When a new line becomes mainline, publish the previous mainline line again under its prefix; that is the only time a version is built twice.
 
 Concurrency is one publish per ref (later pushes to the same line queue behind the running one and the newest wins).
@@ -205,7 +207,7 @@ The runner needs 16 GB for the same reason as the publisher.
 - Only `main`, `release/X.Y`, and non-pre-release `vX.Y.Z` refs of coder/coder are ever published, and only by the trigger workflow.
 - Untrusted pull request content is built only after a write-access approval and lands only in the isolated preview project.
 - Router, archive, and preview projects stay behind Deployment Protection until the security review passes; the router alone decides public exposure.
-- Tokens are single-purpose: a deploy token per Vercel project, an Global Config write token, and a dispatch token that can only start the publish workflow.
+- Tokens are single-purpose: a deploy token per Vercel project, a Global Config write token, and a dispatch token that can only start the publish workflow.
 
 ## Sequencing and cutover
 
