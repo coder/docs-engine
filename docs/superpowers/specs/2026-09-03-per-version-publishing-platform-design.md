@@ -36,21 +36,21 @@ A branch matching `release/X.Y` is a line; other refs under `release/` (for exam
 coder/coder ──push release/*, main, v*──▶ docs-engine publish workflow
                                               │ build one version (~2 min, <6 GB)
                                               │ vercel deploy --prebuilt ──▶ archive project (one immutable deployment per version)
-                                              └ write Edge Config item ──▶ ┐
+                                              └ write Global Config item ──▶ ┐
                                                                             ▼
 reader ──▶ router project (coder-docs) ── middleware: /@<id>/* ──▶ that version's deployment
                     │                                  /        ──▶ the mainline deployment (root pages)
-                    └ /versions.json (edge function assembling the manifest from Edge Config)
+                    └ /versions.json (edge function assembling the manifest from Global Config)
                                                                             ▲
 page's picker ── fetch /versions.json ── render Supported / Development / Unsupported ┘
 ```
 
 Five components, described in the order they depend on each other.
 
-### 1. Version manifest and Edge Config (sub-project S1)
+### 1. Version manifest and Global Config (sub-project S1)
 
 The manifest is the single source of truth for both routing and the picker.
-It is stored in a Vercel Edge Config as one item per version, so publishers never read-modify-write a shared document and two publishes can never race:
+It is stored in a Vercel Global Config as one item per version, so publishers never read-modify-write a shared document and two publishes can never race:
 
 | Key            | Value                                                                                                           |
 | -------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -92,11 +92,15 @@ Derived fields, computed by the edge function so publishers stay simple:
 
 The support matrix lives in docs-engine's version config for now (the same place the six-version list lives today), and the publisher writes the `support` item from it on every run; the content-repo `versions.json` direction remains the eventual home and the publisher reads either.
 
-#### Storage details and limits
+#### Storage, limits, and read cost
 
-Edge Config items are kept compact — ref, SHA, deployment id, and publish time, about 100 bytes each — because a store is capped per plan (64 KB on Pro and 512 KB on Enterprise at the time of writing; the implementation plan verifies the current figures).
-The corpus is about 40 KB today (49 lines and 371 tags) and grows roughly 1 KB per month at 10–15 tags a month, so the compact form has about two years of headroom on Pro; if that proves tight, tag items move to a Blob-hosted map keyed by line and Edge Config keeps only the lines and a pointer.
-Edge Config reads are metered per request and the router reads on every page request, so the middleware caches the resolved map in-isolate and refreshes it on an interval rather than calling the store per request; the plan checks the plan's included reads against expected traffic.
+Global Config (formerly Edge Config) stores are capped at 1 MB on every plan; the compact items — ref, SHA, deployment id, and publish time, about 100 bytes each — total about 40 KB today (49 lines and 371 tags) and grow roughly 1 KB per month at 10–15 tags a month, so size is not a constraint.
+Reads are billed per SDK or REST call regardless of how many items the call returns (`getAll()` is one read), at $3 per million on the Pro plan; writes are billed per write, on the order of $1 per 100 (the pricing and limits pages state the unit differently, so the implementation plan verifies it), and propagate globally within 10 seconds.
+The router's middleware reads the whole map with one `getAll()` per refresh and serves requests from an in-isolate copy refreshed on a 60-second interval, so reads scale with the number of edge isolates and the interval rather than with page views: an isolate that serves a minute of traffic costs one read however many pages it served.
+The middleware matcher excludes static assets (`/_next/*`, images, favicons), so only document requests reach the resolver at all.
+In the worst case of no caching, the monthly read cost is page views ÷ 1,000,000 × $3 — $1.50 at 500,000 docs page views, $6 at 2,000,000, $30 at 10,000,000 — and with in-isolate caching it is bounded by isolate refreshes instead, a few dollars a month at any traffic level.
+Writes are one or two per publish at one to three publishes a day, well under a few hundred a month.
+Vercel's Usage dashboard charts Global Config reads and writes per project, so the first week after the router ships yields the real read rate; the plan records it against this model, and the alternative — enabling Web Analytics on the docs project to count page views — has its own metered cost and is not required for this decision.
 Publishers write through the Vercel REST API with one upsert per version, using a token dedicated to that purpose.
 
 For each tag the publisher also records `releasedAt` and `releaseUrl` from the GitHub release, so consumers other than the picker — a download page, for example — can answer "which versions exist, which are supported, when each was released, and where it is" from one document.
@@ -116,7 +120,7 @@ The existing Vercel project `coder-docs` becomes the router and shell: a small N
 
 Rewrites to another deployment are proxied, so the reader's URL never changes.
 Both the router and the archive project stay behind Deployment Protection until the security review passes; the router carries the archive project's protection-bypass secret so it can reach protected deployments, and public exposure is governed by the router alone.
-Because the middleware reads Edge Config on each request, publishing a version never redeploys the router.
+Because the middleware reads Global Config on each request, publishing a version never redeploys the router.
 
 ### 3. Single-version build and the publish pipeline (sub-project S2)
 
@@ -131,10 +135,10 @@ Deployments are immutable, are never promoted to production, and the project's r
 **Publisher workflow** (docs-engine, `publish-version.yml`), input: a coder/coder ref.
 
 1. Blobless sparse clone at the ref; resolve the SHA.
-2. For a tag: if `tag:<id>` already exists in Edge Config, stop (a tag is published once).
+2. For a tag: if `tag:<id>` already exists in Global Config, stop (a tag is published once).
 3. Build the version (root variant when the ref is the mainline line).
 4. `vercel deploy --prebuilt` to the archive project; capture the deployment URL.
-5. Write the version's Edge Config item; for the mainline line also write `mainline`.
+5. Write the version's Global Config item; for the mainline line also write `mainline`.
 6. When a new line becomes mainline, publish the previous mainline line again under its prefix; that is the only time a version is built twice.
 
 Concurrency is one publish per ref (later pushes to the same line queue behind the running one and the newest wins).
@@ -201,14 +205,14 @@ The runner needs 16 GB for the same reason as the publisher.
 - Only `main`, `release/X.Y`, and non-pre-release `vX.Y.Z` refs of coder/coder are ever published, and only by the trigger workflow.
 - Untrusted pull request content is built only after a write-access approval and lands only in the isolated preview project.
 - Router, archive, and preview projects stay behind Deployment Protection until the security review passes; the router alone decides public exposure.
-- Tokens are single-purpose: a deploy token per Vercel project, an Edge Config write token, and a dispatch token that can only start the publish workflow.
+- Tokens are single-purpose: a deploy token per Vercel project, an Global Config write token, and a dispatch token that can only start the publish workflow.
 
 ## Sequencing and cutover
 
 1. **S4** ships first and independently; it needs nothing from the others and gives docs authors a preview immediately.
-2. **S1** defines the manifest schema and stands up the router and Edge Config alongside the current production deployment, which stays live.
+2. **S1** defines the manifest schema and stands up the router and Global Config alongside the current production deployment, which stays live.
 3. **S2** publishes `main`, the mainline line, and the supported lines; a minimal runtime-fed picker ships with it so single-version builds are not shipped with a one-entry switcher.
-4. Cutover: the router's Edge Config points the root at the mainline line's deployment; the stitched deployment remains the rollback target until the lines and tags are backfilled.
+4. Cutover: the router's Global Config points the root at the mainline line's deployment; the stitched deployment remains the rollback target until the lines and tags are backfilled.
 5. **S3** replaces the minimal picker with the nested, searchable one.
 6. The stitched production build is retired; the local and CI parity e2e keeps using it until a per-version parity check replaces it.
 
@@ -222,7 +226,7 @@ The runner needs 16 GB for the same reason as the publisher.
 
 ## Decisions taken
 
-- Approach A (all on Vercel: archive deployments plus an Edge Config router) before an object-store archive; the artifact format (`/@<id>/` prefix plus manifest) is the same, so moving the archive later is a change of upload target.
+- Approach A (all on Vercel: archive deployments plus an Global Config router) before an object-store archive; the artifact format (`/@<id>/` prefix plus manifest) is the same, so moving the archive later is a change of upload target.
 - The mainline line is built at the root; every other version under its prefix; a GA costs two rebuilds.
 - Lines track branch tips; tags are frozen; a line with a branch but no release is Development.
 - Frozen tags are not rebuilt for site changes except by a manual emergency workflow.
