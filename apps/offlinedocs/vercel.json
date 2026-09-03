@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "cd ../.. && pnpm turbo run build --filter=@coder/offlinedocs",
+  "buildCommand": "cd ../.. && pnpm turbo run build --filter=@coder/offlinedocs --cache=local:rw,remote:$([ \"$VERCEL_ENV\" = production ] && echo rw || echo r)",
   "outputDirectory": "out",
   "build": {
     "env": {
