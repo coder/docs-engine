@@ -1,8 +1,38 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Gate } from "@coder/docs-ui";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DocsProvider } from "./provider.js";
+
+// A stand-in for the fumadocs RootProvider that records the props it receives
+// instead of wiring up real search/theme context, so the embed-seam tests
+// below assert on what `DocsProvider` forwards rather than on fumadocs
+// internals. Rendered in place of the default provider via `options.provider`.
+// Typed with just the fields `DocsProvider` forwards (not `Record<string,
+// unknown>`): a real `RootProviderProps` has no index signature, so it isn't
+// assignable to a `Record`-shaped parameter, only to a type naming its fields.
+interface StubProviderProps {
+  children?: ReactNode;
+  search?: unknown;
+  theme?: unknown;
+}
+const captured: { props?: Omit<StubProviderProps, "children"> } = {};
+function StubProvider({ children, ...props }: StubProviderProps) {
+  captured.props = props;
+  return <div data-stub-provider="true">{children}</div>;
+}
+// `StubProvider` only runs inside the `renderToStaticMarkup` call below,
+// indirectly (as fumadocs' `RootProvider` replacement) — TypeScript's control
+// flow analysis has no way to see that, so it keeps treating `captured.props`
+// as whatever it was set to immediately before that call ("reset to
+// `undefined`, then read" narrows straight through to `never`). Reading
+// through a function with an explicit return type sidesteps that: the
+// function's own flow analysis starts fresh, unaffected by the caller's
+// narrowing.
+function getCaptured(): Omit<StubProviderProps, "children"> | undefined {
+  return captured.props;
+}
 
 // Server-render the provider (a static export prerenders exactly this way) and
 // assert the gating contract: content appears only when a static context grants
@@ -37,4 +67,72 @@ test("DocsProvider with a fetcher renders gated content hidden in static output"
     </DocsProvider>,
   );
   assert.doesNotMatch(out, /secret/);
+});
+
+// Embed seam (`options`): defaults unchanged, and each field reaches the
+// underlying provider unmodified. Rendered against `StubProvider` rather than
+// the real fumadocs `RootProvider` so these assert on what `DocsProvider`
+// forwards, not on fumadocs internals.
+
+test("DocsProvider with no search/theme options forwards the same search config as before", () => {
+  captured.props = undefined;
+  renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider }}>
+      <span>content</span>
+    </DocsProvider>,
+  );
+  assert.ok(getCaptured(), "expected the stub provider to render");
+  assert.deepEqual(getCaptured()?.search, { options: { type: "static" } });
+  assert.ok(!("theme" in (getCaptured() ?? {})), "theme should be omitted, not undefined");
+});
+
+test("options.search.enabled and hotKey reach the provider's search prop", () => {
+  captured.props = undefined;
+  const hotKey = [{ display: "Ctrl K", key: "k" }];
+  renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider, search: { enabled: false, hotKey } }}>
+      <span>content</span>
+    </DocsProvider>,
+  );
+  assert.equal((getCaptured()?.search as { enabled?: boolean })?.enabled, false);
+  assert.deepEqual((getCaptured()?.search as { hotKey?: unknown })?.hotKey, hotKey);
+  // `options.type` stays `"static"` regardless of the other search fields.
+  assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, {
+    type: "static",
+  });
+});
+
+test("options.search.from reaches the static search client's index URL", () => {
+  captured.props = undefined;
+  renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider, search: { from: "/embed/api/search" } }}>
+      <span>content</span>
+    </DocsProvider>,
+  );
+  assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, {
+    type: "static",
+    api: "/embed/api/search",
+  });
+});
+
+test("options.theme reaches the provider's theme prop verbatim", () => {
+  captured.props = undefined;
+  const theme = { enabled: false, storageKey: "coder-docs-theme", nonce: "abc123" };
+  renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider, theme }}>
+      <span>content</span>
+    </DocsProvider>,
+  );
+  assert.deepEqual(getCaptured()?.theme, theme);
+});
+
+test("options.provider replaces the default fumadocs RootProvider", () => {
+  captured.props = undefined;
+  const out = renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider }}>
+      <span>content</span>
+    </DocsProvider>,
+  );
+  assert.ok(getCaptured(), "expected the stub provider to render instead of RootProvider");
+  assert.match(out, /data-stub-provider="true"/);
 });

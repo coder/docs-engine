@@ -9,6 +9,12 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
 
 - `DocsProvider` wraps the app in the Fumadocs `RootProvider` configured for static (client-side, offline) search.
   Marked `"use client"`.
+  Accepts an optional `options` object, the embed seam: every field defaults to today's behavior, so existing callers are unaffected.
+  `options.search.enabled: false` disables the search dialog and its Ctrl/Cmd+K hotkey.
+  `options.search.hotKey` overrides the hotkey binding.
+  `options.search.from` sets the URL the static search client downloads its Orama index from, in place of fumadocs' own default, `/api/search`.
+  `options.theme` is forwarded verbatim to the underlying provider's `theme` prop (fumadocs supports at least `enabled`, `storageKey`, and `nonce`), letting a host disable the theme layer, namespace its `localStorage` key, or add a CSP nonce.
+  `options.provider` replaces the fumadocs Next.js `RootProvider` with another component (for example `fumadocs-ui/provider/base`), for a non-Next host.
 - `createBaseOptions(overrides?)` returns the Fumadocs `BaseLayoutProps` for the nav: the Coder brand mark, the "Coder Docs" title, and the `coder/coder` GitHub link.
   Any top-level key in `overrides` wins over the defaults.
 - `baseOptions()` is `createBaseOptions()` with no overrides.
@@ -16,13 +22,15 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   `Page` is an async server component; `dynamicParams` is `false` for a static export.
 - `createDocsSearchRoute(source)` returns `{ GET, revalidate }` for the search route.
   `GET` is the static Orama index writer; `revalidate` is `false`.
-- `DocsShell({ source, children, options?, sidebarBanner?, copyrightYear? })` composes `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the `@coder/docs-ui` `Copyright` notice in the sidebar footer.
+- `DocsShell({ source, children, options?, sidebarBanner?, copyrightYear?, providerOptions? })` composes `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the `@coder/docs-ui` `Copyright` notice in the sidebar footer.
   `sidebarBanner` fills the top of the sidebar, above the nav tree: the slot the version switcher goes in.
+  `providerOptions` is forwarded to `DocsProvider`'s `options` unchanged; refer to `DocsProvider` above.
   It does NOT render `<html>`/`<body>`.
 - `createVersionedDocs({ versions, source, mode? })` returns the same route module shape as `createDocsPage`, but over N versions: it resolves the `@version` prefix in the catch-all slug (the `latest` version at the site root, others under `@<id>`, a slashed branch id spanning segments), picks that version's source, and generates params across every version.
   `mode` is `"static"` (default; `dynamicParams: false`, every version prerendered) or `"server"` (`dynamicParams: true`, so on-demand refs like branch previews render on request).
 - The `version-routing` helpers are the pure URL logic behind the factory and the switcher: `resolveSlug`, `versionPrefix`, `versionHref`, `versionBaseUrl`, `versionStaticParams`, `switchHref`, and `versionSwitcherOptions` (plus the `ResolvedSlug` type).
   Consumers use `versionBaseUrl` to load each version's source with the right `baseUrl`.
+  `versionHref`, `switchHref`, and `versionSwitcherOptions` take an optional trailing `basePath` (default `""`), prefixed onto every generated href, for a site mounted under a base path instead of the origin root.
 - `DocsSource` (type) is `ReturnType`-compatible with Fumadocs' `loader()` output whose pages carry `body`, `toc`, and `full` (refer to Types below).
 
 ## Consumer glue

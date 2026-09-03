@@ -122,6 +122,36 @@ test("switchHref keeps the same slug when the target has it, else the home", () 
   );
 });
 
+test("versionHref, switchHref default basePath to unprefixed root-absolute hrefs", () => {
+  assert.equal(versionHref(mainline, ["admin"]), "/admin");
+  assert.equal(
+    switchHref(tag, ["admin"], () => true),
+    "/@2.19/admin",
+  );
+});
+
+test("versionHref, switchHref, versionSwitcherOptions prefix hrefs with basePath", () => {
+  assert.equal(versionHref(mainline, ["admin"], "/embed"), "/embed/admin");
+  assert.equal(versionHref(tag, ["admin"], "/embed"), "/embed/@2.19/admin");
+  assert.equal(
+    switchHref(tag, ["admin"], () => true, "/embed"),
+    "/embed/@2.19/admin",
+  );
+  assert.equal(
+    switchHref(tag, ["admin"], () => false, "/embed"),
+    "/embed/@2.19",
+  );
+  const options = versionSwitcherOptions(
+    versions,
+    "2.20",
+    ["admin"],
+    () => true,
+    "/embed",
+  );
+  assert.equal(options.find((o) => o.id === "2.20")?.href, "/embed/admin");
+  assert.equal(options.find((o) => o.id === "2.19")?.href, "/embed/@2.19/admin");
+});
+
 test("versionSwitcherOptions excludes hidden versions and flags the current one", () => {
   const options = versionSwitcherOptions(
     versions,

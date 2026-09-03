@@ -22,9 +22,14 @@ export function versionPrefix(version: DocVersion): string[] {
   return `${VERSION_SIGIL}${version.id}`.split("/");
 }
 
-/** The root-absolute URL for a page slug within a version (prefix + slug). */
-export function versionHref(version: DocVersion, slug: string[] = []): string {
-  return `/${[...versionPrefix(version), ...slug].join("/")}`;
+/**
+ * The root-absolute URL for a page slug within a version (prefix + slug),
+ * prefixed with `basePath` (no trailing slash, e.g. `/embed`) when the site is
+ * mounted under a base path instead of the origin root. Defaults to `""`
+ * (today's unprefixed root-absolute hrefs).
+ */
+export function versionHref(version: DocVersion, slug: string[] = [], basePath = ""): string {
+  return `${basePath}/${[...versionPrefix(version), ...slug].join("/")}`;
 }
 
 /**
@@ -121,16 +126,19 @@ export function versionStaticParams(
  * Resolve where switching to `target` lands from the current page: the same page
  * slug in the target version if it has that page, otherwise the target's home.
  * `targetHasSlug` reports whether the target holds a given page slug.
+ * `basePath` is forwarded to `versionHref` (refer to its docstring); defaults
+ * to `""`.
  */
 export function switchHref(
   target: DocVersion,
   currentSlug: string[],
   targetHasSlug: (slug: string[]) => boolean,
+  basePath = "",
 ): string {
   if (currentSlug.length > 0 && targetHasSlug(currentSlug)) {
-    return versionHref(target, currentSlug);
+    return versionHref(target, currentSlug, basePath);
   }
-  return versionHref(target);
+  return versionHref(target, [], basePath);
 }
 
 /**
@@ -138,13 +146,17 @@ export function switchHref(
  * each linking to the equivalent page in that version (same slug when present,
  * else its home), with the active version flagged `current`. `hasSlug` reports
  * whether a version holds a page slug; passing one that always returns false
- * makes every switch land on the target's home.
+ * makes every switch land on the target's home. `basePath` (no trailing
+ * slash, e.g. `/embed`) is prefixed onto every generated href, for a site
+ * mounted under a base path instead of the origin root; defaults to `""`
+ * (today's unprefixed root-absolute hrefs).
  */
 export function versionSwitcherOptions(
   versions: DocVersion[],
   currentVersionId: string,
   currentSlug: string[],
   hasSlug: (version: DocVersion, slug: string[]) => boolean,
+  basePath = "",
 ): VersionSwitcherOption[] {
   return versions
     .filter((version) => !version.hidden)
@@ -152,7 +164,7 @@ export function versionSwitcherOptions(
       const option: VersionSwitcherOption = {
         id: version.id,
         label: version.label,
-        href: switchHref(version, currentSlug, (slug) => hasSlug(version, slug)),
+        href: switchHref(version, currentSlug, (slug) => hasSlug(version, slug), basePath),
         current: version.id === currentVersionId,
       };
       if (version.channel) option.channel = version.channel;

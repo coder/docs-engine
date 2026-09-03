@@ -3,7 +3,7 @@ import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { ReactNode } from "react";
 import { createBaseOptions } from "./base-options.js";
-import { DocsProvider } from "./provider.js";
+import { DocsProvider, type DocsProviderOptions } from "./provider.js";
 import type { DocsSource } from "./types.js";
 
 /**
@@ -19,6 +19,7 @@ export function DocsShell({
   sidebarBanner,
   copyrightYear,
   context,
+  providerOptions,
 }: {
   source: DocsSource;
   children: ReactNode;
@@ -39,10 +40,15 @@ export function DocsShell({
    * `DocsProvider` (refer to its docstring). Omitted, gating fails closed.
    */
   context?: DocsContextSource;
+  /**
+   * The embed seam (search, theme, provider), forwarded to `DocsProvider`
+   * unchanged; refer to `DocsProviderOptions`.
+   */
+  providerOptions?: DocsProviderOptions;
 }) {
   const year = copyrightYear ?? new Date().getFullYear();
   return (
-    <DocsProvider context={context}>
+    <DocsProvider context={context} options={providerOptions}>
       <DocsLayout
         tree={source.pageTree}
         sidebar={{
