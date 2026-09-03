@@ -514,10 +514,15 @@ function dedupeRawTargets(rawTargets: RawTarget[], prefix: string, claimed: Set<
 
 // Pass 4, AFTER trusted ids are restored and raw collisions are repaired:
 // every `id`/`name` in the tree now — heading, footnote, other trusted
-// content, and raw HTML alike — is live, unique, and a genuine fragment
-// target. Used to decide whether a link needs rewriting at all: rewriting a
-// link that already resolves is exactly how a colliding raw id could hijack
-// it (Critical finding, PR #74 review).
+// content, and raw HTML alike — is a live, genuine fragment target. Note that
+// this is NOT a set of globally unique values: `dedupeRawTargets` only makes
+// each raw-HTML id/name unique against trusted ids and against the other raw
+// bare values, and deliberately lets raw duplicates of one bare value share a
+// single id; trusted ids (headings, footnotes) are never deduplicated at all
+// and may repeat, exactly as they do on `main`. Uniqueness is not what this
+// set is for — it is used to decide whether a link needs rewriting at all,
+// and rewriting a link that already resolves is exactly how a colliding raw
+// id could hijack it (Critical finding, PR #74 review).
 function collectLiveTargets(node: HastNode, out: Set<string>): void {
   if (node.type === "element" && node.properties) {
     const properties = node.properties as Record<string, unknown>;
@@ -536,6 +541,14 @@ function collectLiveTargets(node: HastNode, out: Set<string>): void {
 // form, so an attacker cannot redirect an already-working link toward their
 // own colliding element; `dedupeRawTargets` already moved that element to a
 // non-colliding id/name of its own.
+//
+// The empty fragment (`href="#"`) is never rewritten. It is not a dangling
+// link: browsers resolve a bare `#` to the top of the document, so it always
+// "works". An empty raw `id=""` clobbers to a bare value of `""` and so DOES
+// enter `rawTargetsByBare` (it must, for the collision repair above), and the
+// bare `""` naturally never appears in `liveTargets` — without this guard the
+// mere presence of a `<div id="">` anywhere on the page would retarget every
+// back-to-top link on it to `#user-content-` (round 4 review, N1).
 function rewriteDanglingFragmentLinks(
   node: HastNode,
   rawTargetsByBare: Map<string, string>,
@@ -544,7 +557,7 @@ function rewriteDanglingFragmentLinks(
   if (node.type === "element" && node.properties) {
     const properties = node.properties as Record<string, unknown>;
     const href = properties.href;
-    if (typeof href === "string" && href.startsWith("#")) {
+    if (typeof href === "string" && href.startsWith("#") && href.length > 1) {
       const bare = href.slice(1);
       const prefixed = rawTargetsByBare.get(bare);
       if (prefixed !== undefined && !liveTargets.has(bare) && liveTargets.has(prefixed)) {

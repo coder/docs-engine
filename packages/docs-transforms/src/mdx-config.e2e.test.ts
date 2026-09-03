@@ -244,6 +244,19 @@ test("e2e: an empty raw id (clobbers to exactly the bare prefix) is deduped agai
   assert.match(out, /id:\s*"user-content-user-content-"/);
 });
 
+test("e2e: an empty raw id does not retarget a back-to-top `href=\"#\"` link", async () => {
+  // Collecting the empty bare value put `""` into the fragment-rewrite map,
+  // and `""` never resolves as a live target, so `href="#"` looked dangling
+  // and was rewritten to `#user-content-` (round 4 review, N1). A bare `#`
+  // means "top of the document" and must always be left alone.
+  const out = await compileMd('<div id="">a</div>\n\n[top](#)\n');
+  assert.match(out, /href:\s*"#"/);
+  assert.doesNotMatch(out, /href:\s*"#user-content-"/);
+  // Control: the same link with no empty raw id on the page.
+  const control = await compileMd("[top](#)\n");
+  assert.match(control, /href:\s*"#"/);
+});
+
 // --- <a name> targets (PR #74 review, Important 1) ------------------------
 
 test("e2e: a raw <a name> target is clobber-prefixed and its in-page link is rewritten to match", async () => {
