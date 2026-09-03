@@ -1,22 +1,30 @@
-// Rewrite the conditional-content authoring markers (decision: DOCS-768) into
-// gate components:
+// Rewrite the conditional-content authoring markers into annotation components:
 //
-//   <div data-cond="premium">...</div>     -> <Gate cond="premium">...</Gate>
-//   <div data-feature="<flag>">...</div>   -> <Gate feature="<flag>">...</Gate>
-//   <span data-var="access_url"></span>    -> <Var name="access_url" />
+//   <div data-cond="premium">...</div>     -> <Premium>…</Premium> (runtime) or
+//                                             <PremiumNote>…</PremiumNote> / bare body (static)
+//   <div data-feature="<flag>">...</div>   -> <Experimental flag displayName href>…</Experimental> (runtime) or
+//                                             <ExperimentalNote …>…</ExperimentalNote> (static)
+//   <span data-var="access_url"></span>    -> <Var name="access_url" /> (runtime) or its value (static)
 //
-// The markers are plain HTML, so they are valid in today's `.md` corpus and
-// render harmlessly on GitHub. The Gate/Var components (in @coder/docs-ui) read
-// the deployment's DocsRenderContext and FAIL CLOSED: gated content renders
-// only when the context grants it (DOCS-774). A marker this plugin does not
-// rewrite (malformed nesting, a renderer predating this plugin) is hidden by
-// the theme's `[data-cond],[data-feature]` rule as belt and braces, and the
-// sync's `findConditionalMarkerDefects` (../conditional-markers) fails the
-// build so the author hears about it instead of losing the section silently.
+// Premium content is public documentation of paid features: it always renders,
+// wrapped in a Premium label and callout unless the license is premium. Only an
+// experimental block is ever hidden, and only where a live deployment context
+// says the flag is off (the runtime `Experimental` component). With a static
+// context the resolution happens here at compile time and no runtime component
+// is emitted; a static context's `features` is the literal "all", so a static
+// compile labels every experimental block and deletes none. Nothing here ever
+// strips content from a static export.
 //
-// Gating decides what is DISPLAYED; it is not an authorization boundary. Gated
-// prose is compiled into the bundle every reader downloads, so never gate
-// anything that must stay secret.
+// Under a static PREMIUM context specifically, a swallowing gate's siblings are
+// spliced back in as ordinary content, same as a closed one — a premium block
+// always renders there too — so the "over-hide, never leak" property the
+// termination walk's doc comment describes only holds for the runtime and
+// static-oss pipelines; a static-premium compile has nothing left to hide.
+//
+// `data-cond` accepts exactly one value, `premium`: a block that applies to
+// every deployment needs no marker at all. Any other value (including the
+// historical `oss`) is left un-rewritten exactly like an unclosed gate, and
+// the sync's validator reports it as a defect.
 //
 // The marker grammar is defined once, here, and exported: the validator
 // imports these exact patterns and the `gateTermination` walk below, so the
@@ -25,6 +33,8 @@
 // `<div>` tokenizer (./html-delimiters) so content that shares a raw-HTML node
 // with a delimiter is re-injected, never dropped.
 
+import type { StaticDocsRenderContext } from "@coder/docs-config";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { divDelta, splitAtClosingDiv } from "./html-delimiters.js";
 import { isHtml, type MdastNode } from "./mdast.js";
 
@@ -46,15 +56,120 @@ export const VAR_SELF_CLOSED = /^<span\s+data-var="([\w][\w.-]*)"\s*\/>$/i;
 export const VAR_OPEN = /^<span\s+data-var="([\w][\w.-]*)"\s*>$/i;
 export const VAR_CLOSE = /^<\/span>$/i;
 
+/**
+ * The two in-docs pages the engine's own annotation copy links to, as the
+ * corpus routes them (no version prefix). Both are prefixed with the compile's
+ * `linkPrefix` before they are emitted, because these links are injected after
+ * the sync has already prefixed every corpus link and nothing downstream
+ * rewrites a root-absolute href.
+ */
+export const LICENSING_PATH = "/admin/licensing";
+export const FEATURE_STAGES_PATH = "/install/releases/feature-stages";
+
+/** Copy used when a page sets no `premium_callout`, for one link prefix. */
+export function defaultPremiumCallout(linkPrefix = ""): string {
+  return `Premium feature. Requires a Coder Premium license. [Learn about licensing](${linkPrefix}${LICENSING_PATH})`;
+}
+
+/** The unprefixed default callout copy (a site served at the origin root). */
+export const DEFAULT_PREMIUM_CALLOUT = defaultPremiumCallout();
+
+/**
+ * Reject a `linkPrefix` that is not a bare root-absolute path prefix, matching
+ * the rules `@coder/docs-next`'s `normalizeBasePath` applies to the version
+ * switcher's hrefs (this package cannot import that one — it sits below
+ * docs-next in the dependency graph — so the rules are restated, not shared).
+ * Unlike that function this one does not strip a trailing slash: a compile
+ * option is written once in a `source.config.ts`, so a wrong value should fail
+ * the build rather than be silently repaired.
+ */
+export function assertLinkPrefix(linkPrefix: string): string {
+  if (linkPrefix === "") return linkPrefix;
+  if (
+    !linkPrefix.startsWith("/") ||
+    linkPrefix.endsWith("/") ||
+    linkPrefix.includes("//") ||
+    linkPrefix.includes("?") ||
+    linkPrefix.includes("#")
+  ) {
+    throw new Error(
+      `linkPrefix must be empty or start with "/" with no trailing slash and no "//", "?", or "#" (got ${JSON.stringify(linkPrefix)})`,
+    );
+  }
+  return linkPrefix;
+}
+
+export interface ConditionalContentOptions {
+  /**
+   * Compile against a fixed context (the public site, the offline export):
+   * premium and experimental blocks resolve here and only presentational
+   * components are emitted. Omit for the in-product build, whose context is
+   * fetched in the browser.
+   */
+  context?: StaticDocsRenderContext;
+  /**
+   * Root-absolute prefix for the two links this plugin injects (the licensing
+   * link in the premium callout and the feature-stages link on an experimental
+   * block), so they resolve within the version being read. Empty (the default)
+   * for a surface served at the site root; `"/@2.29"` for an archived version.
+   */
+  linkPrefix?: string;
+}
+
+// What the sync wrote into the page's frontmatter for this plugin: fumadocs
+// exposes it on the vfile as `file.data.frontmatter`.
+interface PageFrontmatter {
+  premium_callout?: unknown;
+  experiments?: unknown;
+}
+
+function frontmatterOf(file: unknown): PageFrontmatter {
+  const data = (file as { data?: { frontmatter?: unknown } } | undefined)?.data?.frontmatter;
+  return data && typeof data === "object" ? (data as PageFrontmatter) : {};
+}
+
+/**
+ * What one compile pass holds constant while it walks a page: the page's own
+ * frontmatter, the static context (undefined for the runtime pipeline), and
+ * the version prefix the injected links carry.
+ */
+interface CompileCtx {
+  frontmatter: PageFrontmatter;
+  context: StaticDocsRenderContext | undefined;
+  linkPrefix: string;
+}
+
+function calloutChildren(ctx: CompileCtx): MdastNode[] {
+  const custom =
+    typeof ctx.frontmatter.premium_callout === "string"
+      ? ctx.frontmatter.premium_callout.trim()
+      : "";
+  // `linkPrefix` applies to the default copy only: that copy is the engine's
+  // own, injected here after the sync has prefixed every corpus link. A page's
+  // `premium_callout` is author Markdown the sync passes through verbatim, so
+  // rewriting links inside it belongs to the sync's link pass, not here.
+  const source = custom !== "" ? custom : defaultPremiumCallout(ctx.linkPrefix);
+  return (fromMarkdown(source) as unknown as MdastNode).children ?? [];
+}
+
+function displayNameOf(frontmatter: PageFrontmatter, flag: string): string {
+  const names = frontmatter.experiments;
+  if (names && typeof names === "object" && Object.hasOwn(names, flag)) {
+    const name = (names as Record<string, unknown>)[flag];
+    if (typeof name === "string" && name.trim() !== "") return name;
+  }
+  return flag;
+}
+
 function stringAttribute(name: string, value: string): MdastNode {
   return { type: "mdxJsxAttribute", name, value } as unknown as MdastNode;
 }
 
-function gateNode(kind: string, value: string, children: MdastNode[]): MdastNode {
+function element(name: string, attributes: [string, string][], children: MdastNode[]): MdastNode {
   return {
     type: "mdxJsxFlowElement",
-    name: "Gate",
-    attributes: [stringAttribute(kind.toLowerCase() === "feature" ? "feature" : "cond", value)],
+    name,
+    attributes: attributes.map(([n, v]) => stringAttribute(n, v)),
     children,
   };
 }
@@ -73,7 +188,8 @@ function varNode(name: string): MdastNode {
  * `buildGate` uses:
  *
  * - `closed`: a balancing `</div>` was found among the following html siblings
- *   (or inside the opener node itself); the block is rewritten into a `Gate`.
+ *   (or inside the opener node itself); the block is rewritten into an
+ *   annotation.
  * - `unclosed`: no balancing close, finite depth. The marker is left
  *   un-rewritten and the theme's fail-closed rule hides the block from every
  *   reader — the silent failure the validator reports.
@@ -174,51 +290,85 @@ export function gateTermination(children: MdastNode[], openIndex: number): GateT
   return findGateClose(children, openIndex)?.kind ?? null;
 }
 
-type Built = { node: MdastNode; endIndex: number; after: string };
+// The nodes that replace one gate block, given how the page is compiled.
+// Both links the engine injects here — the feature-stages link on an
+// experimental block and the licensing link in the default premium callout —
+// carry `ctx.linkPrefix`, so a reader of an archived version stays in that
+// version instead of being sent to the mainline page.
+function annotate(kind: string, value: string, body: MdastNode[], ctx: CompileCtx): MdastNode[] {
+  if (kind.toLowerCase() === "feature") {
+    const displayName = displayNameOf(ctx.frontmatter, value);
+    const attributes: [string, string][] = [
+      ["flag", value],
+      ["displayName", displayName],
+      ["href", `${ctx.linkPrefix}${FEATURE_STAGES_PATH}`],
+    ];
+    // A static context always has `features: "all"` (the type admits nothing
+    // else), so a static compile never deletes an experimental block: it
+    // renders labelled and the reader decides. Only the runtime component,
+    // asking a live deployment, ever hides one.
+    if (!ctx.context) return [element("Experimental", attributes, body)];
+    return [element("ExperimentalNote", attributes, body)];
+  }
+  const callout = element("PremiumCallout", [], calloutChildren(ctx));
+  if (!ctx.context) return [element("Premium", [], [callout, ...body])];
+  return ctx.context.license === "premium"
+    ? body
+    : [element("PremiumNote", [], [callout, ...body])];
+}
+
+type Built = { nodes: MdastNode[]; endIndex: number; after: string };
 
 // Collect a gate block: mirror of the tabs plugin's buildTabs, sharing its
 // delimiter-splitting so residual content in the opener/closer nodes survives.
 // Every `return null` leaves the marker un-rewritten (fail closed, see
 // `findGateClose`).
-function buildGate(children: MdastNode[], openIndex: number): Built | null {
+function buildGate(children: MdastNode[], openIndex: number, ctx: CompileCtx): Built | null {
   const openNode = children[openIndex];
   if (!isHtml(openNode)) return null;
   const open = GATE_OPEN.exec(openNode.value);
   if (!open) return null;
   const [, kind, value] = open as unknown as [string, string, string];
+  // `data-cond` accepts only `premium` (see the header comment): any other
+  // value is left un-rewritten exactly like an unclosed gate, and the
+  // validator's `checkGate` independently reports it as a defect.
+  if (kind.toLowerCase() === "cond" && value.toLowerCase() !== "premium") return null;
 
   const close = findGateClose(children, openIndex);
   if (!close || close.kind === "unclosed") return null;
+  const nodes = annotate(kind, value, transformList(close.between, ctx), ctx);
   if (close.kind === "swallows") {
-    return {
-      node: gateNode(kind, value, transformList(close.between)),
-      endIndex: children.length - 1,
-      after: "",
-    };
+    return { nodes, endIndex: children.length - 1, after: "" };
   }
-  return {
-    node: gateNode(kind, value, transformList(close.between)),
-    endIndex: close.endIndex,
-    after: close.after,
-  };
+  return { nodes, endIndex: close.endIndex, after: close.after };
+}
+
+// The nodes a resolved var span becomes: the runtime `Var` element without a
+// context, its value (or nothing) with one.
+function resolvedVarNodes(name: string, context: StaticDocsRenderContext | undefined): MdastNode[] {
+  if (!context) return [varNode(name)];
+  return Object.hasOwn(context.vars, name) ? [{ type: "text", value: context.vars[name] }] : [];
 }
 
 // Replace var span markers within one inline child list. Only the empty forms
 // are rewritten; a span with content between its tags is not a var marker.
-function transformInline(nodes: MdastNode[]): MdastNode[] {
+function transformInline(
+  nodes: MdastNode[],
+  context: StaticDocsRenderContext | undefined,
+): MdastNode[] {
   const out: MdastNode[] = [];
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i] as MdastNode;
     if (isHtml(node)) {
       const selfClosed = VAR_SELF_CLOSED.exec(node.value);
       if (selfClosed?.[1]) {
-        out.push(varNode(selfClosed[1]));
+        out.push(...resolvedVarNodes(selfClosed[1], context));
         continue;
       }
       const open = VAR_OPEN.exec(node.value);
       const next = nodes[i + 1];
       if (open?.[1] && isHtml(next) && VAR_CLOSE.test(next.value)) {
-        out.push(varNode(open[1]));
+        out.push(...resolvedVarNodes(open[1], context));
         i++;
         continue;
       }
@@ -230,20 +380,20 @@ function transformInline(nodes: MdastNode[]): MdastNode[] {
 
 // Convert every gate block and var marker in a sibling list, recursing into
 // child lists first (the same shape as the tabs plugin's transformList).
-function transformList(nodes: MdastNode[]): MdastNode[] {
+function transformList(nodes: MdastNode[], ctx: CompileCtx): MdastNode[] {
   for (const node of nodes) {
-    if (node.children) node.children = transformList(node.children);
+    if (node.children) node.children = transformList(node.children, ctx);
   }
 
-  const inlined = transformInline(nodes);
+  const inlined = transformInline(nodes, ctx.context);
 
   const out: MdastNode[] = [];
   for (let i = 0; i < inlined.length; i++) {
     const node = inlined[i] as MdastNode;
     if (isHtml(node) && GATE_OPEN.test(node.value)) {
-      const built = buildGate(inlined, i);
+      const built = buildGate(inlined, i, ctx);
       if (built) {
-        out.push(built.node);
+        out.push(...built.nodes);
         if (built.after.trim()) out.push({ type: "html", value: built.after });
         i = built.endIndex;
         continue;
@@ -254,8 +404,14 @@ function transformList(nodes: MdastNode[]): MdastNode[] {
   return out;
 }
 
-export function remarkConditionalContent() {
-  return (tree: MdastNode): void => {
-    if (tree.children) tree.children = transformList(tree.children);
+export function remarkConditionalContent(options: ConditionalContentOptions = {}) {
+  const linkPrefix = assertLinkPrefix(options.linkPrefix ?? "");
+  return (tree: MdastNode, file?: unknown): void => {
+    const ctx: CompileCtx = {
+      frontmatter: frontmatterOf(file),
+      context: options.context,
+      linkPrefix,
+    };
+    if (tree.children) tree.children = transformList(tree.children, ctx);
   };
 }

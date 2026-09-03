@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
+import type { StaticDocsRenderContext } from "@coder/docs-config";
 import { createProcessor, run } from "@mdx-js/mdx";
 import { applyMdxPreset } from "fumadocs-mdx/config";
+import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import { findConditionalMarkerDefects } from "./conditional-markers.js";
-import { coderMdxOptions } from "./mdx-config.js";
+import { coderMdxOptions, createCoderMdxOptions } from "./mdx-config.js";
 
 // End-to-end pins for the interactions no unit test can see: compile real .md
 // through the exact plugin chain `fumadocs-mdx` builds from `coderMdxOptions`
@@ -11,10 +14,18 @@ import { coderMdxOptions } from "./mdx-config.js";
 // compiled output. These exist because the sanitizer sits mid-pipeline, and its
 // failure mode is silent stripping of whatever another plugin produced.
 
-async function compileMdFile(md: string) {
-  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+interface CompileOptions {
+  options?: DefaultMDXOptions;
+  frontmatter?: Record<string, unknown>;
+}
+
+async function compileMdFile(
+  md: string,
+  { options = coderMdxOptions, frontmatter = {} }: CompileOptions = {},
+) {
+  const resolved = await applyMdxPreset(options)("bundler");
   const processor = createProcessor({ ...resolved, format: "md" });
-  return await processor.process({ value: md, path: "e2e.md" });
+  return await processor.process({ value: md, path: "e2e.md", data: { frontmatter } });
 }
 
 async function compileMd(md: string): Promise<string> {
@@ -23,24 +34,39 @@ async function compileMd(md: string): Promise<string> {
 
 // One node of the tree `renderMd` returns: the JSX type (a string — intrinsic
 // tag name or stubbed component name) plus the evaluated props, children
-// included. Structural assertions (what ended up INSIDE a Gate or Tab) need
+// included. Structural assertions (what ended up INSIDE a Premium or Tab) need
 // this; the compiled-source string can't express containment.
 type Rendered = { type: unknown; props: Record<string, unknown> };
 
 // Compile through the same chain as `compileMd`, then evaluate the compiled
 // module with a plain-object jsx runtime and name-string component stubs, so
 // tests can walk the element tree the page would render.
-async function renderMd(md: string): Promise<Rendered> {
-  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+async function renderMd(
+  md: string,
+  { options = coderMdxOptions, frontmatter = {} }: CompileOptions = {},
+): Promise<Rendered> {
+  const resolved = await applyMdxPreset(options)("bundler");
   const processor = createProcessor({ ...resolved, format: "md", outputFormat: "function-body" });
-  const code = String(await processor.process({ value: md, path: "e2e.md" }));
+  const code = String(
+    await processor.process({ value: md, path: "e2e.md", data: { frontmatter } }),
+  );
   const jsx = (type: unknown, props: Record<string, unknown>): Rendered => ({ type, props });
   const mod = await run(code, { Fragment: "Fragment", jsx, jsxs: jsx, baseUrl: import.meta.url });
   const components = Object.fromEntries(
-    ["Gate", "Var", "Tabs", "Tab", "OSTab", "Callout", "Accordions", "Accordion"].map((name) => [
-      name,
-      name,
-    ]),
+    [
+      "Var",
+      "Tabs",
+      "Tab",
+      "OSTab",
+      "Callout",
+      "Accordions",
+      "Accordion",
+      "Premium",
+      "PremiumCallout",
+      "PremiumNote",
+      "Experimental",
+      "ExperimentalNote",
+    ].map((name) => [name, name]),
   );
   return (mod as { default: (props: unknown) => Rendered }).default({ components });
 }
@@ -58,7 +84,7 @@ function findAll(node: unknown, type: string): Rendered[] {
 }
 
 // All text under a node. `skipType` prunes matching subtrees, so text OUTSIDE
-// every Gate is `collectText(tree, "Gate")`.
+// every Premium is `collectText(tree, "Premium")`.
 function collectText(node: unknown, skipType?: string): string {
   if (typeof node === "string") return node;
   if (Array.isArray(node)) return node.map((child) => collectText(child, skipType)).join("");
@@ -298,12 +324,12 @@ test("e2e: a markdown table inside a tabs block keeps its cells", async () => {
   assert.match(out, /"td"/);
 });
 
-test("e2e: a table row inside a Gate inside a table survives intact", async () => {
-  // The Gate's tr/td have their table ancestor OUTSIDE the MDX node. If the
-  // sanitizer detached the Gate's children into their own fragment, the row
+test("e2e: a table row inside a Premium inside a table survives intact", async () => {
+  // Premium's tr/td have their table ancestor OUTSIDE the MDX node. If the
+  // sanitizer detached Premium's children into their own fragment, the row
   // would lose its ancestry, unwrap to bare text, and foster-parent outside
   // the table.
-  const out = await compileMd(
+  const tree = await renderMd(
     [
       "<table>",
       "<tbody>",
@@ -320,15 +346,15 @@ test("e2e: a table row inside a Gate inside a table survives intact", async () =
       "",
     ].join("\n"),
   );
-  assert.match(out, /Gate/);
-  // The tr/td compile as elements that are the Gate's OWN children — not
-  // unwrapped to a bare text child of the Gate, and not foster-parented out of
-  // the Gate into the surrounding table.
-  assert.match(
-    out,
-    /Gate, \{\s*cond: "premium",\s*children: _jsx\(_components\.tr, \{\s*children: _jsx\(_components\.td, \{\s*children: "premium row"/,
-  );
-  assert.doesNotMatch(out, /Gate, \{\s*cond: "premium",\s*children: "premium row"/);
+  const premiums = findAll(tree, "Premium");
+  assert.equal(premiums.length, 1);
+  // The tr/td compile as elements that are Premium's OWN children — not
+  // unwrapped to a bare text child, and not foster-parented out of Premium
+  // into the surrounding table.
+  const trs = findAll(premiums[0], "tr");
+  assert.equal(trs.length, 1);
+  const td = findAll(trs[0], "td")[0];
+  assert.equal(td?.props.children, "premium row");
 });
 
 test("e2e: fenced code keeps Shiki classes and inline token styles", async () => {
@@ -340,7 +366,7 @@ test("e2e: fenced code keeps Shiki classes and inline token styles", async () =>
   assert.match(out, /style/);
 });
 
-test("e2e: conditional-content markers compile to Gate and Var elements", async () => {
+test("e2e: conditional-content markers compile to Premium and Var elements", async () => {
   const out = await compileMd(
     [
       '<div data-cond="premium">',
@@ -354,8 +380,8 @@ test("e2e: conditional-content markers compile to Gate and Var elements", async 
       "",
     ].join("\n"),
   );
-  assert.match(out, /Gate/);
-  assert.match(out, /"premium"/);
+  assert.match(out, /Premium/);
+  assert.match(out, /PremiumCallout/);
   assert.match(out, /Var/);
   assert.match(out, /access_url/);
   // The callout plugin still transforms inside the gate.
@@ -365,10 +391,10 @@ test("e2e: conditional-content markers compile to Gate and Var elements", async 
 });
 
 test("e2e: a gating marker the remark plugin does not rewrite keeps its attribute", async () => {
-  // Only div markers are rewritten to Gate; any other marker must keep its
-  // attribute so the theme's backstop rule ([data-cond]{display:none}) hides
-  // the content instead of displaying it to every tier. (The backstop is a
-  // visual mitigation — the bytes still ship; content removal is DOCS-829.)
+  // Only div markers are rewritten to an annotation component; any other
+  // marker must keep its attribute so the theme's backstop rule
+  // ([data-cond]{display:none}) hides the content instead of displaying it to
+  // every tier. (The backstop is a visual mitigation — the bytes still ship.)
   const out = await compileMd(
     '| plan |\n| - |\n| <span data-cond="premium">premium-only</span> |\n',
   );
@@ -395,12 +421,12 @@ test("e2e: a literal </div> in an HTML comment does not leak gated content", asy
       "",
     ].join("\n"),
   );
-  const gates = findAll(tree, "Gate");
+  const gates = findAll(tree, "Premium");
   assert.equal(gates.length, 1);
   const gated = collectText(gates[0]);
   assert.match(gated, /Secret one\./);
   assert.match(gated, /Secret two\./);
-  const ungated = collectText(tree, "Gate");
+  const ungated = collectText(tree, "Premium");
   assert.doesNotMatch(ungated, /Secret/);
   assert.match(ungated, /Public tail\./);
 });
@@ -422,10 +448,10 @@ test("e2e: a literal </div> in a quoted attribute value does not leak gated cont
       "",
     ].join("\n"),
   );
-  const gates = findAll(tree, "Gate");
+  const gates = findAll(tree, "Premium");
   assert.equal(gates.length, 1);
   assert.match(collectText(gates[0]), /Secret two\./);
-  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+  assert.doesNotMatch(collectText(tree, "Premium"), /Secret/);
 });
 
 test("e2e: a literal </div> in a bogus comment does not leak gated content", async () => {
@@ -433,7 +459,7 @@ test("e2e: a literal </div> in a bogus comment does not leak gated content", asy
   // 3-5), so remark hands them to the plugin as raw html nodes — and a
   // spec-compliant HTML parser treats each as a bogus comment consumed through
   // the first `>`, swallowing the literal `</div>` inside. Counting that tag
-  // would close the Gate at the phantom tag, rewrite the marker (killing the
+  // would close the Premium at the phantom tag, rewrite the marker (killing the
   // `[data-cond]` CSS backstop), and ship "Secret two." ungated.
   for (const construct of [
     "<? a literal </div> in a processing instruction ?>",
@@ -456,12 +482,12 @@ test("e2e: a literal </div> in a bogus comment does not leak gated content", asy
         "",
       ].join("\n"),
     );
-    const gates = findAll(tree, "Gate");
+    const gates = findAll(tree, "Premium");
     assert.equal(gates.length, 1, construct);
     const gated = collectText(gates[0]);
     assert.match(gated, /Secret one\./);
     assert.match(gated, /Secret two\./);
-    const ungated = collectText(tree, "Gate");
+    const ungated = collectText(tree, "Premium");
     assert.doesNotMatch(ungated, /Secret/);
     assert.match(ungated, /Public tail\./);
   }
@@ -471,7 +497,7 @@ test("e2e: a literal </div> in raw-text element content does not leak gated cont
   // CommonMark HTML block type 1 hands the whole `<style>…</style>` (or
   // `<script>…</script>`) block to the plugin as one raw html node — and the
   // HTML parser tokenizes raw-text element content as text, so the literal
-  // `</div>` inside never closes anything. Counting it would close the Gate at
+  // `</div>` inside never closes anything. Counting it would close the Premium at
   // the phantom tag, rewrite the marker (killing the `[data-cond]` CSS
   // backstop), and ship "Secret B." ungated. noembed/noframes are raw text to
   // parse5 even with `scriptingEnabled: false` (rehype-raw's setting), so they
@@ -501,10 +527,10 @@ test("e2e: a literal </div> in raw-text element content does not leak gated cont
         "",
       ].join("\n"),
     );
-    const gates = findAll(tree, "Gate");
+    const gates = findAll(tree, "Premium");
     assert.equal(gates.length, 1, construct);
     assert.match(collectText(gates[0]), /Secret B\./, construct);
-    const ungated = collectText(tree, "Gate");
+    const ungated = collectText(tree, "Premium");
     assert.doesNotMatch(ungated, /Secret/, construct);
     assert.match(ungated, /Public tail\./, construct);
   }
@@ -515,7 +541,7 @@ test("e2e: an unquoted attribute value with a quote character keeps the gate bal
   // `class=it's` is an ordinary unquoted value and the tag ends at `>`. A
   // scanner that treats the apostrophe as opening a quote swallows the `>`,
   // bails, and drops the inner open — the first real `</div>` then closes the
-  // Gate early and "Secret B." ships ungated with the marker rewritten.
+  // Premium early and "Secret B." ships ungated with the marker rewritten.
   const tree = await renderMd(
     [
       '<div data-cond="premium">',
@@ -534,12 +560,12 @@ test("e2e: an unquoted attribute value with a quote character keeps the gate bal
       "",
     ].join("\n"),
   );
-  const gates = findAll(tree, "Gate");
+  const gates = findAll(tree, "Premium");
   assert.equal(gates.length, 1);
   const gated = collectText(gates[0]);
   assert.match(gated, /Secret A\./);
   assert.match(gated, /Secret B\./);
-  const ungated = collectText(tree, "Gate");
+  const ungated = collectText(tree, "Premium");
   assert.doesNotMatch(ungated, /Secret/);
   assert.match(ungated, /Public tail\./);
 });
@@ -547,7 +573,7 @@ test("e2e: an unquoted attribute value with a quote character keeps the gate bal
 test("e2e: a truncated inner tag never closes the gate early at a later </div>", async () => {
   // The truncated node is NOT the closing one: a scanner that merely stops
   // scanning contributes 0 for this node, leaves the running depth too low,
-  // and the outer Gate then closes early at the inner `</div>` — emitting
+  // and the outer Premium then closes early at the inner `</div>` — emitting
   // "Secret B." ungated with the marker rewritten (backstop dead). A finite
   // inflation (bail contributes +1) is still fail-open — see the next test.
   // And leaving the marker un-rewritten is not safe either: rehype-raw drops
@@ -573,21 +599,21 @@ test("e2e: a truncated inner tag never closes the gate early at a later </div>",
       "",
     ].join("\n"),
   );
-  const gates = findAll(tree, "Gate");
+  const gates = findAll(tree, "Premium");
   assert.equal(gates.length, 1);
   const gated = collectText(gates[0]);
   assert.match(gated, /Secret A\./);
   assert.match(gated, /Secret B\./);
   // Fail closed: the trailing public content is swallowed too, so nothing —
-  // secret or not — renders outside the Gate.
+  // secret or not — renders outside the Premium.
   assert.match(gated, /Public tail\./);
-  assert.doesNotMatch(collectText(tree, "Gate"), /Secret|Public tail/);
+  assert.doesNotMatch(collectText(tree, "Premium"), /Secret|Public tail/);
 });
 
 test("e2e: a truncated tag followed by extra closes never leaks past the gate", async () => {
   // Regression for the fail-open +1 bail: inflating depth by exactly one is
   // outrun by a later node holding MORE closes than the inflation covers —
-  // here `</div> </div>` contributes -2, the Gate closes at the second one,
+  // here `</div> </div>` contributes -2, the Premium closes at the second one,
   // and "Secret C." ships ungated with the marker rewritten (backstop dead).
   // The bail must poison the whole block search instead: the depth never
   // returns to zero and the gate swallows every remaining sibling.
@@ -603,16 +629,16 @@ test("e2e: a truncated tag followed by extra closes never leaks past the gate", 
       "",
     ].join("\n"),
   );
-  const gates = findAll(tree, "Gate");
+  const gates = findAll(tree, "Premium");
   assert.equal(gates.length, 1);
-  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+  assert.doesNotMatch(collectText(tree, "Premium"), /Secret/);
 });
 
 test("e2e: a <plaintext> element inside a gate never leaks past the gate", async () => {
   // `<plaintext>` switches the HTML tokenizer to raw text until EOF — no end
   // tag exists (`</plaintext>` is content), so to parse5 the gate div can
   // never close again. Counting the literal `</div>` after it would close the
-  // Gate early; the scan poisons the block search instead and the gate
+  // Premium early; the scan poisons the block search instead and the gate
   // swallows everything to the end. The wrapping <div> starts the CommonMark
   // type-6 block (plaintext is not in the tag list), so all three lines reach
   // the scanner as one raw html node.
@@ -628,13 +654,13 @@ test("e2e: a <plaintext> element inside a gate never leaks past the gate", async
       "",
     ].join("\n"),
   );
-  assert.equal(findAll(tree, "Gate").length, 1);
-  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+  assert.equal(findAll(tree, "Premium").length, 1);
+  assert.doesNotMatch(collectText(tree, "Premium"), /Secret/);
 });
 
 test("e2e: a gate whose only close follows truncated markup swallows the block", async () => {
   // Cross-node fail-closed: the bail in the truncated node poisons the depth,
-  // so the single real `</div>` no longer closes the Gate and the gate
+  // so the single real `</div>` no longer closes the Premium and the gate
   // swallows everything to the end instead. (Keeping the marker un-rewritten
   // would not do: rehype-raw drops the unterminated tag at the raw-node
   // boundary, so that same `</div>` would close the kept marker div and any
@@ -651,17 +677,17 @@ test("e2e: a gate whose only close follows truncated markup swallows the block",
       "",
     ].join("\n"),
   );
-  const gates = findAll(tree, "Gate");
+  const gates = findAll(tree, "Premium");
   assert.equal(gates.length, 1);
   assert.match(collectText(gates[0]), /Secret A\./);
-  assert.doesNotMatch(collectText(tree, "Gate"), /Secret/);
+  assert.doesNotMatch(collectText(tree, "Premium"), /Secret/);
 });
 
 test("e2e: an unclosed gate marker fails closed as an un-rewritten data-cond div", async () => {
   // With no well-formed close, buildGate leaves the marker alone; the sanitizer
   // keeps `data-cond` on the div, so the theme CSS hides the content.
   const tree = await renderMd('<div data-cond="premium">\n\nSecret body.\n\nNo close tag.\n');
-  assert.equal(findAll(tree, "Gate").length, 0);
+  assert.equal(findAll(tree, "Premium").length, 0);
   const divs = findAll(tree, "div").filter((div) => div.props["data-cond"] === "premium");
   assert.equal(divs.length, 1);
   assert.match(collectText(divs[0]), /Secret body\./);
@@ -686,12 +712,12 @@ test("e2e: an accordion title with character references renders the literal text
   assert.equal(accordions[0]?.props.title, "Use <code> blocks");
 });
 
-test("e2e: gated content renders in the page body but is withheld from structuredData", async () => {
-  // `remarkStructure` runs after `remarkConditionalContent` and by default
-  // descends into a Gate's children, which would make gated text searchable
-  // by every tier. `remarkStructureOptions` withholds the Gate subtree from
-  // the structure pass while leaving the tree — and so the rendered body —
-  // untouched.
+test("e2e: premium content renders in the page body and is searchable, but its callout is not", async () => {
+  // Premium content is public documentation of a paid feature, so unlike an
+  // Experimental block it is not withheld from `remarkStructure`'s
+  // structuredData. Only the `PremiumCallout` label is excluded, the same way
+  // an `Experimental` block's body is (see the runtime-Experimental test
+  // below).
   const file = await compileMdFile(
     [
       "# Title",
@@ -702,7 +728,7 @@ test("e2e: gated content renders in the page body but is withheld from structure
       "",
       "## Premium heading",
       "",
-      "Premium-only secret body.",
+      "Premium-only body.",
       "",
       "</div>",
       "",
@@ -711,13 +737,14 @@ test("e2e: gated content renders in the page body but is withheld from structure
     ].join("\n"),
   );
   const out = String(file);
-  assert.match(out, /Gate/);
-  assert.match(out, /Premium-only secret body/);
+  assert.match(out, /Premium/);
+  assert.match(out, /Premium-only body/);
 
   const structuredData = JSON.stringify(file.data.structuredData);
-  assert.doesNotMatch(structuredData, /Premium-only secret body/);
-  assert.doesNotMatch(structuredData, /Premium heading/);
-  // Ungated siblings on both sides of the gate are still indexed.
+  assert.match(structuredData, /Premium-only body/);
+  assert.match(structuredData, /Premium heading/);
+  assert.doesNotMatch(structuredData, /Requires a Coder Premium license/);
+  // Ungated siblings on both sides of the block are still indexed.
   assert.match(structuredData, /Public paragraph/);
   assert.match(structuredData, /Trailing public paragraph/);
 });
@@ -730,10 +757,75 @@ test("e2e: a gate closer indented into a list item is un-rewritten, and the vali
   // the `</div>` and reported nothing.
   const md = '<div data-cond="premium">\n\n- Step one\n\n  </div>\n';
   const tree = await renderMd(md);
-  assert.equal(findAll(tree, "Gate").length, 0);
+  assert.equal(findAll(tree, "Premium").length, 0);
   const divs = findAll(tree, "div").filter((div) => div.props["data-cond"] === "premium");
   assert.equal(divs.length, 1, "the marker div survives un-rewritten");
   const defects = findConditionalMarkerDefects(md);
   assert.equal(defects.length, 1);
   assert.match(defects[0]?.reason ?? "", /never closed/);
+});
+
+test("static compile of the fixture page keeps the premium body, labels it, and emits no runtime component", async () => {
+  const md = '<div data-cond="premium">\n\nPremium body.\n\n</div>\n\nPublic body.\n';
+  const rendered = await renderMd(md, {
+    options: createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT }),
+  });
+  assert.equal(findAll(rendered, "PremiumNote").length, 1);
+  assert.equal(findAll(rendered, "Premium").length, 0);
+  assert.match(collectText(rendered), /Premium body\./);
+  assert.match(
+    collectText(findAll(rendered, "PremiumCallout")[0]),
+    /Requires a Coder Premium license/,
+  );
+});
+
+test("premium_callout frontmatter replaces the default callout through the real pipeline", async () => {
+  const md = '<div data-cond="premium">\n\nBody.\n\n</div>\n';
+  const rendered = await renderMd(md, {
+    options: createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT }),
+    frontmatter: {
+      premium_callout: "Custom <em>note</em> with [a link](https://coder.com/pricing).",
+    },
+  });
+  const callout = findAll(rendered, "PremiumCallout")[0];
+  assert.match(collectText(callout), /Custom note with a link/);
+  assert.equal(findAll(callout, "em").length, 1);
+});
+
+test("the runtime compile emits Experimental with the page's display name and excludes it from structuredData", async () => {
+  const md = '<div data-feature="mcp-server-http">\n\nFlag body.\n\n</div>\n\nPublic.\n';
+  const file = await compileMdFile(md, {
+    frontmatter: { experiments: { "mcp-server-http": "MCP HTTP Server" } },
+  });
+  assert.match(String(file), /displayName: "MCP HTTP Server"/);
+  const structured = JSON.stringify(
+    (file.data as { frontmatter?: unknown; structuredData?: unknown }).structuredData ?? "",
+  );
+  assert.doesNotMatch(structured, /Flag body/);
+  assert.match(structured, /Public/);
+});
+
+test("a static premium context splices the premium body in place with no label", async () => {
+  const context: StaticDocsRenderContext = { license: "premium", features: "all", vars: {} };
+  const md = '<div data-cond="premium">\n\nPremium body.\n\n</div>\n\nPublic body.\n';
+  const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: context }) });
+  assert.equal(findAll(rendered, "PremiumNote").length, 0);
+  assert.equal(findAll(rendered, "PremiumCallout").length, 0);
+  assert.equal(findAll(rendered, "Premium").length, 0);
+  assert.match(collectText(rendered), /Premium body\./);
+  assert.match(collectText(rendered), /Public body\./);
+});
+
+test("no static context can strip an experimental block from the export", async () => {
+  // `features` is the literal "all" (@coder/docs-config), so a static compile
+  // has no way to express "this flag is off" and therefore no way to delete
+  // content. A premium context is the strictest case: it drops the premium
+  // LABEL and still keeps every experimental block, labelled.
+  const context: StaticDocsRenderContext = { license: "premium", features: "all", vars: {} };
+  const md = '<div data-feature="mcp-server-http">\n\nFlag body.\n\n</div>\n\nPublic body.\n';
+  const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: context }) });
+  assert.equal(findAll(rendered, "ExperimentalNote").length, 1);
+  assert.equal(findAll(rendered, "Experimental").length, 0);
+  assert.match(collectText(rendered), /Flag body/);
+  assert.match(collectText(rendered), /Public body\./);
 });

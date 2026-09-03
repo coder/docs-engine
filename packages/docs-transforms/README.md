@@ -10,6 +10,8 @@ The pure logic behind the Coder docs sync: the part that turns the `docs/` corpu
 - `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, conditional-content gates, and step-heading TOC numbering.
 - `conditional-markers` is the build-time validator for the conditional-content markers.
   It parses a page into the same mdast the rewrite plugin walks and judges every marker with the plugin's own exported grammar and gate-termination walk, so the validator and the rewrite cannot disagree about what is a marker or whether a gate is closed.
+  Its sibling `findFeatureFlags` lists the `data-feature` flags a page actually gates on, one entry per flag per line, so the sync can validate them against a version's `docs/experiments.json` and write their display names into the page's `experiments` frontmatter.
+  It counts only an opener that begins its own raw HTML node, the same position the rewrite itself requires, so a tag the pipeline would never turn into a gate is never counted as one of the page's flags either.
 - `mdx-plugins/html-delimiters` is the one home of the raw-HTML tag tokenizer: the `<div>` delimiter arithmetic the tabs and gate plugins split blocks with, the tag scan the marker validator uses, and the raw-text element vocabulary and quote-aware tag terminator that `transform`'s line-oriented structural scan shares.
   Tokenizer behavior is added there, never beside a consumer; two copies have disagreed before, and each disagreement was a real defect.
 
@@ -20,14 +22,28 @@ Everything here is pure and side-effect-free (no filesystem or network access), 
 The `mdx-config` subpath is an opt-in export that composes the plugins above into the full `fumadocs-mdx` pipeline the Coder docs corpus needs, so a consumer's `source.config.ts` only has to spread it into `defineConfig`:
 
 ```tsx
+import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
+import { coderPageSchema, createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
 import { defineConfig, defineDocs } from "fumadocs-mdx/config";
-import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
 
-export const docs = defineDocs({ dir: "content/docs" });
-export default defineConfig({ mdxOptions: coderMdxOptions });
+export const docs = defineDocs({ dir: "content/docs", docs: { schema: coderPageSchema } });
+export default defineConfig({
+  mdxOptions: createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT }),
+});
 ```
 
-`coderMdxOptions` is typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread is guaranteed assignable.
+`docs.schema` must be `coderPageSchema`, not fumadocs' default `pageSchema`.
+Fumadocs validates every page's frontmatter against that schema before any remark plugin sees it, and a zod object schema silently drops keys it does not declare.
+`premium_callout` and `experiments` are the sync's frontmatter (see `@coder/docs-build`'s sync), so without `coderPageSchema` they never reach `remarkConditionalContent`: every Premium block would silently fall back to the default callout copy and every Experimental label would silently show the raw flag id instead of its display name.
+`coderPageSchema` is `pageSchema` (from `fumadocs-core/source/schema`) extended with those two optional fields; it validates them only loosely (the sync's own validation, which can name the offending file, is the strict check).
+
+`createCoderMdxOptions({ renderContext, linkPrefix })` builds the pipeline; a static surface (the public site, the offline export) passes `renderContext: STATIC_DOCS_RENDER_CONTEXT` (from `@coder/docs-config`) so conditional content resolves at compile time, and the in-product build omits it so conditional content resolves in the browser instead.
+`linkPrefix` is the root-absolute prefix for the two links the pipeline itself injects (the licensing link in the default premium callout and the feature-stages link on an experimental block).
+Every corpus link is prefixed at sync time; these two are added afterwards, so a multi-version site has to pass the same prefix here or an archived version's annotations send the reader to the mainline docs.
+It defaults to `""` — correct for a surface served at the origin root — and must otherwise start with `"/"` with no trailing slash (anything else throws at config load).
+A multi-version host sets it per version, which means per collection: `defineDocs({ docs: { mdxOptions: applyMdxPreset(createCoderMdxOptions({ renderContext, linkPrefix })) } })`, since `defineConfig`'s `mdxOptions` is global.
+`coderMdxOptions` is the same pipeline pre-built with no `renderContext` and no `linkPrefix`, exported for a consumer that only ever needs the runtime pipeline.
+Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough) and restores step TOC numbers, disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
 
 It lives on a subpath rather than in the package barrel so the base package stays plugin-only: `fumadocs-mdx` is a peer dependency, pulled in only by consumers that run a Fumadocs MDX build.
@@ -38,14 +54,14 @@ It lives on a subpath rather than in the package barrel so the base package stay
 A page can show a block only to deployments that qualify, and can print a deployment's own values inline.
 Both are authored as plain HTML so the corpus stays valid `.md` and still renders on GitHub.
 
-| Marker                                          | Renders when                                       |
-| ----------------------------------------------- | -------------------------------------------------- |
-| `<div data-cond="premium">…</div>`              | the deployment's license tier is exactly `premium` |
-| `<div data-cond="oss">…</div>`                  | the deployment's license tier is exactly `oss`     |
-| `<div data-feature="workspace-proxies">…</div>` | that feature flag is enabled                       |
-| `<span data-var="access_url"></span>`           | always; prints the deployment value of that name   |
+| Marker                                          | Renders                                                                                                               |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `<div data-cond="premium">…</div>`              | always; labelled `PremiumNote`/`PremiumCallout` unless the deployment's license is `premium`                          |
+| `<div data-feature="workspace-proxies">…</div>` | always; labelled `ExperimentalNote` (static) or `Experimental` (runtime), hidden only in-product when the flag is off |
+| `<span data-var="access_url"></span>`           | always; prints the deployment value of that name                                                                      |
 
-`remarkConditionalContent` rewrites these into the `Gate` and `Var` components from `@coder/docs-ui`, which read the deployment's `DocsRenderContext` at render time.
+`remarkConditionalContent` rewrites these into annotation components: `PremiumNote`/`PremiumCallout` and `ExperimentalNote` when compiled against a static context, `Premium` and `Experimental` when compiled for the runtime pipeline, and `Var` either way.
+The runtime components read the deployment's `DocsRenderContext` at render time; the static ones are already resolved at compile time.
 
 Write the markers exactly as above:
 
@@ -53,7 +69,7 @@ Write the markers exactly as above:
 - Gates are `div`s and must be closed by a matching `</div>`; deployment values are empty `span`s.
 - A gate's `<div>` starts its own HTML block (blank line before it), and its `</div>` closes it at the same level: a `</div>` indented into a list item or a paragraph does not count.
 - Deployment values sit inline in Markdown prose; a `span` inside a raw HTML block is left as written.
-- `data-cond` takes a license tier the engine knows (`oss`, `premium`), not a product name.
+- `data-cond` accepts only `premium`; a block that applies to every deployment needs no marker.
 
 Anything else is left as inert HTML, which the theme then hides, so a near miss removes the block from every reader.
 The sync catches that: `findConditionalMarkerDefects` reports each malformed marker with its file and line, and `syncDocSource` fails the build on it in strict mode (on every version, `latest` included, like an unmapped link).
@@ -66,10 +82,11 @@ Gates decide what is **displayed**.
 Gated prose is compiled into the same bundle every reader downloads, so anyone can read it out of the page source regardless of the deployment's entitlements.
 Never gate a secret; gate the parts of the documentation that would only confuse or mislead a reader who cannot use them.
 
-What gating does guarantee is that it fails closed.
-Until the deployment context resolves (and if it never does), gated blocks render nothing, and any marker the pipeline did not rewrite is hidden by a theme rule rather than shown.
-Gated text is also kept out of the shared build-time search index: `coderMdxOptions` makes the structure extraction that feeds the index skip every `Gate` subtree, because that index is built once and served to every deployment.
-That is still a display property, not secrecy; the gated prose remains in the page bundle.
+Conditional-content markers compile to annotations, not gates.
+`<div data-cond="premium">` always renders; with a static context (`createCoderMdxOptions({ renderContext })`) it becomes a `PremiumNote` carrying a `PremiumCallout` unless the license is premium, and without one it becomes the runtime `Premium` component.
+`<div data-feature="<flag>">` becomes an `ExperimentalNote` (static) or the runtime `Experimental` component, which hides the block only when a fetched context does not enable the flag.
+Both carry an `href` for the feature-stages page, built from `linkPrefix`, rather than the component hardcoding one.
+A page sets its own callout text with `premium_callout` frontmatter (Markdown); the sync writes the display names of the flags a page uses into its `experiments` frontmatter.
 
 ## Security: the corpus is untrusted
 

@@ -1,9 +1,13 @@
 import { z } from "zod";
 
 /**
- * Every license tier a deployment can report. Gate markers name the tier they
- * require, so the authoring-time validator checks `data-cond` values against
- * this list rather than accepting any token and hiding the block at runtime.
+ * Every license tier a deployment can report, for the `license` field of a
+ * render context. It is NOT the set of values `data-cond` accepts: a marker
+ * names a condition, not a tier, and `premium` is the only condition
+ * (`@coder/docs-transforms`'s `remark-conditional-content` and its validator
+ * both compare against that literal). Adding a tier here therefore widens what
+ * a deployment may report, and nothing else — it does not make
+ * `data-cond="<new tier>"` start validating.
  */
 export const LICENSE_TIERS = ["oss", "premium"] as const;
 
@@ -34,24 +38,65 @@ export const docsRenderContextSchema = z
 export type DocsRenderContext = z.infer<typeof docsRenderContextSchema>;
 
 /**
- * The fail-closed context: open-source, no flags, no vars. The public site and
- * the offline export render with this, and the in-product provider falls back
- * to it while (or if) the live context has not resolved — gated content is
- * not RENDERED without an entitlement, but it is still DELIVERED: gated
- * subtrees ship in every page's static payload today, and hiding happens
- * client-side. Do not gate genuinely sensitive content until server-side
- * stripping lands (DOCS-829).
+ * The context a static surface compiles against. It differs from a fetched
+ * context in one way: `features` is the literal `"all"`, meaning every
+ * experimental block renders (labelled Experimental) because there is no
+ * deployment to ask. `parseDocsRenderContext` rejects `"all"`: a fetched
+ * context must name the flags the deployment actually enables.
+ *
+ * `"all"` is the ONLY value the literal admits, and that is load-bearing: the
+ * compile step deletes an experimental block whose flag is off, so a
+ * record-typed `features` here would produce a static export with experimental
+ * content stripped out of the HTML — exactly the build-time stripping the
+ * annotation contract forbids. A per-deployment `features` record belongs to
+ * `DocsRenderContext`, which only the runtime provider consumes.
+ */
+export const staticDocsRenderContextSchema = z
+  .object({
+    license: z.enum(LICENSE_TIERS),
+    features: z.literal("all"),
+    vars: z.record(z.string(), z.string()).readonly(),
+  })
+  .readonly();
+
+export type StaticDocsRenderContext = z.infer<typeof staticDocsRenderContextSchema>;
+
+/**
+ * What the public site and the offline export compile against: an OSS reader
+ * who sees every premium block with its Premium label and every experimental
+ * block with its Experimental label.
+ */
+export const STATIC_DOCS_RENDER_CONTEXT: StaticDocsRenderContext = Object.freeze({
+  license: "oss",
+  features: "all",
+  vars: Object.freeze({}),
+});
+
+export function parseStaticDocsRenderContext(input: unknown): StaticDocsRenderContext {
+  const result = staticDocsRenderContextSchema.safeParse(input);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const at = issue && issue.path.length > 0 ? issue.path.join(".") : "context";
+    throw new Error(
+      `@coder/docs-config: invalid static docs render context: ${at}: ${issue?.message ?? "unknown error"}`,
+    );
+  }
+  return result.data;
+}
+
+/**
+ * The unresolved state of a fetched context: open-source, no flags, no vars.
+ * The in-product provider exposes this until the deployment's context resolves
+ * and validates, so a premium block renders with its Premium label and an
+ * experimental block renders nothing until the deployment says otherwise. The
+ * static surfaces do not use it; they compile against
+ * `STATIC_DOCS_RENDER_CONTEXT`.
  */
 export const FAIL_CLOSED_DOCS_RENDER_CONTEXT: DocsRenderContext = Object.freeze({
   license: "oss",
   features: Object.freeze({}),
   vars: Object.freeze({}),
 });
-
-/** Whether a string names a license tier this engine knows how to gate on. */
-export function isLicenseTier(value: string): value is LicenseTier {
-  return (LICENSE_TIERS as readonly string[]).includes(value);
-}
 
 /**
  * Parse and validate a docs render context, typically an API response from the

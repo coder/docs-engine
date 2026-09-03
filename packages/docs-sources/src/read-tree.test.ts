@@ -130,3 +130,40 @@ test("readDocTree leaves ordinary trees under the default caps alone", async () 
     ["index.md"],
   );
 });
+
+test("readDocTree loads experiments.json beside the manifest when present", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write(
+    "experiments.json",
+    JSON.stringify({
+      schemaVersion: 1,
+      experiments: [{ id: "flag-a", displayName: "Flag A", description: "", safe: true }],
+    }),
+  );
+  const source = await readDocTree(root);
+  assert.deepEqual(source.experiments?.map((e) => e.id), ["flag-a"]);
+});
+
+test("readDocTree leaves experiments undefined for a tree without the file", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  const source = await readDocTree(root);
+  assert.equal(source.experiments, undefined);
+});
+
+test("readDocTree rejects a malformed experiments.json, naming the file", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write("experiments.json", JSON.stringify({ schemaVersion: 1, experiments: [{ id: 1 }] }));
+  await assert.rejects(() => readDocTree(root), /experiments\.json/);
+});
+
+test("readDocTree counts experiments.json toward the aggregate size cap", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write(
+    "experiments.json",
+    JSON.stringify({ schemaVersion: 1, experiments: [], pad: "x".repeat(48) }),
+  );
+  await assert.rejects(
+    () => readDocTree(root, { maxTotalBytes: 64 }),
+    /aggregate size limit at experiments\.json/,
+  );
+});

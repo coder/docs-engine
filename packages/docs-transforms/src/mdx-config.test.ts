@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
 import { remarkSteps } from "fumadocs-core/mdx-plugins";
 import rehypeRaw from "rehype-raw";
-import { coderMdxOptions } from "./mdx-config.js";
+import { coderMdxOptions, createCoderMdxOptions } from "./mdx-config.js";
 import {
   rehypeProtectTrustedIds,
   rehypeRestoreTrustedIds,
@@ -23,14 +24,27 @@ type Resolve = (v: unknown[]) => unknown[];
 test("remarkPlugins prepends the Coder remark stack, then the caller's plugins", () => {
   assert.equal(typeof coderMdxOptions.remarkPlugins, "function");
   const out = (coderMdxOptions.remarkPlugins as Resolve)([callerPlugin]);
-  assert.deepEqual(out.slice(0, 5), [
-    remarkConditionalContent,
+  const [conditionalContent, ...rest] = out.slice(0, 5) as [[unknown, unknown], ...unknown[]];
+  assert.equal(conditionalContent[0], remarkConditionalContent);
+  assert.deepEqual(rest, [
     remarkGithubCallouts,
     remarkCoderTabs,
     remarkDetailsAccordion,
     remarkSteps,
   ]);
   assert.equal(out[out.length - 1], callerPlugin);
+});
+
+test("createCoderMdxOptions threads the static context into the conditional-content plugin", () => {
+  const options = createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT });
+  const plugins = (options.remarkPlugins as (v: unknown[]) => unknown[])([]);
+  const first = plugins[0] as [unknown, { context?: unknown }];
+  assert.equal(first[1]?.context, STATIC_DOCS_RENDER_CONTEXT);
+  const runtime = (coderMdxOptions.remarkPlugins as (v: unknown[]) => unknown[])([])[0] as [
+    unknown,
+    { context?: unknown },
+  ];
+  assert.equal(runtime[1]?.context, undefined);
 });
 
 test("rehypePlugins protects trusted ids, then runs rehype-raw (with passthrough), then sanitize, then restores trusted ids, then the step-toc fix, then the caller's", () => {

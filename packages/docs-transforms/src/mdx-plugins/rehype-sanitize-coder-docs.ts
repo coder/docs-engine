@@ -108,18 +108,13 @@ export const coderSanitizeSchema: Schema = {
   tagNames: [...(defaultSchema.tagNames ?? []), "video", "track"],
   attributes: {
     ...defaultSchema.attributes,
-    // Conditional-content markers (decision: DOCS-768) are admitted on EVERY
-    // element, not just the div/span the authoring convention uses: the
-    // theme's backstop rule (`[data-cond],[data-feature]{display:none}`)
-    // only works on markers that survive sanitize. Stripping the attribute
-    // from a `<span data-cond>` or `<td data-cond>` would keep the content but
-    // lose the marker — gating fails OPEN. A stray marker attribute can only
-    // ever hide content, never reveal it, so admitting it globally is safe.
-    //
-    // NOTE: that CSS rule is a visual MITIGATION, not content removal — the
-    // gated text still ships in the prerendered HTML, view-source, and
-    // structuredData. It is not a gating guarantee; removing gated content
-    // from the export at build time is DOCS-829.
+    // Conditional-content markers are admitted on EVERY element, not just the
+    // div/span the authoring convention uses: the theme's stale-marker rule
+    // (`[data-cond],[data-feature]{display:none}`) only works on markers that
+    // survive sanitize. Stripping the attribute from a `<span data-cond>` or
+    // `<td data-cond>` would keep the content but lose the marker that rule
+    // uses to hide it. A stray marker attribute can only ever hide content,
+    // never reveal it, so admitting it globally is safe.
     //
     // `dataCoderTrustedId`/`dataCoderTrustedName` are this plugin's own
     // internal stash properties (see `rehypeProtectTrustedIds` below) — they

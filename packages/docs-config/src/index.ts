@@ -29,10 +29,20 @@ export {
 export {
   docsRenderContextSchema,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
-  isLicenseTier,
   LICENSE_TIERS,
   parseDocsRenderContext,
+  parseStaticDocsRenderContext,
+  STATIC_DOCS_RENDER_CONTEXT,
+  staticDocsRenderContextSchema,
 } from "./render-context.js";
-export type { DocsRenderContext, LicenseTier } from "./render-context.js";
+export type { DocsRenderContext, LicenseTier, StaticDocsRenderContext } from "./render-context.js";
 export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions.js";
 export type { DocChannel, DocVersion, VersionsProvider } from "./versions.js";
+
+export {
+  experimentDisplayName,
+  experimentSchema,
+  experimentsSchema,
+  parseExperiments,
+} from "./experiments.js";
+export type { Experiment } from "./experiments.js";

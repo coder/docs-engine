@@ -6,6 +6,8 @@
  * pure data contracts with no dependency on the other `@coder/*` packages.
  */
 
+import type { Experiment } from "./experiments.js";
+
 /**
  * One node in coder/coder's `manifest.json` route tree. `title` is always
  * present; `path` is a repo-relative source path (for example
@@ -92,4 +94,10 @@ export interface DocSource {
   manifest: Manifest;
   images: DocImage[];
   redirects?: RedirectMap;
+  /**
+   * The version's `docs/experiments.json`, when the ref has one: every
+   * experiment that version of Coder knows about. Absent for refs that predate
+   * the generated file; the sync then skips flag validation with a warning.
+   */
+  experiments?: Experiment[];
 }

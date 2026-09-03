@@ -1,5 +1,6 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { experimentDisplayName } from "@coder/docs-config";
 import type { DocImage, DocSource } from "@coder/docs-config";
 import {
   buildDirModel,
@@ -9,6 +10,7 @@ import {
   buildMeta,
   extractTitle,
   findConditionalMarkerDefects,
+  findFeatureFlags,
   findUnbackedManifestRoutes,
   FrontmatterError,
   normalizeFences,
@@ -27,6 +29,31 @@ import {
  * attributed issue instead of a bare RangeError mid-build.
  */
 const MAX_HTML_NESTING_DEPTH = 100;
+
+/**
+ * Maximum length of a `premium_callout` frontmatter value. It renders as a
+ * short note above a gated section, not a place for a whole page of prose.
+ */
+const MAX_PREMIUM_CALLOUT_CHARS = 1000;
+
+/**
+ * "This version has no docs/experiments.json" is a property of the corpus, not
+ * of a page or a version, so it is worth saying exactly once per process. A
+ * multi-version build syncs six versions of the same repository; six identical
+ * lines say nothing the first does not, and train a reader to skip sync
+ * warnings. The warning is also deferred until a page actually uses a
+ * `data-feature` marker: with no marker anywhere, the missing list validates
+ * nothing and there is no defect to report.
+ */
+let warnedMissingExperiments = false;
+
+function warnMissingExperiments(): void {
+  if (warnedMissingExperiments) return;
+  warnedMissingExperiments = true;
+  console.warn(
+    "[sync] this version has no docs/experiments.json; data-feature flags are not validated",
+  );
+}
 
 /**
  * Options for `syncDocSource`.
@@ -136,6 +163,20 @@ export interface SyncIssues {
    * `imageCollisions` advisory mechanism rather than inventing a parallel one.
    */
   conditionalMarkers: { source: string; line: number; marker: string; reason: string }[];
+  /**
+   * `data-feature` flags a page names that this version's `docs/experiments.json`
+   * does not list. Strict (fatal) exactly when the version has an experiments
+   * list to check against: the in-product `Experimental` component hides an
+   * unknown flag's section forever, so a typo or a removed flag must never ship
+   * silently. Empty (never populated) when the version has none; see
+   * `SyncResult.experimentsValidated`.
+   */
+  unknownExperiments: { source: string; line: number; flag: string }[];
+  /**
+   * Pages whose `premium_callout` frontmatter is not non-empty Markdown of at
+   * most `MAX_PREMIUM_CALLOUT_CHARS` characters.
+   */
+  invalidPremiumCallout: { source: string; reason: string }[];
 }
 
 /** Summary returned by a successful `syncDocSource`. */
@@ -154,6 +195,12 @@ export interface SyncResult {
    */
   pages: string[];
   issues: SyncIssues;
+  /**
+   * Whether `data-feature` flags were checked against a real
+   * `docs/experiments.json`. False for a version with no such file (a ref that
+   * predates it), where flags are synced unchecked, with one warning logged.
+   */
+  experimentsValidated: boolean;
 }
 
 /**
@@ -184,6 +231,8 @@ function emptyIssues(): SyncIssues {
     missingManifestRoutes: [],
     imageCollisions: [],
     conditionalMarkers: [],
+    unknownExperiments: [],
+    invalidPremiumCallout: [],
   };
 }
 
@@ -201,7 +250,9 @@ function hasIssues(i: SyncIssues): boolean {
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
     i.missingManifestRoutes.length > 0 ||
-    i.conditionalMarkers.length > 0
+    i.conditionalMarkers.length > 0 ||
+    i.unknownExperiments.length > 0 ||
+    i.invalidPremiumCallout.length > 0
   );
 }
 
@@ -291,6 +342,20 @@ function formatIssues(i: SyncIssues): string {
     parts.push(
       `${i.conditionalMarkers.length} conditional-content marker(s) that will not render as a gate:\n${i.conditionalMarkers
         .map((u) => `  ${u.source}:${u.line}: ${u.marker}\n    ${u.reason}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.unknownExperiments.length > 0) {
+    parts.push(
+      `${i.unknownExperiments.length} experimental-content marker(s) name a flag this version does not define (see docs/experiments.json):\n${i.unknownExperiments
+        .map((u) => `  ${u.source}:${u.line}: ${u.flag}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.invalidPremiumCallout.length > 0) {
+    parts.push(
+      `${i.invalidPremiumCallout.length} page(s) with an invalid premium_callout (Markdown, non-empty, at most 1000 characters):\n${i.invalidPremiumCallout
+        .map((u) => `  ${u.source}: ${u.reason}`)
         .join("\n")}`,
     );
   }
@@ -419,6 +484,9 @@ export async function syncDocSource(
   // pass 3: rewrite content in memory. Writes happen only after validation so
   // a strict failure never cleans away or partially overwrites the previous
   // good output.
+  // The version's known data-feature flags, computed once: see the flag
+  // validation below, per page.
+  const knownFlags = source.experiments ? new Set(source.experiments.map((e) => e.id)) : undefined;
   const pageWrites: { outRel: string; route: string; out: string }[] = [];
   for (const rel of manifestMd) {
     const mapped = fileMap.get(rel);
@@ -435,7 +503,13 @@ export async function syncDocSource(
       issues.malformedFrontmatter.push({ source: rel, reason: err.reason });
       continue;
     }
-    const { title: extractedTitle, h1Line, frontmatterEnd, description: fmDescription } = extracted;
+    const {
+      title: extractedTitle,
+      h1Line,
+      frontmatterEnd,
+      description: fmDescription,
+      premiumCalloutRaw,
+    } = extracted;
     const title =
       route === "" && options.rootTitle !== undefined ? options.rootTitle : extractedTitle;
 
@@ -488,6 +562,46 @@ export async function syncDocSource(
       issues.conditionalMarkers.push({ source: rel, ...defect });
     }
 
+    // Flags a page names must exist for this version, or the in-product
+    // Experimental component would hide the section forever. Validation needs
+    // the version's list; a ref that predates experiments.json is synced with
+    // one warning instead of failing every historical version.
+    const pageFlags = findFeatureFlags(scanned.content);
+    if (knownFlags === undefined && pageFlags.length > 0) warnMissingExperiments();
+    for (const { flag, line } of pageFlags) {
+      if (knownFlags && !knownFlags.has(flag)) {
+        issues.unknownExperiments.push({ source: rel, line, flag });
+      }
+    }
+    const experimentNames = Object.fromEntries(
+      [...new Set(pageFlags.map((f) => f.flag))].map((flag) => [
+        flag,
+        experimentDisplayName(source.experiments ?? [], flag),
+      ]),
+    );
+
+    // Validated against the raw frontmatter value, not the picked/narrowed
+    // one: `pick` already collapses "absent", "empty", and "not a string"
+    // into the same null, so checking the picked value here could never see
+    // a present-but-malformed premium_callout (a number, a YAML list, an
+    // empty or whitespace-only string) and would silently ship the page with
+    // its default callout instead of reporting the author's mistake.
+    let premiumCallout: string | null = null;
+    if (premiumCalloutRaw !== undefined) {
+      if (
+        typeof premiumCalloutRaw === "string" &&
+        premiumCalloutRaw.trim() !== "" &&
+        premiumCalloutRaw.length <= MAX_PREMIUM_CALLOUT_CHARS
+      ) {
+        premiumCallout = premiumCalloutRaw;
+      } else {
+        issues.invalidPremiumCallout.push({
+          source: rel,
+          reason: `premium_callout must be non-empty Markdown of at most ${MAX_PREMIUM_CALLOUT_CHARS} characters`,
+        });
+      }
+    }
+
     // Strip the leading frontmatter block and the body H1 in one pass so neither
     // survives beneath the injected frontmatter. The scanned content (with any
     // <include> elements removed) carries forward; in strict mode an include
@@ -523,6 +637,9 @@ export async function syncDocSource(
     const description = fmDescription || manifestMeta.get(route)?.description;
     const fm = [`title: ${yamlString(title)}`];
     if (description) fm.push(`description: ${yamlString(description)}`);
+    if (premiumCallout !== null) fm.push(`premium_callout: ${yamlString(premiumCallout)}`);
+    if (Object.keys(experimentNames).length > 0)
+      fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
     pageWrites.push({ outRel, route, out });
   }
@@ -588,5 +705,6 @@ export async function syncDocSource(
     skippedNonManifest: allMd.length - manifestMd.length,
     pages,
     issues,
+    experimentsValidated: knownFlags !== undefined,
   };
 }

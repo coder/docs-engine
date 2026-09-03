@@ -10,12 +10,19 @@
 export { getMDXComponents } from "./mdx.js";
 export {
   DocsContextProvider,
+  Experimental,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
-  Gate,
+  Premium,
   useDocsRenderContext,
   Var,
   type DocsContextSource,
 } from "./docs-context.js";
+export {
+  ExperimentalNote,
+  FEATURE_STAGES_HREF,
+  PremiumCallout,
+  PremiumNote,
+} from "./annotations.js";
 export { OSTab, detectOS } from "./os-tab.js";
 export { CoderMark } from "./coder-mark.js";
 export { ErrorPage } from "./error-page.js";

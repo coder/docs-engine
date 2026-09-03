@@ -3,7 +3,11 @@
 import { posix } from "node:path";
 import { IMAGE_EXTENSIONS } from "@coder/docs-config";
 import { frontmatter as parseYamlFrontmatter } from "fumadocs-core/content/md/frontmatter";
-import { isRawTextElement, PLAINTEXT_ELEMENT, tagTerminator } from "./mdx-plugins/html-delimiters.js";
+import {
+  isRawTextElement,
+  PLAINTEXT_ELEMENT,
+  tagTerminator,
+} from "./mdx-plugins/html-delimiters.js";
 
 // The image-extension set comes from the shared @coder/docs-config contract so
 // this link rewriter and the content loader never disagree on what is an image.
@@ -399,10 +403,7 @@ const VOID_ELEMENTS = "area|base|br|col|embed|hr|img|input|link|meta|param|sourc
 // ever start a quoted-string alternative, never the catch-all class. Overlapping
 // alternatives ([^>] admitted quotes too) backtracked exponentially against an
 // unclosed opener full of quotes — a ReDoS on attacker-influenced synced markdown.
-const VOID_TAG = new RegExp(
-  `<(${VOID_ELEMENTS})\\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\\s*(/?)>`,
-  "gi",
-);
+const VOID_TAG = new RegExp(`<(${VOID_ELEMENTS})\\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\\s*(/?)>`, "gi");
 
 export function selfCloseVoidElements(content: string): string {
   return mapProseLines(content, (line) =>
@@ -747,9 +748,22 @@ interface ManifestMeta {
 export function parseFrontmatter(content: string): {
   title: string | null;
   description: string | null;
+  premiumCallout: string | null;
+  /**
+   * The raw `premium_callout` frontmatter value, untouched by `pick`'s
+   * string/non-empty narrowing: present (as whatever type YAML gave it —
+   * a number, a list, an empty or whitespace-only string, anything) exactly
+   * when the frontmatter has a `premium_callout` key at all, absent (the key
+   * is omitted from this return value) otherwise. `premiumCallout` above
+   * collapses "absent" and "present but not a usable string" into the same
+   * `null`, which is right for a caller that only wants the good value; a
+   * caller that must tell those apart to report a malformed value (the sync)
+   * needs this instead.
+   */
+  premiumCalloutRaw?: unknown;
   endLine: number;
 } {
-  const none = { title: null, description: null, endLine: 0 };
+  const none = { title: null, description: null, premiumCallout: null, endLine: 0 };
   let matter: string | undefined;
   let data: unknown;
   try {
@@ -779,7 +793,9 @@ export function parseFrontmatter(content: string): {
   return {
     title: pick(obj.title),
     description: pick(obj.description),
+    premiumCallout: pick(obj.premium_callout),
     endLine,
+    ...(obj.premium_callout !== undefined ? { premiumCalloutRaw: obj.premium_callout } : {}),
   };
 }
 
@@ -795,6 +811,9 @@ export function extractTitle(
   h1Line: number;
   frontmatterEnd: number;
   description: string | null;
+  premiumCallout: string | null;
+  /** See `parseFrontmatter`'s `premiumCalloutRaw`; threaded through unchanged. */
+  premiumCalloutRaw?: unknown;
 } {
   const fm = parseFrontmatter(content);
   const body = fm.endLine > 0 ? content.split("\n").slice(fm.endLine).join("\n") : content;
@@ -825,6 +844,8 @@ export function extractTitle(
     h1Line,
     frontmatterEnd: fm.endLine,
     description: fm.description,
+    premiumCallout: fm.premiumCallout,
+    ...(fm.premiumCalloutRaw !== undefined ? { premiumCalloutRaw: fm.premiumCalloutRaw } : {}),
   };
 }
 

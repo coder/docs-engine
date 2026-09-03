@@ -43,7 +43,7 @@ export type { MdastNode } from "./mdx-plugins/mdast.js";
 
 export { divDelta, splitAtClosingDiv } from "./mdx-plugins/html-delimiters.js";
 
-export { findConditionalMarkerDefects } from "./conditional-markers.js";
+export { findConditionalMarkerDefects, findFeatureFlags } from "./conditional-markers.js";
 export type { ConditionalMarkerDefect } from "./conditional-markers.js";
 
 export { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";

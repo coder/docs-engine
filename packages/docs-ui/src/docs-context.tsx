@@ -5,7 +5,8 @@ import {
   parseDocsRenderContext,
   type DocsRenderContext,
 } from "@coder/docs-config";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from "react";
+import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
 
 /**
  * Where the per-deployment render context comes from (decision: DOCS-770).
@@ -86,11 +87,13 @@ type FetchState =
   | { status: "failed" };
 
 /**
- * Provide the deployment context to the gate components. Until a fetched
- * context resolves and validates, consumers see `null` and FAIL CLOSED: gated
- * content is hidden rather than leaked (DOCS-774). A rejected fetch is retried
- * a bounded number of times; a malformed payload fails immediately. Either way
- * the provider stays closed and logs a warning; it never throws into the tree.
+ * Provide the deployment context to the annotation components. Until a
+ * fetched context resolves and validates, consumers see `null` and stay fail
+ * closed: an unresolved `Premium` renders labelled (the callout stays
+ * visible) and an unresolved `Experimental` renders hidden. A rejected fetch
+ * is retried a bounded number of times; a malformed payload fails
+ * immediately. Either way the provider stays closed and logs a warning; it
+ * never throws into the tree.
  */
 export function DocsContextProvider({
   source,
@@ -129,39 +132,63 @@ export function useDocsRenderContext(): DocsRenderContext | null {
 }
 
 /**
- * Gate a block of docs content on the deployment context. Exactly one of
- * `cond` (required license tier) or `feature` (required feature flag) applies;
- * anything unresolved, unknown, ambiguous, or unspecified renders nothing (fail
- * closed). The sync pipeline emits this from `<div data-cond="...">` /
- * `<div data-feature="...">` markers (decision: DOCS-768).
- *
- * Gating controls what is DISPLAYED. Gated content is compiled into the bundle
- * every reader downloads, so it is not a way to keep anything secret.
+ * Runtime premium annotation for the in-product docs. The body always renders.
+ * The `PremiumCallout` the compile step emitted is recognised by type
+ * (`child.type === PremiumCallout`), wherever it appears among the children,
+ * not by position; it is shown for an unresolved or non-premium context and
+ * dropped once the fetched context reports a premium license. The context is
+ * the deployment's own entitlements, so the callout cannot be removed without
+ * the license.
  */
-export function Gate({
-  cond,
-  feature,
+export function Premium({ children }: { children?: ReactNode }) {
+  const ctx = useDocsRenderContext();
+  const items = Array.isArray(children) ? children : [children];
+  const callouts = items.filter(
+    (child) => isValidElement(child) && child.type === PremiumCallout,
+  );
+  const body = items.filter(
+    (child) => !(isValidElement(child) && child.type === PremiumCallout),
+  );
+  if (ctx?.license === "premium") return <>{body}</>;
+  return (
+    <PremiumNote>
+      {callouts}
+      {body}
+    </PremiumNote>
+  );
+}
+
+/**
+ * Runtime experimental annotation for the in-product docs: renders the
+ * labelled block only when the fetched context enables `flag`. Unresolved,
+ * failed, or disabled all render nothing, so a reader never sees an
+ * experiment the deployment does not have.
+ */
+export function Experimental({
+  flag,
+  displayName,
+  href,
   children,
 }: {
-  cond?: string;
-  feature?: string;
+  flag: string;
+  displayName: string;
+  href?: string;
   children?: ReactNode;
 }) {
   const ctx = useDocsRenderContext();
-  if (!ctx) return null;
-  // Two conditions on one gate have no defined precedence, so refuse to guess.
-  if (cond !== undefined && feature !== undefined) return null;
-  if (cond !== undefined) {
-    return cond === ctx.license ? <>{children}</> : null;
-  }
-  if (feature !== undefined) {
-    // `Object.hasOwn` keeps prototype-chain names (`__proto__`, `constructor`)
-    // from ever reaching the comparison; only the deployment's own flags count.
-    return Object.hasOwn(ctx.features, feature) && ctx.features[feature] === true ? (
-      <>{children}</>
-    ) : null;
-  }
-  return null;
+  if (!ctx || ctx.features === undefined) return null;
+  // `Object.hasOwn` keeps prototype-chain names (`__proto__`, `constructor`)
+  // from ever reaching the comparison; only the deployment's own flags count.
+  const enabled = Object.hasOwn(ctx.features, flag) && ctx.features[flag] === true;
+  if (!enabled) return null;
+  // `href` is the compile step's, forwarded verbatim: the in-product embed is
+  // single-version so it is the unprefixed default there, but the prop keeps
+  // the runtime and static pipelines emitting the same link.
+  return (
+    <ExperimentalNote flag={flag} displayName={displayName} href={href}>
+      {children}
+    </ExperimentalNote>
+  );
 }
 
 /**

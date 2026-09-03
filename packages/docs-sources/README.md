@@ -7,6 +7,7 @@ The write-side counterpart is `@coder/docs-build`'s `syncDocSource`, which mater
 
 - `read-tree` (`readDocTree`) is the shared workhorse: it reads a docs root off disk into a `DocSource`, collecting every `.md`/`.mdx` file as raw Markdown, mapping every image to the root-absolute URL it is served at (a file at `images/icons/home.svg` is served at `/images/icons/home.svg`), and parsing the version's `manifest.json`.
   Dot-directories (for example coder/coder's `.style/`) are skipped unless `includeDotfiles` is set.
+  If the docs root holds an `experiments.json` (generated in coder/coder from `codersdk.ExperimentsKnown`), it is parsed into `DocSource.experiments`; a malformed file fails the load, a missing one leaves the field undefined.
 - Manifest validation lives in `@coder/docs-config` (`parseManifest`),
   next to the `Manifest` contract it enforces;
   this package re-exports it for backward compatibility and stays pure acquisition.

@@ -190,6 +190,16 @@ The `hasSlug` callback keeps the reader on the same page across a switch (fallin
 These stay in the consumer app; this package deliberately does not provide them:
 
 - `source.config.ts`: the `fumadocs-mdx` config (`defineDocs` + `defineConfig` from `fumadocs-mdx/config`), including the Markdown/MDX plugin pipeline and the content directory (for example `content/docs`).
+  Every `defineDocs` call must pass `docs: { schema: coderPageSchema }` (from `@coder/docs-transforms/mdx-config`), because fumadocs' default `pageSchema` silently drops frontmatter keys it does not declare and the sync's `premium_callout` and `experiments` would be lost — leaving every premium block with the default callout copy and every experimental label showing a raw flag id.
+  Refer to the `@coder/docs-transforms` README for the full recipe:
+
+  ```ts
+  import { coderPageSchema, createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
+
+  export const docs = defineDocs({ dir: "content/docs", docs: { schema: coderPageSchema } });
+  export default defineConfig({ mdxOptions: createCoderMdxOptions({ renderContext }) });
+  ```
+
 - The `fumadocs-mdx` generated source (the `.source` output) and a `src/lib/source.ts` that calls `loader()`, for example:
 
   ```tsx
