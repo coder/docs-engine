@@ -37,6 +37,15 @@ Run it after a real-corpus build.
 `DocsShell` renders with the fail-closed default context, so `data-cond`/`data-feature` gated corpus content ships hidden.
 The in-product embed will pass a live context fetcher instead (refer to DOCS-770).
 
+## Content Security Policy
+
+`vercel.json`'s global header rule ships `script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'`.
+This app is a Next.js static export, so it has no server to mint a per-request nonce and no way to move the React Server Components flight payload out of inline `<script>` tags; those payload chunks differ per page and per build, so a hash allowlist would need to be regenerated on every content change and every Next upgrade, which is not something a static header file can track.
+`'unsafe-inline'` accepts that inline scripts are not blocked by this policy: a sanitizer bypass that injects a `<script>` tag would still execute.
+What the rest of the policy still buys: `'self'` on `script-src` rejects any `<script src>` pointing off-origin, so injected remote script loaders are blocked; `object-src 'none'` blocks plugin content embeds; `base-uri 'self'` stops a `<base>` tag from redirecting relative URLs (including script `src`s) to another origin; `form-action 'self'` keeps forms from being redirected to exfiltrate data elsewhere.
+`pnpm --filter @coder/offlinedocs csp:check` (wired into CI after the build) parses every `out/**/*.html`, extracts each `<script>`, and asserts it is covered by the configured `script-src` — an `'unsafe-inline'` grant, a matching `'sha256-...'` hash, or a same-origin `src` — so a future Next.js or fumadocs upgrade that adds a new inline or off-origin script fails the check instead of silently changing what the CSP protects.
+If Next.js ever exposes a way to move the flight payload out of inline scripts, or the export starts emitting a small, stable set of inline scripts, tighten the policy to `'self'` plus their `'sha256-...'` hashes (the check already accepts a hash-based `script-src`, no code change needed) and drop `'unsafe-inline'`.
+
 ## Pull request previews
 
 `pnpm build:output` lays a finished export out as a Vercel Build Output API directory (`.vercel/output/`): `out/` becomes `static/`, and `config.json` carries the security headers from `vercel.json`, directory-index resolution and the trailing-slash redirect after a filesystem miss, and the exported 404 page.

@@ -12,6 +12,7 @@
     "prebuild": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
     "build": "next build",
     "build:output": "node scripts/build-output.mjs",
+    "csp:check": "node scripts/csp-check.mjs",
     "pretypecheck": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"scripts/**/*.test.mjs\"",
