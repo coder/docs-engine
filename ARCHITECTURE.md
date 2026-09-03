@@ -35,7 +35,7 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 
 - `@coder/docs-config` is the root contract package and depends on no other workspace package.
 - `@coder/docs-sources` depends on `docs-config`.
-- `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the license tiers the conditional-content markers name).
+- `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the `StaticDocsRenderContext` a static compile resolves the `premium` condition against).
 - `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
 - `@coder/docs-next` depends on `docs-config` and `docs-ui`.
 - `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read; its external base is `fumadocs-ui`.
@@ -85,7 +85,7 @@ One version of the docs flows through four stages:
 1. **Provider.** A `VersionsProvider` from `@coder/docs-sources` loads the version into a `DocSource`: raw `.md` files, the `manifest.json` sidebar model, resolved images, and optional redirects.
 2. **Sync.** `syncDocSource` (`@coder/docs-build`) validates the source (dead links, broken images, route collisions, stale manifest entries) and writes a Fumadocs content tree: `.md` files with injected frontmatter, rewritten links and image paths, per-directory `meta.json`, and copied images.
    Only pages named by the manifest are emitted.
-3. **Compile.** `fumadocs-mdx` compiles the synced tree using `coderMdxOptions` (`@coder/docs-transforms/mdx-config`): the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions, steps), then `rehype-raw` to reparse the corpus's raw HTML, then the sanitizer, then Shiki highlighting with a fallback language for unbundled fences.
+3. **Compile.** `fumadocs-mdx` compiles the synced tree using `createCoderMdxOptions({ renderContext, linkPrefix })` (`@coder/docs-transforms/mdx-config`), of which `coderMdxOptions` is the default instance (no static context, no link prefix — the in-product runtime pipeline): the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions, steps), then `rehype-raw` to reparse the corpus's raw HTML, then the sanitizer, then Shiki highlighting with a fallback language for unbundled fences.
 4. **Render.** The `@coder/docs-next` route factories render the compiled MDX body through the `@coder/docs-ui` component map inside `DocsShell`, styled by `@coder/docs-theme`.
 
 The sanitizer (`rehypeSanitizeCoderDocs`) is the security core of the pipeline.

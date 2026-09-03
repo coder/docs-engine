@@ -37,8 +37,12 @@ Fumadocs validates every page's frontmatter against that schema before any remar
 `premium_callout` and `experiments` are the sync's frontmatter (see `@coder/docs-build`'s sync), so without `coderPageSchema` they never reach `remarkConditionalContent`: every Premium block would silently fall back to the default callout copy and every Experimental label would silently show the raw flag id instead of its display name.
 `coderPageSchema` is `pageSchema` (from `fumadocs-core/source/schema`) extended with those two optional fields; it validates them only loosely (the sync's own validation, which can name the offending file, is the strict check).
 
-`createCoderMdxOptions({ renderContext })` builds the pipeline; a static surface (the public site, the offline export) passes `renderContext: STATIC_DOCS_RENDER_CONTEXT` (from `@coder/docs-config`) so conditional content resolves at compile time, and the in-product build omits it so conditional content resolves in the browser instead.
-`coderMdxOptions` is the same pipeline pre-built with no `renderContext`, exported for a consumer that only ever needs the runtime pipeline.
+`createCoderMdxOptions({ renderContext, linkPrefix })` builds the pipeline; a static surface (the public site, the offline export) passes `renderContext: STATIC_DOCS_RENDER_CONTEXT` (from `@coder/docs-config`) so conditional content resolves at compile time, and the in-product build omits it so conditional content resolves in the browser instead.
+`linkPrefix` is the root-absolute prefix for the two links the pipeline itself injects (the licensing link in the default premium callout and the feature-stages link on an experimental block).
+Every corpus link is prefixed at sync time; these two are added afterwards, so a multi-version site has to pass the same prefix here or an archived version's annotations send the reader to the mainline docs.
+It defaults to `""` — correct for a surface served at the origin root — and must otherwise start with `"/"` with no trailing slash (anything else throws at config load).
+A multi-version host sets it per version, which means per collection: `defineDocs({ docs: { mdxOptions: applyMdxPreset(createCoderMdxOptions({ renderContext, linkPrefix })) } })`, since `defineConfig`'s `mdxOptions` is global.
+`coderMdxOptions` is the same pipeline pre-built with no `renderContext` and no `linkPrefix`, exported for a consumer that only ever needs the runtime pipeline.
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough) and restores step TOC numbers, disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
 
@@ -81,6 +85,7 @@ Never gate a secret; gate the parts of the documentation that would only confuse
 Conditional-content markers compile to annotations, not gates.
 `<div data-cond="premium">` always renders; with a static context (`createCoderMdxOptions({ renderContext })`) it becomes a `PremiumNote` carrying a `PremiumCallout` unless the license is premium, and without one it becomes the runtime `Premium` component.
 `<div data-feature="<flag>">` becomes an `ExperimentalNote` (static) or the runtime `Experimental` component, which hides the block only when a fetched context does not enable the flag.
+Both carry an `href` for the feature-stages page, built from `linkPrefix`, rather than the component hardcoding one.
 A page sets its own callout text with `premium_callout` frontmatter (Markdown); the sync writes the display names of the flags a page uses into its `experiments` frontmatter.
 
 ## Security: the corpus is untrusted

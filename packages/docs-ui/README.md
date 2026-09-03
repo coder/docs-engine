@@ -19,13 +19,17 @@ This is the presentation layer the renderer mounts around synced content: no bui
 `DocsContextProvider` supplies the deployment's `DocsRenderContext` to the `Premium`, `Experimental`, and `Var` components the MDX pipeline emits from the corpus's conditional-content markers.
 The authoring side of that contract is documented in the `@coder/docs-transforms` README.
 
-A source is either a static context (the public site and the offline export pass `FAIL_CLOSED_DOCS_RENDER_CONTEXT`) or `{ fetch }`, which the in-product embed uses to read the live context from the deployment's authenticated API.
+The static surfaces (the public site, the offline export) do not use the provider at all.
+They compile against `STATIC_DOCS_RENDER_CONTEXT` (`createCoderMdxOptions({ renderContext })`), which resolves every annotation at build time and emits only the presentational `PremiumNote` / `PremiumCallout` / `ExperimentalNote` — no runtime component, no context to supply.
+`DocsContextProvider` is for the in-product embed, whose source is `{ fetch }`: the live context read from the deployment's authenticated API.
+A resolved `DocsRenderContext` is also accepted as a source directly, which is what the provider's own tests use.
 
 - `Premium` always renders its body.
   For an unresolved or non-premium context it also shows the `PremiumCallout` the compiler placed as its first child; a premium context drops the callout.
 - `Experimental` renders its labelled body only when the fetched context enables the named `flag`; an unresolved, failed, or disabled context renders nothing.
 - `Var` renders one deployment value inline; an unresolved context or an unknown name renders nothing.
 - `PremiumNote`, `PremiumCallout`, and `ExperimentalNote` are the presentational pieces the compiler emits for static surfaces (and that `Premium`/`Experimental` reuse at runtime): no context, no logic, just markup.
+  `ExperimentalNote` takes its feature-stages `href` as a prop, which the compile step sets from its `linkPrefix` so a multi-version site links within the version being read; the default is the unprefixed path for direct React use.
 
 Everything about this fails closed: no provider, a pending fetch, a rejected fetch, or a context that fails validation all leave `Var` and `Experimental` rendering nothing, and leave `Premium` showing the callout.
 Premium content is never hidden; only the callout is conditional, so a reader always sees the body.
