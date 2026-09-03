@@ -12,13 +12,16 @@
 export { baseOptions, createBaseOptions } from "./base-options.js";
 export { createDocsPage } from "./page.js";
 export { DocsProvider } from "./provider.js";
+export type { DocsProviderOptions } from "./provider.js";
 export { createDocsSearchRoute } from "./search.js";
 export { DocsShell } from "./shell.js";
+export type { DocsShellProviderOptions } from "./shell.js";
 export { coderFaviconIcons } from "./favicons.js";
 export type { DocsSource } from "./types.js";
 export { createVersionedDocs } from "./versioned.js";
 export type { DocsRenderMode, VersionedDocsOptions } from "./versioned.js";
 export {
+  normalizeBasePath,
   resolveSlug,
   switchHref,
   versionBaseUrl,
