@@ -747,9 +747,10 @@ interface ManifestMeta {
 export function parseFrontmatter(content: string): {
   title: string | null;
   description: string | null;
+  premiumCallout: string | null;
   endLine: number;
 } {
-  const none = { title: null, description: null, endLine: 0 };
+  const none = { title: null, description: null, premiumCallout: null, endLine: 0 };
   let matter: string | undefined;
   let data: unknown;
   try {
@@ -779,6 +780,7 @@ export function parseFrontmatter(content: string): {
   return {
     title: pick(obj.title),
     description: pick(obj.description),
+    premiumCallout: pick(obj.premium_callout),
     endLine,
   };
 }
@@ -795,6 +797,7 @@ export function extractTitle(
   h1Line: number;
   frontmatterEnd: number;
   description: string | null;
+  premiumCallout: string | null;
 } {
   const fm = parseFrontmatter(content);
   const body = fm.endLine > 0 ? content.split("\n").slice(fm.endLine).join("\n") : content;
@@ -825,6 +828,7 @@ export function extractTitle(
     h1Line,
     frontmatterEnd: fm.endLine,
     description: fm.description,
+    premiumCallout: fm.premiumCallout,
   };
 }
 

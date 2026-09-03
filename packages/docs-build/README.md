@@ -6,6 +6,11 @@ Per manifest page it writes Markdown with an injected frontmatter `title`/`descr
 It also writes a per-directory `meta.json` ordering derived from the manifest, and copies every image under `publicDir` (unless `imageRemote` serves them remotely).
 Only pages named by the manifest are emitted, so the generated sidebar mirrors `manifest.json` exactly.
 
+A source page's `premium_callout` frontmatter (Markdown, non-empty, at most 1000 characters) passes straight through to the written page's frontmatter.
+Every `data-feature` flag a page names is also written to the page's frontmatter as `experiments: {"<flag>": "<display name>"}`, resolved against the version's `DocSource.experiments`.
+When the version has an `experiments` list, an unknown `data-feature` flag fails the sync strictly, the same as a dead link.
+When the version has no `experiments` list at all (a ref that predates `docs/experiments.json`), flag validation is skipped for that sync with a single logged warning, and `SyncResult.experimentsValidated` is `false`.
+
 The pure logic (routing, string transforms, meta ordering) lives in `@coder/docs-transforms`; this package is the I/O orchestration around it.
 One call materializes one version, so multi-version routing builds one Fumadocs source per synced directory.
 

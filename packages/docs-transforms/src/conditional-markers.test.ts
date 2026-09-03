@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
-import { findConditionalMarkerDefects } from "./conditional-markers.js";
+import { findConditionalMarkerDefects, findFeatureFlags } from "./conditional-markers.js";
 import type { MdastNode } from "./mdx-plugins/mdast.js";
 import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 
@@ -332,4 +332,12 @@ test("validator and rewrite agree: accepted forms are rewritten, rejected forms 
   ]) {
     assert.equal(countNamed(rewrite(nonPremiumCond), "Premium"), 0, nonPremiumCond);
   }
+});
+
+test("findFeatureFlags lists each data-feature opener with its line, once per flag per line", () => {
+  const md = '# T\n\n<div data-feature="alpha">\n\nA\n\n</div>\n\n<div data-feature="beta">\n\nB\n\n</div>\n\n`<div data-feature="in-code">`\n';
+  assert.deepEqual(findFeatureFlags(md), [
+    { flag: "alpha", line: 3 },
+    { flag: "beta", line: 9 },
+  ]);
 });

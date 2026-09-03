@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import type { DocSource } from "@coder/docs-config";
+import type { DocSource, Experiment } from "@coder/docs-config";
 import { DocSyncError, syncDocSource } from "./sync.js";
 
 let dir: string;
@@ -48,7 +48,33 @@ function source(): DocSource {
       ],
     },
     images: [{ path: "/images/logo.svg", sourcePath: imageSrc }],
+    // An empty (but present) experiments list: this fixture's pages never use
+    // data-feature, and a present list keeps these unrelated tests from
+    // tripping the "no docs/experiments.json" warning that a genuinely absent
+    // list produces.
+    experiments: [],
   };
+}
+
+// A minimal DocSource for tests that only care about one or two files: pass a
+// map of relative path -> content, plus an optional "experiments" array (the
+// version's docs/experiments.json, when the fixture wants one). The manifest
+// lists every file as a flat top-level route so buildFileMap/buildManifestModel
+// see every page as backed and included, without needing the full nested
+// admin/users shape the other tests exercise.
+function fixtureSource(input: Record<string, string | Experiment[]>): DocSource {
+  const experiments = input.experiments as Experiment[] | undefined;
+  const paths = Object.keys(input).filter((key) => key !== "experiments");
+  const source: DocSource = {
+    files: paths.map((p) => ({ path: p, content: input[p] as string })),
+    manifest: {
+      versions: ["main"],
+      routes: paths.map((p) => ({ title: p, path: `./${p}` })),
+    },
+    images: [],
+  };
+  if (experiments) source.experiments = experiments;
+  return source;
 }
 
 const read = (rel: string) => readFile(path.join(contentDir, rel), "utf8");
@@ -388,8 +414,9 @@ test("strict mode rejects HTML nested deeper than the depth cap", async () => {
 
 test("strict mode reports a conditional-content marker that will not gate", async () => {
   const bad = source();
-  // A tier that does not exist: the compile step leaves the div alone and the
-  // theme's fail-closed rule then hides the section from everyone.
+  // A tier value other than "premium": data-cond accepts only that one value,
+  // so the compile step leaves the div alone and the theme's fail-closed rule
+  // then hides the section from everyone.
   bad.files[2] = {
     path: "admin/users.md",
     content: '# Managing users\n\n<div data-cond="enterprise">\n\nBody.\n\n</div>\n',
@@ -401,7 +428,7 @@ test("strict mode reports a conditional-content marker that will not gate", asyn
       assert.equal(err.issues.conditionalMarkers.length, 1);
       assert.equal(err.issues.conditionalMarkers[0]?.source, "admin/users.md");
       assert.equal(err.issues.conditionalMarkers[0]?.line, 3);
-      assert.match(err.issues.conditionalMarkers[0]?.reason ?? "", /unknown license tier/);
+      assert.match(err.issues.conditionalMarkers[0]?.reason ?? "", /data-cond accepts only "premium"/);
       assert.match(err.message, /will not render as a gate/);
       return true;
     },
@@ -626,4 +653,55 @@ test("lists the route of every written page for cross-version slug lookups", asy
   const result = await syncDocSource(source(), { contentDir, publicDir });
   assert.deepEqual([...result.pages].sort(), ["", "admin", "admin/users"]);
   assert.equal(result.pages.length, result.pagesWritten);
+});
+
+test("sync passes premium_callout through and lists the page's experiments in frontmatter", async () => {
+  const src = fixtureSource({
+    "index.md": '---\ntitle: Home\npremium_callout: Needs **Premium**.\n---\n\n<div data-cond="premium">\n\nP\n\n</div>\n\n<div data-feature="alpha">\n\nA\n\n</div>\n',
+    experiments: [{ id: "alpha", displayName: "Alpha Flag", description: "", safe: true }],
+  });
+  const result = await syncDocSource(src, { contentDir, publicDir });
+  const out = await read("index.md");
+  assert.match(out, /^premium_callout: "Needs \*\*Premium\*\*\."$/m);
+  assert.match(out, /^experiments: \{"alpha":"Alpha Flag"\}$/m);
+  assert.equal(result.experimentsValidated, true);
+});
+
+test("sync fails strictly on a data-feature flag the version does not know", async () => {
+  const src = fixtureSource({
+    "index.md": '# Home\n\n<div data-feature="nope">\n\nA\n\n</div>\n',
+    experiments: [],
+  });
+  await assert.rejects(
+    () => syncDocSource(src, { contentDir, publicDir }),
+    /nope.*index\.md:3|index\.md:3.*nope/s,
+  );
+});
+
+test("sync skips flag validation with a warning when the version has no experiments.json", async () => {
+  const src = fixtureSource({ "index.md": '# Home\n\n<div data-feature="anything">\n\nA\n\n</div>\n' });
+  const warnings: string[] = [];
+  const original = console.warn;
+  console.warn = (message: string) => warnings.push(String(message));
+  try {
+    const result = await syncDocSource(src, { contentDir, publicDir });
+    assert.equal(result.experimentsValidated, false);
+    assert.ok(warnings.some((w) => /experiments\.json/.test(w)));
+  } finally {
+    console.warn = original;
+  }
+});
+
+test("sync rejects an empty or oversized premium_callout, naming the file", async () => {
+  const long = "x".repeat(1001);
+  const src = fixtureSource({
+    "index.md": `---\ntitle: Home\npremium_callout: ${long}\n---\n\nBody\n`,
+    // Not the flag-validation test: give it an experiments list so it does
+    // not also trip the no-docs/experiments.json warning.
+    experiments: [],
+  });
+  await assert.rejects(
+    () => syncDocSource(src, { contentDir, publicDir }),
+    /premium_callout.*index\.md|index\.md.*premium_callout/s,
+  );
 });

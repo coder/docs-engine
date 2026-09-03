@@ -247,3 +247,28 @@ export function findConditionalMarkerDefects(content: string): ConditionalMarker
   if (tree.children) walk(tree.children, defects);
   return defects;
 }
+
+/**
+ * Every `data-feature` opener in the page with its 1-based line, in document
+ * order, deduplicated per flag and line. Markers in code are never visited
+ * (they are `code`/`inlineCode` nodes), matching the defect scan.
+ */
+export function findFeatureFlags(content: string): { flag: string; line: number }[] {
+  const tree = fromMarkdown(content) as unknown as MdastNode;
+  const flags: { flag: string; line: number }[] = [];
+  const visit = (nodes: MdastNode[]): void => {
+    for (const node of nodes) {
+      if (node.children) visit(node.children);
+      if (!isHtml(node)) continue;
+      for (const scanned of scanTags(node.value).tags) {
+        const text = node.value.slice(scanned.index, scanned.end);
+        const gate = GATE_TAG.exec(text);
+        if (gate && (gate[1] as string).toLowerCase() === "feature") {
+          flags.push({ flag: gate[2] as string, line: lineOf(node, scanned.index) });
+        }
+      }
+    }
+  };
+  if (tree.children) visit(tree.children);
+  return flags;
+}
