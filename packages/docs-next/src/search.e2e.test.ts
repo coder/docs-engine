@@ -135,7 +135,14 @@ test("e2e: element-named placeholders like <template> stay searchable", async ()
   );
 });
 
-test("e2e: gated content is searchable by nobody while public content stays indexed", async () => {
+test("the search index carries premium bodies, not callouts or experimental bodies", async () => {
+  // Premium documentation is public: a `data-cond="premium"` body must be
+  // searchable by everyone. Only the `PremiumCallout` label ("Requires a
+  // Coder Premium license...") is excluded. An `Experimental` block, compiled
+  // here through the runtime pipeline (`coderMdxOptions`, no static render
+  // context), is a different story: whether a reader's deployment has the
+  // flag on is unknowable at build time, so its body must not be searchable
+  // by anyone until then.
   const structuredData = await compileToStructuredData(
     [
       "# Guide",
@@ -150,20 +157,40 @@ test("e2e: gated content is searchable by nobody while public content stays inde
       "",
       "</div>",
       "",
+      '<div data-feature="alpha">',
+      "",
+      "## Experimental heading",
+      "",
+      "The experimentbody text.",
+      "",
+      "</div>",
+      "",
     ].join("\n"),
   );
   const strings = collectStrings(await exportIndex(structuredData));
   assert.ok(
-    !strings.some((value) => value.toLowerCase().includes("premiumsecret")),
-    "gated body text leaked into the search index",
-  );
-  assert.ok(
-    !strings.some((value) => value.toLowerCase().includes("premium heading")),
-    "gated heading leaked into the search index",
-  );
-  assert.ok(
     strings.some((value) => value.toLowerCase().includes("publicvisible")),
     "ungated content should still be indexed",
+  );
+  assert.ok(
+    strings.some((value) => value.toLowerCase().includes("premium heading")),
+    "a premium body's heading is public documentation and must be indexed",
+  );
+  assert.ok(
+    strings.some((value) => value.toLowerCase().includes("premiumsecret")),
+    "a premium body's text is public documentation and must be indexed",
+  );
+  assert.ok(
+    !strings.some((value) => value.toLowerCase().includes("requires a coder premium license")),
+    "the PremiumCallout label leaked into the search index",
+  );
+  assert.ok(
+    !strings.some((value) => value.toLowerCase().includes("experimental heading")),
+    "an experimental body's heading leaked into the search index before any deployment resolved the flag",
+  );
+  assert.ok(
+    !strings.some((value) => value.toLowerCase().includes("experimentbody")),
+    "an experimental body's text leaked into the search index before any deployment resolved the flag",
   );
 });
 
