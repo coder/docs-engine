@@ -348,7 +348,8 @@ Create `.github/workflows/docs-pr-preview.yml`:
 # Called from coder/coder (workflow_call) on pull requests, or run by hand
 # here (workflow_dispatch) to test the pipeline against any coder/coder
 # commit. `github.workflow_sha` is the commit of this file, so the engine is
-# checked out at exactly the version the caller pinned.
+# checked out at exactly the version the caller pinned. The first step
+# validates every input's shape before anything else runs with it.
 name: docs-pr-preview
 
 on:
@@ -408,6 +409,20 @@ jobs:
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       VERCEL_CLI_VERSION: 59.3.0
     steps:
+      - name: Validate inputs
+        env:
+          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
+          CONTENT_REF: ${{ inputs.content_ref }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          # Inputs arrive from the caller. Refuse anything that is not the shape
+          # the workflow expects before any step checks out, builds, deploys, or
+          # calls an API with them.
+          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+          [[ "$CONTENT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "content_ref must be a full 40-hex commit SHA" >&2; exit 1; }
+          [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "pr_number must be empty or numeric" >&2; exit 1; }
+
       - name: Check out docs-engine at the pinned workflow commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -464,11 +479,6 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
-          # Inputs arrive from the caller; refuse anything that is not the shape
-          # the workflow expects before it reaches a command line.
-          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
-          [[ "$CONTENT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "content_ref must be a full 40-hex commit SHA" >&2; exit 1; }
-          [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "pr_number must be empty or numeric" >&2; exit 1; }
           npx --yes "vercel@${VERCEL_CLI_VERSION}" pull --yes --environment=preview --token="$VERCEL_TOKEN"
           url=$(npx --yes "vercel@${VERCEL_CLI_VERSION}" deploy --prebuilt --archive=tgz --yes \
             --meta content_repository="$CONTENT_REPOSITORY" \
@@ -490,9 +500,11 @@ jobs:
           set -euo pipefail
           marker='<!-- docs-preview-deploy -->'
           body=$(printf '## Docs preview deployment\n\nRendered with docs-engine for %s: %s\n\nThe preview is behind Vercel authentication; sign in with your Coder Vercel account.\n\n%s' "$SHA" "$URL" "$marker")
-          existing_id=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"${marker}\")) | .id" \
-            | head -n 1) || true
+          # List first and fail loudly: a real API error must abort here rather
+          # than fall through to a POST that duplicates the comment.
+          comments=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"${marker}\")) | .id")
+          existing_id=$(printf '%s\n' "$comments" | head -n 1)
           if [ -n "$existing_id" ]; then
             gh api --method PATCH "repos/${REPO}/issues/comments/${existing_id}" --raw-field body="$body"
             echo "Updated comment ${existing_id}."
