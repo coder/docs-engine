@@ -3,6 +3,8 @@ import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
 import {
   MDX_PASSTHROUGH_TYPES,
+  rehypeProtectTrustedIds,
+  rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
@@ -87,6 +89,15 @@ export const coderMdxOptions: DefaultMDXOptions = {
   // those render like GitHub shows them.
   remarkRehypeOptions: { allowDangerousHtml: true },
   rehypePlugins: (v) => [
+    // Runs before rehype-raw, while raw HTML in the corpus is still an
+    // unparsed string: every element already in the tree at this point (a
+    // heading with its remarkHeading-assigned id, a GFM footnote link/section
+    // already namespaced by remark-rehype) is therefore trusted, not
+    // author-controlled raw HTML. Stashes their id/name so the clobber
+    // protection rehypeSanitizeCoderDocs applies below only ever touches
+    // ids/names that actually came from raw HTML. See that plugin's module
+    // for the full explanation.
+    rehypeProtectTrustedIds,
     // Fumadocs injects MDX ESM/expression nodes (frontmatter exports, TOC,
     // structuredData) even for .md files; rehype-raw must pass those through
     // untouched instead of trying to serialise them as HTML. It runs first so
@@ -108,6 +119,22 @@ export const coderMdxOptions: DefaultMDXOptions = {
     // styles are added afterward and survive, and before rehypeStepTocNumbers,
     // which normalizes the `data-fd-step` this schema deliberately preserves.
     rehypeSanitizeCoderDocs,
+    // Restores the ids/names rehypeProtectTrustedIds stashed (now that
+    // clobber-prefixing has already run and can no longer touch them),
+    // re-prefixes any raw id/name whose clobber-prefixed value landed on a
+    // trusted one by coincidence, or on a different raw bare value's already-
+    // claimed one, so no raw-HTML element ends up sharing an id or name with
+    // a trusted element or with a different raw bare value — then rewrites
+    // an in-page `#fragment` link that targeted a raw id/name to its new
+    // `user-content-` form, but only when the bare fragment would otherwise
+    // dangle, so a colliding raw id/name can never hijack a link that
+    // already resolves to a heading, footnote, or other trusted target.
+    // Markdown heading ids (including the explicit `[#id]` syntax) remain
+    // author-controlled and are NOT deduplicated by any of this: a heading
+    // may duplicate a generated footnote id, another heading, or emit a bare
+    // id with no `user-content-` prefix at all — out of scope here since
+    // deduping a trusted id would change the anchor content already links to.
+    rehypeRestoreTrustedIds,
     // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
     // `remarkSteps` set into a camelCased string, which makes the default
     // `rehypeToc` drop step numbers from the TOC. Restore it to a number before

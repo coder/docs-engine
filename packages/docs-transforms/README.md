@@ -80,8 +80,14 @@ The same pages render as a public static export and inside the authenticated Cod
 `rehypeSanitizeCoderDocs` runs immediately after the reparse, before the default plugins, applying `coderSanitizeSchema`.
 That schema is GitHub's default with `<video>` added and inline `style` stripped.
 The plugin removes `<script>`/`<iframe>`, event-handler attributes, and disallowed URL schemes (`javascript:`, `data:`), while preserving the MDX nodes our remark plugins and Fumadocs emit (`MDX_PASSTHROUGH_TYPES`).
+`id`/`name` attributes that came from raw HTML are prefixed with `user-content-`, so an author cannot shadow a `window`/`document` global (DOM clobbering) with something like `<div id="location">`.
+`rehypeProtectTrustedIds` (before `rehype-raw`) and `rehypeRestoreTrustedIds` (right after the sanitizer) keep this from touching ids fumadocs itself assigns, such as heading anchors and GFM footnote ids.
+Clobber-prefixing is a fixed transform, so a raw id can land exactly on a value fumadocs already assigned (a raw `id="fn-1"` prefixes to the same id GFM gives a real footnote); `rehypeRestoreTrustedIds` re-prefixes a colliding raw id/name until it is unique, so no raw-HTML element ends up sharing an id or name with a trusted element or with a different raw bare value, and a trusted id is never changed.
+It also rewrites an in-page `#fragment` link that targeted a raw id to its new (now-unique) prefixed form, but only when the bare fragment would otherwise resolve to nothing, so a colliding raw id can never hijack a link that already resolves to a heading or footnote.
+Markdown heading ids, including the explicit `[#id]` syntax, remain author-controlled and are **not** deduplicated by any of this: a heading may duplicate a generated footnote id, duplicate another heading, or emit a bare id with no `user-content-` prefix at all, since deduping a trusted id would change the anchor content already links to.
+Deep links from other pages or from outside the corpus into a raw-HTML anchor are not rewritten, so they must already use (or be updated to) the `user-content-` form.
 Both `rehypeSanitizeCoderDocs` and `coderSanitizeSchema` are exported from the package.
-Refer to the source comments for the per-attribute reasoning (`id` clobbering, `data-fd-step`, and the rest).
+Refer to the source comments for the per-attribute reasoning (`data-fd-step` and the rest).
 
 ### The invariant
 

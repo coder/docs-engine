@@ -89,6 +89,191 @@ test("e2e: GFM footnote ids keep their single prefix and match their hrefs", asy
   assert.doesNotMatch(out, /user-content-user-content-/);
 });
 
+test("e2e: a raw HTML id is clobber-prefixed and its in-page link is rewritten to match", async () => {
+  // The DOM-clobbering fix: an untrusted `<div id="location">` gets prefixed
+  // (it could otherwise shadow `window.location`), and the existing
+  // `[jump](#location)` anchor is rewritten alongside it so the link keeps
+  // working in the static export.
+  const out = await compileMd('<div id="location">\n\ntarget\n\n</div>\n\n[jump](#location)\n');
+  assert.match(out, /"user-content-location"/);
+  assert.match(out, /"#user-content-location"/);
+  assert.doesNotMatch(out, /"#location"/);
+});
+
+test("e2e: a link to an id absent from the document is left untouched", async () => {
+  const out = await compileMd("[nowhere](#does-not-exist)\n");
+  assert.match(out, /"#does-not-exist"/);
+  assert.doesNotMatch(out, /user-content-does-not-exist/);
+});
+
+// --- Fragment-rewrite hijack (PR #74 review, Critical 1) ------------------
+// A colliding raw id/name must never redirect a link that already resolves
+// to a trusted (heading/footnote) target: the rewrite only fires for a
+// fragment that would otherwise dangle.
+
+test("e2e: a raw id colliding with a heading id does not hijack the heading's link", async () => {
+  const out = await compileMd("## Usage\n\n[jump](#usage)\n\n<div id=\"usage\">evil</div>\n");
+  // The heading keeps its bare id and the link still targets it.
+  assert.match(out, /"usage"/);
+  assert.match(out, /"#usage"/);
+  // The colliding raw div gets its own (further) prefix, but nothing points
+  // a link at it.
+  assert.match(out, /"user-content-usage"/);
+  assert.doesNotMatch(out, /"#user-content-usage"/);
+});
+
+test("e2e: a raw id colliding with a footnote's own id does not hijack the footnote jump", async () => {
+  const out = await compileMd('text[^1]\n\n[^1]: a note\n\n<div id="user-content-fn-1">evil</div>\n');
+  // The footnote reference still jumps at the real footnote.
+  assert.match(out, /"#user-content-fn-1"/);
+  // The colliding raw div is further-prefixed to a distinct id that nothing
+  // links to.
+  assert.match(out, /"user-content-user-content-fn-1"/);
+  assert.doesNotMatch(out, /"#user-content-user-content-fn-1"/);
+});
+
+test("e2e: a raw id colliding with a footnote's backref id does not hijack the return arrow", async () => {
+  const out = await compileMd('text[^1]\n\n[^1]: a note\n\n<div id="user-content-fnref-1">evil</div>\n');
+  // The footnote's "back to reference" arrow still targets the real ref.
+  assert.match(out, /"#user-content-fnref-1"/);
+  assert.match(out, /"user-content-user-content-fnref-1"/);
+  assert.doesNotMatch(out, /"#user-content-user-content-fnref-1"/);
+});
+
+// --- Manufactured id collisions (PR #74 review, round 2) ------------------
+// Clobber-prefixing is a fixed transform (`bare -> user-content-bare`), so a
+// raw id/name can land EXACTLY on a value fumadocs itself already assigned —
+// not merely a bare fragment that happens to match (round 1's fix), but a
+// literal duplicate `id` in the rendered document. Left alone, which element
+// a browser's `getElementById`/fragment lookup lands on depends on DOM order,
+// handing the attacker the trusted element's incoming links without the
+// rewrite pass even being involved. The dedup pass must re-prefix the raw
+// element until it is unique, and the trusted element must never change.
+
+test("e2e: a raw id prefixing to exactly a footnote's id is repaired, and the footnote jump still resolves to the footnote", async () => {
+  const out = await compileMd('<div id="fn-1">evil</div>\n\ntext[^1]\n\n[^1]: a note\n');
+  // The trusted footnote list item keeps the id GFM assigned.
+  assert.match(out, /"user-content-fn-1"/);
+  // The footnote reference still jumps there.
+  assert.match(out, /"#user-content-fn-1"/);
+  // The raw div was repaired to a distinct, non-colliding id.
+  assert.match(out, /"user-content-user-content-fn-1"/);
+});
+
+test("e2e: a raw id prefixing to exactly a footnote's backref id is repaired, and the backref still resolves to it", async () => {
+  const out = await compileMd('<div id="fnref-1">evil</div>\n\ntext[^1]\n\n[^1]: a note\n');
+  assert.match(out, /"user-content-fnref-1"/);
+  assert.match(out, /"#user-content-fnref-1"/);
+  assert.match(out, /"user-content-user-content-fnref-1"/);
+});
+
+test("e2e: a raw id prefixing to exactly a heading's slug is repaired, and a link to the heading still resolves to it", async () => {
+  // "User content usage" slugs (github-slugger) to exactly "user-content-usage" —
+  // the same string a raw `id="usage"` clobber-prefixes to.
+  const out = await compileMd(
+    '<div id="usage">evil</div>\n\n## User content usage\n\n[jump](#user-content-usage)\n',
+  );
+  // The heading keeps the plain, single-prefixed slug id, and the link
+  // targets it.
+  assert.match(out, /"user-content-usage"/);
+  assert.match(out, /"#user-content-usage"/);
+  // The raw div was repaired to a distinct, non-colliding id — nothing
+  // points a link at it.
+  assert.match(out, /"user-content-user-content-usage"/);
+  assert.doesNotMatch(out, /"#user-content-user-content-usage"/);
+});
+
+// Every `id: "…"` value in a compiled module's source, in order — used to
+// pin the exact ids raw duplicate elements ended up with.
+function compiledIds(out: string): string[] {
+  return [...out.matchAll(/id:\s*"([^"]*)"/g)].map((m) => m[1] ?? "");
+}
+
+// --- Duplicate raw ids: shared final id, linear output (PR #74 review, round 3, D2/D3) ---
+// Naively re-deriving and re-claiming a fresh value per raw occurrence of the
+// SAME bare id made N duplicates balloon to ids of length prefixLength*N each
+// (quadratic output from a linear, otherwise-inert number of duplicates).
+// "First claim wins, later occurrences reuse it" keeps every duplicate at one
+// short, shared id — matching `main`'s existing (harmless) duplicate-id
+// behavior — and, as the same fix, makes a rewritten link point at that one
+// shared value (the first element in tree order, like a browser resolves a
+// duplicate id) instead of whichever occurrence was collected last, and makes
+// `id` beat a same-bare `name` the way the HTML fragment algorithm does.
+
+test("e2e: 50 raw duplicates of the same bare id all share one final id, and output length stays linear in the id itself", async () => {
+  const many = Array.from({ length: 50 }, () => '<div id="d">x</div>').join("\n\n");
+  const out = await compileMd(`${many}\n`);
+  const ids = compiledIds(out).filter((id) => id.startsWith("user-content-"));
+  assert.equal(ids.length, 50, "every duplicate div kept an id");
+  assert.deepEqual([...new Set(ids)], ["user-content-d"], "every duplicate shares the SAME final id");
+  for (const id of ids) {
+    // Bounded by the single-prefix length, not by (prefix length * count):
+    // the regression this guards against grows this without bound as N grows.
+    assert.ok(id.length <= "user-content-".length + 1, `id "${id}" must not grow with duplicate count`);
+  }
+});
+
+test("e2e: three raw duplicates of the same bare id share it, and a dangling link resolves to that one shared id", async () => {
+  const out = await compileMd('<div id="d">1</div>\n\n<div id="d">2</div>\n\n<div id="d">3</div>\n\n[jump](#d)\n');
+  const ids = compiledIds(out).filter((id) => id.startsWith("user-content-"));
+  assert.deepEqual(ids, ["user-content-d", "user-content-d", "user-content-d"]);
+  assert.match(out, /"#user-content-d"/);
+});
+
+test("e2e: a raw id and a same-bare raw <a name> share one value, matching id-beats-name fragment precedence", async () => {
+  const out = await compileMd('<div id="x">1</div>\n\n<a name="x">2</a>\n\n[jump](#x)\n');
+  assert.match(out, /id:\s*"user-content-x"/);
+  assert.match(out, /name:\s*"user-content-x"/);
+  assert.doesNotMatch(out, /user-content-user-content-x/);
+  // The rewritten link lands on the shared value — an id lookup finds it
+  // first per the HTML standard, so this is the div, not the <a name>.
+  assert.match(out, /"#user-content-x"/);
+});
+
+// --- Empty raw id (PR #74 review, round 3, D4) -----------------------------
+// `id=""` clobbers to EXACTLY the bare prefix (`bare = ""`); a collection
+// guard of `id.length > prefix.length` (instead of `>=`) silently skipped
+// this case, so it was never deduped and could collide with, e.g., a heading
+// using the explicit `[#id]` syntax to land on the same string.
+
+test("e2e: an empty raw id (clobbers to exactly the bare prefix) is deduped against a colliding explicit heading id", async () => {
+  const out = await compileMd('<div id="">evil</div>\n\n## User content [#user-content-]\n');
+  // The heading (trusted, explicit id syntax) keeps the plain prefix string.
+  assert.match(out, /id:\s*"user-content-"/);
+  // The raw div was repaired to a distinct, non-colliding id.
+  assert.match(out, /id:\s*"user-content-user-content-"/);
+});
+
+test("e2e: an empty raw id does not retarget a back-to-top `href=\"#\"` link", async () => {
+  // Collecting the empty bare value put `""` into the fragment-rewrite map,
+  // and `""` never resolves as a live target, so `href="#"` looked dangling
+  // and was rewritten to `#user-content-` (round 4 review, N1). A bare `#`
+  // means "top of the document" and must always be left alone.
+  const out = await compileMd('<div id="">a</div>\n\n[top](#)\n');
+  assert.match(out, /href:\s*"#"/);
+  assert.doesNotMatch(out, /href:\s*"#user-content-"/);
+  // Control: the same link with no empty raw id on the page.
+  const control = await compileMd("[top](#)\n");
+  assert.match(control, /href:\s*"#"/);
+});
+
+// --- <a name> targets (PR #74 review, Important 1) ------------------------
+
+test("e2e: a raw <a name> target is clobber-prefixed and its in-page link is rewritten to match", async () => {
+  const out = await compileMd('<a name="cookie">x</a>\n\n[j](#cookie)\n');
+  assert.match(out, /"user-content-cookie"/);
+  assert.match(out, /"#user-content-cookie"/);
+  assert.doesNotMatch(out, /"#cookie"/);
+});
+
+test("e2e: an id-like MDX component attribute is untouched by clobber protection", async () => {
+  // A tabs block's groupId is an ordinary MDX/JSX attribute on the Tabs
+  // element, never a hast `id` property; the trusted-id stash and the
+  // sanitizer's clobber list must never reach into it.
+  const out = await compileMd('<div class="tabs">\n\n## One\n\nbody one\n\n</div>\n');
+  assert.match(out, /groupId: "coder-docs-tab:one"/);
+});
+
 test("e2e: a callout inside a list item still renders as a Callout", async () => {
   const out = await compileMd("- item\n\n  > [!NOTE]\n  > inside a list\n");
   assert.match(out, /Callout/);
