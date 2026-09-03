@@ -119,17 +119,20 @@ test("buildOutputConfig serves directory indexes, adds trailing slashes, and fal
   const filesystem = routes.findIndex((route) => route.handle === "filesystem");
   const error = routes.findIndex((route) => route.handle === "error");
   assert.ok(filesystem >= 0 && error > filesystem);
-  // Before the filesystem phase: an extensionless path gets its trailing slash (the
-  // export was built with trailingSlash: true, so every internal link carries one).
-  assert.deepEqual(routes[filesystem - 1], {
-    src: "^/((?:[^/]+/)*[^/.]+)$",
-    headers: { Location: "/$1/" },
-    status: 308,
-  });
-  // After a filesystem miss: a directory URL resolves to its index.html.
+  // Only header routes (continue: true) run before the filesystem phase, so a real
+  // extensionless file such as the search index `api/search` is served untouched.
+  for (const route of routes.slice(0, filesystem)) {
+    assert.equal(route.continue, true);
+    assert.equal(route.status, undefined);
+    assert.equal(route.dest, undefined);
+  }
+  // After a filesystem miss: a directory URL resolves to its index.html, and an
+  // extensionless path gets its trailing slash (the export was built with
+  // trailingSlash: true, so every internal link carries one).
   assert.deepEqual(routes.slice(filesystem + 1, error), [
     { src: "^/$", dest: "/index.html", check: true },
     { src: "^/(.+)/$", dest: "/$1/index.html", check: true },
+    { src: "^/((?:[^/]+/)*[^/.]+)$", headers: { Location: "/$1/" }, status: 308 },
   ]);
   // In the error phase: everything else is the exported 404 page.
   assert.deepEqual(routes.slice(error + 1), [{ src: "^.*$", dest: "/404.html", status: 404 }]);
@@ -184,9 +187,11 @@ function headerRoute(entry) {
 /**
  * The Build Output API v3 `config.json` for a Next.js static export built
  * with `trailingSlash: true`: the app's security headers on every response,
- * a redirect that gives extensionless paths their trailing slash, directory
- * index resolution after a filesystem miss, and the exported 404 page for
- * anything else.
+ * then, only after a filesystem miss, directory index resolution and a
+ * redirect that gives extensionless paths their trailing slash, and the
+ * exported 404 page for anything else. The redirect must follow the
+ * filesystem phase: a real extensionless file such as the search index
+ * `api/search` would otherwise be redirected to a path that does not exist.
  *
  * @param {{ headers?: Array<{ source: string, headers: Array<{ key: string, value: string }> }>, staticFiles: string[] }} input
  *   `staticFiles` are POSIX paths relative to the static root.
@@ -195,10 +200,10 @@ function headerRoute(entry) {
 export function buildOutputConfig({ headers = [], staticFiles }) {
   const routes = [
     ...headers.map(headerRoute),
-    { src: "^/((?:[^/]+/)*[^/.]+)$", headers: { Location: "/$1/" }, status: 308 },
     { handle: "filesystem" },
     { src: "^/$", dest: "/index.html", check: true },
     { src: "^/(.+)/$", dest: "/$1/index.html", check: true },
+    { src: "^/((?:[^/]+/)*[^/.]+)$", headers: { Location: "/$1/" }, status: 308 },
   ];
   if (staticFiles.includes("404.html")) {
     routes.push({ handle: "error" }, { src: "^.*$", dest: "/404.html", status: 404 });
@@ -295,7 +300,7 @@ node -e 'const c=require("./apps/offlinedocs/.vercel/output/config.json"); conso
 find apps/offlinedocs/.vercel/output/static -maxdepth 2 | head
 ```
 
-Expected: the script prints a file count and route count; the one-liner prints `3 8 [ 'api/search' ]` (two header routes, the slash redirect, `filesystem`, two index rewrites, `error`, the 404 route); the listing shows `index.html`, `404.html`, `admin/`, `api/`, `_next/`.
+Expected: the script prints a file count and route count; the one-liner prints `3 8 [ 'api/search' ]` (two header routes, `filesystem`, two index rewrites, the slash redirect, `error`, the 404 route); the listing shows `index.html`, `404.html`, `admin/`, `api/`, `_next/`.
 
 - [ ] **Step 7: Lint and run the app's test suite**
 
@@ -506,7 +511,7 @@ Append to `apps/offlinedocs/README.md`:
 ```markdown
 ## Pull request previews
 
-`pnpm build:output` lays a finished export out as a Vercel Build Output API directory (`.vercel/output/`): `out/` becomes `static/`, and `config.json` carries the security headers from `vercel.json`, the trailing-slash redirect, directory-index resolution, and the exported 404 page.
+`pnpm build:output` lays a finished export out as a Vercel Build Output API directory (`.vercel/output/`): `out/` becomes `static/`, and `config.json` carries the security headers from `vercel.json`, directory-index resolution and the trailing-slash redirect after a filesystem miss, and the exported 404 page.
 `vercel deploy --prebuilt` uploads that directory as-is, so a preview never depends on the Vercel project's build settings.
 
 The workflow `.github/workflows/docs-pr-preview.yml` builds one commit of a content repository's `docs/` this way and deploys it to the `coder-docs-pr-preview` project.
