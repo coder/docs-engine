@@ -282,17 +282,15 @@ async function resolveDefaultBranch(cacheDir: string, repo: string): Promise<str
   // `ls-remote` is a network op against origin's configured URL, so pin
   // `protocol.ext.allow=never` here exactly as clone/fetch do — a tampered
   // clone config (or a `url.<base>.insteadOf` rewrite) must not be able to
-  // drive the command-execution transport through this call either.
-  const remote = await runGit([
-    "-C",
-    cacheDir,
-    "-c",
-    "protocol.ext.allow=never",
-    "ls-remote",
-    "--symref",
-    "origin",
-    "HEAD",
-  ]).catch(() => "");
+  // drive the command-execution transport through this call either. The
+  // configured remote is already credential-free (see `ensureClone`), so any
+  // credentials `repo` carries are supplied fresh here via the same
+  // per-invocation header mechanism, never persisted.
+  const { extraHeaderEnv } = splitRepoCredentials(repo);
+  const remote = await runGit(
+    ["-C", cacheDir, "-c", "protocol.ext.allow=never", "ls-remote", "--symref", "origin", "HEAD"],
+    extraHeaderEnv,
+  ).catch(() => "");
   const fromRemote = remote.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD$/m)?.[1];
   if (fromRemote) {
     return fromRemote;
@@ -333,11 +331,67 @@ export function redactRepoUrl(repo: string): string {
 /** Matches `scheme://user[:pass]@` so userinfo can be scrubbed from any text. */
 const URL_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;
 
+export interface SplitRepoCredentials {
+  /**
+   * `repo` with any userinfo removed. Safe to pass to `git clone`, store as
+   * the configured remote, and compare against a cached clone's origin — an
+   * http(s) URL is equivalent with or without credentials for that purpose.
+   * Equal to `repo` unchanged when there is nothing to split out.
+   */
+  url: string;
+  /**
+   * Present only when `repo` carried http(s) userinfo. Env vars that set
+   * `http.<url>.extraHeader` for exactly one git invocation via
+   * `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0`, so the
+   * `Authorization: Basic …` header reaches git's HTTP transport without
+   * ever being written to `.git/config` (an env var, unlike `git -c`, cannot
+   * be read back by an unrelated `git config` inspection of the repo either).
+   */
+  extraHeaderEnv?: Record<string, string>;
+}
+
+/**
+ * Split an http(s) repo URL's userinfo (`user:token@`) out into a
+ * per-invocation `Authorization: Basic` header, so callers never need to hand
+ * git a credentialed URL. scp-like `user@host:path` addresses, `ssh://` URLs,
+ * local paths, and already credential-free URLs pass through unchanged with
+ * no header — ssh authenticates through its own agent/key mechanism, not an
+ * HTTP header, so there is nothing to extract there.
+ */
+export function splitRepoCredentials(repo: string): SplitRepoCredentials {
+  let url: URL;
+  try {
+    url = new URL(repo);
+  } catch {
+    // Not a WHATWG URL: the scp-like shorthand or a local path. Neither is
+    // something this http-header mechanism applies to.
+    return { url: repo };
+  }
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || (!url.username && !url.password)) {
+    return { url: repo };
+  }
+  const username = decodeURIComponent(url.username);
+  const password = decodeURIComponent(url.password);
+  url.username = "";
+  url.password = "";
+  const credentialFreeUrl = url.href;
+  const basic = Buffer.from(`${username}:${password}`, "utf8").toString("base64");
+  return {
+    url: credentialFreeUrl,
+    extraHeaderEnv: {
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `http.${credentialFreeUrl}.extraheader`,
+      GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
+    },
+  };
+}
+
 /**
  * Run git for an operation whose failure output can echo the remote URL (clone
  * and fetch both print it in their errors, and execFile puts the full command
  * line in the error). The thrown error is scrubbed so credentials embedded in
- * the repo URL never reach logs.
+ * the repo URL — or in `extraEnv`'s `Authorization` header value — never
+ * reach logs.
  *
  * The raw execFile error is deliberately NOT attached as `cause`: its
  * `message`, `cmd`, and `stderr` carry the credentialed command line verbatim,
@@ -347,12 +401,19 @@ const URL_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;
  * command line and git's stderr, and the exit code is copied over, so no
  * diagnostic signal is lost.
  */
-async function runGitRedactingRepo(args: string[], repo: string): Promise<string> {
+async function runGitRedactingRepo(
+  args: string[],
+  repo: string,
+  extraEnv?: Record<string, string>,
+): Promise<string> {
   try {
-    return await runGit(args);
+    return await runGit(args, extraEnv);
   } catch (error) {
-    const redact = (text: string): string =>
-      text.split(repo).join(redactRepoUrl(repo)).replace(URL_USERINFO, "$1");
+    const header = extraEnv?.GIT_CONFIG_VALUE_0;
+    const redact = (text: string): string => {
+      const withoutRepo = text.split(repo).join(redactRepoUrl(repo)).replace(URL_USERINFO, "$1");
+      return header ? withoutRepo.split(header).join("[redacted]") : withoutRepo;
+    };
     const raw = error instanceof Error ? error.message : String(error);
     const redacted = new Error(redact(raw));
     if (error && typeof error === "object" && "code" in error) {
@@ -409,11 +470,18 @@ function assertAllowedRepo(repo: string): void {
  */
 async function ensureClone(repo: string, cacheDir: string): Promise<void> {
   assertAllowedRepo(repo);
+  // `url` is `repo` with any http(s) userinfo stripped out: it is what gets
+  // cloned, stored as the remote, and compared against a cached origin below,
+  // so credentials never reach `.git/config` and a credentialed URL is
+  // recognized as the same origin as its credential-free form.
+  // `extraHeaderEnv`, when present, carries the stripped credentials as an
+  // `Authorization` header supplied per invocation via the environment.
+  const { url, extraHeaderEnv } = splitRepoCredentials(repo);
   if (await isDirectory(path.join(cacheDir, ".git"))) {
     const origin = (
       await runGit(["-C", cacheDir, "remote", "get-url", "origin"]).catch(() => "")
     ).trim();
-    if (origin === repo) {
+    if (origin === url) {
       // `protocol.ext.allow=never` is pinned per invocation so a tampered
       // clone config can never re-enable the command-execution transport.
       await runGitRedactingRepo(
@@ -430,6 +498,7 @@ async function ensureClone(repo: string, cacheDir: string): Promise<void> {
           "origin",
         ],
         repo,
+        extraHeaderEnv,
       );
       return;
     }
@@ -443,8 +512,9 @@ async function ensureClone(repo: string, cacheDir: string): Promise<void> {
   await rm(cacheDir, { recursive: true, force: true });
   await mkdir(path.dirname(cacheDir), { recursive: true });
   await runGitRedactingRepo(
-    ["-c", "protocol.ext.allow=never", "clone", "--", repo, cacheDir],
+    ["-c", "protocol.ext.allow=never", "clone", "--", url, cacheDir],
     repo,
+    extraHeaderEnv,
   );
 }
 
@@ -627,8 +697,17 @@ async function persistImages(
   return persisted;
 }
 
-async function runGit(args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync("git", args, { maxBuffer: 256 * 1024 * 1024 });
+/**
+ * `extraEnv` layers additional env vars (notably the `GIT_CONFIG_COUNT` /
+ * `GIT_CONFIG_KEY_0` / `GIT_CONFIG_VALUE_0` triple `splitRepoCredentials`
+ * returns) over the current process's environment for this one invocation
+ * only — nothing here is ever written to a config file on disk.
+ */
+async function runGit(args: string[], extraEnv?: Record<string, string>): Promise<string> {
+  const { stdout } = await execFileAsync("git", args, {
+    maxBuffer: 256 * 1024 * 1024,
+    ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}),
+  });
   return stdout;
 }
 

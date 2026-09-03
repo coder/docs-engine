@@ -18,6 +18,8 @@ The write-side counterpart is `@coder/docs-build`'s `syncDocSource`, which mater
   `createGitRefsProviderFromContent` instead reads the list from `versions.json` on the content repo's default branch (`<docsPath>/versions.json` unless `versionsFile` says otherwise), making the content repo authoritative.
   Publishing or hiding a docs version is a content PR, not a deploy config change.
   A missing or malformed `versions.json` fails the build loudly, naming the resolved path and ref.
+  When `repo` is an `https` URL carrying `user:token@` credentials, they are sent as an `Authorization` header on each git request to the remote.
+  They are never written to the clone's `.git/config`, so they don't persist at rest in the cache.
 
 Both providers implement the same `VersionsProvider` interface, so a static-export build (offline, in-product) and a server build (the public site) consume them identically.
 Per-version redirect data rides along on the `DocSource`; resolving it across versions is engine behavior handled separately.

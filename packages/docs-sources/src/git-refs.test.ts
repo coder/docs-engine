@@ -13,6 +13,8 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
+import https from "node:https";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -22,6 +24,7 @@ import {
   createGitRefsProvider,
   createGitRefsProviderFromContent,
   redactRepoUrl,
+  splitRepoCredentials,
 } from "./git-refs.js";
 
 const execFileAsync = promisify(execFile);
@@ -48,6 +51,102 @@ async function captureWarnings(op: () => Promise<void>): Promise<string[]> {
     console.warn = original;
   }
   return warnings;
+}
+
+/**
+ * Generate a throwaway self-signed cert (via the system `openssl`, valid for
+ * one day) so `startDumbHttpsServer` can serve real TLS: the `extraHeaderEnv`
+ * mechanism under test is `https`-only, so exercising it for real needs a real
+ * `https://` clone, not just an `http://` one.
+ */
+async function generateSelfSignedCert(dir: string): Promise<{ keyPath: string; certPath: string }> {
+  const keyPath = path.join(dir, "server.key");
+  const certPath = path.join(dir, "server.crt");
+  await execFileAsync("openssl", [
+    "req",
+    "-x509",
+    "-newkey",
+    "rsa:2048",
+    "-keyout",
+    keyPath,
+    "-out",
+    certPath,
+    "-days",
+    "1",
+    "-nodes",
+    "-subj",
+    "/CN=127.0.0.1",
+  ]);
+  return { keyPath, certPath };
+}
+
+/**
+ * A minimal git "dumb HTTP" server: git's dumb protocol is just a series of
+ * plain GETs against the raw contents of `.git` (after `git update-server-info`
+ * has written its lookup tables), so a static file server is enough to drive a
+ * real clone/fetch over a real (loopback) HTTPS connection — letting tests
+ * observe the actual `Authorization` header git sends, not just the argument
+ * list a mock would be handed. The cert is self-signed, so callers must run
+ * git with `GIT_SSL_NO_VERIFY` set.
+ */
+async function startDumbHttpsServer(gitRepoDir: string): Promise<{
+  url: string;
+  authorizations: (string | undefined)[];
+  close: () => Promise<void>;
+}> {
+  const authorizations: (string | undefined)[] = [];
+  const gitDir = path.join(gitRepoDir, ".git");
+  const prefix = "/content.git/";
+  const certDir = await mkdtemp(path.join(os.tmpdir(), "docs-sources-cert-"));
+  const { keyPath, certPath } = await generateSelfSignedCert(certDir);
+  const [key, cert] = await Promise.all([readFile(keyPath), readFile(certPath)]);
+  const server = https.createServer({ key, cert }, (req, res) => {
+    authorizations.push(req.headers.authorization);
+    const reqUrl = new URL(req.url ?? "/", "https://localhost");
+    if (!reqUrl.pathname.startsWith(prefix)) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    readFile(path.join(gitDir, reqUrl.pathname.slice(prefix.length)))
+      .then((data) => {
+        res.writeHead(200);
+        res.end(data);
+      })
+      .catch(() => {
+        res.writeHead(404);
+        res.end();
+      });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `https://127.0.0.1:${port}${prefix.slice(0, -1)}`,
+    authorizations,
+    close: () =>
+      new Promise<void>((resolve) => server.close(() => resolve())).then(() =>
+        rm(certDir, { recursive: true, force: true }),
+      ),
+  };
+}
+
+/** Run `op` with `GIT_SSL_NO_VERIFY` set, for tests driving a self-signed local server. */
+async function withGitSslNoVerify(op: () => Promise<void>): Promise<void> {
+  const previous = process.env.GIT_SSL_NO_VERIFY;
+  process.env.GIT_SSL_NO_VERIFY = "true";
+  try {
+    await op();
+  } finally {
+    if (previous === undefined) {
+      // Unlike a plain object, assigning `undefined` to process.env stores the
+      // literal string "undefined" rather than unsetting the var, so `delete`
+      // is required here for correctness, not just style.
+      // biome-ignore lint/performance/noDelete: see comment above.
+      delete process.env.GIT_SSL_NO_VERIFY;
+    } else {
+      process.env.GIT_SSL_NO_VERIFY = previous;
+    }
+  }
 }
 
 let tmp: string;
@@ -495,6 +594,97 @@ test("createGitRefsProviderFromContent rejects an oversized versions.json before
 test("createGitRefsProvider forwards size caps to the tree read", async () => {
   const provider = createGitRefsProvider({ repo, versions, cacheDir, maxFileBytes: 4 });
   await assert.rejects(() => provider.loadVersion(versions[0] as DocVersion), /per-file limit/);
+});
+
+test("splitRepoCredentials extracts http(s) userinfo into a Basic auth header", () => {
+  const { url, extraHeaderEnv } = splitRepoCredentials(
+    "https://x-access-token:ghp_secret@github.com/coder/coder.git",
+  );
+  assert.equal(url, "https://github.com/coder/coder.git");
+  assert.deepEqual(extraHeaderEnv, {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.https://github.com/coder/coder.git.extraheader",
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from("x-access-token:ghp_secret").toString("base64")}`,
+  });
+});
+
+test("splitRepoCredentials passes through values with nothing to split (no header, url unchanged)", () => {
+  for (const value of [
+    "https://github.com/coder/coder.git", // credential-free https
+    "ssh://git@github.com/coder/coder.git", // ssh carries its own auth, not an HTTP header
+    "git@github.com:coder/coder.git", // scp-like shorthand
+    "/home/user/git/coder", // local path
+  ]) {
+    assert.deepEqual(splitRepoCredentials(value), { url: value });
+  }
+});
+
+test("credentials in an https repo URL are sent per request and never written to the clone's config", async () => {
+  await git(repo, ["update-server-info"]);
+  const server = await startDumbHttpsServer(repo);
+  try {
+    await withGitSslNoVerify(async () => {
+      const credentialedUrl = server.url.replace("https://", "https://x-access-token:sekrit-token@");
+      const mainVersion: DocVersion = { id: "main", label: "main", ref: "main" };
+      const provider = createGitRefsProvider({ repo: credentialedUrl, versions: [mainVersion], cacheDir });
+
+      const source = await provider.loadVersion(mainVersion);
+      assert.equal(source.files.find((file) => file.path === "README.md")?.content, "# v1\n");
+
+      assert.ok(
+        server.authorizations.length > 0 && server.authorizations.every((value) => value !== undefined),
+        "expected the clone to send an Authorization header on every request",
+      );
+      const expectedHeader = `Basic ${Buffer.from("x-access-token:sekrit-token").toString("base64")}`;
+      assert.ok(
+        server.authorizations.every((value) => value === expectedHeader),
+        "expected every observed Authorization header to carry the configured credentials",
+      );
+
+      const config = await readFile(path.join(cacheDir, ".git", "config"), "utf8");
+      assert.ok(!config.includes("sekrit-token"), `expected no credential in .git/config:\n${config}`);
+      assert.ok(
+        !config.toLowerCase().includes("authorization"),
+        `expected no Authorization header persisted in .git/config:\n${config}`,
+      );
+      assert.ok(config.includes(server.url), "expected the credential-free URL stored as the remote");
+    });
+  } finally {
+    await server.close();
+  }
+});
+
+test("createGitRefsProvider treats the same https origin as unchanged whether or not the URL carries credentials", async () => {
+  await git(repo, ["update-server-info"]);
+  const server = await startDumbHttpsServer(repo);
+  try {
+    await withGitSslNoVerify(async () => {
+      const credentialedUrl = server.url.replace("https://", "https://x-access-token:sekrit-token@");
+      const mainVersion: DocVersion = { id: "main", label: "main", ref: "main" };
+
+      const first = createGitRefsProvider({ repo: credentialedUrl, versions: [mainVersion], cacheDir });
+      await first.loadVersion(mainVersion);
+
+      // `ensureClone` discards and re-clones cacheDir wholesale when it thinks
+      // the requested origin changed. Plant a sentinel in the provider's state
+      // dir so a wrongful re-clone (treating the credential-free URL below as a
+      // different origin) is caught even if the content happened to look right.
+      const sentinel = path.join(cacheDir, ".git", "docs-sources", "sentinel.txt");
+      await mkdir(path.dirname(sentinel), { recursive: true });
+      await writeFile(sentinel, "still here");
+
+      await commitDocs("# v2\n");
+      await git(repo, ["update-server-info"]);
+
+      const second = createGitRefsProvider({ repo: server.url, versions: [mainVersion], cacheDir });
+      const after = await second.loadVersion(mainVersion);
+
+      assert.equal(after.files.find((file) => file.path === "README.md")?.content, "# v2\n");
+      assert.equal(await readFile(sentinel, "utf8"), "still here");
+    });
+  } finally {
+    await server.close();
+  }
 });
 
 test("createGitRefsProviderFromContent serves the fresh versions.json on a warm cache", async () => {
