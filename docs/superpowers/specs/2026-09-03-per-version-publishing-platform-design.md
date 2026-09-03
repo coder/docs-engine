@@ -132,7 +132,10 @@ The pass reuses the machinery that ships today — synchronous `.source/` regene
 Each version carries its own search index, so search covers the version being read rather than only the latest.
 
 **Archive project.** A second Vercel project, `coder-docs-versions`, with `framework: null`, receives one `vercel deploy --prebuilt` per version.
-Deployments are immutable, are never promoted to production, and the project's retention policy is set to keep them indefinitely; the deployment URL is what the manifest records.
+These version deployments are the production content: the router serves them to readers under one host, and together they are the stitched site rebuilt one part at a time.
+Vercel classifies them as preview deployments only because none of them is aliased to the archive project's own domain, and that label carries no permanence either way, since past production deployments fall under the same Deployment Retention Policy.
+What keeps them alive is the policy: the archive project sets retention to Unlimited for every class (production, preview, canceled, errored) and no team-level policy overrides it; the plan includes a step that verifies the setting before the first publish.
+Deployments are immutable and are never aliased to a domain; the deployment URL is what the manifest records.
 
 **Publisher workflow** (docs-engine, `publish-version.yml`), input: a coder/coder ref.
 
@@ -146,8 +149,14 @@ Deployments are immutable, are never promoted to production, and the project's r
 Concurrency is one publish per ref (later pushes to the same line queue behind the running one and the newest wins).
 The runner needs 16 GB: a pass peaks near 6 GB under an 8 GB limit, and the 7 GB standard GitHub runner leaves no margin.
 
-**Triggers** (coder/coder, `docs-publish.yml`): on `push` to `main` and `release/**` when `docs/**` changed, and on tag pushes matching `v*` that are not pre-releases, dispatch to docs-engine with the ref via a fine-grained token that can only start that workflow.
+**Triggers** (coder/coder, `docs-publish.yml`): on `push` to `main` and `release/**` when a file under `docs/` changed, excluding `docs/.style/`, and on tag pushes matching `v[0-9]+.[0-9]+.[0-9]+` (no path filter; pre-release tags such as `v2.37.0-rc.1` do not match), dispatch to docs-engine with the ref via a fine-grained token that can only start that workflow.
+Every qualifying push publishes; there is no schedule or debounce, and a burst of merges to one ref collapses to the newest through the per-ref concurrency rule above.
 Only refs of these shapes are ever published; the trigger filters everything else.
+
+**Latency budget.** The design goal is that a docs change merged to coder/coder is live within minutes, so the pipeline never does more than the one version the push touched.
+The budget for one publish is: checkout and dependency install about one minute with the Turbo remote cache warm, the single-version `next build` about two minutes, `vercel deploy --prebuilt` under a minute, and the Global Config write with its ten-second propagation.
+Five minutes from merge to live is the target; a publish that exceeds ten minutes is a regression to investigate.
+Site changes (theme, components, engine packages) reach readers gradually, as each line republishes on its next docs change, or at once through the republish matrix.
 
 **Rebuilding lines after docs-engine changes.** A change to the site itself (theme, components, engine packages) republishes every line and `main` from a matrix, never the tags: frozen tags keep the chrome they shipped with.
 A manual workflow can republish tags for an emergency in the shared client code.
@@ -233,12 +242,14 @@ The runner needs 16 GB for the same reason as the publisher.
 - Lines track branch tips; tags are frozen; a line with a branch but no release is Development.
 - Frozen tags are not rebuilt for site changes except by a manual emergency workflow.
 - The picker's code is frozen per build; its data is live.
+- The version deployments are the production content, rebuilt one part at a time; their permanence comes from Unlimited retention on the archive project (all classes, no team override), verified before the first publish, not from Vercel's preview or production label (2026-09-03).
+- The publisher and preview workflows run on Depot 16 GB runners (`depot-ubuntu-22.04-4`), which the organization already uses (2026-09-03).
+- Every qualifying push publishes immediately: `main` and `release/**` when `docs/` changed outside `docs/.style/`, and every `vX.Y.Z` tag; no schedule or debounce (2026-09-03).
 
 ## Open decisions for Nick
 
-- Retention on the archive project must be set to keep preview deployments indefinitely; confirm the plan allows it.
-- 16 GB runners for the publisher and preview workflows are paid larger runners; confirm.
-- Whether `main` republishes on every docs commit (as specified) or is debounced to a schedule.
+None outstanding.
+The retention setting is verified on the archive project when S1 creates it.
 
 ## Out of scope
 
