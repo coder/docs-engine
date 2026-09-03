@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { DocVersion } from "@coder/docs-config";
 import {
+  normalizeBasePath,
   resolveSlug,
   switchHref,
   versionBaseUrl,
@@ -150,6 +151,31 @@ test("versionHref, switchHref, versionSwitcherOptions prefix hrefs with basePath
   );
   assert.equal(options.find((o) => o.id === "2.20")?.href, "/embed/admin");
   assert.equal(options.find((o) => o.id === "2.19")?.href, "/embed/@2.19/admin");
+});
+
+test("normalizeBasePath: empty and undefined collapse to \"\"", () => {
+  assert.equal(normalizeBasePath(""), "");
+  assert.equal(normalizeBasePath(undefined), "");
+});
+
+test("normalizeBasePath: strips one trailing slash", () => {
+  assert.equal(normalizeBasePath("/docs"), "/docs");
+  assert.equal(normalizeBasePath("/docs/"), "/docs");
+});
+
+test("normalizeBasePath: throws on a value that doesn't start with \"/\"", () => {
+  assert.throws(() => normalizeBasePath("docs"), /basePath must be empty or start with "\/"/);
+});
+
+test("normalizeBasePath: throws on \"//\", \"?\", or \"#\"", () => {
+  assert.throws(() => normalizeBasePath("/docs//admin"));
+  assert.throws(() => normalizeBasePath("/docs?x=1"));
+  assert.throws(() => normalizeBasePath("/docs#frag"));
+});
+
+test("versionHref normalizes a trailing-slash basePath with no double slash", () => {
+  assert.equal(versionHref(mainline, ["admin", "x"], "/docs/"), "/docs/admin/x");
+  assert.ok(!versionHref(mainline, ["admin", "x"], "/docs/").includes("//"));
 });
 
 test("versionSwitcherOptions excludes hidden versions and flags the current one", () => {

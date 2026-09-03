@@ -102,6 +102,10 @@ test("options.search.enabled and hotKey reach the provider's search prop", () =>
   });
 });
 
+// The forwarded field is named `api` (not `from`, `url`, or `src`): verified
+// against fumadocs-ui@16.10.5's `DefaultSearchDialog` props (the pinned
+// version, per the catalog in the workspace root). A fumadocs upgrade that
+// renames this field must re-check this mapping in `buildSearchProp`.
 test("options.search.from reaches the static search client's index URL", () => {
   captured.props = undefined;
   renderToStaticMarkup(
