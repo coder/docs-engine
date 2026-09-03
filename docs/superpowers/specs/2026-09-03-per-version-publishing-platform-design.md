@@ -74,9 +74,14 @@ The schema is versioned (`schemaVersion: 1`) and additive-only: a tag built this
     { "id": "2.38", "label": "v2.38", "ref": "release/2.38", "support": "development", "hotfixes": null, "tags": [], "root": false },
     { "id": "2.33", "label": "v2.33", "ref": "release/2.33", "support": "unsupported", "hotfixes": 12, "tags": ["2.33.12", "…"], "root": false }
   ],
-  "development": { "id": "main", "label": "main", "ref": "main" }
+  "development": { "id": "main", "label": "main", "ref": "main" },
+  "tags": [
+    { "id": "2.36.4", "line": "2.36", "ref": "v2.36.4", "releasedAt": "2026-08-28T17:02:11Z", "releaseUrl": "https://github.com/coder/coder/releases/tag/v2.36.4", "publishedAt": "2026-09-04T10:15:00Z" }
+  ]
 }
 ```
+
+The `tags` list carries every published tag once with its release metadata; a line's `tags` array is the ordered list of those ids, so consumers never have to join two documents.
 
 Derived fields, computed by the edge function so publishers stay simple:
 
@@ -86,6 +91,18 @@ Derived fields, computed by the edge function so publishers stay simple:
 - Deployment URLs are not exposed in `/versions.json`; the router resolves them internally.
 
 The support matrix lives in docs-engine's version config for now (the same place the six-version list lives today), and the publisher writes the `support` item from it on every run; the content-repo `versions.json` direction remains the eventual home and the publisher reads either.
+
+#### Storage details and limits
+
+Edge Config items are kept compact — ref, SHA, deployment id, and publish time, about 100 bytes each — because a store is capped per plan (64 KB on Pro and 512 KB on Enterprise at the time of writing; the implementation plan verifies the current figures).
+The corpus is about 40 KB today (49 lines and 371 tags) and grows roughly 1 KB per month at 10–15 tags a month, so the compact form has about two years of headroom on Pro; if that proves tight, tag items move to a Blob-hosted map keyed by line and Edge Config keeps only the lines and a pointer.
+Edge Config reads are metered per request and the router reads on every page request, so the middleware caches the resolved map in-isolate and refreshes it on an interval rather than calling the store per request; the plan checks the plan's included reads against expected traffic.
+Publishers write through the Vercel REST API with one upsert per version, using a token dedicated to that purpose.
+
+For each tag the publisher also records `releasedAt` and `releaseUrl` from the GitHub release, so consumers other than the picker — a download page, for example — can answer "which versions exist, which are supported, when each was released, and where it is" from one document.
+
+`/versions.json` is served with `Access-Control-Allow-Origin: *`, and the publisher mirrors the assembled document to Vercel Blob as a public, unprotected copy with identical bytes after each run.
+External consumers read the mirror, which stays reachable while the docs host is behind Deployment Protection and does not depend on the router's availability; the picker reads the edge function.
 
 ### 2. Router (sub-project S1)
 
