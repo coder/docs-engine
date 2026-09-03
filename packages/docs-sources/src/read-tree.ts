@@ -17,6 +17,13 @@ export const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** Default aggregate size cap across one version's doc files and images: 1 GiB. */
 export const DEFAULT_MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 
+/**
+ * Default cap on the number of doc files and images in one version's tree:
+ * 50,000. coder/coder's `docs/` holds a few thousand, so the cap only ever
+ * trips on a tree that is being used to exhaust the build.
+ */
+export const DEFAULT_MAX_FILES = 50_000;
+
 export interface ReadDocTreeOptions {
   /** Manifest filename relative to the docs root. Defaults to `manifest.json`. */
   manifestFile?: string;
@@ -39,6 +46,11 @@ export interface ReadDocTreeOptions {
    * version's tree. Defaults to `DEFAULT_MAX_TOTAL_BYTES` (1 GiB).
    */
   maxTotalBytes?: number;
+  /**
+   * Cap on the number of doc files and images read from one version's tree.
+   * Defaults to `DEFAULT_MAX_FILES` (50,000).
+   */
+  maxFiles?: number;
 }
 
 interface TreeEntry {
@@ -69,16 +81,27 @@ export async function readDocTree(
   const includeDotfiles = options.includeDotfiles ?? false;
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
+  const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
 
   const files: DocFile[] = [];
   const images: DocImage[] = [];
   let totalBytes = 0;
+  let fileCount = 0;
   for (const entry of await walk(docsRoot, includeDotfiles)) {
     const ext = path.extname(entry.relPath).toLowerCase();
     const isDoc = docExtensions.includes(ext);
     const isImage = !isDoc && imageExtensions.includes(ext);
     if (!isDoc && !isImage) {
       continue;
+    }
+    // The count cap bounds the other half of what a hostile tree can cost —
+    // many tiny files each stat'd, read, and later copied — and is checked
+    // before the stat so the cap itself never becomes the expensive part.
+    fileCount += 1;
+    if (fileCount > maxFiles) {
+      throw new Error(
+        `@coder/docs-sources: the docs tree exceeds the ${maxFiles}-file count limit at ${entry.relPath}`,
+      );
     }
     // Size caps bound what one merged blob can make the build read and copy
     // around, failing loudly with the offending path named. Sizes are checked

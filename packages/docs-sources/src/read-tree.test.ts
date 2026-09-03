@@ -108,6 +108,19 @@ test("readDocTree counts the manifest toward the aggregate size cap", async () =
   );
 });
 
+test("readDocTree rejects a tree over the file-count cap, naming the file that crossed it", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write("a.md", "# a\n");
+  await write("b.md", "# b\n");
+  await write("images/c.png", "png");
+  await assert.rejects(
+    () => readDocTree(root, { maxFiles: 2 }),
+    /2-file count limit at images\/c\.png/,
+  );
+  const source = await readDocTree(root, { maxFiles: 3 });
+  assert.equal(source.files.length + source.images.length, 3);
+});
+
 test("readDocTree leaves ordinary trees under the default caps alone", async () => {
   await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
   await write("index.md", "# Index\n");
