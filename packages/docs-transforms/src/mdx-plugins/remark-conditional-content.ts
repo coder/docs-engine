@@ -11,7 +11,17 @@
 // experimental block is ever hidden, and only where a live deployment context
 // says the flag is off (the runtime `Experimental` component). With a static
 // context the resolution happens here at compile time and no runtime component
-// is emitted.
+// is emitted. Under a static PREMIUM context specifically, a swallowing gate's
+// siblings are spliced back in as ordinary content, same as a closed one — a
+// premium block always renders there too — so the "over-hide, never leak"
+// property the termination walk's doc comment describes only holds for the
+// runtime and static-oss pipelines; a static-premium compile has nothing left
+// to hide.
+//
+// `data-cond` accepts exactly one value, `premium`: a block that applies to
+// every deployment needs no marker at all. Any other value (including the
+// historical `oss`) is left un-rewritten exactly like an unclosed gate, and
+// the sync's validator reports it as a defect.
 //
 // The marker grammar is defined once, here, and exported: the validator
 // imports these exact patterns and the `gateTermination` walk below, so the
@@ -258,33 +268,24 @@ function buildGate(
   const open = GATE_OPEN.exec(openNode.value);
   if (!open) return null;
   const [, kind, value] = open as unknown as [string, string, string];
+  // `data-cond` accepts only `premium` (see the header comment): any other
+  // value is left un-rewritten exactly like an unclosed gate, and the
+  // validator's `checkGate` independently reports it as a defect.
+  if (kind.toLowerCase() === "cond" && value.toLowerCase() !== "premium") return null;
 
   const close = findGateClose(children, openIndex);
   if (!close || close.kind === "unclosed") return null;
+  const nodes = annotate(
+    kind,
+    value,
+    transformList(close.between, frontmatter, context),
+    frontmatter,
+    context,
+  );
   if (close.kind === "swallows") {
-    return {
-      nodes: annotate(
-        kind,
-        value,
-        transformList(close.between, frontmatter, context),
-        frontmatter,
-        context,
-      ),
-      endIndex: children.length - 1,
-      after: "",
-    };
+    return { nodes, endIndex: children.length - 1, after: "" };
   }
-  return {
-    nodes: annotate(
-      kind,
-      value,
-      transformList(close.between, frontmatter, context),
-      frontmatter,
-      context,
-    ),
-    endIndex: close.endIndex,
-    after: close.after,
-  };
+  return { nodes, endIndex: close.endIndex, after: close.after };
 }
 
 // The nodes a resolved var span becomes: the runtime `Var` element without a

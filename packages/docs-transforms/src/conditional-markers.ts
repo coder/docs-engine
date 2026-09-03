@@ -1,8 +1,8 @@
 // Build-time validation of the conditional-content markers:
 //
-//   <div data-cond="premium">...</div>     -> <Gate cond="premium">...</Gate>
-//   <div data-feature="<flag>">...</div>   -> <Gate feature="<flag>">...</Gate>
-//   <span data-var="access_url"></span>    -> <Var name="access_url" />
+//   <div data-cond="premium">...</div>     -> <Premium>…</Premium> / <PremiumNote>…</PremiumNote>
+//   <div data-feature="<flag>">...</div>   -> <Experimental …>…</Experimental> / <ExperimentalNote …>…</ExperimentalNote>
+//   <span data-var="access_url"></span>    -> <Var name="access_url" /> / its value
 //
 // `remarkConditionalContent` rewrites exactly the markers its exported grammar
 // matches, and only where they sit in the mdast: a gate opener must begin its
@@ -32,7 +32,6 @@
 // caller's to blank (the sync does, line count preserved) so YAML that names a
 // tag is not read as markup.
 
-import { isLicenseTier, LICENSE_TIERS } from "@coder/docs-config";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { scanTags } from "./mdx-plugins/html-delimiters.js";
 import { isHtml, type MdastNode } from "./mdx-plugins/mdast.js";
@@ -63,8 +62,6 @@ const MARKER_ATTRIBUTE = /data-(cond|feature|var)\s*=/gi;
 // made against the node below, after the shape check here.
 const GATE_TAG = /^<div\s+data-(cond|feature)="([\w][\w.-]*)"\s*>$/i;
 const VAR_TAG = /^<span\s+data-var="([\w][\w.-]*)"\s*\/?>$/i;
-
-const TIERS = LICENSE_TIERS.join(" | ");
 
 // Distinct marker kinds (lowercased) named by attributes in one tag's text.
 function markerKinds(tag: string): string[] {
@@ -149,11 +146,11 @@ function checkGate(
     );
     return;
   }
-  if (gate[1]?.toLowerCase() === "cond" && !isLicenseTier(gate[2] as string)) {
+  if (gate[1]?.toLowerCase() === "cond" && gate[2]?.toLowerCase() !== "premium") {
     report(
       tag.index,
       tag.text,
-      `unknown license tier ${JSON.stringify(gate[2])}; expected one of: ${TIERS}`,
+      'data-cond accepts only "premium"; a block that applies to every deployment needs no marker',
     );
     return;
   }
@@ -205,7 +202,7 @@ function checkHtmlNode(
       report(
         tag.index,
         text,
-        `a tag may carry one marker attribute, not ${kinds.map((k) => `data-${k}`).join(" and ")}; the rewrite skips it and \`Gate\` renders nothing when both cond and feature are set`,
+        `a tag may carry one marker attribute, not ${kinds.map((k) => `data-${k}`).join(" and ")}; the rewrite does not match a tag with more than one`,
       );
       continue;
     }

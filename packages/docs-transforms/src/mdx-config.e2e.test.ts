@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
+import type { StaticDocsRenderContext } from "@coder/docs-config";
 import { createProcessor, run } from "@mdx-js/mdx";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
@@ -802,4 +803,25 @@ test("the runtime compile emits Experimental with the page's display name and ex
   );
   assert.doesNotMatch(structured, /Flag body/);
   assert.match(structured, /Public/);
+});
+
+test("a static premium context splices the premium body in place with no label", async () => {
+  const context: StaticDocsRenderContext = { license: "premium", features: {}, vars: {} };
+  const md = '<div data-cond="premium">\n\nPremium body.\n\n</div>\n\nPublic body.\n';
+  const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: context }) });
+  assert.equal(findAll(rendered, "PremiumNote").length, 0);
+  assert.equal(findAll(rendered, "PremiumCallout").length, 0);
+  assert.equal(findAll(rendered, "Premium").length, 0);
+  assert.match(collectText(rendered), /Premium body\./);
+  assert.match(collectText(rendered), /Public body\./);
+});
+
+test("a static context with the flag off drops the experimental block entirely", async () => {
+  const context: StaticDocsRenderContext = { license: "oss", features: {}, vars: {} };
+  const md = '<div data-feature="mcp-server-http">\n\nFlag body.\n\n</div>\n\nPublic body.\n';
+  const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: context }) });
+  assert.equal(findAll(rendered, "ExperimentalNote").length, 0);
+  assert.equal(findAll(rendered, "Experimental").length, 0);
+  assert.doesNotMatch(collectText(rendered), /Flag body/);
+  assert.match(collectText(rendered), /Public body\./);
 });

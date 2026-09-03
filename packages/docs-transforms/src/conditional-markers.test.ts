@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LICENSE_TIERS } from "@coder/docs-config";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
 import { findConditionalMarkerDefects } from "./conditional-markers.js";
@@ -58,11 +57,25 @@ test("a gate that never closes is reported", () => {
   assert.match(defects[0]?.reason ?? "", /never closed/);
 });
 
-test("an unknown license tier is reported with the accepted tiers", () => {
+test("a data-cond value other than premium is reported", () => {
   const defects = findConditionalMarkerDefects('<div data-cond="enterprise">\n\nx\n\n</div>\n');
   assert.equal(defects.length, 1);
-  assert.match(defects[0]?.reason ?? "", /unknown license tier "enterprise"/);
-  assert.match(defects[0]?.reason ?? "", /oss \| premium/);
+  assert.match(defects[0]?.reason ?? "", /data-cond accepts only "premium"/);
+});
+
+test('data-cond="oss" is reported as a defect', () => {
+  // `oss` was a real gate value under the old fail-closed Gate; under the
+  // annotation contract a block that applies to every deployment needs no
+  // marker at all, so `data-cond` accepts only `premium`.
+  const src = '<div data-cond="oss">\n\nx\n\n</div>\n';
+  const defects = findConditionalMarkerDefects(src);
+  assert.equal(defects.length, 1);
+  assert.match(defects[0]?.reason ?? "", /data-cond accepts only "premium"/);
+  // And the rewrite really does leave it un-rewritten, exactly like an
+  // unclosed gate.
+  const tree = rewrite(src);
+  assert.equal(countNamed(tree, "Premium"), 0);
+  assert.match(JSON.stringify(tree), MARKER_LEFT);
 });
 
 test("marker spellings the rewrite does not accept are reported, not ignored", () => {
@@ -295,6 +308,11 @@ test("validator and rewrite agree: accepted forms are rewritten, rejected forms 
     '<div data-cond="premium">\n\n- Step one\n\n  </div>\n',
     '<table><tr><td>x</td></tr></table>\n<div data-cond="premium">\n\nBody.\n\n</div>\n',
     '<div data-cond="premium">\nAt <span data-var="access_url"></span>.\n</div>\n',
+    // `data-cond` accepts only `premium`: any other value (the historical
+    // `oss` included) is well-formed HTML but not a marker the rewrite
+    // matches at all.
+    '<div data-cond="oss">\n\nx\n\n</div>\n',
+    '<div data-cond="enterprise">\n\nx\n\n</div>\n',
   ];
   for (const src of rejected) {
     assert.ok(findConditionalMarkerDefects(src).length > 0, `rejected: ${JSON.stringify(src)}`);
@@ -305,13 +323,13 @@ test("validator and rewrite agree: accepted forms are rewritten, rejected forms 
     );
   }
 
-  // An unknown tier is well-formed to the rewrite (it does not itself
-  // validate license tier names), so it still becomes a Premium annotation —
-  // but the validator flags it as a defect, since no real deployment reports
-  // that tier.
-  const unknownTier = '<div data-cond="enterprise">\n\nx\n\n</div>\n';
-  assert.ok(findConditionalMarkerDefects(unknownTier).length > 0);
-  const tree = rewrite(unknownTier);
-  assert.equal(countNamed(tree, "Premium"), 1);
-  assert.ok(!(LICENSE_TIERS as readonly string[]).includes("enterprise"));
+  // `data-cond` accepts only `premium`: any other value is well-formed HTML
+  // but the rewrite declines to treat it as a marker at all — no Premium is
+  // produced, exactly like an unclosed gate.
+  for (const nonPremiumCond of [
+    '<div data-cond="oss">\n\nx\n\n</div>\n',
+    '<div data-cond="enterprise">\n\nx\n\n</div>\n',
+  ]) {
+    assert.equal(countNamed(rewrite(nonPremiumCond), "Premium"), 0, nonPremiumCond);
+  }
 });

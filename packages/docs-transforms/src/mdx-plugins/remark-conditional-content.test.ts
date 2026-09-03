@@ -96,6 +96,37 @@ test("a static context with features: all emits an ExperimentalNote; a disabled 
   assert.match(JSON.stringify(off[0]), /After\./);
 });
 
+test("a static context with an explicit feature map emits ExperimentalNote only for a flag set to true", () => {
+  const explicit: StaticDocsRenderContext = {
+    license: "oss",
+    features: { on: true, off: false },
+    vars: {},
+  };
+  const [onNode] = run(
+    [html('<div data-feature="on">'), para([text("F.")]), html("</div>")],
+    { context: explicit },
+  );
+  assert.equal(onNode?.name, "ExperimentalNote");
+  const offOut = run(
+    [html('<div data-feature="off">'), para([text("F.")]), html("</div>"), para([text("After.")])],
+    { context: explicit },
+  );
+  assert.equal(offOut.length, 1);
+  assert.match(JSON.stringify(offOut[0]), /After\./);
+});
+
+test("a data-cond value other than premium is left un-rewritten", () => {
+  const out = run([html('<div data-cond="oss">'), para([text("Body.")]), html("</div>")]);
+  assert.equal(out[0]?.type, "html");
+  assert.equal(out[0]?.value, '<div data-cond="oss">');
+  // Unaffected by a static context: the value is checked before context
+  // resolution runs at all.
+  const withContext = run([html('<div data-cond="oss">'), para([text("Body.")]), html("</div>")], {
+    context: oss,
+  });
+  assert.equal(withContext[0]?.type, "html");
+});
+
 test("a static context resolves vars to text or nothing", () => {
   // remark parses `<span data-var="x"></span>` as two adjacent inline html
   // nodes (see the pre-existing var tests below), so the tree is built that

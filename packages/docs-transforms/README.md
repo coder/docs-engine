@@ -38,14 +38,14 @@ It lives on a subpath rather than in the package barrel so the base package stay
 A page can show a block only to deployments that qualify, and can print a deployment's own values inline.
 Both are authored as plain HTML so the corpus stays valid `.md` and still renders on GitHub.
 
-| Marker                                          | Renders when                                       |
-| ----------------------------------------------- | -------------------------------------------------- |
-| `<div data-cond="premium">…</div>`              | the deployment's license tier is exactly `premium` |
-| `<div data-cond="oss">…</div>`                  | the deployment's license tier is exactly `oss`     |
-| `<div data-feature="workspace-proxies">…</div>` | that feature flag is enabled                       |
-| `<span data-var="access_url"></span>`           | always; prints the deployment value of that name   |
+| Marker                                          | Renders                                                                                                               |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `<div data-cond="premium">…</div>`              | always; labelled `PremiumNote`/`PremiumCallout` unless the deployment's license is `premium`                          |
+| `<div data-feature="workspace-proxies">…</div>` | always; labelled `ExperimentalNote` (static) or `Experimental` (runtime), hidden only in-product when the flag is off |
+| `<span data-var="access_url"></span>`           | always; prints the deployment value of that name                                                                      |
 
-`remarkConditionalContent` rewrites these into the `Gate` and `Var` components from `@coder/docs-ui`, which read the deployment's `DocsRenderContext` at render time.
+`remarkConditionalContent` rewrites these into annotation components: `PremiumNote`/`PremiumCallout` and `ExperimentalNote` when compiled against a static context, `Premium` and `Experimental` when compiled for the runtime pipeline, and `Var` either way.
+The runtime components read the deployment's `DocsRenderContext` at render time; the static ones are already resolved at compile time.
 
 Write the markers exactly as above:
 
@@ -53,7 +53,7 @@ Write the markers exactly as above:
 - Gates are `div`s and must be closed by a matching `</div>`; deployment values are empty `span`s.
 - A gate's `<div>` starts its own HTML block (blank line before it), and its `</div>` closes it at the same level: a `</div>` indented into a list item or a paragraph does not count.
 - Deployment values sit inline in Markdown prose; a `span` inside a raw HTML block is left as written.
-- `data-cond` takes a license tier the engine knows (`oss`, `premium`), not a product name.
+- `data-cond` accepts only `premium`; a block that applies to every deployment needs no marker.
 
 Anything else is left as inert HTML, which the theme then hides, so a near miss removes the block from every reader.
 The sync catches that: `findConditionalMarkerDefects` reports each malformed marker with its file and line, and `syncDocSource` fails the build on it in strict mode (on every version, `latest` included, like an unmapped link).
