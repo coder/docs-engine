@@ -2,10 +2,12 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   IMAGE_EXTENSIONS,
+  parseExperiments,
   parseManifest,
   type DocFile,
   type DocImage,
   type DocSource,
+  type Experiment,
 } from "@coder/docs-config";
 
 /** File extensions read as documentation content when none are configured. */
@@ -147,7 +149,30 @@ export async function readDocTree(
   const manifestRaw = await readFile(manifestPath, "utf8");
   const manifest = parseManifest(JSON.parse(manifestRaw));
 
-  return { files, manifest, images };
+  // The generated experiments list is optional: refs that predate it have no
+  // file, and the sync then skips flag validation with a warning. When it is
+  // present it must parse, since a silently ignored list would let an unknown
+  // flag hide a section in-product.
+  const experimentsPath = path.join(docsRoot, "experiments.json");
+  let experiments: Experiment[] | undefined;
+  const experimentsStat = await stat(experimentsPath).catch(() => undefined);
+  if (experimentsStat?.isFile()) {
+    if (experimentsStat.size > maxFileBytes) {
+      throw new Error(
+        `@coder/docs-sources: experiments.json is ${experimentsStat.size} bytes, over the ${maxFileBytes}-byte per-file limit`,
+      );
+    }
+    try {
+      experiments = parseExperiments(JSON.parse(await readFile(experimentsPath, "utf8")));
+    } catch (error) {
+      throw new Error(
+        `@coder/docs-sources: experiments.json: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
+  }
+
+  return experiments ? { files, manifest, images, experiments } : { files, manifest, images };
 }
 
 async function walk(root: string, includeDotfiles: boolean): Promise<TreeEntry[]> {
