@@ -336,7 +336,10 @@ export interface SplitRepoCredentials {
    * `repo` with any userinfo removed. Safe to pass to `git clone`, store as
    * the configured remote, and compare against a cached clone's origin — an
    * http(s) URL is equivalent with or without credentials for that purpose.
-   * Equal to `repo` unchanged when there is nothing to split out.
+   * An http(s) `repo` is always WHATWG-normalized (`url.href`), whether or
+   * not it carried credentials, so the credentialed and credential-free forms
+   * of the same address compare equal; anything that is not an http(s) URL
+   * (ssh, scp-like, local paths) passes through as `repo` unchanged.
    */
   url: string;
   /**
@@ -367,8 +370,18 @@ export function splitRepoCredentials(repo: string): SplitRepoCredentials {
     // something this http-header mechanism applies to.
     return { url: repo };
   }
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || (!url.username && !url.password)) {
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    // ssh:// (and any other WHATWG-parseable scheme) authenticates through
+    // its own mechanism, not an HTTP header; leave the value untouched.
     return { url: repo };
+  }
+  if (!url.username && !url.password) {
+    // Already credential-free, but still return the WHATWG-normalized form
+    // (lowercased scheme/host, etc.) rather than the raw input: the
+    // credentialed branch below always normalizes via `url.href`, and
+    // `ensureClone`'s cached-origin comparison needs both branches to agree
+    // on what "the same URL" looks like for a given http(s) address.
+    return { url: url.href };
   }
   const username = decodeURIComponent(url.username);
   const password = decodeURIComponent(url.password);
