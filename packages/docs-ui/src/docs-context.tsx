@@ -5,8 +5,8 @@ import {
   parseDocsRenderContext,
   type DocsRenderContext,
 } from "@coder/docs-config";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { ExperimentalNote, PremiumNote } from "./annotations.js";
+import { createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from "react";
+import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
 
 /**
  * Where the per-deployment render context comes from (decision: DOCS-770).
@@ -133,19 +133,26 @@ export function useDocsRenderContext(): DocsRenderContext | null {
 
 /**
  * Runtime premium annotation for the in-product docs. The body always renders.
- * The first child is the `PremiumCallout` the compile step emitted; it is
- * shown for an unresolved or non-premium context and dropped once the fetched
- * context reports a premium license. The context is the deployment's own
- * entitlements, so the callout cannot be removed without the license.
+ * The `PremiumCallout` the compile step emitted is recognised by type
+ * (`child.type === PremiumCallout`), wherever it appears among the children,
+ * not by position; it is shown for an unresolved or non-premium context and
+ * dropped once the fetched context reports a premium license. The context is
+ * the deployment's own entitlements, so the callout cannot be removed without
+ * the license.
  */
 export function Premium({ children }: { children?: ReactNode }) {
   const ctx = useDocsRenderContext();
   const items = Array.isArray(children) ? children : [children];
-  const [callout, ...body] = items;
+  const callouts = items.filter(
+    (child) => isValidElement(child) && child.type === PremiumCallout,
+  );
+  const body = items.filter(
+    (child) => !(isValidElement(child) && child.type === PremiumCallout),
+  );
   if (ctx?.license === "premium") return <>{body}</>;
   return (
     <PremiumNote>
-      {callout}
+      {callouts}
       {body}
     </PremiumNote>
   );

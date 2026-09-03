@@ -76,6 +76,39 @@ test("Premium shows the callout for an unresolved or oss context and hides it fo
   assert.match(container.innerHTML, /Body\./);
 });
 
+test("Premium with no callout child renders the body under premium and oss", async () => {
+  const bodyOnly = (
+    <Premium>
+      <p>Only body.</p>
+    </Premium>
+  );
+  await render(premium, bodyOnly);
+  assert.match(container.innerHTML, /Only body\./);
+  await render({ license: "oss", features: {}, vars: {} }, bodyOnly);
+  assert.match(container.innerHTML, /Only body\./);
+  assert.match(container.innerHTML, /Premium</, "the label still shows with no callout");
+});
+
+test("Premium recognises its callout by type wherever it appears, not by position", async () => {
+  const calloutNotFirst = (
+    <Premium>
+      <p>Body before.</p>
+      <PremiumCallout>
+        <p>Callout.</p>
+      </PremiumCallout>
+      <p>Body after.</p>
+    </Premium>
+  );
+  await render(premium, calloutNotFirst);
+  assert.doesNotMatch(container.innerHTML, /Callout\./);
+  assert.match(container.innerHTML, /Body before\./);
+  assert.match(container.innerHTML, /Body after\./);
+  await render({ license: "oss", features: {}, vars: {} }, calloutNotFirst);
+  assert.match(container.innerHTML, /Callout\./);
+  assert.match(container.innerHTML, /Body before\./);
+  assert.match(container.innerHTML, /Body after\./);
+});
+
 test("Experimental renders labelled when the flag is on and nothing when off or unresolved", async () => {
   const on = (
     <Experimental flag="workspace-proxies" displayName="Workspace Proxies">
@@ -160,6 +193,28 @@ test("a fetched premium context resolves and the callout disappears; the body re
   });
   assert.doesNotMatch(container.innerHTML, /Callout\./);
   assert.match(container.innerHTML, /Body\./);
+});
+
+test("a fetched context resolves and the Experimental body appears; nothing renders before then", async () => {
+  let release: (ctx: DocsRenderContext) => void = () => {};
+  const source: DocsContextSource = {
+    fetch: () =>
+      new Promise<DocsRenderContext>((resolve) => {
+        release = resolve;
+      }),
+  };
+  const block = (
+    <Experimental flag="workspace-proxies" displayName="Workspace Proxies">
+      <p>Flag body.</p>
+    </Experimental>
+  );
+  await render(source, block);
+  assert.doesNotMatch(container.innerHTML, /Flag body\./, "nothing renders while the fetch is pending");
+  await act(async () => {
+    release({ license: "oss", features: { "workspace-proxies": true }, vars: {} });
+  });
+  assert.match(container.innerHTML, /Experimental: Workspace Proxies/);
+  assert.match(container.innerHTML, /Flag body\./);
 });
 
 test("a rejected or malformed fetch leaves the callout in place", async () => {
