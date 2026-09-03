@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { StaticDocsRenderContext } from "@coder/docs-config";
 import type { MdastNode } from "./mdast.js";
 import { remarkConditionalContent } from "./remark-conditional-content.js";
 
@@ -7,9 +8,13 @@ const html = (value: string): MdastNode => ({ type: "html", value });
 const text = (value: string): MdastNode => ({ type: "text", value });
 const para = (children: MdastNode[]): MdastNode => ({ type: "paragraph", children });
 
-function run(children: MdastNode[]): MdastNode[] {
+function run(
+  children: MdastNode[],
+  options: { context?: StaticDocsRenderContext; frontmatter?: Record<string, unknown> } = {},
+): MdastNode[] {
   const tree: MdastNode = { type: "root", children };
-  remarkConditionalContent()(tree);
+  const file = { data: { frontmatter: options.frontmatter ?? {} } };
+  remarkConditionalContent({ context: options.context })(tree, file);
   return tree.children ?? [];
 }
 
@@ -18,31 +23,130 @@ function attr(node: MdastNode, name: string): unknown {
   return attrs?.find((a) => a.name === name)?.value;
 }
 
-test("a data-cond div becomes a Gate with its content preserved", () => {
+const oss: StaticDocsRenderContext = { license: "oss", features: "all", vars: {} };
+const premium: StaticDocsRenderContext = {
+  license: "premium",
+  features: { on: true },
+  vars: { access_url: "https://x" },
+};
+
+test("without a context a data-cond div becomes a runtime Premium with the default callout", () => {
+  const [node] = run([html('<div data-cond="premium">'), para([text("Body.")]), html("</div>")]);
+  assert.equal(node?.name, "Premium");
+  const [callout, body] = node?.children ?? [];
+  assert.equal(callout?.name, "PremiumCallout");
+  assert.match(JSON.stringify(callout?.children), /Requires a Coder Premium license/);
+  assert.match(JSON.stringify(body), /Body\./);
+});
+
+test("the callout comes from premium_callout frontmatter when present, as Markdown", () => {
+  const [node] = run([html('<div data-cond="premium">'), para([text("Body.")]), html("</div>")], {
+    frontmatter: {
+      premium_callout: "Needs **Premium**. See [pricing](https://coder.com/pricing).",
+    },
+  });
+  const callout = node?.children?.[0];
+  assert.equal(callout?.name, "PremiumCallout");
+  assert.match(JSON.stringify(callout?.children), /"type":"strong"/);
+  assert.match(JSON.stringify(callout?.children), /coder\.com\/pricing/);
+});
+
+test("a static oss context emits a PremiumNote; a static premium context splices the body", () => {
+  const block = [html('<div data-cond="premium">'), para([text("Body.")]), html("</div>")];
+  const [note] = run(block, { context: oss });
+  assert.equal(note?.name, "PremiumNote");
+  assert.equal(note?.children?.[0]?.name, "PremiumCallout");
+  const out = run(block, { context: premium });
+  assert.equal(out.length, 1);
+  assert.equal(out[0]?.type, "paragraph");
+});
+
+test("without a context a data-feature div becomes a runtime Experimental with a display name", () => {
+  const [node] = run(
+    [html('<div data-feature="mcp-server-http">'), para([text("Flagged.")]), html("</div>")],
+    { frontmatter: { experiments: { "mcp-server-http": "MCP HTTP Server" } } },
+  );
+  assert.equal(node?.name, "Experimental");
+  assert.equal(attr(node as MdastNode, "flag"), "mcp-server-http");
+  assert.equal(attr(node as MdastNode, "displayName"), "MCP HTTP Server");
+});
+
+test("the display name falls back to the flag id when the page lists no experiments", () => {
+  const [node] = run([html('<div data-feature="x-y">'), para([text("F.")]), html("</div>")]);
+  assert.equal(attr(node as MdastNode, "displayName"), "x-y");
+});
+
+test("a static context with features: all emits an ExperimentalNote; a disabled flag drops the block", () => {
+  const block = [
+    html('<div data-feature="on">'),
+    para([text("F.")]),
+    html("</div>"),
+    para([text("After.")]),
+  ];
+  const [note, after] = run(block, { context: oss });
+  assert.equal(note?.name, "ExperimentalNote");
+  assert.match(JSON.stringify(after), /After\./);
+  const off = run(
+    [html('<div data-feature="off">'), para([text("F.")]), html("</div>"), para([text("After.")])],
+    {
+      context: premium,
+    },
+  );
+  assert.equal(off.length, 1);
+  assert.match(JSON.stringify(off[0]), /After\./);
+});
+
+test("a static context resolves vars to text or nothing", () => {
+  // remark parses `<span data-var="x"></span>` as two adjacent inline html
+  // nodes (see the pre-existing var tests below), so the tree is built that
+  // way here too rather than as one combined node.
+  const [p] = run(
+    [para([text("Go to "), html('<span data-var="access_url">'), html("</span>"), text(".")])],
+    { context: premium },
+  );
+  assert.deepEqual(
+    (p?.children ?? []).map((c) => c.value),
+    ["Go to ", "https://x", "."],
+  );
+  const [q] = run(
+    [para([text("Go to "), html('<span data-var="missing">'), html("</span>"), text(".")])],
+    { context: oss },
+  );
+  assert.deepEqual(
+    (q?.children ?? []).map((c) => c.value),
+    ["Go to ", "."],
+  );
+});
+
+test("an unclosed gate is still left un-rewritten with or without a context", () => {
+  const block = [html('<div data-cond="premium">'), para([text("Body.")])];
+  assert.equal(run(block)[0]?.type, "html");
+  assert.equal(run(block, { context: oss })[0]?.type, "html");
+});
+
+test("a data-cond div becomes a Premium with its content preserved", () => {
   const out = run([
     html('<div data-cond="premium">'),
     para([text("Premium body.")]),
     html("</div>"),
   ]);
   assert.equal(out.length, 1);
-  const gate = out[0] as MdastNode;
-  assert.equal(gate.type, "mdxJsxFlowElement");
-  assert.equal(gate.name, "Gate");
-  assert.equal(attr(gate, "cond"), "premium");
-  assert.equal(attr(gate, "feature"), undefined);
-  assert.match(JSON.stringify(gate.children), /Premium body\./);
+  const node = out[0] as MdastNode;
+  assert.equal(node.type, "mdxJsxFlowElement");
+  assert.equal(node.name, "Premium");
+  assert.match(JSON.stringify(node.children), /Premium body\./);
 });
 
-test("a data-feature div becomes a Gate with a feature attribute", () => {
+test("a data-feature div becomes an Experimental with a flag attribute", () => {
   const out = run([
     html('<div data-feature="workspace-proxies">'),
     para([text("Flagged body.")]),
     html("</div>"),
   ]);
-  const gate = out[0] as MdastNode;
-  assert.equal(gate.name, "Gate");
-  assert.equal(attr(gate, "feature"), "workspace-proxies");
-  assert.equal(attr(gate, "cond"), undefined);
+  const node = out[0] as MdastNode;
+  assert.equal(node.name, "Experimental");
+  assert.equal(attr(node, "flag"), "workspace-proxies");
+  assert.equal(attr(node, "cond"), undefined);
 });
 
 test("content sharing the closing delimiter's html node is kept, not dropped", () => {
@@ -53,9 +157,9 @@ test("content sharing the closing delimiter's html node is kept, not dropped", (
     para([text("Intro.")]),
     html("<table><tr><td>important</td></tr></table>\n</div>"),
   ]);
-  const gate = out[0] as MdastNode;
-  assert.equal(gate.name, "Gate");
-  assert.match(JSON.stringify(gate.children), /important/);
+  const node = out[0] as MdastNode;
+  assert.equal(node.name, "Premium");
+  assert.match(JSON.stringify(node.children), /important/);
 });
 
 test("nested plain divs inside a gate stay balanced", () => {
@@ -67,14 +171,15 @@ test("nested plain divs inside a gate stay balanced", () => {
     html("</div>"),
     para([text("After.")]),
   ]);
-  assert.equal((out[0] as MdastNode).name, "Gate");
+  assert.equal((out[0] as MdastNode).name, "Premium");
   assert.match(JSON.stringify((out[0] as MdastNode).children), /Centered premium/);
   assert.match(JSON.stringify(out[1]), /After\./);
 });
 
 test("a literal </div> inside an HTML comment does not close the gate early", () => {
   // A phantom close here would rewrite the marker but emit "Secret two." as an
-  // ungated sibling — leaking it past both the Gate and the CSS backstop.
+  // ungated sibling — leaking it past both the Premium wrapper and the CSS
+  // backstop.
   const out = run([
     html('<div data-cond="premium">'),
     para([text("Secret one.")]),
@@ -84,10 +189,10 @@ test("a literal </div> inside an HTML comment does not close the gate early", ()
     para([text("Public tail.")]),
   ]);
   assert.equal(out.length, 2);
-  const gate = out[0] as MdastNode;
-  assert.equal(gate.name, "Gate");
-  assert.match(JSON.stringify(gate.children), /Secret one\./);
-  assert.match(JSON.stringify(gate.children), /Secret two\./);
+  const node = out[0] as MdastNode;
+  assert.equal(node.name, "Premium");
+  assert.match(JSON.stringify(node.children), /Secret one\./);
+  assert.match(JSON.stringify(node.children), /Secret two\./);
   assert.doesNotMatch(JSON.stringify(out[1]), /Secret/);
 });
 
@@ -100,13 +205,13 @@ test("a literal </div> inside a quoted attribute value does not close the gate e
     html("</div>"),
   ]);
   assert.equal(out.length, 1);
-  const gate = out[0] as MdastNode;
-  assert.equal(gate.name, "Gate");
-  assert.match(JSON.stringify(gate.children), /Secret two\./);
+  const node = out[0] as MdastNode;
+  assert.equal(node.name, "Premium");
+  assert.match(JSON.stringify(node.children), /Secret two\./);
 });
 
 test("a literal </div> inside a bogus comment does not close the gate early", () => {
-  // CommonMark HTML blocks types 3-5 (`<?`, `<!x`, `<![CDATA[`) reach the
+  // CommonMark HTML block types 3-5 (`<?`, `<!x`, `<![CDATA[`) reach the
   // plugin as raw html nodes; a spec parser consumes each as a bogus comment
   // through the first `>`, swallowing the `</div>` inside.
   for (const construct of [
@@ -123,9 +228,9 @@ test("a literal </div> inside a bogus comment does not close the gate early", ()
       para([text("Public tail.")]),
     ]);
     assert.equal(out.length, 2, construct);
-    const gate = out[0] as MdastNode;
-    assert.equal(gate.name, "Gate", construct);
-    assert.match(JSON.stringify(gate.children), /Secret two\./);
+    const node = out[0] as MdastNode;
+    assert.equal(node.name, "Premium", construct);
+    assert.match(JSON.stringify(node.children), /Secret two\./);
     assert.doesNotMatch(JSON.stringify(out[1]), /Secret/);
   }
 });
@@ -153,9 +258,9 @@ test("malformed markup inside a gate makes the gate swallow every remaining sibl
     para([text("Trailing public text.")]),
   ]);
   assert.equal(out.length, 1);
-  const gate = out[0] as MdastNode;
-  assert.equal(gate.name, "Gate");
-  const gated = JSON.stringify(gate.children);
+  const node = out[0] as MdastNode;
+  assert.equal(node.name, "Premium");
+  const gated = JSON.stringify(node.children);
   assert.match(gated, /Secret C\./);
   // Fail closed: trailing content is over-hidden rather than risking a leak.
   assert.match(gated, /Trailing public text\./);
@@ -206,5 +311,5 @@ test("gates transform inside containers (list items, blockquotes)", () => {
     },
   ]);
   const li = out[0] as MdastNode;
-  assert.equal((li.children?.[0] as MdastNode).name, "Gate");
+  assert.equal((li.children?.[0] as MdastNode).name, "Premium");
 });

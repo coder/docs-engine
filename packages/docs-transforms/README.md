@@ -66,10 +66,10 @@ Gates decide what is **displayed**.
 Gated prose is compiled into the same bundle every reader downloads, so anyone can read it out of the page source regardless of the deployment's entitlements.
 Never gate a secret; gate the parts of the documentation that would only confuse or mislead a reader who cannot use them.
 
-What gating does guarantee is that it fails closed.
-Until the deployment context resolves (and if it never does), gated blocks render nothing, and any marker the pipeline did not rewrite is hidden by a theme rule rather than shown.
-Gated text is also kept out of the shared build-time search index: `coderMdxOptions` makes the structure extraction that feeds the index skip every `Gate` subtree, because that index is built once and served to every deployment.
-That is still a display property, not secrecy; the gated prose remains in the page bundle.
+Conditional-content markers compile to annotations, not gates.
+`<div data-cond="premium">` always renders; with a static context (`createCoderMdxOptions({ renderContext })`) it becomes a `PremiumNote` carrying a `PremiumCallout` unless the license is premium, and without one it becomes the runtime `Premium` component.
+`<div data-feature="<flag>">` becomes an `ExperimentalNote` (static) or the runtime `Experimental` component, which hides the block only when a fetched context does not enable the flag.
+A page sets its own callout text with `premium_callout` frontmatter (Markdown); the sync writes the display names of the flags a page uses into its `experiments` frontmatter.
 
 ## Security: the corpus is untrusted
 

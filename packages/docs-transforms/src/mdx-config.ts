@@ -1,3 +1,4 @@
+import type { StaticDocsRenderContext } from "@coder/docs-config";
 import { remarkSteps, remarkStructureDefaultOptions } from "fumadocs-core/mdx-plugins";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
@@ -9,17 +10,32 @@ import {
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
-import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
+import {
+  DEFAULT_PREMIUM_CALLOUT,
+  remarkConditionalContent,
+} from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 
+export { DEFAULT_PREMIUM_CALLOUT };
+
+export interface CoderMdxOptionsInput {
+  /**
+   * Compile conditional content against a fixed context. The public site and
+   * the offline export pass `STATIC_DOCS_RENDER_CONTEXT`; the in-product build
+   * omits it and resolves the context in the browser.
+   */
+  renderContext?: StaticDocsRenderContext;
+}
+
 /**
- * The Coder docs MDX pipeline for `fumadocs-mdx`, shared by every consumer app
- * so a `source.config.ts` only has to spread it into `defineConfig`:
+ * Build the Coder docs MDX pipeline for `fumadocs-mdx`, shared by every
+ * consumer app so a `source.config.ts` only has to spread it into
+ * `defineConfig`:
  *
  *   import { defineConfig, defineDocs } from "fumadocs-mdx/config";
- *   import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
- *   export default defineConfig({ mdxOptions: coderMdxOptions });
+ *   import { createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
+ *   export default defineConfig({ mdxOptions: createCoderMdxOptions({ renderContext }) });
  *
  * Typed as `DefaultMDXOptions` (from `fumadocs-mdx/config`), which is the object
  * arm of `defineConfig`'s `mdxOptions` field, so the annotation guarantees the
@@ -27,128 +43,137 @@ import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
  * from a framework default because the corpus renders as a static export at
  * parity with how GitHub displays it.
  */
-export const coderMdxOptions: DefaultMDXOptions = {
-  // Rewrite GitHub-style alerts (`> [!NOTE]`) into `Callout`, `<div class="tabs">`
-  // blocks into `Tabs`/`Tab`, and `<details>`/`<summary>` into `Accordions`, all
-  // before the default plugins (structure/TOC) and the rehype stage so downstream
-  // sees the rewritten tree. Tabs runs before the accordion pass so a tabs block
-  // inside a `<details>` is converted first, then wrapped. `remarkSteps`
-  // (fumadocs-core) groups consecutive `## Title [step]` headings into a numbered
-  // structure; the `[step]` markers are baked into the synced source by
-  // `normalizeStepHeadings`, so no custom step plugin runs here.
-  remarkPlugins: (v) => [
-    // Conditional-content gates run first so the structural plugins below,
-    // which recurse into children, still convert callouts/tabs inside a gate.
-    remarkConditionalContent,
-    remarkGithubCallouts,
-    remarkCoderTabs,
-    remarkDetailsAccordion,
-    remarkSteps,
-    ...v,
-  ],
-  // Gate rendering fails closed, but the search index is built from the
-  // `structuredData` that fumadocs' `remarkStructure` extracts — and that pass
-  // runs after `remarkConditionalContent` (the preset appends it after the
-  // plugins above) and by default descends into a Gate's children, so gated
-  // text would be searchable by every tier (DOCS-830). Treat a Gate as a
-  // single content block (`mdxTypes`) that stringifies to nothing
-  // (`filterElement: false`), so the structure visitor skips the whole gated
-  // subtree while the tree itself — and therefore the rendered page — is left
-  // untouched.
-  remarkStructureOptions: {
-    mdxTypes: (node) => node.name === "Gate" || remarkStructureDefaultOptions.mdxTypes(node),
-    stringify: {
-      filterElement: (node) => {
-        if (node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") {
-          if (node.name === "Gate") return false;
-          // Restate fumadocs' default allowlist: providing `filterElement`
-          // replaces it wholesale, and the default keeps these as blocks
-          // while flattening every other JSX element to its children.
-          switch (node.name) {
-            case "File":
-            case "TypeTable":
-            case "Callout":
-            case "Card":
-              return true;
-            default:
-              return "children-only";
+export function createCoderMdxOptions({
+  renderContext,
+}: CoderMdxOptionsInput = {}): DefaultMDXOptions {
+  return {
+    // Rewrite GitHub-style alerts (`> [!NOTE]`) into `Callout`, `<div class="tabs">`
+    // blocks into `Tabs`/`Tab`, and `<details>`/`<summary>` into `Accordions`, all
+    // before the default plugins (structure/TOC) and the rehype stage so downstream
+    // sees the rewritten tree. Tabs runs before the accordion pass so a tabs block
+    // inside a `<details>` is converted first, then wrapped. `remarkSteps`
+    // (fumadocs-core) groups consecutive `## Title [step]` headings into a numbered
+    // structure; the `[step]` markers are baked into the synced source by
+    // `normalizeStepHeadings`, so no custom step plugin runs here.
+    remarkPlugins: (v) => [
+      // Conditional-content annotations run first so the structural plugins
+      // below, which recurse into children, still convert callouts/tabs
+      // inside them.
+      [remarkConditionalContent, { context: renderContext }],
+      remarkGithubCallouts,
+      remarkCoderTabs,
+      remarkDetailsAccordion,
+      remarkSteps,
+      ...v,
+    ],
+    // The search index is built from `remarkStructure`'s structuredData after
+    // the plugins above run. A runtime `Experimental` block is hidden unless
+    // the deployment enables its flag, so its text must not be searchable by
+    // everyone; a `PremiumCallout` is a label, not content. Both are treated as
+    // single blocks that stringify to nothing. Premium bodies and the static
+    // `ExperimentalNote`/`PremiumNote` bodies are searchable, because every
+    // reader of those surfaces can see them.
+    remarkStructureOptions: {
+      mdxTypes: (node) =>
+        node.name === "Experimental" ||
+        node.name === "PremiumCallout" ||
+        remarkStructureDefaultOptions.mdxTypes(node),
+      stringify: {
+        filterElement: (node) => {
+          if (node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") {
+            if (node.name === "Experimental" || node.name === "PremiumCallout") return false;
+            // Restate fumadocs' default allowlist: providing `filterElement`
+            // replaces it wholesale, and the default keeps these as blocks
+            // while flattening every other JSX element to its children.
+            switch (node.name) {
+              case "File":
+              case "TypeTable":
+              case "Callout":
+              case "Card":
+                return true;
+              default:
+                return "children-only";
+            }
           }
-        }
-        return true;
+          return true;
+        },
       },
     },
-  },
-  // Doc images are copied into the bundle and referenced by root-absolute paths
-  // (/images/...). Disable Fumadocs' remark-image, which otherwise reads every
-  // image to inject width/height and hard-fails on any missing file; images
-  // render as plain <img> and the bundle is served unoptimized.
-  remarkImageOptions: false,
-  // The corpus is emitted as plain Markdown (.md), which Fumadocs compiles with
-  // NO JSX/expression parsing and by default DROPS raw HTML blocks (the corpus
-  // has <table>, <details>, etc.). Keep raw HTML and parse it with rehype-raw so
-  // those render like GitHub shows them.
-  remarkRehypeOptions: { allowDangerousHtml: true },
-  rehypePlugins: (v) => [
-    // Runs before rehype-raw, while raw HTML in the corpus is still an
-    // unparsed string: every element already in the tree at this point (a
-    // heading with its remarkHeading-assigned id, a GFM footnote link/section
-    // already namespaced by remark-rehype) is therefore trusted, not
-    // author-controlled raw HTML. Stashes their id/name so the clobber
-    // protection rehypeSanitizeCoderDocs applies below only ever touches
-    // ids/names that actually came from raw HTML. See that plugin's module
-    // for the full explanation.
-    rehypeProtectTrustedIds,
-    // Fumadocs injects MDX ESM/expression nodes (frontmatter exports, TOC,
-    // structuredData) even for .md files; rehype-raw must pass those through
-    // untouched instead of trying to serialise them as HTML. It runs first so
-    // the code highlighter sees a clean tree.
-    [
-      rehypeRaw,
-      {
-        // The sanitizer preserves exactly these node types; sharing the list
-        // means a type added to one side cannot silently be deleted by the
-        // other (the sanitizer drops node types it does not recognize).
-        passThrough: [...MDX_PASSTHROUGH_TYPES],
-      },
+    // Doc images are copied into the bundle and referenced by root-absolute paths
+    // (/images/...). Disable Fumadocs' remark-image, which otherwise reads every
+    // image to inject width/height and hard-fails on any missing file; images
+    // render as plain <img> and the bundle is served unoptimized.
+    remarkImageOptions: false,
+    // The corpus is emitted as plain Markdown (.md), which Fumadocs compiles with
+    // NO JSX/expression parsing and by default DROPS raw HTML blocks (the corpus
+    // has <table>, <details>, etc.). Keep raw HTML and parse it with rehype-raw so
+    // those render like GitHub shows them.
+    remarkRehypeOptions: { allowDangerousHtml: true },
+    rehypePlugins: (v) => [
+      // Runs before rehype-raw, while raw HTML in the corpus is still an
+      // unparsed string: every element already in the tree at this point (a
+      // heading with its remarkHeading-assigned id, a GFM footnote link/section
+      // already namespaced by remark-rehype) is therefore trusted, not
+      // author-controlled raw HTML. Stashes their id/name so the clobber
+      // protection rehypeSanitizeCoderDocs applies below only ever touches
+      // ids/names that actually came from raw HTML. See that plugin's module
+      // for the full explanation.
+      rehypeProtectTrustedIds,
+      // Fumadocs injects MDX ESM/expression nodes (frontmatter exports, TOC,
+      // structuredData) even for .md files; rehype-raw must pass those through
+      // untouched instead of trying to serialise them as HTML. It runs first so
+      // the code highlighter sees a clean tree.
+      [
+        rehypeRaw,
+        {
+          // The sanitizer preserves exactly these node types; sharing the list
+          // means a type added to one side cannot silently be deleted by the
+          // other (the sanitizer drops node types it does not recognize).
+          passThrough: [...MDX_PASSTHROUGH_TYPES],
+        },
+      ],
+      // Sanitize the raw HTML that rehype-raw just reparsed, before the default
+      // plugins run. It strips <script>/<iframe>, event-handler attributes, inline
+      // `style`, and `javascript:` URLs while leaving the passed-through MDX nodes
+      // (Tabs/Accordions/Callout, plus Fumadocs' ESM/TOC nodes) intact. Placed
+      // before Shiki (in the default `...v`) so the highlighter's own inline token
+      // styles are added afterward and survive, and before rehypeStepTocNumbers,
+      // which normalizes the `data-fd-step` this schema deliberately preserves.
+      rehypeSanitizeCoderDocs,
+      // Restores the ids/names rehypeProtectTrustedIds stashed (now that
+      // clobber-prefixing has already run and can no longer touch them),
+      // re-prefixes any raw id/name whose clobber-prefixed value landed on a
+      // trusted one by coincidence, or on a different raw bare value's already-
+      // claimed one, so no raw-HTML element ends up sharing an id or name with
+      // a trusted element or with a different raw bare value — then rewrites
+      // an in-page `#fragment` link that targeted a raw id/name to its new
+      // `user-content-` form, but only when the bare fragment would otherwise
+      // dangle, so a colliding raw id/name can never hijack a link that
+      // already resolves to a heading, footnote, or other trusted target.
+      // Markdown heading ids (including the explicit `[#id]` syntax) remain
+      // author-controlled and are NOT deduplicated by any of this: a heading
+      // may duplicate a generated footnote id, another heading, or emit a bare
+      // id with no `user-content-` prefix at all — out of scope here since
+      // deduping a trusted id would change the anchor content already links to.
+      rehypeRestoreTrustedIds,
+      // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
+      // `remarkSteps` set into a camelCased string, which makes the default
+      // `rehypeToc` drop step numbers from the TOC. Restore it to a number before
+      // the default plugins (which include `rehypeToc`) run.
+      rehypeStepTocNumbers,
+      ...v,
     ],
-    // Sanitize the raw HTML that rehype-raw just reparsed, before the default
-    // plugins run. It strips <script>/<iframe>, event-handler attributes, inline
-    // `style`, and `javascript:` URLs while leaving the passed-through MDX nodes
-    // (Tabs/Accordions/Callout, plus Fumadocs' ESM/TOC nodes) intact. Placed
-    // before Shiki (in the default `...v`) so the highlighter's own inline token
-    // styles are added afterward and survive, and before rehypeStepTocNumbers,
-    // which normalizes the `data-fd-step` this schema deliberately preserves.
-    rehypeSanitizeCoderDocs,
-    // Restores the ids/names rehypeProtectTrustedIds stashed (now that
-    // clobber-prefixing has already run and can no longer touch them),
-    // re-prefixes any raw id/name whose clobber-prefixed value landed on a
-    // trusted one by coincidence, or on a different raw bare value's already-
-    // claimed one, so no raw-HTML element ends up sharing an id or name with
-    // a trusted element or with a different raw bare value — then rewrites
-    // an in-page `#fragment` link that targeted a raw id/name to its new
-    // `user-content-` form, but only when the bare fragment would otherwise
-    // dangle, so a colliding raw id/name can never hijack a link that
-    // already resolves to a heading, footnote, or other trusted target.
-    // Markdown heading ids (including the explicit `[#id]` syntax) remain
-    // author-controlled and are NOT deduplicated by any of this: a heading
-    // may duplicate a generated footnote id, another heading, or emit a bare
-    // id with no `user-content-` prefix at all — out of scope here since
-    // deduping a trusted id would change the anchor content already links to.
-    rehypeRestoreTrustedIds,
-    // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
-    // `remarkSteps` set into a camelCased string, which makes the default
-    // `rehypeToc` drop step numbers from the TOC. Restore it to a number before
-    // the default plugins (which include `rehypeToc`) run.
-    rehypeStepTocNumbers,
-    ...v,
-  ],
-  // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,
-  // promql, output, none, url, ...). Without a fallback, Shiki throws a hard
-  // error and fails the whole build; a fallback renders unknown fences as plain
-  // text. `lazy` (the default) loads recognised languages on demand.
-  rehypeCodeOptions: {
-    lazy: true,
-    fallbackLanguage: "text",
-    themes: { light: "github-light", dark: "github-dark" },
-  },
-};
+    // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,
+    // promql, output, none, url, ...). Without a fallback, Shiki throws a hard
+    // error and fails the whole build; a fallback renders unknown fences as plain
+    // text. `lazy` (the default) loads recognised languages on demand.
+    rehypeCodeOptions: {
+      lazy: true,
+      fallbackLanguage: "text",
+      themes: { light: "github-light", dark: "github-dark" },
+    },
+  };
+}
+
+/** The runtime pipeline: conditional content resolves in the browser. */
+export const coderMdxOptions: DefaultMDXOptions = createCoderMdxOptions();

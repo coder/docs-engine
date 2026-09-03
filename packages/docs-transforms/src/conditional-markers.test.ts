@@ -81,9 +81,10 @@ test("marker spellings the rewrite does not accept are reported, not ignored", (
 });
 
 test("a tag with two marker attributes is one defect naming the ambiguity", () => {
-  // `Gate` with both cond and feature renders nothing (no defined precedence),
-  // and the rewrite does not match the tag at all. One defect for one tag,
-  // with the reason the author needs — not two "no other attributes" reports.
+  // A tag with both cond and feature attributes matches neither marker
+  // pattern (only one attribute is allowed), so the rewrite does not match
+  // the tag at all. One defect for one tag, with the reason the author
+  // needs — not two "no other attributes" reports.
   const defects = findConditionalMarkerDefects(
     '<div data-cond="premium" data-feature="workspace-proxies">\n\nx\n\n</div>\n',
   );
@@ -152,9 +153,9 @@ test("a closer indented into a list item does not close the gate, and is reporte
   assert.equal(defects.length, 1);
   assert.equal(defects[0]?.line, 1);
   assert.match(defects[0]?.reason ?? "", /never closed/);
-  // And the rewrite really does leave it: no Gate, marker attribute intact.
+  // And the rewrite really does leave it: no Premium, marker attribute intact.
   const tree = rewrite(src);
-  assert.equal(countNamed(tree, "Gate"), 0);
+  assert.equal(countNamed(tree, "Premium"), 0);
   assert.match(JSON.stringify(tree), MARKER_LEFT);
 });
 
@@ -173,7 +174,7 @@ test("an inline <div> inside a gated paragraph is not a second opener (no false 
   ].join("\n");
   assert.deepEqual(findConditionalMarkerDefects(src), []);
   const tree = rewrite(src);
-  assert.equal(countNamed(tree, "Gate"), 1);
+  assert.equal(countNamed(tree, "Premium"), 1);
   assert.doesNotMatch(JSON.stringify(tree), /data-cond=/);
 });
 
@@ -195,7 +196,7 @@ test("a gate opener glued to preceding markup is not rewritten, and is reported"
   assert.equal(defects[0]?.line, 2);
   assert.match(defects[0]?.reason ?? "", /begin its own HTML block/);
   const tree = rewrite(src);
-  assert.equal(countNamed(tree, "Gate"), 0);
+  assert.equal(countNamed(tree, "Premium"), 0);
   assert.match(JSON.stringify(tree), /data-cond=/);
 });
 
@@ -210,7 +211,7 @@ test("a var span inside a raw HTML block is not injected, and is reported", () =
   assert.equal(defects[0]?.line, 2);
   assert.match(defects[0]?.reason ?? "", /inline in Markdown prose/);
   const tree = rewrite(src);
-  assert.equal(countNamed(tree, "Gate"), 1, "the gate itself is fine");
+  assert.equal(countNamed(tree, "Premium"), 1, "the gate itself is fine");
   assert.equal(countNamed(tree, "Var"), 0);
   assert.match(JSON.stringify(tree), /data-var=/);
 });
@@ -223,7 +224,7 @@ test("a gate inside a list item is judged against the list item's children", () 
     "\n",
   );
   assert.deepEqual(findConditionalMarkerDefects(src), []);
-  assert.equal(countNamed(rewrite(src), "Gate"), 1);
+  assert.equal(countNamed(rewrite(src), "Premium"), 1);
 });
 
 // Review blocker (PR #57, finding 3): a prose mention of `data-cond=` was a
@@ -257,8 +258,7 @@ test("prose that mentions the marker syntax is not a defect", () => {
 // The validator exists to catch what the rewrite silently drops, so the two
 // must agree in both directions on the same source. One fixture drives both:
 // every accepted form is fully rewritten, and every rejected form is one the
-// rewrite really leaves alone (or, for an unknown tier, rewrites into a Gate
-// no deployment can satisfy).
+// rewrite really leaves alone.
 test("validator and rewrite agree: accepted forms are rewritten, rejected forms are not", () => {
   const accepted = [
     '<div data-cond="premium">\n\nBody.\n\n</div>\n',
@@ -279,7 +279,7 @@ test("validator and rewrite agree: accepted forms are rewritten, rejected forms 
     const tree = rewrite(src);
     assert.doesNotMatch(JSON.stringify(tree), MARKER_LEFT, `rewritten: ${JSON.stringify(src)}`);
     assert.ok(
-      countNamed(tree, "Gate") + countNamed(tree, "Var") > 0,
+      countNamed(tree, "Premium") + countNamed(tree, "Experimental") + countNamed(tree, "Var") > 0,
       `produced a component: ${JSON.stringify(src)}`,
     );
   }
@@ -305,11 +305,13 @@ test("validator and rewrite agree: accepted forms are rewritten, rejected forms 
     );
   }
 
-  // An unknown tier is well-formed to the rewrite, which produces a Gate whose
-  // cond no deployment has — hidden from everyone, so still a defect.
+  // An unknown tier is well-formed to the rewrite (it does not itself
+  // validate license tier names), so it still becomes a Premium annotation —
+  // but the validator flags it as a defect, since no real deployment reports
+  // that tier.
   const unknownTier = '<div data-cond="enterprise">\n\nx\n\n</div>\n';
   assert.ok(findConditionalMarkerDefects(unknownTier).length > 0);
   const tree = rewrite(unknownTier);
-  assert.equal(countNamed(tree, "Gate"), 1);
+  assert.equal(countNamed(tree, "Premium"), 1);
   assert.ok(!(LICENSE_TIERS as readonly string[]).includes("enterprise"));
 });

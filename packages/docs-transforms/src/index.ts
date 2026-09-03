@@ -66,5 +66,9 @@ export {
   stripTags,
 } from "./mdx-plugins/remark-details-accordion.js";
 
-export { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
+export {
+  DEFAULT_PREMIUM_CALLOUT,
+  remarkConditionalContent,
+} from "./mdx-plugins/remark-conditional-content.js";
 export { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
+export { createCoderMdxOptions } from "./mdx-config.js";
