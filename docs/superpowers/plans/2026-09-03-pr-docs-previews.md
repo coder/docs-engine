@@ -39,6 +39,9 @@ The job binds to a GitHub Environment named `docs-preview` in whichever reposito
   Record this in the security dossier when S4 ships.
 - docs-engine is a private repository.
   Two one-time settings make the cross-repository call work: docs-engine's Actions access must allow "repositories in the coder organization" to use its workflows, and coder/coder's `docs-preview` environment needs a `DOCS_ENGINE_READ_TOKEN` (a GitHub App installation token or fine-grained token with contents read on coder/docs-engine) so the job can check the engine out.
+- The build of approved content and the deploy token currently share one job.
+  A build-time compromise of the content or its tooling could tamper with the `npx vercel` invocation before it runs.
+  A two-job split, building in one job and deploying from its artifact in a second, is a later hardening for the security dossier, not part of S4.
 
 ## File structure
 
@@ -80,7 +83,9 @@ Create `apps/offlinedocs/scripts/build-output-helpers.test.mjs`:
 
 ```js
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { buildOutputConfig, staticOverrides } from "./build-output-helpers.mjs";
 
 const headers = [
@@ -144,6 +149,58 @@ test("buildOutputConfig omits the 404 fallback when the export has no 404.html",
   assert.equal(routes.some((route) => route.handle === "error"), false);
 });
 
+test("buildOutputConfig accepts every header entry in the real vercel.json and produces a valid regex for each", async () => {
+  const vercelJsonPath = fileURLToPath(new URL("../vercel.json", import.meta.url));
+  const vercelJson = JSON.parse(await readFile(vercelJsonPath, "utf8"));
+  const { routes } = buildOutputConfig({
+    headers: vercelJson.headers,
+    staticFiles: ["index.html"],
+  });
+  const headerRoutes = routes.filter((route) => route.continue === true);
+  assert.equal(headerRoutes.length, vercelJson.headers.length);
+  for (const route of headerRoutes) {
+    assert.doesNotThrow(() => new RegExp(route.src));
+  }
+});
+
+test("buildOutputConfig throws on a path-to-regexp source it cannot translate", () => {
+  assert.throws(
+    () => buildOutputConfig({ headers: [{ source: "/:path*", headers: [] }], staticFiles: [] }),
+    /:path\*/,
+  );
+});
+
+test("buildOutputConfig throws on a headers entry with a has condition", () => {
+  assert.throws(
+    () =>
+      buildOutputConfig({
+        headers: [{ source: "/(.*)", headers: [], has: [{ type: "header", key: "x-test" }] }],
+        staticFiles: [],
+      }),
+    /has/,
+  );
+});
+
+test("the trailing-slash redirect regex matches an extensionless path and rejects a real static miss", () => {
+  const { routes } = buildOutputConfig({ headers: [], staticFiles: ["index.html"] });
+  const redirect = routes.find((route) => route.status === 308);
+  const pattern = new RegExp(redirect.src);
+  assert.deepEqual("/a/b".match(pattern)?.slice(1), ["a/b"]);
+  assert.deepEqual("/admin".match(pattern)?.slice(1), ["admin"]);
+  assert.equal(pattern.test("/api/search/"), false);
+  assert.equal(pattern.test("/_next/static/x.js"), false);
+  assert.equal(pattern.test("/missing/index.html"), false);
+  assert.equal(pattern.test("/"), false);
+});
+
+test("the directory-index rewrite regex matches a trailing-slash path and rejects one with no slash", () => {
+  const { routes } = buildOutputConfig({ headers: [], staticFiles: ["index.html"] });
+  const rewrite = routes.find((route) => route.dest === "/$1/index.html");
+  const pattern = new RegExp(rewrite.src);
+  assert.deepEqual("/a/b/".match(pattern)?.slice(1), ["a/b"]);
+  assert.equal(pattern.test("/a/b"), false);
+});
+
 test("staticOverrides gives the extensionless search index a JSON content type", () => {
   assert.deepEqual(staticOverrides(["index.html", "api/search", "images/a.png"]), {
     "api/search": { contentType: "application/json" },
@@ -170,16 +227,40 @@ Create `apps/offlinedocs/scripts/build-output-helpers.mjs`:
 
 /**
  * Translate one vercel.json `headers` entry into a Build Output route.
- * vercel.json sources are path patterns like `/(.*)`; routes take anchored
- * regular expressions, and `continue: true` lets matching go on to the
- * filesystem phase so the headers attach to whatever is finally served.
+ * Only the plain `(.*)`-style sources this app's vercel.json uses are
+ * accepted, not the full path-to-regexp syntax vercel.json allows elsewhere
+ * (`:param` segments) or the `has`/`missing` conditions an entry may carry:
+ * an unrecognized key or a `:` in `source` throws rather than silently
+ * dropping a condition or emitting a broken pattern.
+ * The source is wrapped in `^…$` and compiled with `new RegExp` once so an
+ * invalid pattern throws at build time too.
+ * The source is used as a regular expression as-is, so an unescaped dot,
+ * as in `/(.*).svg`, matches any character rather than a literal dot; that
+ * only widens the match versus vercel.json's own semantics, which is a
+ * safe-side drift.
  *
  * @param {{ source: string, headers: Array<{ key: string, value: string }> }} entry
  * @returns {{ src: string, headers: Record<string, string>, continue: true }}
+ * @throws {Error} if `entry` carries a key other than `source`/`headers`, if
+ *   `source` contains `:`, or if the resulting pattern is not a valid
+ *   regular expression.
  */
 function headerRoute(entry) {
+  const extraKeys = Object.keys(entry).filter((key) => key !== "source" && key !== "headers");
+  if (extraKeys.length > 0) {
+    throw new Error(
+      `headerRoute: unsupported key(s) ${extraKeys.join(", ")} on vercel.json headers source "${entry.source}"`,
+    );
+  }
+  if (entry.source.includes(":")) {
+    throw new Error(
+      `headerRoute: source "${entry.source}" uses path-to-regexp syntax, which this build step does not translate`,
+    );
+  }
+  const src = `^${entry.source}$`;
+  new RegExp(src); // throws here, at build time, if the source is not a valid regular expression
   return {
-    src: `^${entry.source}$`,
+    src,
     headers: Object.fromEntries(entry.headers.map((header) => [header.key, header.value])),
     continue: true,
   };
@@ -230,7 +311,7 @@ export function staticOverrides(staticFiles) {
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run from `apps/offlinedocs`: `node --test scripts/build-output-helpers.test.mjs`
-Expected: 5 passing, 0 failing.
+Expected: 11 passing, 0 failing.
 
 - [ ] **Step 5: Write the script**
 
@@ -364,7 +445,7 @@ on:
         type: string
         required: true
       pr_number:
-        description: Pull request number to comment on; empty skips the comment
+        description: Pull request number to comment on; empty skips the comment. The comment can only be posted when this workflow is called from the repository that owns the pull request.
         type: string
         default: ""
       runner:
@@ -382,7 +463,7 @@ on:
         type: string
         required: true
       pr_number:
-        description: Pull request number to comment on; empty skips the comment
+        description: Pull request number to comment on; empty skips the comment. The comment can only be posted when this workflow is called from the repository that owns the pull request.
         type: string
         default: ""
       runner:
@@ -405,11 +486,10 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       VERCEL_CLI_VERSION: 59.3.0
     steps:
       - name: Validate inputs
+        shell: bash
         env:
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           CONTENT_REF: ${{ inputs.content_ref }}
@@ -419,7 +499,10 @@ jobs:
           # Inputs arrive from the caller. Refuse anything that is not the shape
           # the workflow expects before any step checks out, builds, deploys, or
           # calls an API with them.
-          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+          case "${CONTENT_REPOSITORY#*/}" in
+            .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
+          esac
           [[ "$CONTENT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "content_ref must be a full 40-hex commit SHA" >&2; exit 1; }
           [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "pr_number must be empty or numeric" >&2; exit 1; }
 
@@ -474,6 +557,8 @@ jobs:
         working-directory: engine/apps/offlinedocs
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           CONTENT_REF: ${{ inputs.content_ref }}
           PR_NUMBER: ${{ inputs.pr_number }}
@@ -646,6 +731,11 @@ The environment and secrets there are repository settings that need an admin; th
 **Interfaces:**
 - Consumes: `coder/docs-engine/.github/workflows/docs-pr-preview.yml` at the merge commit of Task 2, and coder/coder's `docs-preview` environment secrets.
 
+**Warning:** the `docs-preview` environment in coder/coder must exist, with its required reviewers configured, before the caller workflow in Step 2 lands.
+GitHub auto-creates a referenced environment with no protection rules the first time a workflow references one that does not yet exist.
+An ungated environment would build untrusted pull request content on every docs pull request with no approval gate at all.
+The deploy step would still fail for want of secrets in that case, but the build of untrusted content would already have run by then.
+
 - [ ] **Step 1: Create coder/coder's `docs-preview` environment**
 
 Required reviewers are the documentation team (people with write access); `prevent_self_review` is on so an author cannot approve their own preview.
@@ -706,14 +796,21 @@ jobs:
     with:
       content_repository: ${{ github.repository }}
       content_ref: ${{ github.event.pull_request.head.sha }}
-      pr_number: ${{ github.event.pull_request.number }}
+      pr_number: ${{ format('{0}', github.event.pull_request.number) }}
       runner: ${{ github.repository_owner == 'coder' && 'depot-ubuntu-22.04-4' || 'ubuntu-latest' }}
     secrets: inherit
 ```
 
+`format('{0}', …)` is required because `pr_number` is a `type: string` input, and passing the bare numeric `github.event.pull_request.number` there fails workflow parsing.
+
 - [ ] **Step 3: Open the coder/coder pull request and run the two acceptance checks from the spec**
 
 Open the pull request from a branch in coder/coder (not a fork) that also touches one file under `docs/`, so the workflow triggers on itself.
+
+Guidance for required reviewers: on `pull_request`, the caller workflow file GitHub Actions reads is the one on the pull request's merge commit, not the one on the base branch.
+A same-repository, non-fork author can therefore change `.github/workflows/docs-preview-deploy.yaml` itself within the same pull request that triggers the run.
+Reviewers approving the `docs-preview` environment should check the `.github/workflows/` part of the diff before approving, not only the `docs/` content.
+`prevent_self_review` stays on so the pull request's own author can never be its approving reviewer.
 
 Check 1, organization member: the `docs-preview-deploy / preview` check appears as waiting, no build log exists before approval, a docs-team member approves, the job runs, and one comment with the marker `<!-- docs-preview-deploy -->` appears carrying a `coder-docs-pr-preview-…vercel.app` URL.
 Push a second commit: the first run is cancelled, the second updates the same comment.

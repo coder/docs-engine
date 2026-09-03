@@ -30,7 +30,7 @@ on:
         type: string
         required: true
       pr_number:
-        description: Pull request number to comment on; empty skips the comment
+        description: Pull request number to comment on; empty skips the comment. The comment can only be posted when this workflow is called from the repository that owns the pull request.
         type: string
         default: ""
       runner:
@@ -48,7 +48,7 @@ on:
         type: string
         required: true
       pr_number:
-        description: Pull request number to comment on; empty skips the comment
+        description: Pull request number to comment on; empty skips the comment. The comment can only be posted when this workflow is called from the repository that owns the pull request.
         type: string
         default: ""
       runner:
@@ -71,11 +71,10 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       VERCEL_CLI_VERSION: 59.3.0
     steps:
       - name: Validate inputs
+        shell: bash
         env:
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           CONTENT_REF: ${{ inputs.content_ref }}
@@ -85,7 +84,10 @@ jobs:
           # Inputs arrive from the caller. Refuse anything that is not the shape
           # the workflow expects before any step checks out, builds, deploys, or
           # calls an API with them.
-          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+          case "${CONTENT_REPOSITORY#*/}" in
+            .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
+          esac
           [[ "$CONTENT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "content_ref must be a full 40-hex commit SHA" >&2; exit 1; }
           [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "pr_number must be empty or numeric" >&2; exit 1; }
 
@@ -140,6 +142,8 @@ jobs:
         working-directory: engine/apps/offlinedocs
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           CONTENT_REF: ${{ inputs.content_ref }}
           PR_NUMBER: ${{ inputs.pr_number }}
@@ -166,6 +170,8 @@ jobs:
           set -euo pipefail
           marker='<!-- docs-preview-deploy -->'
           body=$(printf '## Docs preview deployment\n\nRendered with docs-engine for %s: %s\n\nThe preview is behind Vercel authentication; sign in with your Coder Vercel account.\n\n%s' "$SHA" "$URL" "$marker")
+          # List first and fail loudly: a real API error must abort here rather
+          # than fall through to a POST that duplicates the comment.
           comments=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"${marker}\")) | .id")
           existing_id=$(printf '%s\n' "$comments" | head -n 1)

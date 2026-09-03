@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { buildOutputConfig, staticOverrides } from "./build-output-helpers.mjs";
 
 const headers = [
@@ -61,9 +63,62 @@ test("buildOutputConfig runs nothing but header routes before the filesystem pha
   const filesystem = routes.findIndex((route) => route.handle === "filesystem");
   assert.ok(filesystem > 0);
   for (const route of routes.slice(0, filesystem)) {
+    assert.equal(route.continue, true);
     assert.equal(route.status, undefined);
     assert.equal(route.dest, undefined);
   }
+});
+
+test("buildOutputConfig accepts every header entry in the real vercel.json and produces a valid regex for each", async () => {
+  const vercelJsonPath = fileURLToPath(new URL("../vercel.json", import.meta.url));
+  const vercelJson = JSON.parse(await readFile(vercelJsonPath, "utf8"));
+  const { routes } = buildOutputConfig({
+    headers: vercelJson.headers,
+    staticFiles: ["index.html"],
+  });
+  const headerRoutes = routes.filter((route) => route.continue === true);
+  assert.equal(headerRoutes.length, vercelJson.headers.length);
+  for (const route of headerRoutes) {
+    assert.doesNotThrow(() => new RegExp(route.src));
+  }
+});
+
+test("buildOutputConfig throws on a path-to-regexp source it cannot translate", () => {
+  assert.throws(
+    () => buildOutputConfig({ headers: [{ source: "/:path*", headers: [] }], staticFiles: [] }),
+    /:path\*/,
+  );
+});
+
+test("buildOutputConfig throws on a headers entry with a has condition", () => {
+  assert.throws(
+    () =>
+      buildOutputConfig({
+        headers: [{ source: "/(.*)", headers: [], has: [{ type: "header", key: "x-test" }] }],
+        staticFiles: [],
+      }),
+    /has/,
+  );
+});
+
+test("the trailing-slash redirect regex matches an extensionless path and rejects a real static miss", () => {
+  const { routes } = buildOutputConfig({ headers: [], staticFiles: ["index.html"] });
+  const redirect = routes.find((route) => route.status === 308);
+  const pattern = new RegExp(redirect.src);
+  assert.deepEqual("/a/b".match(pattern)?.slice(1), ["a/b"]);
+  assert.deepEqual("/admin".match(pattern)?.slice(1), ["admin"]);
+  assert.equal(pattern.test("/api/search/"), false);
+  assert.equal(pattern.test("/_next/static/x.js"), false);
+  assert.equal(pattern.test("/missing/index.html"), false);
+  assert.equal(pattern.test("/"), false);
+});
+
+test("the directory-index rewrite regex matches a trailing-slash path and rejects one with no slash", () => {
+  const { routes } = buildOutputConfig({ headers: [], staticFiles: ["index.html"] });
+  const rewrite = routes.find((route) => route.dest === "/$1/index.html");
+  const pattern = new RegExp(rewrite.src);
+  assert.deepEqual("/a/b/".match(pattern)?.slice(1), ["a/b"]);
+  assert.equal(pattern.test("/a/b"), false);
 });
 
 test("buildOutputConfig omits the 404 fallback when the export has no 404.html", () => {

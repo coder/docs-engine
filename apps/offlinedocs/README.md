@@ -39,7 +39,7 @@ The in-product embed will pass a live context fetcher instead (refer to DOCS-770
 
 ## Pull request previews
 
-`pnpm build:output` lays a finished export out as a Vercel Build Output API directory (`.vercel/output/`): `out/` becomes `static/`, and `config.json` carries the security headers from `vercel.json`, the trailing-slash redirect, directory-index resolution, and the exported 404 page.
+`pnpm build:output` lays a finished export out as a Vercel Build Output API directory (`.vercel/output/`): `out/` becomes `static/`, and `config.json` carries the security headers from `vercel.json`, directory-index resolution and the trailing-slash redirect after a filesystem miss, and the exported 404 page.
 `vercel deploy --prebuilt` uploads that directory as-is, so a preview never depends on the Vercel project's build settings.
 
 The workflow `.github/workflows/docs-pr-preview.yml` builds one commit of a content repository's `docs/` this way and deploys it to the `coder-docs-pr-preview` project.

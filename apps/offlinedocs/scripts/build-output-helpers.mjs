@@ -3,16 +3,40 @@
 
 /**
  * Translate one vercel.json `headers` entry into a Build Output route.
- * vercel.json sources are path patterns like `/(.*)`; routes take anchored
- * regular expressions, and `continue: true` lets matching go on to the
- * filesystem phase so the headers attach to whatever is finally served.
+ * Only the plain `(.*)`-style sources this app's vercel.json uses are
+ * accepted, not the full path-to-regexp syntax vercel.json allows elsewhere
+ * (`:param` segments) or the `has`/`missing` conditions an entry may carry:
+ * an unrecognized key or a `:` in `source` throws rather than silently
+ * dropping a condition or emitting a broken pattern.
+ * The source is wrapped in `^…$` and compiled with `new RegExp` once so an
+ * invalid pattern throws at build time too.
+ * The source is used as a regular expression as-is, so an unescaped dot,
+ * as in `/(.*).svg`, matches any character rather than a literal dot; that
+ * only widens the match versus vercel.json's own semantics, which is a
+ * safe-side drift.
  *
  * @param {{ source: string, headers: Array<{ key: string, value: string }> }} entry
  * @returns {{ src: string, headers: Record<string, string>, continue: true }}
+ * @throws {Error} if `entry` carries a key other than `source`/`headers`, if
+ *   `source` contains `:`, or if the resulting pattern is not a valid
+ *   regular expression.
  */
 function headerRoute(entry) {
+  const extraKeys = Object.keys(entry).filter((key) => key !== "source" && key !== "headers");
+  if (extraKeys.length > 0) {
+    throw new Error(
+      `headerRoute: unsupported key(s) ${extraKeys.join(", ")} on vercel.json headers source "${entry.source}"`,
+    );
+  }
+  if (entry.source.includes(":")) {
+    throw new Error(
+      `headerRoute: source "${entry.source}" uses path-to-regexp syntax, which this build step does not translate`,
+    );
+  }
+  const src = `^${entry.source}$`;
+  new RegExp(src); // throws here, at build time, if the source is not a valid regular expression
   return {
-    src: `^${entry.source}$`,
+    src,
     headers: Object.fromEntries(entry.headers.map((header) => [header.key, header.value])),
     continue: true,
   };
