@@ -80,6 +80,14 @@ test("a base path is stripped for matching and kept in the forwarded path", () =
   assert.equal(resolveRoute("/beta-docsx/admin/", manifest, options), null);
 });
 
+test("a protocol-relative or backslash-carrying pathname resolves to null", () => {
+  assert.equal(resolveRoute("//evil.example/x", manifest), null);
+  assert.equal(resolveRoute("///evil.example/x", manifest), null);
+  assert.equal(resolveRoute("/\\evil.example/x", manifest), null);
+  assert.equal(resolveRoute("//evil.example:8080/x", manifest), null);
+  assert.equal(resolveRoute("/@2.37//evil.example/x", manifest), null);
+});
+
 test("normalizeRouterBasePath accepts empty and single-segment paths only", () => {
   assert.equal(normalizeRouterBasePath(undefined), "");
   assert.equal(normalizeRouterBasePath(""), "");

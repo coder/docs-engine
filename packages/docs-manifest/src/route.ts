@@ -55,6 +55,12 @@ export function resolveRoute(
   manifest: Manifest,
   options: { basePath?: string } = {},
 ): RouteTarget | null {
+  // A `//`-prefixed (protocol-relative) or backslash-carrying pathname resolves
+  // against a different origin when later joined with a deployment origin via
+  // `new URL(path, deployment)`. Reject it here, before base-path stripping,
+  // so no caller can accidentally forward one downstream.
+  if (pathname.includes("//") || pathname.includes("\\")) return null;
+
   const basePath = normalizeRouterBasePath(options.basePath);
   const relative = stripBasePath(pathname, basePath);
   if (relative === null) return null;
