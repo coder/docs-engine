@@ -187,7 +187,9 @@ A `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor with no manifes
 A line or `main` whose GitHub head differs from the manifest `sha` is dispatched only when its docs tree (excluding `docs/.style/`) actually differs from the content at the manifest `sha`, not merely because the branch tip moved: `main` and release branches advance on plenty of non-docs commits, so a raw sha comparison alone would redispatch a rebuild of identical documentation every hour.
 Publishes are idempotent per ref and commit, so re-dispatching is always safe; the reconciler also defers its whole dispatch cycle while a republish or backfill run is already in flight, and skips any ref that already has a queued or running publish of its own.
 A tag whose GitHub commit differs from the manifest `sha` is never rebuilt automatically: a moved tag is the supply-chain signal the threat model names, so it is raised for a human and the published tag is left alone.
-A manifest entry whose ref no longer exists is reported as an orphan; prefix integrity itself is never the reconciler's concern; the read-back verification in the publisher (step 5 above) is what stops a corrupt upload from ever reaching the manifest in the first place.
+A manifest entry whose ref no longer exists, and a prefix whose upload index is missing or whose spot-checked files do not match it, are reported; a corrupt line is republished, a corrupt tag is flagged.
+S2 does not implement this check; the reconciler built in S2 covers manifest-versus-GitHub drift only, and the prefix-integrity pass is a follow-up.
+The publisher's own read-back verification (step 5 above) still guards every fresh publish before its manifest write; it does not catch damage to a prefix that happens after that write, which is what this follow-up would cover.
 Versions built with an older `engine` than the current one are listed as informational drift; tags are never counted as drifted on engine grounds.
 The reconciler keeps its findings in one GitHub issue that it opens when drift appears and closes when the archive is clean.
 

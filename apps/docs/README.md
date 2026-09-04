@@ -165,6 +165,7 @@ Before its first run, create the tracking label it depends on: `gh label create 
 
 It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
+It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
 It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref>` run, so an hourly tick never races or cancels a wide matrix job.
 Findings live in one open GitHub issue labelled `docs-archive-drift`, opened when drift appears and closed when the archive matches GitHub again.
 
