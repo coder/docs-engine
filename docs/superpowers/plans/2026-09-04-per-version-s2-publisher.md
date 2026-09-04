@@ -1817,7 +1817,7 @@ Assisted-by: AI"
 ### Task 8: Republish matrix, backfill, the coder/coder trigger, and the reconciler
 
 **Files:**
-- Create: `.github/workflows/republish-lines.yml`, `.github/workflows/backfill-versions.yml`, `.github/workflows/reconcile-versions.yml`, `docs/superpowers/upstream/coder-coder-docs-publish.yml`, `apps/docs/scripts/publish/reconcile.mjs`
+- Create: `.github/workflows/republish-lines.yml`, `.github/workflows/backfill-versions.yml`, `.github/workflows/reconcile-versions.yml`, `docs/superpowers/upstream/coder-coder-docs-publish.yml` (later split into `-branches.yml` and `-tags.yml`), `apps/docs/scripts/publish/reconcile.mjs`
 - Modify: `apps/docs/package.json` (script `publish:reconcile`)
 - Test: `apps/docs/scripts/publish/reconcile.test.mjs`
 
@@ -2241,7 +2241,7 @@ jobs:
 Run: `cd apps/docs && pnpm run test:publish && pnpm run lint && cd ../.. && pnpm exec biome check .github/workflows`
 
 ```bash
-git add .github/workflows/republish-lines.yml .github/workflows/backfill-versions.yml .github/workflows/reconcile-versions.yml docs/superpowers/upstream/coder-coder-docs-publish.yml apps/docs/scripts/publish/reconcile.mjs apps/docs/scripts/publish/reconcile.test.mjs apps/docs/package.json
+git add .github/workflows/republish-lines.yml .github/workflows/backfill-versions.yml .github/workflows/reconcile-versions.yml docs/superpowers/upstream/coder-coder-docs-publish-branches.yml docs/superpowers/upstream/coder-coder-docs-publish-tags.yml apps/docs/scripts/publish/reconcile.mjs apps/docs/scripts/publish/reconcile.test.mjs apps/docs/package.json
 git commit -m "ci: republish matrix, backfill, coder/coder trigger, and the hourly reconciler
 
 Assisted-by: AI"
