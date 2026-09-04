@@ -33,10 +33,10 @@ A configured base path is stripped for matching and kept in the forwarded path.
 
 ```
 pnpm --filter @coder/docs-manifest build
-pnpm --filter @coder/docs-manifest manifest -- create --slug docs-versions
-pnpm --filter @coder/docs-manifest manifest -- validate --file items.json
-pnpm --filter @coder/docs-manifest manifest -- write --file items.json
-pnpm --filter @coder/docs-manifest manifest -- show
+pnpm --filter @coder/docs-manifest manifest create --slug docs-versions
+pnpm --filter @coder/docs-manifest manifest validate --file items.json
+pnpm --filter @coder/docs-manifest manifest write --file items.json
+pnpm --filter @coder/docs-manifest manifest show
 ```
 
 `create`, `write`, and `show` read `VERCEL_TOKEN` and `VERCEL_TEAM_ID`; `write` and `show` also read `DOCS_VERSIONS_GLOBAL_CONFIG_ID`.

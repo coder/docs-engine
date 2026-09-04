@@ -12,6 +12,11 @@ test("parses each command and its required flags", () => {
   assert.throws(() => parseCliArgs(["frobnicate"]), /unknown command/);
 });
 
+test("drops leading -- separators that pnpm 10.x forwards into argv", () => {
+  assert.deepEqual(parseCliArgs(["--", "show"]), { name: "show" });
+  assert.deepEqual(parseCliArgs(["--", "--", "validate", "--file", "x"]), { name: "validate", file: "x" });
+});
+
 test("validate parses the file and prints the assembled document", async () => {
   const output = await runCli(
     { name: "validate", file: "items.json" },

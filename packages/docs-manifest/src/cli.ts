@@ -38,8 +38,21 @@ function flag(argv: string[], name: string): string {
   return value;
 }
 
+/**
+ * pnpm 10.x forwards a literal `--` separator into the script's argv instead
+ * of consuming it, for both `pnpm run manifest -- <command>` and
+ * `pnpm --filter <pkg> manifest -- <command>`. Any number of leading `--`
+ * tokens are dropped so the documented invocation and the bare form both
+ * parse the same way.
+ */
+function dropLeadingSeparators(argv: string[]): string[] {
+  let start = 0;
+  while (argv[start] === "--") start++;
+  return argv.slice(start);
+}
+
 export function parseCliArgs(argv: string[]): CliCommand {
-  const [name, ...rest] = argv;
+  const [name, ...rest] = dropLeadingSeparators(argv);
   switch (name) {
     case "create":
       return { name, slug: flag(rest, "--slug") };
@@ -110,7 +123,14 @@ export async function runCli(command: CliCommand, deps: CliDeps): Promise<string
 
 const invokedDirectly = process.argv[1]?.endsWith("cli.js") || process.argv[1]?.endsWith("cli.ts");
 if (invokedDirectly) {
-  runCli(parseCliArgs(process.argv.slice(2)), { env: process.env, readFile: (path) => readFileFromDisk(path, "utf8"), now: () => new Date() })
+  Promise.resolve()
+    .then(() =>
+      runCli(parseCliArgs(process.argv.slice(2)), {
+        env: process.env,
+        readFile: (path) => readFileFromDisk(path, "utf8"),
+        now: () => new Date(),
+      }),
+    )
     .then((output) => {
       process.stdout.write(`${output}\n`);
     })
