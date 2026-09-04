@@ -78,11 +78,34 @@ export async function writeManifestItems(target: GlobalConfigTarget, writes: Man
   });
 }
 
+/**
+ * The REST items endpoint returns an array of `{ key, value, ... }` records
+ * (with `createdAt`, `updatedAt`, and the store id alongside), unlike the SDK
+ * and the Global Config edge endpoint, which return a key-to-value map.
+ * Both shapes are accepted and normalised to the map every reader expects.
+ */
+export function itemsToRecord(items: unknown): Record<string, unknown> {
+  if (items === undefined || items === null) return {};
+  if (Array.isArray(items)) {
+    const record: Record<string, unknown> = {};
+    for (const entry of items) {
+      if (typeof entry !== "object" || entry === null || typeof (entry as { key?: unknown }).key !== "string") {
+        throw new Error("Global Config items response has an entry without a string key");
+      }
+      const { key, value } = entry as { key: string; value: unknown };
+      record[key] = value;
+    }
+    return record;
+  }
+  if (typeof items === "object") return items as Record<string, unknown>;
+  throw new Error("Global Config items response is neither an array nor an object");
+}
+
 export async function readManifestItems(target: GlobalConfigTarget): Promise<Record<string, unknown>> {
   const items = await request(target, `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`, {
     method: "GET",
   });
-  return (items ?? {}) as Record<string, unknown>;
+  return itemsToRecord(items);
 }
 
 export async function createGlobalConfig(

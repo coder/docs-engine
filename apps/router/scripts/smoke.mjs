@@ -34,7 +34,9 @@ function checkNoLeakedSecret(label, response) {
 const versions = await fetch(`${base}/versions.json`, { headers });
 check("/versions.json is 200", versions.status === 200, String(versions.status));
 check("cache-control", versions.headers.get("cache-control") === "public, max-age=60");
-check("etag present", /^"[0-9a-f]{32}"$/.test(versions.headers.get("etag") ?? ""));
+// Vercel may weaken the validator to `W/"..."` when it compresses the response
+// (Node's fetch asks for gzip); the handler accepts weak tags on If-None-Match.
+check("etag present", /^(W\/)?"[0-9a-f]{32}"$/.test(versions.headers.get("etag") ?? ""));
 check("cors", versions.headers.get("access-control-allow-origin") === "*");
 const document = await versions.json();
 check("schemaVersion 1", document.schemaVersion === 1);
