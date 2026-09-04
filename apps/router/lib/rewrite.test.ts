@@ -31,6 +31,21 @@ test("returns null for unknown versions so the router falls through to its 404",
   assert.equal(planRewrite(new URL("https://docs.example/@9.9/admin/"), manifest, {}), null);
 });
 
+test("never rewrites to an origin other than the manifest's deployment (open-proxy / bypass-secret exfiltration guard)", () => {
+  const payloads = [
+    "https://docs.example//evil.example/x",
+    "https://docs.example///evil.example/x",
+    "https://docs.example/\\evil.example/x",
+    "https://docs.example//evil.example:8080/x",
+    "https://docs.example/@2.37//evil.example/x",
+    "https://docs.example//evil.example/x?a=1",
+  ];
+  for (const href of payloads) {
+    const plan = planRewrite(new URL(href), manifest, { bypassSecret: "s3cret" });
+    assert.equal(plan, null, `expected no rewrite for ${href}`);
+  }
+});
+
 test("forwards only safe request headers", () => {
   const incoming = new Headers({
     accept: "text/html",

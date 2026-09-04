@@ -30,6 +30,20 @@ export function forwardedRequestHeaders(incoming: Headers): Headers {
   return headers;
 }
 
+/**
+ * Strip the router's base path from a pathname for matching purposes, the
+ * same rule `resolveRoute` applies internally: an exact match becomes `/`, a
+ * `<basePath>/...` pathname loses the prefix, and anything else (including no
+ * base path configured) returns the pathname unchanged when `basePath` is
+ * empty, or `null` when the pathname does not belong under a configured one.
+ */
+export function stripRouterBasePath(pathname: string, basePath: string): string | null {
+  if (basePath === "") return pathname;
+  if (pathname === basePath) return "/";
+  if (pathname.startsWith(`${basePath}/`)) return pathname.slice(basePath.length);
+  return null;
+}
+
 export function planRewrite(
   url: URL,
   manifest: Manifest,
@@ -38,6 +52,12 @@ export function planRewrite(
   const target = resolveRoute(url.pathname, manifest, { basePath: options.basePath });
   if (!target) return null;
   const destination = new URL(target.path, target.deployment);
+  // `resolveRoute` already rejects `//`- and `\`-carrying pathnames, but this
+  // origin check is the load-bearing guard against an open proxy and bypass
+  // secret exfiltration: nothing this function does may ever hand back a
+  // destination that isn't the manifest's own deployment origin, regardless of
+  // how `target.path` was produced.
+  if (destination.origin !== new URL(target.deployment).origin) return null;
   destination.search = url.search;
   const headers = new Headers();
   if (options.bypassSecret) headers.set("x-vercel-protection-bypass", options.bypassSecret);

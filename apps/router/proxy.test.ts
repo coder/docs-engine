@@ -1,3 +1,6 @@
+// Must be the first import: it sets up a global next/server's own bootstrap
+// would otherwise set up before any of its code runs. See the file for why.
+import "./lib/test-setup-async-local-storage.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ManifestReader, lineKey, parseManifestItems } from "@coder/docs-manifest";
@@ -60,6 +63,33 @@ test("rewrites a versioned path to its deployment with the bypass header", async
   }
 });
 
+test("never rewrites a protocol-relative or backslash payload to another origin, and never leaks the bypass secret to it", async () => {
+  setManifestReaderForTests(reader);
+  process.env.ARCHIVE_PROTECTION_BYPASS_SECRET = "s3cret";
+  const payloads = [
+    "https://docs.example//evil.example/x",
+    "https://docs.example///evil.example/x",
+    "https://docs.example/\\evil.example/x",
+    "https://docs.example//evil.example:8080/x",
+    "https://docs.example/@2.37//evil.example/x",
+  ];
+  try {
+    for (const href of payloads) {
+      const response = await proxy(new NextRequest(href));
+      assert.equal(isRewrite(response), false, `expected no rewrite for ${href}`);
+      assert.equal(
+        response.headers.has("x-middleware-request-x-vercel-protection-bypass"),
+        false,
+        `expected no bypass header for ${href}`,
+      );
+    }
+  } finally {
+    setManifestReaderForTests(undefined);
+    // biome-ignore lint/performance/noDelete: process.env needs a real delete
+    delete process.env.ARCHIVE_PROTECTION_BYPASS_SECRET;
+  }
+});
+
 test("rewrites root paths to the mainline deployment and unknown ids fall through", async () => {
   setManifestReaderForTests(reader);
   try {
@@ -67,6 +97,29 @@ test("rewrites root paths to the mainline deployment and unknown ids fall throug
     assert.equal(getRewrittenUrl(root), `${DEPLOYMENT}/admin/`);
     const unknown = await proxy(new NextRequest("https://docs.example/@9.9/admin/"));
     assert.equal(isRewrite(unknown), false);
+  } finally {
+    setManifestReaderForTests(undefined);
+  }
+});
+
+test("without a base path, a trailing slash on /versions.json still reaches the router's own route", async () => {
+  const response = await proxy(new NextRequest("https://docs.example/versions.json/"));
+  assert.equal(isRewrite(response), true);
+  assert.equal(getRewrittenUrl(response), "https://docs.example/versions.json");
+});
+
+test("a manifest read failure degrades to a 503 instead of a 500 across the whole site", async () => {
+  setManifestReaderForTests({
+    read: async () => {
+      throw new Error("store down");
+    },
+  });
+  try {
+    const response = await proxy(new NextRequest("https://docs.example/admin/"));
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(await response.text(), "Documentation is temporarily unavailable.");
   } finally {
     setManifestReaderForTests(undefined);
   }

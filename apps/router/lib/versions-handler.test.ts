@@ -46,4 +46,19 @@ test("a reader failure before any snapshot yields a 503 with no cache", async ()
   const response = await failing(new Request("https://docs.example/versions.json"));
   assert.equal(response.status, 503);
   assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+});
+
+test("If-None-Match matching tolerates a weak validator, a list, and the wildcard (RFC 9110)", async () => {
+  const first = await handler(new Request("https://docs.example/versions.json"));
+  const etag = first.headers.get("etag") ?? "";
+
+  const weak = await handler(new Request("https://docs.example/versions.json", { headers: { "if-none-match": `W/${etag}` } }));
+  assert.equal(weak.status, 304);
+
+  const list = await handler(new Request("https://docs.example/versions.json", { headers: { "if-none-match": `"a", ${etag}` } }));
+  assert.equal(list.status, 304);
+
+  const wildcard = await handler(new Request("https://docs.example/versions.json", { headers: { "if-none-match": "*" } }));
+  assert.equal(wildcard.status, 304);
 });
