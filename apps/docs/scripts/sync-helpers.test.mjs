@@ -48,6 +48,18 @@ test("githubBlobSourceLink builds blob URLs from the parsed owner/name", () => {
   assert.equal(ssh("docs/a.md"), "https://github.com/coder/coder/blob/main/docs/a.md");
 });
 
+// Single-version mode (DOCS_ROOT) has no DOCS_REPO to derive a source link
+// from, so sync-docs.mjs falls back to DOCS_SOURCE_REPO; this is the shape
+// that fallback call takes, with a branch-style ref rather than a tag.
+test("githubBlobSourceLink covers the DOCS_ROOT source-repo fallback", () => {
+  const link = githubBlobSourceLink("https://github.com/coder/coder", "release/2.36");
+  const url = link("docs/README.md");
+  assert.match(url, /coder\/coder/);
+  assert.match(url, /release\/2\.36/);
+
+  assert.equal(githubBlobSourceLink(undefined, "release/2.36"), undefined);
+});
+
 test("githubBlobSourceLink omits the link for non-github.com corpora", () => {
   assert.equal(githubBlobSourceLink(undefined, "main"), undefined);
   assert.equal(githubBlobSourceLink("/tmp/checkouts/coder", "main"), undefined);

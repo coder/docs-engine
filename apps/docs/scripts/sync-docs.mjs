@@ -15,8 +15,9 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { syncDocSource } from "@coder/docs-build";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
-import { createGitRefsProvider } from "@coder/docs-sources";
+import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
+import { singleVersionFromEnv } from "./single-version.mjs";
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
@@ -64,8 +65,20 @@ async function ensureFixtureRepo() {
 // A deploy must never silently publish the fixture corpus.
 assertDeployHasCorpus(process.env);
 
-const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
-console.log(`[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`);
+const single = singleVersionFromEnv(process.env);
+let provider;
+if (single) {
+  const docsRoot = process.env.DOCS_ROOT;
+  if (!docsRoot) {
+    throw new Error("single-version mode (DOCS_VERSION_ID) needs DOCS_ROOT, the docs/ tree to sync");
+  }
+  provider = createLocalTreeProvider({ docsRoot, version: single });
+  console.log(`[sync] corpus: local tree at ${docsRoot} as version ${single.id} (${single.ref})`);
+} else {
+  const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
+  console.log(`[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`);
+  provider = createGitRefsProvider({ repo, versions, cacheDir });
+}
 
 // Start from an empty content/ so switching between the fixture and a real
 // corpus never leaves a stale version directory behind. Clear the slug
@@ -74,7 +87,6 @@ console.log(`[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.
 await rm(path.join(appDir, "content"), { recursive: true, force: true });
 await rm(slugManifestPath(appDir), { force: true });
 
-const provider = createGitRefsProvider({ repo, versions, cacheDir });
 // Latest syncs last: images share one unversioned public/, so the version
 // synced last wins path collisions, and that must be the pinned release.
 const slugEntries = [];
@@ -90,7 +102,7 @@ for (const version of latestLastSyncOrder(versions)) {
     baseUrl: versionBaseUrl(version),
     rootTitle: "Home",
     strict,
-    sourceLink: githubBlobSourceLink(process.env.DOCS_REPO, version.ref),
+    sourceLink: githubBlobSourceLink(process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO, version.ref),
   });
   slugEntries.push({ id: version.id, pages: result.pages });
   console.log(
