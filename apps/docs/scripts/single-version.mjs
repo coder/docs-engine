@@ -53,6 +53,16 @@ export function assertPublishInputs(env) {
       "DOCS_PUBLISH=1 but DOCS_ROOT is not set: refusing to build the fixture corpus for a publish.",
     );
   }
+  // Consumed only by sync-docs.mjs's githubBlobSourceLink, inside the turbo
+  // `sync` task: a turbo.json regression that strips only this variable
+  // passes DOCS_VERSION_ID/DOCS_ROOT and the exactly-one-slug check, and
+  // every page ships without its edit-this-page link, silently
+  // (task 7 review D6).
+  if (!env.DOCS_SOURCE_REPO) {
+    throw new Error(
+      "DOCS_PUBLISH=1 but DOCS_SOURCE_REPO is not set: every page would ship without its edit-this-page link.",
+    );
+  }
 }
 
 /** "" or "/segment[/segment]" with no trailing slash; anything else throws. */

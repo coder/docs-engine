@@ -7,16 +7,20 @@
 #   build   — no secrets but the optional engine read token. Resolves the
 #             ref, checks out the content at that commit, runs the engine's
 #             plugin chain over it (`next build`), lays the export out, and
-#             uploads the result as a workflow artifact. A build task that
-#             can run arbitrary code from `coder/coder` never sees
+#             uploads the laid-out export — content only, never control
+#             data — as a workflow artifact. A build task that can run
+#             arbitrary code from `coder/coder` never sees
 #             BLOB_READ_WRITE_TOKEN, the mirror token, or the manifest
-#             write token.
+#             write token, and nothing it could rewrite on disk after it
+#             runs (e.g. plan.json) is trusted downstream: `publish`
+#             regenerates the plan itself from the engine-only checkout
+#             (task 7 review D1).
 #   publish — needs: build, bound to the docs-publish environment. Checks
 #             out the engine only, never the content, downloads the build
 #             artifact (static files; nothing from it is ever executed as
-#             code here), then: (tag already published? stop) → upload →
-#             read back → one manifest write → mirror → cleanup →
-#             previous-mainline dispatch.
+#             code here), regenerates the plan from inputs.ref, then: (tag
+#             already published? stop) → upload → read back → one manifest
+#             write → mirror → cleanup → previous-mainline dispatch.
 #
 # Order matters within `publish`: nothing a reader can reach changes before
 # the manifest write, and that write never happens for a prefix that failed
@@ -25,6 +29,17 @@
 # any failure is safe; "a tag is published once" is enforced solely by the
 # tag-exists check, never by refusing to overwrite an archive object
 # (task 7 review I2).
+#
+# Deployment preconditions (Task 9's runbook owns these; noted here so
+# neither is lost before then):
+#   - DOCS_ENGINE_READ_TOKEN, if set, must be an ordinary repository
+#     secret, not one scoped to the docs-publish environment: `build` has
+#     no `environment:` and could not read an environment-scoped secret
+#     (see its engine-checkout step below).
+#   - vars.DOCS_BASE_PATH must likewise be a repository variable, not a
+#     docs-publish environment variable, for the same reason. A mismatch
+#     lays the archive out under the wrong path and `verify.mjs` fails
+#     loudly against the wrong prefix — no bad publish, but a confusing one.
 name: publish-version
 
 on:
@@ -200,22 +215,36 @@ jobs:
           pnpm --filter @coder/docs-site archive:layout
 
       - name: Stage the artifact
+        # archive/ only — never plan.json. plan.json decides the manifest
+        # key, the whole support map, and whether this becomes the
+        # mainline; sha.txt would be equally redundant (`publish` reads the
+        # commit from this job's own `sha` output, produced before this
+        # step ever ran). See the upload step below for why (task 7 review
+        # D1).
         working-directory: engine/apps/docs
-        env:
-          SHA: ${{ steps.resolve.outputs.sha }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/artifact"
           cp -r .archive "$RUNNER_TEMP/artifact/archive"
-          cp "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/artifact/plan.json"
-          printf '%s' "$SHA" > "$RUNNER_TEMP/artifact/sha.txt"
 
       - name: Upload the built version as a workflow artifact
+        # Invariant: this artifact carries content only, never control
+        # data. It is exactly the laid-out export this job built from
+        # untrusted input — nothing that decides *what the manifest write
+        # says* travels through it. `publish` regenerates plan.json itself,
+        # from the engine-only checkout, rather than trusting a copy that
+        # sat on disk while `next build` ran over that untrusted input in
+        # this same job (task 7 review D1).
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: publish-${{ steps.resolve.outputs.sha }}
           path: ${{ runner.temp }}/artifact
-          retention-days: 1
+          # 3 days: long enough that re-running only the failed `publish`
+          # job the next business day still finds the artifact; re-running
+          # the whole workflow from scratch is always safe regardless
+          # (uploads always allow overwrite — I2), so this only affects
+          # convenience (task 7 review D2).
+          retention-days: 3
           if-no-files-found: error
 
   publish:
@@ -271,6 +300,32 @@ jobs:
           set -euo pipefail
           pnpm turbo run build --filter='./packages/*'
 
+      - name: Regenerate the plan
+        # plan.json decides the manifest key, the whole support map, and
+        # whether this becomes the mainline (items.mjs derives all of it
+        # from the plan, not from the workflow). It must never come from
+        # the build artifact: that copy sat on disk in `build` while
+        # `next build` ran over untrusted content in the same job, so a
+        # malicious page could have rewritten it before it was staged.
+        # `publish:plan` is a pure function of `inputs.ref` and the engine
+        # at github.workflow_sha — the only commit this job ever reads code
+        # from — and needs no secret, so regenerating it here from this
+        # job's own engine-only checkout closes that gap entirely
+        # (task 7 review D1). needs.build.outputs.kind/id/root are exempt
+        # from this concern on their own terms: they were captured by the
+        # Actions service from $GITHUB_OUTPUT when `build`'s "Plan the
+        # publish" step completed, which is before that job's content
+        # checkout or build step ever runs — a later step's filesystem
+        # tampering cannot retroactively change an output already recorded
+        # for an earlier one.
+        id: plan
+        working-directory: engine/apps/docs
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          pnpm run --silent publish:plan -- "$REF" > "$RUNNER_TEMP/plan.json"
+
       - name: Download the built version
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -294,16 +349,27 @@ jobs:
             echo "skipped=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Read the store's current mainline before this publish
-        id: store-mainline
-        if: needs.build.outputs.kind == 'line'
-        working-directory: engine
+      - name: Read the previous mainline before this publish
+        # Routed through `publish:plan -- --previous-mainline`, the one
+        # place the "did the mainline actually move" rule and its support
+        # filter live (plan.mjs's previousMainline, also covered by
+        # plan.test.mjs) — not reimplemented here against the raw store
+        # value, which would dispatch a republish of a line that has since
+        # left the support matrix (task 7 review D3). Reads the store
+        # before the manifest write below, same reasoning as before: after
+        # that write the store's mainline always equals this id, so the
+        # function's own "unchanged" guard would otherwise swallow every
+        # real move too.
+        id: previous-mainline
+        if: needs.build.outputs.kind == 'line' && needs.build.outputs.root == 'true'
+        working-directory: engine/apps/docs
         env:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          NEW_MAINLINE: ${{ needs.build.outputs.id }}
         run: |
           set -euo pipefail
-          store_mainline=$(pnpm --filter @coder/docs-manifest --silent manifest show | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);process.stdout.write(j.items.mainline ?? "")})')
-          echo "store_mainline=$store_mainline" >> "$GITHUB_OUTPUT"
+          previous=$(pnpm run --silent publish:plan -- --previous-mainline "$NEW_MAINLINE")
+          echo "previous_mainline=$previous" >> "$GITHUB_OUTPUT"
 
       - name: Upload to the archive
         if: steps.existing.outputs.skipped != 'true'
@@ -328,9 +394,14 @@ jobs:
           PREFIX: ${{ steps.deployment.outputs.prefix }}
         run: |
           set -euo pipefail
-          pnpm run --silent publish:verify -- --prefix "$PREFIX" --plan "$RUNNER_TEMP/artifact/plan.json"
+          pnpm run --silent publish:verify -- --prefix "$PREFIX" --plan "$RUNNER_TEMP/plan.json"
 
       - name: Look up the GitHub release for a tag
+        # A 404 also covers "this token cannot see content_repository at
+        # all" (a private or renamed repo), indistinguishable here from "no
+        # release for this tag" — harmless while coder/coder is public;
+        # revisit if content_repository is ever pointed at a private fork
+        # (task 7 review D5).
         if: steps.existing.outputs.skipped != 'true' && needs.build.outputs.kind == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -365,7 +436,7 @@ jobs:
         run: |
           set -euo pipefail
           release=(); [[ -f "$RUNNER_TEMP/release.json" ]] && release=(--release "$RUNNER_TEMP/release.json")
-          pnpm --filter @coder/docs-site --silent publish:items -- --plan "$RUNNER_TEMP/artifact/plan.json" --sha "$SHA" --engine "$ENGINE" --deployment "$URL" "${release[@]}" --out "$RUNNER_TEMP/items.json"
+          pnpm --filter @coder/docs-site --silent publish:items -- --plan "$RUNNER_TEMP/plan.json" --sha "$SHA" --engine "$ENGINE" --deployment "$URL" "${release[@]}" --out "$RUNNER_TEMP/items.json"
           pnpm --filter @coder/docs-manifest --silent manifest write --file "$RUNNER_TEMP/items.json"
 
       - name: Refresh the public mirror
@@ -394,21 +465,16 @@ jobs:
           pnpm run --silent publish:cleanup
 
       - name: Republish the previous mainline line under its prefix
-        # store_mainline was read before this run's manifest write, so
-        # comparing it against the id just published tells whether the root
-        # actually moved — the plan's own `root` flag alone cannot: it is
-        # true for every publish of the current mainline line, including a
-        # routine republish that changes nothing (task 7 review I3).
-        if: >-
-          steps.existing.outputs.skipped != 'true' &&
-          needs.build.outputs.kind == 'line' &&
-          needs.build.outputs.root == 'true' &&
-          steps.store-mainline.outputs.store_mainline != '' &&
-          steps.store-mainline.outputs.store_mainline != needs.build.outputs.id
+        # previous-mainline was read before this run's manifest write and
+        # already answers "did the mainline actually move, to a still-
+        # supported line" (task 7 review I3, D3) — empty means no, whether
+        # because this is a routine republish of the line that was already
+        # mainline or because there is no other supported line to move.
+        if: steps.existing.outputs.skipped != 'true' && steps.previous-mainline.outputs.previous_mainline != ''
         working-directory: engine/apps/docs
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS: ${{ steps.store-mainline.outputs.store_mainline }}
+          PREVIOUS: ${{ steps.previous-mainline.outputs.previous_mainline }}
           NEW_MAINLINE: ${{ needs.build.outputs.id }}
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
         run: |

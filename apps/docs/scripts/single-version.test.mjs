@@ -55,11 +55,27 @@ test("assertPublishInputs throws when DOCS_PUBLISH=1 but the single-version env 
     () => assertPublishInputs({ DOCS_PUBLISH: "1", DOCS_VERSION_ID: "2.37", DOCS_VERSION_REF: "release/2.37" }),
     /DOCS_ROOT/,
   );
+  assert.throws(
+    () =>
+      assertPublishInputs({
+        DOCS_PUBLISH: "1",
+        DOCS_VERSION_ID: "2.37",
+        DOCS_VERSION_REF: "release/2.37",
+        DOCS_ROOT: "/tmp/docs",
+      }),
+    /DOCS_SOURCE_REPO/,
+  );
 });
 
 test("assertPublishInputs passes a complete single-version publish environment", () => {
   assert.doesNotThrow(() =>
-    assertPublishInputs({ DOCS_PUBLISH: "1", DOCS_VERSION_ID: "2.37", DOCS_VERSION_REF: "release/2.37", DOCS_ROOT: "/tmp/docs" }),
+    assertPublishInputs({
+      DOCS_PUBLISH: "1",
+      DOCS_VERSION_ID: "2.37",
+      DOCS_VERSION_REF: "release/2.37",
+      DOCS_ROOT: "/tmp/docs",
+      DOCS_SOURCE_REPO: "https://github.com/coder/coder",
+    }),
   );
 });
 
