@@ -31,6 +31,30 @@ export function singleVersionFromEnv(env) {
   return version;
 }
 
+/**
+ * The publisher workflow sets DOCS_PUBLISH=1 so a run whose single-version
+ * environment gets stripped or is otherwise incomplete fails loudly instead
+ * of silently falling back to the multi-version fixture corpus and shipping
+ * it as the requested version (task 7 review C1: Turborepo's strict env
+ * mode drops any variable a task does not declare in its `env` array).
+ *
+ * @param {Record<string, string | undefined>} env
+ */
+export function assertPublishInputs(env) {
+  if (env.DOCS_PUBLISH !== "1") return;
+  if (!singleVersionFromEnv(env)) {
+    throw new Error(
+      "DOCS_PUBLISH=1 but DOCS_VERSION_ID is not set: refusing to build the fixture corpus for a publish. " +
+        "This usually means a build task is missing DOCS_VERSION_* from its turbo.json env array.",
+    );
+  }
+  if (!env.DOCS_ROOT) {
+    throw new Error(
+      "DOCS_PUBLISH=1 but DOCS_ROOT is not set: refusing to build the fixture corpus for a publish.",
+    );
+  }
+}
+
 /** "" or "/segment[/segment]" with no trailing slash; anything else throws. */
 export function normalizeBasePath(value) {
   if (value === undefined || value === "") return "";

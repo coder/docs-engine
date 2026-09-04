@@ -53,6 +53,26 @@ export function contentTypeFor(path) {
   return TYPES.get(ext) ?? "application/octet-stream";
 }
 
+/**
+ * The layout step trusts that the sync it just ran produced exactly one
+ * version's content. If Turborepo strips the single-version environment and
+ * sync falls back to the multi-version fixture corpus, the slug manifest
+ * carries more keys than the one version being published — this throws
+ * instead of laying that corpus out and publishing it as the requested
+ * version (task 7 review C1c).
+ *
+ * @param {Record<string, unknown>} slugManifest - parsed slug-manifest.json
+ * @param {string} versionId - the DOCS_VERSION_ID this build is publishing
+ */
+export function assertSingleVersionSynced(slugManifest, versionId) {
+  const keys = Object.keys(slugManifest);
+  if (keys.length !== 1 || keys[0] !== versionId) {
+    throw new Error(
+      `archive-layout: expected the sync to have produced exactly one version (${versionId}), found ${JSON.stringify(keys)}; refusing to publish the wrong corpus`,
+    );
+  }
+}
+
 /** `_publish.json`: what a prefix contains, so a read-back can prove it. */
 export function buildPublishIndex({ engine, entries }) {
   if (!/^[0-9a-f]{40}$/.test(engine)) throw new Error(`engine must be a 40-hex commit: ${engine}`);

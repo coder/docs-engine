@@ -17,7 +17,7 @@ import { syncDocSource } from "@coder/docs-build";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
-import { singleVersionFromEnv } from "./single-version.mjs";
+import { assertPublishInputs, singleVersionFromEnv } from "./single-version.mjs";
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
@@ -64,6 +64,9 @@ async function ensureFixtureRepo() {
 
 // A deploy must never silently publish the fixture corpus.
 assertDeployHasCorpus(process.env);
+// Nor must the publisher, whose single-version environment can be stripped
+// by a build tool (Turborepo's strict env mode) it does not itself control.
+assertPublishInputs(process.env);
 
 const single = singleVersionFromEnv(process.env);
 let provider;

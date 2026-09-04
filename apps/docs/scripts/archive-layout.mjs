@@ -8,8 +8,9 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildPublishIndex, layoutPlan } from "./archive-layout-helpers.mjs";
+import { assertSingleVersionSynced, buildPublishIndex, layoutPlan } from "./archive-layout-helpers.mjs";
 import { normalizeBasePath, singleVersionFromEnv, versionAssetPrefix } from "./single-version.mjs";
+import { slugManifestPath } from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outDir = path.join(appDir, "out");
@@ -19,6 +20,12 @@ const single = singleVersionFromEnv(process.env);
 if (!single) throw new Error("archive-layout: set DOCS_VERSION_ID; this layout is for single-version builds");
 const engine = process.env.DOCS_ENGINE_SHA;
 if (!engine) throw new Error("archive-layout: set DOCS_ENGINE_SHA to the docs-engine commit");
+// The sync that produced out/ must have synced exactly this one version: if
+// an upstream build task silently fell back to the multi-version fixture
+// corpus (task 7 review C1), the slug manifest it wrote carries more than
+// one key and this refuses to lay that corpus out as the requested version.
+const slugManifest = JSON.parse(await readFile(slugManifestPath(appDir), "utf8"));
+assertSingleVersionSynced(slugManifest, single.id);
 const basePath = normalizeBasePath(process.env.DOCS_BASE_PATH);
 const assetPrefix = versionAssetPrefix(single, basePath);
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeBasePath, singleVersionFromEnv, versionAssetPrefix } from "./single-version.mjs";
+import { assertPublishInputs, normalizeBasePath, singleVersionFromEnv, versionAssetPrefix } from "./single-version.mjs";
 
 test("no DOCS_VERSION_ID means no single version", () => {
   assert.equal(singleVersionFromEnv({}), undefined);
@@ -42,6 +42,25 @@ test("normalizeBasePath accepts empty or a single leading-slash path", () => {
   assert.equal(normalizeBasePath("/beta-docs/"), "/beta-docs");
   assert.throws(() => normalizeBasePath("beta-docs"), /leading slash/);
   assert.throws(() => normalizeBasePath("/a//b"), /empty segment/);
+});
+
+test("assertPublishInputs is a no-op when DOCS_PUBLISH is unset", () => {
+  assert.doesNotThrow(() => assertPublishInputs({}));
+  assert.doesNotThrow(() => assertPublishInputs({ DOCS_PUBLISH: "0" }));
+});
+
+test("assertPublishInputs throws when DOCS_PUBLISH=1 but the single-version env is stripped or incomplete", () => {
+  assert.throws(() => assertPublishInputs({ DOCS_PUBLISH: "1" }), /DOCS_VERSION_ID/);
+  assert.throws(
+    () => assertPublishInputs({ DOCS_PUBLISH: "1", DOCS_VERSION_ID: "2.37", DOCS_VERSION_REF: "release/2.37" }),
+    /DOCS_ROOT/,
+  );
+});
+
+test("assertPublishInputs passes a complete single-version publish environment", () => {
+  assert.doesNotThrow(() =>
+    assertPublishInputs({ DOCS_PUBLISH: "1", DOCS_VERSION_ID: "2.37", DOCS_VERSION_REF: "release/2.37", DOCS_ROOT: "/tmp/docs" }),
+  );
 });
 
 test("the asset prefix carries the base path and, off the root, the version prefix", () => {

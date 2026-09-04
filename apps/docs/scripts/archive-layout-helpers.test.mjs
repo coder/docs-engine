@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildPublishIndex, contentTypeFor, layoutPlan } from "./archive-layout-helpers.mjs";
+import { assertSingleVersionSynced, buildPublishIndex, contentTypeFor, layoutPlan } from "./archive-layout-helpers.mjs";
 
 const files = ["index.html", "admin/index.html", "admin/index.txt", "_next/static/chunks/a.js", "api/search", "images/logo.svg", "404.html"];
 
@@ -40,6 +40,16 @@ test("content types follow the extension, with the search index as JSON", () => 
   assert.equal(contentTypeFor("images/logo.svg"), "image/svg+xml");
   assert.equal(contentTypeFor("fonts/x.woff2"), "font/woff2");
   assert.equal(contentTypeFor("weird.bin"), "application/octet-stream");
+});
+
+test("assertSingleVersionSynced passes when the slug manifest has exactly the requested version", () => {
+  assert.doesNotThrow(() => assertSingleVersionSynced({ "2.37": [] }, "2.37"));
+});
+
+test("assertSingleVersionSynced throws for the multi-version fixture corpus or a mismatched id", () => {
+  assert.throws(() => assertSingleVersionSynced({ "0.2": [], "0.1": [], main: [] }, "2.37"), /expected the sync/);
+  assert.throws(() => assertSingleVersionSynced({ "0.1": [] }, "2.37"), /expected the sync/);
+  assert.throws(() => assertSingleVersionSynced({}, "2.37"), /expected the sync/);
 });
 
 test("the publish index records every file with its hash and type", () => {

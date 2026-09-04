@@ -44,10 +44,18 @@ const desc = (a, b) => b.localeCompare(a, undefined, { numeric: true });
  * When the mainline moves, the previous mainline must be republished under
  * its prefix: the highest supported line other than the new mainline that
  * the store already holds, or undefined when there is none.
+ *
+ * Returns undefined without looking any further when the store's current
+ * `mainline` already equals `newMainline` — that is "no move happened",
+ * whether because this is a routine republish of the line that has been
+ * mainline all along or because the caller queried after already writing
+ * the new value. Callers that need the previous line for a *pending* move
+ * must read this before writing the new mainline (task 7 review I3).
  */
 export function previousMainline(items, newMainline, versions = realVersions) {
-  const support = deriveSupportMatrix(versions);
   const manifest = parseManifestItems(items);
+  if (manifest.mainline === newMainline) return undefined;
+  const support = deriveSupportMatrix(versions);
   return [...manifest.lines.keys()].filter((id) => id !== newMainline && id in support).sort(desc)[0];
 }
 

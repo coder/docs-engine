@@ -38,10 +38,21 @@ test("publishEnv renders the build environment", () => {
   assert.equal(publishEnv(planPublish("v2.36.4", versions)).DOCS_VERSION_ROOT, undefined);
 });
 
-test("previousMainline is the highest other supported line present in the store", () => {
+test("previousMainline is the highest other supported line present in the store, when the mainline is actually moving", () => {
   const sha = "a".repeat(40);
   const line = (id) => ({ id, label: `v${id}`, ref: `release/${id}`, sha, deployment: "https://x.private.blob.vercel-storage.com/versions/x/y", publishedAt: "2026-09-05T00:00:00Z" });
-  const items = { "line_2-37": line("2.37"), "line_2-36": line("2.36"), "line_2-29": line("2.29"), "line_2-20": line("2.20"), mainline: "2.37" };
+  // The store's mainline is still "2.36": publishing 2.37 as the new root
+  // has not been written yet, so this is a real move.
+  const items = { "line_2-37": line("2.37"), "line_2-36": line("2.36"), "line_2-29": line("2.29"), "line_2-20": line("2.20"), mainline: "2.36" };
   assert.equal(previousMainline(items, "2.37", versions), "2.36");
   assert.equal(previousMainline({ "line_2-37": line("2.37"), mainline: "2.37" }, "2.37", versions), undefined);
+});
+
+test("previousMainline is undefined when the store's mainline already matches the new id — no move, nothing to republish", () => {
+  const sha = "a".repeat(40);
+  const line = (id) => ({ id, label: `v${id}`, ref: `release/${id}`, sha, deployment: "https://x.private.blob.vercel-storage.com/versions/x/y", publishedAt: "2026-09-05T00:00:00Z" });
+  // A routine republish of the line that is already mainline: even though
+  // other supported lines exist, there is no move to react to.
+  const items = { "line_2-37": line("2.37"), "line_2-36": line("2.36"), "line_2-29": line("2.29"), mainline: "2.37" };
+  assert.equal(previousMainline(items, "2.37", versions), undefined);
 });

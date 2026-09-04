@@ -5,8 +5,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const run = (args, env) => {
-  const result = spawnSync("pnpm", args, { cwd: appDir, env: { ...process.env, ...env }, stdio: "inherit" });
+// The publisher workflow builds through `pnpm turbo run build
+// --filter=@coder/docs-site`, not a plain `pnpm run build` inside apps/docs:
+// Turborepo only passes through the environment variables a task declares
+// (turbo.json), so this must go through turbo too, from the repo root, or a
+// regression there (task 7 review C1) would build and pass with the
+// fixture corpus while the actual publisher silently ships it as a real
+// version.
+const repoRoot = path.dirname(path.dirname(appDir));
+const run = (args, env, cwd = appDir) => {
+  const result = spawnSync("pnpm", args, { cwd, env: { ...process.env, ...env }, stdio: "inherit" });
   if (result.status !== 0) throw new Error(`${args.join(" ")} failed`);
 };
 const listFiles = async (dir) =>
@@ -15,9 +23,9 @@ const listFiles = async (dir) =>
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join("/"));
 
 async function buildSingle(env) {
-  run(["run", "sync"], env);
-  run(["run", "build"], env); // one pass through build-versions.mjs
-  run(["run", "archive:layout"], env);
+  const published = { ...env, DOCS_PUBLISH: "1" };
+  run(["turbo", "run", "build", "--filter=@coder/docs-site"], published, repoRoot);
+  run(["--filter", "@coder/docs-site", "archive:layout"], published, repoRoot);
   return path.join(appDir, ".archive");
 }
 
