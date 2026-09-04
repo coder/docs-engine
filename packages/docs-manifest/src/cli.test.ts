@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fixtureItems } from "./test-fixtures.js";
+import { parseCliArgs, runCli } from "./cli.js";
+
+test("parses each command and its required flags", () => {
+  assert.deepEqual(parseCliArgs(["create", "--slug", "docs-versions"]), { name: "create", slug: "docs-versions" });
+  assert.deepEqual(parseCliArgs(["validate", "--file", "x.json"]), { name: "validate", file: "x.json" });
+  assert.deepEqual(parseCliArgs(["write", "--file", "x.json"]), { name: "write", file: "x.json" });
+  assert.deepEqual(parseCliArgs(["show"]), { name: "show" });
+  assert.throws(() => parseCliArgs(["write"]), /--file/);
+  assert.throws(() => parseCliArgs(["frobnicate"]), /unknown command/);
+});
+
+test("validate parses the file and prints the assembled document", async () => {
+  const output = await runCli(
+    { name: "validate", file: "items.json" },
+    {
+      env: {},
+      readFile: async () => JSON.stringify(fixtureItems),
+      now: () => new Date("2026-09-05T12:00:00Z"),
+    },
+  );
+  const document = JSON.parse(output);
+  assert.equal(document.schemaVersion, 1);
+  assert.equal(document.mainline, "2.37");
+});
+
+test("write requires the three environment variables and sends the file's keys", async () => {
+  const sent: unknown[] = [];
+  const deps = {
+    env: { VERCEL_TOKEN: "t", VERCEL_TEAM_ID: "team", DOCS_VERSIONS_GLOBAL_CONFIG_ID: "ecfg" },
+    readFile: async () => JSON.stringify({ mainline: "2.37" }),
+    now: () => new Date(),
+    writeItems: async (_target: unknown, writes: unknown[]) => {
+      sent.push(...writes);
+    },
+  };
+  const output = await runCli({ name: "write", file: "items.json" }, deps);
+  assert.deepEqual(sent, [{ key: "mainline", value: "2.37" }]);
+  assert.match(output, /1 item/);
+  await assert.rejects(runCli({ name: "write", file: "items.json" }, { ...deps, env: {} }), /VERCEL_TOKEN/);
+});
+
+test("write refuses a file that does not parse as a manifest", async () => {
+  await assert.rejects(
+    runCli(
+      { name: "write", file: "items.json" },
+      {
+        env: { VERCEL_TOKEN: "t", VERCEL_TEAM_ID: "team", DOCS_VERSIONS_GLOBAL_CONFIG_ID: "ecfg" },
+        readFile: async () => JSON.stringify({ mainline: "v2.37" }),
+        now: () => new Date(),
+        writeItems: async () => {
+          throw new Error("must not be called");
+        },
+      },
+    ),
+    /mainline/,
+  );
+});
