@@ -36,6 +36,8 @@ jobs:
         run: pnpm --filter @coder/docs-site csp:check
       - name: Stitch parity e2e (apps/docs)
         run: pnpm --filter @coder/docs-site test:e2e
+      - name: Single-version e2e (apps/docs)
+        run: pnpm --filter @coder/docs-site test:e2e:single
       # Tests run serially (--concurrency=1): parallel tsx-loaded suites
       # starve under CPU contention and fail whole-file (DOCS-778 has the analysis).
       - name: Test

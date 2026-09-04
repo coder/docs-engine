@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildPublishIndex, contentTypeFor, layoutPlan } from "./archive-layout-helpers.mjs";
+
+const files = ["index.html", "admin/index.html", "admin/index.txt", "_next/static/chunks/a.js", "api/search", "images/logo.svg", "404.html"];
+
+test("root version, no base path: files keep their paths", () => {
+  const plan = layoutPlan({ basePath: "", assetPrefix: undefined, files });
+  assert.deepEqual(plan.moves.map((m) => m.to), files);
+});
+
+test("root version under a base path: everything moves under it", () => {
+  const plan = layoutPlan({ basePath: "/beta-docs", assetPrefix: "/beta-docs", files });
+  assert.deepEqual(plan.moves.map((m) => m.to), files.map((f) => `beta-docs/${f}`));
+});
+
+test("a non-root version puts _next and the search index under its own prefix", () => {
+  const plan = layoutPlan({ basePath: "/beta-docs", assetPrefix: "/beta-docs/@2.36", files: ["@2.36/admin/index.html", "_next/static/chunks/a.js", "api/search", "images/logo.svg"] });
+  assert.deepEqual(plan.moves, [
+    { from: "@2.36/admin/index.html", to: "beta-docs/@2.36/admin/index.html" },
+    { from: "_next/static/chunks/a.js", to: "beta-docs/@2.36/_next/static/chunks/a.js" },
+    { from: "api/search", to: "beta-docs/@2.36/api/search" },
+    { from: "images/logo.svg", to: "beta-docs/images/logo.svg" },
+  ]);
+});
+
+test("without a base path a non-root version still prefixes its assets", () => {
+  const plan = layoutPlan({ basePath: "", assetPrefix: "/@2.36", files: ["_next/x.js", "api/search", "@2.36/index.html"] });
+  assert.deepEqual(plan.moves.map((m) => m.to), ["@2.36/_next/x.js", "@2.36/api/search", "@2.36/index.html"]);
+});
+
+test("two files cannot land on the same destination", () => {
+  assert.throws(() => layoutPlan({ basePath: "", assetPrefix: "/@2.36", files: ["api/search", "@2.36/api/search"] }), /collide/);
+});
+
+test("content types follow the extension, with the search index as JSON", () => {
+  assert.equal(contentTypeFor("admin/index.html"), "text/html; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/@2.36/api/search"), "application/json; charset=utf-8");
+  assert.equal(contentTypeFor("_next/static/chunks/a.js"), "text/javascript; charset=utf-8");
+  assert.equal(contentTypeFor("images/logo.svg"), "image/svg+xml");
+  assert.equal(contentTypeFor("fonts/x.woff2"), "font/woff2");
+  assert.equal(contentTypeFor("weird.bin"), "application/octet-stream");
+});
+
+test("the publish index records every file with its hash and type", () => {
+  const index = buildPublishIndex({
+    engine: "0123456789abcdef0123456789abcdef01234567",
+    entries: [{ path: "beta-docs/index.html", sha256: "a".repeat(64), bytes: 10 }],
+  });
+  assert.deepEqual(index, {
+    version: 1,
+    engine: "0123456789abcdef0123456789abcdef01234567",
+    files: [{ path: "beta-docs/index.html", sha256: "a".repeat(64), bytes: 10, contentType: "text/html; charset=utf-8" }],
+  });
+  assert.throws(() => buildPublishIndex({ engine: "short", entries: [] }), /engine/);
+});
