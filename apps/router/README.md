@@ -42,7 +42,9 @@ export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output; export it befo
 2. In the Vercel dashboard, create the project `coder-docs-router` from this repository with Root Directory `apps/router` and the Next.js preset.
    Turn on Deployment Protection (Vercel Authentication) for all deployments.
    Under Storage, connect the `docs-versions` store to the project and name the environment variable `DOCS_VERSIONS_GLOBAL_CONFIG`.
-3. Leave `ARCHIVE_PROTECTION_BYPASS_SECRET` unset until the archive project exists; for the smoke test below the seeded deployments are the stitched production site, which the router can reach without it.
+3. Set `ARCHIVE_PROTECTION_BYPASS_SECRET` to the Protection Bypass for Automation secret of whichever project the seeded deployments belong to.
+   For the smoke test below that is the stitched `coder-docs` project, which sits behind Deployment Protection, so without the secret every proxied request would receive Vercel's sign-in page instead of a docs page.
+   When S2 creates the archive project, replace the value with that project's secret.
 4. Seed the store so the router can be exercised before any version is published: write an items file whose every `deployment` is the current stitched production deployment URL (from `vercel ls coder-docs --prod`), with one `line_*` per version in `apps/docs/lib/versions.ts`, `mainline` set to the latest, and `support` from the channels.
    The stitched deployment already serves every version under `/@<id>/`, so each route resolves correctly.
    Then `pnpm --filter @coder/docs-manifest manifest validate --file items.json` and `pnpm --filter @coder/docs-manifest manifest write --file items.json`.
