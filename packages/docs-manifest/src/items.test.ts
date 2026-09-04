@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  DEV_KEY,
+  MAINLINE_KEY,
+  ManifestParseError,
+  SUPPORT_KEY,
+  emptyManifest,
+  lineKey,
+  parseManifestItems,
+  tagKey,
+} from "./items.js";
+import { fixtureItems } from "./test-fixtures.js";
+
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
+
+test("keys encode ids with hyphens and only legal characters", () => {
+  assert.equal(lineKey("2.37"), "line_2-37");
+  assert.equal(tagKey("2.36.4"), "tag_2-36-4");
+  assert.equal(DEV_KEY, "dev_main");
+  assert.throws(() => lineKey("release/2.37"), /line id/);
+  assert.throws(() => tagKey("2.36"), /tag id/);
+});
+
+test("parses every item kind into the manifest", () => {
+  const manifest = parseManifestItems(fixtureItems);
+  assert.deepEqual([...manifest.lines.keys()], ["2.37", "2.36"]);
+  assert.equal(manifest.lines.get("2.36")?.ref, "release/2.36");
+  assert.equal(manifest.tags.get("2.36.4")?.line, "2.36");
+  assert.equal(manifest.dev?.deployment, DEPLOYMENT);
+  assert.equal(manifest.mainline, "2.37");
+  assert.deepEqual(manifest.support, { "2.37": "mainline", "2.36": "stable" });
+});
+
+test("ignores unknown keys and keeps unknown fields (additive schema)", () => {
+  const manifest = parseManifestItems({
+    ...fixtureItems,
+    someFutureKey: { anything: true },
+    [lineKey("2.35")]: {
+      id: "2.35",
+      label: "v2.35",
+      ref: "release/2.35",
+      sha: SHA,
+      deployment: DEPLOYMENT,
+      publishedAt: "2026-09-04T10:19:00Z",
+      futureField: "kept",
+    },
+  });
+  assert.equal(manifest.lines.size, 3);
+  assert.equal((manifest.lines.get("2.35") as Record<string, unknown>).futureField, "kept");
+});
+
+test("rejects an item whose id disagrees with its key", () => {
+  assert.throws(
+    () => parseManifestItems({ [lineKey("2.37")]: { ...(fixtureItems[lineKey("2.36")] as object) } }),
+    (error: unknown) => error instanceof ManifestParseError && /line_2-37/.test(error.message),
+  );
+});
+
+test("rejects a deployment that is not an https origin", () => {
+  const bad = { ...(fixtureItems[lineKey("2.37")] as object), deployment: `${DEPLOYMENT}/path` };
+  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: bad }), ManifestParseError);
+  const http = { ...(fixtureItems[lineKey("2.37")] as object), deployment: "http://example.com" };
+  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: http }), ManifestParseError);
+});
+
+test("rejects a malformed sha, id, or timestamp", () => {
+  const base = fixtureItems[lineKey("2.37")] as Record<string, unknown>;
+  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: { ...base, sha: "abc" } }), ManifestParseError);
+  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: { ...base, publishedAt: "yesterday" } }), ManifestParseError);
+  assert.throws(() => parseManifestItems({ [MAINLINE_KEY]: "v2.37" }), ManifestParseError);
+  assert.throws(() => parseManifestItems({ [SUPPORT_KEY]: { "2.37": "gold" } }), ManifestParseError);
+});
+
+test("an empty store parses to an empty manifest", () => {
+  assert.deepEqual(parseManifestItems({}), emptyManifest());
+});

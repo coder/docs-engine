@@ -1,0 +1,33 @@
+{
+  "name": "@coder/docs-manifest",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Version manifest for the per-version docs platform: Global Config item schemas, the /versions.json document, request routing, and the write client.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "docs-manifest": "./dist/cli.js"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "lint": "biome lint .",
+    "manifest": "node dist/cli.js"
+  },
+  "dependencies": {
+    "@coder/docs-config": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4",
+    "typescript": "catalog:"
+  }
+}
