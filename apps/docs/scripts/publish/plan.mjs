@@ -42,8 +42,21 @@ const desc = (a, b) => b.localeCompare(a, undefined, { numeric: true });
 
 /**
  * When the mainline moves, the previous mainline must be republished under
- * its prefix: the highest supported line other than the new mainline that
- * the store already holds, or undefined when there is none.
+ * its prefix, because it was built at the root and every `/@X.Y/…` request
+ * to it 404s until it is rebuilt. The store answers that question directly:
+ * whatever `mainline` says, as long as it differs from the new id.
+ *
+ * The store's mainline is deliberately *not* filtered through the support
+ * matrix. A GA commonly promotes the new mainline and drops the outgoing one
+ * from the version config together, and the line that just left the matrix is
+ * precisely the one still holding a root-laid-out export under a prefix
+ * address; filtering it out strands it as a listed-but-404ing version that no
+ * automatic path repairs (its manifest sha still matches GitHub, so the
+ * reconciler sees nothing wrong either).
+ *
+ * The support filter survives only on the fallback arm, for a store that has
+ * no `mainline` at all — a partially populated archive, where there is no
+ * recorded answer and the highest still-supported line is the best guess.
  *
  * Returns undefined without looking any further when the store's current
  * `mainline` already equals `newMainline` — that is "no move happened",
@@ -55,6 +68,7 @@ const desc = (a, b) => b.localeCompare(a, undefined, { numeric: true });
 export function previousMainline(items, newMainline, versions = realVersions) {
   const manifest = parseManifestItems(items);
   if (manifest.mainline === newMainline) return undefined;
+  if (manifest.mainline) return manifest.mainline;
   const support = deriveSupportMatrix(versions);
   return [...manifest.lines.keys()].filter((id) => id !== newMainline && id in support).sort(desc)[0];
 }
