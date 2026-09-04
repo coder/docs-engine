@@ -1,6 +1,15 @@
 # Hourly: compare coder/coder's refs with the manifest. Behind lines and
 # missing refs are dispatched for publishing; a moved tag or an orphan is
-# reported in one tracking issue and never rebuilt here.
+# reported in one tracking issue and never rebuilt here. A line or `main` is
+# "behind" only when its docs/ content actually differs, not merely because
+# the commit sha moved (task 8 fix round 1, I2): coder/coder's `main` and
+# its release branches advance on plenty of non-docs commits, so a raw sha
+# comparison would dispatch a rebuild of identical documentation every hour.
+#
+# Deployment precondition: the `docs-archive-drift` label must already exist
+# on this repository (`gh label create docs-archive-drift`) before the first
+# run that needs to open an issue — `gh issue create --label` does not create
+# a missing label, it fails the step.
 name: reconcile-versions
 
 on:
@@ -33,7 +42,81 @@ jobs:
         with:
           node-version: 22
       - name: Install and build the packages
-        run: pnpm install --frozen-lockfile && pnpm turbo run build --filter='./packages/*'
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm turbo run build --filter='./packages/*'
+
+      - name: Fetch coder/coder's refs
+        run: |
+          set -euo pipefail
+          git ls-remote --heads --tags https://github.com/coder/coder.git > "$RUNNER_TEMP/refs.txt"
+
+      - name: Compute content ids for lines and main whose commit moved
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+        run: |
+          set -euo pipefail
+          # Every manifest line/dev whose recorded sha differs from GitHub's
+          # current head: collect the (manifest sha, head sha) pair. Shas
+          # that already match need no content id (isBehind short-circuits
+          # on equal shas), so only moved refs pay for a fetch.
+          pairs=$(pnpm --filter @coder/docs-manifest --silent manifest show | node -e '
+            let s = "";
+            process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+              const items = JSON.parse(s).items;
+              const heads = {};
+              for (const line of require("node:fs").readFileSync(process.argv[1], "utf8").split("\n")) {
+                const [sha, ref] = line.trim().split(/\s+/);
+                const m = ref?.match(/^refs\/heads\/(.+)$/);
+                if (sha && m) heads[m[1]] = sha;
+              }
+              const out = [];
+              for (const [key, value] of Object.entries(items)) {
+                if (key.startsWith("line_")) {
+                  const head = heads[`release/${value.id}`];
+                  if (head && head !== value.sha) out.push([value.sha, head]);
+                } else if (key === "dev_main" && heads.main && heads.main !== value.sha) {
+                  out.push([value.sha, heads.main]);
+                }
+              }
+              process.stdout.write(JSON.stringify(out));
+            });' "$RUNNER_TEMP/refs.txt")
+          echo "$pairs" > "$RUNNER_TEMP/pairs.json"
+          shas=$(node -e 'const p = JSON.parse(process.argv[1]); const s = new Set(); for (const [a, b] of p) { s.add(a); s.add(b); } process.stdout.write([...s].join(" "))' "$pairs")
+          if [[ -z "$shas" ]]; then
+            echo '{}' > "$RUNNER_TEMP/content-ids.json"
+          else
+            repo="$RUNNER_TEMP/content-repo"
+            git init -q "$repo"
+            git -C "$repo" remote add origin https://github.com/coder/coder.git
+            # shellcheck disable=SC2086
+            git -C "$repo" fetch --filter=blob:none --depth=1 origin $shas
+            content_id() {
+              local sha="$1"
+              if git -C "$repo" cat-file -e "${sha}:docs" 2>/dev/null; then
+                git -C "$repo" ls-tree -r "${sha}:docs" | { grep -v '\.style/' || true; } | sha256sum | cut -d' ' -f1
+              else
+                echo none
+              fi
+            }
+            : > "$RUNNER_TEMP/content-ids.txt"
+            for sha in $shas; do
+              echo "$sha $(content_id "$sha")" >> "$RUNNER_TEMP/content-ids.txt"
+            done
+            node -e '
+              const fs = require("node:fs");
+              const map = {};
+              for (const line of fs.readFileSync(process.argv[1], "utf8").trim().split("\n").filter(Boolean)) {
+                const [sha, id] = line.split(" ");
+                map[sha] = id;
+              }
+              fs.writeFileSync(process.argv[2], JSON.stringify(map));
+            ' "$RUNNER_TEMP/content-ids.txt" "$RUNNER_TEMP/content-ids.json"
+          fi
+
       - name: Compare GitHub with the manifest
         id: drift
         working-directory: apps/docs
@@ -44,30 +127,96 @@ jobs:
           ENGINE: ${{ github.sha }}
         run: |
           set -euo pipefail
-          git ls-remote --heads --tags https://github.com/coder/coder.git > "$RUNNER_TEMP/refs.txt"
-          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" | tee "$RUNNER_TEMP/report.json"
+          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" | tee "$RUNNER_TEMP/report.json"
+
       - name: Dispatch publishes for drift
-        if: inputs.dispatch != false
+        id: dispatch
+        # On a schedule event `inputs` is unpopulated (not defaulted), so
+        # `inputs.dispatch` is null there; `inputs.dispatch` alone (rather
+        # than `inputs.dispatch != false`, which null-coerces to true's
+        # opposite) is only skipped by an explicit `false` from a manual
+        # dispatch (task 8 fix round 1, C2).
+        if: github.event_name == 'schedule' || inputs.dispatch
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH: ${{ steps.drift.outputs.publish }}
         run: |
           set -euo pipefail
+          # Never dispatch a ref that already has a queued or in-progress
+          # publish-version run: cancel-in-progress on that workflow's
+          # concurrency group would kill a nearly-finished run and the
+          # manifest write it was about to make, only for the next hourly
+          # tick to see the same "behind" state and repeat forever
+          # (task 8 fix round 1, I3). publish-version.yml's run-name is
+          # `Publish <ref>`, set for every workflow_dispatch invocation
+          # (the reconciler's own dispatches and coder/coder's push
+          # trigger), so its display title is an exact key.
+          queued=$(gh run list -R "$GITHUB_REPOSITORY" --workflow publish-version.yml --status queued --json displayTitle --jq '.[].displayTitle')
+          in_progress=$(gh run list -R "$GITHUB_REPOSITORY" --workflow publish-version.yml --status in_progress --json displayTitle --jq '.[].displayTitle')
+          in_flight=$(printf '%s\n%s\n' "$queued" "$in_progress")
+          : > "$RUNNER_TEMP/dispatched.txt"
+          : > "$RUNNER_TEMP/skipped.txt"
           for ref in $(node -e 'for (const r of JSON.parse(process.argv[1])) console.log(r)' "$PUBLISH"); do
+            if grep -qxF "Publish $ref" <<<"$in_flight"; then
+              echo "skipping $ref: already queued or in progress"
+              echo "$ref" >> "$RUNNER_TEMP/skipped.txt"
+              continue
+            fi
             echo "dispatching publish for $ref"
             gh workflow run publish-version.yml -R "$GITHUB_REPOSITORY" -f ref="$ref"
+            echo "$ref" >> "$RUNNER_TEMP/dispatched.txt"
           done
+
       - name: Keep the tracking issue in step
+        if: always() && steps.drift.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           CLEAN: ${{ steps.drift.outputs.clean }}
+          RAN_DISPATCH: ${{ github.event_name == 'schedule' || inputs.dispatch }}
         run: |
           set -euo pipefail
+          label="docs-archive-drift"
           title="Docs archive drift"
-          existing=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label "$label" --state open --json number --limit 1 --jq '.[0].number // empty')
           if [[ "$CLEAN" == "true" ]]; then
             if [[ -n "$existing" ]]; then gh issue close -R "$GITHUB_REPOSITORY" "$existing" --comment "The archive matches GitHub again."; fi
             exit 0
           fi
-          body=$(printf 'The hourly reconciler found drift between coder/coder and the docs manifest.\n\n```json\n%s\n```\n\nRefs under `publish` were dispatched automatically. Moved tags and orphans need a human.' "$(cat "$RUNNER_TEMP/report.json")")
-          if [[ -n "$existing" ]]; then gh issue edit -R "$GITHUB_REPOSITORY" "$existing" --body "$body"; else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi
+          list_or_none() { [[ -s "$1" ]] && paste -sd, "$1" || echo none; }
+          if [[ "$RAN_DISPATCH" == "true" ]]; then
+            if [[ -f "$RUNNER_TEMP/dispatched.txt" ]]; then
+              dispatch_note=$(printf 'Dispatched: %s\nSkipped as already in flight: %s' "$(list_or_none "$RUNNER_TEMP/dispatched.txt")" "$(list_or_none "$RUNNER_TEMP/skipped.txt")")
+            else
+              dispatch_note="The dispatch step did not finish; see the run for what was and was not started."
+            fi
+          else
+            dispatch_note="Dispatch is disabled for this run; nothing was published automatically."
+          fi
+          body=$(printf 'The hourly reconciler found drift between coder/coder and the docs manifest.\n\n```json\n%s\n```\n\n%s\n\nMoved tags and orphans need a human; they are never dispatched automatically.' "$(cat "$RUNNER_TEMP/report.json")" "$dispatch_note")
+          if [[ -n "$existing" ]]; then
+            gh issue edit -R "$GITHUB_REPOSITORY" "$existing" --body "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label "$label" --body "$body"
+          fi
+
+      - name: Note a reconciler failure on the tracking issue
+        # The drift step itself failed (a Global Config 5xx, a git timeout,
+        # ...): leave a trace on the issue instead of a silent red run with
+        # yesterday's report still showing as current (task 8 fix round 1,
+        # M4). Never touches the report body itself, since there is no
+        # trustworthy report to show.
+        if: failure() && steps.drift.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          label="docs-archive-drift"
+          title="Docs archive drift"
+          existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label "$label" --state open --json number --limit 1 --jq '.[0].number // empty')
+          note="reconciler failed at $(date -u +%Y-%m-%dT%H:%M:%SZ); see run $RUN_URL"
+          if [[ -n "$existing" ]]; then
+            gh issue comment -R "$GITHUB_REPOSITORY" "$existing" --body "$note"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label "$label" --body "$note"
+          fi

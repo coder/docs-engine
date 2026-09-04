@@ -1,6 +1,16 @@
 # After a docs-engine change (theme, components, engine packages): rebuild
 # every release line and main from the store. Frozen tags are excluded unless
 # `tags` is set, the emergency path for a defect in shared client code.
+#
+# `tags: true` rewrites each tag's archive prefix (versions/<tag>/<sha>) in
+# place with a rebuild of byte-identical docs content under the new engine.
+# It exists only for an engine/UI defect that must reach frozen tags, not for
+# routine use. Stale hashed assets left over from the previous build under
+# that prefix are never pruned (cleanup.mjs exempts tag prefixes
+# unconditionally) but are harmless dead weight, never served since nothing
+# still links to them. The manifest's `engine` and `publishedAt` for the tag
+# are updated to the new build. archivePrefix, cleanup.mjs, and upload.mjs
+# are unchanged by this path.
 name: republish-lines
 
 on:
@@ -32,7 +42,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - run: pnpm install --frozen-lockfile && pnpm --filter @coder/docs-manifest build
+      - name: Install and build the manifest package
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm --filter @coder/docs-manifest build
       - id: list
         env:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
@@ -53,6 +67,10 @@ jobs:
 
   publish:
     needs: enumerate
+    if: needs.enumerate.outputs.refs != '[]'
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(inputs.max_parallel) }}

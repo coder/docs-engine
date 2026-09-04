@@ -1,7 +1,9 @@
 # First population of the archive: main, then every release line from the
 # floor, then every release tag from the floor, newest first so the current
 # lines are live first. Tags are idempotent, so a rerun only fills gaps.
-# GitHub caps a matrix at 256 jobs; run the tags in two chunks.
+# GitHub caps a matrix at 256 jobs; run the tags in two chunks, split by
+# minor-version parity (Y % 2 of vX.Y.Z) rather than list position, so a tag
+# cut between the two dispatches never shifts which chunk any tag belongs to.
 name: backfill-versions
 
 on:
@@ -51,7 +53,13 @@ jobs:
           set -euo pipefail
           [[ "$FLOOR" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "floor must be X.Y" >&2; exit 1; }
           [[ "$CHUNK" == 0 || "$CHUNK" == 1 ]] || { echo "tag_chunk must be 0 or 1" >&2; exit 1; }
+          [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
           git ls-remote --heads --tags "https://github.com/$REPO.git" > refs.txt
+          # Tags are chunked by minor-version parity (Y % 2 of vX.Y.Z), not
+          # list position: a newly cut tag shifts every list index but never
+          # a tag's own minor version, so the two runs always partition the
+          # same set regardless of when each is dispatched (task 8 fix
+          # round 1, I5).
           node -e '
             const fs=require("fs"); const floor=process.env.FLOOR.split(".").map(Number);
             const ge=(a)=>a[0]>floor[0]||(a[0]===floor[0]&&a[1]>=floor[1]);
@@ -62,11 +70,15 @@ jobs:
             }
             const desc=(a,b)=>b.localeCompare(a,undefined,{numeric:true});
             const out=[]; if (process.env.LINES==="true") out.push("main", ...lines.sort(desc));
-            if (process.env.TAGS==="true") out.push(...[...tags].sort(desc).filter((_,i)=>i%2===Number(process.env.CHUNK)));
+            if (process.env.TAGS==="true") out.push(...[...tags].sort(desc).filter((t)=>Number(t.match(/^v\d+\.(\d+)\./)[1])%2===Number(process.env.CHUNK)));
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `refs=${JSON.stringify(out)}\n`); console.log(out.length, "refs");'
 
   publish:
     needs: enumerate
+    if: needs.enumerate.outputs.refs != '[]'
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(inputs.max_parallel) }}

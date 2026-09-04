@@ -68,6 +68,40 @@ test("behind lines, missing refs, moved tags, orphans, and engine drift are clas
   assert.deepEqual(report.engineDrift, [{ id: "2.35", engine: E2 }]);
 });
 
+test("content ids decide whether a moved line is actually behind", () => {
+  const manifest = { "line_2-36": item("2.36", A), mainline: "2.36" };
+  const refsFor = (headSha) => ({ heads: { "release/2.36": headSha }, tags: {} });
+
+  // Same sha: never behind, with or without content ids.
+  assert.deepEqual(classifyDrift({ refs: refsFor(A), manifest, floor: "2.9" }).publish, []);
+
+  // Different sha, same content id: the docs didn't change, so not behind.
+  const sameContent = { [A]: "hash-1", [B]: "hash-1" };
+  assert.deepEqual(classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: sameContent }).publish, []);
+
+  // Different sha, different content id: the docs did change, so behind.
+  const diffContent = { [A]: "hash-1", [B]: "hash-2" };
+  assert.deepEqual(classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: diffContent }).publish, [
+    "release/2.36",
+  ]);
+
+  // Different sha, no content ids at all: fall back to the sha comparison.
+  assert.deepEqual(classifyDrift({ refs: refsFor(B), manifest, floor: "2.9" }).publish, ["release/2.36"]);
+
+  // Different sha, content id known for only one side: fall back too.
+  assert.deepEqual(
+    classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: { [A]: "hash-1" } }).publish,
+    ["release/2.36"],
+  );
+
+  // A line missing from the manifest entirely is always behind, content ids or not.
+  assert.deepEqual(
+    classifyDrift({ refs: refsFor(B), manifest: { mainline: "2.36" }, floor: "2.9", contentIds: diffContent })
+      .publish,
+    ["release/2.36"],
+  );
+});
+
 test("a clean archive produces an empty report", () => {
   const manifest = {
     "line_2-36": item("2.36", A),

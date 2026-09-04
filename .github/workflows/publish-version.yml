@@ -41,6 +41,7 @@
 #     lays the archive out under the wrong path and `verify.mjs` fails
 #     loudly against the wrong prefix — no bad publish, but a confusing one.
 name: publish-version
+run-name: Publish ${{ inputs.ref }}
 
 on:
   workflow_call:

@@ -27,7 +27,28 @@ const atOrAbove = (id, floor) => {
   return a > fa || (a === fa && b >= fb);
 };
 
-export function classifyDrift({ refs, manifest: items, floor, engine }) {
+/**
+ * A line or `main` whose manifest sha differs from GitHub's head is behind
+ * only when its docs/ content actually differs. `main` and backport lines
+ * move on plenty of non-docs commits, so the raw sha comparison alone would
+ * dispatch a rebuild of identical documentation on every difference
+ * (task 8 fix round 1, I2). A missing manifest entry is always behind,
+ * regardless of content ids. When both shas have a known content id, the
+ * ids decide; when either is unknown (no `contentIds` map, or one of the
+ * two shas is missing from it), fall back to the plain sha comparison so a
+ * moved ref is never silently ignored just because content ids were not
+ * computed for it.
+ */
+function isBehind(manifestSha, headSha, contentIds) {
+  if (manifestSha === undefined) return true;
+  if (manifestSha === headSha) return false;
+  const before = contentIds?.[manifestSha];
+  const after = contentIds?.[headSha];
+  if (before !== undefined && after !== undefined) return before !== after;
+  return true;
+}
+
+export function classifyDrift({ refs, manifest: items, floor, engine, contentIds }) {
   const manifest = parseManifestItems(items);
   const publish = new Set();
   const movedTags = [];
@@ -36,9 +57,9 @@ export function classifyDrift({ refs, manifest: items, floor, engine }) {
 
   for (const [name, sha] of Object.entries(refs.heads)) {
     const line = name.match(/^release\/(\d+\.\d+)$/)?.[1];
-    if (line && atOrAbove(line, floor) && manifest.lines.get(line)?.sha !== sha) publish.add(name);
+    if (line && atOrAbove(line, floor) && isBehind(manifest.lines.get(line)?.sha, sha, contentIds)) publish.add(name);
   }
-  if (refs.heads.main && manifest.dev?.sha !== refs.heads.main) publish.add("main");
+  if (refs.heads.main && isBehind(manifest.dev?.sha, refs.heads.main, contentIds)) publish.add("main");
   for (const [name, sha] of Object.entries(refs.tags)) {
     const id = name.slice(1);
     if (!atOrAbove(id, floor)) continue;
@@ -70,7 +91,9 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
   };
   const refs = parseLsRemote(await readFile(flag(args, "--ls-remote"), "utf8"));
   const items = await readManifestItems({ token: need("DOCS_VERSIONS_WRITE_TOKEN"), teamId: need("VERCEL_TEAM_ID"), configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID") });
-  const report = classifyDrift({ refs, manifest: items, floor: flag(args, "--floor") ?? "2.9", engine: flag(args, "--engine") });
+  const contentIdsPath = flag(args, "--content-ids");
+  const contentIds = contentIdsPath ? JSON.parse(await readFile(contentIdsPath, "utf8")) : undefined;
+  const report = classifyDrift({ refs, manifest: items, floor: flag(args, "--floor") ?? "2.9", engine: flag(args, "--engine"), contentIds });
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) {
     const clean = report.publish.length + report.movedTags.length + report.orphans.length === 0;
