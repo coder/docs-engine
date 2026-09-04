@@ -1,0 +1,98 @@
+import { MANIFEST_KEY_PATTERN, parseManifestItems } from "./items.js";
+
+const API_ROOT = "https://api.vercel.com/v1/global-config";
+const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
+
+export interface ManifestWrite {
+  key: string;
+  value: unknown;
+}
+
+export interface ItemsPatch {
+  items: { operation: "upsert"; key: string; value: unknown }[];
+}
+
+export interface GlobalConfigTarget {
+  configId: string;
+  teamId: string;
+  /** A Vercel REST API token whose only job is writing this store. */
+  token: string;
+  fetch?: typeof fetch;
+}
+
+export class GlobalConfigError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "GlobalConfigError";
+    this.status = status;
+  }
+}
+
+/**
+ * One publish is one PATCH: every item it touches goes in a single `items`
+ * array, applied atomically by the API. Keys are validated here so an illegal
+ * key fails before the request rather than failing the whole batch remotely.
+ */
+export function buildItemsPatch(writes: ManifestWrite[]): ItemsPatch {
+  if (writes.length === 0) throw new Error("a patch needs at least one write");
+  const seen = new Set<string>();
+  return {
+    items: writes.map(({ key, value }) => {
+      if (!MANIFEST_KEY_PATTERN.test(key)) throw new Error(`illegal key ${JSON.stringify(key)}`);
+      if (seen.has(key)) throw new Error(`duplicate key ${JSON.stringify(key)}`);
+      seen.add(key);
+      return { operation: "upsert" as const, key, value };
+    }),
+  };
+}
+
+async function request(target: { token: string; fetch?: typeof fetch }, url: string, init: RequestInit): Promise<unknown> {
+  const fetchImpl = target.fetch ?? fetch;
+  const response = await fetchImpl(url, {
+    ...init,
+    headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Bearer ${target.token}` },
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    // The token never appears in the API's error body, and it is not echoed here.
+    throw new GlobalConfigError(response.status, `Global Config request failed (${response.status}): ${text}`);
+  }
+  return text === "" ? undefined : JSON.parse(text);
+}
+
+/**
+ * Sends `writes` to the store as one PATCH. Keys are validated by
+ * `buildItemsPatch`; values are validated here by parsing `writes` as a
+ * complete store fragment through `parseManifestItems`, the same schemas the
+ * reader enforces, so a value that would fail every router isolate on the
+ * next fetch fails this call instead and never reaches the store.
+ */
+export async function writeManifestItems(target: GlobalConfigTarget, writes: ManifestWrite[]): Promise<void> {
+  parseManifestItems(Object.fromEntries(writes.map((write) => [write.key, write.value])));
+  const body = JSON.stringify(buildItemsPatch(writes));
+  await request(target, `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+}
+
+export async function readManifestItems(target: GlobalConfigTarget): Promise<Record<string, unknown>> {
+  const items = await request(target, `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`, {
+    method: "GET",
+  });
+  return (items ?? {}) as Record<string, unknown>;
+}
+
+export async function createGlobalConfig(
+  target: Omit<GlobalConfigTarget, "configId"> & { slug: string },
+): Promise<{ id: string; slug: string }> {
+  if (!SLUG_PATTERN.test(target.slug)) throw new Error(`slug must match ${SLUG_PATTERN}: ${JSON.stringify(target.slug)}`);
+  const created = (await request(target, `${API_ROOT}?teamId=${encodeURIComponent(target.teamId)}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ slug: target.slug }),
+  })) as { id: string; slug: string };
+  return { id: created.id, slug: created.slug };
+}

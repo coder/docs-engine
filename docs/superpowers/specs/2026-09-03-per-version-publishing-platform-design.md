@@ -38,7 +38,7 @@ coder/coder ──push release/*, main, v*──▶ docs-engine publish workflow
                                               │ vercel deploy --prebuilt ──▶ archive project (one immutable deployment per version)
                                               └ write Global Config item ──▶ ┐
                                                                             ▼
-reader ──▶ router project (coder-docs) ── middleware: /@<id>/* ──▶ that version's deployment
+reader ──▶ router project (coder-docs-router) ── middleware: /@<id>/* ──▶ that version's deployment
                     │                                  /        ──▶ the mainline deployment (root pages)
                     └ /versions.json (edge function assembling the manifest from Global Config)
                                                                             ▲
@@ -54,14 +54,19 @@ It is stored in a Vercel Global Config as one item per version, so publishers ne
 
 | Key            | Value                                                                                                           |
 | -------------- | --------------------------------------------------------------------------------------------------------------- |
-| `line:<X.Y>`   | `{ id, label, ref, sha, channel?, support, deployment, root, publishedAt }`                                     |
-| `tag:<X.Y.Z>`  | `{ id, line, ref, sha, deployment, publishedAt }`                                                               |
-| `dev:main`     | `{ id: "main", ref: "main", sha, deployment, publishedAt }`                                                     |
+| `line_<X-Y>`   | `{ id, label, ref, sha, deployment, publishedAt }`                                                              |
+| `tag_<X-Y-Z>`  | `{ id, line, ref, sha, deployment, publishedAt }`                                                               |
+| `dev_main`     | `{ id: "main", ref: "main", sha, deployment, publishedAt }`                                                     |
 | `mainline`     | `"<X.Y>"` — the line served at the root                                                                         |
 | `support`      | the support matrix: `{ "<X.Y>": "mainline" \| "stable" \| "security" \| "esr" }`                                |
 
+The `/versions.json` line entry's `channel`, `support`, and `root` fields are not stored; the router derives them from the `support` and `mainline` items.
+
+Store keys allow only letters, digits, `_`, and `-`, so dots in ids become hyphens; the item's `id` field is authoritative.
+
 An edge function in the router serves `/versions.json`, assembled from those items, with `Cache-Control: public, max-age=60` and an ETag.
 The schema is versioned (`schemaVersion: 1`) and additive-only: a tag built this year fetches this file for years, so fields are never removed or renamed, only added.
+`generatedAt` is the time the router last fetched the manifest, so the ETag changes only when the manifest does.
 
 ```json
 {
@@ -98,7 +103,7 @@ Global Config (formerly Edge Config) stores are capped at 1 MB on every plan; th
 Reads are billed per SDK or REST call regardless of how many items the call returns (`getAll()` is one read), at $3 per million on the Pro plan with 100,000 a month included; writes are billed per REST call regardless of how many items the call changes, at $1 per 100 with 100 a month included, and propagate globally within 10 seconds.
 The Pro included allotments are per team, shared with any other Global Config use on the same team.
 The router's middleware reads the whole map with one `getAll()` per refresh and serves requests from an in-isolate copy refreshed on a 60-second interval, so reads scale with the number of edge isolates and the interval rather than with page views: an isolate that serves a minute of traffic costs one read however many pages it served.
-The middleware matcher excludes static assets (`/_next/*`, images, favicons), so only document requests reach the resolver at all.
+The router matches every path except its own `/versions.json` and favicon: asset requests must reach the same deployment as the page that references them, so non-mainline version builds set `assetPrefix` to `/@<id>` and unprefixed asset requests go to the mainline deployment.
 In the worst case of no caching, the monthly read cost is page views ÷ 1,000,000 × $3 — $1.50 at 500,000 docs page views, $6 at 2,000,000, $30 at 10,000,000 — and with in-isolate caching it is bounded by isolate refreshes instead, a few dollars a month at any traffic level.
 A publish makes exactly one write: a single `PATCH …/items` request whose `items` array upserts every item that publish touches (the version item, and `mainline` or `support` when they change), applied atomically and leaving every other item untouched.
 At one to three publishes a day that is 30–90 writes a month, inside the included 100; a month of 300 publishes would cost $2.
@@ -112,13 +117,15 @@ External consumers read the mirror, which stays reachable while the docs host is
 
 ### 2. Router (sub-project S1)
 
-The existing Vercel project `coder-docs` becomes the router and shell: a small Next.js app with Edge Middleware and no pages of its own beyond a 404.
+A new Vercel project, `coder-docs-router`, is the router and shell; the stitched `coder-docs` project stays live until cutover, which is a change of the coder.com reverse-proxy target.
 
-- A request whose first segment is `@<id>` is matched against the manifest longest-first (the same rule the routing code uses today, so an id containing `/` still works) and rewritten to `<deployment>/@<id>/<rest>` on the archive deployment for that version.
+- A request whose first segment is `@<id>` is matched against the manifest as one whole path segment, because line, tag, and `main` ids never contain a slash, and rewritten to `<deployment>/@<id>/<rest>` on the archive deployment for that version.
 - A request with no `@` prefix is rewritten to the mainline line's deployment, which is built at the root.
 - `/@<mainline id>/<rest>` is rewritten to the same deployment with the prefix stripped, so explicit links to the mainline by id keep working.
 - Unknown ids fall through to the router's 404 page.
 - `/versions.json` is the edge function above.
+- `/_next/*` and other unprefixed asset paths go to the mainline deployment; `/@<id>/_next/*` goes to that version.
+- An optional base path (`/beta-docs` for the beta) is stripped before matching and forwarded unchanged.
 
 Rewrites to another deployment are proxied, so the reader's URL never changes.
 Both the router and the archive project stay behind Deployment Protection until the security review passes; the router carries the archive project's protection-bypass secret so it can reach protected deployments, and public exposure is governed by the router alone.
@@ -130,6 +137,7 @@ Because the middleware reads Global Config on each request, publishing a version
 The mainline line builds with an empty base URL (root pages); every other version builds under `/@<id>/`.
 The pass reuses the machinery that ships today — synchronous `.source/` regeneration, a cold `.next`, and the page-count assertion against the sync's own page list — but there is no stitch and no cross-version slug manifest: the picker fetches its data at runtime and resolves same-page targets with a request (component 4).
 Each version carries its own search index, so search covers the version being read rather than only the latest.
+Every non-mainline build sets Next's `assetPrefix` to `/@<id>`; the mainline build keeps the default.
 
 **Archive project.** A second Vercel project, `coder-docs-versions`, with `framework: null`, receives one `vercel deploy --prebuilt` per version.
 These version deployments are the production content: the router serves them to readers under one host, and together they are the stitched site rebuilt one part at a time.

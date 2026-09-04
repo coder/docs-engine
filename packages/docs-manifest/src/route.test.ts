@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fixtureItems } from "./test-fixtures.js";
+import { MAINLINE_KEY, parseManifestItems } from "./items.js";
+import { normalizeRouterBasePath, resolveRoute } from "./route.js";
+
+const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
+const manifest = parseManifestItems(fixtureItems);
+
+test("root paths go to the mainline deployment unchanged", () => {
+  assert.deepEqual(resolveRoute("/", manifest), { deployment: DEPLOYMENT, path: "/", versionId: "2.37" });
+  assert.deepEqual(resolveRoute("/admin/users/", manifest), { deployment: DEPLOYMENT, path: "/admin/users/", versionId: "2.37" });
+  assert.deepEqual(resolveRoute("/_next/static/chunks/app.js", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/_next/static/chunks/app.js",
+    versionId: "2.37",
+  });
+});
+
+test("the mainline id prefix is stripped because that deployment is built at the root", () => {
+  assert.deepEqual(resolveRoute("/@2.37/admin/users/", manifest), { deployment: DEPLOYMENT, path: "/admin/users/", versionId: "2.37" });
+  assert.deepEqual(resolveRoute("/@2.37", manifest), { deployment: DEPLOYMENT, path: "/", versionId: "2.37" });
+});
+
+test("other lines, tags, and main keep their prefix", () => {
+  assert.deepEqual(resolveRoute("/@2.36/admin/", manifest), { deployment: DEPLOYMENT, path: "/@2.36/admin/", versionId: "2.36" });
+  assert.deepEqual(resolveRoute("/@2.36.4/_next/static/x.js", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/@2.36.4/_next/static/x.js",
+    versionId: "2.36.4",
+  });
+  assert.deepEqual(resolveRoute("/@main/", manifest), { deployment: DEPLOYMENT, path: "/@main/", versionId: "main" });
+});
+
+test("unknown ids and a manifest without a mainline resolve to null", () => {
+  assert.equal(resolveRoute("/@2.99/admin/", manifest), null);
+  assert.equal(resolveRoute("/@/admin/", manifest), null);
+  const { [MAINLINE_KEY]: _mainline, ...withoutMainline } = fixtureItems;
+  const noMainline = parseManifestItems(withoutMainline);
+  assert.equal(resolveRoute("/admin/", noMainline), null);
+  assert.deepEqual(resolveRoute("/@2.36/admin/", noMainline)?.versionId, "2.36");
+});
+
+test("a mainline that names a missing line resolves to null rather than a wrong deployment", () => {
+  const dangling = parseManifestItems({ ...fixtureItems, [MAINLINE_KEY]: "2.40" });
+  assert.equal(resolveRoute("/admin/", dangling), null);
+});
+
+test("percent-encoded ids are decoded before matching", () => {
+  assert.equal(resolveRoute("/%402.36/admin/", manifest)?.versionId, "2.36");
+});
+
+test("an undecodable first segment falls back to the mainline deployment unchanged", () => {
+  assert.deepEqual(resolveRoute("/50%off/index.html", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/50%off/index.html",
+    versionId: "2.37",
+  });
+});
+
+test("a base path is stripped for matching and kept in the forwarded path", () => {
+  const options = { basePath: "/beta-docs" };
+  assert.deepEqual(resolveRoute("/beta-docs/admin/", manifest, options), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/admin/",
+    versionId: "2.37",
+  });
+  assert.deepEqual(resolveRoute("/beta-docs/@2.36/admin/", manifest, options), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/@2.36/admin/",
+    versionId: "2.36",
+  });
+  assert.deepEqual(resolveRoute("/beta-docs/@2.37/admin/", manifest, options), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/admin/",
+    versionId: "2.37",
+  });
+  assert.deepEqual(resolveRoute("/beta-docs", manifest, options)?.path, "/beta-docs/");
+  assert.equal(resolveRoute("/admin/", manifest, options), null);
+  assert.equal(resolveRoute("/beta-docsx/admin/", manifest, options), null);
+});
+
+test("a protocol-relative or backslash-carrying pathname resolves to null", () => {
+  assert.equal(resolveRoute("//evil.example/x", manifest), null);
+  assert.equal(resolveRoute("///evil.example/x", manifest), null);
+  assert.equal(resolveRoute("/\\evil.example/x", manifest), null);
+  assert.equal(resolveRoute("//evil.example:8080/x", manifest), null);
+  assert.equal(resolveRoute("/@2.37//evil.example/x", manifest), null);
+});
+
+test("normalizeRouterBasePath accepts empty and single-segment paths only", () => {
+  assert.equal(normalizeRouterBasePath(undefined), "");
+  assert.equal(normalizeRouterBasePath(""), "");
+  assert.equal(normalizeRouterBasePath("/beta-docs"), "/beta-docs");
+  assert.equal(normalizeRouterBasePath("/beta-docs/"), "/beta-docs");
+  assert.throws(() => normalizeRouterBasePath("beta-docs"), /leading slash/);
+  assert.throws(() => normalizeRouterBasePath("/a//b"), /empty segment/);
+  assert.throws(() => normalizeRouterBasePath("/a?x"), /query/);
+});

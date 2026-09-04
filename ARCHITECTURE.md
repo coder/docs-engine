@@ -21,6 +21,7 @@ The engine holds no content of its own, and because the repository license is st
 | `@coder/docs-ui`         | Framework-agnostic React components (MDX map, OS-aware tabs, brand mark, copyright, version switcher)               |
 | `@coder/docs-theme`      | Fumadocs token overrides and brand CSS, CSS-only with no build step                                                 |
 | `@coder/docs-next`       | Fumadocs App Router (Next.js) adapter: page/search route factories, `DocsProvider`/`DocsShell`, version routing     |
+| `@coder/docs-manifest`   | Version manifest: Global Config item schemas, `/versions.json` assembly, request routing, write client              |
 
 The workspace dependency edges, verified against each `package.json`:
 
@@ -40,6 +41,7 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 - `@coder/docs-next` depends on `docs-config` and `docs-ui`.
 - `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
+- `@coder/docs-manifest` depends on `docs-config` only.
 
 ## The three build targets
 
@@ -61,6 +63,10 @@ The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicP
 The build runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
 Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
 Preview deployments build only the latest version and `main`; production builds every listed version.
+
+The per-version publishing platform (spec in `docs/superpowers/specs/`) replaces the stitched deployment with one deployment per version behind a router.
+`apps/router` is that router: a Next.js proxy that reads the manifest from Global Config through `@coder/docs-manifest`, rewrites each request to the version deployment it names (assets included, so version builds carry their own `/@<id>` asset prefix), and serves `/versions.json`.
+It deploys to its own protected project beside the stitched site until cutover, when the coder.com reverse proxy switches targets.
 
 ### In-product docs
 

@@ -30,6 +30,10 @@
       "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF"],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
+    "@coder/docs-router#build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**"]
+    },
     "@coder/docs-site#typecheck": {
       "cache": false,
       "dependsOn": ["^build", "sync"]

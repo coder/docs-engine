@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ManifestParseError, lineKey } from "./items.js";
+import { GlobalConfigError, buildItemsPatch, createGlobalConfig, readManifestItems, writeManifestItems } from "./write.js";
+
+type Call = { url: string; init: RequestInit };
+
+function fakeFetch(response: { status: number; body: unknown }) {
+  const calls: Call[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    calls.push({ url: String(input), init: init ?? {} });
+    return new Response(JSON.stringify(response.body), {
+      status: response.status,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  return { fetchImpl, calls };
+}
+
+const target = { configId: "ecfg_123", teamId: "team_abc", token: "tok_secret" };
+
+test("buildItemsPatch upserts every write and rejects illegal or duplicate keys", () => {
+  const patch = buildItemsPatch([
+    { key: lineKey("2.37"), value: { id: "2.37" } },
+    { key: "mainline", value: "2.37" },
+  ]);
+  assert.deepEqual(patch, {
+    items: [
+      { operation: "upsert", key: "line_2-37", value: { id: "2.37" } },
+      { operation: "upsert", key: "mainline", value: "2.37" },
+    ],
+  });
+  assert.throws(() => buildItemsPatch([{ key: "line:2.37", value: 1 }]), /illegal key/);
+  assert.throws(() => buildItemsPatch([{ key: "a", value: 1 }, { key: "a", value: 2 }]), /duplicate key/);
+  assert.throws(() => buildItemsPatch([]), /at least one/);
+});
+
+test("writeManifestItems sends one PATCH with the bearer token and team id", async () => {
+  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { status: "ok" } });
+  await writeManifestItems({ ...target, fetch: fetchImpl }, [{ key: "mainline", value: "2.37" }]);
+  assert.equal(calls.length, 1);
+  const call = calls[0];
+  assert.ok(call);
+  assert.equal(call.url, "https://api.vercel.com/v1/global-config/ecfg_123/items?teamId=team_abc");
+  assert.equal(call.init.method, "PATCH");
+  const headers = new Headers(call.init.headers);
+  assert.equal(headers.get("authorization"), "Bearer tok_secret");
+  assert.equal(headers.get("content-type"), "application/json");
+  assert.deepEqual(JSON.parse(String(call.init.body)), {
+    items: [{ operation: "upsert", key: "mainline", value: "2.37" }],
+  });
+});
+
+test("writeManifestItems rejects a malformed value and never calls fetch", async () => {
+  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { status: "ok" } });
+  await assert.rejects(
+    writeManifestItems({ ...target, fetch: fetchImpl }, [{ key: "mainline", value: "v2.37" }]),
+    ManifestParseError,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test("a failed write surfaces the API error without the token", async () => {
+  const { fetchImpl } = fakeFetch({ status: 403, body: { error: { code: "forbidden", message: "nope" } } });
+  await assert.rejects(
+    writeManifestItems({ ...target, fetch: fetchImpl }, [{ key: "mainline", value: "2.37" }]),
+    (error: unknown) =>
+      error instanceof GlobalConfigError &&
+      error.status === 403 &&
+      /forbidden/.test(error.message) &&
+      !error.message.includes("tok_secret"),
+  );
+});
+
+test("readManifestItems GETs the items endpoint", async () => {
+  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { mainline: "2.37" } });
+  const items = await readManifestItems({ ...target, fetch: fetchImpl });
+  assert.deepEqual(items, { mainline: "2.37" });
+  const call = calls[0];
+  assert.ok(call);
+  assert.equal(call.init.method, "GET");
+  assert.equal(call.url, "https://api.vercel.com/v1/global-config/ecfg_123/items?teamId=team_abc");
+});
+
+test("createGlobalConfig POSTs the slug and returns the new id", async () => {
+  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { id: "ecfg_new", slug: "docs-versions", itemCount: 0 } });
+  const created = await createGlobalConfig({ teamId: "team_abc", token: "tok_secret", slug: "docs-versions", fetch: fetchImpl });
+  assert.deepEqual(created, { id: "ecfg_new", slug: "docs-versions" });
+  const call = calls[0];
+  assert.ok(call);
+  assert.equal(call.url, "https://api.vercel.com/v1/global-config?teamId=team_abc");
+  assert.equal(call.init.method, "POST");
+  assert.deepEqual(JSON.parse(String(call.init.body)), { slug: "docs-versions" });
+  await assert.rejects(
+    createGlobalConfig({ teamId: "t", token: "x", slug: "bad slug!", fetch: fetchImpl }),
+    /slug/,
+  );
+});

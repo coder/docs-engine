@@ -1,0 +1,44 @@
+# @coder/docs-manifest
+
+The version manifest for the per-version docs platform.
+It owns the Global Config item schemas, the `/versions.json` document with its derived fields, request routing from a path to a version deployment, a cached reader, and the write client the publisher uses.
+
+## Store layout
+
+One Global Config item per version, keyed with hyphens because store keys allow only letters, digits, `_`, and `-`.
+
+| Key | Value |
+| --- | --- |
+| `line_<X-Y>` | `{ id, label, ref, sha, deployment, publishedAt }` |
+| `tag_<X-Y-Z>` | `{ id, line, ref, sha, deployment, publishedAt, releasedAt?, releaseUrl? }` |
+| `dev_main` | `{ id: "main", ref: "main", sha, deployment, publishedAt }` |
+| `mainline` | `"<X.Y>"`, the line served at the root |
+| `support` | `{ "<X.Y>": "mainline" \| "stable" \| "security" \| "esr" }` |
+
+The item's `id` is authoritative; `lineKey()` and `tagKey()` derive the key from it.
+Items are parsed as loose objects so a reader built this year keeps reading items that gain fields later.
+
+## `/versions.json`
+
+`assembleVersionsDocument(manifest, generatedAt)` derives `support` (`supported` when the line is in the matrix, `development` when it has no tags, otherwise `unsupported`), `hotfixes` (highest patch, or `null`), newest-first `tags`, and `root`.
+Deployment URLs never appear in the document.
+
+## Routing
+
+`resolveRoute(pathname, manifest, { basePath })` maps a request to `{ deployment, path, versionId }`.
+A path under `/@<id>/` goes to that version; the mainline id's prefix is stripped because that deployment is built at the root; any other path, including `/_next/*`, goes to the mainline deployment; unknown ids resolve to `null`.
+A configured base path is stripped for matching and kept in the forwarded path.
+
+## CLI
+
+```
+pnpm --filter @coder/docs-manifest build
+pnpm --filter @coder/docs-manifest manifest create --slug docs-versions
+pnpm --filter @coder/docs-manifest manifest validate --file items.json
+pnpm --filter @coder/docs-manifest manifest write --file items.json
+pnpm --filter @coder/docs-manifest manifest show
+```
+
+`create`, `write`, and `show` read `VERCEL_TOKEN` and `VERCEL_TEAM_ID`; `write` and `show` also read `DOCS_VERSIONS_GLOBAL_CONFIG_ID`.
+`write` validates the whole file first and sends every key in one PATCH, so a partial write is impossible.
+`writeManifestItems` itself validates every value against the item schemas before sending, so a malformed value can never reach the store, regardless of which caller invokes it.
