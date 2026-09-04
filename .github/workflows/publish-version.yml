@@ -1,0 +1,263 @@
+# Publish one coder/coder ref (main, release/X.Y, or vX.Y.Z) into the private
+# Blob archive under versions/<id>/<sha>/ and point the manifest at it.
+#
+# Order matters: resolve → (tag already published? stop) → build → lay out →
+# upload → read back → one manifest write → mirror and cleanup. Nothing a
+# reader can reach changes until the manifest write, and that write never
+# happens for a prefix that failed read-back.
+name: publish-version
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: main, release/X.Y, or vX.Y.Z
+        type: string
+        required: true
+      content_repository:
+        description: The repository holding docs/, as owner/name
+        type: string
+        default: coder/coder
+      runner:
+        description: runs-on label; needs 16 GB of memory
+        type: string
+        default: depot-ubuntu-22.04-4
+      force:
+        description: Republish a tag that already has a manifest entry
+        type: boolean
+        default: false
+    outputs:
+      deployment:
+        value: ${{ jobs.publish.outputs.deployment }}
+      sha:
+        value: ${{ jobs.publish.outputs.sha }}
+      skipped:
+        value: ${{ jobs.publish.outputs.skipped }}
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: main, release/X.Y, or vX.Y.Z
+        type: string
+        required: true
+      content_repository:
+        description: The repository holding docs/, as owner/name
+        type: string
+        default: coder/coder
+      runner:
+        description: runs-on label; needs 16 GB of memory
+        type: string
+        default: depot-ubuntu-22.04-4
+      force:
+        description: Republish a tag that already has a manifest entry
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: publish ${{ inputs.ref }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    environment: docs-publish
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      deployment: ${{ steps.deployment.outputs.url }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      skipped: ${{ steps.existing.outputs.skipped }}
+    env:
+      DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
+      VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+      DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+    steps:
+      - name: Validate inputs
+        shell: bash
+        env:
+          REF: ${{ inputs.ref }}
+          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ref must be main, release/X.Y, or vX.Y.Z" >&2; exit 1; }
+          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+
+      - name: Resolve the ref to a commit
+        id: resolve
+        shell: bash
+        env:
+          REF: ${{ inputs.ref }}
+          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF" == v* ]]; then full="refs/tags/$REF"; else full="refs/heads/$REF"; fi
+          # Tags may be annotated: ^{} dereferences to the commit.
+          line=$(git ls-remote "https://github.com/$CONTENT_REPOSITORY.git" "$full" "$full^{}" | tail -n 1)
+          sha=${line%%[[:space:]]*}
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "could not resolve $REF in $CONTENT_REPOSITORY" >&2; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$REF is $sha"
+
+      - name: Check out docs-engine at the pinned workflow commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: coder/docs-engine
+          ref: ${{ github.workflow_sha }}
+          path: engine
+          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          package_json_file: engine/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        working-directory: engine
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the workspace packages
+        working-directory: engine
+        run: pnpm turbo run build --filter='./packages/*'
+
+      - name: Plan the publish
+        id: plan
+        working-directory: engine/apps/docs
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          pnpm run --silent publish:plan -- "$REF" > "$RUNNER_TEMP/plan.json"
+          pnpm run --silent publish:plan -- --env "$REF" >> "$GITHUB_ENV"
+          node -e 'const p=require(process.argv[1]); for (const k of ["kind","id"]) console.log(`${k}=${p[k]}`)' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/plan.json"
+
+      - name: Stop if this tag is already published
+        id: existing
+        if: steps.plan.outputs.kind == 'tag' && !inputs.force
+        working-directory: engine
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          TAG_ID: ${{ steps.plan.outputs.id }}
+        run: |
+          set -euo pipefail
+          key="tag_${TAG_ID//./-}"
+          if pnpm --filter @coder/docs-manifest --silent manifest show | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);process.exit(Object.hasOwn(j.items,process.argv[1])?0:1)})' "$key"; then
+            echo "tag $TAG_ID is already published; a tag is published once (use force to republish)"
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skipped=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the content tree at the resolved commit
+        if: steps.existing.outputs.skipped != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ inputs.content_repository }}
+          ref: ${{ steps.resolve.outputs.sha }}
+          path: content
+          sparse-checkout: docs
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
+
+      - name: Build and lay out the version
+        if: steps.existing.outputs.skipped != 'true'
+        working-directory: engine
+        env:
+          DOCS_ROOT: ${{ github.workspace }}/content/docs
+          DOCS_SOURCE_REPO: https://github.com/${{ inputs.content_repository }}
+          DOCS_ENGINE_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          pnpm turbo run build --filter=@coder/docs-site
+          pnpm --filter @coder/docs-site archive:layout
+
+      - name: Upload to the archive
+        if: steps.existing.outputs.skipped != 'true'
+        id: deployment
+        working-directory: engine/apps/docs
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          ID: ${{ steps.plan.outputs.id }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          prefix="versions/$ID/$SHA"
+          overwrite=(); [[ "$FORCE" == "true" ]] && overwrite=(--overwrite)
+          origin=$(pnpm run --silent publish:upload -- --dir .archive --prefix "$prefix" "${overwrite[@]}")
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "url=$origin/$prefix" >> "$GITHUB_OUTPUT"
+
+      - name: Read the upload back
+        if: steps.existing.outputs.skipped != 'true'
+        working-directory: engine/apps/docs
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          PREFIX: ${{ steps.deployment.outputs.prefix }}
+        run: pnpm run --silent publish:verify -- --prefix "$PREFIX" --plan "$RUNNER_TEMP/plan.json"
+
+      - name: Look up the GitHub release for a tag
+        if: steps.existing.outputs.skipped != 'true' && steps.plan.outputs.kind == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$CONTENT_REPOSITORY/releases/tags/$REF" --jq '{releasedAt: .published_at, releaseUrl: .html_url}' > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            echo "release metadata recorded"
+          else
+            rm -f "$RUNNER_TEMP/release.json"; echo "no GitHub release for $REF"
+          fi
+
+      - name: Write the manifest (one request)
+        if: steps.existing.outputs.skipped != 'true'
+        working-directory: engine
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          URL: ${{ steps.deployment.outputs.url }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+          ENGINE: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          release=(); [[ -f "$RUNNER_TEMP/release.json" ]] && release=(--release "$RUNNER_TEMP/release.json")
+          pnpm --filter @coder/docs-site --silent publish:items -- --plan "$RUNNER_TEMP/plan.json" --sha "$SHA" --engine "$ENGINE" --deployment "$URL" "${release[@]}" --out "$RUNNER_TEMP/items.json"
+          pnpm --filter @coder/docs-manifest --silent manifest write --file "$RUNNER_TEMP/items.json"
+
+      - name: Refresh the public mirror and prune unreferenced prefixes
+        if: steps.existing.outputs.skipped != 'true'
+        working-directory: engine/apps/docs
+        env:
+          DOCS_VERSIONS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          BLOB_READ_WRITE_TOKEN_MIRROR: ${{ secrets.BLOB_READ_WRITE_TOKEN_MIRROR }}
+        run: |
+          set -euo pipefail
+          pnpm run --silent publish:mirror
+          pnpm run --silent publish:cleanup
+
+      - name: Republish the previous mainline line under its prefix
+        if: steps.existing.outputs.skipped != 'true' && steps.plan.outputs.kind == 'line' && env.DOCS_VERSION_ROOT == '1'
+        working-directory: engine/apps/docs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_MAINLINE: ${{ steps.plan.outputs.id }}
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous=$(pnpm run --silent publish:plan -- --previous-mainline "$NEW_MAINLINE")
+          if [[ -n "$previous" ]]; then
+            echo "mainline moved to $NEW_MAINLINE; republishing release/$previous under its prefix"
+            gh workflow run publish-version.yml -R "$GITHUB_REPOSITORY" -f ref="release/$previous"
+          fi
