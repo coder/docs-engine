@@ -68,6 +68,13 @@ The per-version publishing platform (spec in `docs/superpowers/specs/`) replaces
 `apps/router` is that router: a Next.js proxy that reads the manifest from Global Config through `@coder/docs-manifest`, rewrites each request to the version deployment it names (assets included, so version builds carry their own `/@<id>` asset prefix), and serves `/versions.json`.
 It deploys to its own protected project beside the stitched site until cutover, when the coder.com reverse proxy switches targets.
 
+Part of that platform is already built: `apps/docs` also builds in a single-version mode, selected by `DOCS_VERSION_*` environment variables, for one coder/coder ref at a time, synced from a sparse `docs/` checkout through `DOCS_ROOT` and built with a per-version Next `basePath`/`assetPrefix` under the configured `DOCS_BASE_PATH`, laid out as the exact URL tree the router serves (`apps/docs/README.md`, "Single-version builds and the publisher").
+Each single-version build uploads to a private Vercel Blob store, `docs-versions-archive`, under an immutable prefix `versions/<id>/<sha>/`, which the router serves directly (component 2 above) rather than rewriting to another deployment.
+A tag's prefix is written once and never rewritten; a line or `main` gains a new prefix on every publish, and its previous prefix is deleted, after a seven-day grace, once the manifest no longer references it.
+A GitHub Actions publisher, `publish-version.yml`, builds and publishes one ref per invocation across two jobs: an untrusted `build` job with no write-scoped secrets that resolves the ref and runs the version build, and a `publish` job, bound to a `docs-publish` environment, that regenerates the plan from its own engine-only checkout, uploads the build to the archive, verifies the upload by reading it back, writes the Global Config manifest in one request, refreshes a public mirror of `/versions.json`, and prunes unreferenced prefixes.
+The manifest write is the last step a reader can reach, so a reader never sees a half-uploaded version and a failed run never corrupts anything already live.
+An hourly reconciler compares coder/coder's refs against the manifest and dispatches a publish for any ref that is missing or whose docs content has actually fallen behind, while only ever reporting, never automatically rebuilding, a moved tag, an orphan manifest entry, or engine drift, in one tracking GitHub issue.
+
 ### In-product docs
 
 Docs embedded inline in the Coder dashboard SPA, not in an iframe.
@@ -103,9 +110,8 @@ Refer to "Security: the corpus is untrusted" in the `@coder/docs-transforms` REA
 ## Design decisions (2026-08-31)
 
 These seams are decided and recorded, but not all are implemented yet.
-Each pointer is a Linear ticket in the DOCS project.
 
-### Context delivery (DOCS-770)
+### Context delivery
 
 Pages carry deployment context (license tier, enabled experiments, deployment values) to decide how conditional content is framed, not whether it exists.
 The contract is a `DocsRenderContext` type in `@coder/docs-config`, plus a `StaticDocsRenderContext` whose `features` is the literal `"all"` — a static compile cannot express "this flag is off", so it can never strip content from an export.
@@ -114,7 +120,7 @@ The in-product target fetches its context from coderd's entitlements and experim
 Until a fetched context resolves and validates, premium blocks render labelled and experimental blocks render nothing.
 A context is validated and frozen on arrival.
 
-### Authoring convention (DOCS-768)
+### Authoring convention
 
 Conditional content is authored in the corpus as data-attribute divs: `<div data-cond="premium">` for edition gating, `<div data-feature="<flag>">` for feature-flag gating, and `<span data-var="access_url"></span>` for deployment-value substitution.
 A remark plugin rewrites these markers at compile time into annotation components: `PremiumNote`/`PremiumCallout`/`ExperimentalNote` from `@coder/docs-ui` for a static context, or its runtime `Premium`/`Experimental` for the in-product build.
@@ -122,25 +128,25 @@ A theme rule hides raw markers in stale renderers that predate the plugin, and t
 A page overrides the Premium callout text with `premium_callout` frontmatter (Markdown); the sync validates every `data-feature` flag against the version's `docs/experiments.json`, generated in coder/coder from the experiments the code defines.
 Premium and experimental content is public documentation; only the in-product docs hide an experimental block, and only when the deployment has not enabled its flag.
 
-### Version source of truth (DOCS-773)
+### Version source of truth
 
 The decided source of truth is a `versions.json` on `coder/coder`'s default branch, validated by `parseVersions` in `@coder/docs-config`; `createGitRefsProviderFromContent` in `@coder/docs-sources` reads it and fails the build loudly when it is missing or malformed.
 Until `coder/coder` ships that file, the public site uses the deploy-configuration list in `apps/docs/lib/versions.ts`, which pins each version to a release tag (`v2.36.4`, not `release/2.36`) plus `main`, and preview deployments narrow that list to the latest version and `main`.
 
-### Offline external links (DOCS-777)
+### Offline external links
 
 External links in the offline export are kept as-is.
 They are dead in the air gap but honest about where the content lives, and there is no per-target link policy in the engine.
 
-### Embedding shape (DOCS-770, DOCS-779)
+### Embedding shape
 
 In-product docs render inline in the dashboard SPA, with no iframe boundary.
 The docs therefore inherit the dashboard's CSP and DOM, so the build-time sanitizer is the primary in-product defense rather than any serving-layer isolation.
 
 ## Open decisions
 
-- Per-version asset strategy, since `publicDir` images are additive across versions (DOCS-771).
-- Search index shape for the multi-version site (DOCS-772).
-- How leniently the pipeline should treat defects in historical versions it cannot patch (DOCS-776).
-- Cross-version redirects when a page moves between versions (DOCS-740).
-- The Content Security Policy for the public docs host (DOCS-779).
+- Per-version asset strategy, since `publicDir` images are additive across versions.
+- Search index shape for the multi-version site.
+- How leniently the pipeline should treat defects in historical versions it cannot patch.
+- Cross-version redirects when a page moves between versions.
+- The Content Security Policy for the public docs host.
