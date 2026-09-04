@@ -38,7 +38,7 @@ coder/coder ──push release/*, main, v*──▶ docs-engine publish workflow
                                               │ vercel deploy --prebuilt ──▶ archive project (one immutable deployment per version)
                                               └ write Global Config item ──▶ ┐
                                                                             ▼
-reader ──▶ router project (coder-docs) ── middleware: /@<id>/* ──▶ that version's deployment
+reader ──▶ router project (coder-docs-router) ── middleware: /@<id>/* ──▶ that version's deployment
                     │                                  /        ──▶ the mainline deployment (root pages)
                     └ /versions.json (edge function assembling the manifest from Global Config)
                                                                             ▲
