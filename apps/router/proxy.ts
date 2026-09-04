@@ -51,7 +51,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     // sidesteps it and is what every other branch in this function returns.
     return new NextResponse("Documentation is temporarily unavailable.", {
       status: 503,
-      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "access-control-allow-origin": "*",
+      },
     });
   }
 }

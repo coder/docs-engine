@@ -2,17 +2,33 @@
 // Smoke-test a deployed router: /versions.json, the root, one versioned path,
 // and an unknown version. Usage:
 //   ROUTER_URL=https://coder-docs-router-....vercel.app \
-//   ROUTER_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs
+//   ROUTER_BYPASS_SECRET=... \
+//   ARCHIVE_PROTECTION_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs
 // ROUTER_BYPASS_SECRET is the router project's own Protection Bypass secret,
 // needed while the router sits behind Deployment Protection.
+// ARCHIVE_PROTECTION_BYPASS_SECRET is optional: when set, it is the archive
+// project's Protection Bypass secret, and proxied responses are checked to
+// confirm it never reaches a reader.
 const base = process.env.ROUTER_URL?.replace(/\/$/, "");
 if (!base) throw new Error("ROUTER_URL is required");
 const headers = process.env.ROUTER_BYPASS_SECRET ? { "x-vercel-protection-bypass": process.env.ROUTER_BYPASS_SECRET } : {};
+const archiveBypassSecret = process.env.ARCHIVE_PROTECTION_BYPASS_SECRET;
 
 let failures = 0;
 function check(label, condition, detail = "") {
   console.log(`${condition ? "ok  " : "FAIL"} ${label}${detail ? ` (${detail})` : ""}`);
   if (!condition) failures++;
+}
+
+function checkNoLeakedSecret(label, response) {
+  const names = [...response.headers.keys()];
+  check(`${label} has no x-middleware-* headers`, !names.some((name) => name.startsWith("x-middleware-")));
+  if (archiveBypassSecret) {
+    const values = [...response.headers.values()];
+    check(`${label} does not leak the archive bypass secret`, !values.includes(archiveBypassSecret));
+  } else {
+    console.log(`skip ${label} archive bypass secret check (ARCHIVE_PROTECTION_BYPASS_SECRET not set)`);
+  }
 }
 
 const versions = await fetch(`${base}/versions.json`, { headers });
@@ -26,11 +42,13 @@ check("no deployment URLs leak", !JSON.stringify(document).includes("vercel.app"
 
 const root = await fetch(`${base}/`, { headers, redirect: "manual" });
 check("root is 200 html", root.status === 200 && (root.headers.get("content-type") ?? "").includes("text/html"), String(root.status));
+checkNoLeakedSecret("root", root);
 
 const other = document.lines.find((line) => !line.root);
 if (other) {
   const versioned = await fetch(`${base}/@${other.id}/`, { headers, redirect: "manual" });
   check(`/@${other.id}/ is 200`, versioned.status === 200, String(versioned.status));
+  checkNoLeakedSecret(`/@${other.id}/`, versioned);
 } else {
   console.log("skip versioned path (only the mainline is published)");
 }

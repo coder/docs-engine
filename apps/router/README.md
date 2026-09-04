@@ -1,6 +1,6 @@
 # @coder/docs-router
 
-The router is the one production deployment readers reach.
+The router is the one production deployment readers will reach once the reverse proxy targets it.
 Its `proxy.ts` reads the version manifest from Global Config and rewrites every request to the version deployment the manifest names; `/versions.json` publishes the manifest without deployment URLs.
 It has no pages of its own beyond a 404 and a placeholder root shown only when no mainline is published.
 
@@ -29,7 +29,7 @@ The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a f
 ## Standing it up
 
 Export these once, in the shell every command below runs in.
-`create` and `write` both read `VERCEL_TOKEN` and `VERCEL_TEAM_ID`; `write` also reads `DOCS_VERSIONS_GLOBAL_CONFIG_ID`; `validate` reads none of them.
+`create`, `write`, and `show` all read `VERCEL_TOKEN` and `VERCEL_TEAM_ID`; `write` and `show` also read `DOCS_VERSIONS_GLOBAL_CONFIG_ID`; `validate` reads none of them.
 
 ```sh
 export VERCEL_TOKEN=...

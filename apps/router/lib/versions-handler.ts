@@ -8,7 +8,7 @@ const HEADERS = {
 };
 
 /**
- * RFC 9110 ยง8.8.3: `If-None-Match` may carry a comma-separated list of
+ * RFC 9110 §8.8.3: `If-None-Match` may carry a comma-separated list of
  * entity tags, each optionally weak (`W/"..."`), or the wildcard `*`. A CDN
  * or proxy is free to weaken a strong validator in transit, so comparing the
  * raw header against the strong ETag verbatim misses exactly the

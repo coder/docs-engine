@@ -119,6 +119,7 @@ test("a manifest read failure degrades to a 503 instead of a 500 across the whol
     assert.equal(response.status, 503);
     assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
     assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("access-control-allow-origin"), "*");
     assert.equal(await response.text(), "Documentation is temporarily unavailable.");
   } finally {
     setManifestReaderForTests(undefined);
