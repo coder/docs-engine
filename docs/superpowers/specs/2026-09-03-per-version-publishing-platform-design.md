@@ -54,11 +54,13 @@ It is stored in a Vercel Global Config as one item per version, so publishers ne
 
 | Key            | Value                                                                                                           |
 | -------------- | --------------------------------------------------------------------------------------------------------------- |
-| `line_<X-Y>`   | `{ id, label, ref, sha, channel?, support, deployment, root, publishedAt }`                                     |
+| `line_<X-Y>`   | `{ id, label, ref, sha, deployment, publishedAt }`                                                              |
 | `tag_<X-Y-Z>`  | `{ id, line, ref, sha, deployment, publishedAt }`                                                               |
 | `dev_main`     | `{ id: "main", ref: "main", sha, deployment, publishedAt }`                                                     |
 | `mainline`     | `"<X.Y>"` — the line served at the root                                                                         |
 | `support`      | the support matrix: `{ "<X.Y>": "mainline" \| "stable" \| "security" \| "esr" }`                                |
+
+The `/versions.json` line entry's `channel`, `support`, and `root` fields are not stored; the router derives them from the `support` and `mainline` items.
 
 Store keys allow only letters, digits, `_`, and `-`, so dots in ids become hyphens; the item's `id` field is authoritative.
 
@@ -117,7 +119,7 @@ External consumers read the mirror, which stays reachable while the docs host is
 
 A new Vercel project, `coder-docs-router`, is the router and shell; the stitched `coder-docs` project stays live until cutover, which is a change of the coder.com reverse-proxy target.
 
-- A request whose first segment is `@<id>` is matched against the manifest longest-first (the same rule the routing code uses today, so an id containing `/` still works) and rewritten to `<deployment>/@<id>/<rest>` on the archive deployment for that version.
+- A request whose first segment is `@<id>` is matched against the manifest as one whole path segment, because line, tag, and `main` ids never contain a slash, and rewritten to `<deployment>/@<id>/<rest>` on the archive deployment for that version.
 - A request with no `@` prefix is rewritten to the mainline line's deployment, which is built at the root.
 - `/@<mainline id>/<rest>` is rewritten to the same deployment with the prefix stripped, so explicit links to the mainline by id keep working.
 - Unknown ids fall through to the router's 404 page.
