@@ -45,7 +45,13 @@ function numericParts(id: string): number[] {
   return id.split(".").map((part) => Number.parseInt(part, 10));
 }
 
-/** Newest first: 2.37 before 2.36, 2.36.10 before 2.36.4, 10.0 before 2.37. */
+/**
+ * Newest first: 2.37 before 2.36, 2.36.10 before 2.36.4, 10.0 before 2.37.
+ * Non-numeric ids are not supported: callers must pass line or tag ids only
+ * (`X.Y` or `X.Y.Z`), never `"main"` or any other non-numeric id, since
+ * `numericParts` turns an unparsable segment into `NaN` and a `NaN` result
+ * makes `Array#sort` order undefined rather than throwing.
+ */
 export function compareVersionIdsDesc(a: string, b: string): number {
   const left = numericParts(a);
   const right = numericParts(b);

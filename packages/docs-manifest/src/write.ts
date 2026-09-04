@@ -1,4 +1,4 @@
-import { MANIFEST_KEY_PATTERN } from "./items.js";
+import { MANIFEST_KEY_PATTERN, parseManifestItems } from "./items.js";
 
 const API_ROOT = "https://api.vercel.com/v1/global-config";
 const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
@@ -61,7 +61,15 @@ async function request(target: { token: string; fetch?: typeof fetch }, url: str
   return text === "" ? undefined : JSON.parse(text);
 }
 
+/**
+ * Sends `writes` to the store as one PATCH. Keys are validated by
+ * `buildItemsPatch`; values are validated here by parsing `writes` as a
+ * complete store fragment through `parseManifestItems`, the same schemas the
+ * reader enforces, so a value that would fail every router isolate on the
+ * next fetch fails this call instead and never reaches the store.
+ */
 export async function writeManifestItems(target: GlobalConfigTarget, writes: ManifestWrite[]): Promise<void> {
+  parseManifestItems(Object.fromEntries(writes.map((write) => [write.key, write.value])));
   const body = JSON.stringify(buildItemsPatch(writes));
   await request(target, `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`, {
     method: "PATCH",

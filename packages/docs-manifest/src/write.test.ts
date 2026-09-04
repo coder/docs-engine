@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lineKey } from "./items.js";
+import { ManifestParseError, lineKey } from "./items.js";
 import { GlobalConfigError, buildItemsPatch, createGlobalConfig, readManifestItems, writeManifestItems } from "./write.js";
 
 type Call = { url: string; init: RequestInit };
@@ -49,6 +49,15 @@ test("writeManifestItems sends one PATCH with the bearer token and team id", asy
   assert.deepEqual(JSON.parse(String(call.init.body)), {
     items: [{ operation: "upsert", key: "mainline", value: "2.37" }],
   });
+});
+
+test("writeManifestItems rejects a malformed value and never calls fetch", async () => {
+  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { status: "ok" } });
+  await assert.rejects(
+    writeManifestItems({ ...target, fetch: fetchImpl }, [{ key: "mainline", value: "v2.37" }]),
+    ManifestParseError,
+  );
+  assert.equal(calls.length, 0);
 });
 
 test("a failed write surfaces the API error without the token", async () => {
