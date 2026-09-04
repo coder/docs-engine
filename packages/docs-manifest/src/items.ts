@@ -116,10 +116,6 @@ function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
 export function parseManifestItems(items: Record<string, unknown>): Manifest {
   const manifest = emptyManifest();
   for (const [key, value] of Object.entries(items)) {
-    // A store never serializes a literal `undefined`, but a caller building a
-    // partial items map by spreading and overriding one key (as tests do to
-    // simulate an unset mainline) can produce one; treat it as absent.
-    if (value === undefined) continue;
     if (key.startsWith(LINE_KEY_PREFIX)) {
       const item = parseOrThrow(lineItemSchema, value, key);
       if (lineKey(item.id) !== key) throw new ManifestParseError(`item ${key} carries id ${item.id}`);

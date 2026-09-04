@@ -35,7 +35,8 @@ test("other lines, tags, and main keep their prefix", () => {
 test("unknown ids and a manifest without a mainline resolve to null", () => {
   assert.equal(resolveRoute("/@2.99/admin/", manifest), null);
   assert.equal(resolveRoute("/@/admin/", manifest), null);
-  const noMainline = parseManifestItems({ ...fixtureItems, [MAINLINE_KEY]: undefined });
+  const { [MAINLINE_KEY]: _mainline, ...withoutMainline } = fixtureItems;
+  const noMainline = parseManifestItems(withoutMainline);
   assert.equal(resolveRoute("/admin/", noMainline), null);
   assert.deepEqual(resolveRoute("/@2.36/admin/", noMainline)?.versionId, "2.36");
 });
@@ -47,6 +48,14 @@ test("a mainline that names a missing line resolves to null rather than a wrong 
 
 test("percent-encoded ids are decoded before matching", () => {
   assert.equal(resolveRoute("/%402.36/admin/", manifest)?.versionId, "2.36");
+});
+
+test("an undecodable first segment falls back to the mainline deployment unchanged", () => {
+  assert.deepEqual(resolveRoute("/50%off/index.html", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/50%off/index.html",
+    versionId: "2.37",
+  });
 });
 
 test("a base path is stripped for matching and kept in the forwarded path", () => {

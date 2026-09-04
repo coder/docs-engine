@@ -35,11 +35,18 @@ function stripBasePath(pathname: string, basePath: string): string | null {
   return null;
 }
 
-function decodeSegment(segment: string): string | null {
+/**
+ * Decode a path segment, falling back to the raw segment when it isn't valid
+ * percent-encoding. An undecodable segment cannot be a percent-encoded
+ * `VERSION_SIGIL`, so the fallback lets a path like `/50%off/index.html`
+ * fall through to the no-`@`-prefix (mainline) rule instead of resolving to
+ * `null` outright.
+ */
+function decodeSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
   } catch {
-    return null;
+    return segment;
   }
 }
 
@@ -56,7 +63,6 @@ export function resolveRoute(
 
   const firstSlash = relative.indexOf("/", 1);
   const firstSegment = decodeSegment(firstSlash === -1 ? relative.slice(1) : relative.slice(1, firstSlash));
-  if (firstSegment === null) return null;
 
   if (!firstSegment.startsWith(VERSION_SIGIL)) {
     if (!mainlineLine) return null;
