@@ -1,13 +1,18 @@
-# Publish the docs of this ref with coder/docs-engine whenever a qualifying
-# push lands: main and release/X.Y when docs/ changed (outside docs/.style/),
-# and every vX.Y.Z tag. The token can only start the publish workflow.
+# Publish the docs of this branch with coder/docs-engine whenever a qualifying
+# push lands: main and release/X.Y when docs/ changed (outside docs/.style/).
+# The token can only start the publish workflow.
+#
+# Tags live in docs-publish-tags.yml, not here. GitHub combines filters of
+# different kinds within one `push:` block with AND, so a `paths` filter beside
+# a `tags` filter is applied to tag pushes too — and a release tag almost
+# always points at a commit that touched nothing under docs/, so every tag
+# would be silently dropped.
 name: docs-publish
 
 on:
   push:
     branches: [main, "release/**"]
     paths: ["docs/**", "!docs/.style/**"]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions: {}
 

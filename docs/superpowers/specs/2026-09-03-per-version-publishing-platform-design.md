@@ -166,7 +166,8 @@ Because `build` cannot read the manifest to know whether a tag is already publis
 Concurrency is one publish per ref (later pushes to the same line queue behind the running one and the newest wins).
 The runner needs 16 GB: a pass peaks near 6 GB under an 8 GB limit, and the 7 GB standard GitHub runner leaves no margin.
 
-**Triggers** (coder/coder, `docs-publish.yml`): on `push` to `main` and `release/**` when a file under `docs/` changed, excluding `docs/.style/`, and on tag pushes matching `v[0-9]+.[0-9]+.[0-9]+` (no path filter; pre-release tags such as `v2.37.0-rc.1` do not match), dispatch to docs-engine with the ref via a fine-grained token that can only start that workflow.
+**Triggers** (coder/coder, `docs-publish.yml` and `docs-publish-tags.yml`): on `push` to `main` and `release/**` when a file under `docs/` changed, excluding `docs/.style/`, and on tag pushes matching `v[0-9]+.[0-9]+.[0-9]+` (no path filter; pre-release tags such as `v2.37.0-rc.1` do not match), dispatch to docs-engine with the ref via a fine-grained token that can only start that workflow.
+The two must be separate workflow files: GitHub combines `paths` with `tags` inside one `push:` block with AND, so a single file would apply the branch path filter to tag pushes and drop every release tag.
 Every qualifying push publishes; there is no schedule or debounce, and a burst of merges to one ref collapses to the newest through the per-ref concurrency rule above.
 Only refs of these shapes are ever published; the trigger filters everything else.
 

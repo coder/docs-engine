@@ -37,9 +37,26 @@
 #     no `environment:` and could not read an environment-scoped secret
 #     (see its engine-checkout step below).
 #   - vars.DOCS_BASE_PATH must likewise be a repository variable, not a
-#     docs-publish environment variable, for the same reason. A mismatch
-#     lays the archive out under the wrong path and `verify.mjs` fails
-#     loudly against the wrong prefix — no bad publish, but a confusing one.
+#     docs-publish environment variable, for the same reason. Be precise
+#     about what that buys, because two different mistakes are possible
+#     here and only one of them is caught:
+#       * Scoped to the environment instead of the repository, the two
+#         jobs disagree — `build` lays the archive out under "" while
+#         `publish` reads back under /beta-docs — and `verify.mjs` fails
+#         loudly against the wrong prefix. No bad publish, just a
+#         confusing one.
+#       * Set consistently wrong (or, most likely, never set at all) both
+#         jobs agree, the archive is internally coherent, `verify.mjs`
+#         passes, and the manifest write goes through — after which every
+#         request 404s, because the router resolves paths under its own
+#         separately configured ROUTER_BASE_PATH. Nothing in this workflow
+#         compares the two values. The `Validate inputs` step below refuses
+#         an empty DOCS_BASE_PATH, which covers the unset case; a non-empty
+#         value that disagrees with the router is caught only by looking at
+#         the site (see the runbook's cutover checklist).
+#   - No write-scoped secret may be readable by `build`. Enforced, not just
+#     documented: its first step below fails the run if any of the three is
+#     visible there (see that step for why).
 name: publish-version
 run-name: Publish ${{ inputs.ref }}
 
@@ -110,6 +127,33 @@ jobs:
     env:
       DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
     steps:
+      - name: Refuse to run holding a write-scoped secret
+        # The whole security argument for the two-job split is that the job
+        # compiling untrusted coder/coder content cannot reach an archive or
+        # manifest write token, and that rests entirely on those three being
+        # scoped to the docs-publish environment, which only `publish` binds.
+        # `secrets: inherit` in the calling workflows makes the scoping
+        # load-bearing rather than incidental: an operator who reaches for the
+        # obvious fix to a "token must be set" failure and adds one as a
+        # *repository* secret hands this job a live write token with nothing
+        # failing. Turn the convention into an enforced invariant.
+        shell: bash
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          BLOB_READ_WRITE_TOKEN_MIRROR: ${{ secrets.BLOB_READ_WRITE_TOKEN_MIRROR }}
+          DOCS_VERSIONS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          leaked=()
+          for name in BLOB_READ_WRITE_TOKEN BLOB_READ_WRITE_TOKEN_MIRROR DOCS_VERSIONS_WRITE_TOKEN; do
+            if [[ -n "${!name:-}" ]]; then leaked+=("$name"); fi
+          done
+          if [[ ${#leaked[@]} -gt 0 ]]; then
+            echo "write token visible to the build job; it must be scoped to the docs-publish environment, not the repository: ${leaked[*]}" >&2
+            exit 1
+          fi
+          echo "no write-scoped secret is readable here"
+
       - name: Validate inputs
         shell: bash
         env:
@@ -118,6 +162,11 @@ jobs:
           RUNNER: ${{ inputs.runner }}
         run: |
           set -euo pipefail
+          # An empty base path is never intended in this deployment: it would
+          # produce a self-consistent archive at the root that verifies green
+          # and then 404s behind the router's own base path. See the header
+          # above and apps/docs/README.md, "GitHub environment docs-publish".
+          [[ -n "${DOCS_BASE_PATH:-}" ]] || { echo "vars.DOCS_BASE_PATH is empty; set it as a repository variable (see apps/docs/README.md, \"GitHub environment docs-publish\")" >&2; exit 1; }
           [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ref must be main, release/X.Y, or vX.Y.Z" >&2; exit 1; }
           [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
           case "${CONTENT_REPOSITORY#*/}" in
@@ -352,15 +401,18 @@ jobs:
 
       - name: Read the previous mainline before this publish
         # Routed through `publish:plan -- --previous-mainline`, the one
-        # place the "did the mainline actually move" rule and its support
-        # filter live (plan.mjs's previousMainline, also covered by
-        # plan.test.mjs) — not reimplemented here against the raw store
-        # value, which would dispatch a republish of a line that has since
-        # left the support matrix (task 7 review D3). Reads the store
-        # before the manifest write below, same reasoning as before: after
-        # that write the store's mainline always equals this id, so the
-        # function's own "unchanged" guard would otherwise swallow every
-        # real move too.
+        # place the "did the mainline actually move" rule lives (plan.mjs's
+        # previousMainline, also covered by plan.test.mjs) rather than
+        # reimplemented here against the raw store value. The answer is the
+        # store's own `mainline`, unfiltered: the line being demoted is
+        # exactly the one a GA commonly drops from the support matrix in the
+        # same commit, and it is also the one still holding a root-laid-out
+        # export under a prefix address, so skipping it would leave a listed
+        # version whose every page 404s (final review I4, superseding the
+        # narrower task 7 review D3 reading). Reads the store before the
+        # manifest write below, same reasoning as before: after that write
+        # the store's mainline always equals this id, so the function's own
+        # "unchanged" guard would otherwise swallow every real move too.
         id: previous-mainline
         if: needs.build.outputs.kind == 'line' && needs.build.outputs.root == 'true'
         working-directory: engine/apps/docs
@@ -467,10 +519,11 @@ jobs:
 
       - name: Republish the previous mainline line under its prefix
         # previous-mainline was read before this run's manifest write and
-        # already answers "did the mainline actually move, to a still-
-        # supported line" (task 7 review I3, D3) — empty means no, whether
+        # already answers "did the mainline actually move, and off what"
+        # (task 7 review I3, final review I4) — empty means no, whether
         # because this is a routine republish of the line that was already
-        # mainline or because there is no other supported line to move.
+        # mainline or because the store recorded no mainline and holds no
+        # other supported line to fall back to.
         if: steps.existing.outputs.skipped != 'true' && steps.previous-mainline.outputs.previous_mainline != ''
         working-directory: engine/apps/docs
         env:

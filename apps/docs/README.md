@@ -126,7 +126,8 @@ Copy each store's read-write token from its Settings tab; they become `BLOB_READ
 Create a GitHub environment named `docs-publish` on this repository, restricted to `main` under its deployment branch policy.
 It must not be reviewer-gated: the hourly reconciler dispatches into this environment unattended, and a required reviewer would stall it indefinitely.
 
-Secrets, environment-scoped, since only the `publish` job (the one job bound to this environment) ever reads them:
+Secrets, environment-scoped, since only the `publish` job (the one job bound to this environment) ever reads them.
+This scoping is the whole security argument for the two-job split, and it is enforced rather than merely documented: `publish-version.yml`'s `build` job begins by failing the run if any of the three is readable there, so adding one as a repository secret — the obvious-looking fix for a "token must be set" failure — breaks loudly instead of quietly handing an archive write token to the job that compiles untrusted content.
 
 | Secret                          | Value                                                             |
 | --------------------------------- | -------------------------------------------------------------------- |
@@ -144,7 +145,11 @@ Variables, environment-scoped, for the same reason:
 Two settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
 
 - `vars.DOCS_BASE_PATH` (`/beta-docs`), a repository variable.
-  A mismatch here lays the archive out under the wrong path and `publish:verify` fails loudly against the wrong prefix — no bad publish, but a confusing one.
+  Scoping it to the environment by mistake makes the two jobs disagree — `build` lays the archive out under `""` while `publish` reads back under `/beta-docs` — and `publish:verify` fails loudly against the wrong prefix, so there is no bad publish, just a confusing one.
+  A value that is *consistently* wrong is a different matter and is not caught that way: both jobs agree, the archive is internally coherent, `publish:verify` passes, the manifest write goes through, and every request then 404s because the router resolves paths under its own separately configured `ROUTER_BASE_PATH`.
+  Nothing compares the two values.
+  What is enforced is only the unset case: `publish-version.yml` refuses to run with an empty `DOCS_BASE_PATH`.
+  A non-empty value that disagrees with the router is caught by step 1 of the cutover checklist below and nowhere else, so keep the two in step whenever either changes.
 - `secrets.DOCS_ENGINE_READ_TOKEN`, a repository secret, needed only once this repository is private.
   It is optional today: both jobs fall back to `github.token` when it is unset.
 
@@ -187,14 +192,19 @@ A tag prefix (`versions/<id>/<sha>/` for a `vX.Y.Z` tag) is never deleted by the
 
 ### coder/coder trigger
 
-`docs/superpowers/upstream/coder-coder-docs-publish.yml` is the template for the workflow that lands in coder/coder as `.github/workflows/docs-publish.yml`.
-It dispatches this repository's `publish-version.yml` on every qualifying push: `main` and `release/**` when `docs/` changed outside `docs/.style/`, and every `vX.Y.Z` tag.
+`docs/superpowers/upstream/coder-coder-docs-publish-branches.yml` and `docs/superpowers/upstream/coder-coder-docs-publish-tags.yml` are the templates for the two workflows that land in coder/coder as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
+Between them they dispatch this repository's `publish-version.yml` on every qualifying push: the branch workflow on `main` and `release/**` when `docs/` changed outside `docs/.style/`, and the tag workflow on every `vX.Y.Z` tag.
 
-To stand it up:
+The split is load-bearing, not cosmetic.
+GitHub combines filters of different kinds within one `push:` block with AND, so a single workflow carrying `branches`, `paths`, and `tags` together applies the path filter to tag pushes as well, and a release tag almost always points at a commit that touched nothing under `docs/`.
+Merged into one file, every tag push would be silently dropped: no run, no failure, and the tag would only ever appear up to an hour later through the reconciler's slow path.
+
+To stand them up:
 
 1. In coder/docs-engine, create a fine-grained personal access token scoped to this repository only, with the Actions **write** permission and nothing else — enough to start `publish-version.yml`, nothing more.
 2. Add it as the `DOCS_ENGINE_PUBLISH_TOKEN` secret in coder/coder.
-3. Open a pull request in coder/coder that adds the template above as `.github/workflows/docs-publish.yml`, unchanged.
+3. Open a pull request in coder/coder that adds both templates above, unchanged, as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
+4. On the first release tag pushed after that pull request merges, confirm in coder/coder's Actions tab that the `docs-publish-tags` workflow actually ran for it, and that the publish it dispatched appears in this repository — the tag path is the half no branch push exercises.
 
 ### Cutover checklist
 

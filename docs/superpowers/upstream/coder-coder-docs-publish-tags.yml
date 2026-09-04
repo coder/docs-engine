@@ -1,0 +1,28 @@
+# Publish the docs of this tag with coder/docs-engine on every vX.Y.Z push.
+# The token can only start the publish workflow.
+#
+# Deliberately carries no `paths` filter, and deliberately lives apart from
+# docs-publish.yml: GitHub combines filters of different kinds within one
+# `push:` block with AND, so the branch workflow's `paths` filter would also
+# apply to tag pushes, and a release tag almost always points at a commit that
+# touched nothing under docs/.
+name: docs-publish-tags
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the publisher in coder/docs-engine
+        env:
+          GH_TOKEN: ${{ secrets.DOCS_ENGINE_PUBLISH_TOKEN }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a publishable ref: $REF"; exit 0; }
+          gh workflow run publish-version.yml -R coder/docs-engine -f ref="$REF" -f content_repository="$GITHUB_REPOSITORY"
