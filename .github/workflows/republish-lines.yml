@@ -1,0 +1,65 @@
+# After a docs-engine change (theme, components, engine packages): rebuild
+# every release line and main from the store. Frozen tags are excluded unless
+# `tags` is set, the emergency path for a defect in shared client code.
+name: republish-lines
+
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: Also republish every frozen tag (emergency only)
+        type: boolean
+        default: false
+      max_parallel:
+        description: Concurrent builds
+        type: number
+        default: 3
+
+permissions:
+  contents: read
+
+jobs:
+  enumerate:
+    runs-on: ubuntu-latest
+    environment: docs-publish
+    outputs:
+      refs: ${{ steps.list.outputs.refs }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile && pnpm --filter @coder/docs-manifest build
+      - id: list
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          WITH_TAGS: ${{ inputs.tags }}
+        run: |
+          set -euo pipefail
+          refs=$(pnpm --filter @coder/docs-manifest --silent manifest show | node -e '
+            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s); const out=[];
+            for (const [key, value] of Object.entries(j.items)) {
+              if (key.startsWith("line_")) out.push(`release/${value.id}`);
+              else if (key==="dev_main") out.push("main");
+              else if (process.env.WITH_TAGS==="true" && key.startsWith("tag_")) out.push(`v${value.id}`);
+            } process.stdout.write(JSON.stringify(out))})')
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
+          echo "$refs"
+
+  publish:
+    needs: enumerate
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel) }}
+      matrix:
+        ref: ${{ fromJSON(needs.enumerate.outputs.refs) }}
+    uses: ./.github/workflows/publish-version.yml
+    with:
+      ref: ${{ matrix.ref }}
+      force: ${{ inputs.tags }}
+    secrets: inherit

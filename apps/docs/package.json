@@ -25,7 +25,8 @@
     "publish:upload": "node --import tsx scripts/publish/upload.mjs",
     "publish:verify": "node --import tsx scripts/publish/verify.mjs",
     "publish:mirror": "node --import tsx scripts/publish/mirror.mjs",
-    "publish:cleanup": "node --import tsx scripts/publish/cleanup.mjs"
+    "publish:cleanup": "node --import tsx scripts/publish/cleanup.mjs",
+    "publish:reconcile": "node --import tsx scripts/publish/reconcile.mjs"
   },
   "dependencies": {
     "@coder/docs-build": "workspace:*",

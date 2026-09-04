@@ -1,0 +1,79 @@
+# First population of the archive: main, then every release line from the
+# floor, then every release tag from the floor, newest first so the current
+# lines are live first. Tags are idempotent, so a rerun only fills gaps.
+# GitHub caps a matrix at 256 jobs; run the tags in two chunks.
+name: backfill-versions
+
+on:
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: Publish release lines (and main)
+        type: boolean
+        default: true
+      tags:
+        description: Publish release tags
+        type: boolean
+        default: false
+      tag_chunk:
+        description: Which half of the tags (0 or 1) when tags is set
+        type: string
+        default: "0"
+      floor:
+        description: Oldest line to include, as X.Y
+        type: string
+        default: "2.9"
+      max_parallel:
+        description: Concurrent builds
+        type: number
+        default: 10
+      content_repository:
+        type: string
+        default: coder/coder
+
+permissions:
+  contents: read
+
+jobs:
+  enumerate:
+    runs-on: ubuntu-latest
+    outputs:
+      refs: ${{ steps.list.outputs.refs }}
+    steps:
+      - id: list
+        env:
+          REPO: ${{ inputs.content_repository }}
+          LINES: ${{ inputs.lines }}
+          TAGS: ${{ inputs.tags }}
+          CHUNK: ${{ inputs.tag_chunk }}
+          FLOOR: ${{ inputs.floor }}
+        run: |
+          set -euo pipefail
+          [[ "$FLOOR" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "floor must be X.Y" >&2; exit 1; }
+          [[ "$CHUNK" == 0 || "$CHUNK" == 1 ]] || { echo "tag_chunk must be 0 or 1" >&2; exit 1; }
+          git ls-remote --heads --tags "https://github.com/$REPO.git" > refs.txt
+          node -e '
+            const fs=require("fs"); const floor=process.env.FLOOR.split(".").map(Number);
+            const ge=(a)=>a[0]>floor[0]||(a[0]===floor[0]&&a[1]>=floor[1]);
+            const lines=[], tags=new Set();
+            for (const l of fs.readFileSync("refs.txt","utf8").split("\n")) {
+              const m=l.match(/\trefs\/heads\/release\/(\d+)\.(\d+)$/); if (m && ge([+m[1],+m[2]])) lines.push(`release/${m[1]}.${m[2]}`);
+              const t=l.match(/\trefs\/tags\/v(\d+)\.(\d+)\.(\d+)(\^\{\})?$/); if (t && ge([+t[1],+t[2]])) tags.add(`v${t[1]}.${t[2]}.${t[3]}`);
+            }
+            const desc=(a,b)=>b.localeCompare(a,undefined,{numeric:true});
+            const out=[]; if (process.env.LINES==="true") out.push("main", ...lines.sort(desc));
+            if (process.env.TAGS==="true") out.push(...[...tags].sort(desc).filter((_,i)=>i%2===Number(process.env.CHUNK)));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `refs=${JSON.stringify(out)}\n`); console.log(out.length, "refs");'
+
+  publish:
+    needs: enumerate
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel) }}
+      matrix:
+        ref: ${{ fromJSON(needs.enumerate.outputs.refs) }}
+    uses: ./.github/workflows/publish-version.yml
+    with:
+      ref: ${{ matrix.ref }}
+      content_repository: ${{ inputs.content_repository }}
+    secrets: inherit
