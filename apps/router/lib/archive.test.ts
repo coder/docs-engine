@@ -61,3 +61,78 @@ test("serveArchive streams an object with headers, honours If-None-Match, redire
   const miss = await serveArchive({ ...target, path: "/beta-docs/@2.36/nope/" }, new Request("https://docs.example/x"), { get });
   assert.equal(miss, null);
 });
+
+test("a 304 carries no Content-Type, only the ETag, cache rule, and security headers", async () => {
+  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
+  const { get } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
+  const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
+  const notModified = await serveArchive(target, new Request("https://docs.example/x", { headers: { "if-none-match": '"e1"' } }), { get });
+  assert.equal(notModified?.status, 304);
+  assert.equal(notModified?.headers.has("content-type"), false);
+  assert.equal(notModified?.headers.get("etag"), '"e1"');
+  assert.equal(notModified?.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(notModified?.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("the redirect preserves the request's query string and carries security and cache headers", async () => {
+  const target = { deployment, path: "/beta-docs/@2.36/admin", versionId: "2.36" };
+  const { get } = fakeGet({});
+  const redirect = await serveArchive(target, new Request("https://docs.example/beta-docs/@2.36/admin?q=1"), { get });
+  assert.equal(redirect?.status, 308);
+  assert.equal(redirect?.headers.get("location"), "/beta-docs/@2.36/admin/?q=1");
+  assert.equal(redirect?.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(redirect?.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(redirect?.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.match(redirect?.headers.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
+});
+
+test("the containment guard rejects unsafe path segments before ever calling get()", async () => {
+  const { get, calls } = fakeGet({});
+  const traversalViaEncodedSlash = { deployment, path: "/@2.38/..%2f..%2fx/index.html", versionId: "2.38" };
+  const dotDotSegment = { deployment, path: "/@2.38/%2e%2e/x/", versionId: "2.38" };
+  const blocked1 = await serveArchive(traversalViaEncodedSlash, new Request("https://docs.example/x"), { get });
+  const blocked2 = await serveArchive(dotDotSegment, new Request("https://docs.example/x"), { get });
+  assert.equal(blocked1, null);
+  assert.equal(blocked2, null);
+  assert.equal(calls.length, 0);
+});
+
+test("only GET and HEAD are served; other methods get 405, and HEAD gets no body", async () => {
+  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
+  const { get } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
+  const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
+  const posted = await serveArchive(target, new Request("https://docs.example/x", { method: "POST" }), { get });
+  assert.equal(posted?.status, 405);
+  assert.equal(posted?.headers.get("allow"), "GET, HEAD");
+  const headed = await serveArchive(target, new Request("https://docs.example/x", { method: "HEAD" }), { get });
+  assert.equal(headed?.status, 200);
+  assert.equal(headed?.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(await headed?.text(), "");
+});
+
+test("_next/static immutability is anchored to its position after the version's prefix", () => {
+  const prefix = "versions/x";
+  assert.equal(
+    responseHeadersFor("versions/x/beta-docs/@2.36/_next/static/a.js", "text/javascript; charset=utf-8", prefix).get("cache-control"),
+    "public, max-age=31536000, immutable",
+  );
+  assert.equal(
+    responseHeadersFor("versions/x/_next/static/a.js", "text/javascript; charset=utf-8", prefix).get("cache-control"),
+    "public, max-age=31536000, immutable",
+  );
+  assert.equal(
+    responseHeadersFor("versions/x/beta-docs/@2.36/docs/_next/static/a.js", "text/javascript; charset=utf-8", prefix).get(
+      "cache-control",
+    ),
+    "public, max-age=60",
+  );
+});
+
+test("an empty ETag is omitted rather than echoed", async () => {
+  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
+  const { get } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: "" } });
+  const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
+  const ok = await serveArchive(target, new Request("https://docs.example/x"), { get });
+  assert.equal(ok?.status, 200);
+  assert.equal(ok?.headers.has("etag"), false);
+});

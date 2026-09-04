@@ -150,6 +150,24 @@ test("serves a version whose deployment is a Blob archive prefix directly, while
   }
 });
 
+test("an archive read failure degrades to a 503 instead of a 500, distinctly from a manifest failure", async () => {
+  setManifestReaderForTests(reader);
+  setArchiveGetForTests((async () => {
+    throw new Error("store down");
+  }) as never);
+  try {
+    const response = await proxy(new NextRequest("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("access-control-allow-origin"), "*");
+    assert.equal(await response.text(), "Documentation is temporarily unavailable.");
+  } finally {
+    setArchiveGetForTests(undefined);
+    setManifestReaderForTests(undefined);
+  }
+});
+
 test("a manifest read failure degrades to a 503 instead of a 500 across the whole site", async () => {
   setManifestReaderForTests({
     read: async () => {

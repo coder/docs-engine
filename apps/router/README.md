@@ -21,9 +21,12 @@ Assets are routed, not excluded: a page from version 2.36 loads chunks that exis
 A manifest deployment whose host ends in `.blob.vercel-storage.com` is a private Blob archive prefix, not a Vercel deployment.
 The router recognises it by that host suffix and serves the request directly from the store instead of rewriting to it.
 The object key is the deployment's own path prefix (its pathname, without the origin) joined with the request path mapped the same way a version's build output is published: a directory path serves its `index.html`, a page path without a trailing slash redirects (308) to the directory form, and files map to themselves.
-A miss falls through to the router's own 404 page, the same as an unknown version id.
-Every response carries the same security header set `apps/docs/vercel.json` applies to its own output — `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy` (a stricter sandboxing policy for `.svg` files) — plus a cache rule: `public, max-age=31536000, immutable` for `_next/static/` assets and `public, max-age=60` for everything else.
-`Content-Type` and `ETag` come straight from the blob; a request whose `If-None-Match` matches the blob's ETag gets a 304 with no body.
+Only `GET` and `HEAD` are served this way; any other method gets a 405 with `Allow: GET, HEAD`, and a `HEAD` gets the same headers as a `GET` with no body.
+A miss falls through to the router's own 404 page, the same as an unknown version id, and a path with an unsafe segment (`.`, `..`, or a percent-encoded slash, dot, or backslash) is rejected the same way before the store is ever asked.
+Every 200, 304, and 308 response carries the same security header set `apps/docs/vercel.json` applies to its own output — `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy` (a stricter sandboxing policy for `.svg` files) — plus a cache rule: `public, max-age=31536000, immutable` for a `_next/static/` asset that is the version's own build output (immediately under its prefix, or under at most two more segments — a base path and the `@<id>` segment) and `public, max-age=60` for everything else, redirects included.
+`Content-Type` and `ETag` come straight from the blob on a 200; a 304 (a client's `If-None-Match` matched the blob's ETag) carries no `Content-Type` at all, since the value it would otherwise reuse cannot be trusted to still be right and some caches would adopt it.
+An empty `ETag` from the store is omitted rather than echoed.
+A redirect preserves the request's query string.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
 Items whose deployment is still a Vercel deployment URL are unaffected and keep going through the existing rewrite path.
 
@@ -36,6 +39,9 @@ Items whose deployment is still a Vercel deployment URL are unaffected and keep 
 | `ROUTER_BASE_PATH`                 | Optional base path                                                                                                   |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
+
+The archive store itself has no entry in the table above: it must be connected to the router project the same way the manifest store is, and Vercel then injects `BLOB_STORE_ID` and `VERCEL_OIDC_TOKEN` for the `@vercel/blob` SDK to read on its own, so no variable is set by hand.
+A router deployed without that connection still serves mainline and Vercel-deployment versions normally; only a request for an archived version fails, logging `docs-router: archive read failed` and returning the same 503 a manifest outage would.
 
 ## Standing it up
 
