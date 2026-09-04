@@ -1,5 +1,6 @@
-import { normalizeRouterBasePath } from "@coder/docs-manifest";
+import { normalizeRouterBasePath, resolveRoute } from "@coder/docs-manifest";
 import { type NextRequest, NextResponse } from "next/server";
+import { archiveGet, isArchiveDeployment, serveArchive } from "./lib/archive";
 import { getManifestReader } from "./lib/manifest";
 import { forwardedRequestHeaders, planRewrite, stripRouterBasePath } from "./lib/rewrite";
 
@@ -30,6 +31,15 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   try {
     const { manifest } = await getManifestReader().read();
+    const target = resolveRoute(request.nextUrl.pathname, manifest, { basePath });
+    if (target && isArchiveDeployment(target.deployment)) {
+      const served = await serveArchive(target, request, { get: archiveGet() });
+      // `serveArchive` returns a plain `Response`; re-wrap it as a
+      // `NextResponse` so this function's return type stays uniform for
+      // every branch (and for the `next/experimental/testing/server` helpers
+      // used in tests, which expect one).
+      return served ? new NextResponse(served.body, served) : NextResponse.next();
+    }
     const plan = planRewrite(request.nextUrl, manifest, {
       basePath,
       bypassSecret: process.env.ARCHIVE_PROTECTION_BYPASS_SECRET,

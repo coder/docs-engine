@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@coder/docs-manifest": "workspace:*",
+    "@vercel/blob": "catalog:",
     "@vercel/global-config": "catalog:",
     "next": "catalog:",
     "react": "catalog:",

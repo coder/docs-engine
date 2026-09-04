@@ -16,6 +16,17 @@ It has no pages of its own beyond a 404 and a placeholder root shown only when n
 
 Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's deployment, so every non-mainline version build sets `assetPrefix` to `/@<id>`.
 
+## Serving the Blob archive
+
+A manifest deployment whose host ends in `.blob.vercel-storage.com` is a private Blob archive prefix, not a Vercel deployment.
+The router recognises it by that host suffix and serves the request directly from the store instead of rewriting to it.
+The object key is the deployment's own path prefix (its pathname, without the origin) joined with the request path mapped the same way a version's build output is published: a directory path serves its `index.html`, a page path without a trailing slash redirects (308) to the directory form, and files map to themselves.
+A miss falls through to the router's own 404 page, the same as an unknown version id.
+Every response carries the same security header set `apps/docs/vercel.json` applies to its own output — `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy` (a stricter sandboxing policy for `.svg` files) — plus a cache rule: `public, max-age=31536000, immutable` for `_next/static/` assets and `public, max-age=60` for everything else.
+`Content-Type` and `ETag` come straight from the blob; a request whose `If-None-Match` matches the blob's ETag gets a 304 with no body.
+The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
+Items whose deployment is still a Vercel deployment URL are unaffected and keep going through the existing rewrite path.
+
 ## Environment
 
 | Variable                           | Purpose                                                                                                              |
