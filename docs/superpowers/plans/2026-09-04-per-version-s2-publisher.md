@@ -81,7 +81,7 @@ apps/docs/
   scripts/publish/reconcile.test.mjs
   package.json                      archive:layout, publish:*, test:publish, test:e2e:single scripts
 .github/workflows/publish-version.yml, republish-lines.yml, backfill-versions.yml, reconcile-versions.yml
-docs/superpowers/upstream/coder-coder-docs-publish.yml   trigger workflow for coder/coder (not run here)
+docs/superpowers/upstream/coder-coder-docs-publish-branches.yml and -tags.yml   trigger workflows for coder/coder (not run here; split in the final fix wave because GitHub ANDs `paths` with `tags` in one push block)
 apps/docs/README.md, apps/router/README.md, ARCHITECTURE.md, packages/docs-manifest/README.md
 pnpm-workspace.yaml                 catalog: @vercel/blob
 ```
@@ -2203,6 +2203,7 @@ jobs:
 ```
 
 `docs/superpowers/upstream/coder-coder-docs-publish.yml` (to be opened as a pull request in coder/coder as `.github/workflows/docs-publish.yml`):
+Final fix wave note: this single template was replaced by `coder-coder-docs-publish-branches.yml` and `coder-coder-docs-publish-tags.yml`, because a `paths` filter in the same `push:` block also gates tag pushes.
 
 ```yaml
 # Publish the docs of this ref with coder/docs-engine whenever a qualifying
