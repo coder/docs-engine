@@ -38,7 +38,7 @@ Once every item's `deployment` points at the archive store — after cutover, wh
 | Variable                           | Purpose                                                                                                              |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `DOCS_VERSIONS_GLOBAL_CONFIG`      | Connection string of the `docs-versions` store, created when the store is connected to this project                  |
-| `ARCHIVE_PROTECTION_BYPASS_SECRET` | The archive project's Protection Bypass for Automation secret, sent as `x-vercel-protection-bypass` on every rewrite |
+| `ARCHIVE_PROTECTION_BYPASS_SECRET` | The seeded stitched-site deployment's Protection Bypass for Automation secret, sent as `x-vercel-protection-bypass` only for items whose `deployment` is still a Vercel deployment URL |
 | `ROUTER_BASE_PATH`                 | Optional base path                                                                                                   |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
