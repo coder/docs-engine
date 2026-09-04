@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ManifestParseError, lineKey } from "./items.js";
-import { GlobalConfigError, buildItemsPatch, createGlobalConfig, readManifestItems, writeManifestItems } from "./write.js";
+import {
+  GlobalConfigError,
+  buildItemsPatch,
+  createGlobalConfig,
+  itemsToRecord,
+  readManifestItems,
+  writeManifestItems,
+} from "./write.js";
 
 type Call = { url: string; init: RequestInit };
 
@@ -95,4 +102,24 @@ test("createGlobalConfig POSTs the slug and returns the new id", async () => {
     createGlobalConfig({ teamId: "t", token: "x", slug: "bad slug!", fetch: fetchImpl }),
     /slug/,
   );
+});
+
+test("readManifestItems normalises the REST array shape into a key-to-value map", async () => {
+  const { fetchImpl } = fakeFetch({
+    status: 200,
+    body: [
+      { key: "mainline", value: "2.37", createdAt: 1, updatedAt: 1, edgeConfigId: "ecfg_123" },
+      { key: "greeting", value: "hello world", createdAt: 1, updatedAt: 1, edgeConfigId: "ecfg_123" },
+    ],
+  });
+  const items = await readManifestItems({ ...target, fetch: fetchImpl });
+  assert.deepEqual(items, { mainline: "2.37", greeting: "hello world" });
+});
+
+test("itemsToRecord accepts both shapes and rejects malformed entries", () => {
+  assert.deepEqual(itemsToRecord(undefined), {});
+  assert.deepEqual(itemsToRecord({ mainline: "2.37" }), { mainline: "2.37" });
+  assert.deepEqual(itemsToRecord([{ key: "a", value: 1 }]), { a: 1 });
+  assert.throws(() => itemsToRecord([{ value: 1 }]), /string key/);
+  assert.throws(() => itemsToRecord("nope"), /neither/);
 });
