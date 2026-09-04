@@ -42,17 +42,20 @@ jobs:
         with:
           node-version: 22
       - name: Install and build the packages
+        id: install
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile
           pnpm turbo run build --filter='./packages/*'
 
       - name: Fetch coder/coder's refs
+        id: refs
         run: |
           set -euo pipefail
           git ls-remote --heads --tags https://github.com/coder/coder.git > "$RUNNER_TEMP/refs.txt"
 
       - name: Compute content ids for lines and main whose commit moved
+        id: contentids
         env:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
@@ -92,19 +95,39 @@ jobs:
             repo="$RUNNER_TEMP/content-repo"
             git init -q "$repo"
             git -C "$repo" remote add origin https://github.com/coder/coder.git
-            # shellcheck disable=SC2086
-            git -C "$repo" fetch --filter=blob:none --depth=1 origin $shas
+            # A manifest sha can go unreachable (a force-pushed or rebased
+            # release branch): fetch each sha independently and keep going
+            # past a failure, rather than one bad sha taking the whole
+            # batch fetch down under set -euo pipefail and leaving the
+            # drift step permanently skipped, silently, on every run from
+            # then on (task 8 fix round 2, N2).
+            for sha in $shas; do
+              git -C "$repo" fetch --filter=blob:none --depth=1 origin "$sha" || echo "unfetchable $sha" >&2
+            done
             content_id() {
               local sha="$1"
+              # A sha whose fetch failed above has no commit object here at
+              # all: omit it from the map entirely (a nonzero return, never
+              # written below) so isBehind falls back to the plain sha
+              # comparison, instead of conflating "could not be inspected"
+              # with the literal `none` that means "this commit has no
+              # docs/ at all".
+              git -C "$repo" cat-file -e "${sha}^{commit}" 2>/dev/null || return 1
               if git -C "$repo" cat-file -e "${sha}:docs" 2>/dev/null; then
-                git -C "$repo" ls-tree -r "${sha}:docs" | { grep -v '\.style/' || true; } | sha256sum | cut -d' ' -f1
+                # ls-tree prints "<mode> <type> <object>\t<path-under-docs>";
+                # anchor to the path field so only a top-level docs/.style/
+                # entry is excluded, matching the upstream `!docs/.style/**`
+                # push-trigger filter (a bare `grep -v '\.style/'` would
+                # also drop docs/admin/.style/deep.md and
+                # docs/manuals/house.style/x.md, task 8 fix round 2, N3).
+                git -C "$repo" ls-tree -r "${sha}:docs" | awk -F'\t' '$2 !~ /^\.style\//' | sha256sum | cut -d' ' -f1
               else
                 echo none
               fi
             }
             : > "$RUNNER_TEMP/content-ids.txt"
             for sha in $shas; do
-              echo "$sha $(content_id "$sha")" >> "$RUNNER_TEMP/content-ids.txt"
+              id=$(content_id "$sha") && echo "$sha $id" >> "$RUNNER_TEMP/content-ids.txt"
             done
             node -e '
               const fs = require("node:fs");
@@ -142,18 +165,51 @@ jobs:
           PUBLISH: ${{ steps.drift.outputs.publish }}
         run: |
           set -euo pipefail
+          # Every status a run can sit in before or during execution;
+          # `gh run list --status queued/in_progress` alone misses
+          # `waiting`, `requested`, and `pending` (task 8 fix round 2, N1).
+          statuses=(queued in_progress waiting requested pending)
+
+          # A republish-lines or backfill-versions run in any of those
+          # statuses may already have a publish-version matrix job in
+          # flight for a ref this cycle would also dispatch. That matrix
+          # job is a workflow_call invocation, so it never appears under
+          # `gh run list --workflow publish-version.yml` below — it is
+          # invisible to the per-ref dedupe entirely. Defer the whole
+          # dispatch cycle rather than risk a duplicate build racing the
+          # same manifest write, or a cancel-in-progress kill of a job this
+          # step cannot even see (task 8 fix round 2, N1).
+          busy_run=""
+          for wf in republish-lines.yml backfill-versions.yml; do
+            for st in "${statuses[@]}"; do
+              found=$(gh run list -R "$GITHUB_REPOSITORY" --workflow "$wf" --status "$st" --limit 100 --json url --jq '.[0].url // empty')
+              if [[ -n "$found" ]]; then
+                busy_run="$found"
+                break 2
+              fi
+            done
+          done
+
+          if [[ -n "$busy_run" ]]; then
+            echo "deferring dispatch: $busy_run is in flight"
+            echo "$busy_run" > "$RUNNER_TEMP/busy-run.txt"
+            exit 0
+          fi
+
           # Never dispatch a ref that already has a queued or in-progress
-          # publish-version run: cancel-in-progress on that workflow's
-          # concurrency group would kill a nearly-finished run and the
-          # manifest write it was about to make, only for the next hourly
-          # tick to see the same "behind" state and repeat forever
+          # standalone publish-version run: cancel-in-progress on that
+          # workflow's concurrency group would kill a nearly-finished run
+          # and the manifest write it was about to make, only for the next
+          # hourly tick to see the same "behind" state and repeat forever
           # (task 8 fix round 1, I3). publish-version.yml's run-name is
           # `Publish <ref>`, set for every workflow_dispatch invocation
           # (the reconciler's own dispatches and coder/coder's push
           # trigger), so its display title is an exact key.
-          queued=$(gh run list -R "$GITHUB_REPOSITORY" --workflow publish-version.yml --status queued --json displayTitle --jq '.[].displayTitle')
-          in_progress=$(gh run list -R "$GITHUB_REPOSITORY" --workflow publish-version.yml --status in_progress --json displayTitle --jq '.[].displayTitle')
-          in_flight=$(printf '%s\n%s\n' "$queued" "$in_progress")
+          in_flight=""
+          for st in "${statuses[@]}"; do
+            titles=$(gh run list -R "$GITHUB_REPOSITORY" --workflow publish-version.yml --status "$st" --limit 100 --json displayTitle --jq '.[].displayTitle')
+            in_flight=$(printf '%s\n%s\n' "$in_flight" "$titles")
+          done
           : > "$RUNNER_TEMP/dispatched.txt"
           : > "$RUNNER_TEMP/skipped.txt"
           for ref in $(node -e 'for (const r of JSON.parse(process.argv[1])) console.log(r)' "$PUBLISH"); do
@@ -168,6 +224,7 @@ jobs:
           done
 
       - name: Keep the tracking issue in step
+        id: issue
         if: always() && steps.drift.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -184,7 +241,9 @@ jobs:
           fi
           list_or_none() { [[ -s "$1" ]] && paste -sd, "$1" || echo none; }
           if [[ "$RAN_DISPATCH" == "true" ]]; then
-            if [[ -f "$RUNNER_TEMP/dispatched.txt" ]]; then
+            if [[ -f "$RUNNER_TEMP/busy-run.txt" ]]; then
+              dispatch_note="dispatch skipped: a republish/backfill run is in progress: $(cat "$RUNNER_TEMP/busy-run.txt")"
+            elif [[ -f "$RUNNER_TEMP/dispatched.txt" ]]; then
               dispatch_note=$(printf 'Dispatched: %s\nSkipped as already in flight: %s' "$(list_or_none "$RUNNER_TEMP/dispatched.txt")" "$(list_or_none "$RUNNER_TEMP/skipped.txt")")
             else
               dispatch_note="The dispatch step did not finish; see the run for what was and was not started."
@@ -200,21 +259,37 @@ jobs:
           fi
 
       - name: Note a reconciler failure on the tracking issue
-        # The drift step itself failed (a Global Config 5xx, a git timeout,
-        # ...): leave a trace on the issue instead of a silent red run with
-        # yesterday's report still showing as current (task 8 fix round 1,
-        # M4). Never touches the report body itself, since there is no
-        # trustworthy report to show.
-        if: failure() && steps.drift.outcome == 'failure'
+        # Any earlier step failed, not only the drift step (task 8 fix
+        # round 2, N2: a step further upstream — e.g. the content-id
+        # fetch — can also fail, in which case the drift step is skipped
+        # rather than failed, and the old `steps.drift.outcome ==
+        # 'failure'` guard here never fired, leaving a permanently red,
+        # permanently silent run). Leave a trace on the issue instead,
+        # naming whichever step actually failed. Never touches the report
+        # body itself, since there is no trustworthy report to show.
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          INSTALL: ${{ steps.install.outcome }}
+          REFS: ${{ steps.refs.outcome }}
+          CONTENTIDS: ${{ steps.contentids.outcome }}
+          DRIFT: ${{ steps.drift.outcome }}
+          DISPATCH: ${{ steps.dispatch.outcome }}
+          ISSUE: ${{ steps.issue.outcome }}
         run: |
           set -euo pipefail
           label="docs-archive-drift"
           title="Docs archive drift"
           existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label "$label" --state open --json number --limit 1 --jq '.[0].number // empty')
-          note="reconciler failed at $(date -u +%Y-%m-%dT%H:%M:%SZ); see run $RUN_URL"
+          failed_step="unknown"
+          [[ "$INSTALL" == "failure" ]] && failed_step="Install and build the packages"
+          [[ "$REFS" == "failure" ]] && failed_step="Fetch coder/coder's refs"
+          [[ "$CONTENTIDS" == "failure" ]] && failed_step="Compute content ids for lines and main whose commit moved"
+          [[ "$DRIFT" == "failure" ]] && failed_step="Compare GitHub with the manifest"
+          [[ "$DISPATCH" == "failure" ]] && failed_step="Dispatch publishes for drift"
+          [[ "$ISSUE" == "failure" ]] && failed_step="Keep the tracking issue in step"
+          note="reconciler failed at $(date -u +%Y-%m-%dT%H:%M:%SZ) in step \"$failed_step\"; see run $RUN_URL"
           if [[ -n "$existing" ]]; then
             gh issue comment -R "$GITHUB_REPOSITORY" "$existing" --body "$note"
           else
