@@ -7,16 +7,18 @@ It owns the Global Config item schemas, the `/versions.json` document with its d
 
 One Global Config item per version, keyed with hyphens because store keys allow only letters, digits, `_`, and `-`.
 
-| Key | Value |
-| --- | --- |
-| `line_<X-Y>` | `{ id, label, ref, sha, deployment, publishedAt }` |
-| `tag_<X-Y-Z>` | `{ id, line, ref, sha, deployment, publishedAt, releasedAt?, releaseUrl? }` |
-| `dev_main` | `{ id: "main", ref: "main", sha, deployment, publishedAt }` |
-| `mainline` | `"<X.Y>"`, the line served at the root |
-| `support` | `{ "<X.Y>": "mainline" \| "stable" \| "security" \| "esr" }` |
+| Key           | Value                                                                                |
+| ------------- | ------------------------------------------------------------------------------------ |
+| `line_<X-Y>`  | `{ id, label, ref, sha, deployment, publishedAt, engine? }`                          |
+| `tag_<X-Y-Z>` | `{ id, line, ref, sha, deployment, publishedAt, releasedAt?, releaseUrl?, engine? }` |
+| `dev_main`    | `{ id: "main", ref: "main", sha, deployment, publishedAt, engine? }`                 |
+| `mainline`    | `"<X.Y>"`, the line served at the root                                               |
+| `support`     | `{ "<X.Y>": "mainline" \| "stable" \| "security" \| "esr" }`                         |
 
 The item's `id` is authoritative; `lineKey()` and `tagKey()` derive the key from it.
 Items are parsed as loose objects so a reader built this year keeps reading items that gain fields later.
+`deployment` is an https origin, optionally with a path prefix such as the Blob archive's `versions/<id>/<sha>`, and never a trailing slash.
+`engine` records the 40-hex commit of the docs engine (this repository) that built the item, when known.
 
 ## `/versions.json`
 

@@ -58,9 +58,7 @@ test("rejects an item whose id disagrees with its key", () => {
   );
 });
 
-test("rejects a deployment that is not an https origin", () => {
-  const bad = { ...(fixtureItems[lineKey("2.37")] as object), deployment: `${DEPLOYMENT}/path` };
-  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: bad }), ManifestParseError);
+test("rejects a deployment that is not https", () => {
   const http = { ...(fixtureItems[lineKey("2.37")] as object), deployment: "http://example.com" };
   assert.throws(() => parseManifestItems({ [lineKey("2.37")]: http }), ManifestParseError);
 });
@@ -75,4 +73,20 @@ test("rejects a malformed sha, id, or timestamp", () => {
 
 test("an empty store parses to an empty manifest", () => {
   assert.deepEqual(parseManifestItems({}), emptyManifest());
+});
+
+test("a deployment may carry a path prefix, but no trailing slash, query, or fragment", () => {
+  const base = fixtureItems[lineKey("2.37")] as Record<string, unknown>;
+  const prefixed = "https://store.private.blob.vercel-storage.com/versions/2.37/22f4284f8fa67bc3af6fc38e0079616d39128566";
+  assert.equal(parseManifestItems({ [lineKey("2.37")]: { ...base, deployment: prefixed } }).lines.get("2.37")?.deployment, prefixed);
+  for (const bad of [`${prefixed}/`, `${prefixed}?x=1`, `${prefixed}#f`, "https://store.private.blob.vercel-storage.com/versions//x"]) {
+    assert.throws(() => parseManifestItems({ [lineKey("2.37")]: { ...base, deployment: bad } }), ManifestParseError, bad);
+  }
+});
+
+test("items may record the engine commit that built them", () => {
+  const base = fixtureItems[lineKey("2.37")] as Record<string, unknown>;
+  const engine = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
+  assert.equal(parseManifestItems({ [lineKey("2.37")]: { ...base, engine } }).lines.get("2.37")?.engine, engine);
+  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: { ...base, engine: "short" } }), ManifestParseError);
 });
