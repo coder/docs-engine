@@ -1,0 +1,54 @@
+// Single-version mode: the publisher builds one coder/coder ref per run and
+// describes it through the environment. Pure helpers, unit tested, shared by
+// lib/versions.ts, next.config.mjs, and the publisher scripts.
+import { versionPrefix } from "@coder/docs-next/version-routing";
+
+const ID_PATTERN = /^(\d+\.\d+(\.\d+)?|main)$/;
+const CHANNELS = new Set(["mainline", "stable", "security", "esr", "development"]);
+
+/**
+ * The one version to build, from DOCS_VERSION_* variables, or undefined when
+ * DOCS_VERSION_ID is unset (the normal multi-version build).
+ * @param {Record<string, string | undefined>} env
+ */
+export function singleVersionFromEnv(env) {
+  const id = env.DOCS_VERSION_ID;
+  if (!id) return undefined;
+  if (!ID_PATTERN.test(id)) throw new Error(`DOCS_VERSION_ID must be X.Y, X.Y.Z, or main: ${JSON.stringify(id)}`);
+  const ref = env.DOCS_VERSION_REF;
+  if (!ref) throw new Error("DOCS_VERSION_REF is required with DOCS_VERSION_ID");
+  const version = {
+    id,
+    label: env.DOCS_VERSION_LABEL || (id === "main" ? "main" : `v${id}`),
+    ref,
+  };
+  const channel = env.DOCS_VERSION_CHANNEL || (id === "main" ? "development" : undefined);
+  if (channel !== undefined) {
+    if (!CHANNELS.has(channel)) throw new Error(`DOCS_VERSION_CHANNEL must be one of ${[...CHANNELS].join(", ")}: ${JSON.stringify(channel)}`);
+    version.channel = channel;
+  }
+  if (env.DOCS_VERSION_ROOT === "1") version.latest = true;
+  return version;
+}
+
+/** "" or "/segment[/segment]" with no trailing slash; anything else throws. */
+export function normalizeBasePath(value) {
+  if (value === undefined || value === "") return "";
+  if (!value.startsWith("/")) throw new Error(`DOCS_BASE_PATH needs a leading slash: ${value}`);
+  const trimmed = value.endsWith("/") ? value.slice(0, -1) : value;
+  if (trimmed.slice(1).split("/").some((segment) => segment === "")) {
+    throw new Error(`DOCS_BASE_PATH has an empty segment: ${value}`);
+  }
+  return trimmed;
+}
+
+/**
+ * Where Next must load this version's `_next/` assets from. The root version
+ * keeps the default (or the base path); every other version prefixes its own
+ * id so the router serves the request from that version's archive prefix.
+ */
+export function versionAssetPrefix(version, basePath) {
+  const prefix = versionPrefix(version).map((segment) => `/${segment}`).join("");
+  const combined = `${basePath}${prefix}`;
+  return combined === "" ? undefined : combined;
+}
