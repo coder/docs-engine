@@ -31,25 +31,42 @@ test("response headers carry the security set and the cache rule", () => {
   assert.match(svg.get("content-security-policy") ?? "", /^sandbox; frame-ancestors 'self'$/);
 });
 
+type FakeOptions = { ifNoneMatch?: string; useCache?: boolean };
+
 function fakeGet(store: Record<string, { body: string; contentType: string; etag: string }>) {
-  const calls: { pathname: string; options: unknown }[] = [];
-  const get = async (pathname: string, options: { ifNoneMatch?: string }) => {
+  const calls: { pathname: string; options: FakeOptions }[] = [];
+  const cancelled: string[] = [];
+  const get = async (pathname: string, options: FakeOptions) => {
     calls.push({ pathname, options });
     const hit = store[pathname];
     if (!hit) return null;
     const blob = { contentType: hit.contentType, etag: hit.etag, size: hit.body.length };
     if (options.ifNoneMatch === hit.etag) return { statusCode: 304, stream: null, blob };
-    return { statusCode: 200, stream: new Blob([hit.body]).stream(), blob };
+    // A hand-built stream rather than Blob.stream(), so a test can see whether
+    // a body the router never sends was released or left orphaned.
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(hit.body));
+        controller.close();
+      },
+      cancel() {
+        cancelled.push(pathname);
+      },
+    });
+    return { statusCode: 200, stream, blob };
   };
-  return { get: get as never, calls };
+  return { get: get as never, calls, cancelled };
 }
 
 test("serveArchive streams an object with headers, honours If-None-Match, redirects, and misses", async () => {
   const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
-  const { get } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
+  const { get, calls } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
   const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
   const ok = await serveArchive(target, new Request("https://docs.example/beta-docs/@2.36/admin/"), { get });
   assert.equal(ok?.status, 200);
+  // The one archive path that rewrites a prefix in place (an emergency tag
+  // republish) is invisible through the SDK's cache, so reads must bypass it.
+  assert.equal(calls[0]?.options.useCache, false);
   assert.equal(ok?.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(ok?.headers.get("etag"), '"e1"');
   assert.equal(await ok?.text(), "<html>ok</html>");
@@ -99,7 +116,7 @@ test("the containment guard rejects unsafe path segments before ever calling get
 
 test("only GET and HEAD are served; other methods get 405, and HEAD gets no body", async () => {
   const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
-  const { get } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
+  const { get, cancelled } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
   const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
   const posted = await serveArchive(target, new Request("https://docs.example/x", { method: "POST" }), { get });
   assert.equal(posted?.status, 405);
@@ -108,6 +125,10 @@ test("only GET and HEAD are served; other methods get 405, and HEAD gets no body
   assert.equal(headed?.status, 200);
   assert.equal(headed?.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(await headed?.text(), "");
+  // HEAD is the version picker's hot path: the body it never sends must be
+  // released, not left attached to the function.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(cancelled, [key]);
 });
 
 test("_next/static immutability is anchored to its position after the version's prefix", () => {

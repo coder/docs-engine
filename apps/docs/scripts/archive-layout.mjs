@@ -48,4 +48,5 @@ for (const { from, to } of moves) {
 }
 const index = buildPublishIndex({ engine, entries });
 await writeFile(path.join(archiveDir, "_publish.json"), `${JSON.stringify(index, null, 2)}\n`);
-console.log(`[archive-layout] ${single.id}: ${entries.length} files under .archive/${assetPrefix ?? basePath ?? ""}`);
+const laidOutUnder = (assetPrefix ?? basePath ?? "").replace(/^\/+/, "");
+console.log(`[archive-layout] ${single.id}: ${entries.length} files under ${laidOutUnder ? `.archive/${laidOutUnder}` : ".archive"}`);

@@ -143,7 +143,14 @@ export async function serveArchive(target: RouteTarget, request: Request, deps: 
   if (prefix !== "" && !mapped.key.startsWith(`${prefix}/`)) return null;
 
   const ifNoneMatch = request.headers.get("if-none-match") ?? undefined;
-  const result = await deps.get(mapped.key, { access: "private", ...(ifNoneMatch ? { ifNoneMatch } : {}) });
+  // `useCache: false`: almost every key in the archive is immutable, so the
+  // SDK's own cache would be harmless — except on the one path that
+  // deliberately rewrites a prefix in place, `republish-lines.yml` with
+  // `tags: true`, the emergency fix for a defect in shared client code that
+  // must reach frozen tags. A cached read there keeps serving the pre-rewrite
+  // bytes after the fix is published, which is exactly what that path exists
+  // to prevent.
+  const result = await deps.get(mapped.key, { access: "private", useCache: false, ...(ifNoneMatch ? { ifNoneMatch } : {}) });
   if (!result) return null;
   // The store defaults `etag` to an empty string when the origin omits one;
   // never echo that as a header, and never let it satisfy a client's
@@ -163,6 +170,12 @@ export async function serveArchive(target: RouteTarget, request: Request, deps: 
 
   const headers = responseHeadersFor(mapped.key, result.blob.contentType ?? "application/octet-stream", prefix);
   if (etag) headers.set("etag", etag);
-  if (request.method === "HEAD") return new Response(null, { status: 200, headers });
+  if (request.method === "HEAD") {
+    // The body is never sent, so release it rather than leaving an unconsumed
+    // stream attached to the function. HEAD is the version picker's hot path —
+    // one probe per version-switch click — so an orphan per probe adds up.
+    void result.stream.cancel().catch(() => {});
+    return new Response(null, { status: 200, headers });
+  }
   return new Response(result.stream, { status: 200, headers });
 }

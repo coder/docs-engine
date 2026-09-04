@@ -147,7 +147,12 @@ jobs:
           DOCS_VERSIONS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
           DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
-          ENGINE: ${{ github.sha }}
+          # The publisher records github.workflow_sha as each version's
+          # engine commit, so engine drift must be measured against the same
+          # value. They coincide for the scheduled run on the default branch,
+          # but a workflow_dispatch from a branch would otherwise report every
+          # version as drifted.
+          ENGINE: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
           pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" | tee "$RUNNER_TEMP/report.json"

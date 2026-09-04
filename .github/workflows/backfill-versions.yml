@@ -53,7 +53,13 @@ jobs:
           set -euo pipefail
           [[ "$FLOOR" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "floor must be X.Y" >&2; exit 1; }
           [[ "$CHUNK" == 0 || "$CHUNK" == 1 ]] || { echo "tag_chunk must be 0 or 1" >&2; exit 1; }
-          [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+          # The same check publish-version.yml makes: an owner that starts
+          # alphanumeric, and a name that is never . or .. (which the looser
+          # form would have accepted straight into a git ls-remote URL).
+          [[ "$REPO" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
+          case "${REPO#*/}" in
+            .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
+          esac
           git ls-remote --heads --tags "https://github.com/$REPO.git" > refs.txt
           # Tags are chunked by minor-version parity (Y % 2 of vX.Y.Z), not
           # list position: a newly cut tag shifts every list index but never
