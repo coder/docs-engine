@@ -156,7 +156,7 @@ Once the environment above exists:
 2. `gh workflow run publish-version.yml -f ref=release/2.37` for the mainline (root) line, then once more for each other supported line (`release/2.36`, `release/2.35`, `release/2.34`, `release/2.29` as of this writing, or whatever the support matrix names at the time).
 3. `gh workflow run backfill-versions.yml -f lines=true` for every line back to the 2.9 floor.
    This always dispatches `main` and every line at or above the floor, so it re-dispatches `main` and the lines just published above too, harmlessly, since publishing is idempotent per ref and commit.
-   It is fine to skip this step if the supported lines were already published by hand and only the unsupported tail is missing.
+   It is fine to skip this step if every line back to the floor was already published by hand.
 4. `gh workflow run backfill-versions.yml -f tags=true -f tag_chunk=0`, then again with `-f tag_chunk=1`, for every tag: GitHub caps one matrix at 256 jobs and there are 371-plus tags, so the tags are split into two dispatches.
 
 ### Reconciler
