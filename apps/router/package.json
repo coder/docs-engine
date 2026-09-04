@@ -1,0 +1,29 @@
+{
+  "name": "@coder/docs-router",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The docs router: proxies each request to the version deployment the manifest names and serves /versions.json.",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"lib/**/*.test.ts\" \"*.test.ts\"",
+    "lint": "biome lint ."
+  },
+  "dependencies": {
+    "@coder/docs-manifest": "workspace:*",
+    "@vercel/global-config": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "tsx": "^4",
+    "typescript": "catalog:"
+  }
+}

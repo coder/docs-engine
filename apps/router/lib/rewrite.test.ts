@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { lineKey, parseManifestItems } from "@coder/docs-manifest";
+import { forwardedRequestHeaders, planRewrite } from "./rewrite.js";
+
+const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
+const manifest = parseManifestItems({
+  [lineKey("2.37")]: {
+    id: "2.37",
+    label: "v2.37",
+    ref: "release/2.37",
+    sha: "0123456789abcdef0123456789abcdef01234567",
+    deployment: DEPLOYMENT,
+    publishedAt: "2026-09-04T10:15:00Z",
+  },
+  mainline: "2.37",
+});
+
+test("plans a rewrite to the version deployment, keeping the query string", () => {
+  const plan = planRewrite(new URL("https://docs.example/admin/users/?q=1"), manifest, { bypassSecret: "s3cret" });
+  assert.equal(plan?.destination.href, `${DEPLOYMENT}/admin/users/?q=1`);
+  assert.equal(plan?.headers.get("x-vercel-protection-bypass"), "s3cret");
+});
+
+test("omits the bypass header when no secret is configured", () => {
+  const plan = planRewrite(new URL("https://docs.example/admin/"), manifest, {});
+  assert.equal(plan?.headers.has("x-vercel-protection-bypass"), false);
+});
+
+test("returns null for unknown versions so the router falls through to its 404", () => {
+  assert.equal(planRewrite(new URL("https://docs.example/@9.9/admin/"), manifest, {}), null);
+});
+
+test("forwards only safe request headers", () => {
+  const incoming = new Headers({
+    accept: "text/html",
+    "accept-language": "en",
+    cookie: "session=abc",
+    authorization: "Bearer x",
+    "x-forwarded-for": "1.2.3.4",
+    "if-none-match": '"etag"',
+    "user-agent": "test",
+  });
+  const forwarded = forwardedRequestHeaders(incoming);
+  assert.equal(forwarded.get("accept"), "text/html");
+  assert.equal(forwarded.get("accept-language"), "en");
+  assert.equal(forwarded.get("if-none-match"), '"etag"');
+  assert.equal(forwarded.get("user-agent"), "test");
+  assert.equal(forwarded.has("cookie"), false);
+  assert.equal(forwarded.has("authorization"), false);
+  assert.equal(forwarded.has("x-forwarded-for"), false);
+});
