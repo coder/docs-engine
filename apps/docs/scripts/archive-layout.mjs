@@ -22,7 +22,7 @@ const engine = process.env.DOCS_ENGINE_SHA;
 if (!engine) throw new Error("archive-layout: set DOCS_ENGINE_SHA to the docs-engine commit");
 // The sync that produced out/ must have synced exactly this one version: if
 // an upstream build task silently fell back to the multi-version fixture
-// corpus (task 7 review C1), the slug manifest it wrote carries more than
+// corpus, the slug manifest it wrote carries more than
 // one key and this refuses to lay that corpus out as the requested version.
 const slugManifest = JSON.parse(await readFile(slugManifestPath(appDir), "utf8"));
 assertSingleVersionSynced(slugManifest, single.id);

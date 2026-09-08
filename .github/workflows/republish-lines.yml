@@ -31,6 +31,7 @@ permissions:
 jobs:
   enumerate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: docs-publish
     outputs:
       refs: ${{ steps.list.outputs.refs }}

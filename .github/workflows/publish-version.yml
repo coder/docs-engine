@@ -2,7 +2,7 @@
 # Blob archive under versions/<id>/<sha>/ and point the manifest at it.
 #
 # Two jobs, split so the job that compiles untrusted content never holds a
-# write-scoped secret (task 7 review I6):
+# write-scoped secret:
 #
 #   build   — no secrets but the optional engine read token. Resolves the
 #             ref, checks out the content at that commit, runs the engine's
@@ -13,8 +13,7 @@
 #             BLOB_READ_WRITE_TOKEN, the mirror token, or the manifest
 #             write token, and nothing it could rewrite on disk after it
 #             runs (e.g. plan.json) is trusted downstream: `publish`
-#             regenerates the plan itself from the engine-only checkout
-#             (task 7 review D1).
+#             regenerates the plan itself from the engine-only checkout.
 #   publish — needs: build, bound to the docs-publish environment. Checks
 #             out the engine only, never the content, downloads the build
 #             artifact (static files; nothing from it is ever executed as
@@ -27,8 +26,12 @@
 # read-back. The archive prefix (versions/<id>/<sha>) is stable for a given
 # ref+commit and every upload allows overwrite, so retrying either job after
 # any failure is safe; "a tag is published once" is enforced solely by the
-# tag-exists check, never by refusing to overwrite an archive object
-# (task 7 review I2).
+# tag-exists check, never by refusing to overwrite an archive object.
+# The same concurrency group cancels an older run of the same ref when a
+# newer push arrives; if that lands between the manifest write and the
+# mirror or cleanup steps, /versions.json stays stale until the next publish
+# of any ref and the orphaned prefix waits for the next cleanup. Both are
+# self-healing and neither is reachable by readers before the manifest write.
 #
 # Deployment preconditions (Task 9's runbook owns these; noted here so
 # neither is lost before then):
@@ -257,7 +260,7 @@ jobs:
           DOCS_ENGINE_SHA: ${{ github.workflow_sha }}
           # Turns a stripped or incomplete single-version environment (e.g. a
           # turbo.json env array missing a variable) into a hard failure
-          # instead of a silent fixture-corpus build (task 7 review C1).
+          # instead of a silent fixture-corpus build.
           DOCS_PUBLISH: "1"
         run: |
           set -euo pipefail
@@ -269,8 +272,7 @@ jobs:
         # key, the whole support map, and whether this becomes the
         # mainline; sha.txt would be equally redundant (`publish` reads the
         # commit from this job's own `sha` output, produced before this
-        # step ever ran). See the upload step below for why (task 7 review
-        # D1).
+        # step ever ran). See the upload step below for why.
         working-directory: engine/apps/docs
         run: |
           set -euo pipefail
@@ -284,7 +286,7 @@ jobs:
         # says* travels through it. `publish` regenerates plan.json itself,
         # from the engine-only checkout, rather than trusting a copy that
         # sat on disk while `next build` ran over that untrusted input in
-        # this same job (task 7 review D1).
+        # this same job.
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: publish-${{ steps.resolve.outputs.sha }}
@@ -293,7 +295,7 @@ jobs:
           # job the next business day still finds the artifact; re-running
           # the whole workflow from scratch is always safe regardless
           # (uploads always allow overwrite — I2), so this only affects
-          # convenience (task 7 review D2).
+          # convenience.
           retention-days: 3
           if-no-files-found: error
 
@@ -311,8 +313,7 @@ jobs:
       sha: ${{ needs.build.outputs.sha }}
       # Empty (not 'false') for a kind the tag-exists check never runs for
       # (main, a line, or a forced tag) would read as neither true nor false
-      # to a caller comparing against 'false'; default it explicitly
-      # (task 7 review M8).
+      # to a caller comparing against 'false'; default it explicitly.
       skipped: ${{ steps.existing.outputs.skipped || 'false' }}
     env:
       DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
@@ -361,7 +362,7 @@ jobs:
         # at github.workflow_sha — the only commit this job ever reads code
         # from — and needs no secret, so regenerating it here from this
         # job's own engine-only checkout closes that gap entirely
-        # (task 7 review D1). needs.build.outputs.kind/id/root are exempt
+        #. needs.build.outputs.kind/id/root are exempt
         # from this concern on their own terms: they were captured by the
         # Actions service from $GITHUB_OUTPUT when `build`'s "Plan the
         # publish" step completed, which is before that job's content
@@ -392,7 +393,11 @@ jobs:
         run: |
           set -euo pipefail
           key="tag_${TAG_ID//./-}"
-          if pnpm --filter @coder/docs-manifest --silent manifest show | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);process.exit(Object.hasOwn(j.items,process.argv[1])?0:1)})' "$key"; then
+          # Read the manifest into a file first and fail on any read error:
+          # a network blip or an expired token must not be mistaken for
+          # "not published", because that would republish a frozen tag.
+          pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
+          if node -e 'const j=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));process.exit(Object.hasOwn(j.items,process.argv[2])?0:1)' "$RUNNER_TEMP/manifest.json" "$key"; then
             echo "tag $TAG_ID is already published; a tag is published once (use force to republish)"
             echo "skipped=true" >> "$GITHUB_OUTPUT"
           else
@@ -408,8 +413,7 @@ jobs:
         # exactly the one a GA commonly drops from the support matrix in the
         # same commit, and it is also the one still holding a root-laid-out
         # export under a prefix address, so skipping it would leave a listed
-        # version whose every page 404s (final review I4, superseding the
-        # narrower task 7 review D3 reading). Reads the store before the
+        # version whose every page 404s. Reads the store before the
         # manifest write below, same reasoning as before: after that write
         # the store's mainline always equals this id, so the function's own
         # "unchanged" guard would otherwise swallow every real move too.
@@ -417,7 +421,7 @@ jobs:
         if: needs.build.outputs.kind == 'line' && needs.build.outputs.root == 'true'
         working-directory: engine/apps/docs
         env:
-          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          DOCS_VERSIONS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
           NEW_MAINLINE: ${{ needs.build.outputs.id }}
         run: |
           set -euo pipefail
@@ -453,8 +457,7 @@ jobs:
         # A 404 also covers "this token cannot see content_repository at
         # all" (a private or renamed repo), indistinguishable here from "no
         # release for this tag" — harmless while coder/coder is public;
-        # revisit if content_repository is ever pointed at a private fork
-        # (task 7 review D5).
+        # revisit if content_repository is ever pointed at a private fork.
         if: steps.existing.outputs.skipped != 'true' && needs.build.outputs.kind == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -468,8 +471,7 @@ jobs:
             # A clean 404 is "no release for this tag" — expected for most
             # tags. Anything else (403, 5xx, rate limit) must fail the job:
             # a tag is published once, so a transient error here would
-            # freeze the tag forever without its release metadata
-            # (task 7 review I5).
+            # freeze the tag forever without its release metadata.
             rm -f "$RUNNER_TEMP/release.json"
             echo "no GitHub release for $REF"
           else
@@ -505,8 +507,7 @@ jobs:
       - name: Prune unreferenced archive prefixes
         # Housekeeping with a seven-day grace and an hourly reconciler behind
         # it: nothing is at risk if a single run's cleanup is skipped, and it
-        # must never turn an already-successful publish into a failed job
-        # (task 7 review I4).
+        # must never turn an already-successful publish into a failed job.
         if: steps.existing.outputs.skipped != 'true'
         continue-on-error: true
         working-directory: engine/apps/docs
@@ -520,7 +521,7 @@ jobs:
       - name: Republish the previous mainline line under its prefix
         # previous-mainline was read before this run's manifest write and
         # already answers "did the mainline actually move, and off what"
-        # (task 7 review I3, final review I4) — empty means no, whether
+        # — empty means no, whether
         # because this is a routine republish of the line that was already
         # mainline or because the store recorded no mainline and holds no
         # other supported line to fall back to.

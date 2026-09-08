@@ -63,7 +63,7 @@ const desc = (a, b) => b.localeCompare(a, undefined, { numeric: true });
  * whether because this is a routine republish of the line that has been
  * mainline all along or because the caller queried after already writing
  * the new value. Callers that need the previous line for a *pending* move
- * must read this before writing the new mainline (task 7 review I3).
+ * must read this before writing the new mainline.
  */
 export function previousMainline(items, newMainline, versions = realVersions) {
   const manifest = parseManifestItems(items);
@@ -87,7 +87,7 @@ if (process.argv[1]?.endsWith("plan.mjs")) {
       if (!v) throw new Error(`${name} must be set`);
       return v;
     };
-    const items = await readManifestItems({ token: need("VERCEL_TOKEN"), teamId: need("VERCEL_TEAM_ID"), configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID") });
+    const items = await readManifestItems({ token: process.env.DOCS_VERSIONS_WRITE_TOKEN ?? need("VERCEL_TOKEN"), teamId: need("VERCEL_TEAM_ID"), configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID") });
     const previous = previousMainline(items, previousOf);
     if (previous) process.stdout.write(`${previous}\n`);
   } else {

@@ -2,7 +2,7 @@
 # missing refs are dispatched for publishing; a moved tag or an orphan is
 # reported in one tracking issue and never rebuilt here. A line or `main` is
 # "behind" only when its docs/ content actually differs, not merely because
-# the commit sha moved (task 8 fix round 1, I2): coder/coder's `main` and
+# the commit sha moved: coder/coder's `main` and
 # its release branches advance on plenty of non-docs commits, so a raw sha
 # comparison would dispatch a rebuild of identical documentation every hour.
 #
@@ -25,9 +25,16 @@ on:
 permissions:
   contents: read
 
+# Two overlapping hourly runs could both pass the in-flight check before
+# either dispatches, so runs queue behind each other instead.
+concurrency:
+  group: reconcile-versions
+  cancel-in-progress: false
+
 jobs:
   reconcile:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: docs-publish
     permissions:
       contents: read
@@ -100,7 +107,7 @@ jobs:
             # past a failure, rather than one bad sha taking the whole
             # batch fetch down under set -euo pipefail and leaving the
             # drift step permanently skipped, silently, on every run from
-            # then on (task 8 fix round 2, N2).
+            # then on.
             for sha in $shas; do
               git -C "$repo" fetch --filter=blob:none --depth=1 origin "$sha" || echo "unfetchable $sha" >&2
             done
@@ -119,7 +126,7 @@ jobs:
                 # entry is excluded, matching the upstream `!docs/.style/**`
                 # push-trigger filter (a bare `grep -v '\.style/'` would
                 # also drop docs/admin/.style/deep.md and
-                # docs/manuals/house.style/x.md, task 8 fix round 2, N3).
+                # docs/manuals/house.style/x.md).
                 git -C "$repo" ls-tree -r "${sha}:docs" | awk -F'\t' '$2 !~ /^\.style\//' | sha256sum | cut -d' ' -f1
               else
                 echo none
@@ -163,7 +170,7 @@ jobs:
         # `inputs.dispatch` is null there; `inputs.dispatch` alone (rather
         # than `inputs.dispatch != false`, which null-coerces to true's
         # opposite) is only skipped by an explicit `false` from a manual
-        # dispatch (task 8 fix round 1, C2).
+        # dispatch.
         if: github.event_name == 'schedule' || inputs.dispatch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -172,7 +179,7 @@ jobs:
           set -euo pipefail
           # Every status a run can sit in before or during execution;
           # `gh run list --status queued/in_progress` alone misses
-          # `waiting`, `requested`, and `pending` (task 8 fix round 2, N1).
+          # `waiting`, `requested`, and `pending`.
           statuses=(queued in_progress waiting requested pending)
 
           # A republish-lines or backfill-versions run in any of those
@@ -183,7 +190,7 @@ jobs:
           # invisible to the per-ref dedupe entirely. Defer the whole
           # dispatch cycle rather than risk a duplicate build racing the
           # same manifest write, or a cancel-in-progress kill of a job this
-          # step cannot even see (task 8 fix round 2, N1).
+          # step cannot even see.
           busy_run=""
           for wf in republish-lines.yml backfill-versions.yml; do
             for st in "${statuses[@]}"; do
@@ -206,7 +213,7 @@ jobs:
           # workflow's concurrency group would kill a nearly-finished run
           # and the manifest write it was about to make, only for the next
           # hourly tick to see the same "behind" state and repeat forever
-          # (task 8 fix round 1, I3). publish-version.yml's run-name is
+          #. publish-version.yml's run-name is
           # `Publish <ref>`, set for every workflow_dispatch invocation
           # (the reconciler's own dispatches and coder/coder's push
           # trigger), so its display title is an exact key.

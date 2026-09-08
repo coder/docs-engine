@@ -20,7 +20,7 @@ function flag(args, name) {
 // here is what makes that retry succeed instead of dying on the first object
 // that already exists; "a tag is published once" is enforced separately, by
 // the manifest tag-exists check, not by refusing to overwrite an archive
-// object (task 7 review I2).
+// object.
 async function uploadDir({ dir, prefix, token, concurrency = 16 }) {
   const index = JSON.parse(await readFile(path.join(dir, "_publish.json"), "utf8"));
   const byPath = new Map(index.files.map((file) => [file.path, file]));

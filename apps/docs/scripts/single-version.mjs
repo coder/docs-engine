@@ -35,7 +35,7 @@ export function singleVersionFromEnv(env) {
  * The publisher workflow sets DOCS_PUBLISH=1 so a run whose single-version
  * environment gets stripped or is otherwise incomplete fails loudly instead
  * of silently falling back to the multi-version fixture corpus and shipping
- * it as the requested version (task 7 review C1: Turborepo's strict env
+ * it as the requested version (Turborepo's strict env
  * mode drops any variable a task does not declare in its `env` array).
  *
  * @param {Record<string, string | undefined>} env
@@ -56,8 +56,7 @@ export function assertPublishInputs(env) {
   // Consumed only by sync-docs.mjs's githubBlobSourceLink, inside the turbo
   // `sync` task: a turbo.json regression that strips only this variable
   // passes DOCS_VERSION_ID/DOCS_ROOT and the exactly-one-slug check, and
-  // every page ships without its edit-this-page link, silently
-  // (task 7 review D6).
+  // every page ships without its edit-this-page link, silently.
   if (!env.DOCS_SOURCE_REPO) {
     throw new Error(
       "DOCS_PUBLISH=1 but DOCS_SOURCE_REPO is not set: every page would ship without its edit-this-page link.",

@@ -39,6 +39,7 @@ permissions:
 jobs:
   enumerate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       refs: ${{ steps.list.outputs.refs }}
     steps:
@@ -77,6 +78,7 @@ jobs:
             const desc=(a,b)=>b.localeCompare(a,undefined,{numeric:true});
             const out=[]; if (process.env.LINES==="true") out.push("main", ...lines.sort(desc));
             if (process.env.TAGS==="true") out.push(...[...tags].sort(desc).filter((t)=>Number(t.match(/^v\d+\.(\d+)\./)[1])%2===Number(process.env.CHUNK)));
+            if (out.length > 256) { console.error(`chunk ${process.env.CHUNK} has ${out.length} refs; GitHub caps a matrix at 256, so split the tags further before running the backfill`); process.exit(1); }
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `refs=${JSON.stringify(out)}\n`); console.log(out.length, "refs");'
 
   publish:

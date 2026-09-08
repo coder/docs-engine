@@ -7,7 +7,7 @@ import { parseManifestItems, resolveRoute } from "@coder/docs-manifest";
 // The router's own mapping, imported from the router rather than reimplemented
 // here: the whole point of the round-trip below is that the two halves of the
 // path contract are the same code, not two hand-written literal sets that can
-// drift apart while both suites stay green (final review I5).
+// drift apart while both suites stay green.
 import { archiveKey } from "../../router/lib/archive.ts";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -15,7 +15,7 @@ const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // --filter=@coder/docs-site`, not a plain `pnpm run build` inside apps/docs:
 // Turborepo only passes through the environment variables a task declares
 // (turbo.json), so this must go through turbo too, from the repo root, or a
-// regression there (task 7 review C1) would build and pass with the
+// regression there would build and pass with the
 // fixture corpus while the actual publisher silently ships it as a real
 // version.
 const repoRoot = path.dirname(path.dirname(appDir));

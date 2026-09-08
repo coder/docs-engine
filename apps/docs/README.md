@@ -19,10 +19,10 @@ Vercel skips a build via `ignoreCommand` in `vercel.json` when nothing under `ap
 
 ## Choosing the corpus
 
-| Environment | Corpus |
+| Environment | Corpus                                                                             |
 | ----------- | ---------------------------------------------------------------------------------- |
-| `DOCS_REPO` | A git URL or path; a local coder/coder clone is fastest.                            |
-| unset       | A generated three-ref fixture git repo, so CI and fresh clones build offline.       |
+| `DOCS_REPO` | A git URL or path; a local coder/coder clone is fastest.                           |
+| unset       | A generated three-ref fixture git repo, so CI and fresh clones build offline.      |
 
 ```sh
 DOCS_REPO=~/git/coder/coder pnpm build   # the real corpus, six versions
@@ -53,7 +53,7 @@ This is the mode the per-version publisher uses to fill the private Blob archive
 
 ### Environment contract
 
-| Variable               | Example                          | Meaning                                                                |
+| Variable                | Example                           | Meaning                                                                  |
 | ----------------------- | --------------------------------- | ------------------------------------------------------------------------ |
 | `DOCS_VERSION_ID`       | `2.36`, `2.36.4`, `main`          | The version id; presence selects single-version mode.                    |
 | `DOCS_VERSION_LABEL`    | `v2.36`                           | Picker label; defaults to `v<id>` for lines and tags, `main` for main.   |
@@ -82,19 +82,22 @@ Every task the publisher's `pnpm turbo run build --filter=@coder/docs-site` touc
 The publisher sets `DOCS_PUBLISH=1`.
 `apps/docs/scripts/single-version.mjs`'s `assertPublishInputs` checks that flag against `DOCS_VERSION_ID`, `DOCS_ROOT`, and `DOCS_SOURCE_REPO`, and throws if any is missing.
 A `turbo.json` regression that strips one of those variables therefore fails the build loudly, instead of silently shipping the multi-version fixture corpus, or a page missing its edit-this-page link, as the requested published version.
+The one exception is `DOCS_PUBLISH` itself: a regression that strips the whole list also strips the switch that arms this guard, so the guard stays silent.
+That case is caught one step later by `archive:layout`, which runs outside turbo with the full job environment and refuses to lay out a build whose slug manifest holds more than the one requested version.
+So the build-time guard covers a missing single variable, and the layout step covers a missing list.
 A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the full single-version environment just to run `pnpm build`.
 
 ### Publisher scripts
 
-| Script               | Does                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `publish:plan`        | Turns a coder/coder ref into the publish plan: kind, id, label, root, mainline, support.                |
-| `publish:items`       | Turns a plan plus the built prefix, sha, and engine commit into a manifest items file.                  |
+| Script                | Does                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `publish:plan`        | Turns a coder/coder ref into the publish plan: kind, id, label, root, mainline, support.                 |
+| `publish:items`       | Turns a plan plus the built prefix, sha, and engine commit into a manifest items file.                   |
 | `publish:upload`      | Uploads a laid-out export to `versions/<id>/<sha>/` in the archive store.                                |
-| `publish:verify`      | Reads the landing page and search index back from the store and checks their hashes.                    |
+| `publish:verify`      | Reads the landing page and search index back from the store and checks their hashes.                     |
 | `publish:mirror`      | Assembles `/versions.json` from the manifest and republishes it to the public mirror store.              |
 | `publish:cleanup`     | Deletes archive prefixes the manifest no longer references, after a seven-day grace period; never a tag. |
-| `publish:reconcile`   | Compares coder/coder's refs against the manifest and classifies drift.                                  |
+| `publish:reconcile`   | Compares coder/coder's refs against the manifest and classifies drift.                                   |
 
 ### The publisher's order of operations
 
@@ -129,18 +132,18 @@ It must not be reviewer-gated: the hourly reconciler dispatches into this enviro
 Secrets, environment-scoped, since only the `publish` job (the one job bound to this environment) ever reads them.
 This scoping is the whole security argument for the two-job split, and it is enforced rather than merely documented: `publish-version.yml`'s `build` job begins by failing the run if any of the three is readable there, so adding one as a repository secret — the obvious-looking fix for a "token must be set" failure — breaks loudly instead of quietly handing an archive write token to the job that compiles untrusted content.
 
-| Secret                          | Value                                                             |
-| --------------------------------- | -------------------------------------------------------------------- |
-| `BLOB_READ_WRITE_TOKEN`          | The `docs-versions-archive` store's read-write token.                |
-| `BLOB_READ_WRITE_TOKEN_MIRROR`   | The `docs-versions-mirror` store's read-write token.                 |
-| `DOCS_VERSIONS_WRITE_TOKEN`      | A Vercel token with write access to the `docs-versions` Global Config store (`apps/router/README.md`, "Standing it up"). |
+| Secret                            | Value                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `BLOB_READ_WRITE_TOKEN`           | The `docs-versions-archive` store's read-write token.                                                                    |
+| `BLOB_READ_WRITE_TOKEN_MIRROR`    | The `docs-versions-mirror` store's read-write token.                                                                     |
+| `DOCS_VERSIONS_WRITE_TOKEN`       | A Vercel token with write access to the `docs-versions` Global Config store (`apps/router/README.md`, "Standing it up"). |
 
 Variables, environment-scoped, for the same reason:
 
-| Variable                           | Value                                                     |
+| Variable                             | Value                                                          |
 | ------------------------------------ | -------------------------------------------------------------- |
-| `VERCEL_TEAM_ID`                    | The team id, for example `team_tGkWfhEGGelkkqUUm9nXq17r`.       |
-| `DOCS_VERSIONS_GLOBAL_CONFIG_ID`    | The `docs-versions` Global Config store id.                     |
+| `VERCEL_TEAM_ID`                     | The team id, for example `team_tGkWfhEGGelkkqUUm9nXq17r`.      |
+| `DOCS_VERSIONS_GLOBAL_CONFIG_ID`     | The `docs-versions` Global Config store id.                    |
 
 Two settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
 
@@ -172,6 +175,7 @@ Before its first run, create the tracking label it depends on: `gh label create 
 
 It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
+Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
 It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
 It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref>` run, so an hourly tick never races or cancels a wide matrix job.
 Findings live in one open GitHub issue labelled `docs-archive-drift`, opened when drift appears and closed when the archive matches GitHub again.

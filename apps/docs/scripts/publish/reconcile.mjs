@@ -32,7 +32,7 @@ const atOrAbove = (id, floor) => {
  * only when its docs/ content actually differs. `main` and backport lines
  * move on plenty of non-docs commits, so the raw sha comparison alone would
  * dispatch a rebuild of identical documentation on every difference
- * (task 8 fix round 1, I2). A missing manifest entry is always behind,
+ *. A missing manifest entry is always behind,
  * regardless of content ids. When both shas have a known content id, the
  * ids decide; when either is unknown (no `contentIds` map, or one of the
  * two shas is missing from it), fall back to the plain sha comparison so a

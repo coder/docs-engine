@@ -146,6 +146,7 @@ The docs therefore inherit the dashboard's CSP and DOM, so the build-time saniti
 ## Open decisions
 
 - Per-version asset strategy, since `publicDir` images are additive across versions.
+  In archive mode this is sharper than in the stitched build: a non-root version's `images/` land under the base path, not its asset prefix, so an image that exists only in an older version is a 404 rather than "last version wins".
 - Search index shape for the multi-version site.
 - How leniently the pipeline should treat defects in historical versions it cannot patch.
 - Cross-version redirects when a page moves between versions.

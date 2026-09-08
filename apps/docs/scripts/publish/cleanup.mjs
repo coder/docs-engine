@@ -37,7 +37,14 @@ async function listPrefixes(token) {
     for await (const shaFolder of foldedFolders(idFolder, token)) {
       const page = await list({ prefix: `${shaFolder}_publish.json`, limit: 1, token });
       const indexBlob = page.blobs[0];
-      prefixes.push({ prefix: shaFolder.replace(/\/$/, ""), uploadedAt: indexBlob ? new Date(indexBlob.uploadedAt) : new Date(0) });
+      if (!indexBlob) {
+        // upload.mjs writes _publish.json last, so a prefix without one is an
+        // upload still in flight (or one that failed and will be retried), not
+        // an old orphan. Never judge its age; leave it for a later run.
+        console.log(`cleanup: ${shaFolder} has no _publish.json yet; skipping`);
+        continue;
+      }
+      prefixes.push({ prefix: shaFolder.replace(/\/$/, ""), uploadedAt: new Date(indexBlob.uploadedAt) });
     }
   }
   return prefixes;

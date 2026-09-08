@@ -59,7 +59,7 @@ export function contentTypeFor(path) {
  * sync falls back to the multi-version fixture corpus, the slug manifest
  * carries more keys than the one version being published — this throws
  * instead of laying that corpus out and publishing it as the requested
- * version (task 7 review C1c).
+ * version.
  *
  * @param {Record<string, unknown>} slugManifest - parsed slug-manifest.json
  * @param {string} versionId - the DOCS_VERSION_ID this build is publishing
