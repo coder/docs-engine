@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureItems } from "./test-fixtures.js";
-import { MAINLINE_KEY, parseManifestItems } from "./items.js";
-import { normalizeRouterBasePath, resolveRoute } from "./route.js";
+import { MAINLINE_KEY, lineKey, parseManifestItems } from "./items.js";
+import { normalizeRouterBasePath, objectPath, resolveRoute } from "./route.js";
 
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
 const manifest = parseManifestItems(fixtureItems);
@@ -96,4 +96,20 @@ test("normalizeRouterBasePath accepts empty and single-segment paths only", () =
   assert.throws(() => normalizeRouterBasePath("beta-docs"), /leading slash/);
   assert.throws(() => normalizeRouterBasePath("/a//b"), /empty segment/);
   assert.throws(() => normalizeRouterBasePath("/a?x"), /query/);
+});
+
+test("a deployment prefix is preserved in the resolution", () => {
+  const prefixed = "https://store.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+  const item = { ...(fixtureItems[lineKey("2.36")] as Record<string, unknown>), deployment: prefixed };
+  const manifest = parseManifestItems({ ...fixtureItems, [lineKey("2.36")]: item });
+  assert.deepEqual(resolveRoute("/@2.36/admin/", manifest), { deployment: prefixed, path: "/@2.36/admin/", versionId: "2.36" });
+});
+
+test("objectPath maps directories to index.html, redirects bare page paths, and leaves files alone", () => {
+  assert.deepEqual(objectPath("/"), { kind: "object", key: "index.html" });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin/"), { kind: "object", key: "beta-docs/@2.36/admin/index.html" });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin"), { kind: "redirect", location: "/beta-docs/@2.36/admin/" });
+  assert.deepEqual(objectPath("/beta-docs/_next/static/chunks/a.js"), { kind: "object", key: "beta-docs/_next/static/chunks/a.js" });
+  assert.deepEqual(objectPath("/beta-docs/api/search"), { kind: "object", key: "beta-docs/api/search" });
+  assert.deepEqual(objectPath("/beta-docs/admin/index.txt"), { kind: "object", key: "beta-docs/admin/index.txt" });
 });

@@ -1,6 +1,6 @@
 # @coder/docs-site
 
-The public docs site preview: a multi-version Next.js static export consuming the `@coder/*` engine packages end to end (DOCS-789).
+The public docs site preview: a multi-version Next.js static export consuming the `@coder/*` engine packages end to end.
 The `latest` (mainline) release serves at the site root and every other version lives under an `@<id>` prefix, with the version switcher in the sidebar.
 
 ## How it builds
@@ -19,29 +19,200 @@ Vercel skips a build via `ignoreCommand` in `vercel.json` when nothing under `ap
 
 ## Choosing the corpus
 
-| Environment | Corpus |
+| Environment | Corpus                                                                             |
 | ----------- | ---------------------------------------------------------------------------------- |
-| `DOCS_REPO` | A git URL or path; a local coder/coder clone is fastest.                            |
-| unset       | A generated three-ref fixture git repo, so CI and fresh clones build offline.       |
+| `DOCS_REPO` | A git URL or path; a local coder/coder clone is fastest.                           |
+| unset       | A generated three-ref fixture git repo, so CI and fresh clones build offline.      |
 
 ```sh
 DOCS_REPO=~/git/coder/coder pnpm build   # the real corpus, six versions
 pnpm build                               # the fixture (offline, what CI runs)
 ```
 
-The version list is deploy config in `lib/versions.ts`, the sanctioned override path until coder/coder ships `docs/versions.json` (refer to DOCS-773).
+The version list is deploy config in `lib/versions.ts`, the sanctioned override path until coder/coder ships `docs/versions.json`.
 Adding a version means one entry there plus a collection slot in `source.config.ts`.
-A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest release and `main`; production and local builds keep the full list (refer to DOCS-856).
+A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest release and `main`; production and local builds keep the full list.
 
 ## Strictness
 
 The living refs (the latest release and the development branch) sync strict: any content defect fails the build.
-Historical releases cannot be patched, so they sync leniently, with every defect printed in the build log (refer to DOCS-776; v2.36.4 carries one dead style-guide link, for example).
+Historical releases cannot be patched, so they sync leniently, with every defect printed in the build log (v2.36.4 carries one dead style-guide link, for example).
 
 ## Known preview limitations
 
-Each of these is an open decision with its own ticket.
+Each of these is an open decision.
 
-- Search indexes the latest version only (DOCS-772).
-- Images share one `public/` root, so the last-synced version wins a path collision (DOCS-771).
-- No cross-version redirect fallback when a page moves between versions (DOCS-740).
+- Search indexes the latest version only.
+- Images share one `public/` root, so the last-synced version wins a path collision.
+- No cross-version redirect fallback when a page moves between versions.
+
+## Single-version builds and the publisher
+
+Besides the multi-version stitched build above, `apps/docs` can also build exactly one coder/coder ref per run.
+This is the mode the per-version publisher uses to fill the private Blob archive described in `ARCHITECTURE.md`, under "Public docs site".
+
+### Environment contract
+
+| Variable                | Example                           | Meaning                                                                  |
+| ----------------------- | --------------------------------- | ------------------------------------------------------------------------ |
+| `DOCS_VERSION_ID`       | `2.36`, `2.36.4`, `main`          | The version id; presence selects single-version mode.                    |
+| `DOCS_VERSION_LABEL`    | `v2.36`                           | Picker label; defaults to `v<id>` for lines and tags, `main` for main.   |
+| `DOCS_VERSION_REF`      | `release/2.36`                    | The coder/coder ref, recorded for source links.                          |
+| `DOCS_VERSION_CHANNEL`  | `stable`                          | Optional; one of the `DocVersion` channels.                              |
+| `DOCS_VERSION_ROOT`     | `1`                               | Set only for the mainline line: built at the root (`latest: true`).      |
+| `DOCS_BASE_PATH`        | `/beta-docs`                      | Optional Next `basePath`; empty means none.                              |
+| `DOCS_ROOT`             | `/work/content/docs`              | The docs tree to sync.                                                   |
+| `DOCS_SOURCE_REPO`      | `https://github.com/coder/coder`  | Repository for "edit this page" source links.                            |
+| `DOCS_ENGINE_SHA`       | 40-hex                            | The docs-engine commit doing the build.                                  |
+| `DOCS_PUBLISH`          | `1`                               | Set only by the publisher; see "The corpus guard" below.                 |
+
+A local single-version build, against a real coder/coder clone:
+
+```sh
+DOCS_VERSION_ID=2.36 DOCS_VERSION_LABEL=v2.36 DOCS_VERSION_REF=release/2.36 DOCS_VERSION_CHANNEL=stable \
+DOCS_ROOT=~/git/coder/coder/docs DOCS_SOURCE_REPO=https://github.com/coder/coder DOCS_ENGINE_SHA=$(git rev-parse HEAD) \
+pnpm build
+```
+
+Turborepo's default strict env mode strips any variable a task does not declare in its own `env` array in `turbo.json`.
+Every task the publisher's `pnpm turbo run build --filter=@coder/docs-site` touches (`sync`, `@coder/docs-site#build`) must declare all nine `DOCS_VERSION_*`/`DOCS_BASE_PATH`/`DOCS_SOURCE_REPO`/`DOCS_ENGINE_SHA`/`DOCS_PUBLISH` variables, or the publisher silently builds the wrong corpus with no failing step.
+
+### The corpus guard
+
+The publisher sets `DOCS_PUBLISH=1`.
+`apps/docs/scripts/single-version.mjs`'s `assertPublishInputs` checks that flag against `DOCS_VERSION_ID`, `DOCS_ROOT`, and `DOCS_SOURCE_REPO`, and throws if any is missing.
+A `turbo.json` regression that strips one of those variables therefore fails the build loudly, instead of silently shipping the multi-version fixture corpus, or a page missing its edit-this-page link, as the requested published version.
+The one exception is `DOCS_PUBLISH` itself: a regression that strips the whole list also strips the switch that arms this guard, so the guard stays silent.
+That case is caught one step later by `archive:layout`, which runs outside turbo with the full job environment and refuses to lay out a build whose slug manifest holds more than the one requested version.
+So the build-time guard covers a missing single variable, and the layout step covers a missing list.
+A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the full single-version environment just to run `pnpm build`.
+
+### Publisher scripts
+
+| Script                | Does                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `publish:plan`        | Turns a coder/coder ref into the publish plan: kind, id, label, root, mainline, support.                 |
+| `publish:items`       | Turns a plan plus the built prefix, sha, and engine commit into a manifest items file.                   |
+| `publish:upload`      | Uploads a laid-out export to `versions/<id>/<sha>/` in the archive store.                                |
+| `publish:verify`      | Reads the landing page and search index back from the store and checks their hashes.                     |
+| `publish:mirror`      | Assembles `/versions.json` from the manifest and republishes it to the public mirror store.              |
+| `publish:cleanup`     | Deletes archive prefixes the manifest no longer references, after a seven-day grace period; never a tag. |
+| `publish:reconcile`   | Compares coder/coder's refs against the manifest and classifies drift.                                   |
+
+### The publisher's order of operations
+
+`publish-version.yml` runs one coder/coder ref end to end, in two jobs, split so the job that compiles untrusted `coder/coder` content never holds a write-scoped secret.
+
+`build` carries no `environment:` and holds only the optional `DOCS_ENGINE_READ_TOKEN`.
+It resolves the ref to a commit, checks out `docs/` sparsely at that commit, runs the engine's `next build` and `archive:layout` over it, and uploads the laid-out export as a plain workflow artifact — content only, never `plan.json` or anything else that decides what the manifest write will say.
+
+`publish` needs `build` and is bound to the `docs-publish` environment, where every write-scoped secret lives.
+It checks out only the engine, never the untrusted content, at the workflow's own commit, and regenerates the plan itself from that checkout rather than trusting a copy that sat on disk in `build` while `next build` ran over untrusted input in that same job.
+In order, it then: downloads `build`'s artifact; for a tag, stops if `tag_<id>` is already in the manifest, since a tag is published once (a tag that turns out to be already published still pays for one wasted `build` job, because `build` has no way to check the manifest before it runs); reads the previous mainline, when this publish is about to move the mainline; uploads every file to `versions/<id>/<sha>/`, always allowing overwrite so a retry after any failure is safe; reads the upload back and compares hashes against what was uploaded; writes the manifest in one `PATCH`; refreshes the public mirror; prunes unreferenced archive prefixes; and, only when the mainline moved, dispatches a republish of the previous mainline line under its own prefix.
+
+The manifest write is the last step a reader can reach: nothing a reader can see changes until the read-back verification above it has already proven the new prefix is intact, so a reader never sees a half-uploaded version and a failed run never corrupts anything already live.
+
+### Blob stores
+
+The archive needs two Vercel Blob stores in the team, created once from the dashboard (Storage → Create Database → Blob):
+
+- `docs-versions-archive` — **private**.
+  Holds every published version under `versions/<id>/<sha>/`.
+- `docs-versions-mirror` — **public**.
+  Holds the unprotected `/versions.json` mirror for consumers outside the docs host.
+
+Connect `docs-versions-archive` to the `coder-docs-router` project, for all environments, so the router's `@vercel/blob` SDK authenticates through OIDC with no token variable of its own (see `apps/router/README.md`).
+Copy each store's read-write token from its Settings tab; they become `BLOB_READ_WRITE_TOKEN` (archive) and `BLOB_READ_WRITE_TOKEN_MIRROR` (mirror) below.
+
+### GitHub environment `docs-publish`
+
+Create a GitHub environment named `docs-publish` on this repository, restricted to `main` under its deployment branch policy.
+It must not be reviewer-gated: the hourly reconciler dispatches into this environment unattended, and a required reviewer would stall it indefinitely.
+
+Secrets, environment-scoped, since only the `publish` job (the one job bound to this environment) ever reads them.
+This scoping is the whole security argument for the two-job split, and it is enforced rather than merely documented: `publish-version.yml`'s `build` job begins by failing the run if any of the three is readable there, so adding one as a repository secret — the obvious-looking fix for a "token must be set" failure — breaks loudly instead of quietly handing an archive write token to the job that compiles untrusted content.
+
+| Secret                            | Value                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `BLOB_READ_WRITE_TOKEN`           | The `docs-versions-archive` store's read-write token.                                                                    |
+| `BLOB_READ_WRITE_TOKEN_MIRROR`    | The `docs-versions-mirror` store's read-write token.                                                                     |
+| `DOCS_VERSIONS_WRITE_TOKEN`       | A Vercel token with write access to the `docs-versions` Global Config store (`apps/router/README.md`, "Standing it up"). |
+
+Variables, environment-scoped, for the same reason:
+
+| Variable                             | Value                                                          |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `VERCEL_TEAM_ID`                     | The team id, for example `team_tGkWfhEGGelkkqUUm9nXq17r`.      |
+| `DOCS_VERSIONS_GLOBAL_CONFIG_ID`     | The `docs-versions` Global Config store id.                    |
+
+Two settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
+
+- `vars.DOCS_BASE_PATH` (`/beta-docs`), a repository variable.
+  Scoping it to the environment by mistake makes the two jobs disagree — `build` lays the archive out under `""` while `publish` reads back under `/beta-docs` — and `publish:verify` fails loudly against the wrong prefix, so there is no bad publish, just a confusing one.
+  A value that is *consistently* wrong is a different matter and is not caught that way: both jobs agree, the archive is internally coherent, `publish:verify` passes, the manifest write goes through, and every request then 404s because the router resolves paths under its own separately configured `ROUTER_BASE_PATH`.
+  Nothing compares the two values.
+  What is enforced is only the unset case: `publish-version.yml` refuses to run with an empty `DOCS_BASE_PATH`.
+  A non-empty value that disagrees with the router is caught by step 1 of the cutover checklist below and nowhere else, so keep the two in step whenever either changes.
+- `secrets.DOCS_ENGINE_READ_TOKEN`, a repository secret, needed only once this repository is private.
+  It is optional today: both jobs fall back to `github.token` when it is unset.
+
+### First publish
+
+Once the environment above exists:
+
+1. `gh workflow run publish-version.yml -f ref=main`, then check the router at `/beta-docs/@main/` through its bypass secret.
+2. `gh workflow run publish-version.yml -f ref=release/2.37` for the mainline (root) line, then once more for each other supported line (`release/2.36`, `release/2.35`, `release/2.34`, `release/2.29` as of this writing, or whatever the support matrix names at the time).
+3. `gh workflow run backfill-versions.yml -f lines=true` for every line back to the 2.9 floor.
+   This always dispatches `main` and every line at or above the floor, so it re-dispatches `main` and the lines just published above too, harmlessly, since publishing is idempotent per ref and commit.
+   It is fine to skip this step if every line back to the floor was already published by hand.
+4. `gh workflow run backfill-versions.yml -f tags=true -f tag_chunk=0`, then again with `-f tag_chunk=1`, for every tag: GitHub caps one matrix at 256 jobs and there are 371-plus tags, so the tags are split into two dispatches.
+
+### Reconciler
+
+`reconcile-versions.yml` runs hourly, through `apps/docs/scripts/publish/reconcile.mjs`.
+Before its first run, create the tracking label it depends on: `gh label create docs-archive-drift`.
+`gh issue create --label` does not create a missing label; it fails the step instead.
+
+It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
+It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
+Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
+It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
+It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref>` run, so an hourly tick never races or cancels a wide matrix job.
+Findings live in one open GitHub issue labelled `docs-archive-drift`, opened when drift appears and closed when the archive matches GitHub again.
+
+### Republish and backfill
+
+`republish-lines.yml` rebuilds every line and `main` from the store: the path for a docs-engine change (theme, components, engine packages) that must reach every line without waiting for each one's next docs commit.
+With `tags: true` it also rewrites every frozen tag's archive prefix in place — an emergency-only path for a defect in shared client code that must reach frozen tags — forcing a rebuild of byte-identical docs content under the new engine and leaving the tag's stale hashed assets behind (harmless, since nothing still links to them).
+
+`backfill-versions.yml` does the first population of the archive: `main`, then every release line from a `floor` input (default `2.9`), then every release tag from that floor, newest first.
+Tags are chunked into two matrix dispatches by minor-version parity (the `tag_chunk` input, `0` or `1`) rather than by list position, since GitHub caps one matrix at 256 jobs and there are more tags than that; chunking by parity means a tag cut between the two dispatches never shifts which chunk any tag belongs to.
+Publishing is idempotent per ref and commit, so re-running either workflow only ever fills gaps.
+
+### Cleanup
+
+`publish:cleanup` deletes an archive prefix once the manifest no longer references it and it has stayed unreferenced for at least seven days, giving an in-flight reader time to finish against a prefix the manifest just stopped pointing at.
+A tag prefix (`versions/<id>/<sha>/` for a `vX.Y.Z` tag) is never deleted by the pipeline, whatever the manifest says, since a tag is frozen forever once published.
+
+### coder/coder trigger
+
+`docs/superpowers/upstream/coder-coder-docs-publish-branches.yml` and `docs/superpowers/upstream/coder-coder-docs-publish-tags.yml` are the templates for the two workflows that land in coder/coder as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
+Between them they dispatch this repository's `publish-version.yml` on every qualifying push: the branch workflow on `main` and `release/**` when `docs/` changed outside `docs/.style/`, and the tag workflow on every `vX.Y.Z` tag.
+
+The split is load-bearing, not cosmetic.
+GitHub combines filters of different kinds within one `push:` block with AND, so a single workflow carrying `branches`, `paths`, and `tags` together applies the path filter to tag pushes as well, and a release tag almost always points at a commit that touched nothing under `docs/`.
+Merged into one file, every tag push would be silently dropped: no run, no failure, and the tag would only ever appear up to an hour later through the reconciler's slow path.
+
+To stand them up:
+
+1. In coder/docs-engine, create a fine-grained personal access token scoped to this repository only, with the Actions **write** permission and nothing else — enough to start `publish-version.yml`, nothing more.
+2. Add it as the `DOCS_ENGINE_PUBLISH_TOKEN` secret in coder/coder.
+3. Open a pull request in coder/coder that adds both templates above, unchanged, as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
+4. On the first release tag pushed after that pull request merges, confirm in coder/coder's Actions tab that the `docs-publish-tags` workflow actually ran for it, and that the publish it dispatched appears in this repository — the tag path is the half no branch push exercises.
+
+### Cutover checklist
+
+1. Confirm `main`, the mainline line, every supported line, and the backfilled tags all serve correctly through the router at `/beta-docs/...`.
+2. Point the coder.com reverse proxy's target for the docs path at the router project instead of the stitched `coder-docs` deployment.
+3. Watch the reconciler's tracking issue and the router's logs for the first hour after the switch.
+4. Rollback is pointing the proxy back at the stitched `coder-docs` deployment; nothing about the archive or the manifest needs to change to roll back.

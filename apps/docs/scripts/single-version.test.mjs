@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { assertPublishInputs, normalizeBasePath, singleVersionFromEnv, versionAssetPrefix } from "./single-version.mjs";
+
+test("no DOCS_VERSION_ID means no single version", () => {
+  assert.equal(singleVersionFromEnv({}), undefined);
+  assert.equal(singleVersionFromEnv({ DOCS_VERSION_ID: "" }), undefined);
+});
+
+test("a line, a tag, and main build from the environment", () => {
+  assert.deepEqual(
+    singleVersionFromEnv({ DOCS_VERSION_ID: "2.36", DOCS_VERSION_REF: "release/2.36", DOCS_VERSION_CHANNEL: "stable" }),
+    { id: "2.36", label: "v2.36", ref: "release/2.36", channel: "stable" },
+  );
+  assert.deepEqual(
+    singleVersionFromEnv({ DOCS_VERSION_ID: "2.36.4", DOCS_VERSION_REF: "v2.36.4" }),
+    { id: "2.36.4", label: "v2.36.4", ref: "v2.36.4" },
+  );
+  assert.deepEqual(
+    singleVersionFromEnv({ DOCS_VERSION_ID: "main", DOCS_VERSION_REF: "main" }),
+    { id: "main", label: "main", ref: "main", channel: "development" },
+  );
+});
+
+test("DOCS_VERSION_ROOT marks the mainline line as latest", () => {
+  const version = singleVersionFromEnv({ DOCS_VERSION_ID: "2.37", DOCS_VERSION_REF: "release/2.37", DOCS_VERSION_ROOT: "1", DOCS_VERSION_CHANNEL: "mainline" });
+  assert.equal(version?.latest, true);
+  assert.equal(singleVersionFromEnv({ DOCS_VERSION_ID: "2.36", DOCS_VERSION_REF: "release/2.36" })?.latest, undefined);
+});
+
+test("an explicit label wins and bad inputs throw", () => {
+  assert.equal(singleVersionFromEnv({ DOCS_VERSION_ID: "2.36", DOCS_VERSION_REF: "release/2.36", DOCS_VERSION_LABEL: "Coder 2.36" })?.label, "Coder 2.36");
+  assert.throws(() => singleVersionFromEnv({ DOCS_VERSION_ID: "2.36" }), /DOCS_VERSION_REF/);
+  assert.throws(() => singleVersionFromEnv({ DOCS_VERSION_ID: "release/2.36", DOCS_VERSION_REF: "x" }), /DOCS_VERSION_ID/);
+  assert.throws(() => singleVersionFromEnv({ DOCS_VERSION_ID: "2.36", DOCS_VERSION_REF: "release/2.36", DOCS_VERSION_CHANNEL: "gold" }), /DOCS_VERSION_CHANNEL/);
+});
+
+test("normalizeBasePath accepts empty or a single leading-slash path", () => {
+  assert.equal(normalizeBasePath(undefined), "");
+  assert.equal(normalizeBasePath(""), "");
+  assert.equal(normalizeBasePath("/beta-docs"), "/beta-docs");
+  assert.equal(normalizeBasePath("/beta-docs/"), "/beta-docs");
+  assert.throws(() => normalizeBasePath("beta-docs"), /leading slash/);
+  assert.throws(() => normalizeBasePath("/a//b"), /empty segment/);
+});
+
+test("assertPublishInputs is a no-op when DOCS_PUBLISH is unset", () => {
+  assert.doesNotThrow(() => assertPublishInputs({}));
+  assert.doesNotThrow(() => assertPublishInputs({ DOCS_PUBLISH: "0" }));
+});
+
+test("assertPublishInputs throws when DOCS_PUBLISH=1 but the single-version env is stripped or incomplete", () => {
+  assert.throws(() => assertPublishInputs({ DOCS_PUBLISH: "1" }), /DOCS_VERSION_ID/);
+  assert.throws(
+    () => assertPublishInputs({ DOCS_PUBLISH: "1", DOCS_VERSION_ID: "2.37", DOCS_VERSION_REF: "release/2.37" }),
+    /DOCS_ROOT/,
+  );
+  assert.throws(
+    () =>
+      assertPublishInputs({
+        DOCS_PUBLISH: "1",
+        DOCS_VERSION_ID: "2.37",
+        DOCS_VERSION_REF: "release/2.37",
+        DOCS_ROOT: "/tmp/docs",
+      }),
+    /DOCS_SOURCE_REPO/,
+  );
+});
+
+test("assertPublishInputs passes a complete single-version publish environment", () => {
+  assert.doesNotThrow(() =>
+    assertPublishInputs({
+      DOCS_PUBLISH: "1",
+      DOCS_VERSION_ID: "2.37",
+      DOCS_VERSION_REF: "release/2.37",
+      DOCS_ROOT: "/tmp/docs",
+      DOCS_SOURCE_REPO: "https://github.com/coder/coder",
+    }),
+  );
+});
+
+test("the asset prefix carries the base path and, off the root, the version prefix", () => {
+  const root = { id: "2.37", label: "v2.37", ref: "release/2.37", latest: true };
+  const line = { id: "2.36", label: "v2.36", ref: "release/2.36" };
+  assert.equal(versionAssetPrefix(root, ""), undefined);
+  assert.equal(versionAssetPrefix(root, "/beta-docs"), "/beta-docs");
+  assert.equal(versionAssetPrefix(line, ""), "/@2.36");
+  assert.equal(versionAssetPrefix(line, "/beta-docs"), "/beta-docs/@2.36");
+});

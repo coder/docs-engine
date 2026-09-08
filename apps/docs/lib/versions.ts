@@ -1,4 +1,5 @@
 import type { DocVersion } from "@coder/docs-config";
+import { singleVersionFromEnv } from "../scripts/single-version.mjs";
 import { scopeVersionsForEnv } from "../scripts/version-scope.mjs";
 
 // The deploy-config version list: the sanctioned override path until
@@ -26,11 +27,14 @@ const fixture: DocVersion[] = [
   { id: "main", label: "main", ref: "main", channel: "development" },
 ];
 
-// On a Vercel preview deployment (DOCS-856), scope down to just the latest
-// version and `main`: a preview is for reviewing the app, not for publishing
-// every historical release, and two build passes instead of six cut a
-// preview by roughly 2.5-4.5 minutes.
-export const versions: DocVersion[] = scopeVersionsForEnv(
-  process.env.DOCS_REPO ? real : fixture,
-  process.env,
-);
+// The deploy-config list, exported unscoped for the publisher, which derives
+// the mainline id and the support matrix from it.
+export const realVersions: DocVersion[] = real;
+
+// Single-version mode (the publisher): DOCS_VERSION_ID selects exactly one
+// version and the corpus arrives through DOCS_ROOT. Otherwise the list is the
+// real one under DOCS_REPO or the fixture, scoped for Vercel previews.
+const single = singleVersionFromEnv(process.env) as DocVersion | undefined;
+export const versions: DocVersion[] = single
+  ? [single]
+  : scopeVersionsForEnv(process.env.DOCS_REPO ? real : fixture, process.env);

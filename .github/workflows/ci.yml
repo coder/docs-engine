@@ -35,8 +35,10 @@ jobs:
       - name: CSP check (apps/docs)
         run: pnpm --filter @coder/docs-site csp:check
       - name: Stitch parity e2e (apps/docs)
-        run: pnpm --filter @coder/docs-site test:e2e
+        run: pnpm --filter @coder/docs-site test:e2e:stitch
+      - name: Single-version e2e (apps/docs)
+        run: pnpm --filter @coder/docs-site test:e2e:single
       # Tests run serially (--concurrency=1): parallel tsx-loaded suites
-      # starve under CPU contention and fail whole-file (DOCS-778 has the analysis).
+      # starve under CPU contention and fail whole-file (see the Linear ticket on Vitest CPU starvation).
       - name: Test
         run: pnpm test

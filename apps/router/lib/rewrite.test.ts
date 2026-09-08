@@ -27,6 +27,20 @@ test("omits the bypass header when no secret is configured", () => {
   assert.equal(plan?.headers.has("x-vercel-protection-bypass"), false);
 });
 
+test("reuses an already-resolved target instead of resolving the route again", () => {
+  // Deliberately a different destination than resolving "/admin/" against
+  // `manifest` would produce, so this only passes if the passed-in `target`
+  // is what gets used.
+  const target = { deployment: "https://custom.example", path: "/x/", versionId: "custom" };
+  const plan = planRewrite(new URL("https://docs.example/admin/"), manifest, { target });
+  assert.equal(plan?.destination.href, "https://custom.example/x/");
+});
+
+test("an explicit null target (route already resolved as unmatched) skips resolution and returns null", () => {
+  const plan = planRewrite(new URL("https://docs.example/admin/"), manifest, { target: null });
+  assert.equal(plan, null);
+});
+
 test("returns null for unknown versions so the router falls through to its 404", () => {
   assert.equal(planRewrite(new URL("https://docs.example/@9.9/admin/"), manifest, {}), null);
 });

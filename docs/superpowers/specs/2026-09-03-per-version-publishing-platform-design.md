@@ -160,10 +160,14 @@ A publish writes a new prefix and then flips the manifest, so a reader never see
 7. Refresh the public mirror of `/versions.json` and delete archive prefixes the manifest no longer references that are older than seven days.
 8. When a new line becomes mainline, publish the previous mainline line again under its prefix; that is the only time a version is built twice.
 
+As built, steps 1 and 3 run in a `build` job that holds no write-scoped secret, since it compiles untrusted coder/coder content; steps 2 and 4 through 8 run in a `publish` job, bound to the `docs-publish` environment, that regenerates the plan itself from its own engine-only checkout rather than trusting anything `build` could have touched on disk while running untrusted content through the plugin chain.
+Because `build` cannot read the manifest to know whether a tag is already published, step 2's check runs after step 1's build completes, not before it: a tag that turns out to be already published still pays for one wasted build.
+
 Concurrency is one publish per ref (later pushes to the same line queue behind the running one and the newest wins).
 The runner needs 16 GB: a pass peaks near 6 GB under an 8 GB limit, and the 7 GB standard GitHub runner leaves no margin.
 
-**Triggers** (coder/coder, `docs-publish.yml`): on `push` to `main` and `release/**` when a file under `docs/` changed, excluding `docs/.style/`, and on tag pushes matching `v[0-9]+.[0-9]+.[0-9]+` (no path filter; pre-release tags such as `v2.37.0-rc.1` do not match), dispatch to docs-engine with the ref via a fine-grained token that can only start that workflow.
+**Triggers** (coder/coder, `docs-publish.yml` and `docs-publish-tags.yml`): on `push` to `main` and `release/**` when a file under `docs/` changed, excluding `docs/.style/`, and on tag pushes matching `v[0-9]+.[0-9]+.[0-9]+` (no path filter; pre-release tags such as `v2.37.0-rc.1` do not match), dispatch to docs-engine with the ref via a fine-grained token that can only start that workflow.
+The two must be separate workflow files: GitHub combines `paths` with `tags` inside one `push:` block with AND, so a single file would apply the branch path filter to tag pushes and drop every release tag.
 Every qualifying push publishes; there is no schedule or debounce, and a burst of merges to one ref collapses to the newest through the per-ref concurrency rule above.
 Only refs of these shapes are ever published; the trigger filters everything else.
 
@@ -175,13 +179,18 @@ Site changes (theme, components, engine packages) reach readers gradually, as ea
 **Rebuilding lines after docs-engine changes.** A change to the site itself (theme, components, engine packages) republishes every line and `main` from a matrix, never the tags: frozen tags keep the chrome they shipped with.
 A manual workflow can republish tags for an emergency in the shared client code.
 
-**Backfill.** Publish `main`, the mainline line, the supported lines, the remaining lines back to 2.9, then the 371 tags on a ten-wide matrix: roughly 420 two-minute builds, about 1.5 hours of wall time.
+**Backfill.** Publish `main`, the mainline line, the supported lines, the remaining lines back to 2.9, then the 371 tags, ten-wide: roughly 420 two-minute builds, about 1.5 hours of wall time.
+GitHub caps a single workflow matrix at 256 jobs, so the tags run as two separate matrix dispatches, chunked by minor-version parity (`Y % 2` of `vX.Y.Z`) rather than by list position, so a tag cut between the two dispatches never shifts which chunk any tag belongs to.
 
 **Reconciliation.** Publish-on-push is the fast path; a scheduled reconciler is the guarantee that the archive matches GitHub.
 Every hour it runs one `git ls-remote` against coder/coder and one manifest read, and builds nothing unless something is wrong.
-A line or `main` whose GitHub head differs from the manifest `sha`, and a `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor with no manifest entry, are dispatched for publishing; publishes are idempotent per ref and commit, so re-dispatching is always safe.
+A `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor with no manifest entry is always dispatched for publishing.
+A line or `main` whose GitHub head differs from the manifest `sha` is dispatched only when its docs tree (excluding `docs/.style/`) actually differs from the content at the manifest `sha`, not merely because the branch tip moved: `main` and release branches advance on plenty of non-docs commits, so a raw sha comparison alone would redispatch a rebuild of identical documentation every hour.
+Publishes are idempotent per ref and commit, so re-dispatching is always safe; the reconciler also defers its whole dispatch cycle while a republish or backfill run is already in flight, and skips any ref that already has a queued or running publish of its own.
 A tag whose GitHub commit differs from the manifest `sha` is never rebuilt automatically: a moved tag is the supply-chain signal the threat model names, so it is raised for a human and the published tag is left alone.
 A manifest entry whose ref no longer exists, and a prefix whose upload index is missing or whose spot-checked files do not match it, are reported; a corrupt line is republished, a corrupt tag is flagged.
+S2 does not implement this check; the reconciler built in S2 covers manifest-versus-GitHub drift only, and the prefix-integrity pass is a follow-up.
+The publisher's own read-back verification (step 5 above) still guards every fresh publish before its manifest write; it does not catch damage to a prefix that happens after that write, which is what this follow-up would cover.
 Versions built with an older `engine` than the current one are listed as informational drift; tags are never counted as drifted on engine grounds.
 The reconciler keeps its findings in one GitHub issue that it opens when drift appears and closes when the archive is clean.
 

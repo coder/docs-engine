@@ -133,10 +133,15 @@ if (missingContent.length > 0) {
 // index) all assume exactly one latest version; lib/versions.ts is
 // hand-written and not schema-validated, so a second (or missing) `latest`
 // would silently ship the wrong version's root files instead of failing.
-const latest = versions.filter((version) => version.latest);
-if (latest.length !== 1) {
-  const ids = latest.length ? ` (${latest.map((version) => version.id).join(", ")})` : "";
-  throw new Error(`exactly one version must be marked latest; found ${latest.length}${ids}`);
+// A single-version build (the publisher) has nothing to stitch or overlay:
+// its one version is trivially both the first and last pass, `latest` or
+// not, so the ambiguity this guards against cannot arise.
+if (versions.length > 1) {
+  const latest = versions.filter((version) => version.latest);
+  if (latest.length !== 1) {
+    const ids = latest.length ? ` (${latest.map((version) => version.id).join(", ")})` : "";
+    throw new Error(`exactly one version must be marked latest; found ${latest.length}${ids}`);
+  }
 }
 
 await rm(stageDir, { recursive: true, force: true });

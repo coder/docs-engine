@@ -3,6 +3,14 @@ import { VersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
+import { normalizeBasePath, singleVersionFromEnv, versionAssetPrefix } from "../../scripts/single-version.mjs";
+
+// The static search index is emitted at api/search and, off the root, placed
+// under this version's prefix by scripts/archive-layout.mjs so the router
+// serves it from this version's archive prefix; the client fetches that path.
+const basePath = normalizeBasePath(process.env.DOCS_BASE_PATH);
+const single = singleVersionFromEnv(process.env);
+const searchFrom = `${(single && versionAssetPrefix(single, basePath)) ?? basePath}/api/search`;
 
 // The sidebar tree follows the version the slug resolves to. The switcher in
 // the sidebar banner keeps the reader on the same page across a switch when
@@ -27,9 +35,14 @@ export default async function VersionedLayout({
     currentVersionId,
     resolved?.slug ?? [],
     (version, pageSlug) => versionHasSlug(version.id, pageSlug),
+    basePath,
   );
   return (
-    <DocsShell source={source} sidebarBanner={<VersionSwitcher options={options} />}>
+    <DocsShell
+      source={source}
+      sidebarBanner={<VersionSwitcher options={options} />}
+      providerOptions={{ search: { from: searchFrom } }}
+    >
       {children}
     </DocsShell>
   );

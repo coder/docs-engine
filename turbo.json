@@ -5,10 +5,19 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    // The single-version publisher (apps/docs/scripts/single-version.mjs)
+    // describes the one version to build through DOCS_VERSION_* plus
+    // DOCS_BASE_PATH, DOCS_SOURCE_REPO, DOCS_ENGINE_SHA, and DOCS_PUBLISH
+    // (the flag that turns a missing/incomplete single-version env into a
+    // hard failure instead of a silent fixture-corpus build). Turbo's
+    // default strict envMode strips any variable not listed here, so every
+    // task the publisher's `pnpm turbo run build --filter=@coder/docs-site`
+    // touches must declare all nine or the publisher builds the wrong
+    // corpus without a single failing step (task 7 review C1).
     "sync": {
       "cache": false,
       "dependsOn": ["^build"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "VERCEL"]
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "VERCEL", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH"]
     },
     // The app builds consume content/ and public/ written by the uncacheable
     // `sync` task in the same run. Turbo hashes a task's inputs BEFORE its
@@ -21,7 +30,7 @@
     "@coder/docs-site#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH"],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "@coder/offlinedocs#build": {
@@ -36,7 +45,8 @@
     },
     "@coder/docs-site#typecheck": {
       "cache": false,
-      "dependsOn": ["^build", "sync"]
+      "dependsOn": ["^build", "sync"],
+      "env": ["DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH"]
     },
     "@coder/offlinedocs#typecheck": {
       "cache": false,

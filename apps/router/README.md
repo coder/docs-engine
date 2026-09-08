@@ -16,15 +16,35 @@ It has no pages of its own beyond a 404 and a placeholder root shown only when n
 
 Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's deployment, so every non-mainline version build sets `assetPrefix` to `/@<id>`.
 
+## Serving the Blob archive
+
+A manifest deployment whose host ends in `.blob.vercel-storage.com` is a private Blob archive prefix, not a Vercel deployment.
+The router recognises it by that host suffix and serves the request directly from the store instead of rewriting to it.
+The object key is the deployment's own path prefix (its pathname, without the origin) joined with the request path mapped the same way a version's build output is published: a directory path serves its `index.html`, a page path without a trailing slash redirects (308) to the directory form, and files map to themselves.
+Only `GET` and `HEAD` are served this way; any other method gets a 405 with `Allow: GET, HEAD`, and a `HEAD` gets the same headers as a `GET` with no body.
+A miss falls through to the router's own 404 page, the same as an unknown version id, and a path with an unsafe segment (`.`, `..`, or a percent-encoded slash, dot, or backslash) is rejected the same way before the store is ever asked.
+Every 200, 304, and 308 response carries the same security header set `apps/docs/vercel.json` applies to its own output — `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy` (a stricter sandboxing policy for `.svg` files) — plus a cache rule: `public, max-age=31536000, immutable` for a `_next/static/` asset that is the version's own build output (immediately under its prefix, or under at most two more segments — a base path and the `@<id>` segment) and `public, max-age=60` for everything else, redirects included.
+`Content-Type` and `ETag` come straight from the blob on a 200; a 304 (a client's `If-None-Match` matched the blob's ETag) carries no `Content-Type` at all, since the value it would otherwise reuse cannot be trusted to still be right and some caches would adopt it.
+An empty `ETag` from the store is omitted rather than echoed.
+A redirect preserves the request's query string.
+The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
+Connecting a store to a project is what supplies both `BLOB_STORE_ID` and the OIDC credential the SDK reads on its own; nothing under `apps/router` names either one.
+Items whose deployment is still a Vercel deployment URL are unaffected and keep going through the existing rewrite path.
+`ARCHIVE_PROTECTION_BYPASS_SECRET` (see the environment table below) is used only for those items: an archive-store item never needs it, since a private Blob store has no Deployment Protection page of its own to bypass.
+Once every item's `deployment` points at the archive store — after cutover, when the seeded stitched-site items are gone — `ARCHIVE_PROTECTION_BYPASS_SECRET` can be removed.
+
 ## Environment
 
 | Variable                           | Purpose                                                                                                              |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `DOCS_VERSIONS_GLOBAL_CONFIG`      | Connection string of the `docs-versions` store, created when the store is connected to this project                  |
-| `ARCHIVE_PROTECTION_BYPASS_SECRET` | The archive project's Protection Bypass for Automation secret, sent as `x-vercel-protection-bypass` on every rewrite |
+| `ARCHIVE_PROTECTION_BYPASS_SECRET` | The seeded stitched-site deployment's Protection Bypass for Automation secret, sent as `x-vercel-protection-bypass` only for items whose `deployment` is still a Vercel deployment URL |
 | `ROUTER_BASE_PATH`                 | Optional base path                                                                                                   |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
+
+The archive store itself has no entry in the table above: it must be connected to the router project the same way the manifest store is, and Vercel then injects `BLOB_STORE_ID` and `VERCEL_OIDC_TOKEN` for the `@vercel/blob` SDK to read on its own, so no variable is set by hand.
+A router deployed without that connection still serves mainline and Vercel-deployment versions normally; only a request for an archived version fails, logging `docs-router: archive read failed` and returning the same 503 a manifest outage would.
 
 ## Standing it up
 
@@ -44,12 +64,12 @@ export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output; export it befo
    Under Storage, connect the `docs-versions` store to the project and name the environment variable `DOCS_VERSIONS_GLOBAL_CONFIG`.
 3. Set `ARCHIVE_PROTECTION_BYPASS_SECRET` to the Protection Bypass for Automation secret of whichever project the seeded deployments belong to.
    For the smoke test below that is the stitched `coder-docs` project, which sits behind Deployment Protection, so without the secret every proxied request would receive Vercel's sign-in page instead of a docs page.
-   When S2 creates the archive project, replace the value with that project's secret.
+   The archive is a private Blob store, not a separate protected project, so once real versions are published into it this secret is only ever exercised for the remaining seeded items that still point at `coder-docs` (see `apps/docs/README.md`, "Blob stores", for how the archive store itself is created and connected).
 4. Seed the store so the router can be exercised before any version is published: write an items file whose every `deployment` is the current stitched production deployment URL (from `vercel ls coder-docs --prod`), with one `line_*` per version in `apps/docs/lib/versions.ts`, `mainline` set to the latest, and `support` from the channels.
    The stitched deployment already serves every version under `/@<id>/`, so each route resolves correctly.
    Then `pnpm --filter @coder/docs-manifest manifest validate --file items.json` and `pnpm --filter @coder/docs-manifest manifest write --file items.json`.
 5. Deploy the router (push to `main`, or `vercel deploy` from `apps/router`) and run the smoke test with the router's own bypass secret: `ROUTER_URL=... ROUTER_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs`.
-6. Confirm the archive-side setting now rather than later: on the `coder-docs-versions` project once S2 creates it, Settings → Deployment Retention must read Unlimited for every class and no team policy may override it.
-   Version deployments are the production content; the router is what makes them one site.
+6. Create the archive store and connect it to this project: see `apps/docs/README.md`, "Blob stores".
+   A Blob store has no retention policy to configure — an object stays until something deletes it — which is why the archive is a Blob store rather than a Vercel deployment; version content is the production content, and the router is what makes it one site.
 
 Cutover (later, not S1): point the coder.com reverse proxy at this project's domain instead of `coder-docs`; rollback is pointing it back.

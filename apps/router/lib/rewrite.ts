@@ -1,4 +1,4 @@
-import { type Manifest, resolveRoute } from "@coder/docs-manifest";
+import { type Manifest, type RouteTarget, resolveRoute } from "@coder/docs-manifest";
 
 export interface RewritePlan {
   destination: URL;
@@ -47,9 +47,13 @@ export function stripRouterBasePath(pathname: string, basePath: string): string 
 export function planRewrite(
   url: URL,
   manifest: Manifest,
-  options: { basePath?: string; bypassSecret?: string },
+  options: { basePath?: string; bypassSecret?: string; target?: RouteTarget | null },
 ): RewritePlan | null {
-  const target = resolveRoute(url.pathname, manifest, { basePath: options.basePath });
+  // Callers that already resolved the route (`proxy.ts`, to branch on the
+  // archive deployment before calling this) pass it in as `target` so this
+  // function does not re-run `resolveRoute` on the same request; callers that
+  // have not resolved it yet simply omit the option.
+  const target = options.target !== undefined ? options.target : resolveRoute(url.pathname, manifest, { basePath: options.basePath });
   if (!target) return null;
   const destination = new URL(target.path, target.deployment);
   // `resolveRoute` already rejects `//`- and `\`-carrying pathnames, but this

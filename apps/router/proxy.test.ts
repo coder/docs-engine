@@ -9,10 +9,13 @@ import { type ManifestReader, lineKey, parseManifestItems } from "@coder/docs-ma
 // is `unstable_doesMiddlewareMatch`, observed from the package's own .d.ts.
 import { getRewrittenUrl, isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
+import { setArchiveGetForTests } from "./lib/archive.js";
 import { setManifestReaderForTests } from "./lib/manifest.js";
 import { config, proxy } from "./proxy.js";
 
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
+const ARCHIVE_DEPLOYMENT =
+  "https://abc123.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
 const manifest = parseManifestItems({
   [lineKey("2.37")]: {
     id: "2.37",
@@ -27,12 +30,30 @@ const manifest = parseManifestItems({
     label: "v2.36",
     ref: "release/2.36",
     sha: "0123456789abcdef0123456789abcdef01234567",
-    deployment: DEPLOYMENT,
+    deployment: ARCHIVE_DEPLOYMENT,
     publishedAt: "2026-09-04T10:16:00Z",
+  },
+  [lineKey("2.38")]: {
+    id: "2.38",
+    label: "v2.38",
+    ref: "release/2.38",
+    sha: "0123456789abcdef0123456789abcdef01234567",
+    deployment: DEPLOYMENT,
+    publishedAt: "2026-09-04T10:17:00Z",
   },
   mainline: "2.37",
 });
 const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
+
+function fakeArchiveGet(store: Record<string, { body: string; contentType: string; etag: string }>) {
+  return async (pathname: string, options: { ifNoneMatch?: string }) => {
+    const hit = store[pathname];
+    if (!hit) return null;
+    const blob = { contentType: hit.contentType, etag: hit.etag, size: hit.body.length };
+    if (options.ifNoneMatch === hit.etag) return { statusCode: 304, stream: null, blob };
+    return { statusCode: 200, stream: new Blob([hit.body]).stream(), blob };
+  };
+}
 
 test("the matcher covers documents and assets but not the router's own routes", () => {
   const matches = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
@@ -48,9 +69,9 @@ test("rewrites a versioned path to its deployment with the bypass header", async
   setManifestReaderForTests(reader);
   process.env.ARCHIVE_PROTECTION_BYPASS_SECRET = "s3cret";
   try {
-    const response = await proxy(new NextRequest("https://docs.example/@2.36/admin/"));
+    const response = await proxy(new NextRequest("https://docs.example/@2.38/admin/"));
     assert.equal(isRewrite(response), true);
-    assert.equal(getRewrittenUrl(response), `${DEPLOYMENT}/@2.36/admin/`);
+    assert.equal(getRewrittenUrl(response), `${DEPLOYMENT}/@2.38/admin/`);
     // Next 16.3.4 exposes request-header overrides on the response under this
     // internal `x-middleware-request-*` name, observed by running this test.
     assert.equal(response.headers.get("x-middleware-request-x-vercel-protection-bypass"), "s3cret");
@@ -106,6 +127,45 @@ test("without a base path, a trailing slash on /versions.json still reaches the 
   const response = await proxy(new NextRequest("https://docs.example/versions.json/"));
   assert.equal(isRewrite(response), true);
   assert.equal(getRewrittenUrl(response), "https://docs.example/versions.json");
+});
+
+test("serves a version whose deployment is a Blob archive prefix directly, while a Vercel-deployment version still rewrites", async () => {
+  setManifestReaderForTests(reader);
+  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/@2.36/admin/index.html";
+  setArchiveGetForTests(
+    fakeArchiveGet({ [key]: { body: "<html>archived</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } }) as never,
+  );
+  try {
+    const archived = await proxy(new NextRequest("https://docs.example/@2.36/admin/"));
+    assert.equal(archived.status, 200);
+    assert.equal(archived.headers.get("content-type"), "text/html; charset=utf-8");
+    assert.equal(await archived.text(), "<html>archived</html>");
+
+    const rewritten = await proxy(new NextRequest("https://docs.example/admin/"));
+    assert.equal(isRewrite(rewritten), true);
+    assert.equal(getRewrittenUrl(rewritten), `${DEPLOYMENT}/admin/`);
+  } finally {
+    setArchiveGetForTests(undefined);
+    setManifestReaderForTests(undefined);
+  }
+});
+
+test("an archive read failure degrades to a 503 instead of a 500, distinctly from a manifest failure", async () => {
+  setManifestReaderForTests(reader);
+  setArchiveGetForTests((async () => {
+    throw new Error("store down");
+  }) as never);
+  try {
+    const response = await proxy(new NextRequest("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("access-control-allow-origin"), "*");
+    assert.equal(await response.text(), "Documentation is temporarily unavailable.");
+  } finally {
+    setArchiveGetForTests(undefined);
+    setManifestReaderForTests(undefined);
+  }
 });
 
 test("a manifest read failure degrades to a 503 instead of a 500 across the whole site", async () => {

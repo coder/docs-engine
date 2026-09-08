@@ -35,11 +35,18 @@ export function tagKey(id: string): string {
   return `${TAG_KEY_PREFIX}${id.replaceAll(".", "-")}`;
 }
 
-/** An https origin with no path, query, or fragment: the deployment URL Vercel returns. */
+/**
+ * Where a version is served from: an https origin (a Vercel deployment) or an
+ * origin plus the immutable archive prefix (`https://<store>/versions/2.36/<sha>`).
+ * No trailing slash, query, fragment, or empty path segment, so the router can
+ * append the request path directly.
+ */
 const deploymentUrl = z.url({ protocol: /^https$/ }).refine((value) => {
   const url = new URL(value);
-  return url.pathname === "/" && url.search === "" && url.hash === "";
-}, "deployment must be an https origin with no path");
+  return url.search === "" && url.hash === "" && !value.endsWith("/") && !url.pathname.includes("//");
+}, "deployment must be an https origin, optionally with a path prefix, and no trailing slash");
+
+const engineSha = z.string().regex(SHA).optional();
 
 // Items are loose objects: the schema is additive-only, and a router built this
 // year must keep reading items written by a publisher that has since learned
@@ -51,6 +58,7 @@ export const lineItemSchema = z.looseObject({
   sha: z.string().regex(SHA),
   deployment: deploymentUrl,
   publishedAt: z.iso.datetime(),
+  engine: engineSha,
 });
 
 export const tagItemSchema = z.looseObject({
@@ -62,6 +70,7 @@ export const tagItemSchema = z.looseObject({
   publishedAt: z.iso.datetime(),
   releasedAt: z.iso.datetime().optional(),
   releaseUrl: z.url({ protocol: /^https$/ }).optional(),
+  engine: engineSha,
 });
 
 export const devItemSchema = z.looseObject({
@@ -70,6 +79,7 @@ export const devItemSchema = z.looseObject({
   sha: z.string().regex(SHA),
   deployment: deploymentUrl,
   publishedAt: z.iso.datetime(),
+  engine: engineSha,
 });
 
 export const supportLevels = ["mainline", "stable", "security", "esr"] as const;

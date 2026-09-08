@@ -91,3 +91,20 @@ export function resolveRoute(
   }
   return null;
 }
+
+export type ObjectPath = { kind: "object"; key: string } | { kind: "redirect"; location: string };
+
+/**
+ * From a request path to the archive object that serves it. A directory path
+ * serves its index.html; a page path without a trailing slash redirects to
+ * the directory form (the export is built with trailingSlash: true); files,
+ * including the extensionless api/search index, map to themselves.
+ */
+export function objectPath(pathname: string): ObjectPath {
+  if (pathname.endsWith("/")) return { kind: "object", key: `${pathname.slice(1)}index.html` };
+  const segments = pathname.split("/");
+  const last = segments[segments.length - 1] ?? "";
+  const isSearchIndex = last === "search" && segments[segments.length - 2] === "api";
+  if (!last.includes(".") && !isSearchIndex) return { kind: "redirect", location: `${pathname}/` };
+  return { kind: "object", key: pathname.slice(1) };
+}
