@@ -228,6 +228,28 @@ Next applies it to routes and `_next/` assets, the MDX component map applies it 
 The static export is still written as if at the root, so the stitched `coder-docs` deployment carries a rewrite in `apps/docs/vercel.json` that maps `/beta-docs/:path` back to `/:path`; the router keeps the base path in the paths it forwards, and that rewrite is what makes the stitched deployment answer them.
 The archive needs no such rewrite because the layout step places files under the base path itself.
 
+### The beta banner
+
+Every release-line and tag page can show a banner linking to the same page on the current documentation, and the current documentation can show one linking back.
+Both are switched by one manifest item, `banner`, read at runtime from `/versions.json`, so frozen tags never need a rebuild to gain or lose it.
+`main` and development lines never show it, because the current site has no counterpart for them.
+
+Turn it on:
+
+```sh
+cat > banner.json <<'EOF'
+{ "banner": { "enabled": true, "legacyBase": "https://coder.com/docs", "betaBase": "https://coder.com/beta-docs", "message": "You are reading the beta documentation." } }
+EOF
+pnpm --filter @coder/docs-manifest manifest write --file banner.json
+```
+
+Turn it off with the same file and `"enabled": false`.
+Readers see the change within the router's 60 second cache window; nothing redeploys.
+The banner links to `<legacyBase>/<slug>` for the mainline and `<legacyBase>/vX.Y/<slug>` for any other line; a tag links to its line, since the current site has no tag pages.
+Dismissal is remembered per browser and keyed on the message text, so a changed message shows once more.
+The banner is a fixed-height bar above the docs layout, and a stylesheet rule in `@coder/docs-theme` offsets the sidebar and table of contents by that height only while it is rendered.
+A page opened by its raw deployment URL has no `/versions.json` and shows no banner.
+
 ### Cutover checklist
 
 The first cutover serves the stitched deployment through the router, so the only new code path is the rewrite on coder.com.
