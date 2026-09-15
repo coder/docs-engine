@@ -166,9 +166,9 @@ export function BetaBanner({
     <div
       role="region"
       aria-label="Beta documentation notice"
-      className="flex items-center justify-center gap-3 border-b border-fd-border bg-fd-accent px-4 py-2 text-sm text-fd-accent-foreground"
+      className="flex h-10 items-center justify-center gap-3 overflow-hidden whitespace-nowrap border-b border-fd-border bg-fd-accent px-4 py-2 text-sm text-fd-accent-foreground"
     >
-      <span>{banner.message ?? DEFAULT_MESSAGE}</span>
+      <span className="truncate">{banner.message ?? DEFAULT_MESSAGE}</span>
       <a href={href} rel="noopener" className="font-medium underline underline-offset-4">
         Switch to the current documentation
       </a>

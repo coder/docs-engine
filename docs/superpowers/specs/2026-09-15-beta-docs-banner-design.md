@@ -124,6 +124,7 @@ The offline export passes nothing and is unchanged.
 
 The banner is a `role="region"` with `aria-label="Beta documentation notice"`, the message and link are readable text, and the close button is a real `button` with an `aria-label`.
 It respects `prefers-reduced-motion` by having no motion.
+The banner has a fixed 2.5rem height, and `--fd-banner-height` (which Fumadocs' docs layout reads to offset its sticky sidebar and TOC) is set by a `@coder/docs-theme` stylesheet rule keyed on the banner's presence, because Fumadocs' own approach of setting that variable with an inline style is excluded by the CSP rule below.
 
 ### Content security
 
