@@ -35,3 +35,10 @@ export {
   type VersionsDocumentShape,
   type VersionsDocumentState,
 } from "./versions-document-client.js";
+export {
+  BetaBanner,
+  betaBannerHref,
+  betaBannerStorageKey,
+  shouldShowBetaBanner,
+  type BetaBannerVersion,
+} from "./beta-banner.js";
