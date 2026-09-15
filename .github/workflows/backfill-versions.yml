@@ -4,6 +4,10 @@
 # GitHub caps a matrix at 256 jobs; run the tags in two chunks, split by
 # minor-version parity (Y % 2 of vX.Y.Z) rather than list position, so a tag
 # cut between the two dispatches never shifts which chunk any tag belongs to.
+#
+# Runner choice: this workflow only dispatches publish-version runs (which do
+# the actual compiling on Depot), so it runs on `ubuntu-latest` itself rather
+# than metered Depot capacity.
 name: backfill-versions
 
 on:

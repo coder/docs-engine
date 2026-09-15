@@ -16,6 +16,9 @@
 # The job's first step validates content_repository, content_ref, and
 # pr_number before any other step checks out, builds, deploys, or calls an
 # API with them.
+#
+# Runner choice: this job compiles content and needs 16 GB of memory, so it
+# runs on Depot (`depot-ubuntu-22.04-4`) rather than `ubuntu-latest`.
 name: docs-pr-preview
 
 on:

@@ -10,6 +10,9 @@
 # on this repository (`gh label create docs-archive-drift`) before the first
 # run that needs to open an issue — `gh issue create --label` does not create
 # a missing label, it fails the step.
+#
+# Runner choice: this job only compares manifest state, no compiling and no
+# memory need, so it runs on `ubuntu-latest` rather than metered Depot capacity.
 name: reconcile-versions
 
 on:

@@ -11,6 +11,10 @@
 # still links to them. The manifest's `engine` and `publishedAt` for the tag
 # are updated to the new build. archivePrefix, cleanup.mjs, and upload.mjs
 # are unchanged by this path.
+#
+# Runner choice: this workflow only dispatches publish-version runs (which do
+# the actual compiling on Depot), so it runs on `ubuntu-latest` itself rather
+# than metered Depot capacity.
 name: republish-lines
 
 on:
