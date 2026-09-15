@@ -44,6 +44,26 @@ test("normalizeBasePath accepts empty or a single leading-slash path", () => {
   assert.throws(() => normalizeBasePath("/a//b"), /empty segment/);
 });
 
+test("normalizeBasePath rejects relative segments, percent-encoded or not", () => {
+  for (const value of [
+    "/..",
+    "/.",
+    "/a/../b",
+    "/a/./b",
+    "/a/..",
+    "/%2e%2e",
+    "/%2E%2E/b",
+    "/a/%2e./b",
+    "/a/.%2E/b",
+    "/a/%2e",
+  ]) {
+    assert.throws(() => normalizeBasePath(value), /relative segment/, `accepted ${value}`);
+  }
+  // A dot inside a segment is an ordinary character.
+  assert.equal(normalizeBasePath("/docs.beta/v2"), "/docs.beta/v2");
+  assert.equal(normalizeBasePath("/...."), "/....");
+});
+
 test("assertPublishInputs is a no-op when DOCS_PUBLISH is unset", () => {
   assert.doesNotThrow(() => assertPublishInputs({}));
   assert.doesNotThrow(() => assertPublishInputs({ DOCS_PUBLISH: "0" }));

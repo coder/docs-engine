@@ -12,18 +12,35 @@ export interface RouteTarget {
 }
 
 /**
+ * A `.` or `..` segment, percent-encoded or not. The base path is stripped
+ * from incoming pathnames and joined back onto the path forwarded to a version
+ * deployment, so a relative segment would let it address something other than
+ * the subtree it is supposed to prefix. `%2e` is the only encoding that
+ * matters: the decoders downstream resolve it to a dot, and matching
+ * case-insensitively covers `%2E` and every mixed spelling.
+ */
+function isRelativeSegment(segment: string): boolean {
+  const decoded = segment.replace(/%2e/gi, ".");
+  return decoded === "." || decoded === "..";
+}
+
+/**
  * Validate the router's base path (for example `/beta-docs`): empty, or a
- * leading slash followed by non-empty segments with no trailing slash, query,
- * or fragment. Throws on anything else so a misconfigured deployment fails at
- * startup instead of routing every request to null.
+ * leading slash followed by non-empty, non-relative segments with no trailing
+ * slash, query, or fragment. Throws on anything else so a misconfigured
+ * deployment fails at startup instead of routing every request to null.
  */
 export function normalizeRouterBasePath(basePath: string | undefined): string {
   if (basePath === undefined || basePath === "") return "";
   if (!basePath.startsWith("/")) throw new Error(`router base path needs a leading slash: ${basePath}`);
   if (/[?#]/.test(basePath)) throw new Error(`router base path cannot carry a query or fragment: ${basePath}`);
   const trimmed = basePath.endsWith("/") ? basePath.slice(0, -1) : basePath;
-  if (trimmed.slice(1).split("/").some((segment) => segment === "")) {
+  const segments = trimmed.slice(1).split("/");
+  if (segments.some((segment) => segment === "")) {
     throw new Error(`router base path has an empty segment: ${basePath}`);
+  }
+  if (segments.some(isRelativeSegment)) {
+    throw new Error(`router base path has a relative segment: ${basePath}`);
   }
   return trimmed;
 }

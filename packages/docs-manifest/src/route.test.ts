@@ -98,6 +98,15 @@ test("normalizeRouterBasePath accepts empty and single-segment paths only", () =
   assert.throws(() => normalizeRouterBasePath("/a?x"), /query/);
 });
 
+test("normalizeRouterBasePath rejects relative segments, percent-encoded or not", () => {
+  for (const value of ["/..", "/.", "/a/../b", "/a/./b", "/a/..", "/%2e%2e", "/%2E%2E/b", "/a/%2e./b", "/a/.%2E/b"]) {
+    assert.throws(() => normalizeRouterBasePath(value), /relative segment/, `accepted ${value}`);
+  }
+  // A dot inside a segment is an ordinary character.
+  assert.equal(normalizeRouterBasePath("/docs.beta/v2"), "/docs.beta/v2");
+  assert.equal(normalizeRouterBasePath("/...."), "/....");
+});
+
 test("a deployment prefix is preserved in the resolution", () => {
   const prefixed = "https://store.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
   const item = { ...(fixtureItems[lineKey("2.36")] as Record<string, unknown>), deployment: prefixed };

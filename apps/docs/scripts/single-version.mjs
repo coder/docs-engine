@@ -64,13 +64,31 @@ export function assertPublishInputs(env) {
   }
 }
 
+/**
+ * A `.` or `..` segment, percent-encoded or not. The base path is joined onto
+ * archive keys, asset prefixes, and router paths, so a relative segment would
+ * let it name something outside the tree it is supposed to prefix. `%2e` is
+ * the only encoding that matters here: the decoders downstream resolve it to a
+ * dot, and matching case-insensitively covers `%2E` and every mixed spelling.
+ *
+ * @param {string} segment
+ */
+function isRelativeSegment(segment) {
+  const decoded = segment.replace(/%2e/gi, ".");
+  return decoded === "." || decoded === "..";
+}
+
 /** "" or "/segment[/segment]" with no trailing slash; anything else throws. */
 export function normalizeBasePath(value) {
   if (value === undefined || value === "") return "";
   if (!value.startsWith("/")) throw new Error(`DOCS_BASE_PATH needs a leading slash: ${value}`);
   const trimmed = value.endsWith("/") ? value.slice(0, -1) : value;
-  if (trimmed.slice(1).split("/").some((segment) => segment === "")) {
+  const segments = trimmed.slice(1).split("/");
+  if (segments.some((segment) => segment === "")) {
     throw new Error(`DOCS_BASE_PATH has an empty segment: ${value}`);
+  }
+  if (segments.some(isRelativeSegment)) {
+    throw new Error(`DOCS_BASE_PATH has a relative segment: ${value}`);
   }
   return trimmed;
 }

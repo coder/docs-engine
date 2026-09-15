@@ -32,6 +32,20 @@ test("parseLsRemote splits heads and tags, dereferencing annotated tags", () => 
   assert.deepEqual(refs, { heads: { main: A, "release/2.36": B }, tags: { "v2.36.4": A } });
 });
 
+test("parseLsRemote skips lines whose first field is not a sha", () => {
+  const refs = parseLsRemote(
+    [
+      "From https://github.com/coder/coder",
+      `${A}\trefs/heads/main`,
+      "../../evil\trefs/heads/release/2.36",
+      `${B.toUpperCase()}\trefs/heads/release/2.35`,
+      "deadbeef\trefs/tags/v2.36.4",
+      `${C}\trefs/tags/v2.37.0`,
+    ].join("\n"),
+  );
+  assert.deepEqual(refs, { heads: { main: A }, tags: { "v2.37.0": C } });
+});
+
 test("behind lines, missing refs, moved tags, orphans, and engine drift are classified", () => {
   const manifest = {
     "line_2-36": item("2.36", A),
