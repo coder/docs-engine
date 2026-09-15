@@ -89,15 +89,15 @@ A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the 
 
 ### Publisher scripts
 
-| Script                | Does                                                                                                     |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `publish:plan`        | Turns a coder/coder ref into the publish plan: kind, id, label, root, mainline, support.                 |
-| `publish:items`       | Turns a plan plus the built prefix, sha, and engine commit into a manifest items file.                   |
-| `publish:upload`      | Uploads a laid-out export to `versions/<id>/<sha>/` in the archive store.                                |
-| `publish:verify`      | Reads the landing page and search index back from the store and checks their hashes.                     |
-| `publish:mirror`      | Assembles `/versions.json` from the manifest and republishes it to the public mirror store.              |
-| `publish:cleanup`     | Deletes archive prefixes the manifest no longer references, after a seven-day grace period; never a tag. |
-| `publish:reconcile`   | Compares coder/coder's refs against the manifest and classifies drift.                                   |
+| Script              | Does                                                                                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| `publish:plan`      | Turns a coder/coder ref into the publish plan: kind, id, label, root, mainline, support.                 |
+| `publish:items`     | Turns a plan plus the built prefix, sha, and engine commit into a manifest items file.                   |
+| `publish:upload`    | Uploads a laid-out export to `versions/<id>/<sha>/` in the archive store.                                |
+| `publish:verify`    | Reads the uploaded objects back and checks them against the publish index.                               |
+| `publish:mirror`    | Assembles `/versions.json` from the manifest and republishes it to the public mirror store.              |
+| `publish:cleanup`   | Deletes archive prefixes the manifest no longer references, after a seven-day grace period; never a tag. |
+| `publish:reconcile` | Compares coder/coder's refs against the manifest and classifies drift.                                   |
 
 ### The publisher's order of operations
 
@@ -111,6 +111,15 @@ It checks out only the engine, never the untrusted content, at the workflow's ow
 In order, it then: downloads `build`'s artifact; for a tag, stops if `tag_<id>` is already in the manifest, since a tag is published once (a tag that turns out to be already published still pays for one wasted `build` job, because `build` has no way to check the manifest before it runs); reads the previous mainline, when this publish is about to move the mainline; uploads every file to `versions/<id>/<sha>/`, always allowing overwrite so a retry after any failure is safe; reads the upload back and compares hashes against what was uploaded; writes the manifest in one `PATCH`; refreshes the public mirror; prunes unreferenced archive prefixes; and, only when the mainline moved, dispatches a republish of the previous mainline line under its own prefix.
 
 The manifest write is the last step a reader can reach: nothing a reader can see changes until the read-back verification above it has already proven the new prefix is intact, so a reader never sees a half-uploaded version and a failed run never corrupts anything already live.
+
+### What read-back verification proves
+
+`publish:verify` is a consistency and liveness gate, not an integrity check.
+A green run proves three things: the upload completed, every object it reads back hashes to exactly what `_publish.json` says was uploaded, and this version's build output landed under the asset prefix the plan implies.
+It proves nothing about whether the content is trustworthy.
+`_publish.json` is written by the `build` job, which compiles untrusted `coder/coder` sources, so its hashes attest only to what that job built.
+The published pages are attacker-authored documentation, and serving them under their own archive prefix, behind the router, is the design.
+What the publisher does guarantee is that no value the build job chose reaches a response header: the archive prefix is asserted to be `versions/<id>/<sha>` with a 40-hex sha before any read or write, and each object's content type is recomputed from its own key at upload time rather than read out of the index.
 
 ### Blob stores
 

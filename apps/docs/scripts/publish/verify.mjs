@@ -1,10 +1,22 @@
 #!/usr/bin/env node
 // Read the published prefix back and prove it matches what was uploaded,
 // before the manifest points at it.
+//
+// What this proves, and what it does not: a green run means the upload
+// completed, that the objects in the store hash to exactly what the publish
+// index says was uploaded, and that this version's build output landed under
+// the asset prefix the plan implies. It is a consistency and liveness gate, so
+// the manifest never points at a half-uploaded or mislaid-out prefix. It is
+// not an integrity check on the content, because `_publish.json` is produced
+// by the build job that compiles untrusted coder/coder sources: the hashes it
+// carries attest to what that job built, not to anything about whether the
+// built pages are trustworthy. They are attacker-authored documentation, and
+// serving them under their own archive prefix is the design.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { get } from "@vercel/blob";
 import { normalizeBasePath, versionAssetPrefix } from "../single-version.mjs";
+import { assertArchivePrefix } from "./upload.mjs";
 
 const stripLeadingSlash = (value) => value.replace(/^\/+/, "");
 const join = (...parts) => parts.filter(Boolean).join("/");
@@ -56,6 +68,7 @@ if (process.argv[1]?.endsWith("verify.mjs")) {
     process.stderr.write("usage: verify.mjs --prefix versions/<id>/<sha> --plan plan.json\n");
     process.exit(1);
   }
+  assertArchivePrefix(prefix);
   const plan = JSON.parse(await readFile(planFile, "utf8"));
   const basePath = normalizeBasePath(process.env.DOCS_BASE_PATH);
   const { pagePrefix, assetPrefix } = expectedPrefixes(plan, basePath);
