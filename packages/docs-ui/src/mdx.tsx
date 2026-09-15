@@ -60,8 +60,26 @@ const IMG_ALIGN = new Set(["left", "center", "right"]);
 
 type LocalImgProps = ImgHTMLAttributes<HTMLImageElement> & { align?: string };
 
-function LocalImg({ src, alt, width, height, title, align, ...rest }: LocalImgProps) {
-  const url = typeof src === "string" ? src : undefined;
+/**
+ * Prefix a root-relative asset URL with the site's base path.
+ *
+ * The sync writes corpus images as `/images/...`, and Next's `basePath`
+ * config prefixes routes and `_next/` assets but not plain `<img src>`, so a
+ * site served under `/beta-docs` would otherwise request `/images/...` from
+ * the host's root. Only root-relative paths are touched: relative paths,
+ * absolute URLs, protocol-relative `//host` forms, and paths that already
+ * carry the base path pass through unchanged.
+ */
+export function prefixAssetPath(url: string | undefined, assetBasePath: string): string | undefined {
+  if (url === undefined || assetBasePath === "") return url;
+  if (!url.startsWith("/") || url.startsWith("//")) return url;
+  if (url === assetBasePath || url.startsWith(`${assetBasePath}/`)) return url;
+  return `${assetBasePath}${url}`;
+}
+
+function createLocalImg(assetBasePath: string) {
+  return function LocalImg({ src, alt, width, height, title, align, ...rest }: LocalImgProps) {
+    const url = prefixAssetPath(typeof src === "string" ? src : undefined, assetBasePath);
   // Forward only a safe allowlist instead of spreading `{...props}`: the corpus
   // is untrusted, and a raw `<img>` can carry an event handler (`onerror=...`)
   // or other attribute injection that a blind spread would hand straight to the
@@ -90,6 +108,7 @@ function LocalImg({ src, alt, width, height, title, align, ...rest }: LocalImgPr
       </ImageZoom>
     </span>
   );
+  };
 }
 
 // A URL is safe to hand to the internal link resolver when it is relative or
@@ -172,7 +191,13 @@ function createDocsLink(InternalLink: ElementType) {
   };
 }
 
-export function getMDXComponents(components?: MDXComponents) {
+export interface MdxComponentOptions {
+  /** Base path the site is served under (`""` for the root); refer to `prefixAssetPath`. */
+  assetBasePath?: string;
+}
+
+export function getMDXComponents(components?: MDXComponents, options: MdxComponentOptions = {}) {
+  const assetBasePath = options.assetBasePath ?? "";
   // The docs page passes `a` as Fumadocs' relative-link resolver. Pull it out
   // and wrap it so external links get the new-tab + icon treatment while
   // internal links keep that resolver; set `a` last so the wrapper wins.
@@ -192,7 +217,7 @@ export function getMDXComponents(components?: MDXComponents) {
     Experimental,
     ExperimentalNote,
     Var,
-    img: LocalImg,
+    img: createLocalImg(assetBasePath),
     ...rest,
     a: createDocsLink(InternalLink),
   } satisfies MDXComponents;

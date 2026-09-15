@@ -7,7 +7,7 @@
  * `getMDXComponents`.
  */
 
-export { getMDXComponents } from "./mdx.js";
+export { getMDXComponents, prefixAssetPath } from "./mdx.js";
 export {
   DocsContextProvider,
   Experimental,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coderFaviconIcons } from "./favicons.js";
+import { coderFaviconIcons, coderFaviconIconsFor } from "./favicons.js";
 
 // The wiring mirrors coder/coder#28820 exactly: the light icon serves dark
 // browser chrome and the dark icon serves light chrome, in svg (primary) and
@@ -38,4 +38,24 @@ test("coderFaviconIcons swaps the light and dark icons on prefers-color-scheme",
       media: "(prefers-color-scheme: light)",
     },
   ]);
+});
+
+test("coderFaviconIconsFor prefixes every icon URL with the base path", () => {
+  const icons = coderFaviconIconsFor("/beta-docs") as {
+    icon: { url: string }[];
+    other: { url: string }[];
+  };
+  assert.deepEqual(
+    [...icons.icon, ...icons.other].map((entry) => entry.url),
+    [
+      "/beta-docs/favicon-light.svg",
+      "/beta-docs/favicon-dark.svg",
+      "/beta-docs/favicon-light.png",
+      "/beta-docs/favicon-dark.png",
+    ],
+  );
+});
+
+test("coderFaviconIconsFor with an empty base path equals the root wiring", () => {
+  assert.deepEqual(coderFaviconIconsFor(""), coderFaviconIcons);
 });
