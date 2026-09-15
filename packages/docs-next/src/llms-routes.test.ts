@@ -62,7 +62,7 @@ test("a twin request for a page that does not exist is a 404, not a blank file",
 
 test("llms.txt lists every page and llms-full.txt inlines every body", async () => {
   const routes = createLlmsRoutes(mockSource("", fixturePages), { basePath: "/embed" });
-  const index = await routes.index.GET(request, params({}));
+  const index = await routes.index.GET();
   assert.equal(index.headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(index.headers.get("x-content-type-options"), "nosniff");
   const indexBody = await index.text();
@@ -72,7 +72,7 @@ test("llms.txt lists every page and llms-full.txt inlines every body", async () 
   assert.match(indexBody, /^- \[Admin]\(\/embed\/admin\): Administer it\.$/m);
   assert.match(indexBody, /llms\.mdx/);
 
-  const full = await routes.full.GET(request, params({}));
+  const full = await routes.full.GET();
   const fullBody = await full.text();
   assert.match(fullBody, /^# Users \(\/embed\/admin\/users\)$/m);
   assert.match(fullBody, /^---$/m);
@@ -99,49 +99,83 @@ test("the versioned routes serve every non-root version under its own prefix", (
     routes.markdown.generateStaticParams().map((param) => param.slug?.join("/")),
     ["index.md", "admin.md", "admin/users.md"],
   );
-  assert.deepEqual(routes.index.generateStaticParams(), [{ slug: [] }]);
-  // ...and never appears under a version prefix, which the router would send
-  // to the root-laid-out archive anyway.
+  // ...and appears under a version prefix only as the router's own alias for
+  // the site root: its root twin, its llms.txt, its llms-full.txt, nothing
+  // more (every other root twin is reachable through that alias by prefix
+  // stripping, and unprefixed besides).
   const versioned = routes.versionedMarkdown.generateStaticParams();
-  assert.deepEqual([...new Set(versioned.map((param) => param.version))], ["@0.1", "@main"]);
-  assert.ok(versioned.some((param) => param.slug?.join("/") === "admin/users.md"));
+  assert.deepEqual([...new Set(versioned.map((param) => param.version))], ["@0.2", "@0.1", "@main"]);
+  assert.deepEqual(
+    versioned.filter((param) => param.version === "@0.2").map((param) => param.slug?.join("/")),
+    ["index.md"],
+  );
+  assert.deepEqual(
+    versioned.filter((param) => param.version === "@0.1").map((param) => param.slug?.join("/")),
+    ["index.md", "admin.md", "admin/users.md"],
+  );
   assert.deepEqual(routes.versionedIndex.generateStaticParams(), [
+    { version: "@0.2" },
     { version: "@0.1" },
     { version: "@main" },
   ]);
 });
 
-test("a build pass emits only the versions whose content it compiled", () => {
+test("a build pass emits only the versions whose content it compiled", async () => {
   // Each `next build` pass holds the other versions' content aside, so their
-  // collections compile empty: those versions must contribute no routes, or
-  // the stitch would overlay a real llms.txt with an empty one.
+  // collections compile empty: a version this pass did not compile must
+  // contribute no index file, or the stitch would overlay the real one with an
+  // empty pass's.
   const only01: Record<string, DocsSource> = {
     "0.2": mockSource("", []),
     "0.1": mockSource("/@0.1", fixturePages),
     main: mockSource("/@main", []),
   };
   const routes = createVersionedLlmsRoutes({ versions, source: (id) => only01[id] });
-  assert.deepEqual(routes.markdown.generateStaticParams(), []);
-  assert.deepEqual(routes.index.generateStaticParams(), []);
-  assert.deepEqual(routes.full.generateStaticParams(), []);
-  assert.deepEqual(routes.versionedIndex.generateStaticParams(), [{ version: "@0.1" }]);
-  assert.deepEqual(routes.versionedFull.generateStaticParams(), [{ version: "@0.1" }]);
-  assert.deepEqual(
-    routes.versionedMarkdown.generateStaticParams().map((param) => param.version),
-    ["@0.1", "@0.1", "@0.1"],
-  );
+  assert.deepEqual(routes.versionedIndex.generateStaticParams(), [
+    { version: "@0.2" },
+    { version: "@0.1" },
+  ]);
+  assert.deepEqual(routes.versionedFull.generateStaticParams(), [
+    { version: "@0.2" },
+    { version: "@0.1" },
+  ]);
+  // The root routes have nothing to serve in this pass, and answer 404 rather
+  // than an empty file; `latest` is stitched last, so its own pass is what
+  // lands in out/.
+  assert.equal((await routes.index.GET()).status, 404);
+  assert.equal((await routes.full.GET()).status, 404);
+  const rootTwin = await routes.markdown.GET(request, params({ slug: ["index.md"] }));
+  assert.equal(rootTwin.status, 404);
+  // `output: "export"` refuses a dynamic route that generates nothing, so the
+  // root twin route still generates the one path a full build produces anyway.
+  assert.deepEqual(routes.markdown.generateStaticParams(), [{ slug: ["index.md"] }]);
 });
 
-test("a single-version build with no root version emits nothing at the root", () => {
+test("a single-version build with no root version serves only its own prefix", () => {
   const single: DocVersion[] = [{ id: "0.1", label: "v0.1", ref: "release/0.1" }];
   const routes = createVersionedLlmsRoutes({
     versions: single,
     source: () => mockSource("/@0.1", fixturePages),
     basePath: "/beta-docs",
   });
-  assert.deepEqual(routes.index.generateStaticParams(), []);
-  assert.deepEqual(routes.markdown.generateStaticParams(), []);
+  // No root version at all: no alias, and the root twin route falls back to
+  // the one filler path so the export has something to generate.
   assert.deepEqual(routes.versionedIndex.generateStaticParams(), [{ version: "@0.1" }]);
+  assert.deepEqual(routes.markdown.generateStaticParams(), [{ slug: ["index.md"] }]);
+});
+
+test("the root version's alias segment serves the root version's own files", async () => {
+  const routes = createVersionedLlmsRoutes({
+    versions,
+    source: (id) => (id === "0.2" ? mockSource("", fixturePages) : mockSource(`/@${id}`, [])),
+    basePath: "/beta-docs",
+  });
+  const index = await routes.versionedIndex.GET(request, params({ version: "@0.2" }));
+  const body = await index.text();
+  assert.match(body, /^# Coder documentation \(v0\.2\)$/m);
+  assert.match(body, /^- \[Admin]\(\/beta-docs\/admin\): Administer it\.$/m);
+  const twin = await routes.versionedMarkdown.GET(request, params({ version: "@0.2", slug: ["index.md"] }));
+  assert.equal(await twin.text(), "# Home\n\nWelcome.\n");
 });
 
 test("a versioned request resolves the percent-encoded prefix Next generates", async () => {

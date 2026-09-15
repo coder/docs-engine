@@ -79,6 +79,14 @@ async function assertRoundTrip(out, { id, root }) {
     `${base}/admin/`,
     `/${asset}`,
     `${base}/api/search`,
+    // The plain-text channel: a page's markdown twin and the two index files
+    // must map to keys this publish actually wrote, the same round trip as a
+    // page (the twins are the one family of keys that is neither a directory
+    // page nor an asset).
+    `${base}/llms.mdx/admin.md`,
+    `${base}/llms.mdx/admin/users.md`,
+    `${base}/llms.txt`,
+    `${base}/llms-full.txt`,
     // The mainline is addressable by id as well as at the base path, and both
     // forms must land on the same (root-laid-out) keys.
     ...(root ? [`${BASE_PATH}/@${id}/`, `${BASE_PATH}/@${id}/admin/`] : []),
@@ -118,10 +126,35 @@ async function assertRoundTrip(out, { id, root }) {
   assert.match(html, /\/beta-docs\/@0\.1\/_next\/static\//, "asset URLs carry the asset prefix");
   assert.doesNotMatch(html, /"\/_next\/static\//, "no root-relative asset URLs");
   assert.match(html, /\/beta-docs\/@0\.1\/api\/search/, "search client fetches the versioned index");
+  // The plain-text channel lands under the version's PAGE prefix (not its
+  // asset prefix), one markdown twin per page plus the two index files.
+  assert.ok(files.includes("beta-docs/@0.1/llms.mdx/index.md"), "the version root page's twin");
+  assert.ok(files.includes("beta-docs/@0.1/llms.mdx/admin.md"), "a section page's twin, beside its children's directory");
+  assert.ok(files.includes("beta-docs/@0.1/llms.mdx/admin/users.md"), "a child page's twin");
+  assert.ok(files.includes("beta-docs/@0.1/llms.txt"), "llms.txt under the version prefix");
+  assert.ok(files.includes("beta-docs/@0.1/llms-full.txt"), "llms-full.txt under the version prefix");
+  // The root version's three files are still emitted, as 404 placeholders:
+  // `output: "export"` refuses a route that generates nothing, and this build
+  // compiled no root version. Nothing can read them — an unprefixed request
+  // resolves to the MAINLINE's own archive prefix, never to this one.
+  for (const placeholder of ["beta-docs/llms.txt", "beta-docs/llms-full.txt", "beta-docs/llms.mdx/index.md"]) {
+    assert.equal(await readFile(path.join(out, placeholder), "utf8"), "Not found\n", `${placeholder} is the placeholder`);
+  }
+  assert.equal(
+    resolveRoute("/beta-docs/llms.txt", manifest, { basePath: BASE_PATH })?.versionId,
+    "0.2",
+    "an unprefixed llms.txt request belongs to the mainline, not to this version",
+  );
+  const twin = await readFile(path.join(out, "beta-docs/@0.1/llms.mdx/admin/users.md"), "utf8");
+  assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
+  assert.doesNotMatch(twin, /<html|<script|<nav|<head/i, "the twin carries no page shell");
   const index = JSON.parse(await readFile(path.join(out, "_publish.json"), "utf8"));
   assert.equal(index.version, 1);
   assert.equal(index.files.length, files.length - 1, "index lists every file but itself");
   assert.equal(index.files.find((f) => f.path === "beta-docs/@0.1/api/search")?.contentType, "application/json; charset=utf-8");
+  assert.equal(index.files.find((f) => f.path === "beta-docs/@0.1/llms.mdx/admin/users.md")?.contentType, "text/markdown; charset=utf-8");
+  assert.equal(index.files.find((f) => f.path === "beta-docs/@0.1/llms.txt")?.contentType, "text/plain; charset=utf-8");
+  assert.equal(index.files.find((f) => f.path === "beta-docs/@0.1/llms-full.txt")?.contentType, "text/plain; charset=utf-8");
   await assertRoundTrip(out, { id: "0.1", root: false });
 }
 
@@ -132,7 +165,31 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(files.includes("beta-docs/admin/index.html"), "root pages under the base path only");
   assert.ok(files.some((f) => f.startsWith("beta-docs/_next/static/")), "_next under the base path");
   assert.ok(files.includes("beta-docs/api/search"), "search index at the base path");
-  assert.ok(!files.some((f) => f.startsWith("beta-docs/@0.2/")), "no version prefix for the root version");
+  // Nothing but the mainline's own id alias (asserted just below) may carry
+  // the root version's prefix: its pages and assets are laid out at the base
+  // path, and the router strips `@0.2` before reading a key.
+  assert.deepEqual(
+    files.filter((f) => f.startsWith("beta-docs/@0.2/")).sort(),
+    ["beta-docs/@0.2/llms-full.txt", "beta-docs/@0.2/llms.mdx/index.md", "beta-docs/@0.2/llms.txt"],
+    "only the llms alias files carry the root version's prefix",
+  );
+  assert.ok(files.includes("beta-docs/llms.txt"), "llms.txt at the base path");
+  assert.ok(files.includes("beta-docs/llms-full.txt"), "llms-full.txt at the base path");
+  assert.ok(files.includes("beta-docs/llms.mdx/admin/users.md"), "the twins sit at the base path too");
+  // The mainline is addressable by id too, which the router answers by
+  // stripping the prefix; the export carries that alias for its own root page
+  // and index files, and they hold the root version's content.
+  assert.ok(files.includes("beta-docs/@0.2/llms.txt"), "the mainline's own id alias");
+  assert.equal(
+    await readFile(path.join(out, "beta-docs/@0.2/llms.txt"), "utf8"),
+    await readFile(path.join(out, "beta-docs/llms.txt"), "utf8"),
+  );
+  const rootIndex = await readFile(path.join(out, "beta-docs", "llms.txt"), "utf8");
+  // Every link carries the base path, so the file is correct at the URL the
+  // router serves it from rather than at this deployment's own root.
+  for (const link of rootIndex.matchAll(/^- \[[^\]]+]\(([^)]+)\)/gm)) {
+    assert.ok(link[1].startsWith("/beta-docs"), `${link[1]} carries the base path`);
+  }
   const html = await readFile(path.join(out, "beta-docs", "admin", "index.html"), "utf8");
   assert.match(html, /\/beta-docs\/_next\/static\//);
   await assertRoundTrip(out, { id: "0.2", root: true });

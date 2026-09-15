@@ -7,7 +7,21 @@
  * enumeration lives here, over the same Fumadocs sources the page route reads.
  * That is what keeps the per-version build honest: each `next build` pass
  * compiles one version's content, so the other versions' sources are empty and
- * contribute no routes, exactly as for the page route.
+ * contribute no paths, exactly as for the page route.
+ *
+ * Two shapes of route, because a version prefix has to come first in the URL
+ * (`/@2.36/llms.mdx/...`), before the literal `llms.mdx`, so the router
+ * resolves the version from the leading segment and reads the file from that
+ * version's own archive prefix. The root-served `latest` version has no prefix
+ * segment at all, so its routes cannot be the same route files as the
+ * prefixed versions'.
+ *
+ * `output: "export"` then adds one rule that shapes the rest: a dynamic route
+ * must generate at least one path in every build, or the export fails. Either
+ * shape is legitimately empty in some build — the prefixed routes in a
+ * root-only single-version build and in the stitched build's `latest` pass,
+ * the root routes in every other pass and in a non-root publish — so each
+ * carries a filler path, described at `rootTwinParams` and `aliasParams`.
  */
 import type { DocVersion } from "@coder/docs-config";
 import {
@@ -26,10 +40,15 @@ import {
 import type { DocsSource } from "./types.js";
 import { versionPrefix } from "./version-routing.js";
 
-/** A Next route handler module: what a consumer's `route.ts` re-exports. */
+/** A Next route handler module for a route with dynamic params. */
 export interface LlmsRouteModule<Params> {
   GET: (request: Request, context: { params: Promise<Params> }) => Promise<Response>;
   generateStaticParams: () => Params[];
+}
+
+/** A Next route handler module for a route with a fixed path. */
+export interface LlmsStaticRouteModule {
+  GET: () => Promise<Response>;
 }
 
 /** Params of the markdown-twin route at the site root. */
@@ -40,18 +59,6 @@ export interface MarkdownTwinParams {
 /** Params of the markdown-twin route under a version prefix. */
 export interface VersionedMarkdownTwinParams extends MarkdownTwinParams {
   version: string;
-}
-
-/**
- * Params of the two index routes at the site root. Both are declared as
- * optional catch-alls whose only generated param is the empty slug, so the
- * route emits `/llms.txt` exactly when this build compiled the root version's
- * pages: a plain static route would also emit an empty file from every build
- * that has no root version (each non-root single-version publish, and each
- * non-latest pass of the stitched build).
- */
-export interface LlmsIndexParams {
-  slug?: string[];
 }
 
 /** Params of the two index routes under a version prefix. */
@@ -88,14 +95,17 @@ type SourcePage = ReturnType<DocsSource["getPages"]>[number];
 
 const DEFAULT_SITE_TITLE = "Coder documentation";
 
+/** The root page's twin, the one path every version is certain to have. */
+const ROOT_TWIN_SLUG = markdownTwinSlug([]);
+
 /**
  * Plain text, never HTML, with `nosniff`: these bodies are compiled from the
  * untrusted coder/coder corpus, and a browser that decided to render one as
  * HTML would execute whatever markup a page happens to contain.
  *
  * The static export is served with the same pair pinned by `vercel.json` (and,
- * on the archive path, by the publish index), since a `next build --export`
- * keeps only a route handler's body; these headers are what `next dev` and any
+ * on the archive path, by the publish index), since an export keeps only a
+ * route handler's body; these headers are what `next dev` and any
  * server-rendered host answer with.
  */
 function textResponse(body: string, contentType: string, status = 200): Response {
@@ -172,6 +182,23 @@ function twinSlugs(scope: Scope | undefined): string[][] {
   return slugs;
 }
 
+/**
+ * The paths the root markdown-twin route generates: the root version's twins,
+ * or — when this build compiled no root version — the root page's twin alone,
+ * which then answers 404.
+ *
+ * `output: "export"` refuses a dynamic route that generates nothing, and the
+ * stitched build runs one pass per version: every pass but the `latest` one
+ * has an empty root source, as does every non-root single-version publish. The
+ * filler is a path a full build produces anyway, so the export's file set is
+ * the same either way (the stitch parity check compares exactly that), and
+ * `latest` is stitched last, so the real twin is what ends up in `out/`.
+ */
+function rootTwinParams(scope: Scope | undefined): string[][] {
+  const slugs = twinSlugs(scope);
+  return slugs.length > 0 ? slugs : [ROOT_TWIN_SLUG];
+}
+
 // Next percent-encodes dynamic params during static generation, so the
 // `@2.36` prefix arrives as `%402.36`; a malformed sequence stays as-is (it
 // matches no version either way). Same rule as `resolveSlug`'s.
@@ -185,7 +212,7 @@ function decodeParam(value: string): string {
 
 function markdownRoute(scope: () => Scope | undefined): LlmsRouteModule<MarkdownTwinParams> {
   return {
-    generateStaticParams: () => twinSlugs(scope()).map((slug) => ({ slug })),
+    generateStaticParams: () => rootTwinParams(scope()).map((slug) => ({ slug })),
     GET: async (_request, context) => {
       const { slug } = await context.params;
       const pageSlug = pageSlugFromTwin(slug);
@@ -199,12 +226,13 @@ function markdownRoute(scope: () => Scope | undefined): LlmsRouteModule<Markdown
 function indexRoute(
   scope: () => Scope | undefined,
   options: LlmsRoutesOptions,
-): LlmsRouteModule<LlmsIndexParams> {
+): LlmsStaticRouteModule {
   return {
-    generateStaticParams: () => (pagesOf(scope()).length > 0 ? [{ slug: [] }] : []),
     GET: async () => {
       const current = scope();
-      if (!current) return notFound();
+      // No pages means this build compiled no such version: 404, rather than
+      // an index of nothing that a later build pass would have to overwrite.
+      if (!current || pagesOf(current).length === 0) return notFound();
       const siteTitle = options.siteTitle ?? DEFAULT_SITE_TITLE;
       const basePath = options.basePath ?? "";
       return textResponse(
@@ -223,12 +251,11 @@ function indexRoute(
 function fullRoute(
   scope: () => Scope | undefined,
   options: LlmsRoutesOptions,
-): LlmsRouteModule<LlmsIndexParams> {
+): LlmsStaticRouteModule {
   return {
-    generateStaticParams: () => (pagesOf(scope()).length > 0 ? [{ slug: [] }] : []),
     GET: async () => {
       const current = scope();
-      if (!current) return notFound();
+      if (!current || pagesOf(current).length === 0) return notFound();
       const entries = await Promise.all(pagesOf(current).map(fullEntry));
       return textResponse(renderLlmsFull(entries, options.basePath), LLMS_CONTENT_TYPE);
     },
@@ -253,12 +280,6 @@ export function createLlmsRoutes(source: DocsSource, options: LlmsRoutesOptions 
  * serving the `latest` version, and the three under a `[version]` segment,
  * serving every other version.
  *
- * The split is forced by the URL shape. A version prefix has to come first
- * (`/@2.36/llms.mdx/...`), before the literal `llms.mdx`, so the router
- * resolves the version from the leading segment and reads the file from that
- * version's own archive prefix — and the root-served `latest` version has no
- * prefix segment at all, so its routes cannot be the same route files.
- *
  * A version whose id contains a slash (a branch preview, `nick/my-branch`)
  * spans several URL segments and so cannot be served by the one `[version]`
  * segment; its pages still render, without markdown twins.
@@ -277,27 +298,67 @@ export function createVersionedLlmsRoutes(
     source: source(version.id),
   });
 
+  const latestVersion = (): DocVersion | undefined => versions.find((version) => version.latest);
   const rootScope = (): Scope | undefined => {
-    const latest = versions.find((version) => version.latest);
+    const latest = latestVersion();
     return latest ? scopeFor(latest) : undefined;
   };
 
+  /** The non-root versions the one `[version]` segment can address. */
   const prefixed = (): DocVersion[] =>
     versions.filter((version) => !version.latest && versionPrefix(version).length === 1);
 
+  /**
+   * The `@<id>` segment of the root version, which the router accepts as an
+   * alias for the site root (it strips the mainline's own prefix and reads the
+   * root-laid-out key). Only ever an alias, never where a link points.
+   *
+   * It is also what keeps the prefixed routes from generating nothing: they
+   * would otherwise be empty in a root-only single-version build and in the
+   * stitched build's `latest` pass, which `output: "export"` refuses. The
+   * alias is generated unconditionally so the export's file set does not
+   * depend on which version a pass compiled, and it resolves to the root
+   * scope, so the files it writes carry the root version's own content.
+   */
+  const aliasSegment = (): string | undefined => {
+    const latest = latestVersion();
+    if (!latest || latest.id.includes("/")) return undefined;
+    return `@${latest.id}`;
+  };
+
   const scopeByParam = (raw: string): Scope | undefined => {
     const segment = decodeParam(raw);
+    if (segment === aliasSegment()) return rootScope();
     const match = prefixed().find((version) => versionPrefix(version)[0] === segment);
     return match ? scopeFor(match) : undefined;
   };
 
-  // Only versions whose pages this build compiled: a pass that held a
-  // version's content aside must not emit that version's index files from an
-  // empty source, or the stitch would overlay the real ones with them.
-  const prefixedWithPages = (): DocVersion[] =>
-    prefixed().filter((version) => pagesOf(scopeFor(version)).length > 0);
-
   const versionParam = (version: DocVersion): string => versionPrefix(version)[0] as string;
+
+  /** Every `[version]` segment these routes serve: the alias and the rest. */
+  const versionSegments = (): string[] => {
+    const alias = aliasSegment();
+    return [...(alias ? [alias] : []), ...prefixed().map(versionParam)];
+  };
+
+  /**
+   * The index-file paths the prefixed routes generate: one per version whose
+   * pages this build compiled, plus the root version's alias.
+   *
+   * A version this pass did not compile must not appear: the stitch overlays
+   * the passes in order, so a file emitted from an empty source would replace
+   * the real one a later pass wrote. The alias is safe precisely because it
+   * belongs to `latest`, which is stitched last.
+   */
+  const aliasParams = (): VersionedLlmsIndexParams[] => {
+    const alias = aliasSegment();
+    return [
+      ...(alias ? [{ version: alias }] : []),
+      ...prefixed()
+        .filter((version) => pagesOf(scopeFor(version)).length > 0)
+        .map((version) => ({ version: versionParam(version) })),
+    ];
+  };
 
   return {
     markdown: markdownRoute(rootScope),
@@ -305,9 +366,15 @@ export function createVersionedLlmsRoutes(
     full: fullRoute(rootScope, options),
     versionedMarkdown: {
       generateStaticParams: () =>
-        prefixed().flatMap((version) =>
-          twinSlugs(scopeFor(version)).map((slug) => ({ version: versionParam(version), slug })),
-        ),
+        versionSegments().flatMap((version) => {
+          const scope = scopeByParam(version);
+          // The alias contributes only the root page's twin: every other root
+          // twin is already served unprefixed, and the router reaches all of
+          // them through the alias by stripping the prefix.
+          const slugs =
+            version === aliasSegment() ? [ROOT_TWIN_SLUG] : twinSlugs(scope);
+          return slugs.map((slug) => ({ version, slug }));
+        }),
       GET: async (request, context) => {
         const { version, slug } = await context.params;
         return markdownRoute(() => scopeByParam(version)).GET(request, {
@@ -316,23 +383,17 @@ export function createVersionedLlmsRoutes(
       },
     } satisfies LlmsRouteModule<VersionedMarkdownTwinParams>,
     versionedIndex: {
-      generateStaticParams: () =>
-        prefixedWithPages().map((version) => ({ version: versionParam(version) })),
-      GET: async (request, context) => {
+      generateStaticParams: aliasParams,
+      GET: async (_request, context) => {
         const { version } = await context.params;
-        return indexRoute(() => scopeByParam(version), options).GET(request, {
-          params: Promise.resolve({}),
-        });
+        return indexRoute(() => scopeByParam(version), options).GET();
       },
     } satisfies LlmsRouteModule<VersionedLlmsIndexParams>,
     versionedFull: {
-      generateStaticParams: () =>
-        prefixedWithPages().map((version) => ({ version: versionParam(version) })),
-      GET: async (request, context) => {
+      generateStaticParams: aliasParams,
+      GET: async (_request, context) => {
         const { version } = await context.params;
-        return fullRoute(() => scopeByParam(version), options).GET(request, {
-          params: Promise.resolve({}),
-        });
+        return fullRoute(() => scopeByParam(version), options).GET();
       },
     } satisfies LlmsRouteModule<VersionedLlmsIndexParams>,
   };

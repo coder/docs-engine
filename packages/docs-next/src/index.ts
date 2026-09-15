@@ -12,9 +12,9 @@
 export { baseOptions, createBaseOptions } from "./base-options.js";
 export { createLlmsRoutes, createVersionedLlmsRoutes } from "./llms-routes.js";
 export type {
-  LlmsIndexParams,
   LlmsRouteModule,
   LlmsRoutesOptions,
+  LlmsStaticRouteModule,
   MarkdownTwinParams,
   VersionedLlmsIndexParams,
   VersionedMarkdownTwinParams,

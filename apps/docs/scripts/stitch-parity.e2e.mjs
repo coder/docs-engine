@@ -87,6 +87,45 @@ test(
     // `data-feature` marker, so this one walk covers both checks instead of
     // re-reading every exported HTML file a second time.
     const stitchedPaths = new Set(stitchedFiles.map((file) => file.split(path.sep).join("/")));
+
+    // The plain-text channel: each version's llms.txt and its per-page
+    // markdown twins come from that version's own build pass, so this is the
+    // one check that the stitch did not overlay a real index with an empty
+    // pass's (the root files are emitted by every pass, and `latest` is
+    // stitched last).
+    assert.ok(stitched.includes("llms.txt"), "the root llms.txt");
+    assert.ok(stitched.includes("llms-full.txt"), "the root llms-full.txt");
+    assert.ok(stitched.includes(path.join("@0.1", "llms.txt")), "v0.1's llms.txt");
+    const rootIndex = await readFile(path.join(outDir, "llms.txt"), "utf8");
+    assert.match(rootIndex, /^# Coder documentation \(v0\.2\)$/m, "the root index is the latest version's");
+    const archivedIndex = await readFile(path.join(outDir, "@0.1", "llms.txt"), "utf8");
+    assert.match(archivedIndex, /^# Coder documentation \(v0\.1\)$/m, "the archived index is v0.1's own");
+    // Every page the root index links to must exist in the export: these are
+    // the URLs a reader or a crawler follows out of llms.txt.
+    for (const link of rootIndex.matchAll(/^- \[[^\]]+]\(([^)]+)\)/gm)) {
+      const url = link[1];
+      const file = url === "/" ? "index.html" : path.join(...url.slice(1).split("/"), "index.html");
+      assert.ok(stitchedPaths.has(file.split(path.sep).join("/")), `${url} -> ${file} exists`);
+    }
+    // The twin is the page's own text, not the page shell.
+    const twin = await readFile(path.join(outDir, "@0.1", "llms.mdx", "admin", "users.md"), "utf8");
+    assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
+    assert.match(twin, /Premium-gated body/, "the twin carries the page's text");
+    assert.doesNotMatch(twin, /<html|<head|<body|<nav|<script|<aside/i, "the twin carries no page shell");
+    assert.doesNotMatch(twin, /data-(cond|feature)=/, "the twin carries no raw annotation marker");
+    // Every path in the plain-text channel must be reachable through the
+    // /beta-docs rewrite in vercel.json, whose allowlist the twins' `.md`
+    // names and the `llms.mdx` directory have to stay inside. (Next's own
+    // `__next.$oc$...` RSC payloads already fall outside it; that predates
+    // this channel and is not what this asserts.)
+    const allowed = /^[A-Za-z0-9@._/-]*$/;
+    const plainText = [...stitchedPaths].filter(
+      (file) => file.includes("llms.mdx/") || /(^|\/)llms(-full)?\.txt$/.test(file),
+    );
+    assert.ok(plainText.length > 0, "the export carries the plain-text channel");
+    for (const file of plainText) {
+      assert.match(file, allowed, `${file} matches the /beta-docs rewrite allowlist`);
+    }
     const usersHtmlRel = path.join("admin", "users", "index.html");
     const archivedUsersHtmlRel = path.join("@0.1", "admin", "users", "index.html");
     const adminHtmlRel = path.join("admin", "index.html");
