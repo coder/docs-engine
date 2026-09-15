@@ -162,5 +162,10 @@ test(
     assert.match(adminHtml, /href="\/admin\/licensing\/?"/);
     assert.match(archivedAdminHtml, /href="\/@0\.1\/admin\/licensing\/?"/);
     assert.doesNotMatch(archivedAdminHtml, /href="\/admin\/licensing\/?"/);
+
+    // The banner is runtime-fed: the built page carries its mount and none of
+    // its text, so a page opened without /versions.json shows nothing.
+    assert.match(adminHtml, /data-top-banner=""/);
+    assert.doesNotMatch(adminHtml, /Switch to the current documentation/);
   },
 );

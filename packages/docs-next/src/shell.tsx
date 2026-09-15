@@ -34,6 +34,7 @@ export function DocsShell({
   children,
   options,
   sidebarBanner,
+  topBanner,
   copyrightYear,
   context,
   providerOptions,
@@ -46,6 +47,11 @@ export function DocsShell({
    * slot). Rendered as the Fumadocs sidebar `banner`.
    */
   sidebarBanner?: ReactNode;
+  /**
+   * Content rendered full-width above the docs layout (the beta banner slot).
+   * Distinct from `sidebarBanner`, which the version switcher occupies.
+   */
+  topBanner?: ReactNode;
   /**
    * Year for the footer copyright notice. Defaults to the current year computed
    * here, in a server component, so a static export bakes the year of the build.
@@ -80,6 +86,7 @@ export function DocsShell({
   const year = copyrightYear ?? new Date().getFullYear();
   return (
     <DocsProvider context={context} options={providerOptions}>
+      <div data-top-banner="">{topBanner}</div>
       <DocsLayout
         tree={source.pageTree}
         sidebar={{

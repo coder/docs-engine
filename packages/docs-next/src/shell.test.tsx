@@ -58,3 +58,18 @@ test("DocsShell renders with search disabled", () => {
   );
   assert.match(out, /page content/);
 });
+
+test("DocsShell accepts a topBanner and places it before the layout", () => {
+  // The shell's element tree is inspected without rendering DocsLayout (see the
+  // file header): the provider's first child must be the top-banner wrapper.
+  const element = DocsShell({
+    source: { pageTree: { name: "root", children: [] } } as never,
+    children: null,
+    topBanner: <span data-testid="banner">beta</span>,
+  }) as unknown as { props: { children: unknown } };
+  const children = element.props.children as {
+    props?: { "data-top-banner"?: string; children?: unknown };
+  }[];
+  const first = Array.isArray(children) ? children[0] : children;
+  assert.equal(first?.props?.["data-top-banner"], "");
+});
