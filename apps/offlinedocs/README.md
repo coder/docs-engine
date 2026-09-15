@@ -27,6 +27,12 @@ pnpm build                                    # the fixture (offline, what CI ru
 
 The `DOCS_REPO` path uses an explicit `main` ref for now; it switches to `createGitRefsProviderFromContent` once coder/coder ships `docs/versions.json` (refer to DOCS-773).
 
+## Markdown twins and llms.txt
+
+Every page is also served as plain-text Markdown at `/llms.mdx/<slug>.md` (`/llms.mdx/index.md` for the home page), with `/llms.txt` listing every page and `/llms-full.txt` inlining all of them; `apps/docs/README.md` describes the shape and the content types, which are the same here.
+
+Each page header keeps fumadocs' **Copy Markdown** button and drops its **Open** dropdown (`pageActions: { viewOptions: false }`): every link in that dropdown is to an assistant on the public internet, which an air-gapped install cannot reach.
+
 ## Parity
 
 `node scripts/parity-crawl.mjs` compares every exported page's first `<h1>` against production `coder.com/docs` and reports the deltas.

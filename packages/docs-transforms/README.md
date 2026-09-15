@@ -114,6 +114,7 @@ Every render path in the engine was audited against that:
 - **Page body** (`@coder/docs-next` `createDocsPage` / `createVersionedDocs`): the compiled MDX component (`page.data.body`), sanitized by the pipeline above.
 - **Title, description, and TOC**: rendered as React text children and Next `Metadata`, which escape them; never as HTML.
 - **Static search index** (`createDocsSearchRoute`, Fumadocs Orama): indexes Fumadocs' `structuredData` (headings and text, extracted *after* the sanitize stage), and the client renders matches as text.
+- **Markdown twins and the `llms.txt` pair** (`@coder/docs-next` `createLlmsRoutes` / `createVersionedLlmsRoutes`): each page's post-rendered Markdown, served as plain text and never as HTML — `text/markdown; charset=utf-8` for a twin under `llms.mdx/`, `text/plain; charset=utf-8` for `llms.txt` and `llms-full.txt`, both always with `X-Content-Type-Options: nosniff`, pinned by each app's `vercel.json` and by the publish index the router serves the archive from.
 
 There is no `dangerouslySetInnerHTML` anywhere in the engine.
 The disk sync (`@coder/docs-build`) only writes `.md` and assets that re-enter this same pipeline.
@@ -121,7 +122,7 @@ The disk sync (`@coder/docs-build`) only writes `.md` and assets that re-enter t
 ### Adding a render path
 
 Anything new that turns corpus content into HTML must either run it through `rehypeSanitizeCoderDocs` / `coderSanitizeSchema` or emit plain text.
-That includes a new component, an `llms.txt`, OG-image, or RSS route, and custom search-result rendering.
+That includes a new component, an OG-image or RSS route, and custom search-result rendering; the `llms.txt` pair and the Markdown twins take the plain-text half of that rule, which is why their content types are pinned rather than left to the host to guess.
 Never hand corpus content to `dangerouslySetInnerHTML`, and keep the search index text-only.
 A Content Security Policy is planned as a second layer at the serving layer, since a static export cannot emit response headers itself.
 

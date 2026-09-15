@@ -38,6 +38,31 @@ A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest releas
 The living refs (the latest release and the development branch) sync strict: any content defect fails the build.
 Historical releases cannot be patched, so they sync leniently, with every defect printed in the build log (v2.36.4 carries one dead style-guide link, for example).
 
+## Markdown twins and llms.txt
+
+Every page is also served as Markdown, and every version root carries the two `llms.txt` files.
+
+| Output                  | URL                                 | Content type                   |
+| ----------------------- | ----------------------------------- | ------------------------------ |
+| A page's twin           | `<version base>/llms.mdx/<slug>.md` | `text/markdown; charset=utf-8` |
+| The root page's twin    | `<version base>/llms.mdx/index.md`  | `text/markdown; charset=utf-8` |
+| The page index          | `<version base>/llms.txt`           | `text/plain; charset=utf-8`    |
+| Every page, inlined     | `<version base>/llms-full.txt`      | `text/plain; charset=utf-8`    |
+
+`<version base>` is the site's base path plus the version's own prefix: `/beta-docs/llms.txt` for the mainline, `/beta-docs/@2.36/llms.txt` for v2.36.
+The version prefix comes first, before `llms.mdx`, so the router resolves the version from the leading segment and reads the file from that version's own archive prefix.
+
+The twin is the page's post-rendered Markdown (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
+Its last path segment carries a `.md` extension because a static export writes one file per route: without it, `/llms.mdx/admin` and `/llms.mdx/admin/users` would need `admin` to be both a file and a directory.
+
+Both are plain text, never HTML, always with `X-Content-Type-Options: nosniff`: they are compiled from the untrusted corpus, so the threat model allows only the sanitized HTML pipeline or plain text (`packages/docs-transforms/README.md`, "Security: the corpus is untrusted").
+`vercel.json` pins the pair for the stitched deployment and `scripts/archive-layout-helpers.mjs` pins it for the published archive.
+
+Each page header shows fumadocs' **Copy Markdown** button and **Open** dropdown, both pointed at that page's twin.
+The button fetches the URL and the dropdown links to it, so a root-relative URL is enough and no hostname is ever baked into the build; the dropdown's "Open in <assistant>" links carry the page's own URL, which fumadocs builds from the current location in the browser.
+
+A build emits only the versions it compiled, so the routes are safe under the per-version build: the exceptions are the root version's files, which every pass emits (`latest` is stitched last, the ordering the search index already relies on) and the root version's `@<id>` alias, which the router accepts as a second address for the site root.
+
 ## Known preview limitations
 
 Each of these is an open decision.
