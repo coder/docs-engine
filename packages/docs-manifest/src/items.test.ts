@@ -147,6 +147,7 @@ test("bannerItemSchema rejects unsafe or malformed bases and an oversized messag
   for (const bad of [
     { ...banner, legacyBase: "http://coder.com/docs" },
     { ...banner, legacyBase: "https://coder.com/docs/" },
+    { ...banner, legacyBase: "https://coder.com" },
     { ...banner, betaBase: "https://coder.com/beta-docs?x=1" },
     { ...banner, betaBase: "https://coder.com/beta-docs#top" },
     { ...banner, message: "x".repeat(201) },

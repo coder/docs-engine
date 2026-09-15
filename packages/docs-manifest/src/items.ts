@@ -94,8 +94,8 @@ export const mainlineSchema = z.string().regex(LINE_ID);
 // be appended directly: `${legacyBase}/v2.36/install`.
 const bannerBase = z.url({ protocol: /^https$/ }).refine((value) => {
   const url = new URL(value);
-  return url.search === "" && url.hash === "" && !value.endsWith("/");
-}, "base must be an https URL with no trailing slash, query, or fragment");
+  return url.search === "" && url.hash === "" && !value.endsWith("/") && url.pathname.length > 1;
+}, "base must be an https URL with a path, and no trailing slash, query, or fragment");
 
 /**
  * The beta banner switch. Runtime-fed on purpose: frozen tag builds cannot be
