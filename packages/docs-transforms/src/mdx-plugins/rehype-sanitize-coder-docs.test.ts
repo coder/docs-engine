@@ -4,6 +4,7 @@ import { raw } from "hast-util-raw";
 import { toHtml } from "hast-util-to-html";
 import { defaultSchema } from "hast-util-sanitize";
 import {
+  MDX_PASSTHROUGH_TYPES,
   coderSanitizeSchema,
   rehypeProtectTrustedIds,
   rehypeRestoreTrustedIds,
@@ -143,7 +144,8 @@ test("strips data-fd-step from non-heading elements (raw HTML cannot forge steps
 });
 
 test("admits the gating marker attributes on every element (fail closed)", () => {
-  // The gating markers (decision: DOCS-768) must survive sanitize so the theme's
+  // The gating markers (a deliberate decision, recorded in the tracker) must
+  // survive sanitize so the theme's
   // fail-closed rule (`[data-cond],[data-feature]{display:none}`) can hide any
   // marker the remark plugin did not rewrite. Stripping the attribute from a
   // non-div element would keep the content but lose the marker — gating would
@@ -264,6 +266,14 @@ function collectTags(node: HastNode, acc: string[] = []): string[] {
   if (node.type === "element" && typeof node.tagName === "string") acc.push(node.tagName);
   if (Array.isArray(node.children)) {
     for (const child of node.children) collectTags(child, acc);
+  }
+  return acc;
+}
+
+function collectTypes(node: HastNode, acc: string[] = []): string[] {
+  if (typeof node.type === "string") acc.push(node.type);
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) collectTypes(child, acc);
   }
   return acc;
 }
@@ -441,6 +451,60 @@ test("sanitizes attacker attributes on raw HTML nested in a Callout", () => {
   assert.equal((img.properties as Record<string, unknown>).onError, undefined);
 });
 
+// --- The precondition the passthrough list rests on ------------------------
+
+test("corpus raw HTML cannot become any node type the sanitizer waves through", () => {
+  // The module's PRECONDITION is the reason `MDX_PASSTHROUGH_TYPES` is safe to
+  // skip the schema at all: in `.md` mode, HTML reparsed by `rehype-raw` can
+  // only ever become plain element/text/comment nodes, so a node carrying one
+  // of those five types must have come from our own remark plugins. Every
+  // other test here trusts that claim; this one checks it, against input
+  // written specifically to manufacture each type by name — a tag named after
+  // the node type, MDX expression and component syntax, an ESM statement, and
+  // the plugin's own marker element.
+  //
+  // If this ever fails, the passthrough allowlist is handing attacker-authored
+  // nodes straight past the schema and nothing downstream will notice.
+  const hostile = [
+    "<mdxjsEsm>export const toc = []</mdxjsEsm>",
+    "<mdxFlowExpression>{alert(1)}</mdxFlowExpression>",
+    "<mdxTextExpression>{alert(1)}</mdxTextExpression>",
+    "<mdxJsxFlowElement>x</mdxJsxFlowElement>",
+    "<mdxJsxTextElement>x</mdxJsxTextElement>",
+    "<mdx-passthrough-marker data-mdx-slot=\"0:0\"></mdx-passthrough-marker>",
+    "export const toc = [{ depth: 1 }]",
+    "{alert(1)}",
+    "<div>{alert(1)}</div>",
+    '<Tabs items="UI" onClick="alert(1)">x</Tabs>',
+    "<script>export const toc = []</script>",
+  ].join("\n");
+
+  const reparsed = raw({
+    type: "root",
+    children: [{ type: "raw", value: hostile }],
+  }) as unknown as HastNode;
+
+  // Before sanitizing: whatever `rehype-raw` made of that input, none of it
+  // may be a passthrough type. Checking pre-sanitize is the stricter
+  // assertion — post-sanitize the marker walk has already run.
+  const produced = new Set(collectTypes(reparsed));
+  for (const passthrough of MDX_PASSTHROUGH_TYPES) {
+    assert.equal(
+      produced.has(passthrough),
+      false,
+      `rehype-raw produced a ${passthrough} node from corpus HTML, so the passthrough allowlist no longer describes only engine output`,
+    );
+  }
+  assert.deepEqual([...produced].sort(), ["element", "root", "text"]);
+
+  // And the payloads themselves are gone or inert after the pass.
+  rehypeSanitizeCoderDocs()(reparsed);
+  const html = toHtml(reparsed as never);
+  assert.doesNotMatch(html, /<script/i);
+  assert.doesNotMatch(html, /onclick/i);
+  assert.doesNotMatch(html, /mdx-passthrough-marker/);
+});
+
 // --- One pair of tests per passthrough type --------------------------------
 // `MDX_PASSTHROUGH_TYPES` lists five mdast/hast node kinds that only ever
 // originate from this codebase's own remark/MDX pipeline (mdxjsEsm and
@@ -452,8 +516,15 @@ test("sanitizes attacker attributes on raw HTML nested in a Callout", () => {
 // passthrough type and gets sanitized like any other raw element. Per the
 // module's PRECONDITION comment, raw HTML reparsed by `rehype-raw` can only
 // ever become plain `element`/`text`/`comment` nodes, never a real mdast/mdx
-// node `type` — so the lookalike case is what an attacker gets by naming a
-// tag/attribute after the construct, not by forging the node's `type`.
+// node `type` — pinned directly by the test above; the lookalike cases here
+// are what an attacker gets by naming a tag or attribute after the construct,
+// not by forging the node's `type`.
+//
+// The (b) halves for `<script>`, `onclick`, and `javascript:` overlap the
+// schema tests near the top of this file on purpose: they assert the same
+// outcome reached through the construct each passthrough type describes, so a
+// future change that special-cased one of those constructs would fail here
+// even if the generic tests still passed.
 
 test("mdxjsEsm: an engine-generated ESM node survives with its value untouched", () => {
   const esm: HastNode = {
