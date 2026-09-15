@@ -9,7 +9,8 @@ name: security
 # failing check trains reviewers to ignore it. So the codeql job, and the
 # upload-sarif step in osv-scanner, are gated behind the
 # vars.CODE_SCANNING_ENABLED repository variable. Until an admin enables Code
-# Security and sets that variable to "true" (see this repo's PR #82 body),
+# Security for this repository (Settings → Code security) and then creates
+# the repository variable CODE_SCANNING_ENABLED with the value "true",
 # codeql does not run at all, and osv-scanner still runs and still uploads
 # its SARIF as a plain workflow artifact so the results are not lost.
 
@@ -88,7 +89,7 @@ jobs:
           scan-args: |-
             --lockfile=pnpm-lock.yaml
             --format=sarif
-            --output=osv-results.sarif
+            --output-file=osv-results.sarif
 
       - name: Check OSV-Scanner outcome
         run: |

@@ -17,7 +17,7 @@
 # These rules name the same two owners as the `*` default above, so today
 # they are documentary, not an added requirement — they exist to name the
 # boundary and to make code-owner review meaningful here the moment it's
-# turned on (see this repo's PR #82 body). Once a security-focused team
+# turned on (the `main` ruleset's "require code owner review" setting). Once a security-focused team
 # handle exists, add it here as an additional owner alongside (or instead
 # of) the individuals, so these specific paths get a narrower, genuinely
 # stricter reviewer set than the rest of the repo.
