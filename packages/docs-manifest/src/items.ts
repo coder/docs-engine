@@ -17,6 +17,7 @@ export const TAG_KEY_PREFIX = "tag_";
 export const DEV_KEY = "dev_main";
 export const MAINLINE_KEY = "mainline";
 export const SUPPORT_KEY = "support";
+export const BANNER_KEY = "banner";
 
 export class ManifestParseError extends Error {
   constructor(message: string) {
@@ -43,7 +44,9 @@ export function tagKey(id: string): string {
  */
 const deploymentUrl = z.url({ protocol: /^https$/ }).refine((value) => {
   const url = new URL(value);
-  return url.search === "" && url.hash === "" && !value.endsWith("/") && !url.pathname.includes("//");
+  return (
+    url.search === "" && url.hash === "" && !value.endsWith("/") && !url.pathname.includes("//")
+  );
 }, "deployment must be an https origin, optionally with a path prefix, and no trailing slash");
 
 const engineSha = z.string().regex(SHA).optional();
@@ -87,6 +90,26 @@ export type SupportLevel = (typeof supportLevels)[number];
 export const supportMatrixSchema = z.record(z.string().regex(LINE_ID), z.enum(supportLevels));
 export const mainlineSchema = z.string().regex(LINE_ID);
 
+// A base is an https URL with a path and nothing after it, so a page path can
+// be appended directly: `${legacyBase}/v2.36/install`.
+const bannerBase = z.url({ protocol: /^https$/ }).refine((value) => {
+  const url = new URL(value);
+  return url.search === "" && url.hash === "" && !value.endsWith("/");
+}, "base must be an https URL with no trailing slash, query, or fragment");
+
+/**
+ * The beta banner switch. Runtime-fed on purpose: frozen tag builds cannot be
+ * rebuilt to remove a banner, so its existence, text, and targets live here
+ * and reach every page through /versions.json.
+ */
+export const bannerItemSchema = z.looseObject({
+  enabled: z.boolean(),
+  legacyBase: bannerBase,
+  betaBase: bannerBase,
+  message: z.string().min(1).max(200).optional(),
+});
+export type BannerItem = z.infer<typeof bannerItemSchema>;
+
 export type LineItem = z.infer<typeof lineItemSchema>;
 export type TagItem = z.infer<typeof tagItemSchema>;
 export type DevItem = z.infer<typeof devItemSchema>;
@@ -103,10 +126,19 @@ export interface Manifest {
   mainline: string | undefined;
   /** The support matrix; empty when not yet written. */
   support: SupportMatrix;
+  /** The beta banner switch; undefined until written. */
+  banner: BannerItem | undefined;
 }
 
 export function emptyManifest(): Manifest {
-  return { lines: new Map(), tags: new Map(), dev: undefined, mainline: undefined, support: {} };
+  return {
+    lines: new Map(),
+    tags: new Map(),
+    dev: undefined,
+    mainline: undefined,
+    support: {},
+    banner: undefined,
+  };
 }
 
 function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
@@ -128,11 +160,13 @@ export function parseManifestItems(items: Record<string, unknown>): Manifest {
   for (const [key, value] of Object.entries(items)) {
     if (key.startsWith(LINE_KEY_PREFIX)) {
       const item = parseOrThrow(lineItemSchema, value, key);
-      if (lineKey(item.id) !== key) throw new ManifestParseError(`item ${key} carries id ${item.id}`);
+      if (lineKey(item.id) !== key)
+        throw new ManifestParseError(`item ${key} carries id ${item.id}`);
       manifest.lines.set(item.id, item);
     } else if (key.startsWith(TAG_KEY_PREFIX)) {
       const item = parseOrThrow(tagItemSchema, value, key);
-      if (tagKey(item.id) !== key) throw new ManifestParseError(`item ${key} carries id ${item.id}`);
+      if (tagKey(item.id) !== key)
+        throw new ManifestParseError(`item ${key} carries id ${item.id}`);
       manifest.tags.set(item.id, item);
     } else if (key === DEV_KEY) {
       manifest.dev = parseOrThrow(devItemSchema, value, key);
@@ -140,6 +174,8 @@ export function parseManifestItems(items: Record<string, unknown>): Manifest {
       manifest.mainline = parseOrThrow(mainlineSchema, value, key);
     } else if (key === SUPPORT_KEY) {
       manifest.support = parseOrThrow(supportMatrixSchema, value, key);
+    } else if (key === BANNER_KEY) {
+      manifest.banner = parseOrThrow(bannerItemSchema, value, key);
     }
   }
   return manifest;

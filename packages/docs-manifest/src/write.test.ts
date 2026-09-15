@@ -38,7 +38,14 @@ test("buildItemsPatch upserts every write and rejects illegal or duplicate keys"
     ],
   });
   assert.throws(() => buildItemsPatch([{ key: "line:2.37", value: 1 }]), /illegal key/);
-  assert.throws(() => buildItemsPatch([{ key: "a", value: 1 }, { key: "a", value: 2 }]), /duplicate key/);
+  assert.throws(
+    () =>
+      buildItemsPatch([
+        { key: "a", value: 1 },
+        { key: "a", value: 2 },
+      ]),
+    /duplicate key/,
+  );
   assert.throws(() => buildItemsPatch([]), /at least one/);
 });
 
@@ -68,7 +75,10 @@ test("writeManifestItems rejects a malformed value and never calls fetch", async
 });
 
 test("a failed write surfaces the API error without the token", async () => {
-  const { fetchImpl } = fakeFetch({ status: 403, body: { error: { code: "forbidden", message: "nope" } } });
+  const { fetchImpl } = fakeFetch({
+    status: 403,
+    body: { error: { code: "forbidden", message: "nope" } },
+  });
   await assert.rejects(
     writeManifestItems({ ...target, fetch: fetchImpl }, [{ key: "mainline", value: "2.37" }]),
     (error: unknown) =>
@@ -90,8 +100,16 @@ test("readManifestItems GETs the items endpoint", async () => {
 });
 
 test("createGlobalConfig POSTs the slug and returns the new id", async () => {
-  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { id: "ecfg_new", slug: "docs-versions", itemCount: 0 } });
-  const created = await createGlobalConfig({ teamId: "team_abc", token: "tok_secret", slug: "docs-versions", fetch: fetchImpl });
+  const { fetchImpl, calls } = fakeFetch({
+    status: 200,
+    body: { id: "ecfg_new", slug: "docs-versions", itemCount: 0 },
+  });
+  const created = await createGlobalConfig({
+    teamId: "team_abc",
+    token: "tok_secret",
+    slug: "docs-versions",
+    fetch: fetchImpl,
+  });
   assert.deepEqual(created, { id: "ecfg_new", slug: "docs-versions" });
   const call = calls[0];
   assert.ok(call);
@@ -109,7 +127,13 @@ test("readManifestItems normalises the REST array shape into a key-to-value map"
     status: 200,
     body: [
       { key: "mainline", value: "2.37", createdAt: 1, updatedAt: 1, edgeConfigId: "ecfg_123" },
-      { key: "greeting", value: "hello world", createdAt: 1, updatedAt: 1, edgeConfigId: "ecfg_123" },
+      {
+        key: "greeting",
+        value: "hello world",
+        createdAt: 1,
+        updatedAt: 1,
+        edgeConfigId: "ecfg_123",
+      },
     ],
   });
   const items = await readManifestItems({ ...target, fetch: fetchImpl });
@@ -122,4 +146,21 @@ test("itemsToRecord accepts both shapes and rejects malformed entries", () => {
   assert.deepEqual(itemsToRecord([{ key: "a", value: 1 }]), { a: 1 });
   assert.throws(() => itemsToRecord([{ value: 1 }]), /string key/);
   assert.throws(() => itemsToRecord("nope"), /neither/);
+});
+
+test("writeManifestItems rejects a malformed banner and never calls fetch", async () => {
+  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { status: "ok" } });
+  await assert.rejects(
+    writeManifestItems({ ...target, fetch: fetchImpl }, [
+      {
+        key: "banner",
+        value: {
+          enabled: true,
+          legacyBase: "http://coder.com/docs",
+          betaBase: "https://coder.com/beta-docs",
+        },
+      },
+    ]),
+  );
+  assert.equal(calls.length, 0);
 });
