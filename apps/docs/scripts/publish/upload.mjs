@@ -17,6 +17,19 @@ export function archivePrefix({ id, sha }) {
 }
 
 /**
+ * Whether a string is a prefix a publish can own, without throwing. The
+ * destructive path (cleanup) uses this to decide what to leave alone;
+ * everything that is about to read or write uses `assertArchivePrefix`, so a
+ * malformed prefix fails loudly rather than being quietly skipped.
+ *
+ * @param {unknown} prefix
+ * @returns {boolean}
+ */
+export function isArchivePrefix(prefix) {
+  return typeof prefix === "string" && ARCHIVE_PREFIX.test(prefix);
+}
+
+/**
  * Every archive key is `versions/<id>/<sha>/<file>`, and the prefix half of
  * that is the only thing keeping one version's objects out of another's. A
  * prefix that arrives as a string — from a CLI flag, a workflow expression —
@@ -28,7 +41,7 @@ export function archivePrefix({ id, sha }) {
  * @returns {string} the same prefix, so it can be asserted inline
  */
 export function assertArchivePrefix(prefix) {
-  if (typeof prefix !== "string" || !ARCHIVE_PREFIX.test(prefix)) {
+  if (!isArchivePrefix(prefix)) {
     throw new Error(`prefix must be versions/<id>/<sha> with a 40-hex lowercase sha: ${prefix}`);
   }
   return prefix;

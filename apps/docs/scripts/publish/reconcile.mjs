@@ -15,7 +15,14 @@ export function parseLsRemote(text) {
     // archive prefixes, so a line that is not shaped like a ref line is
     // skipped outright rather than stored as one — the same treatment the tag
     // filter below gives a name that is not a release tag.
-    if (!/^[0-9a-f]{40}$/.test(sha)) continue;
+    //
+    // Say so on stderr: a dropped line makes the ref look absent, and
+    // "reconcile could not read this line" is a different problem from "the
+    // ref is gone" for whoever is reading the drift report.
+    if (!/^[0-9a-f]{40}$/.test(sha)) {
+      process.stderr.write(`[reconcile] ignoring ls-remote line with no object name: ${line.trim()}\n`);
+      continue;
+    }
     if (ref.startsWith("refs/heads/")) heads[ref.slice("refs/heads/".length)] = sha;
     else if (ref.startsWith("refs/tags/")) {
       const name = ref.slice("refs/tags/".length);

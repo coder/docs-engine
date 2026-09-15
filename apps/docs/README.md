@@ -115,7 +115,9 @@ The manifest write is the last step a reader can reach: nothing a reader can see
 ### What read-back verification proves
 
 `publish:verify` is a consistency and liveness gate, not an integrity check.
-A green run proves three things: the upload completed, every object it reads back hashes to exactly what `_publish.json` says was uploaded, and this version's build output landed under the asset prefix the plan implies.
+A green run proves two things: every object it reads back hashes to exactly what `_publish.json` says was uploaded, and this version's build output landed under the asset prefix the plan implies.
+It reads back two keys, not the whole prefix, so it is a spot check rather than a survey.
+Completeness comes from a different guarantee: `upload.mjs` throws on the first object that fails to upload, and writes `_publish.json` last, so the index existing means every object above it was uploaded.
 It proves nothing about whether the content is trustworthy.
 `_publish.json` is written by the `build` job, which compiles untrusted `coder/coder` sources, so its hashes attest only to what that job built.
 The published pages are attacker-authored documentation, and serving them under their own archive prefix, behind the router, is the design.

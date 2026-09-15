@@ -1,6 +1,7 @@
 // Single-version mode: the publisher builds one coder/coder ref per run and
 // describes it through the environment. Pure helpers, unit tested, shared by
 // lib/versions.ts, next.config.mjs, and the publisher scripts.
+import { normalizeConfiguredBasePath } from "@coder/docs-manifest/path-safety";
 import { versionPrefix } from "@coder/docs-next/version-routing";
 
 const ID_PATTERN = /^(\d+\.\d+(\.\d+)?|main)$/;
@@ -64,35 +65,18 @@ export function assertPublishInputs(env) {
   }
 }
 
-// A segment that is exactly `.`/`..`, or that percent-encodes a dot, slash, or
-// backslash. The base path is joined onto archive keys, asset prefixes, and
-// forwarded router paths, so such a segment could name something outside the
-// tree it is supposed to prefix once a downstream object-store gateway
-// percent-decodes it and resolves the dot segments. This is the same rule
-// `apps/router/lib/archive.ts` applies to a request path: what the router
-// refuses to accept from a reader must not arrive through configuration
-// instead.
-const RELATIVE_SEGMENT = /^\.\.?$/;
-const ENCODED_TRAVERSAL = /%2e|%2f|%5c/i;
-
-/** @param {string} segment */
-function isTraversalSegment(segment) {
-  return RELATIVE_SEGMENT.test(segment) || ENCODED_TRAVERSAL.test(segment);
-}
-
-/** "" or "/segment[/segment]" with no trailing slash; anything else throws. */
+/**
+ * "" or "/segment[/segment]" with no trailing slash; anything else throws.
+ *
+ * The rule lives in `@coder/docs-manifest/path-safety`, shared with the
+ * router's base path and its request-path check, so what the router refuses
+ * to accept from a reader cannot arrive through configuration instead — and
+ * so the three cannot drift apart, which is how they were maintained before.
+ *
+ * @param {string | undefined} value
+ */
 export function normalizeBasePath(value) {
-  if (value === undefined || value === "") return "";
-  if (!value.startsWith("/")) throw new Error(`DOCS_BASE_PATH needs a leading slash: ${value}`);
-  const trimmed = value.endsWith("/") ? value.slice(0, -1) : value;
-  const segments = trimmed.slice(1).split("/");
-  if (segments.some((segment) => segment === "")) {
-    throw new Error(`DOCS_BASE_PATH has an empty segment: ${value}`);
-  }
-  if (segments.some(isTraversalSegment)) {
-    throw new Error(`DOCS_BASE_PATH has a traversal segment: ${value}`);
-  }
-  return trimmed;
+  return normalizeConfiguredBasePath(value, "DOCS_BASE_PATH");
 }
 
 /**

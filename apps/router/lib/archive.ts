@@ -1,4 +1,4 @@
-import { type ObjectPath, type RouteTarget, objectPath } from "@coder/docs-manifest";
+import { type ObjectPath, type RouteTarget, hasUnsafePathSegment, objectPath } from "@coder/docs-manifest";
 import { get as blobGet } from "@vercel/blob";
 
 type Getter = typeof blobGet;
@@ -38,18 +38,14 @@ export function archiveKey(target: RouteTarget): ObjectPath {
   return { kind: "object", key: prefix ? `${prefix}/${mapped.key}` : mapped.key };
 }
 
-// A path segment that is exactly `.`/`..`, or that percent-encodes a slash,
-// dot, or backslash, could let a downstream object-store gateway that
-// percent-decodes and resolves dot segments — unlike this router, and unlike
-// the WHATWG URL parser `NextRequest` already ran the pathname through —
-// escape the version's own key prefix. Reject the request outright rather
-// than trust that no such gateway ever sits behind the store.
-const UNSAFE_SEGMENT = /^\.\.?$/;
-const ENCODED_TRAVERSAL = /%2e|%2f|%5c/i;
-
-function hasUnsafePathSegment(pathname: string): boolean {
-  return pathname.split("/").some((segment) => UNSAFE_SEGMENT.test(segment) || ENCODED_TRAVERSAL.test(segment));
-}
+// The unsafe-segment rule is `@coder/docs-manifest`'s, shared with both base
+// path normalizers: a segment that is `.`/`..`, that percent-encodes a dot,
+// slash, or backslash, or that carries a literal backslash could let a
+// downstream object-store gateway that percent-decodes and resolves dot
+// segments — unlike this router, and unlike the WHATWG URL parser
+// `NextRequest` already ran the pathname through — escape the version's own
+// key prefix. Reject the request outright rather than trust that no such
+// gateway ever sits behind the store.
 
 const SECURITY: Record<string, string> = {
   "x-content-type-options": "nosniff",

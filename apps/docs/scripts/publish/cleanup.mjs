@@ -3,18 +3,48 @@
 // period. Tag prefixes are never deleted here, whatever the manifest says.
 import { del, list } from "@vercel/blob";
 import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
+import { assertArchivePrefix, isArchivePrefix } from "./upload.mjs";
 
 const TAG_PREFIX = /^versions\/\d+\.\d+\.\d+\//;
 
 export function referencedPrefixes(items) {
   const manifest = parseManifestItems(items);
   const all = [...manifest.lines.values(), ...manifest.tags.values(), ...(manifest.dev ? [manifest.dev] : [])];
-  return new Set(all.map((item) => new URL(item.deployment).pathname.replace(/^\/+/, "")));
+  const referenced = new Set();
+  for (const item of all) {
+    const prefix = new URL(item.deployment).pathname.replace(/^\/+/, "");
+    // A version can be served from a Vercel deployment rather than the
+    // archive; only archive prefixes are ever deletion candidates, so only
+    // those need recording. Anything else has no prefix to protect.
+    //
+    // This also pins the two ends of the comparison to the same shape. The
+    // store listing strips a folder's trailing slash, so a deployment
+    // pathname carrying one would miss the prefix it names and let a live
+    // version read as an orphan. `deploymentUrl` in @coder/docs-manifest
+    // already refuses a trailing slash, and `isArchivePrefix` refuses one
+    // too, so the mismatch cannot reach the filter from either direction.
+    if (isArchivePrefix(prefix)) referenced.add(prefix);
+  }
+  return referenced;
 }
 
 /** @param {{ prefixes: { prefix: string; uploadedAt: Date }[]; referenced: Set<string>; now: Date; graceMs: number }} input */
 export function planCleanup({ prefixes, referenced, now, graceMs }) {
+  // This function deletes what the manifest does NOT mention, so an empty
+  // set of references does not mean "nothing is live", it means the manifest
+  // could not be read as expected — and would authorize deleting every line
+  // and dev prefix in the store. Absence of evidence must not authorize
+  // destruction: refuse and make a human look.
+  if (referenced.size === 0 && prefixes.length > 0) {
+    throw new Error(
+      `cleanup: the manifest references no archive prefixes while the store holds ${prefixes.length}; refusing to treat every prefix as an orphan`,
+    );
+  }
   return prefixes
+    // Only ever consider something shaped like a prefix a publish owns. A
+    // listing entry that is not is left alone rather than deleted: an
+    // unrecognized key is a reason to look, not a reason to remove.
+    .filter(({ prefix }) => isArchivePrefix(prefix))
     .filter(({ prefix }) => !referenced.has(prefix) && !TAG_PREFIX.test(prefix))
     .filter(({ uploadedAt }) => now.getTime() - uploadedAt.getTime() >= graceMs)
     .map(({ prefix }) => prefix);
@@ -63,6 +93,9 @@ if (process.argv[1]?.endsWith("cleanup.mjs")) {
   const prefixes = await listPrefixes(token);
   const doomed = planCleanup({ prefixes, referenced, now: new Date(), graceMs: 7 * 24 * 60 * 60 * 1000 });
   for (const prefix of doomed) {
+    // Last gate before a destructive call: planCleanup already filtered on
+    // the shape, so this can only fail if that filter is ever loosened.
+    assertArchivePrefix(prefix);
     const urls = [];
     let cursor;
     do {

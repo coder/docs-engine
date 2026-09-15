@@ -1,4 +1,5 @@
 import type { Manifest } from "./items.js";
+import { normalizeConfiguredBasePath } from "./path-safety.js";
 
 export const VERSION_SIGIL = "@";
 
@@ -11,40 +12,13 @@ export interface RouteTarget {
   versionId: string;
 }
 
-// A segment that is exactly `.`/`..`, or that percent-encodes a dot, slash, or
-// backslash. The base path is stripped from incoming pathnames and joined back
-// onto the path forwarded to a version deployment, so such a segment could
-// address something other than the subtree it is supposed to prefix once a
-// downstream object-store gateway percent-decodes it and resolves the dot
-// segments. This is the same rule the router applies to a request path: what
-// the router refuses to accept from a reader must not arrive through
-// configuration instead.
-const RELATIVE_SEGMENT = /^\.\.?$/;
-const ENCODED_TRAVERSAL = /%2e|%2f|%5c/i;
-
-function isTraversalSegment(segment: string): boolean {
-  return RELATIVE_SEGMENT.test(segment) || ENCODED_TRAVERSAL.test(segment);
-}
-
 /**
- * Validate the router's base path (for example `/beta-docs`): empty, or a
- * leading slash followed by non-empty, non-traversing segments with no
- * trailing slash, query, or fragment. Throws on anything else so a misconfigured
- * deployment fails at startup instead of routing every request to null.
+ * Validate the router's base path (for example `/beta-docs`). The rule itself
+ * lives in `path-safety.js`, shared with the request-path check and with the
+ * single-version build's `DOCS_BASE_PATH`, so the three cannot drift.
  */
 export function normalizeRouterBasePath(basePath: string | undefined): string {
-  if (basePath === undefined || basePath === "") return "";
-  if (!basePath.startsWith("/")) throw new Error(`router base path needs a leading slash: ${basePath}`);
-  if (/[?#]/.test(basePath)) throw new Error(`router base path cannot carry a query or fragment: ${basePath}`);
-  const trimmed = basePath.endsWith("/") ? basePath.slice(0, -1) : basePath;
-  const segments = trimmed.slice(1).split("/");
-  if (segments.some((segment) => segment === "")) {
-    throw new Error(`router base path has an empty segment: ${basePath}`);
-  }
-  if (segments.some(isTraversalSegment)) {
-    throw new Error(`router base path has a traversal segment: ${basePath}`);
-  }
-  return trimmed;
+  return normalizeConfiguredBasePath(basePath, "router base path");
 }
 
 function stripBasePath(pathname: string, basePath: string): string | null {

@@ -79,6 +79,12 @@ export function buildPublishIndex({ engine, entries }) {
   return {
     version: 1,
     engine,
+    // `contentType` is advisory and nothing consumes it. The upload recomputes
+    // the type from each object's own key with `contentTypeFor`, the function
+    // just above, precisely because this index is written by the build job
+    // that compiles untrusted coder/coder content. It stays in the index as a
+    // description of what was laid out; treating it as authoritative anywhere
+    // would hand that job the response header again.
     files: entries.map(({ path, sha256, bytes }) => ({ path, sha256, bytes, contentType: contentTypeFor(path) })),
   };
 }
