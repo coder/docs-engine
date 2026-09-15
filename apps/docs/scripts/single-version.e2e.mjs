@@ -108,6 +108,11 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(files.includes("beta-docs/@0.1/admin/index.html"), "page under base path and version prefix");
   assert.ok(files.some((f) => f.startsWith("beta-docs/@0.1/_next/static/")), "_next under the version prefix");
   assert.ok(files.includes("beta-docs/@0.1/api/search"), "search index under the version prefix");
+  // Root-relative image and favicon URLs must carry the base path, or the host
+  // (coder.com) would be asked for /images/... and /favicon-*.svg at its root.
+  const nonRootHtml = await readFile(path.join(out, "beta-docs/@0.1/index.html"), "utf8");
+  assert.match(nonRootHtml, /src="\/beta-docs\/images\/logo\.svg"/, "image src carries the base path");
+  assert.match(nonRootHtml, /href="\/beta-docs\/favicon-light\.svg"/, "favicon href carries the base path");
   assert.ok(!files.some((f) => f.startsWith("beta-docs/_next/")), "no unprefixed _next");
   const html = await readFile(path.join(out, "beta-docs", "@0.1", "admin", "index.html"), "utf8");
   assert.match(html, /\/beta-docs\/@0\.1\/_next\/static\//, "asset URLs carry the asset prefix");

@@ -19,7 +19,7 @@ register(
   import.meta.url,
 );
 
-const { getMDXComponents } = await import("./mdx");
+const { getMDXComponents, prefixAssetPath } = await import("./mdx");
 
 // These render the real `a` and `img` components from the MDX map to static
 // HTML and assert on what ships. `a` is exercised through the public
@@ -180,4 +180,25 @@ test("img: drops event handlers and arbitrary attributes", () => {
   assert.doesNotMatch(out, /data-evil/i);
   assert.doesNotMatch(out, /class="y"/);
   assert.doesNotMatch(out, /alert/i);
+});
+
+test("prefixAssetPath prefixes only root-relative paths that lack the base path", () => {
+  assert.equal(prefixAssetPath("/images/a.png", "/beta-docs"), "/beta-docs/images/a.png");
+  assert.equal(prefixAssetPath("/beta-docs/images/a.png", "/beta-docs"), "/beta-docs/images/a.png");
+  assert.equal(prefixAssetPath("images/a.png", "/beta-docs"), "images/a.png");
+  assert.equal(prefixAssetPath("./a.png", "/beta-docs"), "./a.png");
+  assert.equal(prefixAssetPath("https://example.com/a.png", "/beta-docs"), "https://example.com/a.png");
+  assert.equal(prefixAssetPath("//evil.example/a.png", "/beta-docs"), "//evil.example/a.png");
+  assert.equal(prefixAssetPath("/images/a.png", ""), "/images/a.png");
+  assert.equal(prefixAssetPath(undefined, "/beta-docs"), undefined);
+});
+
+test("img renders under the configured asset base path", () => {
+  const Img = getMDXComponents(undefined, { assetBasePath: "/beta-docs" }).img as ElementType<
+    ImgHTMLAttributes<HTMLImageElement>
+  >;
+  const html = renderToStaticMarkup(<Img src="/images/logo.svg" alt="logo" />);
+  assert.match(html, /src="\/beta-docs\/images\/logo\.svg"/);
+  const RootImg = getMDXComponents().img as ElementType<ImgHTMLAttributes<HTMLImageElement>>;
+  assert.match(renderToStaticMarkup(<RootImg src="/images/logo.svg" alt="logo" />), /src="\/images\/logo\.svg"/);
 });

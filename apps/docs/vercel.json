@@ -9,6 +9,10 @@
       "DOCS_REPO": "https://github.com/coder/coder"
     }
   },
+  "rewrites": [
+    { "source": "/beta-docs", "destination": "/" },
+    { "source": "/beta-docs/:path([A-Za-z0-9@._/-]*)", "destination": "/:path" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

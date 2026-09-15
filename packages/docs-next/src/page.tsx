@@ -18,7 +18,12 @@ type DocsRouteProps = {
  * component plus the static-export metadata Next reads from the route module:
  * `generateStaticParams`, `generateMetadata`, and `dynamicParams`.
  */
-export function createDocsPage(source: DocsSource) {
+export interface DocsPageOptions {
+  /** Base path the site is served under, applied to root-relative image URLs. */
+  assetBasePath?: string;
+}
+
+export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}) {
   async function Page(props: DocsRouteProps) {
     const params = await props.params;
     const page = source.getPage(params.slug);
@@ -32,10 +37,13 @@ export function createDocsPage(source: DocsSource) {
         <DocsDescription>{page.data.description}</DocsDescription>
         <DocsBody>
           <MDX
-            components={getMDXComponents({
-              // Resolve relative inter-doc links against the current page.
-              a: createRelativeLink(source, page),
-            })}
+            components={getMDXComponents(
+              {
+                // Resolve relative inter-doc links against the current page.
+                a: createRelativeLink(source, page),
+              },
+              { assetBasePath: options.assetBasePath },
+            )}
           />
         </DocsBody>
       </DocsPage>

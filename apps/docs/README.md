@@ -221,9 +221,36 @@ To stand them up:
 3. Open a pull request in coder/coder that adds both templates above, unchanged, as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
 4. On the first release tag pushed after that pull request merges, confirm in coder/coder's Actions tab that the `docs-publish-tags` workflow actually ran for it, and that the publish it dispatched appears in this repository — the tag path is the half no branch push exercises.
 
+### Serving under a base path
+
+Both build modes honor `DOCS_BASE_PATH`.
+Next applies it to routes and `_next/` assets, the MDX component map applies it to root-relative image URLs, and the layout applies it to the favicon links, so a page built with `DOCS_BASE_PATH=/beta-docs` asks the host only for paths under `/beta-docs/`.
+The static export is still written as if at the root, so the stitched `coder-docs` deployment carries a rewrite in `apps/docs/vercel.json` that maps `/beta-docs/:path` back to `/:path`; the router keeps the base path in the paths it forwards, and that rewrite is what makes the stitched deployment answer them.
+The archive needs no such rewrite because the layout step places files under the base path itself.
+
 ### Cutover checklist
 
-1. Confirm `main`, the mainline line, every supported line, and the backfilled tags all serve correctly through the router at `/beta-docs/...`.
-2. Point the coder.com reverse proxy's target for the docs path at the router project instead of the stitched `coder-docs` deployment.
-3. Watch the reconciler's tracking issue and the router's logs for the first hour after the switch.
-4. Rollback is pointing the proxy back at the stitched `coder-docs` deployment; nothing about the archive or the manifest needs to change to roll back.
+The first cutover serves the stitched deployment through the router, so the only new code path is the rewrite on coder.com.
+
+1. Set `DOCS_BASE_PATH=/beta-docs` on the `coder-docs` Vercel project (production) and redeploy, so the stitched site's pages reference `/beta-docs/...` assets.
+2. Set `ROUTER_BASE_PATH=/beta-docs` on the `coder-docs-router` project and redeploy; confirm `https://coder-docs-router.coderite.app/beta-docs/versions.json` and a versioned page answer through the router with the bypass secret still in place upstream.
+3. Switch the router project's Vercel Authentication from "All deployments" to "Standard protection", so its production custom domain is public while every preview and `.vercel.app` URL stays behind login; the stitched deployment keeps full protection.
+4. Add the rewrite to coder.com's `next.config.js`, following Vercel's guidance for rewrites: a literal destination host and an allowlisted path pattern.
+
+   ```js
+   rewrites() {
+     return [
+       { source: "/beta-docs", destination: "https://coder-docs-router.coderite.app/beta-docs" },
+       {
+         source: "/beta-docs/:path([A-Za-z0-9@._/-]*)",
+         destination: "https://coder-docs-router.coderite.app/beta-docs/:path",
+       },
+     ];
+   }
+   ```
+
+   Confirm on a coder.com preview deployment that its `trailingSlash` setting agrees with the router (the router redirects bare page paths to the slash form) and that the pattern matches a nested page, a `/@2.36/` path, a `_next/static/` asset, and `/beta-docs/versions.json`.
+5. Watch the router's logs for the first hour after the switch.
+6. Rollback is removing the coder.com rewrite; nothing about the router, the manifest, or the archive needs to change to roll back.
+
+Later, once `main`, the mainline line, every supported line, and the backfilled tags serve from the archive, the manifest flips each version from the stitched deployment to its prefix with no change on coder.com.

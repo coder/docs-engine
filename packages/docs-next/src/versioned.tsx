@@ -19,6 +19,8 @@ type DocsRouteProps = {
 export type DocsRenderMode = "static" | "server";
 
 export interface VersionedDocsOptions {
+  /** Base path the site is served under, applied to root-relative image URLs. */
+  assetBasePath?: string;
   /** The versions to serve. Exactly one is `latest` (served at the site root). */
   versions: DocVersion[];
   /**
@@ -40,7 +42,7 @@ export interface VersionedDocsOptions {
  * matching version's source, and generates params across every version.
  */
 export function createVersionedDocs(options: VersionedDocsOptions) {
-  const { versions, source, mode = "static" } = options;
+  const { versions, source, mode = "static", assetBasePath } = options;
 
   function pick(slug: string[] | undefined) {
     const resolved = resolveSlug(versions, slug);
@@ -62,7 +64,12 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
         <DocsTitle>{found.page.data.title}</DocsTitle>
         <DocsDescription>{found.page.data.description}</DocsDescription>
         <DocsBody>
-          <MDX components={getMDXComponents({ a: createRelativeLink(found.source, found.page) })} />
+          <MDX
+            components={getMDXComponents(
+              { a: createRelativeLink(found.source, found.page) },
+              { assetBasePath },
+            )}
+          />
         </DocsBody>
       </DocsPage>
     );
