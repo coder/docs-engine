@@ -27,6 +27,10 @@
 # ref+commit and every upload allows overwrite, so retrying either job after
 # any failure is safe; "a tag is published once" is enforced solely by the
 # tag-exists check, never by refusing to overwrite an archive object.
+# Runner choice: `build` compiles content and needs 16 GB of memory, so it
+# runs on Depot (`depot-ubuntu-22.04-4`); `publish` needs neither, so it runs
+# on `ubuntu-latest` rather than metered Depot capacity.
+#
 # The same concurrency group cancels an older run of the same ref when a
 # newer push arrives; if that lands between the manifest write and the
 # mirror or cleanup steps, /versions.json stays stale until the next publish

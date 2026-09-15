@@ -92,6 +92,43 @@ function collectText(node: unknown, skipType?: string): string {
   return collectText(node.props.children, skipType);
 }
 
+test("e2e: the corpus cannot author an MDX expression, component, or ESM statement", async () => {
+  // The sanitizer's passthrough allowlist is only safe because the corpus
+  // compiles as `.md`: expression and JSX node types reaching the sanitizer
+  // can then only have come from the engine's own remark plugins. This pins
+  // the `format: "md"` half of that (the reparse half is pinned in
+  // rehype-sanitize-coder-docs.test.ts) by feeding the compiler the three
+  // constructs that would each produce a passthrough node in `.mdx`.
+  //
+  // If any of them were evaluated, `run()` below would throw a ReferenceError
+  // on `alert` rather than returning a tree — so reaching the assertions at
+  // all is part of what this test proves.
+  const tree = await renderMd(
+    [
+      "export const toc = [{ depth: 1, title: 'injected' }]",
+      "",
+      "inline {alert(1)} expression",
+      "",
+      "{alert(2)}",
+      "",
+      '<Callout type="info" onClick="alert(3)">framed</Callout>',
+      "",
+    ].join("\n"),
+  );
+
+  const rendered = collectText(tree);
+  // Braces survive as literal text: they were never an expression.
+  assert.match(rendered, /\{alert\(1\)\}/);
+  assert.match(rendered, /\{alert\(2\)\}/);
+  assert.match(rendered, /export const toc/);
+
+  // The component-shaped raw HTML did not become a real Callout, so nothing
+  // carried its attacker attribute into a component's props.
+  assert.deepEqual(findAll(tree, "Callout"), []);
+  assert.match(rendered, /framed/);
+  assert.doesNotMatch(JSON.stringify(tree), /onClick/i);
+});
+
 test("e2e: raw <script> in a doc never reaches the compiled output", async () => {
   const out = await compileMd("hello\n\n<script>alert(1)</script>\n");
   assert.doesNotMatch(out, /alert\(1\)/);

@@ -1,0 +1,197 @@
+name: security
+
+# CodeQL and OSV-Scanner, mirroring coder/coder's security workflow shape for
+# a TypeScript/pnpm monorepo instead of a Go binary. Every job is read-only
+# except for the SARIF upload steps, which need security-events: write.
+#
+# GitHub Code Security (GHAS) is not yet enabled on this private repository,
+# and both jobs' SARIF uploads 403 against a repo without it — a permanently
+# failing check trains reviewers to ignore it. So the codeql job, and the
+# upload-sarif step in osv-scanner, are gated behind the
+# vars.CODE_SCANNING_ENABLED repository variable. Until an admin enables Code
+# Security for this repository (Settings → Code security) and then creates
+# the repository variable CODE_SCANNING_ENABLED with the value "true",
+# codeql does not run at all, and osv-scanner still runs and still uploads
+# its SARIF as a plain workflow artifact so the results are not lost.
+#
+# While that gate is closed the osv-scanner job announces it on every run, in
+# the log and in the job summary: a skipped scanner that says nothing is
+# indistinguishable from a scanner that found nothing.
+#
+# OSV findings do not fail this workflow. A transitive advisory with no
+# available fix would otherwise block every unrelated pull request, and the
+# archive serves prerendered static files rather than running this dependency
+# tree in production. Findings are surfaced instead — job summary, warning
+# annotations, and the Security tab once the gate above is open — so the
+# signal is visible without being a merge gate. A scanner that fails to run,
+# by contrast, does fail the job: "found nothing" and "could not look" must
+# not report the same way.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, off the standard push/PR path, so a dependency-only advisory
+    # still gets caught even when nobody touches the repo that week.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  codeql:
+    name: CodeQL (javascript-typescript)
+    # See the header comment: skipped until GitHub Code Security is enabled
+    # for this repository and vars.CODE_SCANNING_ENABLED is set to "true".
+    if: vars.CODE_SCANNING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
+        with:
+          languages: javascript-typescript
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
+
+  osv-scanner:
+    name: OSV-Scanner (pnpm-lock.yaml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      # Every run says whether code scanning is actually wired up. Without
+      # this the gate is invisible: the codeql job reports as skipped, the
+      # Security tab stays empty, and nothing distinguishes that from a clean
+      # scan.
+      - name: Report the code-scanning gate
+        if: ${{ vars.CODE_SCANNING_ENABLED != 'true' }}
+        run: |
+          set -euo pipefail
+          note="GitHub Code Security is not enabled for this repository: CodeQL is skipped and OSV-Scanner results are not uploaded to the Security tab. Enable Code Security (Settings → Code security), then set the repository variable CODE_SCANNING_ENABLED=true."
+          echo "::warning::${note}"
+          {
+            echo "### Code scanning is partially disabled"
+            echo
+            echo "${note}"
+            echo
+            echo "OSV-Scanner still ran; its SARIF is attached to this run as the \`osv-scanner\` artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Run OSV-Scanner against pnpm-lock.yaml
+        id: scan
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@a345acffa64b0eaede81a3d9aae6141214d9c8fc # v2.6.0
+        with:
+          scan-args: |-
+            --lockfile=pnpm-lock.yaml
+            --format=sarif
+            --output-file=osv-results.sarif
+
+      # Findings are reported, not fatal (see the header). What IS fatal is a
+      # scanner that did not produce a result set: OSV-Scanner exits non-zero
+      # both when it finds vulnerabilities and when it fails, so the two are
+      # told apart by the SARIF it leaves behind rather than by the exit code
+      # alone.
+      - name: Summarize OSV-Scanner results
+        if: always()
+        env:
+          # Read through the environment rather than interpolated into the
+          # script body: `outcome` is a fixed enum today, but a `${{ }}`
+          # expansion inside `run:` is the shape of a shell-injection bug and
+          # should not be the pattern this repo copies from.
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! -f osv-results.sarif ]]; then
+            if [[ "${SCAN_OUTCOME}" == "success" ]]; then
+              echo "OSV-Scanner reported no vulnerabilities in \`pnpm-lock.yaml\`." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error::OSV-Scanner did not produce a SARIF file (outcome: ${SCAN_OUTCOME}); the lockfile was not scanned"
+            exit 1
+          fi
+
+          findings="$(jq '[.runs[]?.results[]?] | length' osv-results.sarif)"
+
+          if [[ "${findings}" -eq 0 ]]; then
+            if [[ "${SCAN_OUTCOME}" != "success" ]]; then
+              echo "::error::OSV-Scanner exited unsuccessfully with an empty result set; treating that as a failed scan rather than a clean one"
+              exit 1
+            fi
+            echo "OSV-Scanner found no known vulnerabilities in \`pnpm-lock.yaml\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          jq -r '.runs[]?.results[]? | "\(.ruleId // "unknown")\t\((.message.text // "no detail") | split("\n")[0])"' \
+            osv-results.sarif > findings.tsv
+
+          {
+            echo "### OSV-Scanner: ${findings} finding(s) in \`pnpm-lock.yaml\`"
+            echo
+            echo "Reported, not blocking. Review each advisory and bump the dependency, or record why it does not apply."
+            echo
+            echo "| Advisory | Detail |"
+            echo "| --- | --- |"
+            while IFS=$'\t' read -r rule detail; do
+              printf '| %s | %s |\n' "${rule}" "${detail}"
+            done < findings.tsv
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS=$'\t' read -r rule detail; do
+            echo "::warning title=OSV-Scanner ${rule}::${detail}"
+          done < findings.tsv
+
+      # Always uploaded, independent of GitHub Code Security, so results are
+      # never lost while vars.CODE_SCANNING_ENABLED is unset.
+      - name: Upload OSV-Scanner scan results as an artifact
+        if: ${{ always() && hashFiles('osv-results.sarif') != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: osv-scanner
+          path: osv-results.sarif
+          retention-days: 30
+
+      # See the header comment: skipped until GitHub Code Security is enabled
+      # for this repository and vars.CODE_SCANNING_ENABLED is set to "true".
+      - name: Upload OSV-Scanner scan results to GitHub Security tab
+        if: ${{ always() && hashFiles('osv-results.sarif') != '' && vars.CODE_SCANNING_ENABLED == 'true' }}
+        uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
+        with:
+          sarif_file: osv-results.sarif
+          category: "OSV-Scanner"

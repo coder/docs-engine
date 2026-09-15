@@ -4,6 +4,7 @@ import { raw } from "hast-util-raw";
 import { toHtml } from "hast-util-to-html";
 import { defaultSchema } from "hast-util-sanitize";
 import {
+  MDX_PASSTHROUGH_TYPES,
   coderSanitizeSchema,
   rehypeProtectTrustedIds,
   rehypeRestoreTrustedIds,
@@ -143,7 +144,8 @@ test("strips data-fd-step from non-heading elements (raw HTML cannot forge steps
 });
 
 test("admits the gating marker attributes on every element (fail closed)", () => {
-  // The gating markers (decision: DOCS-768) must survive sanitize so the theme's
+  // The gating markers (a deliberate decision, recorded in the tracker) must
+  // survive sanitize so the theme's
   // fail-closed rule (`[data-cond],[data-feature]{display:none}`) can hide any
   // marker the remark plugin did not rewrite. Stripping the attribute from a
   // non-div element would keep the content but lose the marker — gating would
@@ -264,6 +266,14 @@ function collectTags(node: HastNode, acc: string[] = []): string[] {
   if (node.type === "element" && typeof node.tagName === "string") acc.push(node.tagName);
   if (Array.isArray(node.children)) {
     for (const child of node.children) collectTags(child, acc);
+  }
+  return acc;
+}
+
+function collectTypes(node: HastNode, acc: string[] = []): string[] {
+  if (typeof node.type === "string") acc.push(node.type);
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) collectTypes(child, acc);
   }
   return acc;
 }
@@ -439,6 +449,189 @@ test("sanitizes attacker attributes on raw HTML nested in a Callout", () => {
   assert.equal(img.tagName, "img");
   assert.equal((img.properties as Record<string, unknown>).src, "/a.png");
   assert.equal((img.properties as Record<string, unknown>).onError, undefined);
+});
+
+// --- The precondition the passthrough list rests on ------------------------
+
+test("corpus raw HTML cannot become any node type the sanitizer waves through", () => {
+  // The module's PRECONDITION is the reason `MDX_PASSTHROUGH_TYPES` is safe to
+  // skip the schema at all: in `.md` mode, HTML reparsed by `rehype-raw` can
+  // only ever become plain element/text/comment nodes, so a node carrying one
+  // of those five types must have come from our own remark plugins. Every
+  // other test here trusts that claim; this one checks it, against input
+  // written specifically to manufacture each type by name — a tag named after
+  // the node type, MDX expression and component syntax, an ESM statement, and
+  // the plugin's own marker element.
+  //
+  // If this ever fails, the passthrough allowlist is handing attacker-authored
+  // nodes straight past the schema and nothing downstream will notice.
+  const hostile = [
+    "<mdxjsEsm>export const toc = []</mdxjsEsm>",
+    "<mdxFlowExpression>{alert(1)}</mdxFlowExpression>",
+    "<mdxTextExpression>{alert(1)}</mdxTextExpression>",
+    "<mdxJsxFlowElement>x</mdxJsxFlowElement>",
+    "<mdxJsxTextElement>x</mdxJsxTextElement>",
+    "<mdx-passthrough-marker data-mdx-slot=\"0:0\"></mdx-passthrough-marker>",
+    "export const toc = [{ depth: 1 }]",
+    "{alert(1)}",
+    "<div>{alert(1)}</div>",
+    '<Tabs items="UI" onClick="alert(1)">x</Tabs>',
+    "<script>export const toc = []</script>",
+  ].join("\n");
+
+  const reparsed = raw({
+    type: "root",
+    children: [{ type: "raw", value: hostile }],
+  }) as unknown as HastNode;
+
+  // Before sanitizing: whatever `rehype-raw` made of that input, none of it
+  // may be a passthrough type. Checking pre-sanitize is the stricter
+  // assertion — post-sanitize the marker walk has already run.
+  const produced = new Set(collectTypes(reparsed));
+  for (const passthrough of MDX_PASSTHROUGH_TYPES) {
+    assert.equal(
+      produced.has(passthrough),
+      false,
+      `rehype-raw produced a ${passthrough} node from corpus HTML, so the passthrough allowlist no longer describes only engine output`,
+    );
+  }
+  assert.deepEqual([...produced].sort(), ["element", "root", "text"]);
+
+  // And the payloads themselves are gone or inert after the pass.
+  rehypeSanitizeCoderDocs()(reparsed);
+  const html = toHtml(reparsed as never);
+  assert.doesNotMatch(html, /<script/i);
+  assert.doesNotMatch(html, /onclick/i);
+  assert.doesNotMatch(html, /mdx-passthrough-marker/);
+});
+
+// --- One pair of tests per passthrough type --------------------------------
+// `MDX_PASSTHROUGH_TYPES` lists five mdast/hast node kinds that only ever
+// originate from this codebase's own remark/MDX pipeline (mdxjsEsm and
+// mdxJsxFlowElement are exercised above through realistic Tabs/Callout
+// trees). For each type: (a) an engine-generated node of that exact `type`
+// survives the sanitize pass verbatim, and (b) a corpus-authored raw-HTML
+// lookalike — a node `rehype-raw` could actually produce from `.md` source,
+// carrying a classic dangerous attribute — is never treated as that
+// passthrough type and gets sanitized like any other raw element. Per the
+// module's PRECONDITION comment, raw HTML reparsed by `rehype-raw` can only
+// ever become plain `element`/`text`/`comment` nodes, never a real mdast/mdx
+// node `type` — pinned directly by the test above; the lookalike cases here
+// are what an attacker gets by naming a tag or attribute after the construct,
+// not by forging the node's `type`.
+//
+// The (b) halves for `<script>`, `onclick`, and `javascript:` overlap the
+// schema tests near the top of this file on purpose: they assert the same
+// outcome reached through the construct each passthrough type describes, so a
+// future change that special-cased one of those constructs would fail here
+// even if the generic tests still passed.
+
+test("mdxjsEsm: an engine-generated ESM node survives with its value untouched", () => {
+  const esm: HastNode = {
+    type: "mdxjsEsm",
+    value: "export const toc = []",
+    children: [],
+  } as HastNode;
+  const tree: HastNode = { type: "root", children: [esm] };
+  rehypeSanitizeCoderDocs()(tree);
+  assert.deepEqual(tree.children, [esm]);
+});
+
+test("mdxjsEsm: a raw HTML lookalike (a <script> tag) never passes through as ESM", () => {
+  // The closest thing raw HTML has to "top-level injected script" is a literal
+  // <script> element; it must be stripped like any other raw <script>, not
+  // preserved the way a real mdxjsEsm node is.
+  const out = sanitizeHtml("<script>export const toc = []</script>");
+  assert.doesNotMatch(out, /<script/i);
+  assert.doesNotMatch(out, /toc/);
+});
+
+test("mdxFlowExpression: an engine-generated flow expression survives verbatim", () => {
+  const expr: HastNode = {
+    type: "mdxFlowExpression",
+    value: "trustedHelper()",
+    children: [],
+  } as HastNode;
+  const tree: HastNode = { type: "root", children: [expr] };
+  rehypeSanitizeCoderDocs()(tree);
+  assert.deepEqual(tree.children, [expr]);
+});
+
+test("mdxFlowExpression: a raw HTML lookalike carrying onclick is sanitized, not passed through", () => {
+  // An author cannot write a real {expression} in .md source; the nearest
+  // raw-HTML lookalike is a block element wrapping braces with a dangerous
+  // attribute. It must come out as a plain, attribute-stripped element.
+  const out = sanitizeHtml('<div onclick="alert(1)">{trustedHelper()}</div>');
+  assert.doesNotMatch(out, /onclick/i);
+  assert.match(out, /\{trustedHelper\(\)\}/);
+});
+
+test("mdxTextExpression: an engine-generated text expression survives verbatim", () => {
+  const expr: HastNode = {
+    type: "mdxTextExpression",
+    value: "trustedVar",
+    children: [],
+  } as HastNode;
+  const tree: HastNode = {
+    type: "root",
+    children: [el("p", [text("value: "), expr])],
+  };
+  rehypeSanitizeCoderDocs()(tree);
+  const p = tree.children?.[0] as HastNode;
+  assert.deepEqual(p.children?.[1], expr);
+});
+
+test("mdxTextExpression: a raw HTML lookalike carrying a javascript: href is sanitized", () => {
+  // The inline-text equivalent of a lookalike: a raw <a> whose visible text
+  // mimics an interpolated value but whose href is a real attack vector.
+  const out = sanitizeHtml('<a href="javascript:alert(1)">{trustedVar}</a>');
+  assert.doesNotMatch(out, /javascript:/i);
+  assert.match(out, /\{trustedVar\}/);
+});
+
+test("mdxJsxFlowElement: a raw HTML lookalike of an unknown component tag is unwrapped, not preserved", () => {
+  // An attacker cannot author a real <Tabs> component from .md, but can write
+  // raw HTML that happens to share a component's tag name in lowercase form
+  // (how parse5 would read unknown custom-element-like tags). `tabs` is not
+  // in the schema's tagNames, so hast-util-sanitize unwraps the element
+  // entirely — attributes disappear along with it, not because they were
+  // individually filtered. Assert that unwrapping directly (byte-identical
+  // to the same markup with no attributes at all), so a regression that
+  // stopped filtering attributes on an *allowed* element would not read as
+  // passing here.
+  const out = sanitizeHtml('<tabs onclick="alert(1)" style="display:none">x</tabs>');
+  assert.equal(out, "x");
+});
+
+test("mdxJsxFlowElement: a raw HTML lookalike of an allowed element strips its dangerous attribute but keeps the element", () => {
+  // The real attribute-filtering path this construct is meant to guard:
+  // a raw element the schema DOES allow (div), shaped like the flow-element
+  // output, with an attacker-controlled attribute.
+  const out = sanitizeHtml('<div onclick="alert(1)">x</div>');
+  assert.doesNotMatch(out, /onclick/i);
+  assert.match(out, /<div>x<\/div>/);
+});
+
+test("mdxJsxTextElement: an engine-generated inline JSX element survives with its attributes untouched", () => {
+  const varEl: HastNode = {
+    type: "mdxJsxTextElement",
+    name: "Var",
+    attributes: [{ type: "mdxJsxAttribute", name: "name", value: "access_url" }],
+    children: [],
+  } as HastNode;
+  const tree: HastNode = { type: "root", children: [el("p", [text("URL: "), varEl])] };
+  rehypeSanitizeCoderDocs()(tree);
+  const p = tree.children?.[0] as HastNode;
+  assert.deepEqual(p.children?.[1], varEl);
+});
+
+test("mdxJsxTextElement: a raw HTML lookalike inline tag with a dangerous attribute is sanitized", () => {
+  // The inline equivalent of the Flow-element lookalike above: a raw <span>
+  // (the one tag the schema allows data-var on) styled to look like the
+  // engine's inline <Var> component but carrying an attacker attribute.
+  const out = sanitizeHtml('<span onclick="alert(1)" data-var="access_url">x</span>');
+  assert.doesNotMatch(out, /onclick/i);
+  assert.match(out, /data-var="access_url"/);
 });
 
 test("an MDX component's own `id`-named JSX attribute is untouched by clobber protection", () => {
