@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useVersionsDocument, type VersionsDocumentBanner } from "./versions-document-client.js";
 
 /** What a build knows about the version it is rendering. */
@@ -34,12 +34,37 @@ export function betaBannerHref(
   return segments.length === 0 ? legacyBase : `${legacyBase}/${segments.join("/")}`;
 }
 
-/** Enabled banner, and a release line or tag: never `main`, never a development line. */
+/**
+ * A `legacyBase` this component may safely turn into a link: an absolute
+ * `https:` URL, no query or fragment, no trailing slash, a non-empty host,
+ * and no leading/trailing whitespace or control characters (which `new URL`
+ * would otherwise trim away silently, masking what the raw value actually
+ * said). The manifest schema already enforces this shape at write time
+ * (`packages/docs-manifest/src/items.ts`), but that is a property of one
+ * producer, not of the value this component receives over the wire — mirrors
+ * `mdx.tsx`'s stance that every href docs-ui renders is checked where it is
+ * used, not trusted from its source.
+ */
+export function isSafeLegacyBase(base: string): boolean {
+  if (base !== base.trim() || base.endsWith("/")) return false;
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === "https:" && url.hostname.length > 0 && url.search === "" && url.hash === ""
+  );
+}
+
+/** Enabled banner with a safe link base, and a release line or tag: never `main`, never a development line. */
 export function shouldShowBetaBanner(
   banner: VersionsDocumentBanner | null | undefined,
   version: BetaBannerVersion | null,
 ): boolean {
   if (!banner?.enabled || version === null) return false;
+  if (!isSafeLegacyBase(banner.legacyBase)) return false;
   return version.id !== "main" && version.channel !== "development";
 }
 
@@ -92,31 +117,52 @@ export function BetaBanner({
   slug: string[];
   /** Test seam; production uses the global fetch. */
   fetchImpl?: typeof fetch;
-  /** Test seam; production uses window.localStorage, tolerating its absence. */
+  /**
+   * Test seam; production uses window.localStorage, tolerating its absence.
+   * Must be a stable reference across renders — an inline object literal
+   * changes identity every render, which recomputes `store` below and can
+   * overwrite a click-set dismissal with a fresh (stale) storage read.
+   */
   storage?: StorageLike | null;
 }) {
   const state = useVersionsDocument(versionsUrl, { fetchImpl });
   const banner = state.status === "ready" ? state.document.banner : null;
   const key = betaBannerStorageKey(banner?.message ?? null);
-  const [dismissed, setDismissed] = useState(false);
   // Recomputed only when the `storage` prop identity changes, not on every
   // render: defaultStorage() would otherwise return a fresh window.localStorage
-  // reference each call, re-triggering the effect below.
+  // reference each call.
   const store = useMemo<StorageLike | null>(
     () => (storage === undefined ? defaultStorage() : storage),
     [storage],
   );
+  // Read synchronously during render (not in an effect) so a dismissed
+  // banner never paints for a frame before disappearing again. `dismissedKey`
+  // records the key that was clicked away this render lifetime; it wins over
+  // a fresh storage read for that same document (a `setItem` that silently
+  // failed should still hide the banner for the page that clicked it) but is
+  // reset — the React-recommended "adjust state during render" pattern, not
+  // an effect — whenever a genuinely new document arrives, so a real refetch
+  // always re-derives dismissal from storage rather than trusting a stale
+  // in-memory flag.
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const [lastBanner, setLastBanner] = useState<VersionsDocumentBanner | null>(null);
+  if (banner !== lastBanner) {
+    setLastBanner(banner);
+    setDismissedKey(null);
+  }
+  const dismissed = dismissedKey === key || (banner !== null && readDismissed(store, key));
 
-  useEffect(() => {
-    if (banner) setDismissed(readDismissed(store, key));
-  }, [banner, key, store]);
-
-  if (!shouldShowBetaBanner(banner, version) || dismissed || banner === null || version === null)
+  // The `banner === null || version === null` half is redundant with
+  // shouldShowBetaBanner above (it already returns false for either) and
+  // exists purely so TypeScript narrows both to non-null below; do not
+  // delete it as dead code, the typecheck depends on it.
+  if (!shouldShowBetaBanner(banner, version) || dismissed || banner === null || version === null) {
     return null;
+  }
 
   const href = betaBannerHref(banner.legacyBase, version, slug);
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a <section> only implies role="region" with an accessible name, and the explicit role documents that contract rather than relying on it implicitly.
+    // biome-ignore lint/a11y/useSemanticElements: the test suite and this component's accessibility contract both target the literal role="region" attribute (queried via `[role="region"]`), not a computed role; a <section aria-label> would compute the same role but the literal attribute is what is asserted and looked up.
     <div
       role="region"
       aria-label="Beta documentation notice"
@@ -132,7 +178,7 @@ export function BetaBanner({
         className="ml-2 rounded px-2 py-1 hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
         onClick={() => {
           writeDismissed(store, key);
-          setDismissed(true);
+          setDismissedKey(key);
         }}
       >
         ×

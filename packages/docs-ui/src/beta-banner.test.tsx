@@ -7,6 +7,7 @@ import {
   BetaBanner,
   betaBannerHref,
   betaBannerStorageKey,
+  isSafeLegacyBase,
   shouldShowBetaBanner,
 } from "./beta-banner.js";
 import { resetVersionsDocumentCache } from "./versions-document-client.js";
@@ -67,7 +68,34 @@ test("betaBannerStorageKey changes with the message so a new message reappears o
   assert.match(betaBannerStorageKey("x"), /^coder-docs-beta-banner:/);
 });
 
-test("BetaBanner renders nothing before data and ships no inline script or style", () => {
+test("isSafeLegacyBase accepts only an absolute https URL with no query, fragment, trailing slash, or masked whitespace", () => {
+  assert.equal(isSafeLegacyBase("javascript:alert(1)"), false);
+  assert.equal(isSafeLegacyBase("data:text/html,x"), false);
+  assert.equal(isSafeLegacyBase("//evil.example/docs"), false);
+  assert.equal(isSafeLegacyBase("http://coder.com/docs"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com/docs/"), false);
+  assert.equal(isSafeLegacyBase(" https://coder.com/docs"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com/docs"), true);
+});
+
+test("shouldShowBetaBanner hides when the manifest's legacyBase is not a safe link", () => {
+  assert.equal(
+    shouldShowBetaBanner(
+      { ...enabled, legacyBase: "javascript:alert(1)" },
+      { id: "2.36", root: false },
+    ),
+    false,
+  );
+  assert.equal(
+    shouldShowBetaBanner(
+      { ...enabled, legacyBase: "//evil.example/docs" },
+      { id: "2.36", root: false },
+    ),
+    false,
+  );
+});
+
+test("BetaBanner renders nothing before data", () => {
   const html = renderToStaticMarkup(
     <BetaBanner
       versionsUrl="/beta-docs/versions.json"
@@ -157,6 +185,48 @@ test(
     });
     await settle();
     assert.equal(container.querySelector('[role="region"]'), null);
+  },
+);
+
+test(
+  "BetaBanner reads a prior dismissal from storage, and shows again once the message changes",
+  { timeout: 5000 },
+  async () => {
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/e.json"
+          version={{ id: "2.36", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch(doc)}
+          storage={memoryStorage({ [betaBannerStorageKey(null)]: "1" })}
+        />,
+      );
+    });
+    await settle();
+    assert.equal(
+      container.querySelector('[role="region"]'),
+      null,
+      "a seeded dismissal hides the banner",
+    );
+
+    resetVersionsDocumentCache();
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/f.json"
+          version={{ id: "2.36", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch({ ...doc, banner: { ...enabled, message: "New text" } })}
+          storage={memoryStorage({ [betaBannerStorageKey(null)]: "1" })}
+        />,
+      );
+    });
+    await settle();
+    assert.ok(
+      container.querySelector('[role="region"]'),
+      "a changed message reappears once even though the old key is dismissed",
+    );
   },
 );
 

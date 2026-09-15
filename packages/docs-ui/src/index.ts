@@ -39,6 +39,7 @@ export {
   BetaBanner,
   betaBannerHref,
   betaBannerStorageKey,
+  isSafeLegacyBase,
   shouldShowBetaBanner,
   type BetaBannerVersion,
 } from "./beta-banner.js";
