@@ -3,9 +3,9 @@
 // before the manifest points at it.
 //
 // What this proves, and what it does not: a green run means the upload
-// completed, that the objects in the store hash to exactly what the publish
-// index says was uploaded, and that this version's build output landed under
-// the asset prefix the plan implies. It is a consistency and liveness gate, so
+// completed, that the objects it reads back hash to what the publish index
+// says was uploaded, and that this version's build output landed under the
+// asset prefix the plan implies. It is a consistency and liveness gate, so
 // the manifest never points at a half-uploaded or mislaid-out prefix. It is
 // not an integrity check on the content, because `_publish.json` is produced
 // by the build job that compiles untrusted coder/coder sources: the hashes it
@@ -54,6 +54,57 @@ export function checkAssetPrefix(index, assetPrefix) {
   return { ok: index.files.some((file) => file.path.startsWith(expected)), expected };
 }
 
+/**
+ * Read the prefix back and return one entry per check, each carrying the line
+ * to print and, when it failed, what to say about it. Printing is left to the
+ * caller so the whole read-back is reachable from a test.
+ *
+ * The prefix is asserted here, not in the CLI: this function is the only path
+ * to the store, so nothing can reach a `get` with a prefix whose shape has not
+ * been proven.
+ *
+ * @param {{ prefix: string; plan: object; basePath: string; token: string; blobGet?: typeof get }} input
+ *   `blobGet` is the injection seam the tests use; production uses `@vercel/blob`'s `get`.
+ */
+export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = get }) {
+  assertArchivePrefix(prefix);
+  const { pagePrefix, assetPrefix } = expectedPrefixes(plan, basePath);
+
+  const read = async (key) => {
+    const result = await blobGet(`${prefix}/${key}`, { access: "private", useCache: false, token });
+    if (!result || !result.stream) return null;
+    return Buffer.from(await new Response(result.stream).arrayBuffer());
+  };
+
+  const indexBytes = await read("_publish.json");
+  if (!indexBytes) {
+    return { checks: [{ ok: false, error: "FAIL _publish.json is missing; the upload did not complete" }] };
+  }
+  const index = JSON.parse(indexBytes.toString("utf8"));
+  const assets = checkAssetPrefix(index, assetPrefix);
+  const checks = [
+    {
+      ok: assets.ok,
+      line: `${assets.ok ? "ok  " : "FAIL"} ${assets.expected}* (build output under the expected asset prefix)`,
+      error: assets.ok
+        ? undefined
+        : `no _publish.json entry starts with ${assets.expected}; this version's build output was laid out somewhere other than the prefix DOCS_BASE_PATH implies`,
+    },
+  ];
+  const expected = new Map(index.files.map((f) => [f.path, f.sha256]));
+  for (const key of [join(pagePrefix, "index.html"), join(assetPrefix, "api/search")]) {
+    const want = expected.get(key);
+    const bytes = await read(key);
+    const got = bytes ? createHash("sha256").update(bytes).digest("hex") : null;
+    const ok = want !== undefined && got === want;
+    checks.push({
+      ok,
+      line: `${ok ? "ok  " : "FAIL"} ${key}${ok ? "" : ` (indexed ${want ?? "no"}, read ${got ?? "nothing"})`}`,
+    });
+  }
+  return { checks };
+}
+
 function flag(args, name) {
   const i = args.indexOf(name);
   return i === -1 ? undefined : args[i + 1];
@@ -68,39 +119,14 @@ if (process.argv[1]?.endsWith("verify.mjs")) {
     process.stderr.write("usage: verify.mjs --prefix versions/<id>/<sha> --plan plan.json\n");
     process.exit(1);
   }
-  assertArchivePrefix(prefix);
   const plan = JSON.parse(await readFile(planFile, "utf8"));
   const basePath = normalizeBasePath(process.env.DOCS_BASE_PATH);
-  const { pagePrefix, assetPrefix } = expectedPrefixes(plan, basePath);
-
-  const read = async (key) => {
-    const result = await get(`${prefix}/${key}`, { access: "private", useCache: false, token });
-    if (!result || !result.stream) return null;
-    return Buffer.from(await new Response(result.stream).arrayBuffer());
-  };
-
-  let failures = 0;
-  const indexBytes = await read("_publish.json");
-  if (!indexBytes) {
-    console.error("FAIL _publish.json is missing; the upload did not complete");
-    process.exit(1);
+  const { checks } = await verifyPrefix({ prefix, plan, basePath, token });
+  for (const check of checks) {
+    if (check.line) console.log(check.line);
+    if (!check.ok && check.error) console.error(check.error);
   }
-  const index = JSON.parse(indexBytes.toString("utf8"));
-  const assets = checkAssetPrefix(index, assetPrefix);
-  console.log(`${assets.ok ? "ok  " : "FAIL"} ${assets.expected}* (build output under the expected asset prefix)`);
-  if (!assets.ok) {
-    console.error(`no _publish.json entry starts with ${assets.expected}; this version's build output was laid out somewhere other than the prefix DOCS_BASE_PATH implies`);
-    failures++;
-  }
-  const expected = new Map(index.files.map((f) => [f.path, f.sha256]));
-  for (const key of [join(pagePrefix, "index.html"), join(assetPrefix, "api/search")]) {
-    const want = expected.get(key);
-    const bytes = await read(key);
-    const got = bytes ? createHash("sha256").update(bytes).digest("hex") : null;
-    const ok = want !== undefined && got === want;
-    console.log(`${ok ? "ok  " : "FAIL"} ${key}${ok ? "" : ` (indexed ${want ?? "no"}, read ${got ?? "nothing"})`}`);
-    if (!ok) failures++;
-  }
+  const failures = checks.filter((check) => !check.ok).length;
   if (failures > 0) {
     console.error(`${failures} check(s) failed; the manifest must not point at ${prefix}`);
     process.exit(1);

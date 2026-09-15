@@ -98,9 +98,25 @@ test("normalizeRouterBasePath accepts empty and single-segment paths only", () =
   assert.throws(() => normalizeRouterBasePath("/a?x"), /query/);
 });
 
-test("normalizeRouterBasePath rejects relative segments, percent-encoded or not", () => {
-  for (const value of ["/..", "/.", "/a/../b", "/a/./b", "/a/..", "/%2e%2e", "/%2E%2E/b", "/a/%2e./b", "/a/.%2E/b"]) {
-    assert.throws(() => normalizeRouterBasePath(value), /relative segment/, `accepted ${value}`);
+test("normalizeRouterBasePath rejects traversal segments, percent-encoded or not", () => {
+  for (const value of [
+    "/..",
+    "/.",
+    "/a/../b",
+    "/a/./b",
+    "/a/..",
+    "/%2e%2e",
+    "/%2E%2E/b",
+    "/a/%2e./b",
+    "/a/.%2E/b",
+    // An encoded separator escapes the prefix just as well, once something
+    // downstream decodes it: the same set the router rejects in a request path.
+    "/beta-docs/..%2f..%2f",
+    "/beta-docs/..%2F",
+    "/a/%5c../b",
+    "/a/..%5C",
+  ]) {
+    assert.throws(() => normalizeRouterBasePath(value), /traversal segment/, `accepted ${value}`);
   }
   // A dot inside a segment is an ordinary character.
   assert.equal(normalizeRouterBasePath("/docs.beta/v2"), "/docs.beta/v2");

@@ -64,18 +64,20 @@ export function assertPublishInputs(env) {
   }
 }
 
-/**
- * A `.` or `..` segment, percent-encoded or not. The base path is joined onto
- * archive keys, asset prefixes, and router paths, so a relative segment would
- * let it name something outside the tree it is supposed to prefix. `%2e` is
- * the only encoding that matters here: the decoders downstream resolve it to a
- * dot, and matching case-insensitively covers `%2E` and every mixed spelling.
- *
- * @param {string} segment
- */
-function isRelativeSegment(segment) {
-  const decoded = segment.replace(/%2e/gi, ".");
-  return decoded === "." || decoded === "..";
+// A segment that is exactly `.`/`..`, or that percent-encodes a dot, slash, or
+// backslash. The base path is joined onto archive keys, asset prefixes, and
+// forwarded router paths, so such a segment could name something outside the
+// tree it is supposed to prefix once a downstream object-store gateway
+// percent-decodes it and resolves the dot segments. This is the same rule
+// `apps/router/lib/archive.ts` applies to a request path: what the router
+// refuses to accept from a reader must not arrive through configuration
+// instead.
+const RELATIVE_SEGMENT = /^\.\.?$/;
+const ENCODED_TRAVERSAL = /%2e|%2f|%5c/i;
+
+/** @param {string} segment */
+function isTraversalSegment(segment) {
+  return RELATIVE_SEGMENT.test(segment) || ENCODED_TRAVERSAL.test(segment);
 }
 
 /** "" or "/segment[/segment]" with no trailing slash; anything else throws. */
@@ -87,8 +89,8 @@ export function normalizeBasePath(value) {
   if (segments.some((segment) => segment === "")) {
     throw new Error(`DOCS_BASE_PATH has an empty segment: ${value}`);
   }
-  if (segments.some(isRelativeSegment)) {
-    throw new Error(`DOCS_BASE_PATH has a relative segment: ${value}`);
+  if (segments.some(isTraversalSegment)) {
+    throw new Error(`DOCS_BASE_PATH has a traversal segment: ${value}`);
   }
   return trimmed;
 }

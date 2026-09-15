@@ -10,7 +10,10 @@ const ARCHIVE_PREFIX = /^versions\/(\d+\.\d+(\.\d+)?|main)\/[0-9a-f]{40}$/;
 export function archivePrefix({ id, sha }) {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`sha must be a 40-hex commit: ${sha}`);
   if (!/^(\d+\.\d+(\.\d+)?|main)$/.test(id)) throw new Error(`id must be X.Y, X.Y.Z, or main: ${id}`);
-  return `versions/${id}/${sha}`;
+  // The per-field checks above exist for their error messages; ARCHIVE_PREFIX
+  // stays the one authority on the shape, so the constructor and the assertion
+  // can never drift apart.
+  return assertArchivePrefix(`versions/${id}/${sha}`);
 }
 
 /**
@@ -79,11 +82,13 @@ export async function uploadDir({ dir, prefix, token, concurrency = 16, blobPut 
       const file = files[next++];
       if (!byPath.has(file)) throw new Error(`${file} is not in _publish.json`);
       const body = await readFile(path.join(dir, ...file.split("/")));
+      // The key-derived options are spread first: a field added to that helper
+      // later must never be able to override the flags that follow it.
       const result = await blobPut(`${prefix}/${file}`, body, {
+        ...uploadOptionsFor(file),
         access: "private",
         addRandomSuffix: false,
         allowOverwrite: true,
-        ...uploadOptionsFor(file),
         token,
       });
       storeOrigin ??= new URL(result.url).origin;

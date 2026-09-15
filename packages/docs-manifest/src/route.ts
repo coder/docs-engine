@@ -11,23 +11,25 @@ export interface RouteTarget {
   versionId: string;
 }
 
-/**
- * A `.` or `..` segment, percent-encoded or not. The base path is stripped
- * from incoming pathnames and joined back onto the path forwarded to a version
- * deployment, so a relative segment would let it address something other than
- * the subtree it is supposed to prefix. `%2e` is the only encoding that
- * matters: the decoders downstream resolve it to a dot, and matching
- * case-insensitively covers `%2E` and every mixed spelling.
- */
-function isRelativeSegment(segment: string): boolean {
-  const decoded = segment.replace(/%2e/gi, ".");
-  return decoded === "." || decoded === "..";
+// A segment that is exactly `.`/`..`, or that percent-encodes a dot, slash, or
+// backslash. The base path is stripped from incoming pathnames and joined back
+// onto the path forwarded to a version deployment, so such a segment could
+// address something other than the subtree it is supposed to prefix once a
+// downstream object-store gateway percent-decodes it and resolves the dot
+// segments. This is the same rule the router applies to a request path: what
+// the router refuses to accept from a reader must not arrive through
+// configuration instead.
+const RELATIVE_SEGMENT = /^\.\.?$/;
+const ENCODED_TRAVERSAL = /%2e|%2f|%5c/i;
+
+function isTraversalSegment(segment: string): boolean {
+  return RELATIVE_SEGMENT.test(segment) || ENCODED_TRAVERSAL.test(segment);
 }
 
 /**
  * Validate the router's base path (for example `/beta-docs`): empty, or a
- * leading slash followed by non-empty, non-relative segments with no trailing
- * slash, query, or fragment. Throws on anything else so a misconfigured
+ * leading slash followed by non-empty, non-traversing segments with no
+ * trailing slash, query, or fragment. Throws on anything else so a misconfigured
  * deployment fails at startup instead of routing every request to null.
  */
 export function normalizeRouterBasePath(basePath: string | undefined): string {
@@ -39,8 +41,8 @@ export function normalizeRouterBasePath(basePath: string | undefined): string {
   if (segments.some((segment) => segment === "")) {
     throw new Error(`router base path has an empty segment: ${basePath}`);
   }
-  if (segments.some(isRelativeSegment)) {
-    throw new Error(`router base path has a relative segment: ${basePath}`);
+  if (segments.some(isTraversalSegment)) {
+    throw new Error(`router base path has a traversal segment: ${basePath}`);
   }
   return trimmed;
 }
