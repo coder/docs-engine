@@ -2,6 +2,7 @@
 
 The router is the one production deployment readers will reach once the reverse proxy targets it.
 Its `proxy.ts` reads the version manifest from Global Config and rewrites every request to the version deployment the manifest names; `/versions.json` publishes the manifest without deployment URLs.
+`/versions.json` also carries a `banner` field, the beta banner switch, read by the docs builds at runtime.
 It has no pages of its own beyond a 404 and a placeholder root shown only when no mainline is published.
 
 ## Routing rules
@@ -13,7 +14,6 @@ It has no pages of its own beyond a 404 and a placeholder root shown only when n
 - `ROUTER_BASE_PATH` (for example `/beta-docs`) is stripped before matching and kept in the forwarded path.
 - A path containing `//` or a backslash is rejected outright, since either could resolve against a different origin once joined with a deployment URL.
 - Under a configured `ROUTER_BASE_PATH`, the router's own routes move under it too: `<basePath>/versions.json` (and `<basePath>/versions.json/`) and `<basePath>/favicon.ico` (any case) are rewritten internally back to the root-mounted `/versions.json` and `/favicon.ico` handlers before anything is proxied upstream.
-- `banner`: `{ enabled, legacyBase, betaBase, message? }`, the beta banner switch; exposed in `/versions.json` as `banner` and read by the docs builds at runtime.
 
 Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's deployment, so every non-mainline version build sets `assetPrefix` to `/@<id>`.
 
