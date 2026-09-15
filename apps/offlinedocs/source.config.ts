@@ -5,7 +5,13 @@ import { defineConfig, defineDocs } from "fumadocs-mdx/config";
 // `docs.schema` is `coderPageSchema` (not fumadocs' default `pageSchema`) so a
 // page's `premium_callout`/`experiments` frontmatter survives fumadocs-mdx's
 // frontmatter validation instead of being silently stripped.
-export const docs = defineDocs({ dir: "content/docs", docs: { schema: coderPageSchema } });
+// `includeProcessedMarkdown` keeps each page's post-rendered Markdown
+// (`page.data.getText`), which the routes under app/llms.mdx/ serve as that
+// page's Markdown twin and llms-full.txt concatenates.
+export const docs = defineDocs({
+  dir: "content/docs",
+  docs: { schema: coderPageSchema, postprocess: { includeProcessedMarkdown: true } },
+});
 
 // A static export has no deployment to ask, so premium and experimental
 // blocks are resolved here: every block renders, labelled for an OSS reader.
