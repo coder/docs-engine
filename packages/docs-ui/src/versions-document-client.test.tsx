@@ -145,3 +145,97 @@ test("useVersionsDocument reports error and stays hidden-safe on failure", async
   });
   assert.equal(container.querySelector("span")?.getAttribute("data-status"), "error");
 });
+
+test("useVersionsDocument does not loop when a consumer passes a fresh fetchImpl identity every render", async () => {
+  let calls = 0;
+  let renders = 0;
+  function InlineProbe({ url }: { url: string }) {
+    renders += 1;
+    const state = useVersionsDocument(url, {
+      // A new function identity on every render, on purpose: this is the
+      // shape M1 flagged as a re-render loop before the ref + bail-out fix.
+      fetchImpl: (async () => {
+        calls += 1;
+        return new Response(JSON.stringify(good), { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+    return <span data-status={state.status} />;
+  }
+  await act(async () => {
+    root.render(<InlineProbe url="/beta-docs/versions.json" />);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  assert.ok(renders < 5, `expected fewer than 5 renders, got ${renders}`);
+  assert.equal(calls, 1);
+});
+
+test("useVersionsDocument caches a failure: two consumers of a failing url share one fetch call and both report error", async () => {
+  let calls = 0;
+  const fetchImpl = fakeFetch(() => {
+    calls += 1;
+    return new Response("nope", { status: 500 });
+  });
+  await act(async () => {
+    root.render(
+      <>
+        <Probe url="/failing.json" fetchImpl={fetchImpl} onState={() => {}} />
+        <Probe url="/failing.json" fetchImpl={fetchImpl} onState={() => {}} />
+      </>,
+    );
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  assert.equal(calls, 1);
+  assert.equal(container.querySelectorAll('[data-status="error"]').length, 2);
+});
+
+test("fetchVersionsDocument forwards an AbortSignal that the timeout aborts", async () => {
+  let observedSignal: AbortSignal | undefined;
+  const fetchImpl = ((_url: string, init?: RequestInit) => {
+    observedSignal = init?.signal ?? undefined;
+    assert.ok(observedSignal instanceof AbortSignal);
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      );
+    });
+  }) as unknown as typeof fetch;
+  const result = await fetchVersionsDocument("/x", { fetchImpl, timeoutMs: 10 });
+  assert.equal(result, null);
+  assert.equal(observedSignal?.aborted, true);
+});
+
+test("unmounting mid-flight does not throw or update state after unmount", async () => {
+  const localContainer = document.createElement("div");
+  document.body.appendChild(localContainer);
+  const localRoot = createRoot(localContainer);
+  let resolveFetch: (response: Response) => void = () => {};
+  const fetchImpl = (() =>
+    new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    })) as unknown as typeof fetch;
+  const errors: unknown[] = [];
+  const originalConsoleError = console.error;
+  console.error = (...args: unknown[]) => {
+    errors.push(args);
+  };
+  try {
+    await act(async () => {
+      localRoot.render(<Probe url="/late.json" fetchImpl={fetchImpl} onState={() => {}} />);
+    });
+    await act(async () => {
+      localRoot.unmount();
+    });
+    assert.doesNotThrow(() => resolveFetch(new Response(JSON.stringify(good), { status: 200 })));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  } finally {
+    console.error = originalConsoleError;
+    localContainer.remove();
+  }
+  assert.deepEqual(errors, []);
+});

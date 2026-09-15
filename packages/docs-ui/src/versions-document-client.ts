@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * The parts of the router's /versions.json this package reads. The document
@@ -78,7 +78,9 @@ export async function fetchVersionsDocument(
 }
 
 // One in-flight or settled request per url for the life of the page, so the
-// banner and the picker share a fetch instead of racing two.
+// banner and the picker share a fetch instead of racing two. Keyed by url
+// only: the first caller's fetchImpl is the one used for that url for the
+// page's life, so tests must call resetVersionsDocumentCache() between cases.
 const cache = new Map<string, Promise<VersionsDocumentShape | null>>();
 
 /** Test seam: forget cached documents between cases. */
@@ -101,16 +103,27 @@ export function useVersionsDocument(
   options: { fetchImpl?: typeof fetch } = {},
 ): VersionsDocumentState {
   const [state, setState] = useState<VersionsDocumentState>({ status: "loading", document: null });
-  const { fetchImpl } = options;
+  // A ref, not a dependency: an inline fetchImpl has a new identity every
+  // render, and depending on it would re-run the effect forever once paired
+  // with the state bail-out below settles on an unchanging reference.
+  const fetchImplRef = useRef(options.fetchImpl);
+  fetchImplRef.current = options.fetchImpl;
   useEffect(() => {
     let cancelled = false;
-    load(url, fetchImpl).then((document) => {
+    load(url, fetchImplRef.current).then((document) => {
       if (cancelled) return;
-      setState(document ? { status: "ready", document } : { status: "error", document: null });
+      const next: VersionsDocumentState = document
+        ? { status: "ready", document }
+        : { status: "error", document: null };
+      // Bail out of the object always being fresh so a consumer whose
+      // fetchImpl identity changes every render does not loop forever.
+      setState((prev) =>
+        prev.status === next.status && prev.document === next.document ? prev : next,
+      );
     });
     return () => {
       cancelled = true;
     };
-  }, [url, fetchImpl]);
+  }, [url]);
   return state;
 }
