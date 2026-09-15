@@ -7,9 +7,6 @@
   "osvVulnerabilityAlerts": true,
   "schedule": ["before 6am on monday"],
   "rangeStrategy": "pin",
-  "npm": {
-    "fileMatch": ["(^|/)package\\.json$", "(^|/)pnpm-workspace\\.yaml$"]
-  },
   "packageRules": [
     {
       "groupName": "fumadocs",

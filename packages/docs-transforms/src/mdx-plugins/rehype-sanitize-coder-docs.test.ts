@@ -456,7 +456,11 @@ test("sanitizes attacker attributes on raw HTML nested in a Callout", () => {
 // tag/attribute after the construct, not by forging the node's `type`.
 
 test("mdxjsEsm: an engine-generated ESM node survives with its value untouched", () => {
-  const esm: HastNode = { type: "mdxjsEsm", value: "export const toc = []", children: [] } as HastNode;
+  const esm: HastNode = {
+    type: "mdxjsEsm",
+    value: "export const toc = []",
+    children: [],
+  } as HastNode;
   const tree: HastNode = { type: "root", children: [esm] };
   rehypeSanitizeCoderDocs()(tree);
   assert.deepEqual(tree.children, [esm]);
@@ -514,15 +518,27 @@ test("mdxTextExpression: a raw HTML lookalike carrying a javascript: href is san
   assert.match(out, /\{trustedVar\}/);
 });
 
-test("mdxJsxFlowElement: a raw HTML lookalike of a component tag strips its dangerous attribute", () => {
+test("mdxJsxFlowElement: a raw HTML lookalike of an unknown component tag is unwrapped, not preserved", () => {
   // An attacker cannot author a real <Tabs> component from .md, but can write
   // raw HTML that happens to share a component's tag name in lowercase form
-  // (how parse5 would read unknown custom-element-like tags) with an
-  // attacker-controlled attribute. It must be treated as ordinary raw HTML —
-  // event handlers and inline style stripped — never specially preserved.
+  // (how parse5 would read unknown custom-element-like tags). `tabs` is not
+  // in the schema's tagNames, so hast-util-sanitize unwraps the element
+  // entirely — attributes disappear along with it, not because they were
+  // individually filtered. Assert that unwrapping directly (byte-identical
+  // to the same markup with no attributes at all), so a regression that
+  // stopped filtering attributes on an *allowed* element would not read as
+  // passing here.
   const out = sanitizeHtml('<tabs onclick="alert(1)" style="display:none">x</tabs>');
+  assert.equal(out, "x");
+});
+
+test("mdxJsxFlowElement: a raw HTML lookalike of an allowed element strips its dangerous attribute but keeps the element", () => {
+  // The real attribute-filtering path this construct is meant to guard:
+  // a raw element the schema DOES allow (div), shaped like the flow-element
+  // output, with an attacker-controlled attribute.
+  const out = sanitizeHtml('<div onclick="alert(1)">x</div>');
   assert.doesNotMatch(out, /onclick/i);
-  assert.doesNotMatch(out, /style=/i);
+  assert.match(out, /<div>x<\/div>/);
 });
 
 test("mdxJsxTextElement: an engine-generated inline JSX element survives with its attributes untouched", () => {
