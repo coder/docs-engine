@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureItems } from "./test-fixtures.js";
-import { lineKey, parseManifestItems, tagKey } from "./items.js";
-import { assembleVersionsDocument, compareVersionIdsDesc, deriveSupportMatrix } from "./versions-document.js";
+import { BANNER_KEY, lineKey, parseManifestItems, tagKey } from "./items.js";
+import {
+  assembleVersionsDocument,
+  compareVersionIdsDesc,
+  deriveSupportMatrix,
+} from "./versions-document.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
@@ -128,6 +132,25 @@ test("carries the development section and tolerates an empty manifest", () => {
     lines: [],
     development: null,
     tags: [],
+    banner: null,
+  });
+});
+
+test("assembleVersionsDocument carries the banner item, or null when absent", () => {
+  const generatedAt = new Date("2026-09-15T12:00:00Z");
+  assert.equal(assembleVersionsDocument(parseManifestItems({}), generatedAt).banner, null);
+  const withBanner = parseManifestItems({
+    [BANNER_KEY]: {
+      enabled: true,
+      legacyBase: "https://coder.com/docs",
+      betaBase: "https://coder.com/beta-docs",
+    },
+  });
+  assert.deepEqual(assembleVersionsDocument(withBanner, generatedAt).banner, {
+    enabled: true,
+    legacyBase: "https://coder.com/docs",
+    betaBase: "https://coder.com/beta-docs",
+    message: null,
   });
 });
 
@@ -139,5 +162,10 @@ test("derives the support matrix from the version config's channels", () => {
     { id: "2.29", label: "v2.29", ref: "v2.29.19", channel: "esr" },
     { id: "main", label: "main", ref: "main", channel: "development" },
   ]);
-  assert.deepEqual(matrix, { "2.37": "mainline", "2.36": "stable", "2.35": "security", "2.29": "esr" });
+  assert.deepEqual(matrix, {
+    "2.37": "mainline",
+    "2.36": "stable",
+    "2.35": "security",
+    "2.29": "esr",
+  });
 });
