@@ -7,9 +7,9 @@ catalog:
   "@types/react-dom": 19.2.3
   "@vercel/blob": 2.8.0
   "@vercel/global-config": 1.5.1
-  fumadocs-core: 16.10.5
-  fumadocs-mdx: 15.0.12
-  fumadocs-ui: 16.10.5
+  fumadocs-core: 16.15.11
+  fumadocs-mdx: 15.4.1
+  fumadocs-ui: 16.15.11
   next: 16.3.4
   react: 19.2.7
   react-dom: 19.2.7
