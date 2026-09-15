@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "vulnerabilityAlerts": {
+    "enabled": true
+  },
+  "osvVulnerabilityAlerts": true,
+  "schedule": ["before 6am on monday"],
+  "rangeStrategy": "pin",
+  "npm": {
+    "fileMatch": ["(^|/)package\\.json$", "(^|/)pnpm-workspace\\.yaml$"]
+  },
+  "packageRules": [
+    {
+      "groupName": "fumadocs",
+      "matchPackageNames": ["fumadocs-*"]
+    }
+  ]
+}
