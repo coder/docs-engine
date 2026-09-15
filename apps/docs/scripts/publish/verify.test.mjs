@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { checkAssetPrefix, expectedPrefixes } from "./verify.mjs";
+import { checkAssetPrefix, expectedPrefixes, verifyPrefix } from "./verify.mjs";
 
 const line = (id, root) => ({ id, label: `v${id}`, ref: `release/${id}`, root });
 const index = (...paths) => ({ files: paths.map((path) => ({ path, sha256: "a".repeat(64), bytes: 1 })) });
@@ -31,4 +32,80 @@ test("the asset check demands build output under the prefix the plan implies", (
   assert.equal(checkAssetPrefix(index("beta-docs/@2.36/index.html"), "beta-docs/@2.36").ok, false);
   // With no base path the root version's assets are bare.
   assert.equal(checkAssetPrefix(index("_next/static/chunks/a.js"), "").ok, true);
+});
+
+const sha = "5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+const prefix = `versions/2.36/${sha}`;
+const plan = line("2.36", false);
+const hash = (body) => createHash("sha256").update(body).digest("hex");
+
+/**
+ * A store holding one laid-out version: the two keys verify reads back, one
+ * fingerprinted asset so the asset-prefix check passes, and the index.
+ */
+function fakeStore(overrides = {}) {
+  const page = "<!doctype html>";
+  const search = "[]";
+  const objects = {
+    "beta-docs/@2.36/index.html": page,
+    "beta-docs/@2.36/api/search": search,
+    ...overrides,
+  };
+  const files = [
+    { path: "beta-docs/@2.36/index.html", sha256: hash(page), bytes: page.length },
+    { path: "beta-docs/@2.36/api/search", sha256: hash(search), bytes: search.length },
+    { path: "beta-docs/@2.36/_next/static/chunks/a.js", sha256: hash("export {};"), bytes: 10 },
+  ];
+  const store = new Map(Object.entries(objects).map(([key, body]) => [`${prefix}/${key}`, body]));
+  store.set(`${prefix}/_publish.json`, JSON.stringify({ version: 1, files }));
+  const reads = [];
+  const blobGet = async (key) => {
+    reads.push(key);
+    const body = store.get(key);
+    return body === undefined ? null : { stream: new Response(body).body };
+  };
+  return { blobGet, reads };
+}
+
+test("verifyPrefix passes when every key it reads back matches the index", async () => {
+  const { blobGet, reads } = fakeStore();
+  const { checks } = await verifyPrefix({ prefix, plan, basePath: "/beta-docs", token: "t", blobGet });
+  assert.deepEqual(
+    checks.map((check) => check.ok),
+    [true, true, true],
+  );
+  assert.deepEqual(reads, [
+    `${prefix}/_publish.json`,
+    `${prefix}/beta-docs/@2.36/index.html`,
+    `${prefix}/beta-docs/@2.36/api/search`,
+  ]);
+});
+
+test("verifyPrefix fails a key whose bytes do not hash to what the index recorded", async () => {
+  const { blobGet } = fakeStore({ "beta-docs/@2.36/index.html": "<!doctype html><!-- swapped -->" });
+  const { checks } = await verifyPrefix({ prefix, plan, basePath: "/beta-docs", token: "t", blobGet });
+  const failed = checks.filter((check) => !check.ok);
+  assert.equal(failed.length, 1);
+  assert.match(failed[0].line, /^FAIL beta-docs\/@2\.36\/index\.html \(indexed [0-9a-f]{64}, read [0-9a-f]{64}\)$/);
+});
+
+test("verifyPrefix proves the prefix shape before it reads anything from the store", async () => {
+  // The read-back is the only path to the store, so a prefix that could
+  // address another version's objects must never reach a get.
+  for (const bad of [`${prefix}/../main/${sha}`, `/${prefix}`, `versions/2.36/${sha.toUpperCase()}`, "versions/evil/x"]) {
+    const blobGet = async () => assert.fail(`read the store under ${bad}`);
+    await assert.rejects(
+      () => verifyPrefix({ prefix: bad, plan, basePath: "/beta-docs", token: "t", blobGet }),
+      /versions\/<id>\/<sha>/,
+      `accepted ${bad}`,
+    );
+  }
+});
+
+test("a prefix with no _publish.json fails as an incomplete upload", async () => {
+  const blobGet = async () => null;
+  const { checks } = await verifyPrefix({ prefix, plan, basePath: "/beta-docs", token: "t", blobGet });
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].ok, false);
+  assert.match(checks[0].error, /_publish\.json is missing/);
 });

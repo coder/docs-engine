@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./path-safety": {
+      "types": "./dist/path-safety.d.ts",
+      "default": "./dist/path-safety.js"
     }
   },
   "bin": {

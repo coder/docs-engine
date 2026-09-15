@@ -1,4 +1,5 @@
 import type { Manifest } from "./items.js";
+import { normalizeConfiguredBasePath } from "./path-safety.js";
 
 export const VERSION_SIGIL = "@";
 
@@ -12,20 +13,12 @@ export interface RouteTarget {
 }
 
 /**
- * Validate the router's base path (for example `/beta-docs`): empty, or a
- * leading slash followed by non-empty segments with no trailing slash, query,
- * or fragment. Throws on anything else so a misconfigured deployment fails at
- * startup instead of routing every request to null.
+ * Validate the router's base path (for example `/beta-docs`). The rule itself
+ * lives in `path-safety.js`, shared with the request-path check and with the
+ * single-version build's `DOCS_BASE_PATH`, so the three cannot drift.
  */
 export function normalizeRouterBasePath(basePath: string | undefined): string {
-  if (basePath === undefined || basePath === "") return "";
-  if (!basePath.startsWith("/")) throw new Error(`router base path needs a leading slash: ${basePath}`);
-  if (/[?#]/.test(basePath)) throw new Error(`router base path cannot carry a query or fragment: ${basePath}`);
-  const trimmed = basePath.endsWith("/") ? basePath.slice(0, -1) : basePath;
-  if (trimmed.slice(1).split("/").some((segment) => segment === "")) {
-    throw new Error(`router base path has an empty segment: ${basePath}`);
-  }
-  return trimmed;
+  return normalizeConfiguredBasePath(basePath, "router base path");
 }
 
 function stripBasePath(pathname: string, basePath: string): string | null {

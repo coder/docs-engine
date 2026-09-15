@@ -10,6 +10,19 @@ export function parseLsRemote(text) {
   for (const line of text.split("\n")) {
     const [sha, ref] = line.trim().split(/\s+/);
     if (!sha || !ref) continue;
+    // Whatever `git ls-remote` prints, only a 40-hex object name is a sha. The
+    // shas parsed here end up in manifest comparisons and, downstream, in
+    // archive prefixes, so a line that is not shaped like a ref line is
+    // skipped outright rather than stored as one — the same treatment the tag
+    // filter below gives a name that is not a release tag.
+    //
+    // Say so on stderr: a dropped line makes the ref look absent, and
+    // "reconcile could not read this line" is a different problem from "the
+    // ref is gone" for whoever is reading the drift report.
+    if (!/^[0-9a-f]{40}$/.test(sha)) {
+      process.stderr.write(`[reconcile] ignoring ls-remote line with no object name: ${line.trim()}\n`);
+      continue;
+    }
     if (ref.startsWith("refs/heads/")) heads[ref.slice("refs/heads/".length)] = sha;
     else if (ref.startsWith("refs/tags/")) {
       const name = ref.slice("refs/tags/".length);

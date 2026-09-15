@@ -44,6 +44,32 @@ test("normalizeBasePath accepts empty or a single leading-slash path", () => {
   assert.throws(() => normalizeBasePath("/a//b"), /empty segment/);
 });
 
+test("normalizeBasePath rejects traversal segments, percent-encoded or not", () => {
+  for (const value of [
+    "/..",
+    "/.",
+    "/a/../b",
+    "/a/./b",
+    "/a/..",
+    "/%2e%2e",
+    "/%2E%2E/b",
+    "/a/%2e./b",
+    "/a/.%2E/b",
+    "/a/%2e",
+    // An encoded separator escapes the prefix just as well, once something
+    // downstream decodes it: the same set apps/router/lib/archive.ts rejects.
+    "/beta-docs/..%2f..%2f",
+    "/beta-docs/..%2F",
+    "/a/%5c../b",
+    "/a/..%5C",
+  ]) {
+    assert.throws(() => normalizeBasePath(value), /traversal segment/, `accepted ${value}`);
+  }
+  // A dot inside a segment is an ordinary character.
+  assert.equal(normalizeBasePath("/docs.beta/v2"), "/docs.beta/v2");
+  assert.equal(normalizeBasePath("/...."), "/....");
+});
+
 test("assertPublishInputs is a no-op when DOCS_PUBLISH is unset", () => {
   assert.doesNotThrow(() => assertPublishInputs({}));
   assert.doesNotThrow(() => assertPublishInputs({ DOCS_PUBLISH: "0" }));
