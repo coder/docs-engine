@@ -64,3 +64,24 @@ test("the publish index records every file with its hash and type", () => {
   });
   assert.throws(() => buildPublishIndex({ engine: "short", entries: [] }), /engine/);
 });
+
+test("the markdown twins and the llms index files are served as plain text", () => {
+  assert.equal(contentTypeFor("beta-docs/@2.36/llms.mdx/admin/users.md"), "text/markdown; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/llms.mdx/index.md"), "text/markdown; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/@2.36/llms.txt"), "text/plain; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/@2.36/llms-full.txt"), "text/plain; charset=utf-8");
+});
+
+test("the markdown twins and llms index files lay out under the page prefix, not the asset prefix", () => {
+  const plan = layoutPlan({
+    basePath: "/beta-docs",
+    assetPrefix: "/beta-docs/@2.36",
+    files: ["@2.36/llms.mdx/admin/users.md", "@2.36/llms.txt", "@2.36/llms-full.txt", "_next/static/chunks/a.js"],
+  });
+  assert.deepEqual(plan.moves, [
+    { from: "@2.36/llms.mdx/admin/users.md", to: "beta-docs/@2.36/llms.mdx/admin/users.md" },
+    { from: "@2.36/llms.txt", to: "beta-docs/@2.36/llms.txt" },
+    { from: "@2.36/llms-full.txt", to: "beta-docs/@2.36/llms-full.txt" },
+    { from: "_next/static/chunks/a.js", to: "beta-docs/@2.36/_next/static/chunks/a.js" },
+  ]);
+});

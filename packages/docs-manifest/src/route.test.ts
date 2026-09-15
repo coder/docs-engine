@@ -138,3 +138,19 @@ test("objectPath maps directories to index.html, redirects bare page paths, and 
   assert.deepEqual(objectPath("/beta-docs/api/search"), { kind: "object", key: "beta-docs/api/search" });
   assert.deepEqual(objectPath("/beta-docs/admin/index.txt"), { kind: "object", key: "beta-docs/admin/index.txt" });
 });
+
+test("objectPath treats everything under an llms.mdx directory as a file", () => {
+  // The per-page markdown twins are a plain-text channel: a request for one
+  // must resolve to an object, never to the directory redirect a page gets.
+  assert.deepEqual(objectPath("/llms.mdx/index.md"), { kind: "object", key: "llms.mdx/index.md" });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/llms.mdx/admin/users.md"), { kind: "object", key: "beta-docs/@2.36/llms.mdx/admin/users.md" });
+  // Extensionless, the shape fumadocs' own convention uses: still a file, so
+  // such a request 404s where it is unpublished instead of being redirected to
+  // a directory that cannot exist.
+  assert.deepEqual(objectPath("/beta-docs/@2.36/llms.mdx/admin"), { kind: "object", key: "beta-docs/@2.36/llms.mdx/admin" });
+  assert.deepEqual(objectPath("/beta-docs/llms.txt"), { kind: "object", key: "beta-docs/llms.txt" });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/llms-full.txt"), { kind: "object", key: "beta-docs/@2.36/llms-full.txt" });
+  // Only an `llms.mdx` DIRECTORY segment counts; an ordinary page path is
+  // still a directory redirect.
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin"), { kind: "redirect", location: "/beta-docs/@2.36/admin/" });
+});

@@ -27,6 +27,13 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
 const TYPES = new Map([
   [".html", "text/html; charset=utf-8"],
   [".txt", "text/plain; charset=utf-8"],
+  // The per-page markdown twins under `llms.mdx/` (`llms.txt` and
+  // `llms-full.txt` are covered by `.txt` above). Every machine-readable
+  // output compiled from the untrusted corpus is served as plain text, never
+  // as HTML, and always with `nosniff`: refer to `app/llms.mdx/` and to the
+  // "Security: the corpus is untrusted" section of
+  // packages/docs-transforms/README.md.
+  [".md", "text/markdown; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"],
   [".mjs", "text/javascript; charset=utf-8"],
   [".css", "text/css; charset=utf-8"],
