@@ -13,6 +13,15 @@ export interface DocsPageData extends PageData {
   body: MDXContent;
   toc: TableOfContents;
   full?: boolean;
+  /**
+   * The page's post-rendered Markdown, which `fumadocs-mdx` adds to every page
+   * of a collection configured with
+   * `postprocess: { includeProcessedMarkdown: true }`. Declared optional so a
+   * loader output without it stays assignable to this type; the routes that
+   * serve the markdown twins name the missing collection option instead of
+   * publishing empty files.
+   */
+  getText?: (type: "raw" | "processed") => Promise<string>;
 }
 
 /**

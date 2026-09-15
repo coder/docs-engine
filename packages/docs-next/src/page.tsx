@@ -3,6 +3,8 @@ import { createRelativeLink } from "fumadocs-ui/mdx";
 import { getMDXComponents } from "@coder/docs-ui";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { markdownTwinUrl } from "./llms.js";
+import { PageActions, type PageActionsOption } from "./page-actions.js";
 import type { DocsSource } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
@@ -19,8 +21,16 @@ type DocsRouteProps = {
  * `generateStaticParams`, `generateMetadata`, and `dynamicParams`.
  */
 export interface DocsPageOptions {
-  /** Base path the site is served under, applied to root-relative image URLs. */
+  /**
+   * Base path the site is served under, applied to root-relative image URLs
+   * and to the page's markdown-twin URL.
+   */
   assetBasePath?: string;
+  /**
+   * The page-actions row under the description (Copy Markdown, Open); refer to
+   * `PageActionsOption`. Defaults to the whole row.
+   */
+  pageActions?: PageActionsOption;
 }
 
 export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}) {
@@ -35,6 +45,10 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
       <DocsPage toc={page.data.toc} full={page.data.full}>
         <DocsTitle>{page.data.title}</DocsTitle>
         <DocsDescription>{page.data.description}</DocsDescription>
+        <PageActions
+          markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
+          options={options.pageActions}
+        />
         <DocsBody>
           <MDX
             components={getMDXComponents(

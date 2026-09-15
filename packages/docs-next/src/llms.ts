@@ -1,0 +1,182 @@
+/**
+ * The docs site's plain-text channel: a post-rendered markdown twin for every
+ * page, plus the two `llms.txt` index files a version publishes beside its
+ * pages.
+ *
+ * Everything here is pure string work over a Fumadocs source, so the route
+ * handlers in the consumer apps stay three lines each and both apps (and the
+ * tests) share one implementation.
+ *
+ * Every output is plain text: `text/markdown; charset=utf-8` for a page twin,
+ * `text/plain; charset=utf-8` for `llms.txt` and `llms-full.txt`, always with
+ * `X-Content-Type-Options: nosniff`. The corpus these are compiled from is
+ * untrusted, so nothing may render them as HTML; refer to the "Security: the
+ * corpus is untrusted" section of `packages/docs-transforms/README.md`.
+ */
+import { normalizeBasePath } from "./version-routing.js";
+
+/** The directory segment a version's per-page markdown twins live under. */
+export const MARKDOWN_DIR = "llms.mdx";
+
+/** Content type of a page's markdown twin. */
+export const MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8";
+
+/** Content type of `llms.txt` and `llms-full.txt`. */
+export const LLMS_CONTENT_TYPE = "text/plain; charset=utf-8";
+
+/**
+ * The `llms.mdx` slug a page slug's twin is served at: the page's own segments
+ * with `.md` appended to the last one, and `index.md` for a version's root
+ * page.
+ *
+ * The extension is what makes a twin per page possible at all under
+ * `output: "export"`. A route handler exports to a file at its exact route, so
+ * the extensionless form fumadocs itself uses (`/llms.mdx/admin`) collides on
+ * disk with the twin of every page beneath it (`/llms.mdx/admin/users` needs
+ * `admin` to be a directory). With the extension, `admin.md` sits beside the
+ * `admin/` directory instead.
+ */
+export function markdownTwinSlug(slug: readonly string[] = []): string[] {
+  if (slug.length === 0) return ["index.md"];
+  return [...slug.slice(0, -1), `${slug[slug.length - 1]}.md`];
+}
+
+/**
+ * The inverse of `markdownTwinSlug`: the page slug a twin request names, or
+ * undefined when the path is not a twin (no `.md`, or nothing at all).
+ */
+export function pageSlugFromTwin(twin: readonly string[] = []): string[] | undefined {
+  const last = twin[twin.length - 1];
+  if (last === undefined || !last.endsWith(".md")) return undefined;
+  const head = twin.slice(0, -1);
+  const base = last.slice(0, -".md".length);
+  if (head.length === 0 && base === "index") return [];
+  return [...head, base];
+}
+
+/**
+ * The root-relative URL of a page's markdown twin: the version's URL prefix
+ * (`versionPrefix`; `[]` at the site root), then `llms.mdx`, then the twin
+ * slug, all under `basePath`.
+ *
+ * The version prefix comes first, before `llms.mdx`, so the router resolves
+ * the version from the leading `@<id>` segment exactly as it does for a page
+ * request and serves the twin from that version's own archive prefix.
+ */
+export function markdownTwinUrl(
+  prefix: readonly string[],
+  slug: readonly string[] = [],
+  basePath?: string,
+): string {
+  const base = normalizeBasePath(basePath);
+  return `${base}/${[...prefix, MARKDOWN_DIR, ...markdownTwinSlug(slug)].join("/")}`;
+}
+
+/**
+ * The root-relative URL of one of a version's index files, `llms.txt` or
+ * `llms-full.txt`: the version's URL prefix under `basePath`, same ordering as
+ * `markdownTwinUrl`.
+ */
+export function llmsFileUrl(
+  prefix: readonly string[],
+  file: "llms.txt" | "llms-full.txt",
+  basePath?: string,
+): string {
+  const base = normalizeBasePath(basePath);
+  return `${base}/${[...prefix, file].join("/")}`;
+}
+
+/**
+ * The fields `renderPageMarkdown` reads from a page: the frontmatter title and
+ * `getText`, which `fumadocs-mdx` adds to every page of a collection built
+ * with `postprocess: { includeProcessedMarkdown: true }`.
+ */
+export interface MarkdownTwinPage {
+  data: {
+    title: string;
+    getText?: (type: "raw" | "processed") => Promise<string>;
+  };
+}
+
+/** A page as `llms.txt` lists it. */
+export interface LlmsIndexEntry {
+  title: string;
+  /** The page's root-relative URL from the loader, without the base path. */
+  url: string;
+  description?: string;
+}
+
+/** A page as `llms-full.txt` inlines it. */
+export interface LlmsFullEntry {
+  title: string;
+  /** The page's root-relative URL from the loader, without the base path. */
+  url: string;
+  /** The page's post-rendered markdown body, without a title heading. */
+  markdown: string;
+}
+
+/** The body of a page's markdown twin: its title as an H1, then the page. */
+export async function renderPageMarkdown(page: MarkdownTwinPage): Promise<string> {
+  return `# ${page.data.title}\n\n${await processedMarkdown(page)}`;
+}
+
+/**
+ * A version's `llms.txt`, in the llmstxt.org shape: the version's heading, a
+ * one-line description, and a `## Pages` list of every page with its
+ * description.
+ *
+ * Links are root-relative and carry `basePath`, so the file is correct
+ * wherever the site is mounted (the publisher builds under `/beta-docs`) and
+ * needs no origin baked into the build.
+ */
+export function renderLlmsIndex({
+  title,
+  description,
+  pages,
+  basePath,
+}: {
+  title: string;
+  description: string;
+  pages: readonly LlmsIndexEntry[];
+  basePath?: string;
+}): string {
+  const base = normalizeBasePath(basePath);
+  const lines = [`# ${title}`, "", description, "", "## Pages", ""];
+  for (const page of pages) {
+    const link = `- [${page.title}](${base}${page.url})`;
+    lines.push(page.description ? `${link}: ${page.description}` : link);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * A version's `llms-full.txt`: every page's markdown, each under a heading
+ * naming the page and its URL, separated by a `---` line.
+ *
+ * Each entry's `markdown` is the page body alone (not its twin, which already
+ * carries an H1), so the heading here is the section's only title.
+ */
+export function renderLlmsFull(pages: readonly LlmsFullEntry[], basePath?: string): string {
+  const base = normalizeBasePath(basePath);
+  if (pages.length === 0) return "";
+  const sections = pages.map(
+    (page) => `# ${page.title} (${base}${page.url})\n\n${page.markdown.trim()}\n`,
+  );
+  return sections.join("\n---\n\n");
+}
+
+/**
+ * A page's compiled markdown, with surrounding blank lines normalized to one
+ * trailing newline. Names the collection option when it is missing rather than
+ * letting fumadocs' own message surface from inside a route handler, since an
+ * app that forgets it would otherwise publish twins of every page silently.
+ */
+async function processedMarkdown(page: MarkdownTwinPage): Promise<string> {
+  const { getText } = page.data;
+  if (!getText) {
+    throw new Error(
+      `${page.data.title}: this page has no getText(); the docs collection needs postprocess: { includeProcessedMarkdown: true } in source.config.ts`,
+    );
+  }
+  return `${(await getText("processed")).trim()}\n`;
+}

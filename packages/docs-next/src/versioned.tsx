@@ -4,8 +4,10 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { markdownTwinUrl } from "./llms.js";
+import { PageActions, type PageActionsOption } from "./page-actions.js";
 import type { DocsSource } from "./types.js";
-import { resolveSlug, versionStaticParams } from "./version-routing.js";
+import { resolveSlug, versionPrefix, versionStaticParams } from "./version-routing.js";
 
 type DocsRouteProps = {
   params: Promise<{ slug?: string[] }>;
@@ -19,8 +21,16 @@ type DocsRouteProps = {
 export type DocsRenderMode = "static" | "server";
 
 export interface VersionedDocsOptions {
-  /** Base path the site is served under, applied to root-relative image URLs. */
+  /**
+   * Base path the site is served under, applied to root-relative image URLs
+   * and to the page's markdown-twin URL.
+   */
   assetBasePath?: string;
+  /**
+   * The page-actions row under the description (Copy Markdown, Open); refer to
+   * `PageActionsOption`. Defaults to the whole row.
+   */
+  pageActions?: PageActionsOption;
   /** The versions to serve. Exactly one is `latest` (served at the site root). */
   versions: DocVersion[];
   /**
@@ -42,7 +52,7 @@ export interface VersionedDocsOptions {
  * matching version's source, and generates params across every version.
  */
 export function createVersionedDocs(options: VersionedDocsOptions) {
-  const { versions, source, mode = "static", assetBasePath } = options;
+  const { versions, source, mode = "static", assetBasePath, pageActions } = options;
 
   function pick(slug: string[] | undefined) {
     const resolved = resolveSlug(versions, slug);
@@ -50,7 +60,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     const versionSource = source(resolved.version.id);
     const page = versionSource?.getPage(resolved.slug);
     if (!versionSource || !page) return undefined;
-    return { source: versionSource, page };
+    return { source: versionSource, page, version: resolved.version };
   }
 
   async function Page(props: DocsRouteProps) {
@@ -63,6 +73,14 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
       <DocsPage toc={found.page.data.toc} full={found.page.data.full}>
         <DocsTitle>{found.page.data.title}</DocsTitle>
         <DocsDescription>{found.page.data.description}</DocsDescription>
+        <PageActions
+          markdownUrl={markdownTwinUrl(
+            versionPrefix(found.version),
+            found.page.slugs,
+            assetBasePath,
+          )}
+          options={pageActions}
+        />
         <DocsBody>
           <MDX
             components={getMDXComponents(

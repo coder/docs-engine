@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  markdownTwinSlug,
+  markdownTwinUrl,
+  pageSlugFromTwin,
+  renderLlmsFull,
+  renderLlmsIndex,
+  renderPageMarkdown,
+} from "./llms.js";
+
+// A stand-in for a fumadocs-mdx page: only the two fields the renderer reads
+// (the frontmatter title and `getText`, the compiled processed markdown).
+const page = (title: string, markdown: string) => ({
+  data: { title, getText: async () => markdown },
+});
+
+test("markdownTwinSlug names every page's twin as a file beside its children", () => {
+  // `/llms.mdx/admin` and `/llms.mdx/admin/users` cannot both be files in a
+  // static export, so the last segment carries the extension and a version's
+  // own root page takes `index.md`.
+  assert.deepEqual(markdownTwinSlug([]), ["index.md"]);
+  assert.deepEqual(markdownTwinSlug(["admin"]), ["admin.md"]);
+  assert.deepEqual(markdownTwinSlug(["admin", "users"]), ["admin", "users.md"]);
+});
+
+test("markdownTwinUrl puts the version prefix first and the base path before it", () => {
+  assert.equal(markdownTwinUrl([], ["admin", "users"]), "/llms.mdx/admin/users.md");
+  assert.equal(markdownTwinUrl([], []), "/llms.mdx/index.md");
+  assert.equal(
+    markdownTwinUrl(["@2.36"], ["admin", "users"], "/beta-docs"),
+    "/beta-docs/@2.36/llms.mdx/admin/users.md",
+  );
+  assert.equal(markdownTwinUrl(["@2.36"], [], "/beta-docs/"), "/beta-docs/@2.36/llms.mdx/index.md");
+});
+
+test("renderPageMarkdown puts the title first and the processed body once", async () => {
+  // The body is the compiled markdown, so an <include> the sync resolved is
+  // already inlined: it must appear exactly once, not once per resolution.
+  const body = "Intro.\n\n## Included\n\nIncluded body.\n";
+  const rendered = await renderPageMarkdown(page("Users", body));
+  assert.equal(rendered, "# Users\n\nIntro.\n\n## Included\n\nIncluded body.\n");
+  assert.equal(rendered.split("Included body.").length - 1, 1);
+  assert.equal(rendered.split("\n")[0], "# Users");
+});
+
+test("renderPageMarkdown names the missing collection option rather than shipping a blank twin", async () => {
+  await assert.rejects(
+    () => renderPageMarkdown({ data: { title: "Users" } }),
+    /includeProcessedMarkdown/,
+  );
+});
+
+test("renderLlmsIndex writes the llmstxt.org shape with base-path-prefixed links", () => {
+  const rendered = renderLlmsIndex({
+    title: "Coder documentation (v2.36)",
+    description: "Documentation for Coder v2.36.",
+    basePath: "/beta-docs",
+    pages: [
+      { title: "Home", url: "/@2.36" },
+      { title: "Admin", url: "/@2.36/admin", description: "Administer a deployment." },
+    ],
+  });
+  assert.equal(
+    rendered,
+    [
+      "# Coder documentation (v2.36)",
+      "",
+      "Documentation for Coder v2.36.",
+      "",
+      "## Pages",
+      "",
+      "- [Home](/beta-docs/@2.36)",
+      "- [Admin](/beta-docs/@2.36/admin): Administer a deployment.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("renderLlmsIndex without a base path keeps the loader's own root-relative URLs", () => {
+  const rendered = renderLlmsIndex({
+    title: "Coder documentation (v2.37)",
+    description: "Documentation for Coder v2.37.",
+    pages: [{ title: "Home", url: "/" }],
+  });
+  assert.match(rendered, /^- \[Home]\(\/\)$/m);
+});
+
+test("renderLlmsFull concatenates the bodies under title-and-URL headings, separated by ---", () => {
+  const rendered = renderLlmsFull(
+    [
+      { title: "Home", url: "/@2.36", markdown: "Welcome.\n" },
+      { title: "Admin", url: "/@2.36/admin", markdown: "Admin body.\n" },
+    ],
+    "/beta-docs",
+  );
+  assert.equal(
+    rendered,
+    [
+      "# Home (/beta-docs/@2.36)",
+      "",
+      "Welcome.",
+      "",
+      "---",
+      "",
+      "# Admin (/beta-docs/@2.36/admin)",
+      "",
+      "Admin body.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("renderLlmsFull of no pages is empty rather than a stray separator", () => {
+  assert.equal(renderLlmsFull([]), "");
+});
+
+test("pageSlugFromTwin inverts markdownTwinSlug and rejects a non-twin path", () => {
+  for (const slug of [[], ["admin"], ["admin", "users"], ["admin", "index"]]) {
+    assert.deepEqual(pageSlugFromTwin(markdownTwinSlug(slug)), slug);
+  }
+  assert.equal(pageSlugFromTwin([]), undefined);
+  assert.equal(pageSlugFromTwin(["admin"]), undefined);
+  assert.equal(pageSlugFromTwin(["admin", "users.html"]), undefined);
+});
