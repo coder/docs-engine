@@ -7,6 +7,7 @@
  * `getMDXComponents`.
  */
 
+export { DropdownCaret, ExternalLinkMark } from "./icons.js";
 export { getMDXComponents, prefixAssetPath } from "./mdx.js";
 export {
   DocsContextProvider,

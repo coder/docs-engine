@@ -18,9 +18,14 @@ export interface ViewOptionLink {
   /** Absolute URL the item opens. */
   href: string;
   /**
-   * Whether following the item leaves the docs: every assistant and the
-   * source on GitHub do, the markdown twin does not. The dropdown marks the
-   * items that do.
+   * Whether following the item leaves the docs: every assistant and the source
+   * on GitHub do, the markdown twin does not. The dropdown marks the items
+   * that do.
+   *
+   * Every item opens in a new tab, so this is not "opens a new tab" — that
+   * would be true of all of them and the mark would say nothing. Fumadocs'
+   * own dropdown marks every item for exactly that reason; marking only the
+   * ones that leave makes the glyph carry information.
    */
   external: boolean;
 }

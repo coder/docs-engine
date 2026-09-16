@@ -1,52 +1,40 @@
 "use client";
 
+import { DropdownCaret, ExternalLinkMark } from "@coder/docs-ui";
 import { buttonVariants } from "fumadocs-ui/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "fumadocs-ui/components/ui/popover";
 import { type ReactElement, useEffect, useState } from "react";
-import { pageUrlFrom, viewOptionLinks } from "./view-option-links.js";
+import { type ViewOptionLink, pageUrlFrom, viewOptionLinks } from "./view-option-links.js";
 
 const TRIGGER_CLASS = `${buttonVariants({ variant: "secondary", size: "sm" })} gap-2 data-[state=open]:bg-fd-accent data-[state=open]:text-fd-accent-foreground`;
 
 const ITEM_CLASS =
   "text-sm p-2 rounded-lg inline-flex items-center gap-2 hover:text-fd-accent-foreground hover:bg-fd-accent";
 
-// Two glyphs, drawn inline so this package adds no icon dependency: the
-// trigger's chevron, which says the button opens a list, and the external-link
-// mark on every item that leaves the docs. Both are decorative; the text
-// beside them carries the meaning, so they are hidden from assistive tech.
-function ChevronDownIcon(): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-3.5 text-fd-muted-foreground"
-    >
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
-}
+// Both glyphs come from the shared icon vocabulary in @coder/docs-ui rather
+// than being drawn here, so the dropdown's "leaves the docs" mark is the same
+// glyph prose links already use and its caret matches the version switcher's.
+//
+// `shrink-0` because each glyph is the last item in a flex row: without it, a
+// label long enough to wrap takes the glyph's width with it and the mark
+// renders squashed inside its own box rather than simply moving.
+const CARET_CLASS = "size-3.5 shrink-0 text-fd-muted-foreground";
+const MARK_CLASS = "ms-auto size-3.5 shrink-0 text-fd-muted-foreground";
 
-function ExternalLinkIcon(): ReactElement {
+/**
+ * One row of the dropdown: the label, plus the external-link mark when
+ * following it leaves the docs.
+ *
+ * Exported as a test seam. The popover's contents render inside a Radix
+ * portal, which emits nothing until it has mounted in a browser, so no test
+ * that renders `ViewOptions` can see this markup.
+ */
+export function ViewOptionItem({ link }: { link: ViewOptionLink }): ReactElement {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="ms-auto size-3.5 text-fd-muted-foreground"
-    >
-      <path d="M15 3h6v6" />
-      <path d="M10 14 21 3" />
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-    </svg>
+    <a href={link.href} rel="noreferrer noopener" target="_blank" className={ITEM_CLASS}>
+      {link.title}
+      {link.external ? <ExternalLinkMark aria-hidden className={MARK_CLASS} /> : null}
+    </a>
   );
 }
 
@@ -82,20 +70,11 @@ export function ViewOptions({
     <Popover>
       <PopoverTrigger className={TRIGGER_CLASS} aria-label="Open this page elsewhere">
         Open
-        <ChevronDownIcon />
+        <DropdownCaret aria-hidden className={CARET_CLASS} />
       </PopoverTrigger>
       <PopoverContent className="flex flex-col">
         {links.map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            rel="noreferrer noopener"
-            target="_blank"
-            className={ITEM_CLASS}
-          >
-            {link.title}
-            {link.external ? <ExternalLinkIcon /> : null}
-          </a>
+          <ViewOptionItem key={link.href} link={link} />
         ))}
       </PopoverContent>
     </Popover>
