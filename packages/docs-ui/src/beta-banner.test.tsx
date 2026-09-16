@@ -6,7 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   BetaBanner,
   betaBannerHref,
+  betaBannerLinkLabel,
+  betaBannerLinkText,
   betaBannerStorageKey,
+  DEFAULT_MESSAGE,
   isSafeLegacyBase,
   shouldShowBetaBanner,
 } from "./beta-banner.js";
@@ -41,6 +44,25 @@ test("betaBannerHref maps mainline, line, tag, and empty slug onto the legacy si
   );
 });
 
+test("betaBannerLinkText names the version and the page the link lands on", () => {
+  assert.equal(
+    betaBannerLinkText({ id: "2.37", root: true }, "Managing users"),
+    "Coder 2.37 docs - Managing users",
+  );
+  assert.equal(
+    betaBannerLinkText({ id: "2.36", root: false }, "Managing users"),
+    "Coder 2.36 docs - Managing users",
+  );
+  // A tag keeps its own id in the text even though the href goes to its line.
+  assert.equal(
+    betaBannerLinkText({ id: "2.36.1", root: false }, "Managing users"),
+    "Coder 2.36.1 docs - Managing users",
+  );
+  assert.equal(betaBannerLinkText({ id: "2.36", root: false }, null), "Coder 2.36 docs");
+  assert.equal(betaBannerLinkText({ id: "2.36", root: false }, ""), "Coder 2.36 docs");
+  assert.equal(betaBannerLinkText({ id: "2.36", root: false }, "  "), "Coder 2.36 docs");
+});
+
 test("shouldShowBetaBanner is true only for an enabled banner on a non-development version", () => {
   assert.equal(shouldShowBetaBanner(enabled, { id: "2.36", channel: "stable", root: false }), true);
   assert.equal(shouldShowBetaBanner(enabled, { id: "2.36.4", root: false }), true);
@@ -66,6 +88,27 @@ test("betaBannerStorageKey changes with the message so a new message reappears o
   assert.notEqual(betaBannerStorageKey("a"), betaBannerStorageKey("b"));
   assert.equal(betaBannerStorageKey(null), betaBannerStorageKey(null));
   assert.match(betaBannerStorageKey("x"), /^coder-docs-beta-banner:/);
+  // No manifest message means the reader saw the default, so the key names the
+  // default: a reader who dismissed earlier wording meets the current one once.
+  assert.equal(betaBannerStorageKey(null), betaBannerStorageKey(DEFAULT_MESSAGE));
+  assert.notEqual(betaBannerStorageKey(null), "coder-docs-beta-banner:");
+});
+
+test("betaBannerLinkLabel puts the lead in the link's accessible name", () => {
+  const version = { id: "2.36", root: false };
+  assert.equal(
+    betaBannerLinkLabel(DEFAULT_MESSAGE, version, "Managing users"),
+    "Switch back to the classic docs site: Coder 2.36 docs - Managing users",
+  );
+  // The visible text is contained verbatim, so the label-in-name rule holds
+  // and a voice-control reader can say what the link shows.
+  assert.ok(
+    betaBannerLinkLabel(DEFAULT_MESSAGE, version, "Managing users").includes(
+      betaBannerLinkText(version, "Managing users"),
+    ),
+  );
+  assert.equal(betaBannerLinkLabel("Custom lead", version, null), "Custom lead Coder 2.36 docs");
+  assert.equal(betaBannerLinkLabel("  ", version, null), "Coder 2.36 docs");
 });
 
 test("isSafeLegacyBase accepts only an absolute https URL with no query, fragment, trailing slash, or masked whitespace", () => {
@@ -111,6 +154,7 @@ test("BetaBanner renders nothing before data", () => {
     <BetaBanner
       versionsUrl="/beta-docs/versions.json"
       version={{ id: "2.36", root: false }}
+      title={null}
       slug={["install"]}
     />,
   );
@@ -169,6 +213,7 @@ test(
         <BetaBanner
           versionsUrl="/beta-docs/versions.json"
           version={{ id: "2.36", channel: "stable", root: false }}
+          title={null}
           slug={["admin", "users"]}
           fetchImpl={fakeFetch(doc)}
           storage={storage}
@@ -188,6 +233,7 @@ test(
         <BetaBanner
           versionsUrl="/beta-docs/versions.json"
           version={{ id: "main", channel: "development", root: false }}
+          title={null}
           slug={[]}
           fetchImpl={fakeFetch(doc)}
           storage={storage}
@@ -208,6 +254,7 @@ test(
         <BetaBanner
           versionsUrl="/e.json"
           version={{ id: "2.36", root: false }}
+          title={null}
           slug={[]}
           fetchImpl={fakeFetch(doc)}
           storage={memoryStorage({ [betaBannerStorageKey(null)]: "1" })}
@@ -227,6 +274,7 @@ test(
         <BetaBanner
           versionsUrl="/f.json"
           version={{ id: "2.36", root: false }}
+          title={null}
           slug={[]}
           fetchImpl={fakeFetch({ ...doc, banner: { ...enabled, message: "New text" } })}
           storage={memoryStorage({ [betaBannerStorageKey(null)]: "1" })}
@@ -237,6 +285,28 @@ test(
     assert.ok(
       container.querySelector('[role="region"]'),
       "a changed message reappears once even though the old key is dismissed",
+    );
+
+    // The same rule for wording that lives in this file rather than the
+    // manifest: a reader who dismissed an earlier default is not left with the
+    // current one silently suppressed.
+    resetVersionsDocumentCache();
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/g.json"
+          version={{ id: "2.36", root: false }}
+          title={null}
+          slug={[]}
+          fetchImpl={fakeFetch(doc)}
+          storage={memoryStorage({ "coder-docs-beta-banner:You are reading the beta docs.": "1" })}
+        />,
+      );
+    });
+    await settle();
+    assert.ok(
+      container.querySelector('[role="region"]'),
+      "a dismissal recorded against earlier default wording does not hide the current default",
     );
   },
 );
@@ -250,6 +320,7 @@ test(
         <BetaBanner
           versionsUrl="/a.json"
           version={{ id: "2.36", root: false }}
+          title={null}
           slug={[]}
           fetchImpl={fakeFetch({ ...doc, banner: { ...enabled, enabled: false } })}
           storage={memoryStorage()}
@@ -265,6 +336,7 @@ test(
         <BetaBanner
           versionsUrl="/b.json"
           version={{ id: "2.36", root: false }}
+          title={null}
           slug={[]}
           fetchImpl={fakeFetch("x", 500)}
           storage={memoryStorage()}
@@ -281,6 +353,7 @@ test(
         <BetaBanner
           versionsUrl="/c.json"
           version={{ id: "2.36", root: false }}
+          title={null}
           slug={[]}
           fetchImpl={fakeFetch(doc)}
           storage={storage}
@@ -310,6 +383,7 @@ test(
         <BetaBanner
           versionsUrl="/d.json"
           version={{ id: "2.36", root: false }}
+          title={null}
           slug={[]}
           fetchImpl={fakeFetch(doc)}
           storage={throwing}
@@ -336,6 +410,88 @@ test(
   },
 );
 
+test("BetaBanner leads with the default message and names the page in the link", async () => {
+  await act(async () => {
+    root.render(
+      <BetaBanner
+        versionsUrl="/title.json"
+        version={{ id: "2.36", channel: "stable", root: false }}
+        title="Managing users"
+        slug={["admin", "users"]}
+        fetchImpl={fakeFetch(doc)}
+        storage={memoryStorage()}
+      />,
+    );
+  });
+  await settle();
+  assert.equal(
+    container.querySelector('[role="region"] span')?.textContent,
+    "Switch back to the classic docs site:",
+  );
+  const link = container.querySelector('[role="region"] a');
+  assert.equal(link?.textContent, "Coder 2.36 docs - Managing users");
+  assert.equal(link?.getAttribute("href"), `${legacy}/v2.36/admin/users`);
+  // Below `sm` the lead is not rendered to anyone, so the link carries the
+  // whole sentence in its accessible name, and the visible lead is hidden from
+  // assistive technology to keep it from being announced twice.
+  assert.equal(
+    link?.getAttribute("aria-label"),
+    "Switch back to the classic docs site: Coder 2.36 docs - Managing users",
+  );
+  assert.equal(
+    container.querySelector('[role="region"] span')?.getAttribute("aria-hidden"),
+    "true",
+  );
+  // A long page title must not push the close button off a narrow viewport.
+  assert.match(link?.getAttribute("class") ?? "", /\btruncate\b/);
+  assert.match(
+    container.querySelector('[role="region"] button')?.getAttribute("class") ?? "",
+    /\bshrink-0\b/,
+  );
+
+  // A manifest message replaces the lead; the link text is ours either way.
+  resetVersionsDocumentCache();
+  await act(async () => {
+    root.render(
+      <BetaBanner
+        versionsUrl="/title-override.json"
+        version={{ id: "2.36", channel: "stable", root: false }}
+        title="Managing users"
+        slug={["admin", "users"]}
+        fetchImpl={fakeFetch({ ...doc, banner: { ...enabled, message: "Custom lead" } })}
+        storage={memoryStorage()}
+      />,
+    );
+  });
+  await settle();
+  assert.equal(container.querySelector('[role="region"] span')?.textContent, "Custom lead");
+  assert.equal(
+    container.querySelector('[role="region"] a')?.textContent,
+    "Coder 2.36 docs - Managing users",
+  );
+  assert.equal(
+    container.querySelector('[role="region"] a')?.getAttribute("aria-label"),
+    "Custom lead Coder 2.36 docs - Managing users",
+  );
+});
+
+test("BetaBanner falls back to the version alone when the page has no title", async () => {
+  await act(async () => {
+    root.render(
+      <BetaBanner
+        versionsUrl="/untitled.json"
+        version={{ id: "2.36", channel: "stable", root: false }}
+        title={null}
+        slug={[]}
+        fetchImpl={fakeFetch(doc)}
+        storage={memoryStorage()}
+      />,
+    );
+  });
+  await settle();
+  assert.equal(container.querySelector('[role="region"] a')?.textContent, "Coder 2.36 docs");
+});
+
 test("the message is dropped below the sm breakpoint, not truncated to an ellipsis", async () => {
   // The banner's height is pinned at 2.5rem because @coder/docs-theme reserves
   // exactly that for it, so the message cannot wrap. Left to `truncate` it
@@ -346,6 +502,7 @@ test("the message is dropped below the sm breakpoint, not truncated to an ellips
       <BetaBanner
         versionsUrl="/sm.json"
         version={{ id: "2.36", root: false }}
+        title={null}
         slug={[]}
         fetchImpl={fakeFetch(doc)}
         storage={memoryStorage()}

@@ -51,6 +51,12 @@ export default async function VersionedLayout({
         root: resolved.version.latest === true,
       }
     : null;
+  // The page title the banner's link names. `source` falls back to
+  // latestSource when the slug resolves to nothing, so the lookup is gated on
+  // `resolved` rather than asking the wrong version for the slug; a layout
+  // rendered above a 404, or a page with no title, gives null and the link
+  // names the version alone.
+  const bannerTitle = (resolved && source.getPage(resolved.slug)?.data.title) || null;
   return (
     <DocsShell
       source={source}
@@ -59,6 +65,7 @@ export default async function VersionedLayout({
         <BetaBanner
           versionsUrl={`${basePath}/versions.json`}
           version={bannerVersion}
+          title={bannerTitle}
           slug={resolved?.slug ?? []}
         />
       }

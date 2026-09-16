@@ -37,7 +37,7 @@ One new Global Config item, key `banner`, in the `docs-versions` store.
   "enabled": true,
   "legacyBase": "https://coder.com/docs",
   "betaBase": "https://coder.com/beta-docs",
-  "message": "You are reading the beta documentation."
+  "message": "Switch back to the classic docs site:"
 }
 ```
 
@@ -80,6 +80,7 @@ Props, all supplied by the server layout that already knows them:
 
 - `versionsUrl`: where to fetch the document, `${basePath}/versions.json`.
 - `version`: `{ id: string; channel?: string; root: boolean }` for the version whose page is rendering, or `null` when the layout cannot resolve one.
+- `title`: the rendering page's title, named in the link, or `null` when the layout cannot reach one.
 - `slug`: the page path segments relative to the version root.
 
 ### Data
@@ -100,6 +101,15 @@ Loading and error states render nothing, so a page opened through the raw deploy
 
 ### Link
 
+The banner reads as a lead sentence followed by the link, and the link names the page it lands on rather than the act of following it.
+On a 2.36 page titled "Managing users" it reads "Switch back to the classic docs site: **Coder 2.36 docs - Managing users**".
+The lead is the manifest's `message` when it has one and "Switch back to the classic docs site:" otherwise.
+The link text is "Coder `<id>` docs - `<title>`", or "Coder `<id>` docs" when the page has no title, built by a pure `betaBannerLinkText(version, title)`.
+The id is the build's own version id, so a tag reads "Coder 2.36.1 docs" even though the href goes to its line.
+
+The lead is dropped below the `sm` breakpoint, where a 375px viewport has no room for it; the link is never dropped, and truncates instead, so the close button stays reachable however long the page title is.
+The link's accessible name is the lead and the link text together ("Switch back to the classic docs site: Coder 2.36 docs - Managing users"), because the visible lead is not rendered at all below `sm` and a link met on its own otherwise names a page without saying where it leads; the visible lead is `aria-hidden` so the sentence is announced once, not twice.
+
 The banner links to the same page on the legacy site:
 
 - mainline (the version with `root: true`): `${legacyBase}/${slug.join("/")}`;
@@ -114,6 +124,7 @@ The link is a plain anchor with `rel="noopener"`; it stays on the coder.com orig
 ### Dismissal
 
 A close button hides the banner and records the dismissal in `localStorage` under `coder-docs-beta-banner:<message>` with the message text as part of the key, so a changed message reappears once.
+A manifest with no `message` keys on the default lead rather than the empty string, so changing the default in the component counts as changed wording too.
 Storage access is wrapped in `try` and `catch`; when storage is unavailable the banner simply shows again on the next page load.
 
 ### Placement and accessibility
@@ -122,7 +133,7 @@ Storage access is wrapped in `try` and `catch`; when storage is unavailable the 
 `apps/docs`'s versioned layout passes `<BetaBanner versionsUrl=... version=... slug=... />`, deriving `version` from the slug resolution it already performs and `root` from the version marked `latest` in the stitched build or from `DOCS_VERSION_ROOT` in a single-version build.
 The offline export passes nothing and is unchanged.
 
-The banner is a `role="region"` with `aria-label="Beta documentation notice"`, the message and link are readable text, and the close button is a real `button` with an `aria-label`.
+The banner is a `role="region"` with `aria-label="Beta documentation notice"`, the message and link are readable text, the link's `aria-label` repeats the lead in front of its own text, and the close button is a real `button` with an `aria-label`.
 It respects `prefers-reduced-motion` by having no motion.
 The banner has a fixed 2.5rem height, and the `DocsShell` slot that holds it is sticky at the top of the viewport, so the offset Fumadocs reserves for it holds at every scroll position rather than only at scroll zero.
 The slot is the sticky element rather than the banner because a sticky element pins only within its containing block, and the slot is exactly the banner's height.
@@ -144,7 +155,8 @@ The fetch is same-origin through the router, so no CORS change is needed.
 
 A client component in coder.com's docs renderer fetches `/beta-docs/versions.json` (same origin through the rewrite) with the same never-throw, hidden-on-failure discipline.
 It derives the page's legacy version from the URL: `/docs/vX.Y/...` is line `X.Y`; `/docs/...` is the mainline.
-It renders "try the new docs" only when `banner.enabled` is true and that line appears in the document's `lines` (or, for the mainline, when `mainline` is set), and links to `${betaBase}/@X.Y/<slug>/` or `${betaBase}/<slug>/` for the mainline.
+It renders only when `banner.enabled` is true and that line appears in the document's `lines` (or, for the mainline, when `mainline` is set), and links to `${betaBase}/@X.Y/<slug>/` or `${betaBase}/<slug>/` for the mainline.
+It carries the mirror of our sentence: "Try the new docs website (currently in beta): **Coder 2.36 docs - Managing users**", with the same link-text rule, so a reader crossing either way sees the same shape.
 Dismissal and accessibility match the docs-engine banner.
 One manifest switch therefore controls both banners.
 
@@ -160,6 +172,8 @@ Unit, in `@coder/docs-manifest`:
 Unit, in `@coder/docs-ui`:
 
 - The link builder for mainline, line, tag, and empty slug.
+- The link-text builder for mainline, line, tag, and a page with no title, and the rendered banner carrying that text after the default lead.
+- The link's accessible name, and that a dismissal recorded against earlier default wording does not hide the current default.
 - The show rule for enabled, disabled, `main`, development channel, and `null` version.
 - `useVersionsDocument` for 200, non-200, timeout, network error, and a malformed body, with a mocked `fetch`.
 - `BetaBanner` rendered to static markup contains no `<script` and no `style=` attribute, and renders nothing before data arrives.
@@ -169,8 +183,8 @@ Router: `versions-handler` test asserts the `banner` field appears in the served
 
 End to end: the stitched fixture build's HTML contains the banner mount but no banner text, proving the resting state is hidden; the existing CSP conformance check stays green.
 
-Manual, after IT changes the router's protection and the coder.com rewrite merges: write the item with `enabled: true`; a 2.36 page shows the banner and its link lands on the same slug on legacy; `main` shows nothing; dismissal persists across a reload; writing `enabled: false` hides it within a minute without a deploy.
-Layout checks in the same pass: with the banner on, the sidebar's footer is visible at scroll zero; after scrolling, the banner stays pinned and the sidebar and table of contents stay aligned beneath it with no gap; at a 375px viewport the link and the close button are both reachable.
+Manual, after IT changes the router's protection and the coder.com rewrite merges: write the item with `enabled: true`; the 2.36 page at `admin/users` reads "Switch back to the classic docs site: Coder 2.36 docs - Managing users" and its link lands on the same slug on legacy; `main` shows nothing; dismissal persists across a reload; writing `enabled: false` hides it within a minute without a deploy.
+Layout checks in the same pass: with the banner on, the sidebar's footer is visible at scroll zero; after scrolling, the banner stays pinned and the sidebar and table of contents stay aligned beneath it with no gap; at a 375px viewport the lead is gone, the link text is present (truncated if the title is long), and the close button is reachable.
 
 ## Decisions
 

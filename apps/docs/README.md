@@ -277,7 +277,7 @@ Turn it on:
 
 ```sh
 cat > banner.json <<'EOF'
-{ "banner": { "enabled": true, "legacyBase": "https://coder.com/docs", "betaBase": "https://coder.com/beta-docs", "message": "You are reading the beta documentation." } }
+{ "banner": { "enabled": true, "legacyBase": "https://coder.com/docs", "betaBase": "https://coder.com/beta-docs", "message": "Switch back to the classic docs site:" } }
 EOF
 pnpm --filter @coder/docs-manifest manifest write --file banner.json
 ```
@@ -285,7 +285,11 @@ pnpm --filter @coder/docs-manifest manifest write --file banner.json
 Turn it off with the same file and `"enabled": false`.
 A reader loading a page after that sees the change; the document is fetched once per full page load and cached for the life of the tab, so an already-open tab keeps the banner it started with until it is reloaded.
 The banner links to `<legacyBase>/<slug>` for the mainline and `<legacyBase>/vX.Y/<slug>` for any other line; a tag links to its line, since the current site has no tag pages.
-Dismissal is remembered per browser and keyed on the message text, so a changed message shows once more.
+The link names where it goes rather than what it does: on a 2.36 page titled "Managing users" it reads "Coder 2.36 docs - Managing users", and "Coder 2.36 docs" when the page has no title.
+A tag keeps its own id in that text ("Coder 2.36.1 docs") even though the link goes to its line.
+The `message` is the lead sentence in front of it, defaulting to "Switch back to the classic docs site:"; it is hidden on viewports narrower than `sm`, where the link text alone has to carry the meaning visually.
+The link's accessible name carries the lead as well, so a reader on a phone or in a screen reader's list of links is still told that following it leaves for the classic site.
+Dismissal is remembered per browser and keyed on the message the reader saw, the manifest's or the default, so changed wording shows once more.
 The banner is a fixed-height bar above the docs layout, and a stylesheet rule in `@coder/docs-theme` offsets the sidebar and table of contents by that height only while it is rendered.
 A page opened by its raw deployment URL has no `/versions.json` and shows no banner.
 
