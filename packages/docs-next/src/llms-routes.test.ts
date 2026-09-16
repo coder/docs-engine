@@ -99,25 +99,21 @@ test("the versioned routes serve every non-root version under its own prefix", (
     routes.markdown.generateStaticParams().map((param) => param.slug?.join("/")),
     ["index.md", "admin.md", "admin/users.md"],
   );
-  // ...and appears under a version prefix only as the router's own alias for
-  // the site root: its root twin, its llms.txt, its llms-full.txt, nothing
-  // more (every other root twin is reachable through that alias by prefix
-  // stripping, and unprefixed besides).
+  // ...and does NOT appear under a version prefix at all when another version
+  // can supply a path: the alias exists only to keep the prefixed routes from
+  // generating nothing under `output: "export"`, and emitting it here would
+  // publish a duplicate of the root files under a prefix whose page URLs 404.
   const versioned = routes.versionedMarkdown.generateStaticParams();
-  assert.deepEqual(
-    [...new Set(versioned.map((param) => param.version))],
-    ["@0.2", "@0.1", "@main"],
-  );
+  assert.deepEqual([...new Set(versioned.map((param) => param.version))], ["@0.1", "@main"]);
   assert.deepEqual(
     versioned.filter((param) => param.version === "@0.2").map((param) => param.slug?.join("/")),
-    ["index.md"],
+    [],
   );
   assert.deepEqual(
     versioned.filter((param) => param.version === "@0.1").map((param) => param.slug?.join("/")),
     ["index.md", "admin.md", "admin/users.md"],
   );
   assert.deepEqual(routes.versionedIndex.generateStaticParams(), [
-    { version: "@0.2" },
     { version: "@0.1" },
     { version: "@main" },
   ]);
@@ -134,14 +130,10 @@ test("a build pass emits only the versions whose content it compiled", async () 
     main: mockSource("/@main", []),
   };
   const routes = createVersionedLlmsRoutes({ versions, source: (id) => only01[id] });
-  assert.deepEqual(routes.versionedIndex.generateStaticParams(), [
-    { version: "@0.2" },
-    { version: "@0.1" },
-  ]);
-  assert.deepEqual(routes.versionedFull.generateStaticParams(), [
-    { version: "@0.2" },
-    { version: "@0.1" },
-  ]);
+  // 0.1 has pages, so it carries the route on its own and the root version's
+  // alias is not emitted: nothing here duplicates the root files.
+  assert.deepEqual(routes.versionedIndex.generateStaticParams(), [{ version: "@0.1" }]);
+  assert.deepEqual(routes.versionedFull.generateStaticParams(), [{ version: "@0.1" }]);
   // The root routes have nothing to serve in this pass, and answer 404 rather
   // than an empty file; `latest` is stitched last, so its own pass is what
   // lands in out/.
@@ -152,6 +144,31 @@ test("a build pass emits only the versions whose content it compiled", async () 
   // `output: "export"` refuses a dynamic route that generates nothing, so the
   // root twin route still generates the one path a full build produces anyway.
   assert.deepEqual(routes.markdown.generateStaticParams(), [{ slug: ["index.md"] }]);
+});
+
+test("the latest pass falls back to the alias, the one path that route can emit", async () => {
+  // The mirror of the case above: this pass compiled only the root version, so
+  // every prefixed version's source is empty and the prefixed routes would
+  // generate nothing, which `output: "export"` refuses. The alias is the
+  // fallback, and it is safe because it belongs to `latest`, which is stitched
+  // last. The stitch then drops the files it writes (`aliasPlainTextPaths` in
+  // apps/docs/scripts/archive-layout-helpers.mjs), as the publisher's layout
+  // already did, so neither export ends up serving them.
+  const onlyRoot: Record<string, DocsSource> = {
+    "0.2": mockSource("", fixturePages),
+    "0.1": mockSource("/@0.1", []),
+    main: mockSource("/@main", []),
+  };
+  const routes = createVersionedLlmsRoutes({ versions, source: (id) => onlyRoot[id] });
+  assert.deepEqual(routes.versionedIndex.generateStaticParams(), [{ version: "@0.2" }]);
+  assert.deepEqual(routes.versionedFull.generateStaticParams(), [{ version: "@0.2" }]);
+  assert.deepEqual(routes.versionedMarkdown.generateStaticParams(), [
+    { version: "@0.2", slug: ["index.md"] },
+  ]);
+  // It resolves to the root scope, so the bytes it writes are the real ones.
+  const aliased = await routes.versionedIndex.GET(request, params({ version: "@0.2" }));
+  assert.equal(aliased.status, 200);
+  assert.match(await aliased.text(), /^# Coder documentation \(v0\.2\)$/m);
 });
 
 test("a single-version build with no root version serves only its own prefix", () => {

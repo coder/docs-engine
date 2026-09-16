@@ -335,15 +335,33 @@ export function createVersionedLlmsRoutes(
 
   const versionParam = (version: DocVersion): string => versionPrefix(version)[0] as string;
 
+  /**
+   * Whether the prefixed routes need the alias at all: only when no version
+   * this pass compiled can supply a path of its own, which `output: "export"`
+   * would refuse.
+   *
+   * True of the stitched build's `latest` pass and of a root-only
+   * single-version build; false of the monolithic build and of every non-root
+   * pass, each of which has a real prefixed version to emit. Making it
+   * conditional is what keeps the stitched export's file set equal to the
+   * monolithic one: neither ends up carrying the root version's own prefix,
+   * since the stitch drops the copies the `latest` pass still has to emit.
+   * `scopeByParam` still resolves the alias, which is a routing question, not
+   * an export one.
+   */
+  const aliasNeeded = (): boolean =>
+    prefixed().every((version) => pagesOf(scopeFor(version)).length === 0);
+
   /** Every `[version]` segment these routes serve: the alias and the rest. */
   const versionSegments = (): string[] => {
-    const alias = aliasSegment();
+    const alias = aliasNeeded() ? aliasSegment() : undefined;
     return [...(alias ? [alias] : []), ...prefixed().map(versionParam)];
   };
 
   /**
    * The index-file paths the prefixed routes generate: one per version whose
-   * pages this build compiled, plus the root version's alias.
+   * pages this build compiled, plus the root version's alias when this pass
+   * compiled none of them and the route would otherwise emit nothing.
    *
    * A version this pass did not compile must not appear: the stitch overlays
    * the passes in order, so a file emitted from an empty source would replace
@@ -351,7 +369,7 @@ export function createVersionedLlmsRoutes(
    * belongs to `latest`, which is stitched last.
    */
   const aliasParams = (): VersionedLlmsIndexParams[] => {
-    const alias = aliasSegment();
+    const alias = aliasNeeded() ? aliasSegment() : undefined;
     return [
       ...(alias ? [{ version: alias }] : []),
       ...prefixed()
@@ -371,8 +389,7 @@ export function createVersionedLlmsRoutes(
           // The alias contributes only the root page's twin: every other root
           // twin is already served unprefixed, and the router reaches all of
           // them through the alias by stripping the prefix.
-          const slugs =
-            version === aliasSegment() ? [ROOT_TWIN_SLUG] : twinSlugs(scope);
+          const slugs = version === aliasSegment() ? [ROOT_TWIN_SLUG] : twinSlugs(scope);
           return slugs.map((slug) => ({ version, slug }));
         }),
       GET: async (request, context) => {

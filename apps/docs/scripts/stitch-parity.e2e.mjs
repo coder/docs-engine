@@ -96,10 +96,28 @@ test(
     assert.ok(stitched.includes("llms.txt"), "the root llms.txt");
     assert.ok(stitched.includes("llms-full.txt"), "the root llms-full.txt");
     assert.ok(stitched.includes(path.join("@0.1", "llms.txt")), "v0.1's llms.txt");
+    // Nothing under the ROOT version's own `@<id>` alias: its pages are laid
+    // out at the root, so a file there would sit beside page URLs that 404.
+    // The routes emit those copies to satisfy `output: "export"`; the stitch
+    // drops them, the same invariant the single-version e2e pins for the
+    // publisher's archive.
+    assert.deepEqual(
+      [...stitchedPaths].filter((file) => file.startsWith("@0.2/")),
+      [],
+      "the root version's own prefix carries nothing",
+    );
     const rootIndex = await readFile(path.join(outDir, "llms.txt"), "utf8");
-    assert.match(rootIndex, /^# Coder documentation \(v0\.2\)$/m, "the root index is the latest version's");
+    assert.match(
+      rootIndex,
+      /^# Coder documentation \(v0\.2\)$/m,
+      "the root index is the latest version's",
+    );
     const archivedIndex = await readFile(path.join(outDir, "@0.1", "llms.txt"), "utf8");
-    assert.match(archivedIndex, /^# Coder documentation \(v0\.1\)$/m, "the archived index is v0.1's own");
+    assert.match(
+      archivedIndex,
+      /^# Coder documentation \(v0\.1\)$/m,
+      "the archived index is v0.1's own",
+    );
     // Every page the root index links to must exist in the export: these are
     // the URLs a reader or a crawler follows out of llms.txt.
     for (const link of rootIndex.matchAll(/^- \[[^\]]+]\(([^)]+)\)/gm)) {
@@ -111,7 +129,11 @@ test(
     const twin = await readFile(path.join(outDir, "@0.1", "llms.mdx", "admin", "users.md"), "utf8");
     assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
     assert.match(twin, /Premium-gated body/, "the twin carries the page's text");
-    assert.doesNotMatch(twin, /<html|<head|<body|<nav|<script|<aside/i, "the twin carries no page shell");
+    assert.doesNotMatch(
+      twin,
+      /<html|<head|<body|<nav|<script|<aside/i,
+      "the twin carries no page shell",
+    );
     assert.doesNotMatch(twin, /data-(cond|feature)=/, "the twin carries no raw annotation marker");
     // Every path in the plain-text channel must be reachable through the
     // /beta-docs rewrite in vercel.json, whose allowlist the twins' `.md`

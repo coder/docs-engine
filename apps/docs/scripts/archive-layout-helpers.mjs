@@ -4,14 +4,41 @@ const stripLeadingSlash = (value) => value.replace(/^\/+/, "");
 
 // The plain-text channel, relative to whatever version prefix it sits under:
 // the two index files and the directory of per-page markdown twins.
-const isPlainTextChannel = (rest) =>
-  rest === "llms.txt" || rest === "llms-full.txt" || rest === "llms.mdx" || rest.startsWith("llms.mdx/");
+export const isPlainTextChannel = (rest) =>
+  rest === "llms.txt" ||
+  rest === "llms-full.txt" ||
+  rest === "llms.mdx" ||
+  rest.startsWith("llms.mdx/");
 
 // The version prefix an exported path carries (`@2.36`), or "" for none.
 const versionSegmentOf = (file) => {
   const first = file.split("/", 1)[0];
   return first.startsWith("@") ? first : "";
 };
+
+/**
+ * The plain-text files a stitched export carries under the ROOT version's own
+ * `@<id>` alias prefix, which nothing should serve from there.
+ *
+ * `createVersionedLlmsRoutes` generates that alias unconditionally, because
+ * `output: "export"` refuses a dynamic route that emits no path and the
+ * prefixed routes are otherwise empty in the `latest` pass. On the publisher
+ * path `layoutPlan` already drops those copies; the stitch has no layout step,
+ * so without this the stitched deployment grows an `@<latest>/` directory
+ * holding a byte-identical duplicate of the root `llms.txt`, `llms-full.txt`,
+ * and the root page's twin — beside page URLs under the same prefix that 404,
+ * since the root version's pages are laid out at the root.
+ *
+ * @param {string[]} files - export-relative paths with forward slashes.
+ * @param {string} latestId - the id of the version marked `latest`.
+ * @returns {string[]} the paths to drop.
+ */
+export function aliasPlainTextPaths(files, latestId) {
+  const prefix = `@${latestId}/`;
+  return files.filter(
+    (file) => file.startsWith(prefix) && isPlainTextChannel(file.slice(prefix.length)),
+  );
+}
 
 /**
  * @param {{ basePath: string; assetPrefix: string | undefined; files: string[] }} input
@@ -82,7 +109,8 @@ const TYPES = new Map([
 
 /** The content type an object is uploaded and served with. */
 export function contentTypeFor(path) {
-  if (path === "api/search" || path.endsWith("/api/search")) return "application/json; charset=utf-8";
+  if (path === "api/search" || path.endsWith("/api/search"))
+    return "application/json; charset=utf-8";
   const dot = path.lastIndexOf(".");
   const slash = path.lastIndexOf("/");
   const ext = dot > slash ? path.slice(dot).toLowerCase() : "";
@@ -121,6 +149,11 @@ export function buildPublishIndex({ engine, entries }) {
     // that compiles untrusted coder/coder content. It stays in the index as a
     // description of what was laid out; treating it as authoritative anywhere
     // would hand that job the response header again.
-    files: entries.map(({ path, sha256, bytes }) => ({ path, sha256, bytes, contentType: contentTypeFor(path) })),
+    files: entries.map(({ path, sha256, bytes }) => ({
+      path,
+      sha256,
+      bytes,
+      contentType: contentTypeFor(path),
+    })),
   };
 }
