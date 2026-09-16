@@ -311,7 +311,12 @@ The first cutover serves the stitched deployment through the router, so the only
    ```
 
    Confirm on a coder.com preview deployment that its `trailingSlash` setting agrees with the router (the router redirects bare page paths to the slash form) and that the pattern matches a nested page, a `/@2.36/` path, a `_next/static/` asset, and `/beta-docs/versions.json`.
-5. Watch the router's logs for the first hour after the switch.
-6. Rollback is removing the coder.com rewrite; nothing about the router, the manifest, or the archive needs to change to roll back.
+5. Add the header rules beside that rewrite, in the same `next.config.js`.
+   Vercel applies the consuming project's header rules to the proxied response and replaces every upstream header of the same name, so coder.com's own catch-all rule drops the docs deployment's `Content-Security-Policy` unless the policy is restated for this path.
+   Restate it for `/beta-docs` and `/beta-docs/:path*`, keeping coder.com's own `frame-ancestors` list, and restate the sandbox policy for `/beta-docs/:path(.*\.svg)`.
+   The policy itself is recorded in `ARCHITECTURE.md` under "Content Security Policy for the public docs host"; that section, `apps/docs/vercel.json`, the router's `SECURITY` map in `apps/router/lib/archive.ts`, and these rules all have to change together.
+   Verify with `curl -sI https://coder.com/beta-docs/` that the policy on the proxied response is the one in `ARCHITECTURE.md`, not coder.com's catch-all.
+6. Watch the router's logs for the first hour after the switch.
+7. Rollback is removing the coder.com rewrite; nothing about the router, the manifest, or the archive needs to change to roll back.
 
 Later, once `main`, the mainline line, every supported line, and the backfilled tags serve from the archive, the manifest flips each version from the stitched deployment to its prefix with no change on coder.com.
