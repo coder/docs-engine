@@ -117,13 +117,13 @@ test("renderLlmsFull concatenates the bodies under title-and-URL headings, separ
   assert.equal(
     rendered,
     [
-      "# Home (/beta-docs/@2.36)",
+      "# Home (/beta-docs/@2.36/)",
       "",
       "Welcome.",
       "",
       "---",
       "",
-      "# Admin (/beta-docs/@2.36/admin)",
+      "# Admin (/beta-docs/@2.36/admin/)",
       "",
       "Admin body.",
       "",

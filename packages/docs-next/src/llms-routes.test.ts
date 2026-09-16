@@ -74,10 +74,10 @@ test("llms.txt lists every page and llms-full.txt inlines every body", async () 
 
   const full = await routes.full.GET();
   const fullBody = await full.text();
-  assert.match(fullBody, /^# Users \(\/embed\/admin\/users\)$/m);
+  assert.match(fullBody, /^# Users \(\/embed\/admin\/users\/\)$/m);
   assert.match(fullBody, /^---$/m);
   // The body appears under the heading, and the twin's own H1 is not repeated.
-  assert.match(fullBody, /# Admin \(\/embed\/admin\)\n\nAdmin body\./);
+  assert.match(fullBody, /# Admin \(\/embed\/admin\/\)\n\nAdmin body\./);
   assert.doesNotMatch(fullBody, /^# Admin$/m);
 });
 

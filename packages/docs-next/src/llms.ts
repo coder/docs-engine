@@ -187,7 +187,7 @@ export function renderLlmsFull(pages: readonly LlmsFullEntry[], basePath?: strin
   const base = normalizeBasePath(basePath);
   if (pages.length === 0) return "";
   const sections = pages.map(
-    (page) => `# ${oneLine(page.title)} (${base}${page.url})\n\n${page.markdown.trim()}\n`,
+    (page) => `# ${oneLine(page.title)} (${pageHref(base, page.url)})\n\n${page.markdown.trim()}\n`,
   );
   return sections.join("\n---\n\n");
 }
