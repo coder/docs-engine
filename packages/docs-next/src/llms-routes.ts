@@ -130,7 +130,7 @@ function titleOf(scope: Scope, siteTitle: string): string {
 function descriptionOf(scope: Scope, siteTitle: string, basePath: string): string {
   const root = [basePath, ...scope.prefix].join("/");
   const subject = scope.label ? `${siteTitle}, ${scope.label}` : siteTitle;
-  return `${subject}. Every page below is also served as Markdown under ${root}/${MARKDOWN_DIR}/, and ${root}/llms-full.txt holds all of them in one file.`;
+  return `${subject}. Every page below is also served as Markdown at its own URL with .md in place of the trailing slash (a section's index page at index.md), and ${root}/llms-full.txt holds all of them in one file.`;
 }
 
 /**

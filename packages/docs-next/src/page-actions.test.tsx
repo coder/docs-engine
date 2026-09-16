@@ -10,7 +10,7 @@ import { ViewOptions } from "./view-options.js";
 type ActionProps = { markdownUrl?: string; githubUrl?: string };
 type Row = ReactElement<{ className?: string; children: ReactElement<ActionProps>[] }>;
 
-const MARKDOWN_URL = "/beta-docs/@2.36/llms.mdx/admin/users.md";
+const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
 
 // fumadocs' copy button reads the current pathname through `fumadocs-core`'s
 // framework context, which a real page gets from the Next `RootProvider` in

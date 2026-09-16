@@ -15,7 +15,12 @@
  */
 import { normalizeBasePath } from "./version-routing.js";
 
-/** The directory segment a version's per-page markdown twins live under. */
+/**
+ * The staging directory the twin routes generate into. A Next route segment
+ * cannot match on a file extension, so no route can emit a page's twin beside
+ * the page itself; the routes write here and a post-build step relocates each
+ * file to the URL `markdownTwinUrl` names.
+ */
 export const MARKDOWN_DIR = "llms.mdx";
 
 /** Content type of a page's markdown twin. */
@@ -25,16 +30,18 @@ export const MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8";
 export const LLMS_CONTENT_TYPE = "text/plain; charset=utf-8";
 
 /**
- * The `llms.mdx` slug a page slug's twin is served at: the page's own segments
- * with `.md` appended to the last one, and `index.md` for a version's root
- * page.
+ * The slug, under `MARKDOWN_DIR`, a page slug's twin is generated at: the
+ * page's own segments with `.md` appended to the last one, and `index.md` for
+ * a version's root page. The relocation step keeps that shape, so it is also
+ * the tail of the twin's published URL.
  *
  * The extension is what makes a twin per page possible at all under
  * `output: "export"`. A route handler exports to a file at its exact route, so
  * the extensionless form fumadocs itself uses (`/llms.mdx/admin`) collides on
  * disk with the twin of every page beneath it (`/llms.mdx/admin/users` needs
  * `admin` to be a directory). With the extension, `admin.md` sits beside the
- * `admin/` directory instead.
+ * `admin/` directory instead, the same way the relocated twin sits beside the
+ * page's own directory.
  */
 export function markdownTwinSlug(slug: readonly string[] = []): string[] {
   if (slug.length === 0) return ["index.md"];
@@ -55,13 +62,14 @@ export function pageSlugFromTwin(twin: readonly string[] = []): string[] | undef
 }
 
 /**
- * The root-relative URL of a page's markdown twin: the version's URL prefix
- * (`versionPrefix`; `[]` at the site root), then `llms.mdx`, then the twin
- * slug, all under `basePath`.
+ * The root-relative URL of a page's markdown twin: the page's own URL with
+ * `.md` in place of the trailing slash, and `index.md` for a version's root
+ * page, all under `basePath`.
  *
- * The version prefix comes first, before `llms.mdx`, so the router resolves
- * the version from the leading `@<id>` segment exactly as it does for a page
- * request and serves the twin from that version's own archive prefix.
+ * The version prefix (`versionPrefix`; `[]` at the site root) comes first, so
+ * the router resolves the version from the leading `@<id>` segment exactly as
+ * it does for a page request and serves the twin from that version's own
+ * archive prefix.
  */
 export function markdownTwinUrl(
   prefix: readonly string[],
@@ -69,7 +77,7 @@ export function markdownTwinUrl(
   basePath?: string,
 ): string {
   const base = normalizeBasePath(basePath);
-  return `${base}/${[...prefix, MARKDOWN_DIR, ...markdownTwinSlug(slug)].join("/")}`;
+  return `${base}/${[...prefix, ...markdownTwinSlug(slug)].join("/")}`;
 }
 
 /**

@@ -16,22 +16,24 @@ const page = (title: string, markdown: string) => ({
 });
 
 test("markdownTwinSlug names every page's twin as a file beside its children", () => {
-  // `/llms.mdx/admin` and `/llms.mdx/admin/users` cannot both be files in a
-  // static export, so the last segment carries the extension and a version's
-  // own root page takes `index.md`.
+  // `/admin` and `/admin/users` cannot both be files in a static export, so
+  // the last segment carries the extension and a version's own root page
+  // takes `index.md`.
   assert.deepEqual(markdownTwinSlug([]), ["index.md"]);
   assert.deepEqual(markdownTwinSlug(["admin"]), ["admin.md"]);
   assert.deepEqual(markdownTwinSlug(["admin", "users"]), ["admin", "users.md"]);
 });
 
-test("markdownTwinUrl puts the version prefix first and the base path before it", () => {
-  assert.equal(markdownTwinUrl([], ["admin", "users"]), "/llms.mdx/admin/users.md");
-  assert.equal(markdownTwinUrl([], []), "/llms.mdx/index.md");
+test("markdownTwinUrl is the page's own URL with .md in place of the trailing slash", () => {
+  assert.equal(markdownTwinUrl([], ["admin", "users"]), "/admin/users.md");
+  assert.equal(markdownTwinUrl([], []), "/index.md");
+  assert.equal(markdownTwinUrl([], ["admin", "users"], "/beta-docs"), "/beta-docs/admin/users.md");
+  assert.equal(markdownTwinUrl([], [], "/beta-docs"), "/beta-docs/index.md");
   assert.equal(
     markdownTwinUrl(["@2.36"], ["admin", "users"], "/beta-docs"),
-    "/beta-docs/@2.36/llms.mdx/admin/users.md",
+    "/beta-docs/@2.36/admin/users.md",
   );
-  assert.equal(markdownTwinUrl(["@2.36"], [], "/beta-docs/"), "/beta-docs/@2.36/llms.mdx/index.md");
+  assert.equal(markdownTwinUrl(["@2.36"], [], "/beta-docs/"), "/beta-docs/@2.36/index.md");
 });
 
 test("renderPageMarkdown puts the title first and the processed body once", async () => {
