@@ -11,6 +11,7 @@ import {
   layoutPlan,
   markdownTwinRelocations,
   relocateMarkdownTwins,
+  relocatedTwinPath,
 } from "./archive-layout-helpers.mjs";
 
 const files = [
@@ -298,6 +299,33 @@ test("the relocation empties the staging directory on disk", async () => {
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
     assert.ok(!dirs.includes("llms.mdx"), "no staging directory is left behind");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("only a .md file is a twin; anything else under the staging segment stays put", () => {
+  assert.equal(relocatedTwinPath("llms.mdx/index.html"), undefined);
+  assert.equal(relocatedTwinPath("admin/llms.mdx/index.html"), undefined);
+  assert.deepEqual(markdownTwinRelocations(["llms.mdx/index.html", "llms.mdx/index.md"]), [
+    { from: "llms.mdx/index.md", to: "index.md" },
+  ]);
+});
+
+test("the relocation refuses to remove a staging directory that holds a non-twin", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "twin-relocation-"));
+  try {
+    for (const file of ["llms.mdx/index.md", "llms.mdx/stray/index.html"]) {
+      await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
+      await writeFile(path.join(dir, file), file);
+    }
+    await assert.rejects(relocateMarkdownTwins(dir), /not a markdown twin/);
+    // The twin moved, the stray file survived, and the directory is intact.
+    const left = (await readdir(dir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
+      .sort();
+    assert.deepEqual(left, ["index.md", path.join("llms.mdx", "stray", "index.html")]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

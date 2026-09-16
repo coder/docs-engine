@@ -34,12 +34,15 @@ export const isPlainTextChannel = (rest) =>
  *
  * `users.md` sits beside the `users/` directory holding the page's own
  * `index.html`, and `index.md` beside `index.html`, so no twin collides with
- * the page tree it is a copy of.
+ * the page tree it is a copy of. Only a `.md` file is a twin: anything else
+ * under the staging segment is left where it is, and the on-disk step then
+ * refuses to remove a staging directory that is not empty.
  *
  * @param {string} file - an export-relative path with forward slashes.
  * @returns {string | undefined}
  */
 export function relocatedTwinPath(file) {
+  if (!file.endsWith(".md")) return undefined;
   const segments = file.split("/");
   const at = segments.indexOf(MARKDOWN_STAGING_DIR);
   if (at === -1 || at === segments.length - 1) return undefined;
@@ -89,10 +92,20 @@ export async function relocateMarkdownTwins(dir) {
     await mkdir(path.dirname(target), { recursive: true });
     await rename(path.join(dir, ...from.split("/")), target);
   }
-  // Every file under a staging directory is a twin, so what is left of it is
-  // its own empty subdirectories.
+  // Every file under a staging directory should be a twin, so what is left
+  // of it is its own empty subdirectories. Anything else is a build the
+  // routes did not produce, and it is refused rather than deleted or
+  // published under `llms.mdx/`.
   for (const relative of staging) {
-    await rm(path.join(dir, ...relative.split("/")), { recursive: true, force: true });
+    const root = path.join(dir, ...relative.split("/"));
+    const leftover = (await readdir(root, { recursive: true, withFileTypes: true })).filter(
+      (entry) => entry.isFile(),
+    );
+    if (leftover.length > 0) {
+      const first = path.relative(dir, path.join(leftover[0].parentPath, leftover[0].name));
+      throw new Error(`${relative}/ holds a file that is not a markdown twin: ${first}`);
+    }
+    await rm(root, { recursive: true, force: true });
   }
   return moves.length;
 }

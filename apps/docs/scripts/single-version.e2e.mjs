@@ -172,7 +172,9 @@ async function assertRoundTrip(out, { id, root }) {
   // Each twin is published at its page's own URL with `.md` in place of the
   // trailing slash, and nothing under the staging directory the routes
   // generate into. Every key must also stay inside the /beta-docs rewrite
-  // allowlist in vercel.json, which is how a request reaches the archive.
+  // allowlist in vercel.json: the stitched deployment serves the same file
+  // set through that rewrite, so a key the archive accepts but the allowlist
+  // rejects would be reachable in one mode and not the other.
   assert.deepEqual(
     files.filter((f) => f.split("/").includes("llms.mdx")),
     [],
