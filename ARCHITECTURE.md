@@ -144,6 +144,28 @@ They are dead in the air gap but honest about where the content lives, and there
 In-product docs render inline in the dashboard SPA, with no iframe boundary.
 The docs therefore inherit the dashboard's CSP and DOM, so the build-time sanitizer is the primary in-product defense rather than any serving-layer isolation.
 
+### Content Security Policy for the public docs host (2026-09-16)
+
+The public site ships this policy on every page, from `apps/docs/vercel.json` on the stitched deployment and from the router for archive objects:
+
+```
+script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+```
+
+`.svg` files, which are corpus images, get `sandbox; frame-ancestors 'self'` instead, and every response carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
+
+`script-src` allows `'unsafe-inline'` because a Next static export boots each page from inline scripts and a static host cannot mint per-request nonces.
+The consequence is stated plainly: this policy does not stop an inline script that reaches a page, so the build-time sanitizer in `@coder/docs-transforms` is the primary defense for the public site as well as for the in-product target, and the CSP is the second line.
+The `csp:check` scripts in both apps enumerate every inline and external script in the built pages and fail the build if one falls outside `script-src`, which keeps the policy honest about what the pages actually run.
+`object-src 'none'`, `base-uri 'self'`, and `form-action 'self'` close the injection paths that do not need a script.
+
+The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
+coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and the cutover checklist in `apps/docs/README.md` names both.
+
+Hardening path, not yet taken: the inline scripts in a static export are fixed at build time, so `csp:check` could emit their SHA-256 hashes and the policy could name them in place of `'unsafe-inline'`.
+That makes the policy a real barrier to injected inline scripts at the cost of regenerating the header on every build and keeping the router's archive headers in step per version.
+It is the next step if the sanitizer ever has to be weakened, and otherwise a later improvement.
+
 ## Open decisions
 
 - Per-version asset strategy, since `publicDir` images are additive across versions.
@@ -151,4 +173,3 @@ The docs therefore inherit the dashboard's CSP and DOM, so the build-time saniti
 - Search index shape for the multi-version site.
 - How leniently the pipeline should treat defects in historical versions it cannot patch.
 - Cross-version redirects when a page moves between versions.
-- The Content Security Policy for the public docs host.
