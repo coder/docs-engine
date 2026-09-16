@@ -42,29 +42,36 @@ Historical releases cannot be patched, so they sync leniently, with every defect
 
 Every page is also served as Markdown, and every version root carries the two `llms.txt` files.
 
-| Output                  | URL                                 | Content type                   |
-| ----------------------- | ----------------------------------- | ------------------------------ |
-| A page's twin           | `<version base>/llms.mdx/<slug>.md` | `text/markdown; charset=utf-8` |
-| The root page's twin    | `<version base>/llms.mdx/index.md`  | `text/markdown; charset=utf-8` |
-| The page index          | `<version base>/llms.txt`           | `text/plain; charset=utf-8`    |
-| Every page, inlined     | `<version base>/llms-full.txt`      | `text/plain; charset=utf-8`    |
+| Output                | URL                            | Content type                   |
+| --------------------- | ------------------------------ | ------------------------------ |
+| A page's twin         | `<page URL>.md`                | `text/markdown; charset=utf-8` |
+| A version root's twin | `<version base>/index.md`      | `text/markdown; charset=utf-8` |
+| The page index        | `<version base>/llms.txt`      | `text/plain; charset=utf-8`    |
+| Every page, inlined   | `<version base>/llms-full.txt` | `text/plain; charset=utf-8`    |
+
+A twin is addressed exactly as its page is, with `.md` in place of the trailing slash: `/beta-docs/admin/users/` is served as Markdown at `/beta-docs/admin/users.md`, and `/beta-docs/@2.36/` at `/beta-docs/@2.36/index.md`.
+That is coder.com's own convention for Markdown-for-agents copies, so a reader who knows one site knows the other.
 
 `<version base>` is the site's base path plus the version's own prefix: `/beta-docs/llms.txt` for the mainline, `/beta-docs/@2.36/llms.txt` for v2.36.
-The version prefix comes first, before `llms.mdx`, so the router resolves the version from the leading segment and reads the file from that version's own archive prefix.
+The version prefix comes first, so the router resolves the version from the leading segment and reads the file from that version's own archive prefix.
 
 The twin is the page's post-rendered Markdown (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
-Its last path segment carries a `.md` extension because a static export writes one file per route: without it, `/llms.mdx/admin` and `/llms.mdx/admin/users` would need `admin` to be both a file and a directory.
+
+No route can serve a twin at its page's URL: `app/llms.mdx/[...slug]/route.ts` and the page catch-all resolve the same paths, and a route segment cannot match on a file extension.
+So the routes generate the twins into `llms.mdx/`, the staging directory, and every build ends by relocating them — `relocateMarkdownTwins` in `scripts/archive-layout-helpers.mjs`, run by the stitch, by the offline build, and by the monolithic export the parity check compares against; `layoutPlan` maps the same destinations, so `_publish.json` records the keys the router reads.
+The staged path carries the extension for the same reason the served one does: a static export writes one file per route, so `/llms.mdx/admin` and `/llms.mdx/admin/users` would otherwise need `admin` to be both a file and a directory.
+Nothing published anywhere keeps the `llms.mdx/` directory, which both e2e checks assert.
 
 Both are plain text, never HTML, always with `X-Content-Type-Options: nosniff`: they are compiled from the untrusted corpus, so the threat model allows only the sanitized HTML pipeline or plain text (`packages/docs-transforms/README.md`, "Security: the corpus is untrusted").
 That section also records what these outputs do **not** do: the snapshot predates the sanitize stage, so a twin carries the corpus's raw HTML as authored.
-`vercel.json` pins the pair for the stitched deployment and `scripts/archive-layout-helpers.mjs` pins it for the published archive.
+`vercel.json` pins the pair for the stitched deployment (every `.md` path, since a twin is the only one either export holds) and `scripts/archive-layout-helpers.mjs` pins it for the published archive.
 
 Every URL inside a twin carries the site's base path, which the docs collection passes to `processedMarkdownOptions` in `source.config.ts`.
 Next applies its own `basePath` to the links a page renders; this snapshot never passes through that, so without it every link in every twin would point outside the deployment.
 The one exception is a link written inside a raw `<details>` block, whose body reaches the snapshot as text rather than as a link node: it keeps the form the corpus wrote (2 of 5,818 links in the current corpus).
 That is the same remark-phase boundary the threat-model note below describes.
 
-Each page header shows fumadocs' **Copy Markdown** button and **Open** dropdown, both pointed at that page's twin.
+Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and its header shows fumadocs' **Copy Markdown** button and **Open** dropdown, both pointed at the same URL.
 The button fetches the URL and the dropdown links to it, so a root-relative URL is enough and no hostname is ever baked into the build; the dropdown's "Open in <assistant>" links carry the page's own URL, which `ViewOptions` reads from `window.location` in the browser (fumadocs' own popover derives it from the router pathname, which omits a Next `basePath`).
 
 A build emits only the versions it compiled, so the routes are safe under the per-version build: the exceptions are the root version's files, which every pass emits (`latest` is stitched last, the ordering the search index already relies on) and the root version's `@<id>` alias, which the router accepts as a second address for the site root.

@@ -1,7 +1,9 @@
 import { llms } from "@/lib/llms";
 
-// The root-served `latest` version's Markdown twins, one file per page:
-// `/llms.mdx/admin/users.md`. Plain text, never HTML — refer to
+// The root-served `latest` version's Markdown twins, one file per page. This
+// is the staging directory: the build relocates `/llms.mdx/admin/users.md` to
+// `/admin/users.md`, the URL a twin is served at, because no route segment can
+// match on the extension. Plain text, never HTML — refer to
 // packages/docs-next/src/llms.ts.
 export const { GET, generateStaticParams } = llms.markdown;
 // Statically analyzable segment config (Turbopack rejects re-exported

@@ -5,8 +5,8 @@ import { normalizeBasePath } from "../scripts/single-version.mjs";
 
 /**
  * The plain-text channel's route modules, shared by the six route files under
- * app/: the per-page Markdown twins under `llms.mdx/`, `llms.txt`, and
- * `llms-full.txt`, once for the root-served `latest` version and once under a
+ * app/: the per-page Markdown twins, staged under `llms.mdx/`, `llms.txt`,
+ * and `llms-full.txt`, once for the root-served `latest` version and once under a
  * `[version]` segment for every other version.
  *
  * The same versions and sources the page route reads, so a per-version build

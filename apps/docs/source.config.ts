@@ -53,7 +53,7 @@ const versionDocs = (version: DocVersion | undefined) =>
       schema: coderPageSchema,
       mdxOptions: applyMdxPreset(coderMdxOptionsFor(version)),
       // Keep each page's post-rendered Markdown (`page.data.getText`), which
-      // the routes under app/llms.mdx/ serve as that page's Markdown twin and
+      // the routes under app/llms.mdx/ emit as that page's Markdown twin and
       // llms-full.txt concatenates. Without it those routes have nothing to
       // serve and fail the build rather than shipping empty files.
       //

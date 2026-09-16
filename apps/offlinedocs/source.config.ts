@@ -6,7 +6,7 @@ import { defineConfig, defineDocs } from "fumadocs-mdx/config";
 // page's `premium_callout`/`experiments` frontmatter survives fumadocs-mdx's
 // frontmatter validation instead of being silently stripped.
 // `includeProcessedMarkdown` keeps each page's post-rendered Markdown
-// (`page.data.getText`), which the routes under app/llms.mdx/ serve as that
+// (`page.data.getText`), which the routes under app/llms.mdx/ emit as that
 // page's Markdown twin and llms-full.txt concatenates.
 export const docs = defineDocs({
   dir: "content/docs",
