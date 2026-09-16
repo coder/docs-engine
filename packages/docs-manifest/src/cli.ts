@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile as readFileFromDisk } from "node:fs/promises";
-import { parseManifestItems } from "./items.js";
+import { BANNER_KEY, parseBannerItem, parseManifestItems } from "./items.js";
 import { assembleVersionsDocument } from "./versions-document.js";
 import {
   type GlobalConfigTarget,
@@ -22,7 +22,9 @@ export interface CliDeps {
   now: () => Date;
   writeItems?: (target: GlobalConfigTarget, writes: ManifestWrite[]) => Promise<void>;
   readItems?: (target: GlobalConfigTarget) => Promise<Record<string, unknown>>;
-  createStore?: (target: Omit<GlobalConfigTarget, "configId"> & { slug: string }) => Promise<{ id: string; slug: string }>;
+  createStore?: (
+    target: Omit<GlobalConfigTarget, "configId"> & { slug: string },
+  ) => Promise<{ id: string; slug: string }>;
 }
 
 const USAGE = `usage:
@@ -34,7 +36,8 @@ const USAGE = `usage:
 function flag(argv: string[], name: string): string {
   const index = argv.indexOf(name);
   const value = argv[index + 1];
-  if (index === -1 || value === undefined || value.startsWith("--")) throw new Error(`${name} is required\n${USAGE}`);
+  if (index === -1 || value === undefined || value.startsWith("--"))
+    throw new Error(`${name} is required\n${USAGE}`);
   return value;
 }
 
@@ -88,6 +91,10 @@ async function loadItems(deps: CliDeps, file: string): Promise<Record<string, un
   }
   const items = parsed as Record<string, unknown>;
   parseManifestItems(items); // throws ManifestParseError naming the bad key
+  // The reader drops a malformed banner so a bad switch cannot take
+  // /versions.json down; an operator validating or writing one wants the
+  // error instead.
+  if (BANNER_KEY in items) parseBannerItem(items[BANNER_KEY]);
   return items;
 }
 
@@ -103,7 +110,11 @@ export async function runCli(command: CliCommand, deps: CliDeps): Promise<string
     }
     case "validate": {
       const items = await loadItems(deps, command.file);
-      return JSON.stringify(assembleVersionsDocument(parseManifestItems(items), deps.now()), null, 2);
+      return JSON.stringify(
+        assembleVersionsDocument(parseManifestItems(items), deps.now()),
+        null,
+        2,
+      );
     }
     case "write": {
       const target = targetFrom(deps.env);
@@ -116,7 +127,11 @@ export async function runCli(command: CliCommand, deps: CliDeps): Promise<string
       const target = targetFrom(deps.env);
       const items = await (deps.readItems ?? readManifestItems)(target);
       const manifest = parseManifestItems(items);
-      return JSON.stringify({ items, versions: assembleVersionsDocument(manifest, deps.now()) }, null, 2);
+      return JSON.stringify(
+        { items, versions: assembleVersionsDocument(manifest, deps.now()) },
+        null,
+        2,
+      );
     }
   }
 }
