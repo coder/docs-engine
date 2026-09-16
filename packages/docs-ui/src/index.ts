@@ -38,6 +38,7 @@ export {
 export {
   BetaBanner,
   betaBannerHref,
+  betaBannerLinkText,
   betaBannerStorageKey,
   isSafeLegacyBase,
   shouldShowBetaBanner,

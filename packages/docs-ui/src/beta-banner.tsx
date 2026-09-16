@@ -11,7 +11,7 @@ export interface BetaBannerVersion {
 }
 
 const STORAGE_PREFIX = "coder-docs-beta-banner:";
-const DEFAULT_MESSAGE = "You are reading the beta documentation.";
+const DEFAULT_MESSAGE = "Switch back to the classic docs site:";
 
 /** The legacy line for a version id: a tag's `X.Y.Z` collapses to its line `X.Y`. */
 function legacyLine(id: string): string {
@@ -32,6 +32,19 @@ export function betaBannerHref(
   const segments = slug.map((segment) => encodeURIComponent(segment));
   if (!version.root) segments.unshift(`v${legacyLine(version.id)}`);
   return segments.length === 0 ? legacyBase : `${legacyBase}/${segments.join("/")}`;
+}
+
+/**
+ * What the banner's link says: "Coder <id> docs - <title>", naming the page it
+ * lands on, or "Coder <id> docs" when the page has no title. The id is the
+ * build's own version id verbatim, so a tag reads "Coder 2.36.1 docs" even
+ * though `betaBannerHref` sends it to its line — the reader is told which
+ * version's page they came from, not which URL the legacy site happens to have.
+ */
+export function betaBannerLinkText(version: BetaBannerVersion, title: string | null): string {
+  const label = `Coder ${version.id} docs`;
+  const trimmed = title?.trim();
+  return trimmed ? `${label} - ${trimmed}` : label;
 }
 
 /**
@@ -130,12 +143,15 @@ function writeDismissed(storage: StorageLike | null, key: string): void {
 export function BetaBanner({
   versionsUrl,
   version,
+  title,
   slug,
   fetchImpl,
   storage,
 }: {
   versionsUrl: string;
   version: BetaBannerVersion | null;
+  /** The rendering page's title, named in the link; `null` when there is none. */
+  title: string | null;
   slug: string[];
   /** Test seam; production uses the global fetch. */
   fetchImpl?: typeof fetch;
@@ -203,13 +219,24 @@ export function BetaBanner({
         message onto a second line is not available here.
       */}
       <span className="hidden truncate sm:inline">{banner.message ?? DEFAULT_MESSAGE}</span>
-      <a href={href} rel="noopener" className="font-medium underline underline-offset-4">
-        Switch to the current documentation
+      {/*
+        The link names the page, so it can be long, and unlike the message it
+        is never hidden — it is what the banner is for. `min-w-0` lets it
+        shrink below its content width (a flex item's default `min-width:auto`
+        would refuse) so `truncate` can ellipsize it instead of pushing the
+        close button past the right edge of a 375px viewport.
+      */}
+      <a
+        href={href}
+        rel="noopener"
+        className="min-w-0 truncate font-medium underline underline-offset-4"
+      >
+        {betaBannerLinkText(version, title)}
       </a>
       <button
         type="button"
         aria-label="Dismiss the beta documentation notice"
-        className="ml-2 rounded px-2 py-1 hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
+        className="ml-2 shrink-0 rounded px-2 py-1 hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
         onClick={() => {
           writeDismissed(store, key);
           setDismissedKey(key);
