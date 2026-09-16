@@ -18,7 +18,10 @@ const MARKDOWN_STAGING_DIR = "llms.mdx";
 // the two index files and the per-page markdown twins, whether they are still
 // staged under `llms.mdx/` or already relocated. A twin is the only `.md`
 // file an export holds, so the extension identifies a relocated one wherever
-// it sits.
+// it sits: the only corpus files copied into `public/` are images, and
+// `IMAGE_EXTENSIONS` in @coder/docs-config does not admit `.md`. The tests
+// pin that, because widening that list would make this predicate drop a real
+// asset.
 export const isPlainTextChannel = (rest) =>
   rest === "llms.txt" ||
   rest === "llms-full.txt" ||
@@ -78,16 +81,22 @@ export function markdownTwinRelocations(files) {
  * @returns {Promise<number>} how many twins moved.
  */
 export async function relocateMarkdownTwins(dir) {
-  const files = (await readdir(dir, { recursive: true, withFileTypes: true }))
-    .filter((entry) => entry.isFile())
-    .map((entry) =>
-      path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
-    );
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  const relativeOf = (entry) =>
+    path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+  const files = entries.filter((entry) => entry.isFile()).map(relativeOf);
+  // Every staging directory the export holds, read from the tree rather than
+  // derived from the moves below. A staging directory with no twin under it
+  // produces no move, so deriving the set from the moves would leave exactly
+  // that directory in place to be published as `llms.mdx/` — the one outcome
+  // this step exists to prevent. Deepest first, so a nested staging
+  // directory is judged and removed before the one containing it.
+  const staging = entries
+    .filter((entry) => entry.isDirectory() && entry.name === MARKDOWN_STAGING_DIR)
+    .map(relativeOf)
+    .sort((a, b) => b.split("/").length - a.split("/").length);
   const moves = markdownTwinRelocations(files);
-  const staging = new Set();
   for (const { from, to } of moves) {
-    const segments = from.split("/");
-    staging.add(segments.slice(0, segments.indexOf(MARKDOWN_STAGING_DIR) + 1).join("/"));
     const target = path.join(dir, ...to.split("/"));
     await mkdir(path.dirname(target), { recursive: true });
     await rename(path.join(dir, ...from.split("/")), target);
@@ -102,8 +111,9 @@ export async function relocateMarkdownTwins(dir) {
       (entry) => entry.isFile(),
     );
     if (leftover.length > 0) {
-      const first = path.relative(dir, path.join(leftover[0].parentPath, leftover[0].name));
-      throw new Error(`${relative}/ holds a file that is not a markdown twin: ${first}`);
+      throw new Error(
+        `${relative}/ holds a file that is not a markdown twin: ${relativeOf(leftover[0])}`,
+      );
     }
     await rm(root, { recursive: true, force: true });
   }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -329,4 +329,51 @@ test("the relocation refuses to remove a staging directory that holds a non-twin
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("a staging directory with no twin in it is still refused, not published", async () => {
+  // The gap a moves-derived staging set leaves open: with nothing to relocate
+  // there is no move to learn the directory from, so the step neither empties
+  // it nor refuses it and `llms.mdx/` ships. Two staging directories, so the
+  // one carrying a twin cannot mask the one that does not.
+  const dir = await mkdtemp(path.join(tmpdir(), "twin-relocation-"));
+  try {
+    for (const file of ["llms.mdx/index.md", "@2.36/llms.mdx/unexpected.json"]) {
+      await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
+      await writeFile(path.join(dir, file), file);
+    }
+    await assert.rejects(relocateMarkdownTwins(dir), /@2.36\/llms.mdx\/ holds a file/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("an empty staging directory is removed rather than published", async () => {
+  // A staging directory the routes emitted nothing into: there is no move to
+  // derive it from, and leaving it behind would publish `llms.mdx/`.
+  const dir = await mkdtemp(path.join(tmpdir(), "twin-relocation-"));
+  try {
+    await mkdir(path.join(dir, "@2.36", "llms.mdx", "admin"), { recursive: true });
+    await mkdir(path.join(dir, "llms.mdx"), { recursive: true });
+    await writeFile(path.join(dir, "llms.mdx", "index.md"), "root twin");
+    assert.equal(await relocateMarkdownTwins(dir), 1);
+    const dirs = (await readdir(dir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    assert.ok(!dirs.includes("llms.mdx"), "no staging directory survives");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the .md extension identifies a twin only while images cannot be .md", async () => {
+  // `isPlainTextChannel` treats any `.md` file as part of the plain-text
+  // channel, and `layoutPlan` drops the ones outside the build's own version
+  // prefix. That is only safe while no other corpus file can reach the export
+  // as `.md`: the sync step copies images and nothing else into `public/`.
+  // Admitting `.md` as an image extension would silently drop a real asset,
+  // so the two are pinned together here rather than left to be discovered.
+  const { IMAGE_EXTENSIONS } = await import("@coder/docs-config");
+  assert.ok(!IMAGE_EXTENSIONS.includes(".md"), "no image extension may be .md");
+  assert.ok(!IMAGE_EXTENSIONS.some((ext) => ext.endsWith(".md")), IMAGE_EXTENSIONS.join(","));
 });
