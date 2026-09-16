@@ -77,3 +77,17 @@ test("the server render emits no assistant link, so nothing depends on an origin
   const html = withFramework(PageActions({ markdownUrl: MARKDOWN_URL }) as ReactElement);
   assert.doesNotMatch(html, /chatgpt\.com|claude\.ai|cursor\.com|scira\.ai/);
 });
+
+test("the Open trigger carries a chevron, so it reads as a dropdown", () => {
+  const html = renderToStaticMarkup(
+    <ViewOptions markdownUrl="/beta-docs/llms.mdx/admin/users.md" />,
+  );
+  const trigger = html.match(/<button[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
+  assert.match(trigger, /Open/);
+  assert.match(
+    trigger,
+    /<svg[^>]*aria-hidden="true"/,
+    "a decorative chevron sits beside the label",
+  );
+  assert.doesNotMatch(html, /style=|<script/);
+});

@@ -17,6 +17,12 @@ export interface ViewOptionLink {
   title: string;
   /** Absolute URL the item opens. */
   href: string;
+  /**
+   * Whether following the item leaves the docs: every assistant and the
+   * source on GitHub do, the markdown twin does not. The dropdown marks the
+   * items that do.
+   */
+  external: boolean;
 }
 
 export interface ViewOptionLinksInput {
@@ -56,21 +62,28 @@ export function viewOptionLinks({
   const markdownHref = new URL(markdownUrl, pageUrl).href;
   const prompt = `Read ${pageUrl}, I want to ask questions about it.`;
   const links: ViewOptionLink[] = [
-    { title: "View as Markdown", href: markdownHref },
-    { title: "Open in Scira AI", href: `https://scira.ai/?${new URLSearchParams({ q: prompt })}` },
+    { title: "View as Markdown", href: markdownHref, external: false },
+    {
+      title: "Open in Scira AI",
+      href: `https://scira.ai/?${new URLSearchParams({ q: prompt })}`,
+      external: true,
+    },
     {
       title: "Open in ChatGPT",
       href: `https://chatgpt.com/?${new URLSearchParams({ prompt, hints: "search" })}`,
+      external: true,
     },
     {
       title: "Open in Claude",
       href: `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`,
+      external: true,
     },
     {
       title: "Open in Cursor",
       href: `https://cursor.com/link/prompt?${new URLSearchParams({ text: prompt })}`,
+      external: true,
     },
   ];
-  if (githubUrl) links.push({ title: "Open in GitHub", href: githubUrl });
+  if (githubUrl) links.push({ title: "Open in GitHub", href: githubUrl, external: true });
   return links;
 }
