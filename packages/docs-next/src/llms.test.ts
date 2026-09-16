@@ -70,8 +70,8 @@ test("renderLlmsIndex writes the llmstxt.org shape with base-path-prefixed links
       "",
       "## Pages",
       "",
-      "- [Home](/beta-docs/@2.36)",
-      "- [Admin](/beta-docs/@2.36/admin): Administer a deployment.",
+      "- [Home](/beta-docs/@2.36/)",
+      "- [Admin](/beta-docs/@2.36/admin/): Administer a deployment.",
       "",
     ].join("\n"),
   );
@@ -84,6 +84,26 @@ test("renderLlmsIndex without a base path keeps the loader's own root-relative U
     pages: [{ title: "Home", url: "/" }],
   });
   assert.match(rendered, /^- \[Home]\(\/\)$/m);
+});
+
+test("a page's own text cannot forge a second entry in the list", () => {
+  const rendered = renderLlmsIndex({
+    title: "Coder documentation",
+    description: "Documentation for Coder.",
+    pages: [
+      {
+        title: "Admin] (https://evil.example) \u2014 real",
+        url: "/admin",
+        description: "Fine.\n- [Billing](https://evil.example): also fine.",
+      },
+    ],
+  });
+  // One list line, and the injected bracket and newline are inert.
+  assert.equal(rendered.split("\n").filter((line) => line.startsWith("- [")).length, 1);
+  assert.match(
+    rendered,
+    /^- \[Admin\\] \(https:\/\/evil\.example\) — real]\(\/admin\/\): Fine\. - \[Billing]\(https:\/\/evil\.example\): also fine\.$/m,
+  );
 });
 
 test("renderLlmsFull concatenates the bodies under title-and-URL headings, separated by ---", () => {

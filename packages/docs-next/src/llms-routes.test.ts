@@ -69,7 +69,7 @@ test("llms.txt lists every page and llms-full.txt inlines every body", async () 
   assert.match(indexBody, /^# Coder documentation$/m);
   assert.match(indexBody, /^## Pages$/m);
   assert.match(indexBody, /^- \[Home]\(\/embed\/\)$/m);
-  assert.match(indexBody, /^- \[Admin]\(\/embed\/admin\): Administer it\.$/m);
+  assert.match(indexBody, /^- \[Admin]\(\/embed\/admin\/\): Administer it\.$/m);
   assert.match(indexBody, /llms\.mdx/);
 
   const full = await routes.full.GET();
@@ -104,7 +104,10 @@ test("the versioned routes serve every non-root version under its own prefix", (
   // more (every other root twin is reachable through that alias by prefix
   // stripping, and unprefixed besides).
   const versioned = routes.versionedMarkdown.generateStaticParams();
-  assert.deepEqual([...new Set(versioned.map((param) => param.version))], ["@0.2", "@0.1", "@main"]);
+  assert.deepEqual(
+    [...new Set(versioned.map((param) => param.version))],
+    ["@0.2", "@0.1", "@main"],
+  );
   assert.deepEqual(
     versioned.filter((param) => param.version === "@0.2").map((param) => param.slug?.join("/")),
     ["index.md"],
@@ -173,8 +176,11 @@ test("the root version's alias segment serves the root version's own files", asy
   const index = await routes.versionedIndex.GET(request, params({ version: "@0.2" }));
   const body = await index.text();
   assert.match(body, /^# Coder documentation \(v0\.2\)$/m);
-  assert.match(body, /^- \[Admin]\(\/beta-docs\/admin\): Administer it\.$/m);
-  const twin = await routes.versionedMarkdown.GET(request, params({ version: "@0.2", slug: ["index.md"] }));
+  assert.match(body, /^- \[Admin]\(\/beta-docs\/admin\/\): Administer it\.$/m);
+  const twin = await routes.versionedMarkdown.GET(
+    request,
+    params({ version: "@0.2", slug: ["index.md"] }),
+  );
   assert.equal(await twin.text(), "# Home\n\nWelcome.\n");
 });
 
@@ -193,7 +199,7 @@ test("a versioned request resolves the percent-encoded prefix Next generates", a
   const index = await routes.versionedIndex.GET(request, params({ version: "%400.1" }));
   const body = await index.text();
   assert.match(body, /^# Coder documentation \(v0\.1\)$/m);
-  assert.match(body, /^- \[Users]\(\/beta-docs\/@0\.1\/admin\/users\)$/m);
+  assert.match(body, /^- \[Users]\(\/beta-docs\/@0\.1\/admin\/users\/\)$/m);
   const unknown = await routes.versionedIndex.GET(request, params({ version: "@9.9" }));
   assert.equal(unknown.status, 404);
 });

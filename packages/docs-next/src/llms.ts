@@ -121,6 +121,33 @@ export async function renderPageMarkdown(page: MarkdownTwinPage): Promise<string
 }
 
 /**
+ * Corpus-controlled text on one line: any run of whitespace, a newline in a
+ * frontmatter description included, collapsed to a single space.
+ *
+ * `llms.txt` is one entry per line and compiled from the untrusted corpus, so
+ * a description carrying a newline could otherwise write a whole line that
+ * reads like another page's entry, pointing wherever it liked.
+ */
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** The same, as the text of a Markdown link: a `]` would close it early. */
+function linkText(text: string): string {
+  return oneLine(text).replace(/]/g, "\\]");
+}
+
+/**
+ * A page's link as the export actually serves it. Both exports are built
+ * `trailingSlash: true` and the router redirects a bare page path, so the
+ * loader's own URL would cost every reader of this file one 308 per line.
+ */
+function pageHref(base: string, url: string): string {
+  const href = `${base}${url}`;
+  return href.endsWith("/") ? href : `${href}/`;
+}
+
+/**
  * A version's `llms.txt`, in the llmstxt.org shape: the version's heading, a
  * one-line description, and a `## Pages` list of every page with its
  * description.
@@ -143,8 +170,8 @@ export function renderLlmsIndex({
   const base = normalizeBasePath(basePath);
   const lines = [`# ${title}`, "", description, "", "## Pages", ""];
   for (const page of pages) {
-    const link = `- [${page.title}](${base}${page.url})`;
-    lines.push(page.description ? `${link}: ${page.description}` : link);
+    const link = `- [${linkText(page.title)}](${pageHref(base, page.url)})`;
+    lines.push(page.description ? `${link}: ${oneLine(page.description)}` : link);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -160,7 +187,7 @@ export function renderLlmsFull(pages: readonly LlmsFullEntry[], basePath?: strin
   const base = normalizeBasePath(basePath);
   if (pages.length === 0) return "";
   const sections = pages.map(
-    (page) => `# ${page.title} (${base}${page.url})\n\n${page.markdown.trim()}\n`,
+    (page) => `# ${oneLine(page.title)} (${base}${page.url})\n\n${page.markdown.trim()}\n`,
   );
   return sections.join("\n---\n\n");
 }
