@@ -28,7 +28,7 @@
       ]
     },
     {
-      "source": "/(.*)llms.mdx/(.*)",
+      "source": "/(.*)\\.md",
       "headers": [
         { "key": "Content-Type", "value": "text/markdown; charset=utf-8" },
         { "key": "X-Content-Type-Options", "value": "nosniff" }

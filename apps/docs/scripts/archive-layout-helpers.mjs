@@ -1,14 +1,124 @@
 // Layout of a single-version export as the exact URL tree the router serves
 // from the archive, plus the publish index the publisher uploads beside it.
+// Also the relocation every build mode ends with: the markdown twins move
+// from the staging directory the routes generate into to the page URLs they
+// are served at.
+import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import path from "node:path";
+
 const stripLeadingSlash = (value) => value.replace(/^\/+/, "");
 
+// The directory the twin routes generate into. A Next route segment cannot
+// match on a file extension, so no route can emit `<page>.md` beside the page
+// catch-all that resolves the same path; the routes write here and
+// `relocateMarkdownTwins` moves each file to its published URL.
+const MARKDOWN_STAGING_DIR = "llms.mdx";
+
 // The plain-text channel, relative to whatever version prefix it sits under:
-// the two index files and the directory of per-page markdown twins.
+// the two index files and the per-page markdown twins, whether they are still
+// staged under `llms.mdx/` or already relocated. A twin is the only `.md`
+// file an export holds, so the extension identifies a relocated one wherever
+// it sits: the only corpus files copied into `public/` are images, and
+// `IMAGE_EXTENSIONS` in @coder/docs-config does not admit `.md`. The tests
+// pin that, because widening that list would make this predicate drop a real
+// asset.
 export const isPlainTextChannel = (rest) =>
   rest === "llms.txt" ||
   rest === "llms-full.txt" ||
-  rest === "llms.mdx" ||
-  rest.startsWith("llms.mdx/");
+  rest === MARKDOWN_STAGING_DIR ||
+  rest.startsWith(`${MARKDOWN_STAGING_DIR}/`) ||
+  rest.endsWith(".md");
+
+/**
+ * The URL a staged twin is served at: its path without the staging segment,
+ * so `@2.36/llms.mdx/admin/users.md` becomes `@2.36/admin/users.md` and
+ * `llms.mdx/index.md` becomes `index.md`. Undefined for anything else, a
+ * twin that has already been relocated included.
+ *
+ * `users.md` sits beside the `users/` directory holding the page's own
+ * `index.html`, and `index.md` beside `index.html`, so no twin collides with
+ * the page tree it is a copy of. Only a `.md` file is a twin: anything else
+ * under the staging segment is left where it is, and the on-disk step then
+ * refuses to remove a staging directory that is not empty.
+ *
+ * @param {string} file - an export-relative path with forward slashes.
+ * @returns {string | undefined}
+ */
+export function relocatedTwinPath(file) {
+  if (!file.endsWith(".md")) return undefined;
+  const segments = file.split("/");
+  const at = segments.indexOf(MARKDOWN_STAGING_DIR);
+  if (at === -1 || at === segments.length - 1) return undefined;
+  return [...segments.slice(0, at), ...segments.slice(at + 1)].join("/");
+}
+
+/**
+ * Every staged twin's rename, refusing a target the export already holds:
+ * the same collision discipline `layoutPlan` has, since a twin landing on a
+ * file that is not its own would publish one page's bytes at another's URL.
+ *
+ * @param {string[]} files - export-relative paths with forward slashes.
+ * @returns {{ from: string; to: string }[]}
+ */
+export function markdownTwinRelocations(files) {
+  const present = new Set(files);
+  const moves = [];
+  for (const from of files) {
+    const to = relocatedTwinPath(from);
+    if (to === undefined) continue;
+    if (present.has(to)) throw new Error(`the markdown twin ${from} collides with ${to}`);
+    present.add(to);
+    moves.push({ from, to });
+  }
+  return moves;
+}
+
+/**
+ * Apply those renames inside an export directory and remove the emptied
+ * staging directories, so no build mode publishes `llms.mdx/`.
+ *
+ * @param {string} dir - the export root (out/).
+ * @returns {Promise<number>} how many twins moved.
+ */
+export async function relocateMarkdownTwins(dir) {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  const relativeOf = (entry) =>
+    path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+  const files = entries.filter((entry) => entry.isFile()).map(relativeOf);
+  // Every staging directory the export holds, read from the tree rather than
+  // derived from the moves below. A staging directory with no twin under it
+  // produces no move, so deriving the set from the moves would leave exactly
+  // that directory in place to be published as `llms.mdx/` — the one outcome
+  // this step exists to prevent. Deepest first, so a nested staging
+  // directory is judged and removed before the one containing it.
+  const staging = entries
+    .filter((entry) => entry.isDirectory() && entry.name === MARKDOWN_STAGING_DIR)
+    .map(relativeOf)
+    .sort((a, b) => b.split("/").length - a.split("/").length);
+  const moves = markdownTwinRelocations(files);
+  for (const { from, to } of moves) {
+    const target = path.join(dir, ...to.split("/"));
+    await mkdir(path.dirname(target), { recursive: true });
+    await rename(path.join(dir, ...from.split("/")), target);
+  }
+  // Every file under a staging directory should be a twin, so what is left
+  // of it is its own empty subdirectories. Anything else is a build the
+  // routes did not produce, and it is refused rather than deleted or
+  // published under `llms.mdx/`.
+  for (const relative of staging) {
+    const root = path.join(dir, ...relative.split("/"));
+    const leftover = (await readdir(root, { recursive: true, withFileTypes: true })).filter(
+      (entry) => entry.isFile(),
+    );
+    if (leftover.length > 0) {
+      throw new Error(
+        `${relative}/ holds a file that is not a markdown twin: ${relativeOf(leftover[0])}`,
+      );
+    }
+    await rm(root, { recursive: true, force: true });
+  }
+  return moves.length;
+}
 
 // The version prefix an exported path carries (`@2.36`), or "" for none.
 const versionSegmentOf = (file) => {
@@ -70,7 +180,10 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
       continue;
     }
     const isAsset = file === "_next" || file.startsWith("_next/") || file === "api/search";
-    moves.push({ from: file, to: join(prefixed && isAsset ? assetDir : baseDir, file) });
+    // A twin the build has not relocated yet is laid out at its published
+    // URL, so `_publish.json` records the key the router reads.
+    const destination = relocatedTwinPath(file) ?? file;
+    moves.push({ from: file, to: join(prefixed && isAsset ? assetDir : baseDir, destination) });
   }
   const seen = new Set();
   for (const move of moves) {
@@ -83,12 +196,11 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
 const TYPES = new Map([
   [".html", "text/html; charset=utf-8"],
   [".txt", "text/plain; charset=utf-8"],
-  // The per-page markdown twins under `llms.mdx/` (`llms.txt` and
-  // `llms-full.txt` are covered by `.txt` above). Every machine-readable
-  // output compiled from the untrusted corpus is served as plain text, never
-  // as HTML, and always with `nosniff`: refer to `app/llms.mdx/` and to the
-  // "Security: the corpus is untrusted" section of
-  // packages/docs-transforms/README.md.
+  // The per-page markdown twins (`llms.txt` and `llms-full.txt` are covered
+  // by `.txt` above). Every machine-readable output compiled from the
+  // untrusted corpus is served as plain text, never as HTML, and always with
+  // `nosniff`: refer to `app/llms.mdx/` and to the "Security: the corpus is
+  // untrusted" section of packages/docs-transforms/README.md.
   [".md", "text/markdown; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"],
   [".mjs", "text/javascript; charset=utf-8"],

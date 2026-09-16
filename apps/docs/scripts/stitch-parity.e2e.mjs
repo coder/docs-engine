@@ -14,6 +14,7 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outDir = path.join(appDir, "out");
@@ -52,6 +53,11 @@ test(
     await rm(path.join(appDir, ".next"), { recursive: true, force: true });
     await rm(outDir, { recursive: true, force: true });
     run(path.join(appDir, "node_modules", ".bin", "next"), ["build"]);
+    // The monolithic build is this comparison and nothing else — the app's
+    // own `build` is the stitch — so it gets the twin relocation here, the
+    // step every shipped build mode ends with. Without it the two exports
+    // would differ by the whole plain-text channel.
+    await relocateMarkdownTwins(outDir);
     const monolithic = comparable(await listFiles(outDir));
 
     run(process.execPath, ["--import", "tsx", path.join(appDir, "scripts", "build-versions.mjs")]);
@@ -125,8 +131,19 @@ test(
       const file = url === "/" ? "index.html" : path.join(...url.slice(1).split("/"), "index.html");
       assert.ok(stitchedPaths.has(file.split(path.sep).join("/")), `${url} -> ${file} exists`);
     }
+    // Every twin is served at its page's own URL, with `.md` in place of the
+    // trailing slash, and nothing is left under the staging directory the
+    // routes generate into.
+    assert.ok(stitched.includes("index.md"), "the root version's own twin");
+    assert.ok(stitched.includes(path.join("admin", "users.md")), "a root-version page's twin");
+    assert.ok(stitched.includes(path.join("@0.1", "index.md")), "v0.1's root twin");
+    assert.deepEqual(
+      [...stitchedPaths].filter((file) => file.split("/").includes("llms.mdx")),
+      [],
+      "no staging directory survives the build",
+    );
     // The twin is the page's own text, not the page shell.
-    const twin = await readFile(path.join(outDir, "@0.1", "llms.mdx", "admin", "users.md"), "utf8");
+    const twin = await readFile(path.join(outDir, "@0.1", "admin", "users.md"), "utf8");
     assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
     assert.match(twin, /Premium-gated body/, "the twin carries the page's text");
     assert.doesNotMatch(
@@ -137,12 +154,12 @@ test(
     assert.doesNotMatch(twin, /data-(cond|feature)=/, "the twin carries no raw annotation marker");
     // Every path in the plain-text channel must be reachable through the
     // /beta-docs rewrite in vercel.json, whose allowlist the twins' `.md`
-    // names and the `llms.mdx` directory have to stay inside. (Next's own
-    // `__next.$oc$...` RSC payloads already fall outside it; that predates
-    // this channel and is not what this asserts.)
+    // names have to stay inside. (Next's own `__next.$oc$...` RSC payloads
+    // already fall outside it; that predates this channel and is not what
+    // this asserts.)
     const allowed = /^[A-Za-z0-9@._/-]*$/;
     const plainText = [...stitchedPaths].filter(
-      (file) => file.includes("llms.mdx/") || /(^|\/)llms(-full)?\.txt$/.test(file),
+      (file) => file.endsWith(".md") || /(^|\/)llms(-full)?\.txt$/.test(file),
     );
     assert.ok(plainText.length > 0, "the export carries the plain-text channel");
     for (const file of plainText) {

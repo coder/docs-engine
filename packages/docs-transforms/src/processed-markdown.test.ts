@@ -20,10 +20,7 @@ test("twinHref leaves a file path alone but still moves it under the base path",
   // Images and the markdown twins themselves are files: a trailing slash
   // would make each one a directory that does not exist.
   assert.equal(twinHref("/beta-docs", "/images/logo.svg"), "/beta-docs/images/logo.svg");
-  assert.equal(
-    twinHref("/beta-docs", "/llms.mdx/admin/users.md"),
-    "/beta-docs/llms.mdx/admin/users.md",
-  );
+  assert.equal(twinHref("/beta-docs", "/admin/users.md"), "/beta-docs/admin/users.md");
 });
 
 test("twinHref carries a query and a fragment through, after the slash", () => {

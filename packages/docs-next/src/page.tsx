@@ -73,6 +73,12 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     return {
       title: page.data.title,
       description: page.data.description,
+      // `<link rel="alternate" type="text/markdown">`: the page's plain-text
+      // twin, so a reader that fetched the HTML finds it without knowing the
+      // URL rule.
+      alternates: {
+        types: { "text/markdown": markdownTwinUrl([], page.slugs, options.assetBasePath) },
+      },
     };
   }
 

@@ -94,8 +94,8 @@ async function assertRoundTrip(out, { id, root }) {
     // must map to keys this publish actually wrote, the same round trip as a
     // page (the twins are the one family of keys that is neither a directory
     // page nor an asset).
-    `${base}/llms.mdx/admin.md`,
-    `${base}/llms.mdx/admin/users.md`,
+    `${base}/admin.md`,
+    `${base}/admin/users.md`,
     `${base}/llms.txt`,
     `${base}/llms-full.txt`,
     // The mainline is addressable by id as well as at the base path, and both
@@ -163,12 +163,26 @@ async function assertRoundTrip(out, { id, root }) {
   );
   // The plain-text channel lands under the version's PAGE prefix (not its
   // asset prefix), one markdown twin per page plus the two index files.
-  assert.ok(files.includes("beta-docs/@0.1/llms.mdx/index.md"), "the version root page's twin");
+  assert.ok(files.includes("beta-docs/@0.1/index.md"), "the version root page's twin");
   assert.ok(
-    files.includes("beta-docs/@0.1/llms.mdx/admin.md"),
+    files.includes("beta-docs/@0.1/admin.md"),
     "a section page's twin, beside its children's directory",
   );
-  assert.ok(files.includes("beta-docs/@0.1/llms.mdx/admin/users.md"), "a child page's twin");
+  assert.ok(files.includes("beta-docs/@0.1/admin/users.md"), "a child page's twin");
+  // Each twin is published at its page's own URL with `.md` in place of the
+  // trailing slash, and nothing under the staging directory the routes
+  // generate into. Every key must also stay inside the /beta-docs rewrite
+  // allowlist in vercel.json: the stitched deployment serves the same file
+  // set through that rewrite, so a key the archive accepts but the allowlist
+  // rejects would be reachable in one mode and not the other.
+  assert.deepEqual(
+    files.filter((f) => f.split("/").includes("llms.mdx")),
+    [],
+    "no staging directory is published",
+  );
+  for (const key of files.filter((f) => f.endsWith(".md"))) {
+    assert.match(key, /^[A-Za-z0-9@._/-]*$/, `${key} matches the /beta-docs rewrite allowlist`);
+  }
   assert.ok(files.includes("beta-docs/@0.1/llms.txt"), "llms.txt under the version prefix");
   assert.ok(
     files.includes("beta-docs/@0.1/llms-full.txt"),
@@ -179,11 +193,7 @@ async function assertRoundTrip(out, { id, root }) {
   // compiled no root version. The layout drops them rather than publishing
   // objects that answer 200 with `Not found`; an unprefixed request resolves
   // to the MAINLINE's own archive prefix anyway, never to this one.
-  for (const filler of [
-    "beta-docs/llms.txt",
-    "beta-docs/llms-full.txt",
-    "beta-docs/llms.mdx/index.md",
-  ]) {
+  for (const filler of ["beta-docs/llms.txt", "beta-docs/llms-full.txt", "beta-docs/index.md"]) {
     assert.ok(!files.includes(filler), `${filler} is not published`);
   }
   assert.equal(
@@ -191,7 +201,7 @@ async function assertRoundTrip(out, { id, root }) {
     "0.2",
     "an unprefixed llms.txt request belongs to the mainline, not to this version",
   );
-  const twin = await readFile(path.join(out, "beta-docs/@0.1/llms.mdx/admin/users.md"), "utf8");
+  const twin = await readFile(path.join(out, "beta-docs/@0.1/admin/users.md"), "utf8");
   assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
   assert.doesNotMatch(twin, /<html|<script|<nav|<head/i, "the twin carries no page shell");
   // Every root-relative URL a twin or llms-full.txt carries must name the
@@ -216,7 +226,7 @@ async function assertRoundTrip(out, { id, root }) {
     "application/json; charset=utf-8",
   );
   assert.equal(
-    index.files.find((f) => f.path === "beta-docs/@0.1/llms.mdx/admin/users.md")?.contentType,
+    index.files.find((f) => f.path === "beta-docs/@0.1/admin/users.md")?.contentType,
     "text/markdown; charset=utf-8",
   );
   assert.equal(
@@ -259,9 +269,12 @@ async function assertRoundTrip(out, { id, root }) {
   );
   assert.ok(files.includes("beta-docs/llms.txt"), "llms.txt at the base path");
   assert.ok(files.includes("beta-docs/llms-full.txt"), "llms-full.txt at the base path");
-  assert.ok(
-    files.includes("beta-docs/llms.mdx/admin/users.md"),
-    "the twins sit at the base path too",
+  assert.ok(files.includes("beta-docs/admin/users.md"), "the twins sit at the base path too");
+  assert.ok(files.includes("beta-docs/index.md"), "the root page's twin is index.md");
+  assert.deepEqual(
+    files.filter((f) => f.split("/").includes("llms.mdx")),
+    [],
+    "no staging directory is published",
   );
   const rootIndex = await readFile(path.join(out, "beta-docs", "llms.txt"), "utf8");
   // Every link carries the base path, so the file is correct at the URL the

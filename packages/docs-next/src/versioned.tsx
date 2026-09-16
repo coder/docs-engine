@@ -98,7 +98,22 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     const params = await props.params;
     const found = pick(params.slug);
     if (!found) notFound();
-    return { title: found.page.data.title, description: found.page.data.description };
+    return {
+      title: found.page.data.title,
+      description: found.page.data.description,
+      // `<link rel="alternate" type="text/markdown">`: the page's plain-text
+      // twin, so a reader that fetched the HTML finds it without knowing the
+      // URL rule.
+      alternates: {
+        types: {
+          "text/markdown": markdownTwinUrl(
+            versionPrefix(found.version),
+            found.page.slugs,
+            assetBasePath,
+          ),
+        },
+      },
+    };
   }
 
   function generateStaticParams() {

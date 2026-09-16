@@ -43,6 +43,24 @@ test("generateStaticParams leaves mainline at the root and prefixes other versio
   assert.ok(params.includes("@2.19/guide")); // tag page, prefixed
 });
 
+test("a page's metadata links its markdown twin under the version's own prefix", async () => {
+  const page = { slugs: ["guide"], data: { title: "Guide", description: "Get started." } };
+  const withPage = (id: string) =>
+    ({ ...sources[id], getPage: () => page }) as unknown as DocsSource;
+  const route = createVersionedDocs({
+    versions,
+    source: withPage,
+    assetBasePath: "/beta-docs",
+  });
+  const archived = await route.generateMetadata({
+    params: Promise.resolve({ slug: ["@2.19", "guide"] }),
+  });
+  assert.equal(archived.alternates?.types?.["text/markdown"], "/beta-docs/@2.19/guide.md");
+  // The root-served version keeps the unprefixed URL its pages have.
+  const latest = await route.generateMetadata({ params: Promise.resolve({ slug: ["guide"] }) });
+  assert.equal(latest.alternates?.types?.["text/markdown"], "/beta-docs/guide.md");
+});
+
 test("server mode enables dynamicParams for on-demand refs", () => {
   const route = createVersionedDocs({ versions, source: (id) => sources[id], mode: "server" });
   assert.equal(route.dynamicParams, true);

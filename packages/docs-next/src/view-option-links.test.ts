@@ -3,7 +3,7 @@ import test from "node:test";
 import { pageUrlFrom, viewOptionLinks } from "./view-option-links.js";
 
 const PAGE_URL = "https://coder.com/beta-docs/@2.36/admin/users/";
-const MARKDOWN_URL = "/beta-docs/@2.36/llms.mdx/admin/users.md";
+const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
 
 const linksFor = (githubUrl?: string) =>
   viewOptionLinks({ pageUrl: PAGE_URL, markdownUrl: MARKDOWN_URL, githubUrl });
@@ -41,10 +41,7 @@ test("the prompt is percent-encoded into each assistant's own query parameter", 
 });
 
 test("the markdown item resolves the root-relative twin against the page", () => {
-  assert.equal(
-    hrefOf("View as Markdown"),
-    "https://coder.com/beta-docs/@2.36/llms.mdx/admin/users.md",
-  );
+  assert.equal(hrefOf("View as Markdown"), "https://coder.com/beta-docs/@2.36/admin/users.md");
 });
 
 test("the GitHub item appears only when the page has a source URL", () => {

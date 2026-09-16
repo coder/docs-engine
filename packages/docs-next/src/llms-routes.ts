@@ -1,6 +1,12 @@
 /**
  * The Next route modules behind the plain-text channel: a version's per-page
- * markdown twins under `llms.mdx/`, its `llms.txt`, and its `llms-full.txt`.
+ * markdown twins, its `llms.txt`, and its `llms-full.txt`.
+ *
+ * A twin is served at its page's own URL with `.md` in place of the trailing
+ * slash, which no route can generate: this route file and the page catch-all
+ * resolve the same paths, and a route segment cannot match on an extension.
+ * The twins are generated under `MARKDOWN_DIR` and the consuming app's build
+ * relocates them; `markdownTwinUrl` is the URL that step produces.
  *
  * A consumer's route file re-exports one of these and nothing else, so the
  * rendering lives in `llms.ts` (pure functions, unit tested) and the page
@@ -10,11 +16,10 @@
  * contribute no paths, exactly as for the page route.
  *
  * Two shapes of route, because a version prefix has to come first in the URL
- * (`/@2.36/llms.mdx/...`), before the literal `llms.mdx`, so the router
- * resolves the version from the leading segment and reads the file from that
- * version's own archive prefix. The root-served `latest` version has no prefix
- * segment at all, so its routes cannot be the same route files as the
- * prefixed versions'.
+ * (`/@2.36/...`), so the router resolves the version from the leading segment
+ * and reads the file from that version's own archive prefix. The root-served
+ * `latest` version has no prefix segment at all, so its routes cannot be the
+ * same route files as the prefixed versions'.
  *
  * `output: "export"` then adds one rule that shapes the rest: a dynamic route
  * must generate at least one path in every build, or the export fails. Either
@@ -130,7 +135,7 @@ function titleOf(scope: Scope, siteTitle: string): string {
 function descriptionOf(scope: Scope, siteTitle: string, basePath: string): string {
   const root = [basePath, ...scope.prefix].join("/");
   const subject = scope.label ? `${siteTitle}, ${scope.label}` : siteTitle;
-  return `${subject}. Every page below is also served as Markdown under ${root}/${MARKDOWN_DIR}/, and ${root}/llms-full.txt holds all of them in one file.`;
+  return `${subject}. Every page below is also served as Markdown at its own URL with .md in place of the trailing slash (a version's root page at index.md), and ${root}/llms-full.txt holds all of them in one file.`;
 }
 
 /**
