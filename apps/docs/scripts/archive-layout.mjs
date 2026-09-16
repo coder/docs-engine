@@ -35,7 +35,7 @@ const exported = (await readdir(outDir, { recursive: true, withFileTypes: true }
   .sort();
 if (exported.length === 0) throw new Error(`archive-layout: ${outDir} is empty; run the build first`);
 
-const { moves } = layoutPlan({ basePath, assetPrefix, files: exported });
+const { moves, dropped } = layoutPlan({ basePath, assetPrefix, files: exported });
 await rm(archiveDir, { recursive: true, force: true });
 const entries = [];
 for (const { from, to } of moves) {
@@ -50,3 +50,4 @@ const index = buildPublishIndex({ engine, entries });
 await writeFile(path.join(archiveDir, "_publish.json"), `${JSON.stringify(index, null, 2)}\n`);
 const laidOutUnder = (assetPrefix ?? basePath ?? "").replace(/^\/+/, "");
 console.log(`[archive-layout] ${single.id}: ${entries.length} files under ${laidOutUnder ? `.archive/${laidOutUnder}` : ".archive"}`);
+if (dropped.length > 0) console.log(`[archive-layout] ${single.id}: dropped ${dropped.length} plain-text file(s) belonging to another version: ${dropped.join(", ")}`);

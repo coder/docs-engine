@@ -72,6 +72,27 @@ test("the markdown twins and the llms index files are served as plain text", () 
   assert.equal(contentTypeFor("beta-docs/@2.36/llms-full.txt"), "text/plain; charset=utf-8");
 });
 
+test("a build publishes only its own version's plain-text files", () => {
+  // Non-root build: the export root's llms paths are the 404-bodied fillers the
+  // static export forces, and no request from the archive can reach them.
+  const nonRoot = layoutPlan({
+    basePath: "/beta-docs",
+    assetPrefix: "/beta-docs/@0.1",
+    files: ["@0.1/llms.txt", "@0.1/llms.mdx/index.md", "llms.txt", "llms-full.txt", "llms.mdx/index.md", "index.html"],
+  });
+  assert.deepEqual(nonRoot.dropped, ["llms.txt", "llms-full.txt", "llms.mdx/index.md"]);
+  assert.deepEqual(nonRoot.moves.map((m) => m.to), ["beta-docs/@0.1/llms.txt", "beta-docs/@0.1/llms.mdx/index.md", "beta-docs/index.html"]);
+  // Root build: the `@<id>` copies duplicate files already served at the base
+  // path, so only the base path's own are published.
+  const root = layoutPlan({
+    basePath: "/beta-docs",
+    assetPrefix: "/beta-docs",
+    files: ["@0.2/llms.txt", "@0.2/llms-full.txt", "@0.2/llms.mdx/index.md", "llms.txt", "llms.mdx/admin.md"],
+  });
+  assert.deepEqual(root.dropped, ["@0.2/llms.txt", "@0.2/llms-full.txt", "@0.2/llms.mdx/index.md"]);
+  assert.deepEqual(root.moves.map((m) => m.to), ["beta-docs/llms.txt", "beta-docs/llms.mdx/admin.md"]);
+});
+
 test("the markdown twins and llms index files lay out under the page prefix, not the asset prefix", () => {
   const plan = layoutPlan({
     basePath: "/beta-docs",
