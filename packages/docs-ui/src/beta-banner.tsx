@@ -70,6 +70,9 @@ export function isSafeLegacyBase(base: string): boolean {
   );
 }
 
+/** A release line `X.Y` or a tag `X.Y.Z`; the only ids the legacy site has pages for. */
+const RELEASE_ID = /^\d+\.\d+(\.\d+)?$/;
+
 /**
  * Enabled banner with a safe link base, on a released line or tag. The id is
  * allowlisted rather than denylisted because `legacyLine` assumes a numeric id
@@ -78,8 +81,6 @@ export function isSafeLegacyBase(base: string): boolean {
  * exist. The channel check is belt and braces for a development build of a
  * release-shaped id.
  */
-const RELEASE_ID = /^\d+\.\d+(\.\d+)?$/;
-
 export function shouldShowBetaBanner(
   banner: VersionsDocumentBanner | null | undefined,
   version: BetaBannerVersion | null,
@@ -188,11 +189,10 @@ export function BetaBanner({
     <div
       role="region"
       aria-label="Beta documentation notice"
-      // Sticky, like fumadocs' own Banner: the theme reserves --fd-banner-height
-      // for this row while it is rendered, and the sidebar, TOC and mobile
-      // header pin themselves below that offset, so the banner has to stay at
-      // the top of the viewport for the reservation to be true while scrolling.
-      className="sticky top-0 z-40 flex h-10 items-center justify-center gap-3 overflow-hidden whitespace-nowrap border-b border-fd-border bg-fd-accent px-4 py-2 text-sm text-fd-accent-foreground"
+      // Fixed h-10: @coder/docs-theme reserves --fd-banner-height = 2.5rem for
+      // this row while it is rendered, and the DocsShell slot that holds it is
+      // the sticky element, so the reservation stays true while scrolling.
+      className="flex h-10 items-center justify-center gap-3 overflow-hidden whitespace-nowrap border-b border-fd-border bg-fd-accent px-4 py-2 text-sm text-fd-accent-foreground"
     >
       <span className="truncate">{banner.message ?? DEFAULT_MESSAGE}</span>
       <a href={href} rel="noopener" className="font-medium underline underline-offset-4">

@@ -73,10 +73,13 @@ test("DocsShell accepts a topBanner and places it before the layout", () => {
   const children = element.props.children as {
     props?: {
       "data-top-banner"?: string;
+      className?: string;
       children?: { props?: { "data-testid"?: string } };
     };
   }[];
   const first = Array.isArray(children) ? children[0] : children;
   assert.equal(first?.props?.["data-top-banner"], "");
+  assert.match(String(first?.props?.className), /\bsticky\b/);
+  assert.match(String(first?.props?.className), /\btop-0\b/);
   assert.equal(first?.props?.children?.props?.["data-testid"], "banner");
 });

@@ -86,7 +86,17 @@ export function DocsShell({
   const year = copyrightYear ?? new Date().getFullYear();
   return (
     <DocsProvider context={context} options={providerOptions}>
-      <div data-top-banner="">{topBanner}</div>
+      {/*
+        The slot, not the banner, is sticky: `position: sticky` pins an element
+        only within its containing block, and this wrapper is exactly the
+        banner's height, so a sticky banner inside it would scroll away with
+        it. Pinning the wrapper keeps the row at the viewport top while
+        @coder/docs-theme reserves --fd-banner-height for it. Empty, the
+        wrapper has no height and the classes do nothing.
+      */}
+      <div data-top-banner="" className="sticky top-0 z-40">
+        {topBanner}
+      </div>
       <DocsLayout
         tree={source.pageTree}
         sidebar={{

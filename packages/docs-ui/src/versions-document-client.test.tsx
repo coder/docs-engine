@@ -155,8 +155,8 @@ test(
     function InlineProbe({ url }: { url: string }) {
       renders += 1;
       const state = useVersionsDocument(url, {
-        // A new function identity on every render, on purpose: this is the
-        // shape M1 flagged as a re-render loop before the ref + bail-out fix.
+        // A new function identity on every render, on purpose: a hook that
+        // depended on it would re-render forever. It is held in a ref instead.
         fetchImpl: (async () => {
           calls += 1;
           return new Response(JSON.stringify(good), { status: 200 });

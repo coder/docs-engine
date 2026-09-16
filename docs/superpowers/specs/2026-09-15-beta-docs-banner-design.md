@@ -124,7 +124,8 @@ The offline export passes nothing and is unchanged.
 
 The banner is a `role="region"` with `aria-label="Beta documentation notice"`, the message and link are readable text, and the close button is a real `button` with an `aria-label`.
 It respects `prefers-reduced-motion` by having no motion.
-The banner has a fixed 2.5rem height and is sticky at the top of the viewport, so the offset Fumadocs reserves for it holds at every scroll position rather than only at scroll zero.
+The banner has a fixed 2.5rem height, and the `DocsShell` slot that holds it is sticky at the top of the viewport, so the offset Fumadocs reserves for it holds at every scroll position rather than only at scroll zero.
+The slot is the sticky element rather than the banner because a sticky element pins only within its containing block, and the slot is exactly the banner's height.
 `--fd-banner-height` (which Fumadocs' docs layout reads to offset its sticky sidebar and TOC) is set by a `@coder/docs-theme` stylesheet rule keyed on the banner's presence.
 Fumadocs' own banner sets that variable with an inline style; engine-rendered markup carries no inline styles by repository rule, so that a `style-src` directive can be added to the CSP later without breaking pages, which is why a stylesheet rule is used instead.
 
