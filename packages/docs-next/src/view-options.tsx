@@ -24,12 +24,8 @@ const MARK_CLASS = "ms-auto size-3.5 shrink-0 text-fd-muted-foreground";
 /**
  * One row of the dropdown: the label, plus the external-link mark when
  * following it leaves the docs.
- *
- * Exported as a test seam. The popover's contents render inside a Radix
- * portal, which emits nothing until it has mounted in a browser, so no test
- * that renders `ViewOptions` can see this markup.
  */
-export function ViewOptionItem({ link }: { link: ViewOptionLink }): ReactElement {
+function ViewOptionItem({ link }: { link: ViewOptionLink }): ReactElement {
   return (
     <a href={link.href} rel="noreferrer noopener" target="_blank" className={ITEM_CLASS}>
       {link.title}

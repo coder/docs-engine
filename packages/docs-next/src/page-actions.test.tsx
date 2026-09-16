@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { DropdownCaret, ExternalLinkMark } from "@coder/docs-ui";
 import { FrameworkProvider } from "fumadocs-core/framework";
 import { MarkdownCopyButton } from "fumadocs-ui/layouts/docs/page";
-import type { ReactElement } from "react";
+import { act, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PageActions } from "./page-actions.js";
-import { ViewOptionItem, ViewOptions } from "./view-options.js";
+import { ViewOptions } from "./view-options.js";
 
 type ActionProps = { markdownUrl?: string; githubUrl?: string };
 type Row = ReactElement<{ className?: string; children: ReactElement<ActionProps>[] }>;
@@ -100,37 +101,84 @@ test("the Open trigger carries the shared dropdown caret, so it reads as a dropd
   assert.doesNotMatch(html, /style=|<script/);
 });
 
-// `ViewOptions` cannot show these: the popover's contents live behind a Radix
-// portal that renders nothing on the server, so the items are asserted through
-// the `ViewOptionItem` seam.
-test("an item that leaves the docs carries the shared external mark, right-aligned", () => {
-  const html = renderToStaticMarkup(
-    <ViewOptionItem
-      link={{ title: "Open in ChatGPT", href: "https://chatgpt.com/?prompt=x", external: true }}
-    />,
+// The dropdown's items render into a Radix portal, which emits nothing under
+// renderToStaticMarkup. Mounted in a DOM (set up by test/jsdom-setup.mjs) and
+// opened, they land in document.body, so the real wiring is assertable: the
+// page URL the component reads from `window.location`, the links built from
+// it, and the mark on the ones that leave the docs.
+
+const PAGE_PATH = "/beta-docs/@2.36/admin/users/";
+const PAGE_URL = `https://coder.com${PAGE_PATH}`;
+const GITHUB_URL = "https://github.com/coder/coder/blob/v2.36.4/docs/admin/users.md";
+
+async function openDropdown(t: TestContext): Promise<HTMLAnchorElement[]> {
+  // The jsdom origin is coder.com; this puts the "reader" on a real docs page
+  // under the base path, which is what the prompts have to name.
+  window.history.replaceState(null, "", PAGE_PATH);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+  await act(async () => {
+    root.render(<ViewOptions markdownUrl={MARKDOWN_URL} githubUrl={GITHUB_URL} />);
+  });
+  const trigger = container.querySelector("button");
+  assert.ok(trigger, "the trigger is always in the DOM");
+  await act(async () => {
+    trigger.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  });
+  return [
+    ...document.body.querySelectorAll<HTMLAnchorElement>("[data-radix-popper-content-wrapper] a"),
+  ];
+}
+
+test("opening the dropdown lists every item, addressed at the page the reader is on", async (t) => {
+  const items = await openDropdown(t);
+  const prompt = `Read ${PAGE_URL}, I want to ask questions about it.`;
+  const encoded = encodeURIComponent(prompt).replace(/%20/g, "+");
+  assert.deepEqual(
+    items.map((item) => item.getAttribute("href")),
+    [
+      // The twin resolves against the page, so it keeps the base path.
+      "https://coder.com/beta-docs/@2.36/llms.mdx/admin/users.md",
+      `https://scira.ai/?q=${encoded}`,
+      `https://chatgpt.com/?prompt=${encoded}&hints=search`,
+      `https://claude.ai/new?q=${encoded}`,
+      `https://cursor.com/link/prompt?text=${encoded}`,
+      GITHUB_URL,
+    ],
   );
-  assert.match(html, /href="https:\/\/chatgpt\.com\/\?prompt=x"/);
-  assert.match(html, /target="_blank"/);
-  assert.match(html, /rel="noreferrer noopener"/);
-  assert.deepEqual(pathDataOf(html), pathDataOf(renderToStaticMarkup(<ExternalLinkMark />)));
-  const mark = html.match(/<svg[^>]*class="([^"]*)"/)?.[1] ?? "";
-  // `ms-auto` pushes the mark to the row's trailing edge; `shrink-0` keeps a
-  // wrapping label from taking the glyph's width and squashing it.
-  assert.ok(mark.split(" ").includes("ms-auto"), mark);
-  assert.ok(mark.split(" ").includes("shrink-0"), mark);
-  assert.match(html, /<svg[^>]*aria-hidden="true"/);
+  for (const item of items) {
+    assert.equal(item.getAttribute("target"), "_blank");
+    assert.equal(item.getAttribute("rel"), "noreferrer noopener");
+  }
 });
 
-test("the markdown twin stays inside the docs, so its item carries no mark", () => {
-  const html = renderToStaticMarkup(
-    <ViewOptionItem
-      link={{
-        title: "View as Markdown",
-        href: "https://coder.com/beta-docs/llms.mdx/admin/users.md",
-        external: false,
-      }}
-    />,
-  );
-  assert.match(html, /View as Markdown/);
-  assert.doesNotMatch(html, /<svg/);
+test("only the five items that leave the docs carry the shared external mark", async (t) => {
+  const items = await openDropdown(t);
+  const marked = items.map((item) => item.querySelector("svg"));
+  // The markdown twin stays inside the docs, so it gets no mark; everything
+  // else does, and the mark says "leaves the docs" rather than "new tab" -
+  // every item opens a new tab.
+  assert.equal(marked[0], null, "the markdown twin carries no mark");
+  const expected = pathDataOf(renderToStaticMarkup(<ExternalLinkMark />));
+  for (const mark of marked.slice(1)) {
+    assert.ok(mark, "an item that leaves the docs carries a mark");
+    assert.deepEqual(
+      [...mark.querySelectorAll("path")].map((path) => path.getAttribute("d")),
+      expected,
+      "the mark is the shared glyph, not a second one drawn here",
+    );
+    assert.equal(mark.getAttribute("aria-hidden"), "true");
+    const classes = (mark.getAttribute("class") ?? "").split(" ");
+    // `ms-auto` pushes the mark to the row's trailing edge; `shrink-0` keeps a
+    // wrapping label from taking the glyph's width and squashing it.
+    assert.ok(classes.includes("ms-auto"), classes.join(" "));
+    assert.ok(classes.includes("shrink-0"), classes.join(" "));
+  }
 });

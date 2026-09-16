@@ -21,7 +21,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --import ./test/setup.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
+    "test": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --import ./test/setup.mjs --import ./test/jsdom-setup.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
     "lint": "biome lint ."
   },
   "dependencies": {
@@ -43,6 +43,7 @@
     "@types/node": "^22",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "jsdom": "25.0.1",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
