@@ -149,7 +149,7 @@ function hasUnsafeScheme(cleaned: string): boolean {
 }
 
 // External links open in a new tab, flagged with the shared
-// `ExternalLinkMark` (refer to `./icons.ts`) so it is clear the link leaves
+// `ExternalLinkMark` (refer to `./icons.tsx`) so it is clear the link leaves
 // the docs. Internal links delegate to `InternalLink` (the page passes
 // Fumadocs' relative-link resolver as `a`), preserving client-side navigation
 // and relative-path resolution. Fumadocs already opens external links in a new
@@ -169,7 +169,7 @@ function createDocsLink(InternalLink: ElementType) {
         // (target/rel) always win over any same-named attribute in props.
         <a {...props} href={url} target="_blank" rel="noopener noreferrer">
           {children}
-          <ExternalLinkMark aria-hidden className="ml-0.5 inline size-3.5 align-text-top" />
+          <ExternalLinkMark className="ml-0.5 inline size-3.5 align-text-top" />
         </a>
       );
     }

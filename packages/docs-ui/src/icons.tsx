@@ -1,0 +1,42 @@
+/**
+ * The docs' icon vocabulary: the glyphs that make a recurring statement about
+ * a link or a control, named once here so the same statement always looks the
+ * same.
+ *
+ * Each name is a thin wrapper around a Phosphor glyph from
+ * `@phosphor-icons/react/ssr` — the context-free entry point, which renders
+ * identically on the server and in a client component and needs no
+ * `IconContext` provider — and is named for what the glyph means rather than
+ * what it draws:
+ *
+ * - `ExternalLinkMark` marks a link that leaves the docs. The prose link
+ *   component (`./mdx.tsx`) and the page's "Open in ..." dropdown
+ *   (`@coder/docs-next`'s `ViewOptions`) both use it, so a reader never sees
+ *   two different marks for the same statement on one page.
+ * - `DropdownCaret` marks a control that opens a list. It is the one-direction
+ *   member of the same caret family as the `CaretUpDown` the version switcher
+ *   (`./version-switcher.tsx`) uses for its two-direction control.
+ *
+ * Every glyph in this vocabulary is decorative: the text beside it carries the
+ * meaning, and repeating that meaning to a screen reader would only add noise.
+ * So `aria-hidden` is set here, after the caller's props and outside the props
+ * type, rather than being left to each call site to remember. Sizing,
+ * placement, and color stay with the call site, which is the only place that
+ * knows the row the glyph sits in.
+ */
+import type { IconProps } from "@phosphor-icons/react";
+import { ArrowSquareOut, CaretDown } from "@phosphor-icons/react/ssr";
+import type { ReactElement } from "react";
+
+/** A Phosphor icon's own props, minus the one this module decides. */
+export type IconMarkProps = Omit<IconProps, "aria-hidden">;
+
+/** The mark on a link that leaves the docs. */
+export function ExternalLinkMark(props: IconMarkProps): ReactElement {
+  return <ArrowSquareOut {...props} aria-hidden />;
+}
+
+/** The caret on a control that opens a list. */
+export function DropdownCaret(props: IconMarkProps): ReactElement {
+  return <CaretDown {...props} aria-hidden />;
+}

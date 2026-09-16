@@ -33,7 +33,7 @@ export function ViewOptionItem({ link }: { link: ViewOptionLink }): ReactElement
   return (
     <a href={link.href} rel="noreferrer noopener" target="_blank" className={ITEM_CLASS}>
       {link.title}
-      {link.external ? <ExternalLinkMark aria-hidden className={MARK_CLASS} /> : null}
+      {link.external ? <ExternalLinkMark className={MARK_CLASS} /> : null}
     </a>
   );
 }
@@ -70,7 +70,7 @@ export function ViewOptions({
     <Popover>
       <PopoverTrigger className={TRIGGER_CLASS} aria-label="Open this page elsewhere">
         Open
-        <DropdownCaret aria-hidden className={CARET_CLASS} />
+        <DropdownCaret className={CARET_CLASS} />
       </PopoverTrigger>
       <PopoverContent className="flex flex-col">
         {links.map((link) => (

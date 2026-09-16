@@ -26,9 +26,11 @@ function pathDataOf(html: string): string[] {
 }
 
 test("both marks render as decorative glyphs with no accessible name", () => {
+  // Rendered bare: the module sets `aria-hidden`, so a test that passed it
+  // in would only be asserting its own prop.
   for (const [name, html] of [
-    ["ExternalLinkMark", renderToStaticMarkup(<ExternalLinkMark aria-hidden />)],
-    ["DropdownCaret", renderToStaticMarkup(<DropdownCaret aria-hidden />)],
+    ["ExternalLinkMark", renderToStaticMarkup(<ExternalLinkMark />)],
+    ["DropdownCaret", renderToStaticMarkup(<DropdownCaret />)],
   ] as const) {
     assert.match(html, /^<svg\b/, `${name} renders an svg`);
     assert.match(html, /aria-hidden="true"/, `${name} is hidden from assistive tech`);
@@ -65,11 +67,11 @@ test("each name is pinned to the Phosphor glyph it stands for", () => {
 });
 
 test("the caller's classes reach the glyph, so each call site owns its own sizing", () => {
-  const html = renderToStaticMarkup(<ExternalLinkMark aria-hidden className="ms-auto size-3.5" />);
+  const html = renderToStaticMarkup(<ExternalLinkMark className="ms-auto size-3.5" />);
   assert.match(html, /class="ms-auto size-3\.5"/);
 });
 
-// The point of naming the vocabulary in ./icons.ts is that one statement gets
+// The point of naming the vocabulary in ./icons.tsx is that one statement gets
 // one glyph. This pins the prose half of that: an external prose link is
 // marked with the same component the page's "Open in ..." dropdown uses, so a
 // reader never sees two different "leaves the docs" marks on one page. The
