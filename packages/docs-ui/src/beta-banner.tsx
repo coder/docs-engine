@@ -11,7 +11,12 @@ export interface BetaBannerVersion {
 }
 
 const STORAGE_PREFIX = "coder-docs-beta-banner:";
-const DEFAULT_MESSAGE = "Switch back to the classic docs site:";
+/**
+ * The lead sentence when the manifest sets no `message`. Exported so the
+ * dismissal key's meaning can be asserted against the text readers actually
+ * see rather than a copy of it.
+ */
+export const DEFAULT_MESSAGE = "Switch back to the classic docs site:";
 
 /** The legacy line for a version id: a tag's `X.Y.Z` collapses to its line `X.Y`. */
 function legacyLine(id: string): string {
@@ -45,6 +50,26 @@ export function betaBannerLinkText(version: BetaBannerVersion, title: string | n
   const label = `Coder ${version.id} docs`;
   const trimmed = title?.trim();
   return trimmed ? `${label} - ${trimmed}` : label;
+}
+
+/**
+ * The link's accessible name: the lead sentence and the link text as one
+ * string. The lead is a separate node the component hides below `sm`, and the
+ * link text alone names a page without saying that following it leaves for the
+ * classic site, so a reader who meets the link on its own - from a screen
+ * reader's list of links, or from any viewport narrower than `sm` - would
+ * otherwise have nothing to tell them where it goes. Contains the visible text
+ * verbatim, which is what WCAG's label-in-name rule asks of an `aria-label`
+ * and what lets a voice-control reader say what they see.
+ */
+export function betaBannerLinkLabel(
+  message: string,
+  version: BetaBannerVersion,
+  title: string | null,
+): string {
+  const lead = message.trim();
+  const text = betaBannerLinkText(version, title);
+  return lead ? `${lead} ${text}` : text;
 }
 
 /**
@@ -103,9 +128,15 @@ export function shouldShowBetaBanner(
   return RELEASE_ID.test(version.id) && version.channel !== "development";
 }
 
-/** The dismissal key includes the message so a changed message reappears once. */
+/**
+ * The dismissal key includes the message the reader saw, so changed wording
+ * reappears once. `null` means the manifest set none and the reader saw
+ * DEFAULT_MESSAGE, so the key names that text rather than the empty string:
+ * editing the default here is a changed message too, and a reader who
+ * dismissed the previous default should meet the new one once.
+ */
 export function betaBannerStorageKey(message: string | null): string {
-  return `${STORAGE_PREFIX}${message ?? ""}`;
+  return `${STORAGE_PREFIX}${message ?? DEFAULT_MESSAGE}`;
 }
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
@@ -200,6 +231,7 @@ export function BetaBanner({
   }
 
   const href = betaBannerHref(banner.legacyBase, version, slug);
+  const message = banner.message ?? DEFAULT_MESSAGE;
   return (
     // biome-ignore lint/a11y/useSemanticElements: the test suite, this component's accessibility contract, and @coder/docs-theme's layout-offset rule (`body:has([data-top-banner] > [role="region"])` in index.css, which reserves --fd-banner-height) all target the literal role="region" attribute, not a computed role; a <section aria-label> would compute the same role but silently match none of the three.
     <div
@@ -217,18 +249,27 @@ export function BetaBanner({
         its own, and the row's height has to stay a fixed 2.5rem because
         @coder/docs-theme reserves exactly that much for it, so wrapping the
         message onto a second line is not available here.
+
+        `aria-hidden` because the link's accessible name repeats this sentence
+        word for word: without it a screen reader announces the lead, then the
+        link that starts by announcing the lead again.
       */}
-      <span className="hidden truncate sm:inline">{banner.message ?? DEFAULT_MESSAGE}</span>
+      <span aria-hidden="true" className="hidden truncate sm:inline">
+        {message}
+      </span>
       {/*
         The link names the page, so it can be long, and unlike the message it
-        is never hidden — it is what the banner is for. `min-w-0` lets it
-        shrink below its content width (a flex item's default `min-width:auto`
-        would refuse) so `truncate` can ellipsize it instead of pushing the
-        close button past the right edge of a 375px viewport.
+        is never hidden — it is what the banner is for. `truncate` is what
+        keeps a long title from pushing the close button past the right edge
+        of a 375px viewport: its `overflow: hidden` also zeroes the flex
+        item's automatic minimum size, so the item ellipsizes instead of
+        holding its content width. `min-w-0` states that intent outright and
+        keeps it true if the truncation ever moves to an inner element.
       */}
       <a
         href={href}
         rel="noopener"
+        aria-label={betaBannerLinkLabel(message, version, title)}
         className="min-w-0 truncate font-medium underline underline-offset-4"
       >
         {betaBannerLinkText(version, title)}

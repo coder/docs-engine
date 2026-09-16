@@ -280,8 +280,9 @@ A reader loading a page after that sees the change; the document is fetched once
 The banner links to `<legacyBase>/<slug>` for the mainline and `<legacyBase>/vX.Y/<slug>` for any other line; a tag links to its line, since the current site has no tag pages.
 The link names where it goes rather than what it does: on a 2.36 page titled "Managing users" it reads "Coder 2.36 docs - Managing users", and "Coder 2.36 docs" when the page has no title.
 A tag keeps its own id in that text ("Coder 2.36.1 docs") even though the link goes to its line.
-The `message` is the lead sentence in front of it, defaulting to "Switch back to the classic docs site:"; it is hidden on viewports narrower than `sm`, where the link text alone has to carry the meaning.
-Dismissal is remembered per browser and keyed on the message text, so a changed message shows once more.
+The `message` is the lead sentence in front of it, defaulting to "Switch back to the classic docs site:"; it is hidden on viewports narrower than `sm`, where the link text alone has to carry the meaning visually.
+The link's accessible name carries the lead as well, so a reader on a phone or in a screen reader's list of links is still told that following it leaves for the classic site.
+Dismissal is remembered per browser and keyed on the message the reader saw, the manifest's or the default, so changed wording shows once more.
 The banner is a fixed-height bar above the docs layout, and a stylesheet rule in `@coder/docs-theme` offsets the sidebar and table of contents by that height only while it is rendered.
 A page opened by its raw deployment URL has no `/versions.json` and shows no banner.
 
