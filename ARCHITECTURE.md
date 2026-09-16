@@ -108,11 +108,12 @@ This design rests on a `.md`-only precondition: the sync emits only `.md` files,
 Emitting `.mdx` would let corpus content execute at compile time and bypass the sanitizer entirely.
 Refer to "Security: the corpus is untrusted" in the `@coder/docs-transforms` README for the full invariant.
 
-## Design decisions (2026-08-31)
+## Design decisions
 
 These seams are decided and recorded, but not all are implemented yet.
+Each subsection carries the date its decision was taken.
 
-### Context delivery
+### Context delivery (2026-08-31)
 
 Pages carry deployment context (license tier, enabled experiments, deployment values) to decide how conditional content is framed, not whether it exists.
 The contract is a `DocsRenderContext` type in `@coder/docs-config`, plus a `StaticDocsRenderContext` whose `features` is the literal `"all"` — a static compile cannot express "this flag is off", so it can never strip content from an export.
@@ -121,7 +122,7 @@ The in-product target fetches its context from coderd's entitlements and experim
 Until a fetched context resolves and validates, premium blocks render labelled and experimental blocks render nothing.
 A context is validated and frozen on arrival.
 
-### Authoring convention
+### Authoring convention (2026-08-31)
 
 Conditional content is authored in the corpus as data-attribute divs: `<div data-cond="premium">` for edition gating, `<div data-feature="<flag>">` for feature-flag gating, and `<span data-var="access_url"></span>` for deployment-value substitution.
 A remark plugin rewrites these markers at compile time into annotation components: `PremiumNote`/`PremiumCallout`/`ExperimentalNote` from `@coder/docs-ui` for a static context, or its runtime `Premium`/`Experimental` for the in-product build.
@@ -129,24 +130,24 @@ A theme rule hides raw markers in stale renderers that predate the plugin, and t
 A page overrides the Premium callout text with `premium_callout` frontmatter (Markdown); the sync validates every `data-feature` flag against the version's `docs/experiments.json`, generated in coder/coder from the experiments the code defines.
 Premium and experimental content is public documentation; only the in-product docs hide an experimental block, and only when the deployment has not enabled its flag.
 
-### Version source of truth
+### Version source of truth (2026-08-31)
 
 The decided source of truth is a `versions.json` on `coder/coder`'s default branch, validated by `parseVersions` in `@coder/docs-config`; `createGitRefsProviderFromContent` in `@coder/docs-sources` reads it and fails the build loudly when it is missing or malformed.
 Until `coder/coder` ships that file, the public site uses the deploy-configuration list in `apps/docs/lib/versions.ts`, which pins each version to a release tag (`v2.36.4`, not `release/2.36`) plus `main`, and preview deployments narrow that list to the latest version and `main`.
 
-### Offline external links
+### Offline external links (2026-08-31)
 
 External links in the offline export are kept as-is.
 They are dead in the air gap but honest about where the content lives, and there is no per-target link policy in the engine.
 
-### Embedding shape
+### Embedding shape (2026-08-31)
 
 In-product docs render inline in the dashboard SPA, with no iframe boundary.
 The docs therefore inherit the dashboard's CSP and DOM, so the build-time sanitizer is the primary in-product defense rather than any serving-layer isolation.
 
 ### Content Security Policy for the public docs host (2026-09-16)
 
-The public site ships this policy on every page, from `apps/docs/vercel.json` on the stitched deployment and from the router for archive objects:
+The public site ships this policy on every page, from `apps/docs/vercel.json` on the stitched deployment and from the `SECURITY` map in `apps/router/lib/archive.ts` for archive objects:
 
 ```
 script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
@@ -157,7 +158,10 @@ script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-acti
 `script-src` allows `'unsafe-inline'` because a Next static export boots each page from inline scripts and a static host cannot mint per-request nonces.
 The consequence is stated plainly: this policy does not stop an inline script that reaches a page, so the build-time sanitizer in `@coder/docs-transforms` is the primary defense for the public site as well as for the in-product target, and the CSP is the second line.
 The `csp:check` scripts in both apps enumerate every inline and external script in the built pages and fail the build if one falls outside `script-src`, which keeps the policy honest about what the pages actually run.
-`object-src 'none'`, `base-uri 'self'`, and `form-action 'self'` close the injection paths that do not need a script.
+`object-src 'none'`, `base-uri 'self'`, and `form-action 'self'` close the script-free injection paths the policy names.
+It names no `default-src`, so `img-src`, `media-src`, `style-src`, `connect-src`, and `frame-src` are unrestricted, and what closes those is the sanitizer again rather than the policy: its tag allowlist admits no `iframe`, `object`, or `embed`.
+It does admit `img`, `video`, `source`, and `track` with a protocol-checked `http(s)` `src`, so a corpus page can load a remote image or screencast and the policy will not stop that request from reporting a reader's address to the host serving it.
+Naming a `default-src` is the cheaper half of the hardening path below and does not depend on the hashes.
 
 The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
 coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and the cutover checklist in `apps/docs/README.md` names both.
