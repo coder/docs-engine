@@ -22,6 +22,10 @@ import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
 
+// The docs collections' `postprocess.includeProcessedMarkdown` value, which
+// carries a Next `basePath` into the Markdown twins' own links.
+export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
+
 /**
  * `fumadocs-mdx`'s `defineDocs` validates every page's frontmatter against
  * `pageSchema` (title/description/icon/full/_openapi) before this pipeline's

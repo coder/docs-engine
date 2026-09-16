@@ -20,7 +20,11 @@ const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // version.
 const repoRoot = path.dirname(path.dirname(appDir));
 const run = (args, env, cwd = appDir) => {
-  const result = spawnSync("pnpm", args, { cwd, env: { ...process.env, ...env }, stdio: "inherit" });
+  const result = spawnSync("pnpm", args, {
+    cwd,
+    env: { ...process.env, ...env },
+    stdio: "inherit",
+  });
   if (result.status !== 0) throw new Error(`${args.join(" ")} failed`);
 };
 const listFiles = async (dir) =>
@@ -43,7 +47,7 @@ const fixture = {
 
 const BASE_PATH = "/beta-docs";
 const store = "https://abc123.private.blob.vercel-storage.com";
-const shaFor = { "0.1": "a".repeat(40), "0.2": "b".repeat(40) };
+const shaFor = { 0.1: "a".repeat(40), 0.2: "b".repeat(40) };
 const prefixFor = (id) => `versions/${id}/${shaFor[id]}`;
 const item = (id) => ({
   id,
@@ -55,7 +59,11 @@ const item = (id) => ({
 });
 // 0.2 is the mainline (the root version), 0.1 an ordinary line: exactly the
 // two fixtures built below.
-const manifest = parseManifestItems({ "line_0-1": item("0.1"), "line_0-2": item("0.2"), mainline: "0.2" });
+const manifest = parseManifestItems({
+  "line_0-1": item("0.1"),
+  "line_0-2": item("0.2"),
+  mainline: "0.2",
+});
 
 /**
  * The one seam a 404 in production hides behind: the layout writes keys, the
@@ -73,7 +81,10 @@ async function assertRoundTrip(out, { id, root }) {
   const prefix = prefixFor(id);
   const base = root ? BASE_PATH : `${BASE_PATH}/@${id}`;
   const asset = [...written].find((file) => file.startsWith(`${base.slice(1)}/_next/static/`));
-  assert.ok(asset, `${id}: the layout wrote fingerprinted assets under ${base.slice(1)}/_next/static/`);
+  assert.ok(
+    asset,
+    `${id}: the layout wrote fingerprinted assets under ${base.slice(1)}/_next/static/`,
+  );
   const requestPaths = [
     `${base}/`,
     `${base}/admin/`,
@@ -111,34 +122,68 @@ async function assertRoundTrip(out, { id, root }) {
 
 // Non-root line under the beta base path.
 {
-  const out = await buildSingle({ ...fixture, DOCS_VERSION_ID: "0.1", DOCS_VERSION_REF: "release/0.1", DOCS_VERSION_CHANNEL: "stable", DOCS_BASE_PATH: "/beta-docs" });
+  const out = await buildSingle({
+    ...fixture,
+    DOCS_VERSION_ID: "0.1",
+    DOCS_VERSION_REF: "release/0.1",
+    DOCS_VERSION_CHANNEL: "stable",
+    DOCS_BASE_PATH: "/beta-docs",
+  });
   const files = await listFiles(out);
-  assert.ok(files.includes("beta-docs/@0.1/admin/index.html"), "page under base path and version prefix");
-  assert.ok(files.some((f) => f.startsWith("beta-docs/@0.1/_next/static/")), "_next under the version prefix");
+  assert.ok(
+    files.includes("beta-docs/@0.1/admin/index.html"),
+    "page under base path and version prefix",
+  );
+  assert.ok(
+    files.some((f) => f.startsWith("beta-docs/@0.1/_next/static/")),
+    "_next under the version prefix",
+  );
   assert.ok(files.includes("beta-docs/@0.1/api/search"), "search index under the version prefix");
   // Root-relative image and favicon URLs must carry the base path, or the host
   // (coder.com) would be asked for /images/... and /favicon-*.svg at its root.
   const nonRootHtml = await readFile(path.join(out, "beta-docs/@0.1/index.html"), "utf8");
-  assert.match(nonRootHtml, /src="\/beta-docs\/images\/logo\.svg"/, "image src carries the base path");
-  assert.match(nonRootHtml, /href="\/beta-docs\/favicon-light\.svg"/, "favicon href carries the base path");
+  assert.match(
+    nonRootHtml,
+    /src="\/beta-docs\/images\/logo\.svg"/,
+    "image src carries the base path",
+  );
+  assert.match(
+    nonRootHtml,
+    /href="\/beta-docs\/favicon-light\.svg"/,
+    "favicon href carries the base path",
+  );
   assert.ok(!files.some((f) => f.startsWith("beta-docs/_next/")), "no unprefixed _next");
   const html = await readFile(path.join(out, "beta-docs", "@0.1", "admin", "index.html"), "utf8");
   assert.match(html, /\/beta-docs\/@0\.1\/_next\/static\//, "asset URLs carry the asset prefix");
   assert.doesNotMatch(html, /"\/_next\/static\//, "no root-relative asset URLs");
-  assert.match(html, /\/beta-docs\/@0\.1\/api\/search/, "search client fetches the versioned index");
+  assert.match(
+    html,
+    /\/beta-docs\/@0\.1\/api\/search/,
+    "search client fetches the versioned index",
+  );
   // The plain-text channel lands under the version's PAGE prefix (not its
   // asset prefix), one markdown twin per page plus the two index files.
   assert.ok(files.includes("beta-docs/@0.1/llms.mdx/index.md"), "the version root page's twin");
-  assert.ok(files.includes("beta-docs/@0.1/llms.mdx/admin.md"), "a section page's twin, beside its children's directory");
+  assert.ok(
+    files.includes("beta-docs/@0.1/llms.mdx/admin.md"),
+    "a section page's twin, beside its children's directory",
+  );
   assert.ok(files.includes("beta-docs/@0.1/llms.mdx/admin/users.md"), "a child page's twin");
   assert.ok(files.includes("beta-docs/@0.1/llms.txt"), "llms.txt under the version prefix");
-  assert.ok(files.includes("beta-docs/@0.1/llms-full.txt"), "llms-full.txt under the version prefix");
+  assert.ok(
+    files.includes("beta-docs/@0.1/llms-full.txt"),
+    "llms-full.txt under the version prefix",
+  );
   // The export emits the root version's three files as 404-bodied fillers:
   // `output: "export"` refuses a route that generates nothing, and this build
   // compiled no root version. The layout drops them rather than publishing
   // objects that answer 200 with `Not found`; an unprefixed request resolves
   // to the MAINLINE's own archive prefix anyway, never to this one.
-  for (const filler of ["beta-docs/llms.txt", "beta-docs/llms-full.txt", "beta-docs/llms.mdx/index.md"]) {
+  for (const filler of [
+    "beta-docs/llms.txt",
+    "beta-docs/llms-full.txt",
+    "beta-docs/llms.mdx/index.md",
+  ]) {
     assert.ok(!files.includes(filler), `${filler} is not published`);
   }
   assert.equal(
@@ -149,22 +194,58 @@ async function assertRoundTrip(out, { id, root }) {
   const twin = await readFile(path.join(out, "beta-docs/@0.1/llms.mdx/admin/users.md"), "utf8");
   assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
   assert.doesNotMatch(twin, /<html|<script|<nav|<head/i, "the twin carries no page shell");
+  // Every root-relative URL a twin or llms-full.txt carries must name the
+  // deployment, not the origin root. Next applies its own basePath to the
+  // links a PAGE renders; this markdown snapshot is taken in the remark phase
+  // and never passes through that, so the collection hands the base path to
+  // `processedMarkdownOptions` instead. Without it every link here 404s.
+  const full = await readFile(path.join(out, "beta-docs/@0.1/llms-full.txt"), "utf8");
+  for (const [label, body] of [
+    ["the twin", twin],
+    ["llms-full.txt", full],
+  ]) {
+    for (const link of body.matchAll(/]\((\/[^)]*)\)/g)) {
+      assert.ok(link[1].startsWith("/beta-docs/"), `${link[1]} carries the base path in ${label}`);
+    }
+  }
   const index = JSON.parse(await readFile(path.join(out, "_publish.json"), "utf8"));
   assert.equal(index.version, 1);
   assert.equal(index.files.length, files.length - 1, "index lists every file but itself");
-  assert.equal(index.files.find((f) => f.path === "beta-docs/@0.1/api/search")?.contentType, "application/json; charset=utf-8");
-  assert.equal(index.files.find((f) => f.path === "beta-docs/@0.1/llms.mdx/admin/users.md")?.contentType, "text/markdown; charset=utf-8");
-  assert.equal(index.files.find((f) => f.path === "beta-docs/@0.1/llms.txt")?.contentType, "text/plain; charset=utf-8");
-  assert.equal(index.files.find((f) => f.path === "beta-docs/@0.1/llms-full.txt")?.contentType, "text/plain; charset=utf-8");
+  assert.equal(
+    index.files.find((f) => f.path === "beta-docs/@0.1/api/search")?.contentType,
+    "application/json; charset=utf-8",
+  );
+  assert.equal(
+    index.files.find((f) => f.path === "beta-docs/@0.1/llms.mdx/admin/users.md")?.contentType,
+    "text/markdown; charset=utf-8",
+  );
+  assert.equal(
+    index.files.find((f) => f.path === "beta-docs/@0.1/llms.txt")?.contentType,
+    "text/plain; charset=utf-8",
+  );
+  assert.equal(
+    index.files.find((f) => f.path === "beta-docs/@0.1/llms-full.txt")?.contentType,
+    "text/plain; charset=utf-8",
+  );
   await assertRoundTrip(out, { id: "0.1", root: false });
 }
 
 // Root (mainline) line under the beta base path.
 {
-  const out = await buildSingle({ ...fixture, DOCS_VERSION_ID: "0.2", DOCS_VERSION_REF: "release/0.2", DOCS_VERSION_CHANNEL: "mainline", DOCS_VERSION_ROOT: "1", DOCS_BASE_PATH: "/beta-docs" });
+  const out = await buildSingle({
+    ...fixture,
+    DOCS_VERSION_ID: "0.2",
+    DOCS_VERSION_REF: "release/0.2",
+    DOCS_VERSION_CHANNEL: "mainline",
+    DOCS_VERSION_ROOT: "1",
+    DOCS_BASE_PATH: "/beta-docs",
+  });
   const files = await listFiles(out);
   assert.ok(files.includes("beta-docs/admin/index.html"), "root pages under the base path only");
-  assert.ok(files.some((f) => f.startsWith("beta-docs/_next/static/")), "_next under the base path");
+  assert.ok(
+    files.some((f) => f.startsWith("beta-docs/_next/static/")),
+    "_next under the base path",
+  );
   assert.ok(files.includes("beta-docs/api/search"), "search index at the base path");
   // Nothing may carry the root version's own prefix: its pages and assets are
   // laid out at the base path, and the router strips `@0.2` before reading a
@@ -178,7 +259,10 @@ async function assertRoundTrip(out, { id, root }) {
   );
   assert.ok(files.includes("beta-docs/llms.txt"), "llms.txt at the base path");
   assert.ok(files.includes("beta-docs/llms-full.txt"), "llms-full.txt at the base path");
-  assert.ok(files.includes("beta-docs/llms.mdx/admin/users.md"), "the twins sit at the base path too");
+  assert.ok(
+    files.includes("beta-docs/llms.mdx/admin/users.md"),
+    "the twins sit at the base path too",
+  );
   const rootIndex = await readFile(path.join(out, "beta-docs", "llms.txt"), "utf8");
   // Every link carries the base path, so the file is correct at the URL the
   // router serves it from rather than at this deployment's own root.

@@ -29,6 +29,7 @@
     "fumadocs-core": "catalog:",
     "hast-util-sanitize": "5.0.2",
     "mdast-util-from-markdown": "2.0.3",
+    "mdast-util-to-markdown": "2.1.2",
     "parse-entities": "4.0.2",
     "rehype-raw": "7.0.0",
     "zod": "catalog:"
