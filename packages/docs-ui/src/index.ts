@@ -2,11 +2,13 @@
  * @coder/docs-ui
  *
  * Shared, framework-agnostic React components for the Coder docs engine: the
- * MDX component map, the OS-aware tab switcher, and the brand mark. The
- * components never import `next/*`; the host injects its own Link via
- * `getMDXComponents`.
+ * MDX component map, the OS-aware tab switcher, the brand mark, and the icon
+ * vocabulary (`./icons.tsx`) that names the glyphs a link or a control uses to
+ * make a recurring statement. The components never import `next/*`; the host
+ * injects its own Link via `getMDXComponents`.
  */
 
+export { DropdownCaret, ExternalLinkMark } from "./icons.js";
 export { getMDXComponents, prefixAssetPath } from "./mdx.js";
 export {
   DocsContextProvider,
