@@ -40,7 +40,9 @@ export function ViewOptions({
 
   return (
     <Popover>
-      <PopoverTrigger className={TRIGGER_CLASS}>Open</PopoverTrigger>
+      <PopoverTrigger className={TRIGGER_CLASS} aria-label="Open this page elsewhere">
+        Open
+      </PopoverTrigger>
       <PopoverContent className="flex flex-col">
         {links.map((link) => (
           <a

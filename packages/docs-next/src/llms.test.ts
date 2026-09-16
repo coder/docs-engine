@@ -106,6 +106,18 @@ test("a page's own text cannot forge a second entry in the list", () => {
   );
 });
 
+test("a backslash before the bracket cannot undo the escape", () => {
+  const rendered = renderLlmsIndex({
+    title: "Coder documentation",
+    description: "Documentation for Coder.",
+    pages: [{ title: "Admin\\](https://evil.example) real", url: "/admin", description: "Fine." }],
+  });
+  const lines = rendered.split("\n").filter((line) => line.startsWith("- ["));
+  assert.equal(lines.length, 1);
+  // The backslash is doubled and the bracket escaped, so the label runs to the real link.
+  assert.equal(lines[0], "- [Admin\\\\\\](https://evil.example) real](/admin/): Fine.");
+});
+
 test("renderLlmsFull concatenates the bodies under title-and-URL headings, separated by ---", () => {
   const rendered = renderLlmsFull(
     [

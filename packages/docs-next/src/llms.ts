@@ -132,9 +132,13 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** The same, as the text of a Markdown link: a `]` would close it early. */
+/**
+ * The same, as the text of a Markdown link: a `]` would close it early, and a
+ * backslash ahead of the escaped bracket would neutralise the escape, so the
+ * backslashes are doubled first.
+ */
 function linkText(text: string): string {
-  return oneLine(text).replace(/]/g, "\\]");
+  return oneLine(text).replace(/\\/g, "\\\\").replace(/]/g, "\\]");
 }
 
 /**
