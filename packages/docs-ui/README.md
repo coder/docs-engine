@@ -6,6 +6,9 @@ This is the presentation layer the renderer mounts around synced content: no bui
 - `mdx` builds the MDX component map via `getMDXComponents`.
   It maps Markdown images to a static, offline-safe `<img>` (wrapped for click-to-zoom and the brand backdrop), routes external links to a new tab with a trailing icon, and keeps internal links on the host's own resolver.
   The host passes its Link as the `a` component, so the map stays framework-agnostic and never imports `next/*`.
+- `icons` is the shared icon vocabulary: `ExternalLinkMark` for a link that leaves the docs and `DropdownCaret` for a control that opens a list, each a Phosphor glyph named for the statement it makes rather than for what it draws.
+  Both wrappers set `aria-hidden` themselves, because the text beside the glyph carries the meaning; the call site supplies only sizing, placement, and color.
+  Glyphs outside those two statements are imported at their own call sites, and Fumadocs' own chrome keeps its Lucide icons.
 - `os-tab` is the OS-aware tab switcher (`OSTab`) plus its pure `detectOS` helper.
   It syncs every OS tab set through Fumadocs' shared `os` group and, on a first visit, seeds the tab matching the reader's operating system while clamping the shared value to the operating systems each set actually offers.
 - `coder-mark` is the Coder brand mark (`CoderMark`), an inline SVG that inherits `currentColor` so it adapts to light and dark themes.

@@ -20,6 +20,14 @@
  * switcher's two-direction `CaretUpDown`, for one, is from the same Phosphor
  * caret family as `DropdownCaret` but is not this module's to decide.
  *
+ * The family boundary: prose marks and the controls we draw ourselves use
+ * Phosphor, which is what this module hands out. Fumadocs' own chrome uses
+ * Lucide and stays that way - including the Copy Markdown button, which is
+ * fumadocs' component and sits directly beside the "Open in ..." dropdown
+ * whose caret comes from here, so two icon families really do meet in that
+ * one row. The mix is accepted for now: closing it means restyling fumadocs'
+ * chrome, not adding a second vocabulary here.
+ *
  * Every glyph in this vocabulary is decorative: the text beside it carries the
  * meaning, and repeating that meaning to a screen reader would only add noise.
  * So `aria-hidden` is set here, after the caller's props and outside the props
