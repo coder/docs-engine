@@ -624,6 +624,29 @@ test("sourceLink rewrites links that escape the docs corpus", async () => {
   );
 });
 
+test("sourceLink records each page's own source file in its frontmatter", async () => {
+  await syncDocSource(source(), {
+    contentDir,
+    publicDir,
+    sourceLink: (repoRel) => `https://github.com/coder/coder/blob/main/${repoRel}`,
+  });
+  // The route mapping renames files, so the frontmatter is the only place the
+  // repo-relative path survives to render time.
+  assert.match(
+    await read("admin/users.md"),
+    /^source_url: "https:\/\/github\.com\/coder\/coder\/blob\/main\/docs\/admin\/users\.md"$/m,
+  );
+  assert.match(
+    await read("index.md"),
+    /^source_url: "https:\/\/github\.com\/coder\/coder\/blob\/main\/docs\/README\.md"$/m,
+  );
+});
+
+test("without sourceLink no page carries a source_url", async () => {
+  await syncDocSource(source(), { contentDir, publicDir });
+  assert.doesNotMatch(await read("admin/users.md"), /source_url/);
+});
+
 test("counts source files the manifest omits without writing them", async () => {
   const src = source();
   src.files.push({ path: "orphan.md", content: "# Orphan\n" });

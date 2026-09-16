@@ -157,3 +157,29 @@ test("an empty ETag is omitted rather than echoed", async () => {
   assert.equal(ok?.status, 200);
   assert.equal(ok?.headers.has("etag"), false);
 });
+
+test("a markdown twin is served as the plain text the archive recorded, never sniffed", async () => {
+  const prefix = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+  const key = `${prefix}/beta-docs/@2.36/llms.mdx/admin/users.md`;
+  const { get } = fakeGet({ [key]: { body: "# Users\n\nbody\n", contentType: "text/markdown; charset=utf-8", etag: '"m1"' } });
+  const target = { deployment, path: "/beta-docs/@2.36/llms.mdx/admin/users.md", versionId: "2.36" };
+  assert.deepEqual(archiveKey(target), { kind: "object", key });
+  const response = await serveArchive(target, new Request("https://docs.example/beta-docs/@2.36/llms.mdx/admin/users.md"), { get });
+  assert.equal(response?.status, 200);
+  // The plain-text channel: the type is the one the publish laid down, and
+  // `nosniff` keeps a browser from rendering corpus markdown as HTML.
+  assert.equal(response?.headers.get("content-type"), "text/markdown; charset=utf-8");
+  assert.equal(response?.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response?.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(await response?.text(), "# Users\n\nbody\n");
+});
+
+test("the llms index files resolve as objects under their version's own prefix", () => {
+  const prefix = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+  for (const file of ["llms.txt", "llms-full.txt"]) {
+    assert.deepEqual(archiveKey({ deployment, path: `/beta-docs/@2.36/${file}`, versionId: "2.36" }), { kind: "object", key: `${prefix}/beta-docs/@2.36/${file}` });
+  }
+  const headers = responseHeadersFor(`${prefix}/beta-docs/@2.36/llms.txt`, "text/plain; charset=utf-8");
+  assert.equal(headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(headers.get("x-content-type-options"), "nosniff");
+});

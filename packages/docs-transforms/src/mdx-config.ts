@@ -22,18 +22,25 @@ import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
 
+// The docs collections' `postprocess.includeProcessedMarkdown` value, which
+// carries a Next `basePath` into the Markdown twins' own links.
+export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
+
 /**
  * `fumadocs-mdx`'s `defineDocs` validates every page's frontmatter against
  * `pageSchema` (title/description/icon/full/_openapi) before this pipeline's
  * remark plugins ever see it; a zod object schema silently drops keys it does
- * not declare. `premium_callout` and `experiments` are the sync's frontmatter
- * (see `@coder/docs-build`'s sync), so without this extension
+ * not declare. `premium_callout`, `experiments`, and `source_url` are the
+ * sync's frontmatter (see `@coder/docs-build`'s sync), so without this extension
  * `remarkConditionalContent` would always see them as absent: every page's
  * premium callout would silently fall back to the default copy and every
  * experimental block would silently display its flag id instead of its name.
  * Each app's `defineDocs({ docs: { schema: coderPageSchema } })` keeps them.
  *
- * Both fields are declared looser than the sync's own contract (non-empty,
+ * `source_url` is the page's own file upstream, which the sync records when
+ * it is given a source-link resolver; the page-actions row links to it.
+ *
+ * The fields are declared looser than the sync's own contract (non-empty,
  * at most 1000 characters for `premium_callout`; known flag ids for
  * `experiments`, both validated in `@coder/docs-build`'s sync): validation
  * belongs to the sync, which can name the offending file in its report; this
@@ -46,6 +53,7 @@ export { DEFAULT_PREMIUM_CALLOUT };
 export const coderPageSchema = pageSchema.extend({
   premium_callout: z.string().optional(),
   experiments: z.record(z.string(), z.string()).optional(),
+  source_url: z.string().optional(),
 });
 
 export interface CoderMdxOptionsInput {

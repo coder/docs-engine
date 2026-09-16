@@ -13,6 +13,21 @@ export interface DocsPageData extends PageData {
   body: MDXContent;
   toc: TableOfContents;
   full?: boolean;
+  /**
+   * The page's post-rendered Markdown, which `fumadocs-mdx` adds to every page
+   * of a collection configured with
+   * `postprocess: { includeProcessedMarkdown: true }`. Declared optional so a
+   * loader output without it stays assignable to this type; the routes that
+   * serve the markdown twins name the missing collection option instead of
+   * publishing empty files.
+   */
+  getText?: (type: "raw" | "processed") => Promise<string>;
+  /**
+   * The page's source file in the upstream repository, injected by the sync
+   * when it is given a source-link resolver. Optional: a corpus synced without
+   * one renders the page-actions row without its "Open in GitHub" item.
+   */
+  source_url?: string;
 }
 
 /**

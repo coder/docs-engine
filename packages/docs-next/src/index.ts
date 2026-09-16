@@ -10,7 +10,32 @@
  */
 
 export { baseOptions, createBaseOptions } from "./base-options.js";
+export { createLlmsRoutes, createVersionedLlmsRoutes } from "./llms-routes.js";
+export type {
+  LlmsRouteModule,
+  LlmsRoutesOptions,
+  LlmsStaticRouteModule,
+  MarkdownTwinParams,
+  VersionedLlmsIndexParams,
+  VersionedMarkdownTwinParams,
+} from "./llms-routes.js";
+export {
+  LLMS_CONTENT_TYPE,
+  MARKDOWN_CONTENT_TYPE,
+  MARKDOWN_DIR,
+  llmsFileUrl,
+  markdownTwinSlug,
+  markdownTwinUrl,
+  pageSlugFromTwin,
+  renderLlmsFull,
+  renderLlmsIndex,
+  renderPageMarkdown,
+} from "./llms.js";
+export type { LlmsFullEntry, LlmsIndexEntry, MarkdownTwinPage } from "./llms.js";
 export { createDocsPage } from "./page.js";
+export type { DocsPageOptions } from "./page.js";
+export { PageActions } from "./page-actions.js";
+export type { PageActionsOption } from "./page-actions.js";
 export { DocsProvider } from "./provider.js";
 export type { DocsProviderOptions } from "./provider.js";
 export { createDocsSearchRoute } from "./search.js";
@@ -31,3 +56,6 @@ export {
   versionSwitcherOptions,
 } from "./version-routing.js";
 export type { ResolvedSlug } from "./version-routing.js";
+export { pageUrlFrom, viewOptionLinks } from "./view-option-links.js";
+export type { ViewOptionLink, ViewOptionLinksInput } from "./view-option-links.js";
+export { ViewOptions } from "./view-options.js";

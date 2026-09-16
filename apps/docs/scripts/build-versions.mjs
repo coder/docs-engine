@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { versionPrefix } from "@coder/docs-next/version-routing";
 import { versions } from "../lib/versions.ts";
+import { aliasPlainTextPaths } from "./archive-layout-helpers.mjs";
 import {
   countPages,
   dirSize,
@@ -94,7 +95,9 @@ try {
   throw manifestInvalid(error.message);
 }
 if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
-  throw manifestInvalid(`expected an object, got ${Array.isArray(manifest) ? "an array" : typeof manifest}`);
+  throw manifestInvalid(
+    `expected an object, got ${Array.isArray(manifest) ? "an array" : typeof manifest}`,
+  );
 }
 
 // A manifest from a previous version list is worse than a missing one: it
@@ -220,4 +223,26 @@ await rename(firstStage, outDir);
 await unionInto(outDir, remainingStages);
 await cp(path.join(appDir, "public"), outDir, { recursive: true, force: true });
 await rm(stageDir, { recursive: true, force: true });
+
+// Drop the root version's `@<id>` alias copies of the plain-text channel. The
+// publisher's layout step already does this for a single-version archive;
+// nothing did it here, so the stitched deployment carried a duplicate
+// `llms.txt`, `llms-full.txt`, and root twin under a prefix whose page URLs
+// all 404. Runs after the overlay, so it sees the final file set.
+const latestId = versions.find((version) => version.latest)?.id;
+if (latestId !== undefined) {
+  const exported = (await readdir(outDir, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      path.relative(outDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
+    );
+  const aliased = aliasPlainTextPaths(exported, latestId);
+  for (const file of aliased) await rm(path.join(outDir, ...file.split("/")));
+  if (aliased.length > 0) {
+    // The alias prefix holds nothing else (the root version's pages are laid
+    // out at the root), so the directory goes with its files.
+    await rm(path.join(outDir, `@${latestId}`), { recursive: true, force: true });
+    console.log(`[build] dropped ${aliased.length} alias plain-text file(s) under @${latestId}/`);
+  }
+}
 console.log(`[build] stitched ${order.length} passes into out/`);

@@ -1,0 +1,76 @@
+/**
+ * The links behind the page's "Open in ..." dropdown, as pure string work over
+ * one absolute page URL.
+ *
+ * The assistant items each carry a prompt that names the page by its full URL,
+ * so the URL has to be the one a reader is actually looking at — including any
+ * base path the site is mounted under. Next's router pathname omits the
+ * configured `basePath`, so nothing here derives the URL from the router; the
+ * caller reads `window.location` in the browser and hands the result in. That
+ * keeps every URL decision in this module, where it is unit tested, and keeps
+ * the component that calls it to markup.
+ */
+
+/** One item in the dropdown. */
+export interface ViewOptionLink {
+  /** Label shown in the dropdown. */
+  title: string;
+  /** Absolute URL the item opens. */
+  href: string;
+}
+
+export interface ViewOptionLinksInput {
+  /** The page's own absolute URL, with no query string and no fragment. */
+  pageUrl: string;
+  /** The page's markdown twin, root-relative and carrying the base path. */
+  markdownUrl: string;
+  /** The page's source file on GitHub; the item is omitted without one. */
+  githubUrl?: string;
+}
+
+/**
+ * The page URL the prompts name, from a full `window.location.href`: the same
+ * document with its query string and fragment cleared, so two readers who
+ * arrived through different search or anchor links produce the same prompt and
+ * neither leaks their query back out to an assistant.
+ */
+export function pageUrlFrom(href: string): string {
+  const url = new URL(href);
+  url.search = "";
+  url.hash = "";
+  return url.href;
+}
+
+/**
+ * The dropdown's items, in display order: the markdown twin first, then the
+ * assistants, then the source file on GitHub when the page has one.
+ */
+export function viewOptionLinks({
+  pageUrl,
+  markdownUrl,
+  githubUrl,
+}: ViewOptionLinksInput): ViewOptionLink[] {
+  // Resolved against the page rather than passed through, so the item is an
+  // absolute URL like every other one here even though the caller only knows
+  // the twin as a root-relative path.
+  const markdownHref = new URL(markdownUrl, pageUrl).href;
+  const prompt = `Read ${pageUrl}, I want to ask questions about it.`;
+  const links: ViewOptionLink[] = [
+    { title: "View as Markdown", href: markdownHref },
+    { title: "Open in Scira AI", href: `https://scira.ai/?${new URLSearchParams({ q: prompt })}` },
+    {
+      title: "Open in ChatGPT",
+      href: `https://chatgpt.com/?${new URLSearchParams({ prompt, hints: "search" })}`,
+    },
+    {
+      title: "Open in Claude",
+      href: `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`,
+    },
+    {
+      title: "Open in Cursor",
+      href: `https://cursor.com/link/prompt?${new URLSearchParams({ text: prompt })}`,
+    },
+  ];
+  if (githubUrl) links.push({ title: "Open in GitHub", href: githubUrl });
+  return links;
+}

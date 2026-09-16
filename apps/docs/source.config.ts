@@ -1,7 +1,11 @@
 import type { DocVersion } from "@coder/docs-config";
 import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
-import { coderPageSchema, createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import {
+  coderPageSchema,
+  createCoderMdxOptions,
+  processedMarkdownOptions,
+} from "@coder/docs-transforms/mdx-config";
 import { applyMdxPreset, defineConfig, defineDocs } from "fumadocs-mdx/config";
 import { versions } from "./lib/versions";
 
@@ -48,6 +52,20 @@ const versionDocs = (version: DocVersion | undefined) =>
     docs: {
       schema: coderPageSchema,
       mdxOptions: applyMdxPreset(coderMdxOptionsFor(version)),
+      // Keep each page's post-rendered Markdown (`page.data.getText`), which
+      // the routes under app/llms.mdx/ serve as that page's Markdown twin and
+      // llms-full.txt concatenates. Without it those routes have nothing to
+      // serve and fail the build rather than shipping empty files.
+      //
+      // The base path has to be passed in: Next applies its own `basePath` to
+      // the links a PAGE renders, but this snapshot is taken in the remark
+      // phase and never passes through that, so without it every link in
+      // every twin would point outside the deployment.
+      postprocess: {
+        includeProcessedMarkdown: processedMarkdownOptions({
+          basePath: process.env.DOCS_BASE_PATH,
+        }),
+      },
     },
   });
 
