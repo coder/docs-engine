@@ -637,6 +637,12 @@ export async function syncDocSource(
     const description = fmDescription || manifestMeta.get(route)?.description;
     const fm = [`title: ${yamlString(title)}`];
     if (description) fm.push(`description: ${yamlString(description)}`);
+    // The page's own source file upstream, for the reader who wants to fix a
+    // typo. The route mapping renames files (`README.md` -> `index.md`,
+    // `foo.md` -> `foo/index.md`), so the path cannot be recovered at render
+    // time: record it here, where the repo-relative path is still in hand.
+    const sourceUrl = options.sourceLink?.(path.posix.join("docs", rel));
+    if (sourceUrl) fm.push(`source_url: ${yamlString(sourceUrl)}`);
     if (premiumCallout !== null) fm.push(`premium_callout: ${yamlString(premiumCallout)}`);
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);

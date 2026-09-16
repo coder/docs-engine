@@ -6,6 +6,8 @@ Per manifest page it writes Markdown with an injected frontmatter `title`/`descr
 It also writes a per-directory `meta.json` ordering derived from the manifest, and copies every image under `publicDir` (unless `imageRemote` serves them remotely).
 Only pages named by the manifest are emitted, so the generated sidebar mirrors `manifest.json` exactly.
 
+With a `sourceLink` resolver the page's own repo-relative path is recorded as `source_url` frontmatter, which is what the rendered page links to as "Open in GitHub"; the route mapping renames files, so nothing downstream can reconstruct that path.
+
 A source page's `premium_callout` frontmatter (Markdown, non-empty, at most 1000 characters) passes straight through to the written page's frontmatter.
 Every `data-feature` flag a page names is also written to the page's frontmatter as `experiments: {"<flag>": "<display name>"}`, resolved against the version's `DocSource.experiments`.
 When the version has an `experiments` list, an unknown `data-feature` flag fails the sync strictly, the same as a dead link.

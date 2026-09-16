@@ -79,6 +79,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
             found.page.slugs,
             assetBasePath,
           )}
+          githubUrl={found.page.data.source_url}
           options={pageActions}
         />
         <DocsBody>

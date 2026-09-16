@@ -47,6 +47,7 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
         <DocsDescription>{page.data.description}</DocsDescription>
         <PageActions
           markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
+          githubUrl={page.data.source_url}
           options={options.pageActions}
         />
         <DocsBody>
