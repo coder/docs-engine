@@ -1,4 +1,4 @@
-import { MANIFEST_KEY_PATTERN, parseManifestItems } from "./items.js";
+import { BANNER_KEY, MANIFEST_KEY_PATTERN, parseBannerItem, parseManifestItems } from "./items.js";
 
 const API_ROOT = "https://api.vercel.com/v1/global-config";
 const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
@@ -47,16 +47,26 @@ export function buildItemsPatch(writes: ManifestWrite[]): ItemsPatch {
   };
 }
 
-async function request(target: { token: string; fetch?: typeof fetch }, url: string, init: RequestInit): Promise<unknown> {
+async function request(
+  target: { token: string; fetch?: typeof fetch },
+  url: string,
+  init: RequestInit,
+): Promise<unknown> {
   const fetchImpl = target.fetch ?? fetch;
   const response = await fetchImpl(url, {
     ...init,
-    headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Bearer ${target.token}` },
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      authorization: `Bearer ${target.token}`,
+    },
   });
   const text = await response.text();
   if (!response.ok) {
     // The token never appears in the API's error body, and it is not echoed here.
-    throw new GlobalConfigError(response.status, `Global Config request failed (${response.status}): ${text}`);
+    throw new GlobalConfigError(
+      response.status,
+      `Global Config request failed (${response.status}): ${text}`,
+    );
   }
   return text === "" ? undefined : JSON.parse(text);
 }
@@ -66,16 +76,29 @@ async function request(target: { token: string; fetch?: typeof fetch }, url: str
  * `buildItemsPatch`; values are validated here by parsing `writes` as a
  * complete store fragment through `parseManifestItems`, the same schemas the
  * reader enforces, so a value that would fail every router isolate on the
- * next fetch fails this call instead and never reaches the store.
+ * next fetch fails this call instead and never reaches the store. The reader
+ * deliberately tolerates a malformed `banner` (a cosmetic item must not 503 a
+ * router isolate), so a banner write is validated strictly here as well: the
+ * write path stays loud where the read path is quiet.
  */
-export async function writeManifestItems(target: GlobalConfigTarget, writes: ManifestWrite[]): Promise<void> {
+export async function writeManifestItems(
+  target: GlobalConfigTarget,
+  writes: ManifestWrite[],
+): Promise<void> {
   parseManifestItems(Object.fromEntries(writes.map((write) => [write.key, write.value])));
+  for (const write of writes) {
+    if (write.key === BANNER_KEY) parseBannerItem(write.value);
+  }
   const body = JSON.stringify(buildItemsPatch(writes));
-  await request(target, `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json" },
-    body,
-  });
+  await request(
+    target,
+    `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body,
+    },
+  );
 }
 
 /**
@@ -89,7 +112,11 @@ export function itemsToRecord(items: unknown): Record<string, unknown> {
   if (Array.isArray(items)) {
     const record: Record<string, unknown> = {};
     for (const entry of items) {
-      if (typeof entry !== "object" || entry === null || typeof (entry as { key?: unknown }).key !== "string") {
+      if (
+        typeof entry !== "object" ||
+        entry === null ||
+        typeof (entry as { key?: unknown }).key !== "string"
+      ) {
         throw new Error("Global Config items response has an entry without a string key");
       }
       const { key, value } = entry as { key: string; value: unknown };
@@ -101,21 +128,32 @@ export function itemsToRecord(items: unknown): Record<string, unknown> {
   throw new Error("Global Config items response is neither an array nor an object");
 }
 
-export async function readManifestItems(target: GlobalConfigTarget): Promise<Record<string, unknown>> {
-  const items = await request(target, `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`, {
-    method: "GET",
-  });
+export async function readManifestItems(
+  target: GlobalConfigTarget,
+): Promise<Record<string, unknown>> {
+  const items = await request(
+    target,
+    `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`,
+    {
+      method: "GET",
+    },
+  );
   return itemsToRecord(items);
 }
 
 export async function createGlobalConfig(
   target: Omit<GlobalConfigTarget, "configId"> & { slug: string },
 ): Promise<{ id: string; slug: string }> {
-  if (!SLUG_PATTERN.test(target.slug)) throw new Error(`slug must match ${SLUG_PATTERN}: ${JSON.stringify(target.slug)}`);
-  const created = (await request(target, `${API_ROOT}?teamId=${encodeURIComponent(target.teamId)}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ slug: target.slug }),
-  })) as { id: string; slug: string };
+  if (!SLUG_PATTERN.test(target.slug))
+    throw new Error(`slug must match ${SLUG_PATTERN}: ${JSON.stringify(target.slug)}`);
+  const created = (await request(
+    target,
+    `${API_ROOT}?teamId=${encodeURIComponent(target.teamId)}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slug: target.slug }),
+    },
+  )) as { id: string; slug: string };
   return { id: created.id, slug: created.slug };
 }

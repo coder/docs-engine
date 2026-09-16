@@ -92,10 +92,36 @@ export const mainlineSchema = z.string().regex(LINE_ID);
 
 // A base is an https URL with a path and nothing after it, so a page path can
 // be appended directly: `${legacyBase}/v2.36/install`.
-const bannerBase = z.url({ protocol: /^https$/ }).refine((value) => {
-  const url = new URL(value);
-  return url.search === "" && url.hash === "" && !value.endsWith("/") && url.pathname.length > 1;
-}, "base must be an https URL with a path, and no trailing slash, query, or fragment");
+//
+// The first three checks read the raw string rather than the parsed URL, because
+// `new URL` hides exactly the shapes that break that concatenation: it trims
+// surrounding whitespace (which the client-side guard then rejects, so the
+// banner would never render), and it reports an empty `search`/`hash` for a
+// bare trailing `?` or `#` (which would swallow the appended page path). An
+// empty segment (`//`) anywhere after the scheme is rejected for the same
+// reason the deployment URLs reject it: the appended path must resolve.
+// Deliberately not `z.url()`: that normalises its output (trimming whitespace
+// away), and the value served to the client must be the value written, so this
+// schema and `isSafeLegacyBase` in @coder/docs-ui judge the same string.
+const bannerBase = z.string().refine((value) => {
+  if (value !== value.trim()) return false;
+  if (value.includes("?") || value.includes("#")) return false;
+  if (value.includes("//", value.indexOf("://") + 3)) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === "https:" &&
+    url.hostname.length > 0 &&
+    url.search === "" &&
+    url.hash === "" &&
+    !value.endsWith("/") &&
+    url.pathname.length > 1
+  );
+}, "base must be an https URL with a path, and no surrounding whitespace, trailing slash, empty segment, query, or fragment");
 
 /**
  * The beta banner switch. Runtime-fed on purpose: frozen tag builds cannot be
@@ -109,6 +135,16 @@ export const bannerItemSchema = z.looseObject({
   message: z.string().min(1).max(200).optional(),
 });
 export type BannerItem = z.infer<typeof bannerItemSchema>;
+
+/**
+ * Strict banner validation, for producers. `parseManifestItems` deliberately
+ * drops a malformed banner instead of throwing (see below); every write path
+ * calls this instead, so a bad value fails where an operator can see it rather
+ * than disappearing silently after the PATCH.
+ */
+export function parseBannerItem(value: unknown): BannerItem {
+  return parseOrThrow(bannerItemSchema, value, BANNER_KEY);
+}
 
 export type LineItem = z.infer<typeof lineItemSchema>;
 export type TagItem = z.infer<typeof tagItemSchema>;
@@ -153,7 +189,9 @@ function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
  * Turn the raw item map a Global Config store returns into a typed manifest.
  * Unknown keys are ignored so the store can grow; a known key whose value does
  * not match its schema, or whose embedded id disagrees with the key, fails
- * loudly rather than silently dropping a version.
+ * loudly rather than silently dropping a version. The one exception is
+ * `banner`: it is cosmetic and can drop nothing, so a malformed value leaves
+ * `manifest.banner` undefined instead of failing the parse.
  */
 export function parseManifestItems(items: Record<string, unknown>): Manifest {
   const manifest = emptyManifest();
@@ -175,7 +213,13 @@ export function parseManifestItems(items: Record<string, unknown>): Manifest {
     } else if (key === SUPPORT_KEY) {
       manifest.support = parseOrThrow(supportMatrixSchema, value, key);
     } else if (key === BANNER_KEY) {
-      manifest.banner = parseOrThrow(bannerItemSchema, value, key);
+      // Tolerated, not thrown: a reader with no prior snapshot rethrows a parse
+      // failure and the router turns that into a 503 for every documentation
+      // path, so a mistyped cosmetic switch must not be able to take the site
+      // down. Hidden is the banner's only failure mode. Writers stay strict
+      // through `parseBannerItem`, so the typo is caught where it is made.
+      const banner = bannerItemSchema.safeParse(value);
+      manifest.banner = banner.success ? banner.data : undefined;
     }
   }
   return manifest;

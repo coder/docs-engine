@@ -9,6 +9,7 @@ import {
   bannerItemSchema,
   emptyManifest,
   lineKey,
+  parseBannerItem,
   parseManifestItems,
   tagKey,
 } from "./items.js";
@@ -153,6 +154,13 @@ test("bannerItemSchema rejects unsafe or malformed bases and an oversized messag
     { ...banner, message: "x".repeat(201) },
     { ...banner, message: "" },
     { legacyBase: banner.legacyBase, betaBase: banner.betaBase },
+    // `new URL` hides all four of these: whitespace is trimmed, and a bare
+    // trailing delimiter or an empty segment parses without complaint.
+    { ...banner, legacyBase: " https://coder.com/docs" },
+    { ...banner, legacyBase: "https://coder.com/docs?" },
+    { ...banner, legacyBase: "https://coder.com/docs#" },
+    { ...banner, legacyBase: "https://coder.com//docs" },
+    { ...banner, betaBase: "https://coder.com/beta-docs " },
   ]) {
     assert.equal(bannerItemSchema.safeParse(bad).success, false, JSON.stringify(bad));
   }
@@ -163,5 +171,27 @@ test("parseManifestItems reads the banner item and leaves it undefined when abse
   assert.equal(emptyManifest().banner, undefined);
   const manifest = parseManifestItems({ [BANNER_KEY]: banner, unrelated: { anything: true } });
   assert.deepEqual(manifest.banner, banner);
-  assert.throws(() => parseManifestItems({ [BANNER_KEY]: { enabled: "yes" } }), ManifestParseError);
+});
+
+test("a malformed banner is dropped, not thrown, and leaves the rest of the manifest intact", () => {
+  const manifest = parseManifestItems({
+    ...fixtureItems,
+    [BANNER_KEY]: { enabled: "false" },
+  });
+  assert.equal(manifest.banner, undefined);
+  assert.equal(manifest.mainline, "2.37");
+  assert.deepEqual([...manifest.lines.keys()], ["2.37", "2.36"]);
+  // Not a version item: a bad banner must never fail the parse, because the
+  // router turns a parse failure into a 503 for every documentation path.
+  assert.doesNotThrow(() => parseManifestItems({ [BANNER_KEY]: { enabled: "yes" } }));
+  assert.equal(parseManifestItems({ [BANNER_KEY]: "nope" }).banner, undefined);
+});
+
+test("parseBannerItem stays strict for producers", () => {
+  assert.deepEqual(parseBannerItem(banner), banner);
+  assert.throws(() => parseBannerItem({ enabled: "false" }), ManifestParseError);
+  assert.throws(
+    () => parseBannerItem({ ...banner, legacyBase: " https://coder.com/docs" }),
+    ManifestParseError,
+  );
 });

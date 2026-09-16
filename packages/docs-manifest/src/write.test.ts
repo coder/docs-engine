@@ -149,18 +149,28 @@ test("itemsToRecord accepts both shapes and rejects malformed entries", () => {
 });
 
 test("writeManifestItems rejects a malformed banner and never calls fetch", async () => {
-  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { status: "ok" } });
-  await assert.rejects(
-    writeManifestItems({ ...target, fetch: fetchImpl }, [
-      {
-        key: "banner",
-        value: {
-          enabled: true,
-          legacyBase: "http://coder.com/docs",
-          betaBase: "https://coder.com/beta-docs",
-        },
-      },
-    ]),
-  );
-  assert.equal(calls.length, 0);
+  // The reader tolerates all of these (a bad banner must not 503 a router
+  // isolate); the writer must not, or the typo reaches the store unseen.
+  const bad: unknown[] = [
+    {
+      enabled: true,
+      legacyBase: "http://coder.com/docs",
+      betaBase: "https://coder.com/beta-docs",
+    },
+    {
+      enabled: "false",
+      legacyBase: "https://coder.com/docs",
+      betaBase: "https://coder.com/beta-docs",
+    },
+    { enabled: "false" },
+  ];
+  for (const value of bad) {
+    const { fetchImpl, calls } = fakeFetch({ status: 200, body: { status: "ok" } });
+    await assert.rejects(
+      writeManifestItems({ ...target, fetch: fetchImpl }, [{ key: "banner", value }]),
+      ManifestParseError,
+      JSON.stringify(value),
+    );
+    assert.equal(calls.length, 0);
+  }
 });

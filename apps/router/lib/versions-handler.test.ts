@@ -103,3 +103,17 @@ test("the served document carries the banner field", async () => {
     message: null,
   });
 });
+
+test("a malformed banner item serves the document with banner null, not a 503", async () => {
+  // An operator typing `"enabled": "false"` into the Global Config dashboard
+  // must cost the banner, not every documentation path on every cold isolate.
+  const malformed = parseManifestItems({ banner: { enabled: "false" } });
+  const bannerReader: ManifestReader = {
+    read: async () => ({ manifest: malformed, fetchedAt: Date.parse("2026-09-05T12:00:00Z") }),
+  };
+  const response = await createVersionsHandler(() => bannerReader)(
+    new Request("https://docs.example/versions.json"),
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).banner, null);
+});
