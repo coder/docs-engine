@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  BANNER_KEY,
   DEV_KEY,
   MAINLINE_KEY,
   ManifestParseError,
   SUPPORT_KEY,
+  bannerItemSchema,
   emptyManifest,
   lineKey,
+  parseBannerItem,
   parseManifestItems,
   tagKey,
 } from "./items.js";
@@ -53,7 +56,8 @@ test("ignores unknown keys and keeps unknown fields (additive schema)", () => {
 
 test("rejects an item whose id disagrees with its key", () => {
   assert.throws(
-    () => parseManifestItems({ [lineKey("2.37")]: { ...(fixtureItems[lineKey("2.36")] as object) } }),
+    () =>
+      parseManifestItems({ [lineKey("2.37")]: { ...(fixtureItems[lineKey("2.36")] as object) } }),
     (error: unknown) => error instanceof ManifestParseError && /line_2-37/.test(error.message),
   );
 });
@@ -65,10 +69,19 @@ test("rejects a deployment that is not https", () => {
 
 test("rejects a malformed sha, id, or timestamp", () => {
   const base = fixtureItems[lineKey("2.37")] as Record<string, unknown>;
-  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: { ...base, sha: "abc" } }), ManifestParseError);
-  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: { ...base, publishedAt: "yesterday" } }), ManifestParseError);
+  assert.throws(
+    () => parseManifestItems({ [lineKey("2.37")]: { ...base, sha: "abc" } }),
+    ManifestParseError,
+  );
+  assert.throws(
+    () => parseManifestItems({ [lineKey("2.37")]: { ...base, publishedAt: "yesterday" } }),
+    ManifestParseError,
+  );
   assert.throws(() => parseManifestItems({ [MAINLINE_KEY]: "v2.37" }), ManifestParseError);
-  assert.throws(() => parseManifestItems({ [SUPPORT_KEY]: { "2.37": "gold" } }), ManifestParseError);
+  assert.throws(
+    () => parseManifestItems({ [SUPPORT_KEY]: { "2.37": "gold" } }),
+    ManifestParseError,
+  );
 });
 
 test("an empty store parses to an empty manifest", () => {
@@ -77,16 +90,108 @@ test("an empty store parses to an empty manifest", () => {
 
 test("a deployment may carry a path prefix, but no trailing slash, query, or fragment", () => {
   const base = fixtureItems[lineKey("2.37")] as Record<string, unknown>;
-  const prefixed = "https://store.private.blob.vercel-storage.com/versions/2.37/22f4284f8fa67bc3af6fc38e0079616d39128566";
-  assert.equal(parseManifestItems({ [lineKey("2.37")]: { ...base, deployment: prefixed } }).lines.get("2.37")?.deployment, prefixed);
-  for (const bad of [`${prefixed}/`, `${prefixed}?x=1`, `${prefixed}#f`, "https://store.private.blob.vercel-storage.com/versions//x"]) {
-    assert.throws(() => parseManifestItems({ [lineKey("2.37")]: { ...base, deployment: bad } }), ManifestParseError, bad);
+  const prefixed =
+    "https://store.private.blob.vercel-storage.com/versions/2.37/22f4284f8fa67bc3af6fc38e0079616d39128566";
+  assert.equal(
+    parseManifestItems({ [lineKey("2.37")]: { ...base, deployment: prefixed } }).lines.get("2.37")
+      ?.deployment,
+    prefixed,
+  );
+  for (const bad of [
+    `${prefixed}/`,
+    `${prefixed}?x=1`,
+    `${prefixed}#f`,
+    "https://store.private.blob.vercel-storage.com/versions//x",
+  ]) {
+    assert.throws(
+      () => parseManifestItems({ [lineKey("2.37")]: { ...base, deployment: bad } }),
+      ManifestParseError,
+      bad,
+    );
   }
 });
 
 test("items may record the engine commit that built them", () => {
   const base = fixtureItems[lineKey("2.37")] as Record<string, unknown>;
   const engine = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
-  assert.equal(parseManifestItems({ [lineKey("2.37")]: { ...base, engine } }).lines.get("2.37")?.engine, engine);
-  assert.throws(() => parseManifestItems({ [lineKey("2.37")]: { ...base, engine: "short" } }), ManifestParseError);
+  assert.equal(
+    parseManifestItems({ [lineKey("2.37")]: { ...base, engine } }).lines.get("2.37")?.engine,
+    engine,
+  );
+  assert.throws(
+    () => parseManifestItems({ [lineKey("2.37")]: { ...base, engine: "short" } }),
+    ManifestParseError,
+  );
+});
+
+const banner = {
+  enabled: true,
+  legacyBase: "https://coder.com/docs",
+  betaBase: "https://coder.com/beta-docs",
+  message: "You are reading the beta documentation.",
+};
+
+test("bannerItemSchema accepts the documented item and additive fields", () => {
+  assert.equal(bannerItemSchema.safeParse(banner).success, true);
+  assert.equal(bannerItemSchema.safeParse({ ...banner, later: 1 }).success, true);
+  assert.equal(
+    bannerItemSchema.safeParse({
+      enabled: false,
+      legacyBase: banner.legacyBase,
+      betaBase: banner.betaBase,
+    }).success,
+    true,
+  );
+});
+
+test("bannerItemSchema rejects unsafe or malformed bases and an oversized message", () => {
+  for (const bad of [
+    { ...banner, legacyBase: "http://coder.com/docs" },
+    { ...banner, legacyBase: "https://coder.com/docs/" },
+    { ...banner, legacyBase: "https://coder.com" },
+    { ...banner, betaBase: "https://coder.com/beta-docs?x=1" },
+    { ...banner, betaBase: "https://coder.com/beta-docs#top" },
+    { ...banner, message: "x".repeat(201) },
+    { ...banner, message: "" },
+    { legacyBase: banner.legacyBase, betaBase: banner.betaBase },
+    // `new URL` hides all four of these: whitespace is trimmed, and a bare
+    // trailing delimiter or an empty segment parses without complaint.
+    { ...banner, legacyBase: " https://coder.com/docs" },
+    { ...banner, legacyBase: "https://coder.com/docs?" },
+    { ...banner, legacyBase: "https://coder.com/docs#" },
+    { ...banner, legacyBase: "https://coder.com//docs" },
+    { ...banner, betaBase: "https://coder.com/beta-docs " },
+  ]) {
+    assert.equal(bannerItemSchema.safeParse(bad).success, false, JSON.stringify(bad));
+  }
+});
+
+test("parseManifestItems reads the banner item and leaves it undefined when absent", () => {
+  assert.equal(parseManifestItems({}).banner, undefined);
+  assert.equal(emptyManifest().banner, undefined);
+  const manifest = parseManifestItems({ [BANNER_KEY]: banner, unrelated: { anything: true } });
+  assert.deepEqual(manifest.banner, banner);
+});
+
+test("a malformed banner is dropped, not thrown, and leaves the rest of the manifest intact", () => {
+  const manifest = parseManifestItems({
+    ...fixtureItems,
+    [BANNER_KEY]: { enabled: "false" },
+  });
+  assert.equal(manifest.banner, undefined);
+  assert.equal(manifest.mainline, "2.37");
+  assert.deepEqual([...manifest.lines.keys()], ["2.37", "2.36"]);
+  // Not a version item: a bad banner must never fail the parse, because the
+  // router turns a parse failure into a 503 for every documentation path.
+  assert.doesNotThrow(() => parseManifestItems({ [BANNER_KEY]: { enabled: "yes" } }));
+  assert.equal(parseManifestItems({ [BANNER_KEY]: "nope" }).banner, undefined);
+});
+
+test("parseBannerItem stays strict for producers", () => {
+  assert.deepEqual(parseBannerItem(banner), banner);
+  assert.throws(() => parseBannerItem({ enabled: "false" }), ManifestParseError);
+  assert.throws(
+    () => parseBannerItem({ ...banner, legacyBase: " https://coder.com/docs" }),
+    ManifestParseError,
+  );
 });

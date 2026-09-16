@@ -28,3 +28,18 @@ export { CoderMark } from "./coder-mark.js";
 export { ErrorPage } from "./error-page.js";
 export { Copyright } from "./copyright.js";
 export { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";
+export {
+  fetchVersionsDocument,
+  useVersionsDocument,
+  type VersionsDocumentBanner,
+  type VersionsDocumentShape,
+  type VersionsDocumentState,
+} from "./versions-document-client.js";
+export {
+  BetaBanner,
+  betaBannerHref,
+  betaBannerStorageKey,
+  isSafeLegacyBase,
+  shouldShowBetaBanner,
+  type BetaBannerVersion,
+} from "./beta-banner.js";

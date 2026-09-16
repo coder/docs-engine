@@ -114,6 +114,22 @@ test(
     assert.deepEqual(missing, []);
     assert.ok(referenceCount > 0, "the stitched pages reference _next/static assets");
 
+    // The banner's sticky-offset fix (--fd-banner-height, set from
+    // @coder/docs-theme's stylesheet rather than an inline style the CSP
+    // forbids) must survive into the built CSS, not just the source package.
+    const cssFiles = stitchedFiles.filter(
+      (file) => file.startsWith(path.join("_next", "static")) && file.endsWith(".css"),
+    );
+    let bannerHeightRuleFound = false;
+    for (const file of cssFiles) {
+      const css = await readFile(path.join(outDir, file), "utf8");
+      if (css.includes("--fd-banner-height")) {
+        bannerHeightRuleFound = true;
+        break;
+      }
+    }
+    assert.ok(bannerHeightRuleFound, "the built CSS still sets --fd-banner-height");
+
     // Every non-latest pass emits an EMPTY api/search (its latestSource
     // collection is empty); the shipped index is the latest pass's only
     // because latest is stitched last. Pin that, so a reordering cannot
@@ -162,5 +178,13 @@ test(
     assert.match(adminHtml, /href="\/admin\/licensing\/?"/);
     assert.match(archivedAdminHtml, /href="\/@0\.1\/admin\/licensing\/?"/);
     assert.doesNotMatch(archivedAdminHtml, /href="\/admin\/licensing\/?"/);
+
+    // The banner is runtime-fed: the built page carries its mount and none of
+    // its text, so a page opened without /versions.json shows nothing. Both
+    // the root and the archived pass must hold this, not just the root.
+    assert.match(adminHtml, /data-top-banner=""/);
+    assert.doesNotMatch(adminHtml, /Switch to the current documentation/);
+    assert.match(archivedAdminHtml, /data-top-banner=""/);
+    assert.doesNotMatch(archivedAdminHtml, /Switch to the current documentation/);
   },
 );

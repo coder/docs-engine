@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { DocsProvider } from "./provider.js";
 import { DocsShell } from "./shell.js";
 import type { DocsSource } from "./types.js";
 
@@ -57,4 +58,28 @@ test("DocsShell renders with search disabled", () => {
     </DocsShell>,
   );
   assert.match(out, /page content/);
+});
+
+test("DocsShell accepts a topBanner and places it before the layout", () => {
+  // The shell's element tree is inspected without rendering DocsLayout (see the
+  // file header): the returned element must be DocsProvider, and its first
+  // child must be the top-banner wrapper carrying the passed topBanner.
+  const element = DocsShell({
+    source: { pageTree: { name: "root", children: [] } } as never,
+    children: null,
+    topBanner: <span data-testid="banner">beta</span>,
+  }) as unknown as { type: unknown; props: { children: unknown } };
+  assert.equal(element.type, DocsProvider);
+  const children = element.props.children as {
+    props?: {
+      "data-top-banner"?: string;
+      className?: string;
+      children?: { props?: { "data-testid"?: string } };
+    };
+  }[];
+  const first = Array.isArray(children) ? children[0] : children;
+  assert.equal(first?.props?.["data-top-banner"], "");
+  assert.match(String(first?.props?.className), /\bsticky\b/);
+  assert.match(String(first?.props?.className), /\btop-0\b/);
+  assert.equal(first?.props?.children?.props?.["data-testid"], "banner");
 });

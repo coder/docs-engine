@@ -2,6 +2,7 @@
 
 The router is the one production deployment readers will reach once the reverse proxy targets it.
 Its `proxy.ts` reads the version manifest from Global Config and rewrites every request to the version deployment the manifest names; `/versions.json` publishes the manifest without deployment URLs.
+`/versions.json` also carries a `banner` field, the beta banner switch, read by the docs builds at runtime.
 It has no pages of its own beyond a 404 and a placeholder root shown only when no mainline is published.
 
 ## Routing rules

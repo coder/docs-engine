@@ -4,8 +4,14 @@ import { fixtureItems } from "./test-fixtures.js";
 import { parseCliArgs, runCli } from "./cli.js";
 
 test("parses each command and its required flags", () => {
-  assert.deepEqual(parseCliArgs(["create", "--slug", "docs-versions"]), { name: "create", slug: "docs-versions" });
-  assert.deepEqual(parseCliArgs(["validate", "--file", "x.json"]), { name: "validate", file: "x.json" });
+  assert.deepEqual(parseCliArgs(["create", "--slug", "docs-versions"]), {
+    name: "create",
+    slug: "docs-versions",
+  });
+  assert.deepEqual(parseCliArgs(["validate", "--file", "x.json"]), {
+    name: "validate",
+    file: "x.json",
+  });
   assert.deepEqual(parseCliArgs(["write", "--file", "x.json"]), { name: "write", file: "x.json" });
   assert.deepEqual(parseCliArgs(["show"]), { name: "show" });
   assert.throws(() => parseCliArgs(["write"]), /--file/);
@@ -14,7 +20,10 @@ test("parses each command and its required flags", () => {
 
 test("drops leading -- separators that pnpm 10.x forwards into argv", () => {
   assert.deepEqual(parseCliArgs(["--", "show"]), { name: "show" });
-  assert.deepEqual(parseCliArgs(["--", "--", "validate", "--file", "x"]), { name: "validate", file: "x" });
+  assert.deepEqual(parseCliArgs(["--", "--", "validate", "--file", "x"]), {
+    name: "validate",
+    file: "x",
+  });
 });
 
 test("validate parses the file and prints the assembled document", async () => {
@@ -31,6 +40,24 @@ test("validate parses the file and prints the assembled document", async () => {
   assert.equal(document.mainline, "2.37");
 });
 
+test("validate rejects a malformed banner instead of silently dropping it", async () => {
+  await assert.rejects(
+    runCli(
+      { name: "validate", file: "items.json" },
+      {
+        env: {},
+        readFile: async () =>
+          JSON.stringify({
+            ...fixtureItems,
+            banner: { enabled: true, legacyBase: "http://coder.com/docs" },
+          }),
+        now: () => new Date("2026-09-05T12:00:00Z"),
+      },
+    ),
+    /banner/,
+  );
+});
+
 test("write requires the three environment variables and sends the file's keys", async () => {
   const sent: unknown[] = [];
   const deps = {
@@ -44,7 +71,10 @@ test("write requires the three environment variables and sends the file's keys",
   const output = await runCli({ name: "write", file: "items.json" }, deps);
   assert.deepEqual(sent, [{ key: "mainline", value: "2.37" }]);
   assert.match(output, /1 item/);
-  await assert.rejects(runCli({ name: "write", file: "items.json" }, { ...deps, env: {} }), /VERCEL_TOKEN/);
+  await assert.rejects(
+    runCli({ name: "write", file: "items.json" }, { ...deps, env: {} }),
+    /VERCEL_TOKEN/,
+  );
 });
 
 test("write refuses a file that does not parse as a manifest", async () => {

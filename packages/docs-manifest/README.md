@@ -14,6 +14,7 @@ One Global Config item per version, keyed with hyphens because store keys allow 
 | `dev_main`    | `{ id: "main", ref: "main", sha, deployment, publishedAt, engine? }`                 |
 | `mainline`    | `"<X.Y>"`, the line served at the root                                               |
 | `support`     | `{ "<X.Y>": "mainline" \| "stable" \| "security" \| "esr" }`                         |
+| `banner`      | `{ enabled, legacyBase, betaBase, message? }`, the beta banner switch                |
 
 The item's `id` is authoritative; `lineKey()` and `tagKey()` derive the key from it.
 Items are parsed as loose objects so a reader built this year keeps reading items that gain fields later.

@@ -1,0 +1,364 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  BetaBanner,
+  betaBannerHref,
+  betaBannerStorageKey,
+  isSafeLegacyBase,
+  shouldShowBetaBanner,
+} from "./beta-banner.js";
+import { resetVersionsDocumentCache } from "./versions-document-client.js";
+
+const legacy = "https://coder.com/docs";
+const enabled = {
+  enabled: true,
+  legacyBase: legacy,
+  betaBase: "https://coder.com/beta-docs",
+  message: null,
+};
+
+test("betaBannerHref maps mainline, line, tag, and empty slug onto the legacy site", () => {
+  assert.equal(
+    betaBannerHref(legacy, { id: "2.37", root: true }, ["admin", "users"]),
+    `${legacy}/admin/users`,
+  );
+  assert.equal(
+    betaBannerHref(legacy, { id: "2.36", root: false }, ["admin", "users"]),
+    `${legacy}/v2.36/admin/users`,
+  );
+  assert.equal(
+    betaBannerHref(legacy, { id: "2.36.4", root: false }, ["install"]),
+    `${legacy}/v2.36/install`,
+  );
+  assert.equal(betaBannerHref(legacy, { id: "2.37", root: true }, []), legacy);
+  assert.equal(betaBannerHref(legacy, { id: "2.36", root: false }, []), `${legacy}/v2.36`);
+  assert.equal(
+    betaBannerHref(legacy, { id: "2.36", root: false }, ["a b", "c/d"]),
+    `${legacy}/v2.36/a%20b/c%2Fd`,
+  );
+});
+
+test("shouldShowBetaBanner is true only for an enabled banner on a non-development version", () => {
+  assert.equal(shouldShowBetaBanner(enabled, { id: "2.36", channel: "stable", root: false }), true);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "2.36.4", root: false }), true);
+  assert.equal(
+    shouldShowBetaBanner({ ...enabled, enabled: false }, { id: "2.36", root: false }),
+    false,
+  );
+  assert.equal(shouldShowBetaBanner(null, { id: "2.36", root: false }), false);
+  assert.equal(shouldShowBetaBanner(undefined, { id: "2.36", root: false }), false);
+  assert.equal(
+    shouldShowBetaBanner(enabled, { id: "main", channel: "development", root: false }),
+    false,
+  );
+  assert.equal(shouldShowBetaBanner(enabled, { id: "main", root: false }), false);
+  assert.equal(
+    shouldShowBetaBanner(enabled, { id: "2.38", channel: "development", root: false }),
+    false,
+  );
+  assert.equal(shouldShowBetaBanner(enabled, null), false);
+});
+
+test("betaBannerStorageKey changes with the message so a new message reappears once", () => {
+  assert.notEqual(betaBannerStorageKey("a"), betaBannerStorageKey("b"));
+  assert.equal(betaBannerStorageKey(null), betaBannerStorageKey(null));
+  assert.match(betaBannerStorageKey("x"), /^coder-docs-beta-banner:/);
+});
+
+test("isSafeLegacyBase accepts only an absolute https URL with no query, fragment, trailing slash, or masked whitespace", () => {
+  assert.equal(isSafeLegacyBase("javascript:alert(1)"), false);
+  assert.equal(isSafeLegacyBase("data:text/html,x"), false);
+  assert.equal(isSafeLegacyBase("//evil.example/docs"), false);
+  assert.equal(isSafeLegacyBase("http://coder.com/docs"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com/docs/"), false);
+  assert.equal(isSafeLegacyBase(" https://coder.com/docs"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com/docs?"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com/docs#"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com//docs"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com/docs"), true);
+});
+
+test("shouldShowBetaBanner allowlists release-shaped ids only", () => {
+  assert.equal(shouldShowBetaBanner(enabled, { id: "2.36", channel: "stable", root: false }), true);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "2.36.4", root: false }), true);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "next", root: false }), false);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "main", root: false }), false);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "2.38-rc", root: false }), false);
+});
+
+test("shouldShowBetaBanner hides when the manifest's legacyBase is not a safe link", () => {
+  assert.equal(
+    shouldShowBetaBanner(
+      { ...enabled, legacyBase: "javascript:alert(1)" },
+      { id: "2.36", root: false },
+    ),
+    false,
+  );
+  assert.equal(
+    shouldShowBetaBanner(
+      { ...enabled, legacyBase: "//evil.example/docs" },
+      { id: "2.36", root: false },
+    ),
+    false,
+  );
+});
+
+test("BetaBanner renders nothing before data", () => {
+  const html = renderToStaticMarkup(
+    <BetaBanner
+      versionsUrl="/beta-docs/versions.json"
+      version={{ id: "2.36", root: false }}
+      slug={["install"]}
+    />,
+  );
+  assert.equal(html, "");
+});
+
+const doc = {
+  schemaVersion: 1,
+  lines: [],
+  development: null,
+  tags: [],
+  mainline: "2.37",
+  generatedAt: "",
+  banner: enabled,
+};
+function fakeFetch(body: unknown, status = 200): typeof fetch {
+  return (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+}
+function memoryStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => void map.set(key, value),
+    map,
+  };
+}
+
+let container: HTMLElement;
+let root: Root;
+beforeEach(() => {
+  resetVersionsDocumentCache();
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => {
+    root.unmount();
+  });
+  container.remove();
+});
+
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+test(
+  "BetaBanner shows on a line page with the legacy link, and hides on main",
+  { timeout: 5000 },
+  async () => {
+    const storage = memoryStorage();
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/beta-docs/versions.json"
+          version={{ id: "2.36", channel: "stable", root: false }}
+          slug={["admin", "users"]}
+          fetchImpl={fakeFetch(doc)}
+          storage={storage}
+        />,
+      );
+    });
+    await settle();
+    const region = container.querySelector('[role="region"]');
+    assert.ok(region, "banner region rendered");
+    assert.equal(region?.getAttribute("aria-label"), "Beta documentation notice");
+    assert.equal(container.querySelector("a")?.getAttribute("href"), `${legacy}/v2.36/admin/users`);
+    assert.equal(container.innerHTML.includes("<script"), false);
+    assert.equal(container.innerHTML.includes("style="), false);
+
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/beta-docs/versions.json"
+          version={{ id: "main", channel: "development", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch(doc)}
+          storage={storage}
+        />,
+      );
+    });
+    await settle();
+    assert.equal(container.querySelector('[role="region"]'), null);
+  },
+);
+
+test(
+  "BetaBanner reads a prior dismissal from storage, and shows again once the message changes",
+  { timeout: 5000 },
+  async () => {
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/e.json"
+          version={{ id: "2.36", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch(doc)}
+          storage={memoryStorage({ [betaBannerStorageKey(null)]: "1" })}
+        />,
+      );
+    });
+    await settle();
+    assert.equal(
+      container.querySelector('[role="region"]'),
+      null,
+      "a seeded dismissal hides the banner",
+    );
+
+    resetVersionsDocumentCache();
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/f.json"
+          version={{ id: "2.36", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch({ ...doc, banner: { ...enabled, message: "New text" } })}
+          storage={memoryStorage({ [betaBannerStorageKey(null)]: "1" })}
+        />,
+      );
+    });
+    await settle();
+    assert.ok(
+      container.querySelector('[role="region"]'),
+      "a changed message reappears once even though the old key is dismissed",
+    );
+  },
+);
+
+test(
+  "BetaBanner hides when disabled, on fetch failure, and after dismissal, tolerating a throwing storage",
+  { timeout: 5000 },
+  async () => {
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/a.json"
+          version={{ id: "2.36", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch({ ...doc, banner: { ...enabled, enabled: false } })}
+          storage={memoryStorage()}
+        />,
+      );
+    });
+    await settle();
+    assert.equal(container.querySelector('[role="region"]'), null);
+
+    resetVersionsDocumentCache();
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/b.json"
+          version={{ id: "2.36", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch("x", 500)}
+          storage={memoryStorage()}
+        />,
+      );
+    });
+    await settle();
+    assert.equal(container.querySelector('[role="region"]'), null);
+
+    resetVersionsDocumentCache();
+    const storage = memoryStorage();
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/c.json"
+          version={{ id: "2.36", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch(doc)}
+          storage={storage}
+        />,
+      );
+    });
+    await settle();
+    const button = container.querySelector("button");
+    assert.ok(button, "dismiss button rendered");
+    await act(async () => {
+      button?.click();
+    });
+    assert.equal(container.querySelector('[role="region"]'), null);
+    assert.equal(storage.map.get(betaBannerStorageKey(null)), "1");
+
+    resetVersionsDocumentCache();
+    const throwing = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    await act(async () => {
+      root.render(
+        <BetaBanner
+          versionsUrl="/d.json"
+          version={{ id: "2.36", root: false }}
+          slug={[]}
+          fetchImpl={fakeFetch(doc)}
+          storage={throwing}
+        />,
+      );
+    });
+    await settle();
+    assert.ok(
+      container.querySelector('[role="region"]'),
+      "a throwing storage still shows the banner",
+    );
+    // The click must hide the banner for this page even when the dismissal
+    // cannot be persisted: `dismissedKey` carries it, not the storage read.
+    const throwingButton = container.querySelector("button");
+    assert.ok(throwingButton, "dismiss button rendered with a throwing storage");
+    await act(async () => {
+      throwingButton?.click();
+    });
+    assert.equal(
+      container.querySelector('[role="region"]'),
+      null,
+      "click hides the banner despite a throwing storage",
+    );
+  },
+);
+
+test("the message is dropped below the sm breakpoint, not truncated to an ellipsis", async () => {
+  // The banner's height is pinned at 2.5rem because @coder/docs-theme reserves
+  // exactly that for it, so the message cannot wrap. Left to `truncate` it
+  // rendered 11px of the 287px it needs at a 375px viewport: an ellipsis and
+  // nothing else. It is hidden deliberately instead, and the link stays.
+  await act(async () => {
+    root.render(
+      <BetaBanner
+        versionsUrl="/sm.json"
+        version={{ id: "2.36", root: false }}
+        slug={[]}
+        fetchImpl={fakeFetch(doc)}
+        storage={memoryStorage()}
+      />,
+    );
+  });
+  await settle();
+  const message = container.querySelector('[role="region"] span');
+  assert.ok(message, "the message is still rendered for wide viewports");
+  const classes = message?.getAttribute("class") ?? "";
+  assert.match(classes, /\bhidden\b/, "hidden by default");
+  assert.match(classes, /\bsm:inline\b/, "shown from the sm breakpoint up");
+  // The link is never hidden: it is what the banner is for.
+  const link = container.querySelector('[role="region"] a');
+  assert.doesNotMatch(link?.getAttribute("class") ?? "", /\bhidden\b/);
+});

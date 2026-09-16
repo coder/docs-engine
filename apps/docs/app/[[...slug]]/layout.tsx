@@ -1,9 +1,13 @@
 import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
-import { VersionSwitcher } from "@coder/docs-ui";
+import { BetaBanner, VersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
-import { normalizeBasePath, singleVersionFromEnv, versionAssetPrefix } from "../../scripts/single-version.mjs";
+import {
+  normalizeBasePath,
+  singleVersionFromEnv,
+  versionAssetPrefix,
+} from "../../scripts/single-version.mjs";
 
 // The static search index is emitted at api/search and, off the root, placed
 // under this version's prefix by scripts/archive-layout.mjs so the router
@@ -37,10 +41,27 @@ export default async function VersionedLayout({
     (version, pageSlug) => versionHasSlug(version.id, pageSlug),
     basePath,
   );
+  // The banner is fed by the router's /versions.json at runtime; the build
+  // contributes only the version and page it is rendering. `root` is the
+  // version marked latest, which in a single-version build is DOCS_VERSION_ROOT.
+  const bannerVersion = resolved
+    ? {
+        id: resolved.version.id,
+        channel: resolved.version.channel,
+        root: resolved.version.latest === true,
+      }
+    : null;
   return (
     <DocsShell
       source={source}
       sidebarBanner={<VersionSwitcher options={options} />}
+      topBanner={
+        <BetaBanner
+          versionsUrl={`${basePath}/versions.json`}
+          version={bannerVersion}
+          slug={resolved?.slug ?? []}
+        />
+      }
       providerOptions={{ search: { from: searchFrom } }}
     >
       {children}

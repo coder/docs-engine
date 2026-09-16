@@ -27,6 +27,14 @@ export interface TagEntry {
   publishedAt: string;
 }
 
+/** The beta banner switch as published; `message` is null when the item has none. */
+export interface BannerEntry {
+  enabled: boolean;
+  legacyBase: string;
+  betaBase: string;
+  message: string | null;
+}
+
 /**
  * The public `/versions.json` document. `schemaVersion` 1 is additive-only:
  * a picker built into a tag this year reads this file for years, so fields are
@@ -39,6 +47,8 @@ export interface VersionsDocument {
   lines: LineEntry[];
   development: { id: string; label: string; ref: string } | null;
   tags: TagEntry[];
+  /** Present since the banner item was introduced; null when the item is unwritten. */
+  banner: BannerEntry | null;
 }
 
 function numericParts(id: string): number[] {
@@ -81,7 +91,11 @@ export function assembleVersionsDocument(manifest: Manifest, generatedAt: Date):
     .map((line) => {
       const tags = tagsByLine.get(line.id) ?? [];
       const channel = manifest.support[line.id];
-      const support: SupportStatus = channel ? "supported" : tags.length === 0 ? "development" : "unsupported";
+      const support: SupportStatus = channel
+        ? "supported"
+        : tags.length === 0
+          ? "development"
+          : "unsupported";
       const entry: LineEntry = {
         id: line.id,
         label: line.label,
@@ -98,7 +112,12 @@ export function assembleVersionsDocument(manifest: Manifest, generatedAt: Date):
   const tags: TagEntry[] = [...manifest.tags.values()]
     .sort((a, b) => compareVersionIdsDesc(a.id, b.id))
     .map((tag) => {
-      const entry: TagEntry = { id: tag.id, line: tag.line, ref: tag.ref, publishedAt: tag.publishedAt };
+      const entry: TagEntry = {
+        id: tag.id,
+        line: tag.line,
+        ref: tag.ref,
+        publishedAt: tag.publishedAt,
+      };
       if (tag.releasedAt) entry.releasedAt = tag.releasedAt;
       if (tag.releaseUrl) entry.releaseUrl = tag.releaseUrl;
       return entry;
@@ -109,8 +128,18 @@ export function assembleVersionsDocument(manifest: Manifest, generatedAt: Date):
     generatedAt: generatedAt.toISOString(),
     mainline: manifest.mainline ?? null,
     lines,
-    development: manifest.dev ? { id: manifest.dev.id, label: "main", ref: manifest.dev.ref } : null,
+    development: manifest.dev
+      ? { id: manifest.dev.id, label: "main", ref: manifest.dev.ref }
+      : null,
     tags,
+    banner: manifest.banner
+      ? {
+          enabled: manifest.banner.enabled,
+          legacyBase: manifest.banner.legacyBase,
+          betaBase: manifest.banner.betaBase,
+          message: manifest.banner.message ?? null,
+        }
+      : null,
   };
 }
 
