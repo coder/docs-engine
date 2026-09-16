@@ -9,13 +9,16 @@
  * `IconContext` provider — and is named for what the glyph means rather than
  * what it draws:
  *
- * - `ExternalLinkMark` marks a link that leaves the docs. The prose link
- *   component (`./mdx.tsx`) and the page's "Open in ..." dropdown
- *   (`@coder/docs-next`'s `ViewOptions`) both use it, so a reader never sees
- *   two different marks for the same statement on one page.
- * - `DropdownCaret` marks a control that opens a list. It is the one-direction
- *   member of the same caret family as the `CaretUpDown` the version switcher
- *   (`./version-switcher.tsx`) uses for its two-direction control.
+ * - `ExternalLinkMark` marks a link that leaves the docs. Prose links in a
+ *   page's body and the page's "Open in ..." dropdown both use it, so a reader
+ *   never sees two different marks for the same statement on one page.
+ * - `DropdownCaret` marks a control that opens a list, which today is that same
+ *   dropdown's trigger.
+ *
+ * Those two statements are the whole scope. Other glyphs in the docs are
+ * imported at their own call sites and are not governed from here: the version
+ * switcher's two-direction `CaretUpDown`, for one, is from the same Phosphor
+ * caret family as `DropdownCaret` but is not this module's to decide.
  *
  * Every glyph in this vocabulary is decorative: the text beside it carries the
  * meaning, and repeating that meaning to a screen reader would only add noise.

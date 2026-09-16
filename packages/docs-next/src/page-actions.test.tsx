@@ -96,7 +96,9 @@ test("the Open trigger carries the shared dropdown caret, so it reads as a dropd
   assert.match(trigger, /aria-expanded="false"/);
   assert.match(trigger, /<svg[^>]*aria-hidden="true"/, "the caret is decorative");
   assert.equal(trigger.match(/<svg/g)?.length, 1, "exactly one glyph on the trigger");
-  // The same glyph the version switcher uses, not a second one drawn here.
+  // The shared caret, not a second one drawn here. Not the version
+  // switcher's glyph either: that control opens in two directions and draws
+  // a two-direction caret from the same family.
   assert.deepEqual(pathDataOf(trigger), pathDataOf(renderToStaticMarkup(<DropdownCaret />)));
   assert.doesNotMatch(html, /style=|<script/);
 });

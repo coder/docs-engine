@@ -13,7 +13,9 @@ const ITEM_CLASS =
 
 // Both glyphs come from the shared icon vocabulary in @coder/docs-ui rather
 // than being drawn here, so the dropdown's "leaves the docs" mark is the same
-// glyph prose links already use and its caret matches the version switcher's.
+// glyph prose links already use, and its caret is from the same caret family
+// as the version switcher's - a one-direction caret beside that control's
+// two-direction one, not the same glyph.
 //
 // `shrink-0` because each glyph is the last item in a flex row: without it, a
 // label long enough to wrap takes the glyph's width with it and the mark
