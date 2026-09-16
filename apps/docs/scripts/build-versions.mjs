@@ -24,7 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { versionPrefix } from "@coder/docs-next/version-routing";
 import { versions } from "../lib/versions.ts";
-import { aliasPlainTextPaths } from "./archive-layout-helpers.mjs";
+import { aliasPlainTextPaths, relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
 import {
   countPages,
   dirSize,
@@ -245,4 +245,11 @@ if (latestId !== undefined) {
     console.log(`[build] dropped ${aliased.length} alias plain-text file(s) under @${latestId}/`);
   }
 }
+
+// Move every markdown twin from the staging directory the routes generate
+// into to the page URL it is served at (`admin/users.md` beside `admin/users/`,
+// `index.md` beside `index.html`). Runs last, on the final file set, so the
+// alias drop above still sees the paths it knows.
+const relocated = await relocateMarkdownTwins(outDir);
+console.log(`[build] relocated ${relocated} markdown twin(s) to their page URLs`);
 console.log(`[build] stitched ${order.length} passes into out/`);

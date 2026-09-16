@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import {
   aliasPlainTextPaths,
@@ -6,6 +9,8 @@ import {
   buildPublishIndex,
   contentTypeFor,
   layoutPlan,
+  markdownTwinRelocations,
+  relocateMarkdownTwins,
 } from "./archive-layout-helpers.mjs";
 
 const files = [
@@ -115,11 +120,8 @@ test("the publish index records every file with its hash and type", () => {
 });
 
 test("the markdown twins and the llms index files are served as plain text", () => {
-  assert.equal(
-    contentTypeFor("beta-docs/@2.36/llms.mdx/admin/users.md"),
-    "text/markdown; charset=utf-8",
-  );
-  assert.equal(contentTypeFor("beta-docs/llms.mdx/index.md"), "text/markdown; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/@2.36/admin/users.md"), "text/markdown; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/index.md"), "text/markdown; charset=utf-8");
   assert.equal(contentTypeFor("beta-docs/@2.36/llms.txt"), "text/plain; charset=utf-8");
   assert.equal(contentTypeFor("beta-docs/@2.36/llms-full.txt"), "text/plain; charset=utf-8");
 });
@@ -142,7 +144,7 @@ test("a build publishes only its own version's plain-text files", () => {
   assert.deepEqual(nonRoot.dropped, ["llms.txt", "llms-full.txt", "llms.mdx/index.md"]);
   assert.deepEqual(
     nonRoot.moves.map((m) => m.to),
-    ["beta-docs/@0.1/llms.txt", "beta-docs/@0.1/llms.mdx/index.md", "beta-docs/index.html"],
+    ["beta-docs/@0.1/llms.txt", "beta-docs/@0.1/index.md", "beta-docs/index.html"],
   );
   // Root build: the `@<id>` copies duplicate files already served at the base
   // path, so only the base path's own are published.
@@ -160,7 +162,23 @@ test("a build publishes only its own version's plain-text files", () => {
   assert.deepEqual(root.dropped, ["@0.2/llms.txt", "@0.2/llms-full.txt", "@0.2/llms.mdx/index.md"]);
   assert.deepEqual(
     root.moves.map((m) => m.to),
-    ["beta-docs/llms.txt", "beta-docs/llms.mdx/admin.md"],
+    ["beta-docs/llms.txt", "beta-docs/admin.md"],
+  );
+});
+
+test("the same files are dropped when the build already relocated its twins", () => {
+  // The build relocates before the layout runs, so this is the shape the
+  // publisher actually hands `layoutPlan`: a twin arrives as a `.md` file at
+  // its page URL, and the other version's copies must still be recognised.
+  const plan = layoutPlan({
+    basePath: "/beta-docs",
+    assetPrefix: "/beta-docs",
+    files: ["@0.2/index.md", "@0.2/llms.txt", "index.md", "admin/users.md", "llms.txt"],
+  });
+  assert.deepEqual(plan.dropped, ["@0.2/index.md", "@0.2/llms.txt"]);
+  assert.deepEqual(
+    plan.moves.map((m) => m.to),
+    ["beta-docs/index.md", "beta-docs/admin/users.md", "beta-docs/llms.txt"],
   );
 });
 
@@ -176,7 +194,7 @@ test("the markdown twins and llms index files lay out under the page prefix, not
     ],
   });
   assert.deepEqual(plan.moves, [
-    { from: "@2.36/llms.mdx/admin/users.md", to: "beta-docs/@2.36/llms.mdx/admin/users.md" },
+    { from: "@2.36/llms.mdx/admin/users.md", to: "beta-docs/@2.36/admin/users.md" },
     { from: "@2.36/llms.txt", to: "beta-docs/@2.36/llms.txt" },
     { from: "@2.36/llms-full.txt", to: "beta-docs/@2.36/llms-full.txt" },
     { from: "_next/static/chunks/a.js", to: "beta-docs/@2.36/_next/static/chunks/a.js" },
@@ -217,4 +235,70 @@ test("a version id that prefixes another is not matched by mistake", () => {
   // `@2.3` must not sweep `@2.36`'s files: the alias is a whole segment.
   const exported = ["@2.3/llms.txt", "@2.36/llms.txt", "@2.36/llms.mdx/index.md"];
   assert.deepEqual(aliasPlainTextPaths(exported, "2.3"), ["@2.3/llms.txt"]);
+});
+
+test("relocating a twin drops the staging segment and keeps everything else", () => {
+  assert.deepEqual(
+    markdownTwinRelocations([
+      "index.html",
+      "llms.mdx/index.md",
+      "llms.mdx/admin.md",
+      "llms.mdx/admin/users.md",
+      "@2.36/llms.mdx/index.md",
+      "@2.36/llms.mdx/admin/users/roles.md",
+      "llms.txt",
+      "images/logo.svg",
+    ]),
+    [
+      { from: "llms.mdx/index.md", to: "index.md" },
+      { from: "llms.mdx/admin.md", to: "admin.md" },
+      { from: "llms.mdx/admin/users.md", to: "admin/users.md" },
+      { from: "@2.36/llms.mdx/index.md", to: "@2.36/index.md" },
+      { from: "@2.36/llms.mdx/admin/users/roles.md", to: "@2.36/admin/users/roles.md" },
+    ],
+  );
+  // Already relocated, or not a twin at all: nothing to do.
+  assert.deepEqual(markdownTwinRelocations(["admin/users.md", "404.html"]), []);
+});
+
+test("a twin refuses to move onto a file the export already holds", () => {
+  assert.throws(
+    () => markdownTwinRelocations(["admin/users.md", "llms.mdx/admin/users.md"]),
+    /collides/,
+  );
+});
+
+test("the relocation empties the staging directory on disk", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "twin-relocation-"));
+  try {
+    for (const file of [
+      "index.html",
+      "admin/users/index.html",
+      "llms.mdx/index.md",
+      "llms.mdx/admin/users.md",
+      "@2.36/llms.mdx/index.md",
+    ]) {
+      await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
+      await writeFile(path.join(dir, file), file);
+    }
+    assert.equal(await relocateMarkdownTwins(dir), 3);
+    const left = (await readdir(dir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
+      .sort();
+    assert.deepEqual(left, [
+      path.join("@2.36", "index.md"),
+      path.join("admin", "users.md"),
+      path.join("admin", "users", "index.html"),
+      "index.html",
+      "index.md",
+    ]);
+    // The staging directories go with their files: nothing publishes them.
+    const dirs = (await readdir(dir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    assert.ok(!dirs.includes("llms.mdx"), "no staging directory is left behind");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
