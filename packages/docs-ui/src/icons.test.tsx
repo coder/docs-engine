@@ -17,6 +17,7 @@ register(
   import.meta.url,
 );
 
+const { ArrowSquareOut, CaretDown } = await import("@phosphor-icons/react/ssr");
 const { DropdownCaret, ExternalLinkMark } = await import("./icons.js");
 const { getMDXComponents } = await import("./mdx.js");
 
@@ -40,7 +41,23 @@ test("both marks render as decorative glyphs with no accessible name", () => {
   }
 });
 
-test("the two marks are different glyphs", () => {
+// The names in this module are the vocabulary; the Phosphor components behind
+// them are the drawing. This is the one place the two are tied together, so
+// swapping the re-exports - or quietly moving a name to a different glyph -
+// fails here rather than silently changing what the docs say.
+test("each name is pinned to the Phosphor glyph it stands for", () => {
+  assert.deepEqual(
+    pathDataOf(renderToStaticMarkup(<ExternalLinkMark />)),
+    pathDataOf(renderToStaticMarkup(<ArrowSquareOut />)),
+    "ExternalLinkMark draws ArrowSquareOut",
+  );
+  assert.deepEqual(
+    pathDataOf(renderToStaticMarkup(<DropdownCaret />)),
+    pathDataOf(renderToStaticMarkup(<CaretDown />)),
+    "DropdownCaret draws CaretDown",
+  );
+  // And the two are not the same drawing, so the assertions above are telling
+  // the names apart rather than both passing on one shared glyph.
   assert.notDeepEqual(
     pathDataOf(renderToStaticMarkup(<ExternalLinkMark />)),
     pathDataOf(renderToStaticMarkup(<DropdownCaret />)),
