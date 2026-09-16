@@ -5,15 +5,23 @@ name: security
 #
 # CodeQL is not run from here. The repository uses GitHub's default CodeQL
 # setup (Settings → Code security), which GitHub schedules and configures
-# itself, and GitHub refuses CodeQL results uploaded by a workflow while the
-# default setup is on. Running both would make every workflow upload fail.
+# itself, and GitHub rejects a SARIF upload whose results were produced by
+# CodeQL while the default setup is on. Only CodeQL's own results are refused,
+# which is why the OSV upload below is unaffected. Nothing is lost by dropping
+# the workflow's own CodeQL job either: the default setup analyzes
+# `javascript-typescript` and `actions`, where the job analyzed only the
+# former.
 #
-# A SARIF upload 403s against a repository without Code Security, and a
-# permanently failing check trains reviewers to ignore it, so the upload step
-# is gated behind the vars.CODE_SCANNING_ENABLED repository variable. Until an
-# admin creates that variable with the value "true", osv-scanner still runs
-# and still attaches its SARIF as a plain workflow artifact so the results are
-# not lost.
+# The OSV upload is an explicit opt-in, gated behind the
+# vars.CODE_SCANNING_ENABLED repository variable: findings reach the Security
+# tab only once an admin creates that variable with the value "true". The gate
+# is a rollout switch, not a workaround — Code Security is enabled on this
+# repository, so the upload is expected to succeed the moment the variable is
+# set. It stays a switch because a SARIF upload 403s against a repository
+# without Code Security, and a permanently failing check trains reviewers to
+# ignore it. While the gate is closed osv-scanner still runs and still
+# attaches its SARIF as a plain workflow artifact, so the results are not
+# lost.
 #
 # While that gate is closed the job announces it on every run, in the log and
 # in the job summary: a skipped upload that says nothing is indistinguishable
@@ -63,11 +71,11 @@ jobs:
       # Every run says whether the upload is actually wired up. Without this
       # the gate is invisible: the Security tab stays empty, and nothing
       # distinguishes that from a clean scan.
-      - name: Report the code-scanning gate
+      - name: Report the OSV upload gate
         if: ${{ vars.CODE_SCANNING_ENABLED != 'true' }}
         run: |
           set -euo pipefail
-          note="OSV-Scanner results are not uploaded to the Security tab: the repository variable CODE_SCANNING_ENABLED is not \"true\". With GitHub Code Security enabled (Settings → Code security), set that variable to turn the upload on."
+          note="OSV-Scanner results are not uploaded to the Security tab: the repository variable CODE_SCANNING_ENABLED is not \"true\". Set it to turn the upload on (Settings → Secrets and variables → Actions → Variables)."
           echo "::warning::${note}"
           {
             echo "### OSV-Scanner upload is disabled"
@@ -157,8 +165,8 @@ jobs:
           path: osv-results.sarif
           retention-days: 30
 
-      # See the header comment: skipped until GitHub Code Security is enabled
-      # for this repository and vars.CODE_SCANNING_ENABLED is set to "true".
+      # See the header comment: the upload is an explicit opt-in, skipped
+      # until vars.CODE_SCANNING_ENABLED is set to "true".
       - name: Upload OSV-Scanner scan results to GitHub Security tab
         if: ${{ always() && hashFiles('osv-results.sarif') != '' && vars.CODE_SCANNING_ENABLED == 'true' }}
         uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
