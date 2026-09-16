@@ -10,6 +10,46 @@ const TRIGGER_CLASS = `${buttonVariants({ variant: "secondary", size: "sm" })} g
 const ITEM_CLASS =
   "text-sm p-2 rounded-lg inline-flex items-center gap-2 hover:text-fd-accent-foreground hover:bg-fd-accent";
 
+// Two glyphs, drawn inline so this package adds no icon dependency: the
+// trigger's chevron, which says the button opens a list, and the external-link
+// mark on every item that leaves the docs. Both are decorative; the text
+// beside them carries the meaning, so they are hidden from assistive tech.
+function ChevronDownIcon(): ReactElement {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-3.5 text-fd-muted-foreground"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+function ExternalLinkIcon(): ReactElement {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="ms-auto size-3.5 text-fd-muted-foreground"
+    >
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
+  );
+}
+
 /**
  * The page's "Open in ..." dropdown: the markdown twin, the assistants, and
  * the page's source on GitHub when it has one.
@@ -42,6 +82,7 @@ export function ViewOptions({
     <Popover>
       <PopoverTrigger className={TRIGGER_CLASS} aria-label="Open this page elsewhere">
         Open
+        <ChevronDownIcon />
       </PopoverTrigger>
       <PopoverContent className="flex flex-col">
         {links.map((link) => (
@@ -53,6 +94,7 @@ export function ViewOptions({
             className={ITEM_CLASS}
           >
             {link.title}
+            {link.external ? <ExternalLinkIcon /> : null}
           </a>
         ))}
       </PopoverContent>

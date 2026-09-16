@@ -57,3 +57,22 @@ test("the GitHub item appears only when the page has a source URL", () => {
   assert.equal(withSource.at(-1)?.title, "Open in GitHub");
   assert.equal(hrefOf("Open in GitHub", source), source);
 });
+
+test("only the markdown twin stays inside the docs; every other item is marked external", () => {
+  const links = viewOptionLinks({
+    pageUrl: PAGE_URL,
+    markdownUrl: "/beta-docs/llms.mdx/admin/users.md",
+    githubUrl: "https://github.com/coder/coder/blob/main/docs/admin/users.md",
+  });
+  assert.deepEqual(
+    links.map((link) => [link.title, link.external]),
+    [
+      ["View as Markdown", false],
+      ["Open in Scira AI", true],
+      ["Open in ChatGPT", true],
+      ["Open in Claude", true],
+      ["Open in Cursor", true],
+      ["Open in GitHub", true],
+    ],
+  );
+});
