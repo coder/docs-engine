@@ -243,9 +243,13 @@ test(
     // The banner is runtime-fed: the built page carries its mount and none of
     // its text, so a page opened without /versions.json shows nothing. Both
     // the root and the archived pass must hold this, not just the root.
+    // Both halves of the sentence: the lead a manifest `message` can replace,
+    // and the link text the component always builds itself.
     assert.match(adminHtml, /data-top-banner=""/);
-    assert.doesNotMatch(adminHtml, /Switch to the current documentation/);
+    assert.doesNotMatch(adminHtml, /Switch back to the classic docs site/);
+    assert.doesNotMatch(adminHtml, /Coder 0\.2 docs/);
     assert.match(archivedAdminHtml, /data-top-banner=""/);
-    assert.doesNotMatch(archivedAdminHtml, /Switch to the current documentation/);
+    assert.doesNotMatch(archivedAdminHtml, /Switch back to the classic docs site/);
+    assert.doesNotMatch(archivedAdminHtml, /Coder 0\.1 docs/);
   },
 );
