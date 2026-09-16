@@ -64,10 +64,13 @@ html > body[data-scroll-locked] {
 /*
  * Fumadocs' docs layout derives its sticky sidebar/TOC offset from
  * --fd-banner-height (read as --fd-docs-row-1 in the layout container); its
- * own Banner component sets that variable with an inline style, which this
- * site's CSP forbids, so the offset is set here instead, from a stylesheet,
- * keyed on the beta banner (@coder/docs-ui BetaBanner) actually being
- * rendered — a fixed 2.5rem (h-10) to match the banner's own fixed height.
+ * own Banner component sets that variable with an inline style. Engine-rendered
+ * markup carries no inline styles by repository rule (so a `style-src` can be
+ * added to the CSP later without breaking pages; the shipped policy has none
+ * today), so the offset is set here instead, from a stylesheet, keyed on the
+ * beta banner (@coder/docs-ui BetaBanner) actually being rendered — a fixed
+ * 2.5rem (h-10) to match the banner's own fixed height. The banner is sticky
+ * (top-0), so the reserved offset holds at every scroll position.
  */
 body:has([data-top-banner] > [role="region"]) #nd-docs-layout {
   --fd-banner-height: 2.5rem;

@@ -35,11 +35,21 @@ export function betaBannerHref(
 }
 
 /**
- * A `legacyBase` this component may safely turn into a link: an absolute
- * `https:` URL, no query or fragment, no trailing slash, a non-empty host,
- * and no leading/trailing whitespace or control characters (which `new URL`
- * would otherwise trim away silently, masking what the raw value actually
- * said). The manifest schema already enforces this shape at write time
+ * A `legacyBase` this component may safely turn into a link. It guarantees
+ * exactly this and no more: the string parses as an absolute URL, its scheme
+ * is `https:`, its host is non-empty, it carries no query and no fragment
+ * (checked on the raw string too, since `new URL` reports an empty `search`
+ * for a bare trailing `?`), no trailing slash, no empty path segment (`//`)
+ * after the scheme, and no surrounding whitespace (which `new URL` would trim
+ * away silently, masking what the raw value said). Those last three are the
+ * shapes `betaBannerHref` would otherwise concatenate a page path onto.
+ *
+ * It is not a lexical sanitizer: it does not reject control characters or any
+ * other character a URL parser accepts, and it pins the scheme and the shape,
+ * never the host — a hostile manifest can at most point the link at another
+ * https origin, which is the bound the whole guard rests on.
+ *
+ * The manifest schema enforces the same shape at write time
  * (`packages/docs-manifest/src/items.ts`), but that is a property of one
  * producer, not of the value this component receives over the wire — mirrors
  * `mdx.tsx`'s stance that every href docs-ui renders is checked where it is
@@ -47,6 +57,8 @@ export function betaBannerHref(
  */
 export function isSafeLegacyBase(base: string): boolean {
   if (base !== base.trim() || base.endsWith("/")) return false;
+  if (base.includes("?") || base.includes("#")) return false;
+  if (base.includes("//", base.indexOf("://") + 3)) return false;
   let url: URL;
   try {
     url = new URL(base);
@@ -58,14 +70,23 @@ export function isSafeLegacyBase(base: string): boolean {
   );
 }
 
-/** Enabled banner with a safe link base, and a release line or tag: never `main`, never a development line. */
+/**
+ * Enabled banner with a safe link base, on a released line or tag. The id is
+ * allowlisted rather than denylisted because `legacyLine` assumes a numeric id
+ * and `DocVersion.id` is any non-empty string: a preview version such as `next`
+ * would otherwise link at `https://coder.com/docs/vnext/<slug>`, which cannot
+ * exist. The channel check is belt and braces for a development build of a
+ * release-shaped id.
+ */
+const RELEASE_ID = /^\d+\.\d+(\.\d+)?$/;
+
 export function shouldShowBetaBanner(
   banner: VersionsDocumentBanner | null | undefined,
   version: BetaBannerVersion | null,
 ): boolean {
   if (!banner?.enabled || version === null) return false;
   if (!isSafeLegacyBase(banner.legacyBase)) return false;
-  return version.id !== "main" && version.channel !== "development";
+  return RELEASE_ID.test(version.id) && version.channel !== "development";
 }
 
 /** The dismissal key includes the message so a changed message reappears once. */
@@ -119,9 +140,10 @@ export function BetaBanner({
   fetchImpl?: typeof fetch;
   /**
    * Test seam; production uses window.localStorage, tolerating its absence.
-   * Must be a stable reference across renders — an inline object literal
-   * changes identity every render, which recomputes `store` below and can
-   * overwrite a click-set dismissal with a fresh (stale) storage read.
+   * Should be a stable reference across renders: an inline object literal
+   * changes identity every render, which recomputes the `store` memo below for
+   * nothing. Dismissal no longer depends on it — `dismissedKey` survives a
+   * recomputed store — so an unstable reference costs work, not correctness.
    */
   storage?: StorageLike | null;
 }) {
@@ -162,11 +184,15 @@ export function BetaBanner({
 
   const href = betaBannerHref(banner.legacyBase, version, slug);
   return (
-    // biome-ignore lint/a11y/useSemanticElements: the test suite and this component's accessibility contract both target the literal role="region" attribute (queried via `[role="region"]`), not a computed role; a <section aria-label> would compute the same role but the literal attribute is what is asserted and looked up.
+    // biome-ignore lint/a11y/useSemanticElements: the test suite, this component's accessibility contract, and @coder/docs-theme's layout-offset rule (`body:has([data-top-banner] > [role="region"])` in index.css, which reserves --fd-banner-height) all target the literal role="region" attribute, not a computed role; a <section aria-label> would compute the same role but silently match none of the three.
     <div
       role="region"
       aria-label="Beta documentation notice"
-      className="flex h-10 items-center justify-center gap-3 overflow-hidden whitespace-nowrap border-b border-fd-border bg-fd-accent px-4 py-2 text-sm text-fd-accent-foreground"
+      // Sticky, like fumadocs' own Banner: the theme reserves --fd-banner-height
+      // for this row while it is rendered, and the sidebar, TOC and mobile
+      // header pin themselves below that offset, so the banner has to stay at
+      // the top of the viewport for the reservation to be true while scrolling.
+      className="sticky top-0 z-40 flex h-10 items-center justify-center gap-3 overflow-hidden whitespace-nowrap border-b border-fd-border bg-fd-accent px-4 py-2 text-sm text-fd-accent-foreground"
     >
       <span className="truncate">{banner.message ?? DEFAULT_MESSAGE}</span>
       <a href={href} rel="noopener" className="font-medium underline underline-offset-4">

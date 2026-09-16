@@ -75,7 +75,18 @@ test("isSafeLegacyBase accepts only an absolute https URL with no query, fragmen
   assert.equal(isSafeLegacyBase("http://coder.com/docs"), false);
   assert.equal(isSafeLegacyBase("https://coder.com/docs/"), false);
   assert.equal(isSafeLegacyBase(" https://coder.com/docs"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com/docs?"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com/docs#"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com//docs"), false);
   assert.equal(isSafeLegacyBase("https://coder.com/docs"), true);
+});
+
+test("shouldShowBetaBanner allowlists release-shaped ids only", () => {
+  assert.equal(shouldShowBetaBanner(enabled, { id: "2.36", channel: "stable", root: false }), true);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "2.36.4", root: false }), true);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "next", root: false }), false);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "main", root: false }), false);
+  assert.equal(shouldShowBetaBanner(enabled, { id: "2.38-rc", root: false }), false);
 });
 
 test("shouldShowBetaBanner hides when the manifest's legacyBase is not a safe link", () => {
@@ -309,6 +320,18 @@ test(
     assert.ok(
       container.querySelector('[role="region"]'),
       "a throwing storage still shows the banner",
+    );
+    // The click must hide the banner for this page even when the dismissal
+    // cannot be persisted: `dismissedKey` carries it, not the storage read.
+    const throwingButton = container.querySelector("button");
+    assert.ok(throwingButton, "dismiss button rendered with a throwing storage");
+    await act(async () => {
+      throwingButton?.click();
+    });
+    assert.equal(
+      container.querySelector('[role="region"]'),
+      null,
+      "click hides the banner despite a throwing storage",
     );
   },
 );

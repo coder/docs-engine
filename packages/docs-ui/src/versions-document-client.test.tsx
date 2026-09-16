@@ -146,30 +146,34 @@ test("useVersionsDocument reports error and stays hidden-safe on failure", async
   assert.equal(container.querySelector("span")?.getAttribute("data-status"), "error");
 });
 
-test("useVersionsDocument does not loop when a consumer passes a fresh fetchImpl identity every render", async () => {
-  let calls = 0;
-  let renders = 0;
-  function InlineProbe({ url }: { url: string }) {
-    renders += 1;
-    const state = useVersionsDocument(url, {
-      // A new function identity on every render, on purpose: this is the
-      // shape M1 flagged as a re-render loop before the ref + bail-out fix.
-      fetchImpl: (async () => {
-        calls += 1;
-        return new Response(JSON.stringify(good), { status: 200 });
-      }) as unknown as typeof fetch,
+test(
+  "useVersionsDocument does not loop when a consumer passes a fresh fetchImpl identity every render",
+  { timeout: 5000 },
+  async () => {
+    let calls = 0;
+    let renders = 0;
+    function InlineProbe({ url }: { url: string }) {
+      renders += 1;
+      const state = useVersionsDocument(url, {
+        // A new function identity on every render, on purpose: this is the
+        // shape M1 flagged as a re-render loop before the ref + bail-out fix.
+        fetchImpl: (async () => {
+          calls += 1;
+          return new Response(JSON.stringify(good), { status: 200 });
+        }) as unknown as typeof fetch,
+      });
+      return <span data-status={state.status} />;
+    }
+    await act(async () => {
+      root.render(<InlineProbe url="/beta-docs/versions.json" />);
     });
-    return <span data-status={state.status} />;
-  }
-  await act(async () => {
-    root.render(<InlineProbe url="/beta-docs/versions.json" />);
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  assert.ok(renders < 5, `expected fewer than 5 renders, got ${renders}`);
-  assert.equal(calls, 1);
-});
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.ok(renders < 5, `expected fewer than 5 renders, got ${renders}`);
+    assert.equal(calls, 1);
+  },
+);
 
 test("useVersionsDocument caches a failure: two consumers of a failing url share one fetch call and both report error", async () => {
   let calls = 0;
@@ -222,17 +226,24 @@ test("unmounting mid-flight does not throw or update state after unmount", async
   console.error = (...args: unknown[]) => {
     errors.push(args);
   };
+  const states: string[] = [];
   try {
     await act(async () => {
-      localRoot.render(<Probe url="/late.json" fetchImpl={fetchImpl} onState={() => {}} />);
+      localRoot.render(
+        <Probe url="/late.json" fetchImpl={fetchImpl} onState={(s) => states.push(s.status)} />,
+      );
     });
     await act(async () => {
       localRoot.unmount();
     });
+    const rendersBeforeUnmount = states.length;
     assert.doesNotThrow(() => resolveFetch(new Response(JSON.stringify(good), { status: 200 })));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    // React 19 no longer warns on a post-unmount setState, so the cleanup's
+    // `cancelled` guard is pinned by counting renders, not console output.
+    assert.equal(states.length, rendersBeforeUnmount, "no render after unmount");
   } finally {
     console.error = originalConsoleError;
     localContainer.remove();
