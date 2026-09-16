@@ -1,10 +1,10 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
-import { ArrowSquareOut } from "@phosphor-icons/react/ssr";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
 import { Experimental, Premium, Var } from "./docs-context.js";
+import { ExternalLinkMark } from "./icons.js";
 import { OSTab } from "./os-tab.js";
 import type { MDXComponents } from "mdx/types";
 import type { AnchorHTMLAttributes, ElementType, ImgHTMLAttributes, ReactNode } from "react";
@@ -148,11 +148,12 @@ function hasUnsafeScheme(cleaned: string): boolean {
   return !SAFE_SCHEMES.has(cleaned.slice(0, delim).toLowerCase());
 }
 
-// External links open in a new tab, flagged with an icon so it is clear the
-// link leaves the docs. Internal links delegate to `InternalLink` (the page
-// passes Fumadocs' relative-link resolver as `a`), preserving client-side
-// navigation and relative-path resolution. Fumadocs already opens external
-// links in a new tab; this adds the trailing icon affordance.
+// External links open in a new tab, flagged with the shared
+// `ExternalLinkMark` (refer to `./icons.ts`) so it is clear the link leaves
+// the docs. Internal links delegate to `InternalLink` (the page passes
+// Fumadocs' relative-link resolver as `a`), preserving client-side navigation
+// and relative-path resolution. Fumadocs already opens external links in a new
+// tab; this adds the trailing icon affordance.
 function createDocsLink(InternalLink: ElementType) {
   return function DocsLink({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
     const url = typeof href === "string" ? href : undefined;
@@ -168,7 +169,7 @@ function createDocsLink(InternalLink: ElementType) {
         // (target/rel) always win over any same-named attribute in props.
         <a {...props} href={url} target="_blank" rel="noopener noreferrer">
           {children}
-          <ArrowSquareOut aria-hidden className="ml-0.5 inline size-3.5 align-text-top" />
+          <ExternalLinkMark aria-hidden className="ml-0.5 inline size-3.5 align-text-top" />
         </a>
       );
     }
