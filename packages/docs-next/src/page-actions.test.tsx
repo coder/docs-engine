@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FrameworkProvider } from "fumadocs-core/framework";
-import { MarkdownCopyButton, ViewOptionsPopover } from "fumadocs-ui/layouts/docs/page";
+import { MarkdownCopyButton } from "fumadocs-ui/layouts/docs/page";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PageActions } from "./page-actions.js";
+import { ViewOptions } from "./view-options.js";
 
 type ActionProps = { markdownUrl?: string; githubUrl?: string };
 type Row = ReactElement<{ className?: string; children: ReactElement<ActionProps>[] }>;
 
 const MARKDOWN_URL = "/beta-docs/@2.36/llms.mdx/admin/users.md";
 
-// fumadocs' popover reads the current pathname through `fumadocs-core`'s
+// fumadocs' copy button reads the current pathname through `fumadocs-core`'s
 // framework context, which a real page gets from the Next `RootProvider` in
 // `DocsProvider`. This test renders the row on its own, so it supplies the
 // context itself rather than standing up the whole shell.
@@ -32,7 +33,7 @@ test("the row renders both actions with the page's markdown URL", () => {
   const [copy, view] = row.props.children;
   assert.equal(copy?.type, MarkdownCopyButton);
   assert.equal(copy?.props.markdownUrl, MARKDOWN_URL);
-  assert.equal(view?.type, ViewOptionsPopover);
+  assert.equal(view?.type, ViewOptions);
   assert.equal(view?.props.markdownUrl, MARKDOWN_URL);
 });
 
@@ -68,4 +69,11 @@ test("the rendered row carries both buttons and no inline script or style", () =
   assert.match(html, /Open/);
   assert.doesNotMatch(html, /<script/);
   assert.doesNotMatch(html, /style="/);
+});
+
+test("the server render emits no assistant link, so nothing depends on an origin", () => {
+  // The URLs come from `window.location` in an effect; a server render has no
+  // location and must not guess one.
+  const html = withFramework(PageActions({ markdownUrl: MARKDOWN_URL }) as ReactElement);
+  assert.doesNotMatch(html, /chatgpt\.com|claude\.ai|cursor\.com|scira\.ai/);
 });
