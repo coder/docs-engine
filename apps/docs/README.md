@@ -244,7 +244,7 @@ pnpm --filter @coder/docs-manifest manifest write --file banner.json
 ```
 
 Turn it off with the same file and `"enabled": false`.
-Readers see the change within the router's 60 second cache window; nothing redeploys.
+A reader loading a page after that sees the change; the document is fetched once per full page load and cached for the life of the tab, so an already-open tab keeps the banner it started with until it is reloaded.
 The banner links to `<legacyBase>/<slug>` for the mainline and `<legacyBase>/vX.Y/<slug>` for any other line; a tag links to its line, since the current site has no tag pages.
 Dismissal is remembered per browser and keyed on the message text, so a changed message shows once more.
 The banner is a fixed-height bar above the docs layout, and a stylesheet rule in `@coder/docs-theme` offsets the sidebar and table of contents by that height only while it is rendered.

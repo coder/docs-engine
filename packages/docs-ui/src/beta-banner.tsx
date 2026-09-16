@@ -194,7 +194,15 @@ export function BetaBanner({
       // the sticky element, so the reservation stays true while scrolling.
       className="flex h-10 items-center justify-center gap-3 overflow-hidden whitespace-nowrap border-b border-fd-border bg-fd-accent px-4 py-2 text-sm text-fd-accent-foreground"
     >
-      <span className="truncate">{banner.message ?? DEFAULT_MESSAGE}</span>
+      {/*
+        Hidden below `sm` rather than left to `truncate`: at a 375px viewport
+        the message got 11px of the 287px it needs, so every reader on a phone
+        saw an ellipsis and nothing else. The link text carries the meaning on
+        its own, and the row's height has to stay a fixed 2.5rem because
+        @coder/docs-theme reserves exactly that much for it, so wrapping the
+        message onto a second line is not available here.
+      */}
+      <span className="hidden truncate sm:inline">{banner.message ?? DEFAULT_MESSAGE}</span>
       <a href={href} rel="noopener" className="font-medium underline underline-offset-4">
         Switch to the current documentation
       </a>

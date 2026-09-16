@@ -335,3 +335,30 @@ test(
     );
   },
 );
+
+test("the message is dropped below the sm breakpoint, not truncated to an ellipsis", async () => {
+  // The banner's height is pinned at 2.5rem because @coder/docs-theme reserves
+  // exactly that for it, so the message cannot wrap. Left to `truncate` it
+  // rendered 11px of the 287px it needs at a 375px viewport: an ellipsis and
+  // nothing else. It is hidden deliberately instead, and the link stays.
+  await act(async () => {
+    root.render(
+      <BetaBanner
+        versionsUrl="/sm.json"
+        version={{ id: "2.36", root: false }}
+        slug={[]}
+        fetchImpl={fakeFetch(doc)}
+        storage={memoryStorage()}
+      />,
+    );
+  });
+  await settle();
+  const message = container.querySelector('[role="region"] span');
+  assert.ok(message, "the message is still rendered for wide viewports");
+  const classes = message?.getAttribute("class") ?? "";
+  assert.match(classes, /\bhidden\b/, "hidden by default");
+  assert.match(classes, /\bsm:inline\b/, "shown from the sm breakpoint up");
+  // The link is never hidden: it is what the banner is for.
+  const link = container.querySelector('[role="region"] a');
+  assert.doesNotMatch(link?.getAttribute("class") ?? "", /\bhidden\b/);
+});
