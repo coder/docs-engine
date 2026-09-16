@@ -256,7 +256,12 @@ function fullRoute(
     GET: async () => {
       const current = scope();
       if (!current || pagesOf(current).length === 0) return notFound();
-      const entries = await Promise.all(pagesOf(current).map(fullEntry));
+      // One page at a time, not `Promise.all`: with the real corpus each
+      // version's bodies total several megabytes, and materializing every
+      // one before the join put three copies of that in the prerender
+      // worker at once. This build is already the memory-bound step.
+      const entries: LlmsFullEntry[] = [];
+      for (const page of pagesOf(current)) entries.push(await fullEntry(page));
       return textResponse(renderLlmsFull(entries, options.basePath), LLMS_CONTENT_TYPE);
     },
   };

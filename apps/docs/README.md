@@ -56,12 +56,19 @@ The twin is the page's post-rendered Markdown (`postprocess: { includeProcessedM
 Its last path segment carries a `.md` extension because a static export writes one file per route: without it, `/llms.mdx/admin` and `/llms.mdx/admin/users` would need `admin` to be both a file and a directory.
 
 Both are plain text, never HTML, always with `X-Content-Type-Options: nosniff`: they are compiled from the untrusted corpus, so the threat model allows only the sanitized HTML pipeline or plain text (`packages/docs-transforms/README.md`, "Security: the corpus is untrusted").
+That section also records what these outputs do **not** do: the snapshot predates the sanitize stage, so a twin carries the corpus's raw HTML as authored.
 `vercel.json` pins the pair for the stitched deployment and `scripts/archive-layout-helpers.mjs` pins it for the published archive.
 
+Every URL inside a twin carries the site's base path, which the docs collection passes to `processedMarkdownOptions` in `source.config.ts`.
+Next applies its own `basePath` to the links a page renders; this snapshot never passes through that, so without it every link in every twin would point outside the deployment.
+The one exception is a link written inside a raw `<details>` block, whose body reaches the snapshot as text rather than as a link node: it keeps the form the corpus wrote (2 of 5,818 links in the current corpus).
+That is the same remark-phase boundary the threat-model note below describes.
+
 Each page header shows fumadocs' **Copy Markdown** button and **Open** dropdown, both pointed at that page's twin.
-The button fetches the URL and the dropdown links to it, so a root-relative URL is enough and no hostname is ever baked into the build; the dropdown's "Open in <assistant>" links carry the page's own URL, which fumadocs builds from the current location in the browser.
+The button fetches the URL and the dropdown links to it, so a root-relative URL is enough and no hostname is ever baked into the build; the dropdown's "Open in <assistant>" links carry the page's own URL, which `ViewOptions` reads from `window.location` in the browser (fumadocs' own popover derives it from the router pathname, which omits a Next `basePath`).
 
 A build emits only the versions it compiled, so the routes are safe under the per-version build: the exceptions are the root version's files, which every pass emits (`latest` is stitched last, the ordering the search index already relies on) and the root version's `@<id>` alias, which the router accepts as a second address for the site root.
+The alias copies are dropped from both outputs — by `layoutPlan` in the publisher's archive layout and by the stitch itself — so neither deployment serves a duplicate of the root files under a prefix whose page URLs 404.
 
 ## Known preview limitations
 

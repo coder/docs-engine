@@ -38,6 +38,11 @@ function isExternal(url: string): boolean {
  * page-or-file rule `objectPath` applies in `@coder/docs-manifest`, minus its
  * extensionless `api/search` special case, which no corpus link names.
  *
+ * This reaches every link, image, and definition NODE. A URL written inside a
+ * raw HTML block (a `<details>` the accordion transform converts) arrives as
+ * text, never as a node, and so keeps the form the corpus wrote; the same
+ * remark-phase boundary that leaves the corpus's raw HTML unsanitized here.
+ *
  * Exported for its own tests; `processedMarkdownOptions` is what callers use.
  */
 export function twinHref(basePath: string, url: string): string {

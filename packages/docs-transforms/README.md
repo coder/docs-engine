@@ -115,6 +115,10 @@ Every render path in the engine was audited against that:
 - **Title, description, and TOC**: rendered as React text children and Next `Metadata`, which escape them; never as HTML.
 - **Static search index** (`createDocsSearchRoute`, Fumadocs Orama): indexes Fumadocs' `structuredData` (headings and text, extracted *after* the sanitize stage), and the client renders matches as text.
 - **Markdown twins and the `llms.txt` pair** (`@coder/docs-next` `createLlmsRoutes` / `createVersionedLlmsRoutes`): each page's post-rendered Markdown, served as plain text and never as HTML — `text/markdown; charset=utf-8` for a twin under `llms.mdx/`, `text/plain; charset=utf-8` for `llms.txt` and `llms-full.txt`, both always with `X-Content-Type-Options: nosniff`, pinned by each app's `vercel.json` and by the publish index the router serves the archive from.
+  These take the plain-text half of the rule, and the limit of that is worth stating plainly: the snapshot they are built from is taken in the **remark** phase, so `rehypeSanitizeCoderDocs` has not run over it and the corpus's raw HTML is carried through exactly as authored, `<script>` included.
+  No browser renders it (that is what the content type and `nosniff` buy), but anything that renders these bytes as Markdown **with raw HTML enabled** — which the Copy Markdown button makes easy to reach — gets whatever the page contained.
+  Sanitizing the snapshot node by node is not available: CommonMark ends an HTML block at a blank line, so the corpus's reference tables arrive as thousands of separate `<tr>`/`<td>` nodes that no HTML parser can reassemble in isolation.
+  Closing this properly means taking the snapshot from the sanitized hast tree instead of the mdast tree, which changes what a twin contains; `processed-markdown.test.ts` pins the current behaviour so it cannot drift in the meantime.
 
 There is no `dangerouslySetInnerHTML` anywhere in the engine.
 The disk sync (`@coder/docs-build`) only writes `.md` and assets that re-enter this same pipeline.
