@@ -124,7 +124,9 @@ The offline export passes nothing and is unchanged.
 
 The banner is a `role="region"` with `aria-label="Beta documentation notice"`, the message and link are readable text, and the close button is a real `button` with an `aria-label`.
 It respects `prefers-reduced-motion` by having no motion.
-The banner has a fixed 2.5rem height, and `--fd-banner-height` (which Fumadocs' docs layout reads to offset its sticky sidebar and TOC) is set by a `@coder/docs-theme` stylesheet rule keyed on the banner's presence, because Fumadocs' own approach of setting that variable with an inline style is excluded by the CSP rule below.
+The banner has a fixed 2.5rem height and is sticky at the top of the viewport, so the offset Fumadocs reserves for it holds at every scroll position rather than only at scroll zero.
+`--fd-banner-height` (which Fumadocs' docs layout reads to offset its sticky sidebar and TOC) is set by a `@coder/docs-theme` stylesheet rule keyed on the banner's presence.
+Fumadocs' own banner sets that variable with an inline style; engine-rendered markup carries no inline styles by repository rule, so that a `style-src` directive can be added to the CSP later without breaking pages, which is why a stylesheet rule is used instead.
 
 ### Content security
 
@@ -167,6 +169,7 @@ Router: `versions-handler` test asserts the `banner` field appears in the served
 End to end: the stitched fixture build's HTML contains the banner mount but no banner text, proving the resting state is hidden; the existing CSP conformance check stays green.
 
 Manual, after IT changes the router's protection and the coder.com rewrite merges: write the item with `enabled: true`; a 2.36 page shows the banner and its link lands on the same slug on legacy; `main` shows nothing; dismissal persists across a reload; writing `enabled: false` hides it within a minute without a deploy.
+Layout checks in the same pass: with the banner on, the sidebar's footer is visible at scroll zero; after scrolling, the banner stays pinned and the sidebar and table of contents stay aligned beneath it with no gap; at a 375px viewport the link and the close button are both reachable.
 
 ## Decisions
 
