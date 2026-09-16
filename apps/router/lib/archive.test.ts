@@ -160,11 +160,11 @@ test("an empty ETag is omitted rather than echoed", async () => {
 
 test("a markdown twin is served as the plain text the archive recorded, never sniffed", async () => {
   const prefix = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
-  const key = `${prefix}/beta-docs/@2.36/llms.mdx/admin/users.md`;
+  const key = `${prefix}/beta-docs/@2.36/admin/users.md`;
   const { get } = fakeGet({ [key]: { body: "# Users\n\nbody\n", contentType: "text/markdown; charset=utf-8", etag: '"m1"' } });
-  const target = { deployment, path: "/beta-docs/@2.36/llms.mdx/admin/users.md", versionId: "2.36" };
+  const target = { deployment, path: "/beta-docs/@2.36/admin/users.md", versionId: "2.36" };
   assert.deepEqual(archiveKey(target), { kind: "object", key });
-  const response = await serveArchive(target, new Request("https://docs.example/beta-docs/@2.36/llms.mdx/admin/users.md"), { get });
+  const response = await serveArchive(target, new Request("https://docs.example/beta-docs/@2.36/admin/users.md"), { get });
   assert.equal(response?.status, 200);
   // The plain-text channel: the type is the one the publish laid down, and
   // `nosniff` keeps a browser from rendering corpus markdown as HTML.
