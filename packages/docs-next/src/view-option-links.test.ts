@@ -58,7 +58,7 @@ test("the GitHub item appears only when the page has a source URL", () => {
 test("only the markdown twin stays inside the docs; every other item is marked external", () => {
   const links = viewOptionLinks({
     pageUrl: PAGE_URL,
-    markdownUrl: "/beta-docs/llms.mdx/admin/users.md",
+    markdownUrl: "/beta-docs/admin/users.md",
     githubUrl: "https://github.com/coder/coder/blob/main/docs/admin/users.md",
   });
   assert.deepEqual(

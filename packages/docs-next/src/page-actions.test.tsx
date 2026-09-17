@@ -86,7 +86,7 @@ function pathDataOf(html: string): string[] {
 
 test("the Open trigger carries the shared dropdown caret, so it reads as a dropdown", () => {
   const html = renderToStaticMarkup(
-    <ViewOptions markdownUrl="/beta-docs/llms.mdx/admin/users.md" />,
+    <ViewOptions markdownUrl="/beta-docs/admin/users.md" />,
   );
   const trigger = html.match(/<button[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
   assert.match(trigger, /Open/);
@@ -147,7 +147,7 @@ test("opening the dropdown lists every item, addressed at the page the reader is
     items.map((item) => item.getAttribute("href")),
     [
       // The twin resolves against the page, so it keeps the base path.
-      "https://coder.com/beta-docs/@2.36/llms.mdx/admin/users.md",
+      "https://coder.com/beta-docs/@2.36/admin/users.md",
       `https://scira.ai/?q=${encoded}`,
       `https://chatgpt.com/?prompt=${encoded}&hints=search`,
       `https://claude.ai/new?q=${encoded}`,
