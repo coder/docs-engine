@@ -3,6 +3,7 @@ import test from "node:test";
 import { pageUrlFrom, viewOptionLinks } from "./view-option-links.js";
 
 const PAGE_URL = "https://coder.com/beta-docs/@2.36/admin/users/";
+const TWIN_URL = "https://coder.com/beta-docs/@2.36/admin/users.md";
 const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
 
 const linksFor = (githubUrl?: string) =>
@@ -19,20 +20,21 @@ test("the page URL drops the query string and the fragment", () => {
   assert.equal(pageUrlFrom(PAGE_URL), PAGE_URL);
 });
 
-test("every assistant prompt names the page at its full URL, base path included", () => {
-  // The base path is the whole point: an assistant handed a URL without it
-  // fetches a path the router resolves to nothing.
-  const expected = `Read ${PAGE_URL}, I want to ask questions about it.`;
+test("every assistant prompt names the page's Markdown twin at its full URL, base path included", () => {
+  // The twin is the clean text an assistant should read, and the base path is
+  // the whole point: a URL without it fetches a path the router resolves to
+  // nothing.
+  const expected = `Read ${TWIN_URL}, I want to ask questions about it.`;
   for (const link of linksFor()) {
     if (link.title === "View as Markdown") continue;
     const params = new URL(link.href).searchParams;
     const sent = params.get("q") ?? params.get("prompt") ?? params.get("text");
-    assert.equal(sent, expected, `${link.title} carries the page URL`);
+    assert.equal(sent, expected, `${link.title} carries the twin's URL`);
   }
 });
 
 test("the prompt is percent-encoded into each assistant's own query parameter", () => {
-  const prompt = `Read ${PAGE_URL}, I want to ask questions about it.`;
+  const prompt = `Read ${TWIN_URL}, I want to ask questions about it.`;
   const encoded = encodeURIComponent(prompt).replace(/%20/g, "+");
   assert.equal(hrefOf("Open in Scira AI"), `https://scira.ai/?q=${encoded}`);
   assert.equal(hrefOf("Open in ChatGPT"), `https://chatgpt.com/?prompt=${encoded}&hints=search`);
