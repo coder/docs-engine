@@ -34,6 +34,20 @@ Items whose deployment is still a Vercel deployment URL are unaffected and keep 
 `ARCHIVE_PROTECTION_BYPASS_SECRET` (see the environment table below) is used only for those items: an archive-store item never needs it, since a private Blob store has no Deployment Protection page of its own to bypass.
 Once every item's `deployment` points at the archive store — after cutover, when the seeded stitched-site items are gone — `ARCHIVE_PROTECTION_BYPASS_SECRET` can be removed.
 
+### Handling the bypass secret
+
+The secret is a load-bearing credential while any item still points at a protected Vercel deployment: whoever holds it can read the stitched site directly, bypassing Deployment Protection.
+It lives only in the router project's Vercel environment, is read from the process environment at request time, and leaves the router only as the `x-vercel-protection-bypass` request header on upstream rewrites.
+The router never logs it: its four log lines record caught error objects, never headers, the environment, or request bodies.
+
+Rotate it whenever a person who held it leaves the project, on suspicion of exposure, and otherwise every 90 days:
+
+1. In the protected project (`coder-docs` today), regenerate the Protection Bypass for Automation secret under Settings, Deployment Protection.
+2. Set the new value as `ARCHIVE_PROTECTION_BYPASS_SECRET` on the router project for Production, and redeploy the router; environment changes take effect only on a new deployment.
+3. Run the smoke test (step 5 below) against production; a proxied page that returns Vercel's sign-in HTML means the router is still holding the old value.
+
+At archive cutover, remove the variable from the router project rather than rotating it.
+
 ## Environment
 
 | Variable                           | Purpose                                                                                                              |
