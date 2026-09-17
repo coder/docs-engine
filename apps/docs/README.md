@@ -293,6 +293,13 @@ Dismissal is remembered per browser and keyed on the message the reader saw, the
 The banner floats over the content at the bottom of the viewport and takes no layout space, so its late arrival moves nothing and adds no height to short pages.
 A page opened by its raw deployment URL has no `/versions.json` and shows no banner.
 
+### Client-side navigation on a static host
+
+Both apps unset `NEXT_DEPLOYMENT_ID` in `next.config.mjs` before Next reads its config.
+Vercel's build image sets it, and with it present Next 16 leaves the build id out of every navigation payload and expects a Next server to send the deployment id in a response header, which the static deployment, the router, and the archive never do; the client then rejects every payload and reloads the page on each click.
+The stitch e2e builds with the variable set and asserts every payload names its build id.
+Navigation is client-side within one version's build; the version switcher is a document load, because each version is its own build.
+
 ### Cutover checklist
 
 The first cutover serves the stitched deployment through the router, so the only new code path is the rewrite on coder.com.

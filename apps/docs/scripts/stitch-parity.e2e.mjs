@@ -25,9 +25,16 @@ const outDir = path.join(appDir, "out");
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => key !== "DOCS_REPO" && key !== "DOCS_ROOT"),
 );
+// The builds run the way Vercel runs them: its image sets VERCEL and
+// NEXT_DEPLOYMENT_ID, and a build that lets the latter reach Next ships
+// navigation payloads without a build id, so every click in the browser
+// becomes a full page load. The payload assertion below only means something
+// when both are present. Only the builds get them: the sync refuses to deploy
+// the fixture corpus when it believes it is running on Vercel.
+const vercelBuildEnv = { ...env, VERCEL: "1", NEXT_DEPLOYMENT_ID: "dpl_e2e_fixture" };
 
-function run(file, args) {
-  execFileSync(file, args, { cwd: appDir, env, stdio: "inherit" });
+function run(file, args, runEnv = env) {
+  execFileSync(file, args, { cwd: appDir, env: runEnv, stdio: "inherit" });
 }
 
 async function listFiles(root, rel = "") {
@@ -52,7 +59,7 @@ test(
 
     await rm(path.join(appDir, ".next"), { recursive: true, force: true });
     await rm(outDir, { recursive: true, force: true });
-    run(path.join(appDir, "node_modules", ".bin", "next"), ["build"]);
+    run(path.join(appDir, "node_modules", ".bin", "next"), ["build"], vercelBuildEnv);
     // The monolithic build is this comparison and nothing else — the app's
     // own `build` is the stitch — so it gets the twin relocation here, the
     // step every shipped build mode ends with. Without it the two exports
@@ -60,7 +67,11 @@ test(
     await relocateMarkdownTwins(outDir);
     const monolithic = comparable(await listFiles(outDir));
 
-    run(process.execPath, ["--import", "tsx", path.join(appDir, "scripts", "build-versions.mjs")]);
+    run(
+      process.execPath,
+      ["--import", "tsx", path.join(appDir, "scripts", "build-versions.mjs")],
+      vercelBuildEnv,
+    );
     const stitchedFiles = await listFiles(outDir);
     const stitched = comparable(stitchedFiles);
 
@@ -191,6 +202,18 @@ test(
     }
     assert.deepEqual(missing, []);
     assert.ok(referenceCount > 0, "the stitched pages reference _next/static assets");
+
+    // Every navigation payload must carry its build id and no asset URL may
+    // carry Vercel's skew-protection query, or the client router rejects the
+    // payload and reloads the page on every click (next.config.mjs explains).
+    const payloads = stitchedFiles.filter((file) => file.endsWith("index.txt"));
+    assert.ok(payloads.length > 0, "the export carries navigation payloads");
+    for (const file of payloads) {
+      const payload = await readFile(path.join(outDir, file), "utf8");
+      const row0 = payload.split("\n").find((line) => line.startsWith("0:")) ?? "";
+      assert.match(row0, /"b":"[A-Za-z0-9_-]+"/, `${file} names its build id`);
+      assert.ok(!payload.includes("?dpl="), `${file} carries no deployment-id query`);
+    }
 
     // The banner floats and reserves no layout space, so nothing in the built
     // CSS may set Fumadocs' banner-height offset: a leftover rule would move
