@@ -1,10 +1,11 @@
-import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import { getMDXComponents } from "@coder/docs-ui";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { markdownTwinUrl } from "./llms.js";
-import { PageActions, type PageActionsOption } from "./page-actions.js";
+import type { PageActionsOption } from "./page-actions.js";
+import { PageHeader } from "./page-header.js";
 import type { DocsSource } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
@@ -44,8 +45,8 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     return (
       <DocsPage toc={page.data.toc} full={page.data.full}>
         <DocsTitle>{page.data.title}</DocsTitle>
-        <DocsDescription>{page.data.description}</DocsDescription>
-        <PageActions
+        <PageHeader
+          description={page.data.description}
           markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
           githubUrl={page.data.source_url}
           options={options.pageActions}

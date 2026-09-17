@@ -71,7 +71,7 @@ Next applies its own `basePath` to the links a page renders; this snapshot never
 The one exception is a link written inside a raw `<details>` block, whose body reaches the snapshot as text rather than as a link node: it keeps the form the corpus wrote (2 of 5,818 links in the current corpus).
 That is the same remark-phase boundary the threat-model note below describes.
 
-Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and its header shows fumadocs' **Copy Markdown** button and **Open** dropdown, both pointed at the same URL.
+Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and shows fumadocs' **Copy Markdown** button and our **Open** dropdown to the right of the description, in the same row (they drop beneath it on a narrow viewport), both pointed at the same URL.
 The button fetches the URL and the dropdown links to it, so a root-relative URL is enough and no hostname is ever baked into the build; the dropdown's "Open in <assistant>" links carry the page's own URL, which `ViewOptions` reads from `window.location` in the browser (fumadocs' own popover derives it from the router pathname, which omits a Next `basePath`).
 
 A build emits only the versions it compiled, so the routes are safe under the per-version build: the exceptions are the root version's files, which every pass emits (`latest` is stitched last, the ordering the search index already relies on) and the root version's `@<id>` alias, which the router accepts as a second address for the site root.

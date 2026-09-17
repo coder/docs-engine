@@ -33,14 +33,17 @@ export function PageActions({
   markdownUrl,
   githubUrl,
   options = {},
+  className,
 }: {
   markdownUrl: string;
   githubUrl?: string;
   options?: PageActionsOption;
+  /** Placement classes from the row that holds the actions (`PageHeader`). */
+  className?: string;
 }): ReactElement | null {
   if (options === false) return null;
   return (
-    <div className="flex flex-row items-center gap-2 border-b pb-4">
+    <div className={["flex flex-row items-center gap-2", className].filter(Boolean).join(" ")}>
       <MarkdownCopyButton markdownUrl={markdownUrl} />
       {options.viewOptions === false ? undefined : (
         <ViewOptions markdownUrl={markdownUrl} githubUrl={githubUrl} />
