@@ -129,15 +129,15 @@ Storage access is wrapped in `try` and `catch`; when storage is unavailable the 
 
 ### Placement and accessibility
 
-`DocsShell` gains a `topBanner?: ReactNode` prop rendered above the Fumadocs layout, full width, so the sidebar's `banner` slot stays with the version switcher.
+`DocsShell` gains a `topBanner?: ReactNode` prop rendered in a slot outside the Fumadocs layout tree, so the sidebar's `banner` slot stays with the version switcher; the banner positions itself from there.
 `apps/docs`'s versioned layout passes `<BetaBanner versionsUrl=... version=... slug=... />`, deriving `version` from the slug resolution it already performs and `root` from the version marked `latest` in the stitched build or from `DOCS_VERSION_ROOT` in a single-version build.
 The offline export passes nothing and is unchanged.
 
 The banner is a `role="region"` with `aria-label="Beta documentation notice"`, the message and link are readable text, the link's `aria-label` repeats the lead in front of its own text, and the close button is a real `button` with an `aria-label`.
 It respects `prefers-reduced-motion` by having no motion.
-The banner has a fixed 2.5rem height, and the `DocsShell` slot that holds it is sticky at the top of the viewport, so the offset Fumadocs reserves for it holds at every scroll position rather than only at scroll zero.
-The slot is the sticky element rather than the banner because a sticky element pins only within its containing block, and the slot is exactly the banner's height.
-`--fd-banner-height` (which Fumadocs' docs layout reads to offset its sticky sidebar and TOC) is set by a `@coder/docs-theme` stylesheet rule keyed on the banner's presence.
+The banner floats over the content at the bottom of the viewport, within the content column's width, and takes no layout space.
+It appears only after `/versions.json` has answered, so a banner in the layout flow would move the whole page once per first load and add its height to a layout that already fills the viewport, which gave short pages a scrollbar; a floating banner does neither.
+Nothing sets Fumadocs' `--fd-banner-height`, and the `DocsShell` slot that holds the banner has no size or styling of its own.
 Fumadocs' own banner sets that variable with an inline style; engine-rendered markup carries no inline styles by repository rule, so that a `style-src` directive can be added to the CSP later without breaking pages, which is why a stylesheet rule is used instead.
 
 ### Content security

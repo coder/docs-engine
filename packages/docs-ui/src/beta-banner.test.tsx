@@ -442,8 +442,9 @@ test("BetaBanner leads with the default message and names the page in the link",
     container.querySelector('[role="region"] span')?.getAttribute("aria-hidden"),
     "true",
   );
-  // A long page title must not push the close button off a narrow viewport.
-  assert.match(link?.getAttribute("class") ?? "", /\btruncate\b/);
+  // A long page title wraps inside the floating card instead of being clipped.
+  assert.match(link?.getAttribute("class") ?? "", /\bbreak-words\b/);
+  assert.doesNotMatch(link?.getAttribute("class") ?? "", /\btruncate\b/);
   assert.match(
     container.querySelector('[role="region"] button')?.getAttribute("class") ?? "",
     /\bshrink-0\b/,
@@ -492,11 +493,11 @@ test("BetaBanner falls back to the version alone when the page has no title", as
   assert.equal(container.querySelector('[role="region"] a')?.textContent, "Coder 2.36 docs");
 });
 
-test("the message is dropped below the sm breakpoint, not truncated to an ellipsis", async () => {
-  // The banner's height is pinned at 2.5rem because @coder/docs-theme reserves
-  // exactly that for it, so the message cannot wrap. Left to `truncate` it
-  // rendered 11px of the 287px it needs at a 375px viewport: an ellipsis and
-  // nothing else. It is hidden deliberately instead, and the link stays.
+test("the banner floats over the content and hides nothing at any width", async () => {
+  // A fixed element takes no layout space, so the banner's late arrival
+  // (after /versions.json answers) moves nothing and adds no height to a
+  // layout that already fills the viewport. Because the card can wrap, the
+  // message and the link both stay visible on a phone.
   await act(async () => {
     root.render(
       <BetaBanner
@@ -510,12 +511,13 @@ test("the message is dropped below the sm breakpoint, not truncated to an ellips
     );
   });
   await settle();
+  const region = container.querySelector('[role="region"]');
+  const regionClasses = region?.getAttribute("class") ?? "";
+  assert.match(regionClasses, /\bfixed\b/, "floats over the content");
+  assert.doesNotMatch(regionClasses, /\b(sticky|h-10|whitespace-nowrap)\b/, "reserves no row");
   const message = container.querySelector('[role="region"] span');
-  assert.ok(message, "the message is still rendered for wide viewports");
-  const classes = message?.getAttribute("class") ?? "";
-  assert.match(classes, /\bhidden\b/, "hidden by default");
-  assert.match(classes, /\bsm:inline\b/, "shown from the sm breakpoint up");
-  // The link is never hidden: it is what the banner is for.
+  assert.ok(message, "the message is rendered");
+  assert.doesNotMatch(message?.getAttribute("class") ?? "", /\bhidden\b/, "never hidden");
   const link = container.querySelector('[role="region"] a');
-  assert.doesNotMatch(link?.getAttribute("class") ?? "", /\bhidden\b/);
+  assert.doesNotMatch(link?.getAttribute("class") ?? "", /\b(hidden|truncate)\b/, "never clipped");
 });

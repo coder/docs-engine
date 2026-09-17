@@ -290,7 +290,7 @@ A tag keeps its own id in that text ("Coder 2.36.1 docs") even though the link g
 The `message` is the lead sentence in front of it, defaulting to "Switch back to the classic docs site:"; it is hidden on viewports narrower than `sm`, where the link text alone has to carry the meaning visually.
 The link's accessible name carries the lead as well, so a reader on a phone or in a screen reader's list of links is still told that following it leaves for the classic site.
 Dismissal is remembered per browser and keyed on the message the reader saw, the manifest's or the default, so changed wording shows once more.
-The banner is a fixed-height bar above the docs layout, and a stylesheet rule in `@coder/docs-theme` offsets the sidebar and table of contents by that height only while it is rendered.
+The banner floats over the content at the bottom of the viewport and takes no layout space, so its late arrival moves nothing and adds no height to short pages.
 A page opened by its raw deployment URL has no `/versions.json` and shows no banner.
 
 ### Cutover checklist
