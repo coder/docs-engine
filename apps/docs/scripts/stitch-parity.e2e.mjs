@@ -192,21 +192,16 @@ test(
     assert.deepEqual(missing, []);
     assert.ok(referenceCount > 0, "the stitched pages reference _next/static assets");
 
-    // The banner's sticky-offset fix (--fd-banner-height, set from
-    // @coder/docs-theme's stylesheet rather than an inline style the CSP
-    // forbids) must survive into the built CSS, not just the source package.
+    // The banner floats and reserves no layout space, so nothing in the built
+    // CSS may set Fumadocs' banner-height offset: a leftover rule would move
+    // the sidebar and TOC down whenever the banner renders.
     const cssFiles = stitchedFiles.filter(
       (file) => file.startsWith(path.join("_next", "static")) && file.endsWith(".css"),
     );
-    let bannerHeightRuleFound = false;
     for (const file of cssFiles) {
       const css = await readFile(path.join(outDir, file), "utf8");
-      if (css.includes("--fd-banner-height")) {
-        bannerHeightRuleFound = true;
-        break;
-      }
+      assert.ok(!css.includes("--fd-banner-height"), `${file} reserves a banner row`);
     }
-    assert.ok(bannerHeightRuleFound, "the built CSS still sets --fd-banner-height");
 
     // Every non-latest pass emits an EMPTY api/search (its latestSource
     // collection is empty); the shipped index is the latest pass's only

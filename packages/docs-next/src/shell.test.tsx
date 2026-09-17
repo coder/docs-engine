@@ -79,7 +79,7 @@ test("DocsShell accepts a topBanner and places it before the layout", () => {
   }[];
   const first = Array.isArray(children) ? children[0] : children;
   assert.equal(first?.props?.["data-top-banner"], "");
-  assert.match(String(first?.props?.className), /\bsticky\b/);
-  assert.match(String(first?.props?.className), /\btop-0\b/);
+  // The slot carries no layout of its own: the banner inside it floats.
+  assert.equal(first?.props?.className, undefined);
   assert.equal(first?.props?.children?.props?.["data-testid"], "banner");
 });

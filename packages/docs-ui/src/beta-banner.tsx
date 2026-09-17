@@ -233,44 +233,37 @@ export function BetaBanner({
   const href = betaBannerHref(banner.legacyBase, version, slug);
   const message = banner.message ?? DEFAULT_MESSAGE;
   return (
-    // biome-ignore lint/a11y/useSemanticElements: the test suite, this component's accessibility contract, and @coder/docs-theme's layout-offset rule (`body:has([data-top-banner] > [role="region"])` in index.css, which reserves --fd-banner-height) all target the literal role="region" attribute, not a computed role; a <section aria-label> would compute the same role but silently match none of the three.
+    // biome-ignore lint/a11y/useSemanticElements: the test suite and this component's accessibility contract target the literal role="region" attribute, not a computed role; a <section aria-label> would compute the same role but silently match neither.
     <div
       role="region"
       aria-label="Beta documentation notice"
-      // Fixed h-10: @coder/docs-theme reserves --fd-banner-height = 2.5rem for
-      // this row while it is rendered, and the DocsShell slot that holds it is
-      // the sticky element, so the reservation stays true while scrolling.
-      className="flex h-10 items-center justify-center gap-3 overflow-hidden whitespace-nowrap border-b border-fd-border bg-fd-accent px-4 py-2 text-sm text-fd-accent-foreground"
+      // Floats over the content at the bottom of the viewport, inside the
+      // content column's width, rather than sitting in the flow above the
+      // layout. The banner appears only after /versions.json has answered, so
+      // anything that takes layout space moves the whole page once per first
+      // load and adds its height to a layout that already fills the viewport,
+      // which gave short pages a scrollbar. A fixed element takes no space,
+      // so its arrival moves nothing and reserves nothing.
+      className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 rounded border border-fd-border bg-fd-accent px-4 py-3 text-sm text-fd-accent-foreground shadow-lg"
     >
       {/*
-        Hidden below `sm` rather than left to `truncate`: at a 375px viewport
-        the message got 11px of the 287px it needs, so every reader on a phone
-        saw an ellipsis and nothing else. The link text carries the meaning on
-        its own, and the row's height has to stay a fixed 2.5rem because
-        @coder/docs-theme reserves exactly that much for it, so wrapping the
-        message onto a second line is not available here.
+        The card wraps, so the message stays visible at every width instead of
+        being dropped on phones the way a fixed-height row forced.
 
         `aria-hidden` because the link's accessible name repeats this sentence
         word for word: without it a screen reader announces the lead, then the
         link that starts by announcing the lead again.
       */}
-      <span aria-hidden="true" className="hidden truncate sm:inline">
-        {message}
-      </span>
+      <span aria-hidden="true">{message}</span>
       {/*
-        The link names the page, so it can be long, and unlike the message it
-        is never hidden — it is what the banner is for. `truncate` is what
-        keeps a long title from pushing the close button past the right edge
-        of a 375px viewport: its `overflow: hidden` also zeroes the flex
-        item's automatic minimum size, so the item ellipsizes instead of
-        holding its content width. `min-w-0` states that intent outright and
-        keeps it true if the truncation ever moves to an inner element.
+        The link names the page, so it can be long; the card wraps rather than
+        clipping it, since the link is what the banner is for.
       */}
       <a
         href={href}
         rel="noopener"
         aria-label={betaBannerLinkLabel(message, version, title)}
-        className="min-w-0 truncate font-medium underline underline-offset-4"
+        className="min-w-0 break-words font-medium underline underline-offset-4"
       >
         {betaBannerLinkText(version, title)}
       </a>
