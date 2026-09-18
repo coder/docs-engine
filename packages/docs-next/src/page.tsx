@@ -4,6 +4,7 @@ import { getMDXComponents } from "@coder/docs-ui";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { markdownTwinUrl } from "./llms.js";
+import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
 import type { DocsSource } from "./types.js";
@@ -32,6 +33,12 @@ export interface DocsPageOptions {
    * `PageActionsOption`. Defaults to the whole row.
    */
   pageActions?: PageActionsOption;
+  /**
+   * The Open Graph and Twitter card every page carries; refer to
+   * `OpenGraphOptions`. Omitted, a page emits no card tags at all, which is
+   * what an export whose readers cannot reach the image generator wants.
+   */
+  openGraph?: OpenGraphOptions;
 }
 
 export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}) {
@@ -74,6 +81,12 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     return {
       title: page.data.title,
       description: page.data.description,
+      ...openGraphMetadata(options.openGraph, {
+        title: page.data.title,
+        description: page.data.description,
+        badge: sectionBadge(source, page.slugs),
+        segments: page.slugs,
+      }),
       // `<link rel="alternate" type="text/markdown">`: the page's plain-text
       // twin, so a reader that fetched the HTML finds it without knowing the
       // URL rule.

@@ -5,6 +5,7 @@ import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { markdownTwinUrl } from "./llms.js";
+import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
 import type { DocsSource } from "./types.js";
@@ -32,6 +33,12 @@ export interface VersionedDocsOptions {
    * `PageActionsOption`. Defaults to the whole row.
    */
   pageActions?: PageActionsOption;
+  /**
+   * The Open Graph and Twitter card every page carries; refer to
+   * `OpenGraphOptions`. Omitted, a page emits no card tags at all, which is
+   * what an export whose readers cannot reach the image generator wants.
+   */
+  openGraph?: OpenGraphOptions;
   /** The versions to serve. Exactly one is `latest` (served at the site root). */
   versions: DocVersion[];
   /**
@@ -53,7 +60,7 @@ export interface VersionedDocsOptions {
  * matching version's source, and generates params across every version.
  */
 export function createVersionedDocs(options: VersionedDocsOptions) {
-  const { versions, source, mode = "static", assetBasePath, pageActions } = options;
+  const { versions, source, mode = "static", assetBasePath, pageActions, openGraph } = options;
 
   function pick(slug: string[] | undefined) {
     const resolved = resolveSlug(versions, slug);
@@ -102,6 +109,14 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     return {
       title: found.page.data.title,
       description: found.page.data.description,
+      ...openGraphMetadata(openGraph, {
+        title: found.page.data.title,
+        description: found.page.data.description,
+        badge: sectionBadge(found.source, found.page.slugs),
+        // The version prefix is part of the page's public URL; the base path
+        // is not, since it is already the tail of `siteUrl`.
+        segments: [...versionPrefix(found.version), ...found.page.slugs],
+      }),
       // `<link rel="alternate" type="text/markdown">`: the page's plain-text
       // twin, so a reader that fetched the HTML finds it without knowing the
       // URL rule.
