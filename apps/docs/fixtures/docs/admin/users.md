@@ -20,3 +20,11 @@ A table:
 | Column | Value |
 | ------ | ----- |
 | a      | 1     |
+
+## Roles
+
+Roles are assigned per user.
+
+## Next steps
+
+Read the [admin index](./index.md).

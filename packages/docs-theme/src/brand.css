@@ -290,16 +290,6 @@ samp {
 }
 
 /*
- * Right-hand TOC: hide the trailing "Next up" / "Next steps" heading from the
- * "On this page" list (it duplicates the prev/next footer navigation). The
- * heading still renders in the page body; only its TOC entry is removed.
- */
-#nd-toc a[href="#next-up"],
-#nd-toc a[href="#next-steps"] {
-  display: none;
-}
-
-/*
  * Theme switch: drop the bordered container box Fumadocs wraps the sun/moon
  * icons in, so the toggle reads as plain icons flush with the sidebar. The
  * active icon keeps its subtle highlight so the current theme is clear.

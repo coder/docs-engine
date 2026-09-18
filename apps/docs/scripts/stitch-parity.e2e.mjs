@@ -94,6 +94,20 @@ test(
     assert.ok(flight.includes('"href":"/admin"'), "same-page target in v0.2 (root-served)");
     assert.ok(flight.includes('"href":"/@main/admin"'), "same-page target in main");
 
+    // Every heading gets its "On this page" entry, the trailing "Next steps"
+    // one included. Fumadocs draws the TOC highlight as one path through
+    // every rendered entry's measured box, so an entry that is rendered but
+    // hidden with CSS measures as a zero-height box at the top of the list
+    // and the path doubles back, drawing a second line beside the list. The
+    // supported way to drop an entry is the `[!toc]` heading marker, which
+    // keeps it out of the data; nothing may hide a rendered entry.
+    const users = await readFile(path.join(outDir, "admin", "users", "index.html"), "utf8");
+    assert.ok(users.includes('href="#next-steps">Next steps</a>'), "the heading renders in the body");
+    assert.ok(
+      users.includes('data-active="false" href="#next-steps"'),
+      "the Next steps heading has its TOC entry like any other heading",
+    );
+
     // Every /_next/static/... reference in the stitched HTML must resolve to
     // a real file in out/: unionInto's byte-identity check keeps a same-named
     // chunk from silently diverging across passes, but only walking the
@@ -224,6 +238,8 @@ test(
     for (const file of cssFiles) {
       const css = await readFile(path.join(outDir, file), "utf8");
       assert.ok(!css.includes("--fd-banner-height"), `${file} reserves a banner row`);
+      // Refer to the TOC note above: a hidden entry breaks the highlight path.
+      assert.ok(!css.includes("#nd-toc a[href="), `${file} targets an individual TOC entry`);
     }
 
     // Every non-latest pass emits an EMPTY api/search (its latestSource
