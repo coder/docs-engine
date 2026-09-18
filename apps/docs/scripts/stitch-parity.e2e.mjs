@@ -301,6 +301,8 @@ test(
       /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/@0\.1\/admin\/users\/"/,
     );
     assert.match(archivedUsersHtml, /<meta name="twitter:card" content="summary_large_image"/);
+    assert.match(archivedUsersHtml, /<meta name="twitter:site" content="@coderhq"/);
+    assert.match(archivedUsersHtml, /<meta name="twitter:image:alt" content="Managing users"/);
     assert.match(
       usersHtml,
       /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/admin\/users\/"/,

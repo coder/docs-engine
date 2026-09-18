@@ -277,6 +277,7 @@ The classic docs site already uses that generator, so the two sites share one ca
 Generating the images at build time was the alternative and is the wrong shape for this export: it is static, so it has no image route to serve, and the endpoint is same-origin with the beta docs anyway.
 
 `DOCS_SITE_URL` is the public origin plus base path, `https://coder.com/beta-docs`, and it is the only thing that can tell a static export where its pages are actually served; `og:url` is omitted without it.
+A Vercel preview builds the same export at its own deployment URL, so it names that instead (`scripts/site-url.mjs`), and `og:url` on a preview page points at the preview.
 A build with no endpoint emits no card tags at all.
 That is what the offline export does: an air-gapped reader cannot reach coder.com, and a card pointing at an image they cannot load is worse than no card.
 
