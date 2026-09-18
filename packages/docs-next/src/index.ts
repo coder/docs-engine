@@ -42,7 +42,6 @@ export { createDocsSearchRoute } from "./search.js";
 export { DocsShell } from "./shell.js";
 export type { DocsShellProviderOptions } from "./shell.js";
 export { coderFaviconIcons, coderFaviconIconsFor } from "./favicons.js";
-export { HIDDEN_TOC_URLS, pageToc } from "./toc.js";
 export type { DocsSource } from "./types.js";
 export { createVersionedDocs } from "./versioned.js";
 export type { DocsRenderMode, VersionedDocsOptions } from "./versioned.js";

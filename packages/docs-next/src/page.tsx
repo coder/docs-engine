@@ -6,7 +6,6 @@ import type { Metadata } from "next";
 import { markdownTwinUrl } from "./llms.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
-import { pageToc } from "./toc.js";
 import type { DocsSource } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
@@ -44,7 +43,7 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     const MDX = page.data.body;
 
     return (
-      <DocsPage toc={pageToc(page.data.toc)} full={page.data.full}>
+      <DocsPage toc={page.data.toc} full={page.data.full}>
         <DocsTitle>{page.data.title}</DocsTitle>
         <PageHeader
           description={page.data.description}
