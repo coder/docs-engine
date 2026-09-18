@@ -31,7 +31,15 @@ const env = Object.fromEntries(
 // becomes a full page load. The payload assertion below only means something
 // when both are present. Only the builds get them: the sync refuses to deploy
 // the fixture corpus when it believes it is running on Vercel.
-const vercelBuildEnv = { ...env, VERCEL: "1", NEXT_DEPLOYMENT_ID: "dpl_e2e_fixture" };
+// The card-image generator and the public site URL stand in for coder.com's,
+// so the exported pages carry the Open Graph and Twitter tags asserted below.
+const vercelBuildEnv = {
+  ...env,
+  VERCEL: "1",
+  NEXT_DEPLOYMENT_ID: "dpl_e2e_fixture",
+  DOCS_OG_IMAGE_ENDPOINT: "https://example.test/og",
+  DOCS_SITE_URL: "https://example.test/beta-docs",
+};
 
 function run(file, args, runEnv = env) {
   execFileSync(file, args, { cwd: appDir, env: runEnv, stdio: "inherit" });
@@ -274,6 +282,29 @@ test(
     assert.match(adminHtml, /href="\/admin\/licensing\/?"/);
     assert.match(archivedAdminHtml, /href="\/@0\.1\/admin\/licensing\/?"/);
     assert.doesNotMatch(archivedAdminHtml, /href="\/admin\/licensing\/?"/);
+
+    // Social cards: the image is the configured generator's URL, with the
+    // page's title and its section path, and the page names its own public
+    // URL — version prefix, base path from DOCS_SITE_URL, trailing slash.
+    // Next escapes the query separators into the attribute, so `&` reads
+    // `&amp;` here.
+    assert.match(
+      archivedUsersHtml,
+      /<meta property="og:image" content="https:\/\/example\.test\/og\?title=Managing\+users&amp;/,
+    );
+    assert.match(
+      archivedUsersHtml,
+      /badge=Administration\+%3E\+Managing\+users&amp;header=Coder\+Docs"/,
+    );
+    assert.match(
+      archivedUsersHtml,
+      /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/@0\.1\/admin\/users\/"/,
+    );
+    assert.match(archivedUsersHtml, /<meta name="twitter:card" content="summary_large_image"/);
+    assert.match(
+      usersHtml,
+      /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/admin\/users\/"/,
+    );
 
     // The banner is runtime-fed: the built page carries its mount and none of
     // its text, so a page opened without /versions.json shows nothing. Both
