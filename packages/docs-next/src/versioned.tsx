@@ -1,11 +1,12 @@
 import { getMDXComponents } from "@coder/docs-ui";
 import type { DocVersion } from "@coder/docs-config";
-import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { markdownTwinUrl } from "./llms.js";
-import { PageActions, type PageActionsOption } from "./page-actions.js";
+import type { PageActionsOption } from "./page-actions.js";
+import { PageHeader } from "./page-header.js";
 import type { DocsSource } from "./types.js";
 import { resolveSlug, versionPrefix, versionStaticParams } from "./version-routing.js";
 
@@ -72,8 +73,8 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     return (
       <DocsPage toc={found.page.data.toc} full={found.page.data.full}>
         <DocsTitle>{found.page.data.title}</DocsTitle>
-        <DocsDescription>{found.page.data.description}</DocsDescription>
-        <PageActions
+        <PageHeader
+          description={found.page.data.description}
           markdownUrl={markdownTwinUrl(
             versionPrefix(found.version),
             found.page.slugs,
