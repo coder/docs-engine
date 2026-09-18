@@ -37,6 +37,8 @@ export {
   OPEN_GRAPH_IMAGE_HEIGHT,
   OPEN_GRAPH_IMAGE_WIDTH,
   OPEN_GRAPH_SITE_NAME,
+  OPEN_GRAPH_TEXT_LIMIT,
+  OPEN_GRAPH_TWITTER_SITE,
   openGraphImageUrl,
   openGraphMetadata,
   sectionBadge,

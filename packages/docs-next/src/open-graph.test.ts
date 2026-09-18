@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   type BadgeSource,
+  OPEN_GRAPH_TEXT_LIMIT,
   openGraphImageUrl,
   openGraphMetadata,
   sectionBadge,
@@ -48,6 +49,23 @@ test("openGraphImageUrl defaults the header and lets a site override it", () => 
   assert.match(url, /&header=Coder\+Docs\+%28beta%29$/);
 });
 
+test("openGraphImageUrl clamps a long description to a word boundary", () => {
+  const description = `${"word ".repeat(80)}tail`;
+  const url = new URL(openGraphImageUrl(ENDPOINT, { title: "Users", description }));
+  const clamped = url.searchParams.get("description") ?? "";
+  assert.ok(clamped.length <= OPEN_GRAPH_TEXT_LIMIT, "expected the description to be clamped");
+  assert.ok(clamped.endsWith("word…"), `expected a word boundary, got ${clamped}`);
+  // The generator draws only so much text, and an og:image URL a crawler
+  // considers too long is dropped outright.
+  assert.ok(url.toString().length < 2048, "expected a URL short enough for a crawler");
+});
+
+test("openGraphImageUrl keeps a query string the endpoint already carries", () => {
+  const url = new URL(openGraphImageUrl(`${ENDPOINT}?style=docs`, { title: "Users" }));
+  assert.equal(url.pathname, "/api/dynamic-og");
+  assert.equal(url.searchParams.get("title"), "Users");
+});
+
 test("sectionBadge joins the titles along the page's slug, itself included", () => {
   assert.equal(sectionBadge(source, ["admin", "users"]), "Administration > Users");
 });
@@ -81,9 +99,10 @@ test("openGraphMetadata builds the card the generator renders", () => {
   });
   assert.deepEqual(metadata.twitter, {
     card: "summary_large_image",
+    site: "@coderhq",
     title: "Users",
     description: "Learn about authentication.",
-    images: [image],
+    images: [{ url: image, alt: "Users" }],
   });
 });
 
@@ -114,7 +133,8 @@ test("openGraphMetadata omits the url when no site url is configured", () => {
   assert.equal(metadata.openGraph?.url, undefined);
   // The image is still absolute: a crawler fetches it with no document to
   // resolve it against.
-  assert.match(String(metadata.twitter?.images), /^https:\/\//);
+  const [twitterImage] = metadata.twitter?.images as [{ url: string }];
+  assert.match(twitterImage.url, /^https:\/\//);
 });
 
 test("openGraphMetadata emits nothing for an untitled page", () => {

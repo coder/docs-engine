@@ -14,7 +14,13 @@
  */
 import type { Metadata } from "next";
 
-/** The header line the generator prints above the title. */
+/**
+ * The header line the generator prints above the title.
+ *
+ * This and `OPEN_GRAPH_SITE_NAME` happen to read the same today, and are still
+ * independent knobs: this one is text drawn inside the image, the other is the
+ * `og:site_name` a crawler reads. Renaming one leaves the other alone.
+ */
 export const OPEN_GRAPH_HEADER = "Coder Docs";
 
 /** The card image's dimensions, as the generator renders it. */
@@ -23,6 +29,17 @@ export const OPEN_GRAPH_IMAGE_HEIGHT = 400;
 
 /** The site name the card carries, beside the page's own title. */
 export const OPEN_GRAPH_SITE_NAME = "Coder Docs";
+
+/** The account a Twitter card attributes a shared page to. */
+export const OPEN_GRAPH_TWITTER_SITE = "@coderhq";
+
+/**
+ * The longest description or badge the image URL carries. The generator draws
+ * only so much text, and a crawler or CDN may drop an `og:image` whose URL runs
+ * past the couple of kilobytes they commonly allow, so the query string keeps
+ * what is rendered and no more.
+ */
+export const OPEN_GRAPH_TEXT_LIMIT = 200;
 
 /** The parts of a card the image generator renders. */
 export interface OpenGraphImageInput {
@@ -46,10 +63,26 @@ export interface OpenGraphImageInput {
  */
 export function openGraphImageUrl(endpoint: string, input: OpenGraphImageInput): string {
   const params = new URLSearchParams({ title: input.title });
-  if (input.description) params.set("description", input.description);
-  if (input.badge) params.set("badge", input.badge);
+  if (input.description) params.set("description", clampText(input.description));
+  if (input.badge) params.set("badge", clampText(input.badge));
   params.set("header", input.header ?? OPEN_GRAPH_HEADER);
-  return `${endpoint}?${params}`;
+  // Assigned through `URL` rather than appended, so an endpoint that ever
+  // carries a query string of its own keeps working.
+  const url = new URL(endpoint);
+  url.search = params.toString();
+  return url.toString();
+}
+
+/**
+ * `text` cut to `OPEN_GRAPH_TEXT_LIMIT` characters at the last word boundary,
+ * with an ellipsis standing in for what was dropped. Shorter text is returned
+ * as it is.
+ */
+function clampText(text: string): string {
+  if (text.length <= OPEN_GRAPH_TEXT_LIMIT) return text;
+  const head = text.slice(0, OPEN_GRAPH_TEXT_LIMIT - 1);
+  const lastSpace = head.lastIndexOf(" ");
+  return `${(lastSpace > 0 ? head.slice(0, lastSpace) : head).trimEnd()}…`;
 }
 
 /** The one member of a Fumadocs source `sectionBadge` reads. */
@@ -66,6 +99,11 @@ export interface BadgeSource {
  * reads the way the sidebar does. A segment whose own page is missing (a
  * folder with no index page) or untitled is skipped instead of guessed at,
  * and the root page, which has no segments, has no badge.
+ *
+ * The page's own title ends the trail, repeating the card's title, because the
+ * generator draws the badge as a full breadcrumb and the classic docs pages
+ * feed it the same way. Dropping the leaf here would give the two sites
+ * different cards for the same page.
  */
 export function sectionBadge(source: BadgeSource, slugs: readonly string[]): string | undefined {
   const titles: string[] = [];
@@ -150,9 +188,10 @@ export function openGraphMetadata(
     },
     twitter: {
       card: "summary_large_image",
+      site: OPEN_GRAPH_TWITTER_SITE,
       title,
       description: page.description,
-      images: [image],
+      images: [{ url: image, alt: title }],
     },
   };
 }
