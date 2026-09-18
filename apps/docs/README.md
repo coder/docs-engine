@@ -319,6 +319,14 @@ Dismissal is remembered per browser and keyed on the message the reader saw, the
 The banner floats over the content at the bottom of the viewport and takes no layout space, so its late arrival moves nothing and adds no height to short pages.
 A page opened by its raw deployment URL has no `/versions.json` and shows no banner.
 
+### Edge caching
+
+Every request for a page or a navigation payload reaches this deployment through two proxies, coder.com's rewrite and the router, and a response that no edge may keep costs all three hops each time.
+`vercel.json` therefore marks HTML, payloads, and everything else that is not a fingerprinted asset `public, max-age=0, s-maxage=60, stale-while-revalidate=300`: browsers revalidate on every use, while Vercel's edges, including coder.com's in front of the rewrite, keep a copy for a minute and serve it while fetching a fresh one.
+`_next/static/` files carry content hashes in their names and are immutable for a year.
+A deploy is visible everywhere within a minute; inside that window a navigation payload from the old build makes the client fall back to a page load, which is the behaviour without caching.
+The router applies the same two rules to archive objects.
+
 ### Client-side navigation on a static host
 
 Both apps unset `NEXT_DEPLOYMENT_ID` in `next.config.mjs` before Next reads its config.
