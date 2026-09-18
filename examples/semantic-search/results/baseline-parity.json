@@ -1,0 +1,1060 @@
+{
+  "measuredAt": "2026-09-17T21:33:46.087Z",
+  "summary": {
+    "queries": 20,
+    "matchingPageOrders": 20,
+    "allPageOrdersMatch": true,
+    "storedEvaluationKeywordTop5Match": true,
+    "independentFusionRerunMatchesStoredRanksAndTop5": true,
+    "claim": "For these 20 nonempty, unfiltered queries and this captured local index, keywordSearch reproduces every upstream searchAdvanced page-entry order, including its 60 displayed-row cutoff."
+  },
+  "method": {
+    "upstreamFunction": "Direct dynamic import of unmodified installed Fumadocs searchAdvanced (export t); searchAdvanced(upstreamDb, query), with no overrides.",
+    "prototypeFunction": "keywordSearch(prototypeDb, query), imported from current src/search.mjs.",
+    "databaseIsolation": "Two databases loaded from independent JSON parses of identical captured bytes; upstream uses the installed upstream zbsearch create/load exports, prototype uses loadBaseline.",
+    "comparison": "Strict array equality of all upstream rows where type===page mapped to id against all prototype page_id values; not just top-five.",
+    "fusionCheck": "Reruns local q8 CPU query embeddings, vectorSearch, and unmodified fuse for all 20 queries; compares ranks and every top-five page to the saved evaluation.",
+    "fusion": {
+      "algorithm": "Equal-weight reciprocal rank fusion",
+      "k": 60,
+      "maximumPagesPerInput": 30
+    },
+    "runtime": {
+      "node": "v26.8.2",
+      "platform": "darwin",
+      "architecture": "arm64"
+    },
+    "implementationModified": false,
+    "dependenciesAdded": false
+  },
+  "provenance": {
+    "docsEngineCommit": "57a7743407a3d28a322d4d2e337a15dad528d9f4",
+    "prototypeBaseCommit": "57a7743407a3d28a322d4d2e337a15dad528d9f4",
+    "fumadocsVersion": "16.15.11",
+    "upstreamZbsearchVersion": "4.0.0",
+    "prototypeZbsearchVersion": "4.0.0",
+    "upstreamModule": "/Users/cedric/workspace/docs-engine/node_modules/.pnpm/fumadocs-core@16.15.11_@mdx-js+mdx@3.1.1_@types+estree-jsx@1.0.5_@types+hast@3.0.5_@typ_1bb5a237585b67ec04a59080a547754b/node_modules/fumadocs-core/dist/advanced-Ct13khZr.js",
+    "upstreamModuleSha256": "05edda05964ac0f1d0e99876088004dcd6a86cda682fc56df70d2e1cc25d9417",
+    "prototypeSearchSha256": "a1a73e2f183701b046e866fa98f1563eeeb826cbac8bc00b600d34722e5d7edd",
+    "evaluationQueriesSha256": "44bdf5d21ab712eb398f7895e569ba7c7701689962af8c0af335ee1016fa09f8",
+    "baselineSha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+    "evaluationReportSha256": "c4edd2590c19600e8daa0d30db12802b9e3273fee0819a605200bf1f8b8b3b17",
+    "corpusSource": {
+      "source": "local Fumadocs export",
+      "capturedAt": "2026-09-17T21:21:20.989Z",
+      "sha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "bytes": 39619411
+    },
+    "model": {
+      "name": "Xenova/all-MiniLM-L6-v2",
+      "revision": "751bff37182d3f1213fa05d7196b954e230abad9",
+      "dtype": "q8",
+      "pooling": "mean",
+      "normalized": true
+    },
+    "chunksSha256": "02b217113b8f8c9cdb534a8b00692fc09b35d564df5ce0471c53f36cceac1a5c",
+    "vectorsSha256": "a1415ed66759a8728dbe70d3bd94ebc456bd9f4a7aff69440d6f883e0cd836a2"
+  },
+  "parityRows": [
+    {
+      "query": "How do I make Claude Code send its requests through our company's Coder gateway?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/ai-coder/ai-gateway/clients/vscode",
+        "/ai-coder/ai-gateway/clients/claude-code",
+        "/ai-coder/ai-gateway/clients/kilo-code",
+        "/ai-coder/ai-gateway/clients/cline",
+        "/ai-coder/ai-gateway/clients/factory",
+        "/ai-coder/ai-gateway/clients/opencode",
+        "/support/support-bundle"
+      ],
+      "prototypePageOrder": [
+        "/ai-coder/ai-gateway/clients/vscode",
+        "/ai-coder/ai-gateway/clients/claude-code",
+        "/ai-coder/ai-gateway/clients/kilo-code",
+        "/ai-coder/ai-gateway/clients/cline",
+        "/ai-coder/ai-gateway/clients/factory",
+        "/ai-coder/ai-gateway/clients/opencode",
+        "/support/support-bundle"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "How can I stop each developer's AI requests after they've spent their monthly allowance?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/reference/cli/create",
+        "/reference/cli/external-workspaces_create",
+        "/reference/cli/provisioner_jobs_list",
+        "/admin/security/secrets",
+        "/admin/users/quotas",
+        "/tutorials/faqs",
+        "/admin/templates/startup-coordination/usage"
+      ],
+      "prototypePageOrder": [
+        "/reference/cli/create",
+        "/reference/cli/external-workspaces_create",
+        "/reference/cli/provisioner_jobs_list",
+        "/admin/security/secrets",
+        "/admin/users/quotas",
+        "/tutorials/faqs",
+        "/admin/templates/startup-coordination/usage"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "Does connecting an AI coding tool require giving every developer the company's model provider secret?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/admin/integrations/prometheus",
+        "/ai-coder/ai-gateway/monitoring",
+        "/ai-coder/agents/getting-started",
+        "/reference/api/aiproviders",
+        "/ai-coder/agents/licensing-usage",
+        "/ai-coder/ai-gateway/ai-gateway-proxy/setup",
+        "/ai-coder/ai-governance"
+      ],
+      "prototypePageOrder": [
+        "/admin/integrations/prometheus",
+        "/ai-coder/ai-gateway/monitoring",
+        "/ai-coder/agents/getting-started",
+        "/reference/api/aiproviders",
+        "/ai-coder/agents/licensing-usage",
+        "/ai-coder/ai-gateway/ai-gateway-proxy/setup",
+        "/ai-coder/ai-governance"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "People keep getting signed out about an hour after logging in through the identity provider. How can their sessions stay active?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/admin/users/oidc-auth/refresh-tokens",
+        "/admin/users/oidc-auth",
+        "/admin/users",
+        "/get-started",
+        "/admin/users/idp-sync",
+        "/get-started/customize-your-template/authenticate-to-github",
+        "/tutorials/configuring-okta"
+      ],
+      "prototypePageOrder": [
+        "/admin/users/oidc-auth/refresh-tokens",
+        "/admin/users/oidc-auth",
+        "/admin/users",
+        "/get-started",
+        "/admin/users/idp-sync",
+        "/get-started/customize-your-template/authenticate-to-github",
+        "/tutorials/configuring-okta"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "My workspace connection hangs when I'm on the company VPN. How can I diagnose the network path?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/reference/cli/ssh",
+        "/tutorials/faqs",
+        "/admin/templates/startup-coordination/troubleshooting",
+        "/reference/api/schemas",
+        "/user-guides/desktop",
+        "/reference/cli/provisioner_jobs_list",
+        "/ai-coder/agents/architecture"
+      ],
+      "prototypePageOrder": [
+        "/reference/cli/ssh",
+        "/tutorials/faqs",
+        "/admin/templates/startup-coordination/troubleshooting",
+        "/reference/api/schemas",
+        "/user-guides/desktop",
+        "/reference/cli/provisioner_jobs_list",
+        "/ai-coder/agents/architecture"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "How can I open the web app running inside my remote workspace in a browser on my laptop?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/user-guides/desktop/desktop-connect-sync",
+        "/user-guides/devcontainers/working-with-dev-containers",
+        "/tutorials/template-from-scratch",
+        "/user-guides/workspace-access/antigravity",
+        "/reference/cli/open",
+        "/reference/cli/open_app",
+        "/admin/integrations/island",
+        "/tutorials/best-practices/security-best-practices"
+      ],
+      "prototypePageOrder": [
+        "/user-guides/desktop/desktop-connect-sync",
+        "/user-guides/devcontainers/working-with-dev-containers",
+        "/tutorials/template-from-scratch",
+        "/user-guides/workspace-access/antigravity",
+        "/reference/cli/open",
+        "/reference/cli/open_app",
+        "/admin/integrations/island",
+        "/tutorials/best-practices/security-best-practices"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "How do I keep developers' files when stopping a workspace while deleting the expensive compute?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/support/support-bundle",
+        "/tutorials/faqs",
+        "/reference/api/schemas",
+        "/admin/templates/extending-templates/resource-persistence",
+        "/ai-coder/ide-agents",
+        "/admin/templates/startup-coordination/usage",
+        "/ai-coder/agents/architecture"
+      ],
+      "prototypePageOrder": [
+        "/support/support-bundle",
+        "/tutorials/faqs",
+        "/reference/api/schemas",
+        "/admin/templates/extending-templates/resource-persistence",
+        "/ai-coder/ide-agents",
+        "/admin/templates/startup-coordination/usage",
+        "/ai-coder/agents/architecture"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "Where can I see what failed when a workspace's startup commands exit with an error?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/admin/templates/troubleshooting",
+        "/install/docker",
+        "/ai-coder/agents/architecture",
+        "/ai-coder/agents",
+        "/about/contributing/frontend",
+        "/get-started",
+        "/reference/cli/agent-firewall"
+      ],
+      "prototypePageOrder": [
+        "/admin/templates/troubleshooting",
+        "/install/docker",
+        "/ai-coder/agents/architecture",
+        "/ai-coder/agents",
+        "/about/contributing/frontend",
+        "/get-started",
+        "/reference/cli/agent-firewall"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "How can a template ask developers to choose the machine size and region when they create a workspace?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/ai-coder/agents/tools",
+        "/get-started/customize-your-template/add-a-language",
+        "/about/screenshots",
+        "/user-guides/workspace-access/vscode",
+        "/admin/templates/extending-templates/prebuilt-workspaces",
+        "/reference/api/templatebuilder",
+        "/get-started"
+      ],
+      "prototypePageOrder": [
+        "/ai-coder/agents/tools",
+        "/get-started/customize-your-template/add-a-language",
+        "/about/screenshots",
+        "/user-guides/workspace-access/vscode",
+        "/admin/templates/extending-templates/prebuilt-workspaces",
+        "/reference/api/templatebuilder",
+        "/get-started"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "How do I build my first Ubuntu development workspace in Docker using Terraform?",
+      "kind": "paraphrase",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/tutorials/faqs",
+        "/get-started",
+        "/admin/templates/extending-templates/docker-in-workspaces",
+        "/user-guides/devcontainers",
+        "/admin/networking/workspace-proxies",
+        "/reference/cli/provisioner_jobs_list",
+        "/install/docker",
+        "/about/contributing/CONTRIBUTING"
+      ],
+      "prototypePageOrder": [
+        "/tutorials/faqs",
+        "/get-started",
+        "/admin/templates/extending-templates/docker-in-workspaces",
+        "/user-guides/devcontainers",
+        "/admin/networking/workspace-proxies",
+        "/reference/cli/provisioner_jobs_list",
+        "/install/docker",
+        "/about/contributing/CONTRIBUTING"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "Claude Code",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/ai-coder/ai-gateway/monitoring",
+        "/ai-coder/ai-gateway/clients/claude-code",
+        "/ai-coder/ai-gateway/clients",
+        "/ai-coder/mcp-server",
+        "/ai-coder/agent-firewall/version",
+        "/admin/templates/startup-coordination/usage",
+        "/ai-coder/agents"
+      ],
+      "prototypePageOrder": [
+        "/ai-coder/ai-gateway/monitoring",
+        "/ai-coder/ai-gateway/clients/claude-code",
+        "/ai-coder/ai-gateway/clients",
+        "/ai-coder/mcp-server",
+        "/ai-coder/agent-firewall/version",
+        "/admin/templates/startup-coordination/usage",
+        "/ai-coder/agents"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "AI Governance Cost Control",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/ai-coder/ai-gateway/cost-controls",
+        "/reference/api/schemas",
+        "/tutorials/best-practices/scale-coder",
+        "/ai-coder/ai-gateway/monitoring",
+        "/ai-coder/ai-governance",
+        "/reference/glossary",
+        "/install/releases/esr-2-29-2-34-upgrade",
+        "/install/airgap"
+      ],
+      "prototypePageOrder": [
+        "/ai-coder/ai-gateway/cost-controls",
+        "/reference/api/schemas",
+        "/tutorials/best-practices/scale-coder",
+        "/ai-coder/ai-gateway/monitoring",
+        "/ai-coder/ai-governance",
+        "/reference/glossary",
+        "/install/releases/esr-2-29-2-34-upgrade",
+        "/install/airgap"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "CODER_AI_BUDGET_POLICY",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 4,
+      "upstreamPageOrder": [
+        "/ai-coder/ai-gateway/cost-controls",
+        "/admin/setup/configuration-reference"
+      ],
+      "prototypePageOrder": [
+        "/ai-coder/ai-gateway/cost-controls",
+        "/admin/setup/configuration-reference"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "OpenID Connect",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/admin/users/oidc-auth",
+        "/reference/api/users",
+        "/admin/setup/configuration-reference",
+        "/reference/cli/server",
+        "/admin/users",
+        "/admin/users/oidc-auth/google",
+        "/user-guides/workspace-access/jetbrains/toolbox",
+        "/admin/users/oidc-auth/microsoft",
+        "/reference/glossary",
+        "/user-guides/desktop/desktop-connect-sync"
+      ],
+      "prototypePageOrder": [
+        "/admin/users/oidc-auth",
+        "/reference/api/users",
+        "/admin/setup/configuration-reference",
+        "/reference/cli/server",
+        "/admin/users",
+        "/admin/users/oidc-auth/google",
+        "/user-guides/workspace-access/jetbrains/toolbox",
+        "/admin/users/oidc-auth/microsoft",
+        "/reference/glossary",
+        "/user-guides/desktop/desktop-connect-sync"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "CODER_OIDC_IGNORE_USERINFO",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 6,
+      "upstreamPageOrder": [
+        "/admin/setup/configuration-reference",
+        "/admin/users/idp-sync",
+        "/admin/users/oidc-auth"
+      ],
+      "prototypePageOrder": [
+        "/admin/setup/configuration-reference",
+        "/admin/users/idp-sync",
+        "/admin/users/oidc-auth"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "Port Forwarding",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/user-guides/workspace-access",
+        "/reference/glossary",
+        "/admin/infrastructure/architecture",
+        "/admin/networking/port-forwarding",
+        "/user-guides/devcontainers/working-with-dev-containers",
+        "/user-guides/workspace-access/port-forwarding",
+        "/admin/monitoring/connection-logs",
+        "/user-guides/desktop/desktop-connect-sync",
+        "/user-guides/devcontainers/customizing-dev-containers",
+        "/admin/networking"
+      ],
+      "prototypePageOrder": [
+        "/user-guides/workspace-access",
+        "/reference/glossary",
+        "/admin/infrastructure/architecture",
+        "/admin/networking/port-forwarding",
+        "/user-guides/devcontainers/working-with-dev-containers",
+        "/user-guides/workspace-access/port-forwarding",
+        "/admin/monitoring/connection-logs",
+        "/user-guides/desktop/desktop-connect-sync",
+        "/user-guides/devcontainers/customizing-dev-containers",
+        "/admin/networking"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "STUN and NAT",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/admin/networking/stun",
+        "/admin/networking/troubleshooting",
+        "/admin/setup/configuration-reference",
+        "/reference/cli/server",
+        "/install/airgap",
+        "/reference/api/schemas",
+        "/tutorials/best-practices/security-best-practices"
+      ],
+      "prototypePageOrder": [
+        "/admin/networking/stun",
+        "/admin/networking/troubleshooting",
+        "/admin/setup/configuration-reference",
+        "/reference/cli/server",
+        "/install/airgap",
+        "/reference/api/schemas",
+        "/tutorials/best-practices/security-best-practices"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "Resource persistence",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/admin/templates/extending-templates",
+        "/admin/templates/extending-templates/resource-persistence",
+        "/tutorials/template-from-scratch",
+        "/get-started/customize-your-template/install-command-line-tools",
+        "/ai-coder/agents",
+        "/user-guides/workspace-access/web-terminal",
+        "/ai-coder/agents/architecture",
+        "/admin/security/audit-logs",
+        "/reference/glossary",
+        "/reference/api/schemas"
+      ],
+      "prototypePageOrder": [
+        "/admin/templates/extending-templates",
+        "/admin/templates/extending-templates/resource-persistence",
+        "/tutorials/template-from-scratch",
+        "/get-started/customize-your-template/install-command-line-tools",
+        "/ai-coder/agents",
+        "/user-guides/workspace-access/web-terminal",
+        "/ai-coder/agents/architecture",
+        "/admin/security/audit-logs",
+        "/reference/glossary",
+        "/reference/api/schemas"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "Write a template from scratch",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 60,
+      "upstreamPageOrder": [
+        "/tutorials/template-from-scratch",
+        "/admin/templates/creating-templates",
+        "/about/contributing/templates",
+        "/ai-coder/agents/platform-controls/template-optimization",
+        "/ai-coder/agents",
+        "/admin/security/audit-logs",
+        "/admin/external-auth"
+      ],
+      "prototypePageOrder": [
+        "/tutorials/template-from-scratch",
+        "/admin/templates/creating-templates",
+        "/about/contributing/templates",
+        "/ai-coder/agents/platform-controls/template-optimization",
+        "/ai-coder/agents",
+        "/admin/security/audit-logs",
+        "/admin/external-auth"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    },
+    {
+      "query": "coder_workspace_preset",
+      "kind": "exact",
+      "matches": true,
+      "upstreamDisplayedRows": 4,
+      "upstreamPageOrder": [
+        "/admin/templates/extending-templates/parameters",
+        "/admin/templates/extending-templates/prebuilt-workspaces"
+      ],
+      "prototypePageOrder": [
+        "/admin/templates/extending-templates/parameters",
+        "/admin/templates/extending-templates/prebuilt-workspaces"
+      ],
+      "storedEvaluationKeywordTop5Matches": true
+    }
+  ],
+  "fusionReview": {
+    "metrics": {
+      "all": {
+        "keyword": {
+          "hitsAt5": 14,
+          "queries": 20,
+          "hitAt5": 0.7,
+          "mrrAt5": 0.5166666666666666
+        },
+        "semantic": {
+          "hitsAt5": 16,
+          "queries": 20,
+          "hitAt5": 0.8,
+          "mrrAt5": 0.5725
+        },
+        "hybrid": {
+          "hitsAt5": 17,
+          "queries": 20,
+          "hitAt5": 0.85,
+          "mrrAt5": 0.6283333333333334
+        }
+      },
+      "paraphrase": {
+        "keyword": {
+          "hitsAt5": 4,
+          "queries": 10,
+          "hitAt5": 0.4,
+          "mrrAt5": 0.275
+        },
+        "semantic": {
+          "hitsAt5": 7,
+          "queries": 10,
+          "hitAt5": 0.7,
+          "mrrAt5": 0.575
+        },
+        "hybrid": {
+          "hitsAt5": 7,
+          "queries": 10,
+          "hitAt5": 0.7,
+          "mrrAt5": 0.54
+        }
+      },
+      "exact": {
+        "keyword": {
+          "hitsAt5": 10,
+          "queries": 10,
+          "hitAt5": 1,
+          "mrrAt5": 0.7583333333333334
+        },
+        "semantic": {
+          "hitsAt5": 9,
+          "queries": 10,
+          "hitAt5": 0.9,
+          "mrrAt5": 0.57
+        },
+        "hybrid": {
+          "hitsAt5": 10,
+          "queries": 10,
+          "hitAt5": 1,
+          "mrrAt5": 0.7166666666666667
+        }
+      }
+    },
+    "regressionsComparedWithKeyword": [
+      {
+        "query": "CODER_AI_BUDGET_POLICY",
+        "kind": "exact",
+        "referenceRank": 1,
+        "hybridRank": 2,
+        "losesHitAt5": false
+      },
+      {
+        "query": "Write a template from scratch",
+        "kind": "exact",
+        "referenceRank": 1,
+        "hybridRank": 3,
+        "losesHitAt5": false
+      },
+      {
+        "query": "coder_workspace_preset",
+        "kind": "exact",
+        "referenceRank": 1,
+        "hybridRank": 2,
+        "losesHitAt5": false
+      }
+    ],
+    "regressionsComparedWithSemantic": [
+      {
+        "query": "Does connecting an AI coding tool require giving every developer the company's model provider secret?",
+        "kind": "paraphrase",
+        "referenceRank": 7,
+        "hybridRank": 12,
+        "losesHitAt5": false
+      },
+      {
+        "query": "My workspace connection hangs when I'm on the company VPN. How can I diagnose the network path?",
+        "kind": "paraphrase",
+        "referenceRank": 4,
+        "hybridRank": 7,
+        "losesHitAt5": true
+      },
+      {
+        "query": "How can I open the web app running inside my remote workspace in a browser on my laptop?",
+        "kind": "paraphrase",
+        "referenceRank": 21,
+        "hybridRank": 24,
+        "losesHitAt5": false
+      },
+      {
+        "query": "How can a template ask developers to choose the machine size and region when they create a workspace?",
+        "kind": "paraphrase",
+        "referenceRank": 1,
+        "hybridRank": 5,
+        "losesHitAt5": false
+      },
+      {
+        "query": "How do I build my first Ubuntu development workspace in Docker using Terraform?",
+        "kind": "paraphrase",
+        "referenceRank": 1,
+        "hybridRank": 5,
+        "losesHitAt5": false
+      }
+    ],
+    "findings": [
+      "Hybrid improves hit@5 over keyword from 14/20 to 17/20 and retains every keyword top-five success in this set.",
+      "Exact-query MRR@5 falls from 0.7583 for keyword to 0.7167 for hybrid: CODER_AI_BUDGET_POLICY moves 1 to 2, Write a template from scratch moves 1 to 3, and coder_workspace_preset moves 1 to 2.",
+      "Hybrid loses the semantic top-five success on VPN troubleshooting, moving the first expected page from rank 4 to rank 7.",
+      "Two paraphrases with semantic rank 1 (choosing machine size/region and building the first Docker workspace) fall to hybrid rank 5.",
+      "AI-client authentication and local-browser access to a workspace web app remain outside the top five in every mode under these labels."
+    ],
+    "recommendation": "Keep these regressions visible. Do not add query-specific rules or tune against these 20 examples. Gather a larger held-out set of real questions and exact navigational queries, then evaluate any general exact-title/identifier protection or global fusion-weight changes against both relevance and latency. Preserve keyword fallback.",
+    "rows": [
+      {
+        "query": "How do I make Claude Code send its requests through our company's Coder gateway?",
+        "kind": "paraphrase",
+        "expected": [
+          "/ai-coder/ai-gateway/clients/claude-code"
+        ],
+        "ranks": {
+          "keyword": 2,
+          "semantic": 1,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "How can I stop each developer's AI requests after they've spent their monthly allowance?",
+        "kind": "paraphrase",
+        "expected": [
+          "/ai-coder/ai-gateway/cost-controls"
+        ],
+        "ranks": {
+          "keyword": null,
+          "semantic": 1,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "Does connecting an AI coding tool require giving every developer the company's model provider secret?",
+        "kind": "paraphrase",
+        "expected": [
+          "/ai-coder/ai-gateway/auth"
+        ],
+        "ranks": {
+          "keyword": null,
+          "semantic": 7,
+          "hybrid": 12
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "People keep getting signed out about an hour after logging in through the identity provider. How can their sessions stay active?",
+        "kind": "paraphrase",
+        "expected": [
+          "/admin/users/oidc-auth/refresh-tokens",
+          "/admin/users/oidc-auth"
+        ],
+        "ranks": {
+          "keyword": 1,
+          "semantic": 1,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "My workspace connection hangs when I'm on the company VPN. How can I diagnose the network path?",
+        "kind": "paraphrase",
+        "expected": [
+          "/admin/networking/troubleshooting",
+          "/admin/networking/stun"
+        ],
+        "ranks": {
+          "keyword": null,
+          "semantic": 4,
+          "hybrid": 7
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "How can I open the web app running inside my remote workspace in a browser on my laptop?",
+        "kind": "paraphrase",
+        "expected": [
+          "/admin/networking/port-forwarding"
+        ],
+        "ranks": {
+          "keyword": null,
+          "semantic": 21,
+          "hybrid": 24
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "How do I keep developers' files when stopping a workspace while deleting the expensive compute?",
+        "kind": "paraphrase",
+        "expected": [
+          "/admin/templates/extending-templates/resource-persistence",
+          "/tutorials/template-from-scratch"
+        ],
+        "ranks": {
+          "keyword": 4,
+          "semantic": 7,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "Where can I see what failed when a workspace's startup commands exit with an error?",
+        "kind": "paraphrase",
+        "expected": [
+          "/admin/templates/troubleshooting"
+        ],
+        "ranks": {
+          "keyword": 1,
+          "semantic": 2,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "How can a template ask developers to choose the machine size and region when they create a workspace?",
+        "kind": "paraphrase",
+        "expected": [
+          "/admin/templates/extending-templates/parameters"
+        ],
+        "ranks": {
+          "keyword": null,
+          "semantic": 1,
+          "hybrid": 5
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "How do I build my first Ubuntu development workspace in Docker using Terraform?",
+        "kind": "paraphrase",
+        "expected": [
+          "/tutorials/template-from-scratch"
+        ],
+        "ranks": {
+          "keyword": null,
+          "semantic": 1,
+          "hybrid": 5
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "Claude Code",
+        "kind": "exact",
+        "expected": [
+          "/ai-coder/ai-gateway/clients/claude-code"
+        ],
+        "ranks": {
+          "keyword": 2,
+          "semantic": 2,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "AI Governance Cost Control",
+        "kind": "exact",
+        "expected": [
+          "/ai-coder/ai-gateway/cost-controls"
+        ],
+        "ranks": {
+          "keyword": 1,
+          "semantic": 1,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "CODER_AI_BUDGET_POLICY",
+        "kind": "exact",
+        "expected": [
+          "/ai-coder/ai-gateway/cost-controls"
+        ],
+        "ranks": {
+          "keyword": 1,
+          "semantic": 3,
+          "hybrid": 2
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "OpenID Connect",
+        "kind": "exact",
+        "expected": [
+          "/admin/users/oidc-auth"
+        ],
+        "ranks": {
+          "keyword": 1,
+          "semantic": 1,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "CODER_OIDC_IGNORE_USERINFO",
+        "kind": "exact",
+        "expected": [
+          "/admin/users/oidc-auth"
+        ],
+        "ranks": {
+          "keyword": 3,
+          "semantic": 3,
+          "hybrid": 3
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "Port Forwarding",
+        "kind": "exact",
+        "expected": [
+          "/admin/networking/port-forwarding"
+        ],
+        "ranks": {
+          "keyword": 4,
+          "semantic": 1,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "STUN and NAT",
+        "kind": "exact",
+        "expected": [
+          "/admin/networking/stun"
+        ],
+        "ranks": {
+          "keyword": 1,
+          "semantic": 1,
+          "hybrid": 1
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "Resource persistence",
+        "kind": "exact",
+        "expected": [
+          "/admin/templates/extending-templates/resource-persistence"
+        ],
+        "ranks": {
+          "keyword": 2,
+          "semantic": 3,
+          "hybrid": 2
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "Write a template from scratch",
+        "kind": "exact",
+        "expected": [
+          "/tutorials/template-from-scratch"
+        ],
+        "ranks": {
+          "keyword": 1,
+          "semantic": 7,
+          "hybrid": 3
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      },
+      {
+        "query": "coder_workspace_preset",
+        "kind": "exact",
+        "expected": [
+          "/admin/templates/extending-templates/parameters"
+        ],
+        "ranks": {
+          "keyword": 1,
+          "semantic": 5,
+          "hybrid": 2
+        },
+        "matchesStoredRanks": true,
+        "matchesStoredTop5": {
+          "keyword": true,
+          "semantic": true,
+          "hybrid": true
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Parity is demonstrated for the installed Fumadocs 16.15.11 implementation at the recorded docs-engine commit and the captured local export, not independently established for the currently deployed website.",
+    "Only page ordering is equivalent: the prototype deliberately presents one excerpt per page rather than upstream highlighted page, heading, and text rows.",
+    "Empty queries, whitespace-only queries, tag/locale filtering, and search overrides are outside this check. The prototype intentionally returns no results for blank input.",
+    "The 20 source-grounded synthetic English labels are small and incomplete; a page absent from expected is not proven irrelevant. No query-specific tuning was performed.",
+    "Exact-search coverage includes only identifiers present in the captured index; code-only identifiers omitted by the source export cannot be retrieved from this corpus."
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "checkedAt": "2026-09-17",
+  "servedFrom": "http://127.0.0.1:4173",
+  "build": "npm run build + npm run preview (static artifact)",
+  "status": "Keyword and hybrid results rendered successfully",
+  "query": "How can I stop each developer's AI requests after they've spent their monthly allowance?",
+  "topHybrid": "/ai-coder/ai-gateway/cost-controls#notifications",
+  "locallyServedInitializationSeconds": 0.59,
+  "observedQueryEmbeddingMs": 18,
+  "observedVectorAndFusionMs": 5,
+  "observedKeywordMs": 19,
+  "networkOrigins": [
+    "http://127.0.0.1:4173"
+  ],
+  "responsiveCheck": {
+    "actualViewportWidth": 500,
+    "documentWidth": 485,
+    "columns": 1
+  },
+  "notes": [
+    "Initialization uses localhost/cached assets; not a cold internet transfer benchmark.",
+    "Responsive width is Firefox's observed 500px minimum, not a physical mobile-device performance test.",
+    "Model loading failures encountered during development preserved keyword results; configuration fixed before this static build."
+  ]
+}

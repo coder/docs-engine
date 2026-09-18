@@ -87,9 +87,10 @@ A non-Next host instead composes `DocsProvider` with `options.provider` set to f
 
 ### Search
 
-Search works the same way in every target and never runs on a server.
+Search never runs on a server. The public docs site uses hybrid retrieval; offline and embedded defaults retain keyword search.
 `createDocsSearchRoute` (`@coder/docs-next`) builds an Orama index at build time through Fumadocs' `staticGET`, and the static export writes it out as the file `api/search`.
 `DocsProvider` configures the Fumadocs client with `type: "static"`, so the browser downloads that file and runs every query locally.
+For `apps/docs`, `search.hybrid` selects a custom dialog built from the same Fumadocs primitives. `@coder/docs-search` embeds the final sanitized export after stitching and emits a sibling static `api/search-semantic/` tree. A module worker loads the pinned local MiniLM model on first opening, embeds queries, scans normalized vectors, and combines page ranks with fixed 75% vector / 25% keyword reciprocal-rank fusion. Titles and headings lead section embeddings to support short queries. Keyword results remain available during model startup or on failure. All model/runtime/index assets are local and content-hashed; the site's CSP permits WebAssembly compilation. See `packages/docs-search/README.md` for model preparation, reproduction, and the external coder.com proxy's corresponding CSP requirement. Fumadocs 16.15.11 uses ZBSearch internally; older repository prose calls it Orama.
 On the public site each build pass indexes only its own version and the stitch keeps the latest pass's file, so public search covers the latest version only; the other versions have no index (refer to the open decision on the search index shape).
 
 ## The content pipeline

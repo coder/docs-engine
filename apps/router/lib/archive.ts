@@ -51,7 +51,7 @@ const SECURITY: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "content-security-policy":
-    "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
 };
 const SVG_CSP = "sandbox; frame-ancestors 'self'";
 
@@ -72,7 +72,13 @@ function isFingerprintedAsset(key: string, prefix: string): boolean {
   const rest = prefix && key.startsWith(`${prefix}/`) ? key.slice(prefix.length + 1) : key;
   const segments = rest.split("/");
   const nextIndex = segments.indexOf("_next");
-  return nextIndex !== -1 && nextIndex <= 2 && segments[nextIndex + 1] === "static";
+  if (nextIndex !== -1 && nextIndex <= 2 && segments[nextIndex + 1] === "static") return true;
+  const apiIndex = segments.indexOf("api");
+  return apiIndex !== -1 && apiIndex <= 2 &&
+    segments[apiIndex + 1] === "search-semantic" &&
+    segments[apiIndex + 2] === "immutable" &&
+    /^[a-f0-9]{64}$/.test(segments[apiIndex + 3] ?? "") &&
+    segments.length > apiIndex + 4;
 }
 
 function cacheControlFor(key: string, prefix: string): string {
@@ -93,7 +99,7 @@ function baseHeadersFor(key: string, prefix: string): Headers {
 /**
  * The response headers for an archive object: the same security header sets
  * `apps/docs/vercel.json` applies to its own output, plus a cache rule that
- * treats build-fingerprinted `_next/static/` assets as immutable and
+ * treats build-fingerprinted `_next/static/` and semantic search assets as immutable and
  * everything else (pages, and unfingerprinted assets like `favicon.ico`) as
  * short-lived so a republish is picked up within a minute.
  */

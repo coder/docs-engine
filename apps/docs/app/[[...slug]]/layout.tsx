@@ -1,8 +1,8 @@
+import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
+import { versions } from "@/lib/versions";
 import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
 import { BetaBanner, VersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
-import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
-import { versions } from "@/lib/versions";
 import {
   normalizeBasePath,
   singleVersionFromEnv,
@@ -69,7 +69,9 @@ export default async function VersionedLayout({
           slug={resolved?.slug ?? []}
         />
       }
-      providerOptions={{ search: { from: searchFrom } }}
+      providerOptions={{
+        search: { from: searchFrom, hybrid: process.env.DOCS_SEMANTIC_SEARCH !== "0" },
+      }}
     >
       {children}
     </DocsShell>

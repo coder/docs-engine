@@ -27,7 +27,8 @@
     "publish:verify": "node --import tsx scripts/publish/verify.mjs",
     "publish:mirror": "node --import tsx scripts/publish/mirror.mjs",
     "publish:cleanup": "node --import tsx scripts/publish/cleanup.mjs",
-    "publish:reconcile": "node --import tsx scripts/publish/reconcile.mjs"
+    "publish:reconcile": "node --import tsx scripts/publish/reconcile.mjs",
+    "preview": "node scripts/serve-static.mjs"
   },
   "dependencies": {
     "@coder/docs-build": "workspace:*",
@@ -44,7 +45,8 @@
     "fumadocs-ui": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "@coder/docs-search": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",

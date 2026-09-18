@@ -1,12 +1,14 @@
 "use client";
 import {
   DocsContextProvider,
-  FAIL_CLOSED_DOCS_RENDER_CONTEXT,
   type DocsContextSource,
+  FAIL_CLOSED_DOCS_RENDER_CONTEXT,
 } from "@coder/docs-ui";
 import type { SearchProviderProps } from "fumadocs-ui/contexts/search";
 import { RootProvider } from "fumadocs-ui/provider/next";
-import type { ComponentProps, ComponentType, ReactNode } from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, lazy } from "react";
+
+const HybridSearchDialog = lazy(() => import("./hybrid-search-dialog.js"));
 
 /** Props accepted by the fumadocs Next.js `RootProvider` (the default `provider`). */
 type FumadocsRootProviderProps = ComponentProps<typeof RootProvider>;
@@ -37,6 +39,14 @@ export interface DocsProviderOptions {
      * @defaultValue fumadocs' own default, `/api/search`
      */
     from?: string;
+    /**
+     * Use build-time vectors (75%) with keyword search (25%) in the native
+     * search dialog. Loads automatically on first opening and falls back to
+     * keyword search when semantic assets are unavailable.
+     *
+     * @defaultValue `false`
+     */
+    hybrid?: boolean;
   };
   /**
    * Forwarded verbatim to the underlying provider's `theme` prop (fumadocs
@@ -63,6 +73,10 @@ function buildSearchProp(
   if (search?.from !== undefined) options.api = search.from;
 
   const prop: NonNullable<FumadocsRootProviderProps["search"]> = { options };
+  if (search?.hybrid) {
+    prop.SearchDialog = HybridSearchDialog;
+    prop.preload = false;
+  }
   if (search?.enabled !== undefined) prop.enabled = search.enabled;
   if (search?.hotKey !== undefined) prop.hotKey = search.hotKey;
   return prop;

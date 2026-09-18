@@ -1,6 +1,6 @@
 // Lay the single-version export out as the URL tree the router serves:
 //   out/**                       -> .archive/<basePath>/**
-//   out/_next/**, out/api/search -> .archive/<assetPrefix>/...
+//   out/_next/**, out/api/search* -> .archive/<assetPrefix>/...
 //   .archive/_publish.json       -> every file with its SHA-256 and content type
 // Requires a completed build (out/ present) in single-version mode and
 // DOCS_ENGINE_SHA (the docs-engine commit doing the build).

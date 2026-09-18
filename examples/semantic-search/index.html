@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Coder docs · Semantic search prototype</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <div class="shell">
+      <header><a class="brand" href="https://coder.com/beta-docs/">[ coder / ]</a><span class="pill">LOCAL PROTOTYPE</span><span class="privacy">Queries stay in your browser</span></header>
+      <main>
+        <div class="eyebrow">DOCUMENTATION SEARCH</div>
+        <h1>Search by meaning.</h1>
+        <p class="intro">Compare today’s keyword search with a hybrid of keywords and precomputed document embeddings.</p>
+        <form id="search-form">
+          <label class="sr-only" for="query">Search Coder documentation</label>
+          <input id="query" type="search" maxlength="500" autocomplete="off" value="How do I make Claude Code send its requests through our company's Coder gateway?" placeholder="Ask a question about Coder…" />
+          <button id="search-button" type="submit" disabled>Search <span aria-hidden="true">↗</span></button>
+        </form>
+        <div class="examples" aria-label="Example searches">
+          <button type="button" data-query="How do I make Claude Code send its requests through our company's Coder gateway?">Claude Code &amp; AI Gateway</button>
+          <button type="button" data-query="How can I stop each developer's AI requests after they've spent their monthly allowance?">Limit AI spending</button>
+          <button type="button" data-query="How can I open the web app running inside my remote workspace in a browser on my laptop?">Open a workspace app</button>
+          <button type="button" data-query="CODER_OIDC_IGNORE_USERINFO">Exact configuration name</button>
+        </div>
+        <div class="control-bar">
+          <p id="status" role="status">Loading the existing keyword index…</p>
+          <button id="enable" type="button" disabled>Enable semantic search</button>
+        </div>
+        <div class="metrics"><span id="corpus">Reading corpus…</span><span id="cold">Model loads on demand · ~23 MB weights</span><span id="timing">Build once. Embed only the query.</span></div>
+        <div class="columns">
+          <section aria-labelledby="keyword-heading"><div class="column-heading"><div><span class="step">01 / BASELINE</span><h2 id="keyword-heading">Current keyword search</h2></div><span class="tag">Fumadocs</span></div><ol id="keyword-results" class="results"><li class="empty">Results will appear here.</li></ol></section>
+          <section aria-labelledby="semantic-heading"><div class="column-heading"><div><span class="step">02 / MEANING</span><h2 id="semantic-heading">Vectors only</h2></div><span class="tag">MiniLM</span></div><ol id="semantic-results" class="results"><li class="empty">Enable semantic search to load the local model.</li></ol></section>
+          <section class="hybrid" aria-labelledby="hybrid-heading"><div class="column-heading"><div><span class="step">03 / COMBINED</span><h2 id="hybrid-heading">Hybrid search</h2></div><span class="tag recommended">Proposed</span></div><ol id="hybrid-results" class="results"><li class="empty">Combines keyword and semantic rankings.</li></ol></section>
+        </div>
+        <p class="note">Same captured documentation in all three columns. Results link to the live docs. Semantic scores indicate similarity, not factual confidence. No generated answers.</p>
+      </main>
+      <footer><span>Build-time embeddings · Local query inference · No API keys</span><span>Prototype for discussion with Nick Vigilante</span></footer>
+    </div>
+    <script type="module" src="/src/main.mjs"></script>
+  </body>
+</html>

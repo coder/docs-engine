@@ -1,0 +1,1483 @@
+{
+  "measuredAt": "2026-09-17T22:59:40.526Z",
+  "environment": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:155.0) Gecko/20100101 Firefox/155.0",
+  "sourceSha256": "9dbee4f491961d80397cbee475a575c050fc1b87a5ced12539fe51fda4c94e44",
+  "weights": {
+    "vector": 0.75,
+    "keyword": 0.25
+  },
+  "initializationMs": 572,
+  "timingNote": "Localhost/cached assets on Apple M5. Query times include worker messaging, keyword search, WASM embedding, vector scan and fusion; exclude UI debounce. Not internet download latency.",
+  "queryMedianMs": 10,
+  "queryP95Ms": 15,
+  "relevanceQueries": 36,
+  "hitsAt5": 30,
+  "exactHitsAt5": 12,
+  "wasmContentType": "application/wasm",
+  "rows": [
+    {
+      "query": "AI budget",
+      "expected": [
+        "/ai-coder/ai-gateway/cost-controls",
+        "/ai-coder/agents/platform-controls/spend-management"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 16,
+      "top5": [
+        {
+          "pageId": "/ai-coder/ai-gateway/cost-controls",
+          "title": "AI Governance Cost Control",
+          "url": "/ai-coder/ai-gateway/cost-controls#user-override"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#ai-budget-period"
+        },
+        {
+          "pageId": "/ai-coder/agents/platform-controls/spend-management",
+          "title": "Spend management (Premium)",
+          "url": "/ai-coder/agents/platform-controls/spend-management#budgets"
+        },
+        {
+          "pageId": "/ai-coder/agents/models",
+          "title": "Models",
+          "url": "/ai-coder/agents/models#google"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--ai-budget-policy"
+        }
+      ]
+    },
+    {
+      "query": "Claude gateway",
+      "expected": [
+        "/ai-coder/ai-gateway/clients/claude-code"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 11,
+      "top5": [
+        {
+          "pageId": "/ai-coder/ai-gateway/clients/claude-code",
+          "title": "Claude Code",
+          "url": "/ai-coder/ai-gateway/clients/claude-code"
+        },
+        {
+          "pageId": "/ai-coder/ai-gateway/standalone",
+          "title": "Deploy AI Gateway as a standalone service",
+          "url": "/ai-coder/ai-gateway/standalone#direct-ai-clients"
+        },
+        {
+          "pageId": "/ai-coder/agent-relay/claude-code",
+          "title": "Agent Relay for Claude Code",
+          "url": "/ai-coder/agent-relay/claude-code#get-started"
+        },
+        {
+          "pageId": "/ai-coder/ai-gateway/clients",
+          "title": "Client Configuration",
+          "url": "/ai-coder/ai-gateway/clients#authentication"
+        },
+        {
+          "pageId": "/ai-coder/ai-gateway/monitoring",
+          "title": "Monitoring",
+          "url": "/ai-coder/ai-gateway/monitoring#standalone-gateway-monitoring"
+        }
+      ]
+    },
+    {
+      "query": "VPN timeout",
+      "expected": [
+        "/admin/networking/troubleshooting",
+        "/admin/networking/stun"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 11,
+      "top5": [
+        {
+          "pageId": "/admin/networking/troubleshooting",
+          "title": "Troubleshooting",
+          "url": "/admin/networking/troubleshooting#vpns"
+        },
+        {
+          "pageId": "/user-guides/desktop",
+          "title": "Coder Desktop",
+          "url": "/user-guides/desktop#recover-from-a-stale-tunnel"
+        },
+        {
+          "pageId": "/reference/cli/ping",
+          "title": "ping",
+          "url": "/reference/cli/ping#-t---timeout"
+        },
+        {
+          "pageId": "/admin/networking/stun",
+          "title": "STUN and NAT",
+          "url": "/admin/networking/stun#direct-connections-with-vpn-and-nat-hairpinning"
+        },
+        {
+          "pageId": "/ai-coder/mcp-server",
+          "title": "MCP Server",
+          "url": "/ai-coder/mcp-server#connection-timeouts"
+        }
+      ]
+    },
+    {
+      "query": "workspace files",
+      "expected": [
+        "/user-guides/workspace-access/filebrowser",
+        "/user-guides/desktop/desktop-connect-sync"
+      ],
+      "kind": "short-topic",
+      "rank": 3,
+      "elapsedMs": 12,
+      "top5": [
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#workspace-prebuilds"
+        },
+        {
+          "pageId": "/user-guides/workspace-access/emacs-tramp",
+          "title": "Emacs TRAMP",
+          "url": "/user-guides/workspace-access/emacs-tramp#directory-tracking"
+        },
+        {
+          "pageId": "/user-guides/workspace-access/filebrowser",
+          "title": "File Browser",
+          "url": "/user-guides/workspace-access/filebrowser"
+        },
+        {
+          "pageId": "/reference/cli/open",
+          "title": "open",
+          "url": "/reference/cli/open"
+        },
+        {
+          "pageId": "/reference/cli/open_app",
+          "title": "open app",
+          "url": "/reference/cli/open_app"
+        }
+      ]
+    },
+    {
+      "query": "idle shutdown",
+      "expected": [
+        "/user-guides/workspace-scheduling",
+        "/admin/templates/managing-templates/schedule",
+        "/user-guides/workspace-lifecycle"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 11,
+      "top5": [
+        {
+          "pageId": "/user-guides/workspace-scheduling",
+          "title": "Manage workspace schedules",
+          "url": "/user-guides/workspace-scheduling#activity-detection"
+        },
+        {
+          "pageId": "/reference/cli/templates_edit",
+          "title": "templates edit",
+          "url": "/reference/cli/templates_edit#--activity-bump"
+        },
+        {
+          "pageId": "/reference/cli/ssh",
+          "title": "ssh",
+          "url": "/reference/cli/ssh#--workspace-poll-interval"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--postgres-conn-max-idle"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#postgres-connection-max-idle"
+        }
+      ]
+    },
+    {
+      "query": "keep disk",
+      "expected": [
+        "/admin/templates/extending-templates/resource-persistence",
+        "/tutorials/template-from-scratch"
+      ],
+      "kind": "short-topic",
+      "rank": 17,
+      "elapsedMs": 8,
+      "top5": [
+        {
+          "pageId": "/reference/cli/stat_disk",
+          "title": "stat disk",
+          "url": "/reference/cli/stat_disk#options"
+        },
+        {
+          "pageId": "/admin/setup/data-retention",
+          "title": "Data Retention",
+          "url": "/admin/setup/data-retention#keeping-data-indefinitely"
+        },
+        {
+          "pageId": "/admin/monitoring/notifications",
+          "title": "Notifications",
+          "url": "/admin/monitoring/notifications#configure-oomood-notifications"
+        },
+        {
+          "pageId": "/user-guides/user-secrets",
+          "title": "User secrets",
+          "url": "/user-guides/user-secrets#file-secrets"
+        },
+        {
+          "pageId": "/ai-coder/agents/platform-controls/chat-auto-archive",
+          "title": "Conversation auto-archive",
+          "url": "/ai-coder/agents/platform-controls/chat-auto-archive#interaction-with-retention"
+        }
+      ]
+    },
+    {
+      "query": "login expires",
+      "expected": [
+        "/admin/users/oidc-auth/refresh-tokens",
+        "/admin/users/sessions-tokens"
+      ],
+      "kind": "short-topic",
+      "rank": 11,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/reference/api/schemas",
+          "title": "Schemas",
+          "url": "/reference/api/schemas#properties-3"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--disable-session-expiry-refresh"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#disable-session-expiry-refresh"
+        },
+        {
+          "pageId": "/admin/users/oidc-auth",
+          "title": "OpenID Connect",
+          "url": "/admin/users/oidc-auth#configure-refresh-tokens"
+        },
+        {
+          "pageId": "/admin/users",
+          "title": "Users",
+          "url": "/admin/users#dormant-user"
+        }
+      ]
+    },
+    {
+      "query": "startup failed",
+      "expected": [
+        "/admin/templates/troubleshooting",
+        "/admin/templates/startup-coordination/troubleshooting"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/admin/templates/troubleshooting",
+          "title": "Troubleshoot templates",
+          "url": "/admin/templates/troubleshooting#startup-script-exited-with-an-error"
+        },
+        {
+          "pageId": "/admin/templates/startup-coordination/troubleshooting",
+          "title": "Workspace startup coordination troubleshooting",
+          "url": "/admin/templates/startup-coordination/troubleshooting#cycle-detected"
+        },
+        {
+          "pageId": "/about/contributing/templates",
+          "title": "Contribute templates",
+          "url": "/about/contributing/templates#platform-specific"
+        },
+        {
+          "pageId": "/user-guides/devcontainers/troubleshooting-dev-containers",
+          "title": "Troubleshooting dev containers",
+          "url": "/user-guides/devcontainers/troubleshooting-dev-containers#dev-container-not-starting"
+        },
+        {
+          "pageId": "/admin/monitoring/health-check",
+          "title": "Deployment health",
+          "url": "/admin/monitoring/health-check#database-ping-failed"
+        }
+      ]
+    },
+    {
+      "query": "choose instance size",
+      "expected": [
+        "/admin/templates/extending-templates/parameters",
+        "/admin/templates/extending-templates/dynamic-parameters"
+      ],
+      "kind": "short-topic",
+      "rank": 13,
+      "elapsedMs": 9,
+      "top5": [
+        {
+          "pageId": "/admin/infrastructure/validated-architectures/10k-users",
+          "title": "Reference architecture: up to 10,000 users",
+          "url": "/admin/infrastructure/validated-architectures/10k-users#footnotes-for-aws-instance-types"
+        },
+        {
+          "pageId": "/admin/infrastructure/validated-architectures/3k-users",
+          "title": "Reference architecture: up to 3,000 users",
+          "url": "/admin/infrastructure/validated-architectures/3k-users#footnotes-for-aws-instance-types"
+        },
+        {
+          "pageId": "/admin/infrastructure/validated-architectures",
+          "title": "Coder Validated Architecture",
+          "url": "/admin/infrastructure/validated-architectures#aws-instance-types"
+        },
+        {
+          "pageId": "/admin/infrastructure/validated-architectures/2k-users",
+          "title": "Reference architecture: up to 2,000 users",
+          "url": "/admin/infrastructure/validated-architectures/2k-users#footnotes-for-aws-instance-types"
+        },
+        {
+          "pageId": "/admin/infrastructure/scale-utility",
+          "title": "Scale tests and utilities",
+          "url": "/admin/infrastructure/scale-utility#kubernetes-cluster"
+        }
+      ]
+    },
+    {
+      "query": "local browser app",
+      "expected": [
+        "/user-guides/workspace-access/port-forwarding",
+        "/admin/networking/port-forwarding"
+      ],
+      "kind": "short-topic",
+      "rank": 9,
+      "elapsedMs": 11,
+      "top5": [
+        {
+          "pageId": "/user-guides/desktop/desktop-connect-sync",
+          "title": "Coder Desktop Connect and Sync",
+          "url": "/user-guides/desktop/desktop-connect-sync#accessing-web-apps-in-a-secure-browser-context"
+        },
+        {
+          "pageId": "/admin/integrations/island",
+          "title": "Island browser integration",
+          "url": "/admin/integrations/island#general-configuration"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#browser-only"
+        },
+        {
+          "pageId": "/admin/networking",
+          "title": "Networking",
+          "url": "/admin/networking#browser-only-connections"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--browser-only"
+        }
+      ]
+    },
+    {
+      "query": "Kubernetes install",
+      "expected": [
+        "/install/kubernetes"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/install/kubernetes",
+          "title": "Install Coder on Kubernetes",
+          "url": "/install/kubernetes#load-balancing-considerations"
+        },
+        {
+          "pageId": "/admin/networking/high-availability",
+          "title": "High Availability",
+          "url": "/admin/networking/high-availability#up-next"
+        },
+        {
+          "pageId": "/install/rancher",
+          "title": "Deploy Coder on Rancher",
+          "url": "/install/rancher#requirements"
+        },
+        {
+          "pageId": "/admin/integrations/multiple-kube-clusters",
+          "title": "Additional clusters",
+          "url": "/admin/integrations/multiple-kube-clusters#modify-the-kubernetes-template"
+        },
+        {
+          "pageId": "/admin/integrations/kubernetes-logs",
+          "title": "Kubernetes event logs",
+          "url": "/admin/integrations/kubernetes-logs#normal-pod-deployment"
+        }
+      ]
+    },
+    {
+      "query": "private repo",
+      "expected": [
+        "/get-started/customize-your-template/authenticate-to-github",
+        "/tutorials/cloning-git-repositories",
+        "/admin/external-auth"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 11,
+      "top5": [
+        {
+          "pageId": "/get-started/customize-your-template/authenticate-to-github",
+          "title": "Clone private repositories",
+          "url": "/get-started/customize-your-template/authenticate-to-github#what-youll-do"
+        },
+        {
+          "pageId": "/admin/templates/extending-templates/modules",
+          "title": "Reuse template code",
+          "url": "/admin/templates/extending-templates/modules#private-git-repository"
+        },
+        {
+          "pageId": "/get-started/customize-your-template/install-command-line-tools",
+          "title": "Install your own command-line tools",
+          "url": "/get-started/customize-your-template/install-command-line-tools#whats-next"
+        },
+        {
+          "pageId": "/admin/external-auth",
+          "title": "External Authentication",
+          "url": "/admin/external-auth#configure-a-github-oauth-app"
+        },
+        {
+          "pageId": "/admin/templates/open-in-coder",
+          "title": "Open in Coder",
+          "url": "/admin/templates/open-in-coder#modify-your-template-to-auto-clone-repos"
+        }
+      ]
+    },
+    {
+      "query": "deploy offline",
+      "expected": [
+        "/install/airgap"
+      ],
+      "kind": "short-topic",
+      "rank": 3,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/admin/templates/extending-templates/modules",
+          "title": "Reuse template code",
+          "url": "/admin/templates/extending-templates/modules#offline-installations"
+        },
+        {
+          "pageId": "/reference/cli/provisioner_list",
+          "title": "provisioner list",
+          "url": "/reference/cli/provisioner_list#-f---show-offline"
+        },
+        {
+          "pageId": "/install/airgap",
+          "title": "Air-gapped Deployments",
+          "url": "/install/airgap#jetbrains-ides"
+        },
+        {
+          "pageId": "/install/registry-mirror-artifactory",
+          "title": "Mirror the Coder Registry with JFrog Artifactory",
+          "url": "/install/registry-mirror-artifactory"
+        },
+        {
+          "pageId": "/tutorials/faqs",
+          "title": "FAQs",
+          "url": "/tutorials/faqs#can-i-run-coder-in-an-air-gapped-or-offline-mode-no-internet"
+        }
+      ]
+    },
+    {
+      "query": "publish template CI",
+      "expected": [
+        "/admin/templates/managing-templates/change-management",
+        "/tutorials/testing-templates"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/tutorials/testing-templates",
+          "title": "Test and publish Coder templates through CI/CD",
+          "url": "/tutorials/testing-templates#overview"
+        },
+        {
+          "pageId": "/admin/templates/managing-templates/change-management",
+          "title": "Template change management",
+          "url": "/admin/templates/managing-templates/change-management#testing-and-publishing-coder-templates-in-cicd"
+        },
+        {
+          "pageId": "/admin/templates",
+          "title": "Template",
+          "url": "/admin/templates"
+        },
+        {
+          "pageId": "/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+          "title": "Add an Envbuilder template",
+          "url": "/admin/integrations/devcontainers/envbuilder/add-envbuilder"
+        },
+        {
+          "pageId": "/admin/templates/extending-templates/prebuilt-workspaces",
+          "title": "Prebuilt workspaces",
+          "url": "/admin/templates/extending-templates/prebuilt-workspaces#monitoring-and-observability"
+        }
+      ]
+    },
+    {
+      "query": "encrypted database",
+      "expected": [
+        "/admin/security/database-encryption"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 8,
+      "top5": [
+        {
+          "pageId": "/admin/security/database-encryption",
+          "title": "Database Encryption",
+          "url": "/admin/security/database-encryption#next-steps"
+        },
+        {
+          "pageId": "/reference/cli/server_dbcrypt",
+          "title": "server dbcrypt",
+          "url": "/reference/cli/server_dbcrypt"
+        },
+        {
+          "pageId": "/reference/cli/server_dbcrypt_decrypt",
+          "title": "server dbcrypt decrypt",
+          "url": "/reference/cli/server_dbcrypt_decrypt"
+        },
+        {
+          "pageId": "/reference/cli/server_dbcrypt_delete",
+          "title": "server dbcrypt delete",
+          "url": "/reference/cli/server_dbcrypt_delete#-y---yes"
+        },
+        {
+          "pageId": "/tutorials/best-practices/security-best-practices",
+          "title": "Security - best practices",
+          "url": "/tutorials/best-practices/security-best-practices#encryption-at-rest-4"
+        }
+      ]
+    },
+    {
+      "query": "audit events",
+      "expected": [
+        "/admin/security/audit-logs",
+        "/reference/api/audit"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 9,
+      "top5": [
+        {
+          "pageId": "/admin/security/audit-logs",
+          "title": "Audit Logs (Premium)",
+          "url": "/admin/security/audit-logs#tracked-events"
+        },
+        {
+          "pageId": "/reference/glossary",
+          "title": "Glossary",
+          "url": "/reference/glossary#audit-logging"
+        },
+        {
+          "pageId": "/reference/api/audit",
+          "title": "Audit",
+          "url": "/reference/api/audit#get-audit-logs"
+        },
+        {
+          "pageId": "/ai-coder/ai-gateway/audit",
+          "title": "Auditing AI Sessions",
+          "url": "/ai-coder/ai-gateway/audit#conducting-a-forensic-audit"
+        },
+        {
+          "pageId": "/admin/setup/chat-lifecycle-hooks",
+          "title": "Configure chat lifecycle hooks",
+          "url": "/admin/setup/chat-lifecycle-hooks#audit-dispatches"
+        }
+      ]
+    },
+    {
+      "query": "GitHub login",
+      "expected": [
+        "/admin/users/github-auth",
+        "/get-started/customize-your-template/authenticate-to-github"
+      ],
+      "kind": "short-topic",
+      "rank": 3,
+      "elapsedMs": 9,
+      "top5": [
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#github"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--oauth2-github-allow-signups"
+        },
+        {
+          "pageId": "/admin/users/github-auth",
+          "title": "GitHub",
+          "url": "/admin/users/github-auth"
+        },
+        {
+          "pageId": "/get-started/customize-your-template/authenticate-to-github",
+          "title": "Clone private repositories",
+          "url": "/get-started/customize-your-template/authenticate-to-github#connect-your-workspace-to-github"
+        },
+        {
+          "pageId": "/admin/external-auth",
+          "title": "External Authentication",
+          "url": "/admin/external-auth#github"
+        }
+      ]
+    },
+    {
+      "query": "multiple teams",
+      "expected": [
+        "/admin/users/organizations",
+        "/tutorials/best-practices/organizations",
+        "/admin/users/groups-roles"
+      ],
+      "kind": "short-topic",
+      "rank": 2,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/admin/monitoring/notifications/teams",
+          "title": "Microsoft Teams Notifications",
+          "url": "/admin/monitoring/notifications/teams#requirements"
+        },
+        {
+          "pageId": "/tutorials/best-practices/organizations",
+          "title": "Organizations - best practices",
+          "url": "/tutorials/best-practices/organizations#organization-use-case-examples"
+        },
+        {
+          "pageId": "/admin/users/organizations",
+          "title": "Organizations (Premium)",
+          "url": "/admin/users/organizations#example"
+        },
+        {
+          "pageId": "/admin",
+          "title": "Administration",
+          "url": "/admin#workspace"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#allowed-teams"
+        }
+      ]
+    },
+    {
+      "query": "startup faster",
+      "expected": [
+        "/admin/templates/extending-templates/prebuilt-workspaces",
+        "/tutorials/best-practices/speed-up-templates",
+        "/admin/templates/troubleshooting"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 8,
+      "top5": [
+        {
+          "pageId": "/admin/templates/troubleshooting",
+          "title": "Troubleshoot templates",
+          "url": "/admin/templates/troubleshooting#slow-workspace-startup-times"
+        },
+        {
+          "pageId": "/admin/templates/startup-coordination/usage",
+          "title": "Workspace startup coordination usage",
+          "url": "/admin/templates/startup-coordination/usage#will-this-slow-down-my-workspace"
+        },
+        {
+          "pageId": "/user-guides/devcontainers/troubleshooting-dev-containers",
+          "title": "Troubleshooting dev containers",
+          "url": "/user-guides/devcontainers/troubleshooting-dev-containers#slow-container-startup"
+        },
+        {
+          "pageId": "/ai-coder/agents/getting-started",
+          "title": "Getting Started",
+          "url": "/ai-coder/agents/getting-started#consider-prebuilt-workspaces-for-faster-startup"
+        },
+        {
+          "pageId": "/admin/templates/startup-coordination/troubleshooting",
+          "title": "Workspace startup coordination troubleshooting",
+          "url": "/admin/templates/startup-coordination/troubleshooting#common-issues"
+        }
+      ]
+    },
+    {
+      "query": "SSH config",
+      "expected": [
+        "/reference/cli/config-ssh",
+        "/reference/cli/ssh"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/reference/cli/config-ssh",
+          "title": "config-ssh",
+          "url": "/reference/cli/config-ssh#--ssh-config-file"
+        },
+        {
+          "pageId": "/reference/api/general",
+          "title": "General",
+          "url": "/reference/api/general#ssh-config"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#ssh-config-options"
+        },
+        {
+          "pageId": "/user-guides/workspace-access",
+          "title": "Access your workspace",
+          "url": "/user-guides/workspace-access#configure-ssh"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--ssh-config-options"
+        }
+      ]
+    },
+    {
+      "query": "inject user credentials",
+      "expected": [
+        "/user-guides/user-secrets",
+        "/admin/security/secrets"
+      ],
+      "kind": "short-topic",
+      "rank": 15,
+      "elapsedMs": 13,
+      "top5": [
+        {
+          "pageId": "/tutorials/best-practices/security-best-practices",
+          "title": "Security - best practices",
+          "url": "/tutorials/best-practices/security-best-practices#provisioner-daemons"
+        },
+        {
+          "pageId": "/reference/api/authorization",
+          "title": "Authorization",
+          "url": "/reference/api/authorization#convert-user-from-password-to-oauth-authentication"
+        },
+        {
+          "pageId": "/reference/api/secrets",
+          "title": "Secrets",
+          "url": "/reference/api/secrets#import-user-secrets-from-a-file"
+        },
+        {
+          "pageId": "/admin/integrations/oauth2-provider",
+          "title": "OAuth2 provider",
+          "url": "/admin/integrations/oauth2-provider#method-2-management-api"
+        },
+        {
+          "pageId": "/reference/api/users",
+          "title": "Users",
+          "url": "/reference/api/users#update-user-password"
+        }
+      ]
+    },
+    {
+      "query": "pair programming",
+      "expected": [
+        "/user-guides/shared-workspaces",
+        "/tutorials/persistent-shared-workspaces"
+      ],
+      "kind": "short-topic",
+      "rank": 1,
+      "elapsedMs": 7,
+      "top5": [
+        {
+          "pageId": "/user-guides/shared-workspaces",
+          "title": "Shared workspaces",
+          "url": "/user-guides/shared-workspaces"
+        },
+        {
+          "pageId": "/ai-coder",
+          "title": "Run AI Coding Agents in Coder",
+          "url": "/ai-coder#agents-in-the-ide"
+        },
+        {
+          "pageId": "/ai-coder/agents/models",
+          "title": "Models",
+          "url": "/ai-coder/agents/models#openai"
+        },
+        {
+          "pageId": "/tutorials/persistent-shared-workspaces",
+          "title": "Persistent shared workspaces with service accounts",
+          "url": "/tutorials/persistent-shared-workspaces#share-the-workspace"
+        },
+        {
+          "pageId": "/ai-coder/agents/chat-search-syntax",
+          "title": "Conversation search syntax",
+          "url": "/ai-coder/agents/chat-search-syntax#examples"
+        }
+      ]
+    },
+    {
+      "query": "MCP tools",
+      "expected": [
+        "/ai-coder/mcp-server",
+        "/ai-coder/agents/platform-controls/mcp-servers",
+        "/ai-coder/agents/tools"
+      ],
+      "kind": "short-topic",
+      "rank": 3,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/ai-coder/agents/extending-agents",
+          "title": "Extending Agents",
+          "url": "/ai-coder/agents/extending-agents#workspace-mcp-tools"
+        },
+        {
+          "pageId": "/reference/glossary",
+          "title": "Glossary",
+          "url": "/reference/glossary#mcp"
+        },
+        {
+          "pageId": "/ai-coder/mcp-server",
+          "title": "MCP Server",
+          "url": "/ai-coder/mcp-server#available-tools"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#mcp"
+        },
+        {
+          "pageId": "/ai-coder/agents/platform-controls",
+          "title": "Platform Controls",
+          "url": "/ai-coder/agents/platform-controls#mcp-servers"
+        }
+      ]
+    },
+    {
+      "query": "shell customization",
+      "expected": [
+        "/user-guides/workspace-dotfiles",
+        "/reference/cli/dotfiles"
+      ],
+      "kind": "short-topic",
+      "rank": 11,
+      "elapsedMs": 9,
+      "top5": [
+        {
+          "pageId": "/user-guides/workspace-access/web-terminal",
+          "title": "Web Terminal",
+          "url": "/user-guides/workspace-access/web-terminal#user-side-customization"
+        },
+        {
+          "pageId": "/get-started/customize-your-template/install-command-line-tools",
+          "title": "Install your own command-line tools",
+          "url": "/get-started/customize-your-template/install-command-line-tools#install-homebrew-and-mise"
+        },
+        {
+          "pageId": "/admin/setup/appearance",
+          "title": "Appearance (Premium)",
+          "url": "/admin/setup/appearance"
+        },
+        {
+          "pageId": "/reference/glossary",
+          "title": "Glossary",
+          "url": "/reference/glossary#dotfiles"
+        },
+        {
+          "pageId": "/admin/integrations/devcontainers/integration",
+          "title": "Configure a template for Dev Containers",
+          "url": "/admin/integrations/devcontainers/integration#per-container-customizations"
+        }
+      ]
+    },
+    {
+      "query": "Claude Code",
+      "expected": [
+        "/ai-coder/ai-gateway/clients/claude-code"
+      ],
+      "kind": "exact",
+      "rank": 1,
+      "elapsedMs": 15,
+      "top5": [
+        {
+          "pageId": "/ai-coder/ai-gateway/clients/claude-code",
+          "title": "Claude Code",
+          "url": "/ai-coder/ai-gateway/clients/claude-code#byok-claude-subscription"
+        },
+        {
+          "pageId": "/ai-coder/agent-relay/claude-code",
+          "title": "Agent Relay for Claude Code",
+          "url": "/ai-coder/agent-relay/claude-code#get-started"
+        },
+        {
+          "pageId": "/ai-coder/agent-firewall/version",
+          "title": "Version requirements",
+          "url": "/ai-coder/agent-firewall/version#recommended-versions"
+        },
+        {
+          "pageId": "/ai-coder/mcp-server",
+          "title": "MCP Server",
+          "url": "/ai-coder/mcp-server#claude-desktop-remote"
+        },
+        {
+          "pageId": "/reference/glossary",
+          "title": "Glossary",
+          "url": "/reference/glossary#coding-agent"
+        }
+      ]
+    },
+    {
+      "query": "CODER_AI_BUDGET_POLICY",
+      "expected": [
+        "/ai-coder/ai-gateway/cost-controls",
+        "/reference/cli/server"
+      ],
+      "kind": "exact",
+      "rank": 2,
+      "elapsedMs": 11,
+      "top5": [
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#ai-budget-policy"
+        },
+        {
+          "pageId": "/ai-coder/ai-gateway/cost-controls",
+          "title": "AI Governance Cost Control",
+          "url": "/ai-coder/ai-gateway/cost-controls#deployment-settings"
+        },
+        {
+          "pageId": "/ai-coder/agents/platform-controls/spend-management",
+          "title": "Spend management (Premium)",
+          "url": "/ai-coder/agents/platform-controls/spend-management#budgets"
+        },
+        {
+          "pageId": "/ai-coder/agents/platform-controls",
+          "title": "Platform Controls",
+          "url": "/ai-coder/agents/platform-controls#spend-management"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--ai-budget-policy"
+        }
+      ]
+    },
+    {
+      "query": "CODER_OIDC_IGNORE_USERINFO",
+      "expected": [
+        "/admin/users/oidc-auth",
+        "/reference/cli/server"
+      ],
+      "kind": "exact",
+      "rank": 3,
+      "elapsedMs": 13,
+      "top5": [
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#ignore-userinfo"
+        },
+        {
+          "pageId": "/admin/users/idp-sync",
+          "title": "IdP Sync",
+          "url": "/admin/users/idp-sync#user-not-being-assigned--group-does-not-exist"
+        },
+        {
+          "pageId": "/admin/users/oidc-auth",
+          "title": "OpenID Connect",
+          "url": "/admin/users/oidc-auth#oidc-claims"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--oidc-ignore-userinfo"
+        },
+        {
+          "pageId": "/reference/glossary",
+          "title": "Glossary",
+          "url": "/reference/glossary#sso"
+        }
+      ]
+    },
+    {
+      "query": "coder_workspace_preset",
+      "expected": [
+        "/admin/templates/extending-templates/parameters",
+        "/admin/templates/extending-templates/prebuilt-workspaces"
+      ],
+      "kind": "exact",
+      "rank": 1,
+      "elapsedMs": 11,
+      "top5": [
+        {
+          "pageId": "/admin/templates/extending-templates/prebuilt-workspaces",
+          "title": "Prebuilt workspaces",
+          "url": "/admin/templates/extending-templates/prebuilt-workspaces#relationship-to-workspace-presets"
+        },
+        {
+          "pageId": "/admin/templates/extending-templates/parameters",
+          "title": "Parameters",
+          "url": "/admin/templates/extending-templates/parameters#workspace-presets"
+        },
+        {
+          "pageId": "/reference/cli/external-workspaces_create",
+          "title": "external-workspaces create",
+          "url": "/reference/cli/external-workspaces_create#--preset"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#workspace-prebuilds"
+        },
+        {
+          "pageId": "/reference/cli/templates_create",
+          "title": "templates create",
+          "url": "/reference/cli/templates_create#--agents-allowed"
+        }
+      ]
+    },
+    {
+      "query": "Port Forwarding",
+      "expected": [
+        "/admin/networking/port-forwarding",
+        "/user-guides/workspace-access/port-forwarding",
+        "/reference/cli/port-forward"
+      ],
+      "kind": "exact",
+      "rank": 1,
+      "elapsedMs": 9,
+      "top5": [
+        {
+          "pageId": "/admin/networking/port-forwarding",
+          "title": "Port Forwarding",
+          "url": "/admin/networking/port-forwarding#examples"
+        },
+        {
+          "pageId": "/reference/glossary",
+          "title": "Glossary",
+          "url": "/reference/glossary#port-forwarding"
+        },
+        {
+          "pageId": "/user-guides/workspace-access/port-forwarding",
+          "title": "Workspace ports",
+          "url": "/user-guides/workspace-access/port-forwarding#examples"
+        },
+        {
+          "pageId": "/admin/networking",
+          "title": "Networking",
+          "url": "/admin/networking#up-next"
+        },
+        {
+          "pageId": "/user-guides/devcontainers/working-with-dev-containers",
+          "title": "Work with Dev Containers",
+          "url": "/user-guides/devcontainers/working-with-dev-containers#port-forwarding"
+        }
+      ]
+    },
+    {
+      "query": "STUN",
+      "expected": [
+        "/admin/networking/stun",
+        "/admin/networking/troubleshooting"
+      ],
+      "kind": "exact",
+      "rank": 2,
+      "elapsedMs": 9,
+      "top5": [
+        {
+          "pageId": "/tutorials/best-practices/security-best-practices",
+          "title": "Security - best practices",
+          "url": "/tutorials/best-practices/security-best-practices#stun"
+        },
+        {
+          "pageId": "/admin/networking/stun",
+          "title": "STUN and NAT",
+          "url": "/admin/networking/stun#examples"
+        },
+        {
+          "pageId": "/reference/api/schemas",
+          "title": "Schemas",
+          "url": "/reference/api/schemas#properties-621"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--derp-server-stun-addresses"
+        },
+        {
+          "pageId": "/admin/monitoring/health-check",
+          "title": "Deployment health",
+          "url": "/admin/monitoring/health-check#no-stun-servers-available"
+        }
+      ]
+    },
+    {
+      "query": "OpenID Connect",
+      "expected": [
+        "/admin/users/oidc-auth"
+      ],
+      "kind": "exact",
+      "rank": 1,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/admin/users/oidc-auth",
+          "title": "OpenID Connect",
+          "url": "/admin/users/oidc-auth#tls"
+        },
+        {
+          "pageId": "/reference/api/users",
+          "title": "Users",
+          "url": "/reference/api/users#openid-connect-callback"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#openid-connect-sign-in-text"
+        },
+        {
+          "pageId": "/reference/glossary",
+          "title": "Glossary",
+          "url": "/reference/glossary#oidc"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--oidc-icon-url"
+        }
+      ]
+    },
+    {
+      "query": "nsjail",
+      "expected": [
+        "/ai-coder/agent-firewall/nsjail"
+      ],
+      "kind": "exact",
+      "rank": 1,
+      "elapsedMs": 7,
+      "top5": [
+        {
+          "pageId": "/ai-coder/agent-firewall/nsjail",
+          "title": "nsjail jail type",
+          "url": "/ai-coder/agent-firewall/nsjail#overview"
+        },
+        {
+          "pageId": "/ai-coder/agent-firewall/nsjail/docker",
+          "title": "nsjail on Docker",
+          "url": "/ai-coder/agent-firewall/nsjail/docker#runtime--permission-requirements-for-running-boundary-in-docker"
+        },
+        {
+          "pageId": "/ai-coder/agent-firewall/nsjail/k8s",
+          "title": "nsjail on Kubernetes",
+          "url": "/ai-coder/agent-firewall/nsjail/k8s#example-3-eks--fargate-firecracker-vms"
+        },
+        {
+          "pageId": "/ai-coder/agent-firewall/nsjail/ecs",
+          "title": "nsjail on ECS",
+          "url": "/ai-coder/agent-firewall/nsjail/ecs#runtime--permission-requirements-for-running-agent-firewall-in-ecs"
+        },
+        {
+          "pageId": "/reference/cli/agent-firewall",
+          "title": "agent-firewall",
+          "url": "/reference/cli/agent-firewall#--jail-type"
+        }
+      ]
+    },
+    {
+      "query": "code-server",
+      "expected": [
+        "/user-guides/workspace-access/code-server"
+      ],
+      "kind": "exact",
+      "rank": 2,
+      "elapsedMs": 15,
+      "top5": [
+        {
+          "pageId": "/user-guides/workspace-access/web-ides",
+          "title": "Web IDEs",
+          "url": "/user-guides/workspace-access/web-ides#code-server"
+        },
+        {
+          "pageId": "/user-guides/workspace-access/code-server",
+          "title": "code-server",
+          "url": "/user-guides/workspace-access/code-server#differences-between-code-server-and-vs-code-web"
+        },
+        {
+          "pageId": "/reference/glossary",
+          "title": "Glossary",
+          "url": "/reference/glossary#code-server"
+        },
+        {
+          "pageId": "/user-guides/workspace-access",
+          "title": "Access your workspace",
+          "url": "/user-guides/workspace-access#code-server"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server"
+        }
+      ]
+    },
+    {
+      "query": "config-ssh",
+      "expected": [
+        "/reference/cli/config-ssh"
+      ],
+      "kind": "exact",
+      "rank": 1,
+      "elapsedMs": 43,
+      "top5": [
+        {
+          "pageId": "/reference/cli/config-ssh",
+          "title": "config-ssh",
+          "url": "/reference/cli/config-ssh#options"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--ssh-config-options"
+        },
+        {
+          "pageId": "/admin/setup/configuration-reference",
+          "title": "Configuration reference",
+          "url": "/admin/setup/configuration-reference#ssh-config-options"
+        },
+        {
+          "pageId": "/reference/api/general",
+          "title": "General",
+          "url": "/reference/api/general#ssh-config"
+        },
+        {
+          "pageId": "/user-guides/workspace-access",
+          "title": "Access your workspace",
+          "url": "/user-guides/workspace-access#configure-ssh"
+        }
+      ]
+    },
+    {
+      "query": "ImagePullSecrets",
+      "expected": [
+        "/tutorials/image-pull-secret"
+      ],
+      "kind": "exact",
+      "rank": 1,
+      "elapsedMs": 10,
+      "top5": [
+        {
+          "pageId": "/tutorials/image-pull-secret",
+          "title": "Define ImagePullSecrets for Coder workspaces",
+          "url": "/tutorials/image-pull-secret#push-new-template-version"
+        },
+        {
+          "pageId": "/admin",
+          "title": "Administration",
+          "url": "/admin#what-is-an-image-template-dev-container-or-workspace"
+        },
+        {
+          "pageId": "/admin/templates/managing-templates/image-management",
+          "title": "Image Management",
+          "url": "/admin/templates/managing-templates/image-management#create-golden-images-with-standard-tooling"
+        },
+        {
+          "pageId": "/ai-coder/agents",
+          "title": "Coder Agents",
+          "url": "/ai-coder/agents#file-attachments"
+        },
+        {
+          "pageId": "/ai-coder/agents/platform-controls/template-optimization",
+          "title": "Template Optimization",
+          "url": "/ai-coder/agents/platform-controls/template-optimization#what-to-pre-install"
+        }
+      ]
+    },
+    {
+      "query": "Envbuilder",
+      "expected": [
+        "/admin/templates/managing-templates/envbuilder",
+        "/admin/integrations/devcontainers/envbuilder"
+      ],
+      "kind": "exact",
+      "rank": 3,
+      "elapsedMs": 9,
+      "top5": [
+        {
+          "pageId": "/admin/integrations/devcontainers/envbuilder/envbuilder-releases-known-issues",
+          "title": "Envbuilder releases and known issues",
+          "url": "/admin/integrations/devcontainers/envbuilder/envbuilder-releases-known-issues#known-issues"
+        },
+        {
+          "pageId": "/admin/integrations/devcontainers/envbuilder/envbuilder-security-caching",
+          "title": "Envbuilder security and caching",
+          "url": "/admin/integrations/devcontainers/envbuilder/envbuilder-security-caching#next-steps"
+        },
+        {
+          "pageId": "/admin/integrations/devcontainers/envbuilder",
+          "title": "Envbuilder",
+          "url": "/admin/integrations/devcontainers/envbuilder#next-steps"
+        },
+        {
+          "pageId": "/admin/templates/managing-templates/envbuilder",
+          "title": "Envbuilder",
+          "url": "/admin/templates/managing-templates/envbuilder"
+        },
+        {
+          "pageId": "/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+          "title": "Add an Envbuilder template",
+          "url": "/admin/integrations/devcontainers/envbuilder/add-envbuilder#next-steps"
+        }
+      ]
+    },
+    {
+      "query": "banana bread",
+      "expected": [],
+      "kind": "out-of-domain",
+      "rank": null,
+      "elapsedMs": 8,
+      "top5": [
+        {
+          "pageId": "/about/contributing/backend",
+          "title": "Backend",
+          "url": "/about/contributing/backend#recipes"
+        },
+        {
+          "pageId": "/reference/cli/tokens_create",
+          "title": "tokens create",
+          "url": "/reference/cli/tokens_create"
+        },
+        {
+          "pageId": "/reference/cli/tokens_view",
+          "title": "tokens view",
+          "url": "/reference/cli/tokens_view#-c---column"
+        },
+        {
+          "pageId": "/reference/cli/login_token",
+          "title": "login token",
+          "url": "/reference/cli/login_token#usage"
+        },
+        {
+          "pageId": "/reference/cli/tokens_list",
+          "title": "tokens list",
+          "url": "/reference/cli/tokens_list#-c---column"
+        }
+      ]
+    },
+    {
+      "query": "lunar eclipse",
+      "expected": [],
+      "kind": "out-of-domain",
+      "rank": null,
+      "elapsedMs": 8,
+      "top5": [
+        {
+          "pageId": "/reference/api/schemas",
+          "title": "Schemas",
+          "url": "/reference/api/schemas#codersdkauditaction"
+        },
+        {
+          "pageId": "/reference/api/audit",
+          "title": "Audit",
+          "url": "/reference/api/audit"
+        },
+        {
+          "pageId": "/user-guides/workspace-access",
+          "title": "Access your workspace",
+          "url": "/user-guides/workspace-access#antigravity"
+        },
+        {
+          "pageId": "/reference/cli/tokens_remove",
+          "title": "tokens remove",
+          "url": "/reference/cli/tokens_remove#--delete"
+        },
+        {
+          "pageId": "/reference/cli/server",
+          "title": "server",
+          "url": "/reference/cli/server#--ai-budget-period"
+        }
+      ]
+    },
+    {
+      "query": "mortgage refinancing",
+      "expected": [],
+      "kind": "out-of-domain",
+      "rank": null,
+      "elapsedMs": 9,
+      "top5": [
+        {
+          "pageId": "/admin/infrastructure/validated-architectures",
+          "title": "Coder Validated Architecture",
+          "url": "/admin/infrastructure/validated-architectures#disaster-recovery"
+        },
+        {
+          "pageId": "/reference/api/schemas",
+          "title": "Schemas",
+          "url": "/reference/api/schemas#properties-340"
+        },
+        {
+          "pageId": "/admin/integrations/oauth2-provider",
+          "title": "OAuth2 provider",
+          "url": "/admin/integrations/oauth2-provider#invalid_scope-for-a-refresh-that-names-a-scope"
+        },
+        {
+          "pageId": "/reference/api/portsharing",
+          "title": "PortSharing",
+          "url": "/reference/api/portsharing#example-responses"
+        },
+        {
+          "pageId": "/tutorials/faqs",
+          "title": "FAQs",
+          "url": "/tutorials/faqs#how-can-i-resolve-disconnects-when-connected-to-coder-via-jetbrains-gateway"
+        }
+      ]
+    },
+    {
+      "query": "zzzxqv999",
+      "expected": [],
+      "kind": "out-of-domain",
+      "rank": null,
+      "elapsedMs": 11,
+      "top5": [
+        {
+          "pageId": "/about/contributing/CONTRIBUTING",
+          "title": "Contributing",
+          "url": "/about/contributing/CONTRIBUTING#troubleshooting"
+        },
+        {
+          "pageId": "/user-guides/desktop",
+          "title": "Coder Desktop",
+          "url": "/user-guides/desktop#getting-help"
+        },
+        {
+          "pageId": "/reference/api/chats",
+          "title": "Chats",
+          "url": "/reference/api/chats#responses-1"
+        },
+        {
+          "pageId": "/about/contributing/modules",
+          "title": "Contribute modules",
+          "url": "/about/contributing/modules#common-issues-and-solutions"
+        },
+        {
+          "pageId": "/admin/security/audit-logs",
+          "title": "Audit Logs (Premium)",
+          "url": "/admin/security/audit-logs#tracked-events"
+        }
+      ]
+    }
+  ]
+}

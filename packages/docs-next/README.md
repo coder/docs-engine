@@ -13,6 +13,7 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   `options.search.enabled: false` disables the search dialog and its Ctrl/Cmd+K hotkey.
   `options.search.hotKey` overrides the hotkey binding.
   `options.search.from` sets the URL the static search client downloads its Orama index from, in place of fumadocs' own default, `/api/search`.
+  `options.search.hybrid: true` uses the same native dialog with build-time vectors weighted 75% and keyword ranking weighted 25%. Semantic assets are read from the sibling `api/search-semantic/manifest.json`; loading starts on the first opening and automatically upgrades keyword results. `apps/docs` enables this by default. See [`@coder/docs-search`](../docs-search/README.md) for build and hosting instructions.
   `options.theme` is forwarded verbatim to the underlying provider's `theme` prop (fumadocs supports at least `enabled`, `storageKey`, and `nonce`), letting a host disable the theme layer, namespace its `localStorage` key, or add a CSP nonce.
   `options.provider` replaces the fumadocs Next.js `RootProvider` with another component (for example `fumadocs-ui/provider/base`), for a non-Next host.
   This field is honoured by `DocsProvider` only (refer to the "Non-Next host" example below); `DocsShell`'s `providerOptions` rejects it, both as a type error and at runtime.

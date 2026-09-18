@@ -16,3 +16,6 @@ pnpm-debug.log*
 # Misc
 .DS_Store
 coverage/
+packages/docs-search/.cache/
+.cache/
+deliverables/*.zip

@@ -1,0 +1,2077 @@
+{
+  "measuredAt": "2026-09-17T21:27:27.494Z",
+  "environment": {
+    "node": "v26.8.2",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5",
+    "runtime": "ONNX Runtime CPU (Node), not a browser latency measurement"
+  },
+  "manifest": {
+    "format": 1,
+    "model": "Xenova/all-MiniLM-L6-v2",
+    "revision": "751bff37182d3f1213fa05d7196b954e230abad9",
+    "dtype": "q8",
+    "pooling": "mean",
+    "normalized": true,
+    "dimensions": 384,
+    "maxTokens": 240,
+    "overlapTokens": 32,
+    "sourceSha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+    "chunksSha256": "02b217113b8f8c9cdb534a8b00692fc09b35d564df5ce0471c53f36cceac1a5c",
+    "vectorsSha256": "a1415ed66759a8728dbe70d3bd94ebc456bd9f4a7aff69440d6f883e0cd836a2",
+    "pages": 447,
+    "chunks": 7670,
+    "originalRecords": 51674,
+    "bytes": {
+      "baseline": 39619411,
+      "baselineGzip": 5923717,
+      "chunks": 3571999,
+      "chunksGzip": 622187,
+      "vectors": 11781120,
+      "vectorsGzip": 10201111
+    },
+    "build": {
+      "seconds": 43.48371125,
+      "embeddingSeconds": 42.783905667,
+      "newlyEmbedded": 7083
+    }
+  },
+  "corpusSource": {
+    "source": "local Fumadocs export",
+    "capturedAt": "2026-09-17T21:21:20.989Z",
+    "sha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+    "bytes": 39619411
+  },
+  "evaluation": {
+    "queries": 20,
+    "cutoff": 5,
+    "labels": "Independent source-grounded synthetic labels, chosen before retrieval. Not exhaustive relevance judgments."
+  },
+  "metrics": {
+    "all": {
+      "keyword": {
+        "hitAt5": 0.7,
+        "mrrAt5": 0.5166666666666666
+      },
+      "semantic": {
+        "hitAt5": 0.8,
+        "mrrAt5": 0.5725
+      },
+      "hybrid": {
+        "hitAt5": 0.85,
+        "mrrAt5": 0.6283333333333334
+      }
+    },
+    "paraphrase": {
+      "keyword": {
+        "hitAt5": 0.4,
+        "mrrAt5": 0.275
+      },
+      "semantic": {
+        "hitAt5": 0.7,
+        "mrrAt5": 0.575
+      },
+      "hybrid": {
+        "hitAt5": 0.7,
+        "mrrAt5": 0.54
+      }
+    },
+    "exact": {
+      "keyword": {
+        "hitAt5": 1,
+        "mrrAt5": 0.7583333333333334
+      },
+      "semantic": {
+        "hitAt5": 0.9,
+        "mrrAt5": 0.57
+      },
+      "hybrid": {
+        "hitAt5": 1,
+        "mrrAt5": 0.7166666666666667
+      }
+    }
+  },
+  "timing": {
+    "baselineLoadMs": 31.934375000000017,
+    "vectorLoadMs": 92.72366600000004,
+    "modelLoadMs": 76.54475000000002,
+    "firstEmbeddingMs": 2.657875000000047,
+    "warmEmbeddingMedianMs": 1.3357499999999618,
+    "warmEmbeddingP95Ms": 2.843208000000004,
+    "retrievalMedianMs": 3.497959000000037,
+    "retrievalP95Ms": 5.196459000000004
+  },
+  "memory": {
+    "rss": 622919680,
+    "heapTotal": 284409856,
+    "heapUsed": 233395008,
+    "external": 84917253,
+    "arrayBuffers": 78889642
+  },
+  "rows": [
+    {
+      "query": "How do I make Claude Code send its requests through our company's Coder gateway?",
+      "expected": [
+        "/ai-coder/ai-gateway/clients/claude-code"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 24.46195899999998,
+        "embeddingMs": 2.843208000000004,
+        "retrievalMs": 6.914041999999995
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/ai-gateway/clients/vscode",
+            "url": "/ai-coder/ai-gateway/clients/vscode",
+            "title": "VS Code"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code",
+            "title": "Claude Code"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/kilo-code",
+            "url": "/ai-coder/ai-gateway/clients/kilo-code",
+            "title": "Kilo Code"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/cline",
+            "url": "/ai-coder/ai-gateway/clients/cline",
+            "title": "Cline"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/factory",
+            "url": "/ai-coder/ai-gateway/clients/factory",
+            "title": "Factory"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code",
+            "title": "Claude Code"
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#recommended-versions",
+            "title": "Version Requirements"
+          },
+          {
+            "page": "/user-guides/desktop",
+            "url": "/user-guides/desktop#connection-issues",
+            "title": "Coder Desktop"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/ai-gateway-proxy",
+            "url": "/ai-coder/ai-gateway/ai-gateway-proxy#next-steps",
+            "title": "AI Gateway Proxy"
+          },
+          {
+            "page": "/user-guides/desktop/desktop-connect-sync",
+            "url": "/user-guides/desktop/desktop-connect-sync#troubleshooting",
+            "title": "Coder Desktop Connect and Sync"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code",
+            "title": "Claude Code"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/factory",
+            "url": "/ai-coder/ai-gateway/clients/factory#byok-personal-api-key",
+            "title": "Factory"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/vscode",
+            "url": "/ai-coder/ai-gateway/clients/vscode",
+            "title": "VS Code"
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#recommended-versions",
+            "title": "Version Requirements"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/kilo-code",
+            "url": "/ai-coder/ai-gateway/clients/kilo-code",
+            "title": "Kilo Code"
+          }
+        ]
+      }
+    },
+    {
+      "query": "How can I stop each developer's AI requests after they've spent their monthly allowance?",
+      "expected": [
+        "/ai-coder/ai-gateway/cost-controls"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 9.922124999999994,
+        "embeddingMs": 3.7409589999999753,
+        "retrievalMs": 4.0689160000000015
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/cli/create",
+            "url": "/reference/cli/create#--no-wait",
+            "title": "create"
+          },
+          {
+            "page": "/reference/cli/external-workspaces_create",
+            "url": "/reference/cli/external-workspaces_create#--no-wait",
+            "title": "external-workspaces create"
+          },
+          {
+            "page": "/reference/cli/provisioner_jobs_list",
+            "url": "/reference/cli/provisioner_jobs_list#-i---initiator",
+            "title": "provisioner jobs list"
+          },
+          {
+            "page": "/admin/security/secrets",
+            "url": "/admin/security/secrets#before-you-begin",
+            "title": "Secrets"
+          },
+          {
+            "page": "/admin/users/quotas",
+            "url": "/admin/users/quotas#establishing-budgets",
+            "title": "Quotas"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#notifications",
+            "title": "AI Governance Cost Control"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/spend-management",
+            "url": "/ai-coder/agents/platform-controls/spend-management#user-facing-status",
+            "title": "Spend management (Premium)"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#spend-management",
+            "title": "Platform Controls"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/chat-debug-retention",
+            "url": "/ai-coder/agents/platform-controls/chat-debug-retention#configuration",
+            "title": "Chat Debug Data Retention"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/advisor",
+            "url": "/ai-coder/agents/platform-controls/advisor#configuration",
+            "title": "Advisor"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#notifications",
+            "title": "AI Governance Cost Control"
+          },
+          {
+            "page": "/reference/cli/create",
+            "url": "/reference/cli/create#--no-wait",
+            "title": "create"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/spend-management",
+            "url": "/ai-coder/agents/platform-controls/spend-management#user-facing-status",
+            "title": "Spend management (Premium)"
+          },
+          {
+            "page": "/reference/cli/external-workspaces_create",
+            "url": "/reference/cli/external-workspaces_create#--no-wait",
+            "title": "external-workspaces create"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#spend-management",
+            "title": "Platform Controls"
+          }
+        ]
+      }
+    },
+    {
+      "query": "Does connecting an AI coding tool require giving every developer the company's model provider secret?",
+      "expected": [
+        "/ai-coder/ai-gateway/auth"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 7,
+        "hybrid": 12
+      },
+      "timing": {
+        "keywordMs": 10.658334000000025,
+        "embeddingMs": 1.3446250000000077,
+        "retrievalMs": 3.8746249999999804
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/integrations/prometheus",
+            "url": "/admin/integrations/prometheus#available-metrics",
+            "title": "Prometheus"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#cost-control-metrics",
+            "title": "Monitoring"
+          },
+          {
+            "page": "/ai-coder/agents/getting-started",
+            "url": "/ai-coder/agents/getting-started#configure-an-llm-provider-and-model",
+            "title": "Getting Started"
+          },
+          {
+            "page": "/reference/api/aiproviders",
+            "url": "/reference/api/aiproviders#parameters",
+            "title": "AI Providers"
+          },
+          {
+            "page": "/ai-coder/agents/licensing-usage",
+            "url": "/ai-coder/agents/licensing-usage#agent-time-measurement",
+            "title": "Licensing & Usage"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/ai-coder/agents/models",
+            "url": "/ai-coder/agents/models",
+            "title": "Models"
+          },
+          {
+            "page": "/ai-coder/agents/getting-started",
+            "url": "/ai-coder/agents/getting-started#prerequisites",
+            "title": "Getting Started"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#providers-and-models",
+            "title": "Platform Controls"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/organizations",
+            "url": "/ai-coder/agents/platform-controls/organizations#ai-providers-stay-deployment-wide",
+            "title": "Organization scope"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/ai-gateway-proxy/setup",
+            "url": "/ai-coder/ai-gateway/ai-gateway-proxy/setup#trust-the-tls-certificate",
+            "title": "Setup"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/agents/getting-started",
+            "url": "/ai-coder/agents/getting-started#prerequisites",
+            "title": "Getting Started"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/ai-gateway-proxy/setup",
+            "url": "/ai-coder/ai-gateway/ai-gateway-proxy/setup#trust-the-tls-certificate",
+            "title": "Setup"
+          },
+          {
+            "page": "/ai-coder/ai-governance",
+            "url": "/ai-coder/ai-governance#centralize-api-key-management",
+            "title": "AI Governance"
+          },
+          {
+            "page": "/admin/integrations/prometheus",
+            "url": "/admin/integrations/prometheus#available-metrics",
+            "title": "Prometheus"
+          },
+          {
+            "page": "/ai-coder/agents/models",
+            "url": "/ai-coder/agents/models",
+            "title": "Models"
+          }
+        ]
+      }
+    },
+    {
+      "query": "People keep getting signed out about an hour after logging in through the identity provider. How can their sessions stay active?",
+      "expected": [
+        "/admin/users/oidc-auth/refresh-tokens",
+        "/admin/users/oidc-auth"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 10.324333999999965,
+        "embeddingMs": 1.6221249999999827,
+        "retrievalMs": 3.1829170000000886
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/users/oidc-auth/refresh-tokens",
+            "url": "/admin/users/oidc-auth/refresh-tokens#confirm-refresh-token-configuration",
+            "title": "Configure OIDC refresh tokens"
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth",
+            "title": "OpenID Connect"
+          },
+          {
+            "page": "/admin/users",
+            "url": "/admin/users#reset-a-password",
+            "title": "Users"
+          },
+          {
+            "page": "/get-started",
+            "url": "/get-started#a-30-second-metaphor-for-coder",
+            "title": "Quickstart"
+          },
+          {
+            "page": "/admin/users/idp-sync",
+            "url": "/admin/users/idp-sync#general-guidelines",
+            "title": "IdP Sync"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#configure-refresh-tokens",
+            "title": "OpenID Connect"
+          },
+          {
+            "page": "/admin/users/oidc-auth/refresh-tokens",
+            "url": "/admin/users/oidc-auth/refresh-tokens#users-are-logged-out-too-frequently",
+            "title": "Configure OIDC refresh tokens"
+          },
+          {
+            "page": "/admin/users/oidc-auth/microsoft",
+            "url": "/admin/users/oidc-auth/microsoft#enable-refresh-tokens-recommended",
+            "title": "Microsoft Entra ID authentication (OIDC)"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#session-duration",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/tutorials/configuring-okta",
+            "url": "/tutorials/configuring-okta#users-are-logged-out-every-hour",
+            "title": "Configuring Custom Claims/Scopes with Okta for group/role"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#configure-refresh-tokens",
+            "title": "OpenID Connect"
+          },
+          {
+            "page": "/admin/users/oidc-auth/refresh-tokens",
+            "url": "/admin/users/oidc-auth/refresh-tokens#users-are-logged-out-too-frequently",
+            "title": "Configure OIDC refresh tokens"
+          },
+          {
+            "page": "/tutorials/configuring-okta",
+            "url": "/tutorials/configuring-okta#users-are-logged-out-every-hour",
+            "title": "Configuring Custom Claims/Scopes with Okta for group/role"
+          },
+          {
+            "page": "/admin/users/idp-sync",
+            "url": "/admin/users/idp-sync#confirm-that-oidc-provider-sends-claims",
+            "title": "IdP Sync"
+          },
+          {
+            "page": "/admin/users",
+            "url": "/admin/users#dormant-user",
+            "title": "Users"
+          }
+        ]
+      }
+    },
+    {
+      "query": "My workspace connection hangs when I'm on the company VPN. How can I diagnose the network path?",
+      "expected": [
+        "/admin/networking/troubleshooting",
+        "/admin/networking/stun"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 4,
+        "hybrid": 7
+      },
+      "timing": {
+        "keywordMs": 13.299125000000004,
+        "embeddingMs": 2.0653750000000173,
+        "retrievalMs": 3.3999580000000833
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/cli/ssh",
+            "url": "/reference/cli/ssh#--network-info-interval",
+            "title": "ssh"
+          },
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#how-do-i-change-the-access-url-for-my-coder-server",
+            "title": "FAQs"
+          },
+          {
+            "page": "/admin/templates/startup-coordination/troubleshooting",
+            "url": "/admin/templates/startup-coordination/troubleshooting#workspace-startup-scripts-fail",
+            "title": "Workspace Startup Coordination Troubleshooting"
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-159",
+            "title": "Schemas"
+          },
+          {
+            "page": "/user-guides/desktop",
+            "url": "/user-guides/desktop#collect-logs",
+            "title": "Coder Desktop"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/user-guides/desktop",
+            "url": "/user-guides/desktop#recover-from-a-stale-tunnel",
+            "title": "Coder Desktop"
+          },
+          {
+            "page": "/reference/cli/support_bundle",
+            "url": "/reference/cli/support_bundle",
+            "title": "support bundle"
+          },
+          {
+            "page": "/user-guides/workspace-access/web-terminal",
+            "url": "/user-guides/workspace-access/web-terminal#debug-mode",
+            "title": "Web Terminal"
+          },
+          {
+            "page": "/admin/networking/troubleshooting",
+            "url": "/admin/networking/troubleshooting",
+            "title": "Troubleshooting"
+          },
+          {
+            "page": "/admin/monitoring/health-check",
+            "url": "/admin/monitoring/health-check#error-updating-workspace-proxy-health",
+            "title": "Deployment Health"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/user-guides/desktop",
+            "url": "/user-guides/desktop#recover-from-a-stale-tunnel",
+            "title": "Coder Desktop"
+          },
+          {
+            "page": "/admin/templates/startup-coordination/troubleshooting",
+            "url": "/admin/templates/startup-coordination/troubleshooting#test-sync-availability",
+            "title": "Workspace Startup Coordination Troubleshooting"
+          },
+          {
+            "page": "/reference/cli/ssh",
+            "url": "/reference/cli/ssh#--network-info-interval",
+            "title": "ssh"
+          },
+          {
+            "page": "/reference/cli/support_bundle",
+            "url": "/reference/cli/support_bundle",
+            "title": "support bundle"
+          },
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#how-do-i-change-the-access-url-for-my-coder-server",
+            "title": "FAQs"
+          }
+        ]
+      }
+    },
+    {
+      "query": "How can I open the web app running inside my remote workspace in a browser on my laptop?",
+      "expected": [
+        "/admin/networking/port-forwarding"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 21,
+        "hybrid": 24
+      },
+      "timing": {
+        "keywordMs": 19.716625000000022,
+        "embeddingMs": 2.1826249999999163,
+        "retrievalMs": 3.6509999999999536
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/user-guides/desktop/desktop-connect-sync",
+            "url": "/user-guides/desktop/desktop-connect-sync#accessing-web-apps-in-a-secure-browser-context",
+            "title": "Coder Desktop Connect and Sync"
+          },
+          {
+            "page": "/user-guides/devcontainers/working-with-dev-containers",
+            "url": "/user-guides/devcontainers/working-with-dev-containers#web-terminal-access",
+            "title": "Working with Dev Containers"
+          },
+          {
+            "page": "/tutorials/template-from-scratch",
+            "url": "/tutorials/template-from-scratch#coder_agent",
+            "title": "Write a template from scratch"
+          },
+          {
+            "page": "/user-guides/workspace-access/antigravity",
+            "url": "/user-guides/workspace-access/antigravity#template-configuration",
+            "title": "Antigravity"
+          },
+          {
+            "page": "/reference/cli/open",
+            "url": "/reference/cli/open#subcommands",
+            "title": "open"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/user-guides/workspace-access/web-terminal",
+            "url": "/user-guides/workspace-access/web-terminal#url-handling",
+            "title": "Web Terminal"
+          },
+          {
+            "page": "/user-guides/workspace-access/remote-desktops",
+            "url": "/user-guides/workspace-access/remote-desktops#rdp",
+            "title": "Remote Desktops"
+          },
+          {
+            "page": "/reference/cli/open_app",
+            "url": "/reference/cli/open_app",
+            "title": "open app"
+          },
+          {
+            "page": "/admin/networking/wildcard-access-url",
+            "url": "/admin/networking/wildcard-access-url#configuration",
+            "title": "Wildcard Access URLs"
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#remote-desktops",
+            "title": "Access your workspace"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/user-guides/desktop/desktop-connect-sync",
+            "url": "/user-guides/desktop/desktop-connect-sync#accessing-web-apps-in-a-secure-browser-context",
+            "title": "Coder Desktop Connect and Sync"
+          },
+          {
+            "page": "/reference/cli/open_app",
+            "url": "/reference/cli/open_app",
+            "title": "open app"
+          },
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#workspace-apps",
+            "title": "Security - best practices"
+          },
+          {
+            "page": "/reference/cli/open",
+            "url": "/reference/cli/open",
+            "title": "open"
+          },
+          {
+            "page": "/user-guides/workspace-access/antigravity",
+            "url": "/user-guides/workspace-access/antigravity#open-a-workspace-in-antigravity",
+            "title": "Antigravity"
+          }
+        ]
+      }
+    },
+    {
+      "query": "How do I keep developers' files when stopping a workspace while deleting the expensive compute?",
+      "expected": [
+        "/admin/templates/extending-templates/resource-persistence",
+        "/tutorials/template-from-scratch"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 4,
+        "semantic": 7,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 17.832832999999937,
+        "embeddingMs": 1.5090840000000298,
+        "retrievalMs": 3.3824580000000424
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/support/support-bundle",
+            "url": "/support/support-bundle#what-is-a-support-bundle",
+            "title": "Generate and upload a Support Bundle to Coder Support"
+          },
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#how-do-i-add-a-premium-trial-license",
+            "title": "FAQs"
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#enumerated-values-108",
+            "title": "Schemas"
+          },
+          {
+            "page": "/admin/templates/extending-templates/resource-persistence",
+            "url": "/admin/templates/extending-templates/resource-persistence",
+            "title": "Resource persistence"
+          },
+          {
+            "page": "/ai-coder/ide-agents",
+            "url": "/ai-coder/ide-agents",
+            "title": "In the IDE"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/about/screenshots",
+            "url": "/about/screenshots#workspaces",
+            "title": "Screenshots"
+          },
+          {
+            "page": "/reference/cli/delete",
+            "url": "/reference/cli/delete#--orphan",
+            "title": "delete"
+          },
+          {
+            "page": "/user-guides/workspace-lifecycle",
+            "url": "/user-guides/workspace-lifecycle#deleting-workspaces",
+            "title": "Workspace lifecycle"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#provisioning",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/user-guides/shared-workspaces",
+            "url": "/user-guides/shared-workspaces#sharing-your-workspace",
+            "title": "Shared Workspaces"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/templates/extending-templates/resource-persistence",
+            "url": "/admin/templates/extending-templates/resource-persistence",
+            "title": "Resource persistence"
+          },
+          {
+            "page": "/about/screenshots",
+            "url": "/about/screenshots#workspaces",
+            "title": "Screenshots"
+          },
+          {
+            "page": "/support/support-bundle",
+            "url": "/support/support-bundle#what-is-a-support-bundle",
+            "title": "Generate and upload a Support Bundle to Coder Support"
+          },
+          {
+            "page": "/reference/cli/delete",
+            "url": "/reference/cli/delete#--orphan",
+            "title": "delete"
+          },
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#how-do-i-add-a-premium-trial-license",
+            "title": "FAQs"
+          }
+        ]
+      }
+    },
+    {
+      "query": "Where can I see what failed when a workspace's startup commands exit with an error?",
+      "expected": [
+        "/admin/templates/troubleshooting"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 2,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 17.93825000000004,
+        "embeddingMs": 1.692542000000003,
+        "retrievalMs": 5.196459000000004
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/templates/troubleshooting",
+            "url": "/admin/templates/troubleshooting#startup-script-exited-with-an-error",
+            "title": "Troubleshooting templates"
+          },
+          {
+            "page": "/install/docker",
+            "url": "/install/docker#cannot-connect-to-the-docker-daemon",
+            "title": "Install Coder via Docker"
+          },
+          {
+            "page": "/ai-coder/agents/architecture",
+            "url": "/ai-coder/agents/architecture#what-runs-where",
+            "title": "Architecture"
+          },
+          {
+            "page": "/ai-coder/agents",
+            "url": "/ai-coder/agents#automatic-workspace-provisioning",
+            "title": "Coder Agents"
+          },
+          {
+            "page": "/about/contributing/frontend",
+            "url": "/about/contributing/frontend#accessibility",
+            "title": "Frontend"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/user-guides/workspace-lifecycle",
+            "url": "/user-guides/workspace-lifecycle#workspace-states",
+            "title": "Workspace lifecycle"
+          },
+          {
+            "page": "/admin/templates/troubleshooting",
+            "url": "/admin/templates/troubleshooting#startup-script-exited-with-an-error",
+            "title": "Troubleshooting templates"
+          },
+          {
+            "page": "/admin/templates/managing-templates/schedule",
+            "url": "/admin/templates/managing-templates/schedule#failure-cleanup",
+            "title": "Workspace Scheduling"
+          },
+          {
+            "page": "/admin/templates/startup-coordination/troubleshooting",
+            "url": "/admin/templates/startup-coordination/troubleshooting#common-issues",
+            "title": "Workspace Startup Coordination Troubleshooting"
+          },
+          {
+            "page": "/reference/api/agents",
+            "url": "/reference/api/agents#code-samples-22",
+            "title": "Agents"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/templates/troubleshooting",
+            "url": "/admin/templates/troubleshooting#startup-script-exited-with-an-error",
+            "title": "Troubleshooting templates"
+          },
+          {
+            "page": "/user-guides/workspace-lifecycle",
+            "url": "/user-guides/workspace-lifecycle#workspace-states",
+            "title": "Workspace lifecycle"
+          },
+          {
+            "page": "/install/docker",
+            "url": "/install/docker#cannot-connect-to-the-docker-daemon",
+            "title": "Install Coder via Docker"
+          },
+          {
+            "page": "/admin/templates/managing-templates/schedule",
+            "url": "/admin/templates/managing-templates/schedule#failure-cleanup",
+            "title": "Workspace Scheduling"
+          },
+          {
+            "page": "/ai-coder/agents/architecture",
+            "url": "/ai-coder/agents/architecture#what-runs-where",
+            "title": "Architecture"
+          }
+        ]
+      }
+    },
+    {
+      "query": "How can a template ask developers to choose the machine size and region when they create a workspace?",
+      "expected": [
+        "/admin/templates/extending-templates/parameters"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 5
+      },
+      "timing": {
+        "keywordMs": 17.172458000000006,
+        "embeddingMs": 1.5136250000000473,
+        "retrievalMs": 4.088584000000083
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/agents/tools",
+            "url": "/ai-coder/agents/tools#recommendation-and-next_step",
+            "title": "Tools"
+          },
+          {
+            "page": "/get-started/customize-your-template/add-a-language",
+            "url": "/get-started/customize-your-template/add-a-language#check-whether-ruby-is-installed",
+            "title": "Add a programming language to your template"
+          },
+          {
+            "page": "/about/screenshots",
+            "url": "/about/screenshots#administration",
+            "title": "Screenshots"
+          },
+          {
+            "page": "/user-guides/workspace-access/vscode",
+            "url": "/user-guides/workspace-access/vscode#adding-extensions-to-custom-images",
+            "title": "Visual Studio Code"
+          },
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "title": "Prebuilt workspaces"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/templates/extending-templates/parameters",
+            "url": "/admin/templates/extending-templates/parameters",
+            "title": "Parameters"
+          },
+          {
+            "page": "/about/screenshots",
+            "url": "/about/screenshots#templates",
+            "title": "Screenshots"
+          },
+          {
+            "page": "/tutorials/best-practices/scale-coder",
+            "url": "/tutorials/best-practices/scale-coder#cost-control",
+            "title": "Scale Coder"
+          },
+          {
+            "page": "/admin/infrastructure/scale-utility",
+            "url": "/admin/infrastructure/scale-utility#create-workspaces",
+            "title": "Scale Tests and Utilities"
+          },
+          {
+            "page": "/tutorials/best-practices/organizations",
+            "url": "/tutorials/best-practices/organizations#organization-use-case-examples",
+            "title": "Organizations - best practices"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/about/screenshots",
+            "url": "/about/screenshots#templates",
+            "title": "Screenshots"
+          },
+          {
+            "page": "/ai-coder/agents/tools",
+            "url": "/ai-coder/agents/tools#create_workspace",
+            "title": "Tools"
+          },
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#relationship-to-workspace-presets",
+            "title": "Prebuilt workspaces"
+          },
+          {
+            "page": "/get-started",
+            "url": "/get-started#launch-your-workspace",
+            "title": "Quickstart"
+          },
+          {
+            "page": "/admin/templates/extending-templates/parameters",
+            "url": "/admin/templates/extending-templates/parameters",
+            "title": "Parameters"
+          }
+        ]
+      }
+    },
+    {
+      "query": "How do I build my first Ubuntu development workspace in Docker using Terraform?",
+      "expected": [
+        "/tutorials/template-from-scratch"
+      ],
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 5
+      },
+      "timing": {
+        "keywordMs": 11.644667000000027,
+        "embeddingMs": 1.4265420000000404,
+        "retrievalMs": 3.861041
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#i-want-to-run-docker-for-my-workspaces-but-not-install-docker-desktop",
+            "title": "FAQs"
+          },
+          {
+            "page": "/get-started",
+            "url": "/get-started#create-your-first-template-and-workspace",
+            "title": "Quickstart"
+          },
+          {
+            "page": "/admin/templates/extending-templates/docker-in-workspaces",
+            "url": "/admin/templates/extending-templates/docker-in-workspaces",
+            "title": "Docker in Workspaces"
+          },
+          {
+            "page": "/user-guides/devcontainers",
+            "url": "/user-guides/devcontainers#how-it-works",
+            "title": "Dev Containers"
+          },
+          {
+            "page": "/admin/networking/workspace-proxies",
+            "url": "/admin/networking/workspace-proxies#running-on-kubernetes",
+            "title": "Workspace Proxies (Premium)"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/tutorials/template-from-scratch",
+            "url": "/tutorials/template-from-scratch#set-up-template-providers",
+            "title": "Write a template from scratch"
+          },
+          {
+            "page": "/admin/integrations/devcontainers/integration",
+            "url": "/admin/integrations/devcontainers/integration#manual-configuration",
+            "title": "Configure a template for Dev Containers"
+          },
+          {
+            "page": "/get-started",
+            "url": "/get-started#create-your-first-template-and-workspace",
+            "title": "Quickstart"
+          },
+          {
+            "page": "/about/contributing/modules",
+            "url": "/about/contributing/modules#prerequisites",
+            "title": "Contributing modules"
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+            "url": "/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+            "title": "Add an Envbuilder template"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/get-started",
+            "url": "/get-started#create-your-first-template-and-workspace",
+            "title": "Quickstart"
+          },
+          {
+            "page": "/user-guides/devcontainers",
+            "url": "/user-guides/devcontainers#start-your-dev-container",
+            "title": "Dev Containers"
+          },
+          {
+            "page": "/about/contributing/CONTRIBUTING",
+            "url": "/about/contributing/CONTRIBUTING#running-coder-on-development-mode",
+            "title": "Contributing"
+          },
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#i-want-to-run-docker-for-my-workspaces-but-not-install-docker-desktop",
+            "title": "FAQs"
+          },
+          {
+            "page": "/tutorials/template-from-scratch",
+            "url": "/tutorials/template-from-scratch#set-up-template-providers",
+            "title": "Write a template from scratch"
+          }
+        ]
+      }
+    },
+    {
+      "query": "Claude Code",
+      "expected": [
+        "/ai-coder/ai-gateway/clients/claude-code"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 2,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 5.216000000000008,
+        "embeddingMs": 0.6719580000000178,
+        "retrievalMs": 3.704458000000045
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#rest-api",
+            "title": "Monitoring"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code#vs-code-extension",
+            "title": "Claude Code"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients",
+            "url": "/ai-coder/ai-gateway/clients#compatibility",
+            "title": "Client Configuration"
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#claude-desktop-example",
+            "title": "MCP Server"
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#summary",
+            "title": "Version Requirements"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#coding-agent",
+            "title": "Glossary"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code#byok-claude-subscription",
+            "title": "Claude Code"
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#recommended-versions",
+            "title": "Version Requirements"
+          },
+          {
+            "page": "/ai-coder/best-practices",
+            "url": "/ai-coder/best-practices#memory",
+            "title": "Best Practices"
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#claude-desktop-example",
+            "title": "MCP Server"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code#byok-claude-subscription",
+            "title": "Claude Code"
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#recommended-versions",
+            "title": "Version Requirements"
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#claude-desktop-example",
+            "title": "MCP Server"
+          },
+          {
+            "page": "/ai-coder/agents",
+            "url": "/ai-coder/agents#what-coder-agents-is-and-isnt",
+            "title": "Coder Agents"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#rest-api",
+            "title": "Monitoring"
+          }
+        ]
+      }
+    },
+    {
+      "query": "AI Governance Cost Control",
+      "expected": [
+        "/ai-coder/ai-gateway/cost-controls"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 1.1499999999999773,
+        "embeddingMs": 1.3357499999999618,
+        "retrievalMs": 2.994583000000034
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls",
+            "title": "AI Governance Cost Control"
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-18",
+            "title": "Schemas"
+          },
+          {
+            "page": "/tutorials/best-practices/scale-coder",
+            "url": "/tutorials/best-practices/scale-coder#workspaces-per-node",
+            "title": "Scale Coder"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring",
+            "title": "Monitoring"
+          },
+          {
+            "page": "/ai-coder/ai-governance",
+            "url": "/ai-coder/ai-governance",
+            "title": "AI Governance"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#budget",
+            "title": "AI Governance Cost Control"
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#ai-governance",
+            "title": "Glossary"
+          },
+          {
+            "page": "/admin/licensing",
+            "url": "/admin/licensing",
+            "title": "Licensing"
+          },
+          {
+            "page": "/ai-coder/ai-governance",
+            "url": "/ai-coder/ai-governance#measure-ai-adoption-and-spend",
+            "title": "AI Governance"
+          },
+          {
+            "page": "/ai-coder",
+            "url": "/ai-coder#govern-ai-activity-with-ai-governance",
+            "title": "Run AI Coding Agents in Coder"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#budget",
+            "title": "AI Governance Cost Control"
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#ai-governance",
+            "title": "Glossary"
+          },
+          {
+            "page": "/ai-coder/ai-governance",
+            "url": "/ai-coder/ai-governance#measure-ai-adoption-and-spend",
+            "title": "AI Governance"
+          },
+          {
+            "page": "/install/airgap",
+            "url": "/install/airgap",
+            "title": "Air-gapped Deployments"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#cost-control-metrics",
+            "title": "Monitoring"
+          }
+        ]
+      }
+    },
+    {
+      "query": "CODER_AI_BUDGET_POLICY",
+      "expected": [
+        "/ai-coder/ai-gateway/cost-controls"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 3,
+        "hybrid": 2
+      },
+      "timing": {
+        "keywordMs": 0.041249999999990905,
+        "embeddingMs": 0.8370419999999967,
+        "retrievalMs": 4.713666999999987
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#deployment-settings",
+            "title": "AI Governance Cost Control"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-policy",
+            "title": "Configuration reference"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-policy",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/spend-management",
+            "url": "/ai-coder/agents/platform-controls/spend-management#budgets",
+            "title": "Spend management (Premium)"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#deployment-settings",
+            "title": "AI Governance Cost Control"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#spend-management",
+            "title": "Platform Controls"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/advisor",
+            "url": "/ai-coder/agents/platform-controls/advisor#configuration",
+            "title": "Advisor"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-policy",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#deployment-settings",
+            "title": "AI Governance Cost Control"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/spend-management",
+            "url": "/ai-coder/agents/platform-controls/spend-management#budgets",
+            "title": "Spend management (Premium)"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#spend-management",
+            "title": "Platform Controls"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/advisor",
+            "url": "/ai-coder/agents/platform-controls/advisor#configuration",
+            "title": "Advisor"
+          }
+        ]
+      }
+    },
+    {
+      "query": "OpenID Connect",
+      "expected": [
+        "/admin/users/oidc-auth"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.8127919999999449,
+        "embeddingMs": 0.7009579999999005,
+        "retrievalMs": 3.115792000000056
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth",
+            "title": "OpenID Connect"
+          },
+          {
+            "page": "/reference/api/users",
+            "url": "/reference/api/users#enumerated-values",
+            "title": "Users"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#openid-connect-sign-in-text",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-sign-in-text",
+            "title": "server"
+          },
+          {
+            "page": "/admin/users",
+            "url": "/admin/users#configuring-sso",
+            "title": "Users"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#tls",
+            "title": "OpenID Connect"
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#oidc",
+            "title": "Glossary"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#openid-connect-sign-in-text",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/reference/api/users",
+            "url": "/reference/api/users#openid-connect-callback",
+            "title": "Users"
+          },
+          {
+            "page": "/admin/users",
+            "url": "/admin/users#configuring-sso",
+            "title": "Users"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#tls",
+            "title": "OpenID Connect"
+          },
+          {
+            "page": "/reference/api/users",
+            "url": "/reference/api/users#openid-connect-callback",
+            "title": "Users"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#openid-connect-sign-in-text",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-icon-url",
+            "title": "server"
+          },
+          {
+            "page": "/admin/users",
+            "url": "/admin/users#configuring-sso",
+            "title": "Users"
+          }
+        ]
+      }
+    },
+    {
+      "query": "CODER_OIDC_IGNORE_USERINFO",
+      "expected": [
+        "/admin/users/oidc-auth"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 3,
+        "semantic": 3,
+        "hybrid": 3
+      },
+      "timing": {
+        "keywordMs": 0.043750000000045475,
+        "embeddingMs": 0.9523330000000669,
+        "retrievalMs": 3.497959000000037
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ignore-userinfo",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/admin/users/idp-sync",
+            "url": "/admin/users/idp-sync#provider-specific-guides",
+            "title": "IdP Sync"
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#oidc-claims",
+            "title": "OpenID Connect"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ignore-userinfo",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-ignore-userinfo",
+            "title": "server"
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#oidc-claims",
+            "title": "OpenID Connect"
+          },
+          {
+            "page": "/admin/users/idp-sync",
+            "url": "/admin/users/idp-sync#user-not-being-assigned--group-does-not-exist",
+            "title": "IdP Sync"
+          },
+          {
+            "page": "/admin/users/oidc-auth/microsoft",
+            "url": "/admin/users/oidc-auth/microsoft",
+            "title": "Microsoft Entra ID authentication (OIDC)"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ignore-userinfo",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/admin/users/idp-sync",
+            "url": "/admin/users/idp-sync#user-not-being-assigned--group-does-not-exist",
+            "title": "IdP Sync"
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#oidc-claims",
+            "title": "OpenID Connect"
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-ignore-userinfo",
+            "title": "server"
+          },
+          {
+            "page": "/admin/users/oidc-auth/microsoft",
+            "url": "/admin/users/oidc-auth/microsoft",
+            "title": "Microsoft Entra ID authentication (OIDC)"
+          }
+        ]
+      }
+    },
+    {
+      "query": "Port Forwarding",
+      "expected": [
+        "/admin/networking/port-forwarding"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 4,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.3553749999999809,
+        "embeddingMs": 0.5991670000000795,
+        "retrievalMs": 2.4518750000000864
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#coder-desktop",
+            "title": "Access your workspace"
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#port-forwarding",
+            "title": "Glossary"
+          },
+          {
+            "page": "/admin/infrastructure/architecture",
+            "url": "/admin/infrastructure/architecture#agents",
+            "title": "Architecture"
+          },
+          {
+            "page": "/admin/networking/port-forwarding",
+            "url": "/admin/networking/port-forwarding#ssh",
+            "title": "Port Forwarding"
+          },
+          {
+            "page": "/user-guides/devcontainers/working-with-dev-containers",
+            "url": "/user-guides/devcontainers/working-with-dev-containers#port-forwarding",
+            "title": "Working with Dev Containers"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/networking/port-forwarding",
+            "url": "/admin/networking/port-forwarding#examples",
+            "title": "Port Forwarding"
+          },
+          {
+            "page": "/user-guides/workspace-access/port-forwarding",
+            "url": "/user-guides/workspace-access/port-forwarding#examples",
+            "title": "Workspace Ports"
+          },
+          {
+            "page": "/reference/cli/port-forward",
+            "url": "/reference/cli/port-forward#options",
+            "title": "port-forward"
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#port-forwarding",
+            "title": "Glossary"
+          },
+          {
+            "page": "/admin/networking",
+            "url": "/admin/networking#up-next",
+            "title": "Networking"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/networking/port-forwarding",
+            "url": "/admin/networking/port-forwarding#examples",
+            "title": "Port Forwarding"
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#port-forwarding",
+            "title": "Glossary"
+          },
+          {
+            "page": "/user-guides/workspace-access/port-forwarding",
+            "url": "/user-guides/workspace-access/port-forwarding#examples",
+            "title": "Workspace Ports"
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#ports-and-port-forwarding",
+            "title": "Access your workspace"
+          },
+          {
+            "page": "/user-guides/devcontainers/working-with-dev-containers",
+            "url": "/user-guides/devcontainers/working-with-dev-containers#port-forwarding",
+            "title": "Working with Dev Containers"
+          }
+        ]
+      }
+    },
+    {
+      "query": "STUN and NAT",
+      "expected": [
+        "/admin/networking/stun"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 2.571207999999956,
+        "embeddingMs": 0.9235419999999976,
+        "retrievalMs": 2.681874999999991
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/networking/stun",
+            "url": "/admin/networking/stun",
+            "title": "STUN and NAT"
+          },
+          {
+            "page": "/admin/networking/troubleshooting",
+            "url": "/admin/networking/troubleshooting#endpoint-dependent-nat-hard-nat",
+            "title": "Troubleshooting"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#server-stun-addresses",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--derp-server-stun-addresses",
+            "title": "server"
+          },
+          {
+            "page": "/install/airgap",
+            "url": "/install/airgap",
+            "title": "Air-gapped Deployments"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/networking/stun",
+            "url": "/admin/networking/stun",
+            "title": "STUN and NAT"
+          },
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#stun",
+            "title": "Security - best practices"
+          },
+          {
+            "page": "/admin/networking",
+            "url": "/admin/networking#requirements",
+            "title": "Networking"
+          },
+          {
+            "page": "/admin/networking/troubleshooting",
+            "url": "/admin/networking/troubleshooting#endpoint-dependent-nat-hard-nat",
+            "title": "Troubleshooting"
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--derp-server-stun-addresses",
+            "title": "server"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/networking/stun",
+            "url": "/admin/networking/stun",
+            "title": "STUN and NAT"
+          },
+          {
+            "page": "/admin/networking/troubleshooting",
+            "url": "/admin/networking/troubleshooting#endpoint-dependent-nat-hard-nat",
+            "title": "Troubleshooting"
+          },
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#stun",
+            "title": "Security - best practices"
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--derp-server-stun-addresses",
+            "title": "server"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#server-stun-addresses",
+            "title": "Configuration reference"
+          }
+        ]
+      }
+    },
+    {
+      "query": "Resource persistence",
+      "expected": [
+        "/admin/templates/extending-templates/resource-persistence"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 3,
+        "hybrid": 2
+      },
+      "timing": {
+        "keywordMs": 0.4461670000000595,
+        "embeddingMs": 0.4846660000000611,
+        "retrievalMs": 3.3987500000000637
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/templates/extending-templates",
+            "url": "/admin/templates/extending-templates#workspace-agents",
+            "title": "Extending templates"
+          },
+          {
+            "page": "/admin/templates/extending-templates/resource-persistence",
+            "url": "/admin/templates/extending-templates/resource-persistence#️-persistence-pitfalls",
+            "title": "Resource persistence"
+          },
+          {
+            "page": "/tutorials/template-from-scratch",
+            "url": "/tutorials/template-from-scratch#persistent-and-ephemeral-resources",
+            "title": "Write a template from scratch"
+          },
+          {
+            "page": "/get-started/customize-your-template/install-command-line-tools",
+            "url": "/get-started/customize-your-template/install-command-line-tools#learn-more",
+            "title": "Install your own command-line tools"
+          },
+          {
+            "page": "/ai-coder/agents",
+            "url": "/ai-coder/agents#security-benefits-of-the-control-plane-architecture",
+            "title": "Coder Agents"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#ephemeral-resource",
+            "title": "Glossary"
+          },
+          {
+            "page": "/user-guides/workspace-lifecycle",
+            "url": "/user-guides/workspace-lifecycle#workspace-ephemerality",
+            "title": "Workspace lifecycle"
+          },
+          {
+            "page": "/admin/templates/extending-templates/resource-persistence",
+            "url": "/admin/templates/extending-templates/resource-persistence",
+            "title": "Resource persistence"
+          },
+          {
+            "page": "/admin/templates/extending-templates",
+            "url": "/admin/templates/extending-templates#resource-persistence",
+            "title": "Extending templates"
+          },
+          {
+            "page": "/admin/infrastructure/architecture",
+            "url": "/admin/infrastructure/architecture#workspaces",
+            "title": "Architecture"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/templates/extending-templates",
+            "url": "/admin/templates/extending-templates#resource-persistence",
+            "title": "Extending templates"
+          },
+          {
+            "page": "/admin/templates/extending-templates/resource-persistence",
+            "url": "/admin/templates/extending-templates/resource-persistence",
+            "title": "Resource persistence"
+          },
+          {
+            "page": "/tutorials/template-from-scratch",
+            "url": "/tutorials/template-from-scratch#persistent-and-ephemeral-resources",
+            "title": "Write a template from scratch"
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#ephemeral-resource",
+            "title": "Glossary"
+          },
+          {
+            "page": "/ai-coder/agents",
+            "url": "/ai-coder/agents#chat-persistence",
+            "title": "Coder Agents"
+          }
+        ]
+      }
+    },
+    {
+      "query": "Write a template from scratch",
+      "expected": [
+        "/tutorials/template-from-scratch"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 7,
+        "hybrid": 3
+      },
+      "timing": {
+        "keywordMs": 12.307292000000075,
+        "embeddingMs": 0.9674169999999549,
+        "retrievalMs": 2.773042000000032
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/tutorials/template-from-scratch",
+            "url": "/tutorials/template-from-scratch",
+            "title": "Write a template from scratch"
+          },
+          {
+            "page": "/admin/templates/creating-templates",
+            "url": "/admin/templates/creating-templates#from-scratch-advanced",
+            "title": "Creating Templates"
+          },
+          {
+            "page": "/about/contributing/templates",
+            "url": "/about/contributing/templates#get-help",
+            "title": "Contributing templates"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/template-optimization",
+            "url": "/ai-coder/agents/platform-controls/template-optimization#examples",
+            "title": "Template Optimization"
+          },
+          {
+            "page": "/ai-coder/agents",
+            "url": "/ai-coder/agents#built-in-tools",
+            "title": "Coder Agents"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/templates",
+            "url": "/admin/templates#create-a-template",
+            "title": "Template"
+          },
+          {
+            "page": "/admin/templates/creating-templates",
+            "url": "/admin/templates/creating-templates#from-an-existing-template",
+            "title": "Creating Templates"
+          },
+          {
+            "page": "/about/screenshots",
+            "url": "/about/screenshots#templates",
+            "title": "Screenshots"
+          },
+          {
+            "page": "/about/contributing/templates",
+            "url": "/about/contributing/templates#create-your-template-directory",
+            "title": "Contributing templates"
+          },
+          {
+            "page": "/get-started/customize-your-template/add-a-language",
+            "url": "/get-started/customize-your-template/add-a-language#final-code",
+            "title": "Add a programming language to your template"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/templates/creating-templates",
+            "url": "/admin/templates/creating-templates#from-an-existing-template",
+            "title": "Creating Templates"
+          },
+          {
+            "page": "/about/contributing/templates",
+            "url": "/about/contributing/templates#create-your-template-directory",
+            "title": "Contributing templates"
+          },
+          {
+            "page": "/tutorials/template-from-scratch",
+            "url": "/tutorials/template-from-scratch#before-you-start",
+            "title": "Write a template from scratch"
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/template-optimization",
+            "url": "/ai-coder/agents/platform-controls/template-optimization#write-discoverable-template-descriptions",
+            "title": "Template Optimization"
+          },
+          {
+            "page": "/admin/templates",
+            "url": "/admin/templates#create-a-template",
+            "title": "Template"
+          }
+        ]
+      }
+    },
+    {
+      "query": "coder_workspace_preset",
+      "expected": [
+        "/admin/templates/extending-templates/parameters"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 5,
+        "hybrid": 2
+      },
+      "timing": {
+        "keywordMs": 0.05412499999999909,
+        "embeddingMs": 0.826082999999926,
+        "retrievalMs": 3.6020409999999856
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/templates/extending-templates/parameters",
+            "url": "/admin/templates/extending-templates/parameters#workspace-presets",
+            "title": "Parameters"
+          },
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#enable-prebuilt-workspaces-for-template-presets",
+            "title": "Prebuilt workspaces"
+          }
+        ],
+        "semantic": [
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#relationship-to-workspace-presets",
+            "title": "Prebuilt workspaces"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#workspace-prebuilds",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/reference/cli/external-workspaces_create",
+            "url": "/reference/cli/external-workspaces_create#--preset",
+            "title": "external-workspaces create"
+          },
+          {
+            "page": "/user-guides/workspace-management",
+            "url": "/user-guides/workspace-management#updating-workspaces",
+            "title": "Workspaces"
+          },
+          {
+            "page": "/admin/templates/extending-templates/parameters",
+            "url": "/admin/templates/extending-templates/parameters#workspace-presets",
+            "title": "Parameters"
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#relationship-to-workspace-presets",
+            "title": "Prebuilt workspaces"
+          },
+          {
+            "page": "/admin/templates/extending-templates/parameters",
+            "url": "/admin/templates/extending-templates/parameters#workspace-presets",
+            "title": "Parameters"
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#workspace-prebuilds",
+            "title": "Configuration reference"
+          },
+          {
+            "page": "/reference/cli/external-workspaces_create",
+            "url": "/reference/cli/external-workspaces_create#--preset",
+            "title": "external-workspaces create"
+          },
+          {
+            "page": "/user-guides/workspace-management",
+            "url": "/user-guides/workspace-management#updating-workspaces",
+            "title": "Workspaces"
+          }
+        ]
+      }
+    }
+  ]
+}

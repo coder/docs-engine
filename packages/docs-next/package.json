@@ -17,7 +17,9 @@
       "default": "./dist/version-routing.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
@@ -28,7 +30,8 @@
     "@coder/docs-config": "workspace:*",
     "@coder/docs-ui": "workspace:*",
     "fumadocs-core": "catalog:",
-    "fumadocs-ui": "catalog:"
+    "fumadocs-ui": "catalog:",
+    "@coder/docs-search": "workspace:*"
   },
   "peerDependencies": {
     "next": ">=16",

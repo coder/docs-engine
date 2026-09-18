@@ -8,7 +8,7 @@ The rendering engine behind Coder's documentation: the renderer, remark/rehype t
 ## Status
 
 Work in progress.
-The engine is implemented across the seven `@coder/*` packages below, each with its own tests.
+The engine is implemented across the `@coder/*` packages below, each with its own tests.
 The repository license is still being finalized, so nothing here is published to npm yet.
 
 ## Packages
@@ -24,6 +24,7 @@ This is a [pnpm](https://pnpm.io) + [Turborepo](https://turbo.build) monorepo.
 | `@coder/docs-ui` | Framework-agnostic React components (MDX map, OS-aware tabs, brand mark) |
 | `@coder/docs-theme` | Fumadocs token overrides and brand CSS (CSS-only) |
 | `@coder/docs-next` | Fumadocs App Router (Next.js) adapter |
+| `@coder/docs-search` | Build-time embeddings and browser hybrid retrieval (75% vector / 25% keyword) |
 
 Workspace dependencies: `docs-sources` and `docs-transforms` depend on `docs-config`; `docs-build` depends on `docs-config` and `docs-transforms`; `docs-next` depends on `docs-config` and `docs-ui`.
 The other packages have no workspace dependencies.
@@ -40,6 +41,11 @@ pnpm typecheck  # turbo run typecheck
 pnpm test       # turbo run test
 pnpm lint       # biome lint
 ```
+
+The public docs site's existing search dialog now supports build-time embeddings
+with fixed 75% vector / 25% keyword ranking. See the
+[hybrid search guide](packages/docs-search/README.md) for a full-content local
+build, preview commands, evaluation, and hosting requirements.
 
 ## Remote cache
 

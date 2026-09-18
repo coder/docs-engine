@@ -1,0 +1,31 @@
+{
+  "name": "@coder/docs-search",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "description": "Build-time embeddings and local hybrid retrieval for Coder documentation.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./config": { "types": "./dist/config.d.ts", "default": "./dist/config.js" },
+    "./build": "./scripts/build.mjs"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node --import tsx --test src/*.test.ts scripts/*.test.mjs",
+    "lint": "biome lint ."
+  },
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1",
+    "zbsearch": "4.0.0",
+    "esbuild": "0.25.12"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4",
+    "typescript": "catalog:"
+  }
+}

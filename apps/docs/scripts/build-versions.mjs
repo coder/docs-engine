@@ -252,4 +252,17 @@ if (latestId !== undefined) {
 // alias drop above still sees the paths it knows.
 const relocated = await relocateMarkdownTwins(outDir);
 console.log(`[build] relocated ${relocated} markdown twin(s) to their page URLs`);
+
+// Index exactly the baseline the completed stitch publishes. Building during
+// a pass would accidentally embed that pass's temporary corpus, and doing it
+// after archive-layout would miss the publisher's version asset prefix.
+// This also runs for the single-version publisher; offlinedocs has its own
+// build command and keeps its existing search/runtime unchanged.
+if (process.env.DOCS_SEMANTIC_SEARCH !== "0") {
+  const { buildSemanticSearch } = await import("@coder/docs-search/build");
+  await buildSemanticSearch({
+    searchFile: path.join(outDir, "api/search"),
+    outDir: path.join(outDir, "api/search-semantic"),
+  });
+}
 console.log(`[build] stitched ${order.length} passes into out/`);

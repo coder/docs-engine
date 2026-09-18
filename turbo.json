@@ -30,7 +30,7 @@
     "@coder/docs-site#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH", "DOCS_SEMANTIC_SEARCH", "DOCS_SEARCH_CACHE_DIR", "DOCS_SEARCH_MODEL_DIR"],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "@coder/offlinedocs#build": {

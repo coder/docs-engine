@@ -1,0 +1,5272 @@
+{
+  "measuredAt": "2026-09-17T22:46:39.018Z",
+  "environment": {
+    "node": "v26.8.2",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5",
+    "runtime": "ONNX Runtime CPU (Node); these are not browser latency measurements"
+  },
+  "implementation": {
+    "module": "packages/docs-search/dist/index.js",
+    "ranking": "0.75/(60+vectorRank) + 0.25/(60+keywordRank)",
+    "vectorWeight": 0.75,
+    "keywordWeight": 0.25,
+    "rrfK": 60,
+    "candidateLimit": 30,
+    "keywordBaseline": "Integrated keyword retrieval using the same static Fumadocs index and fulltext/groupBy parameters. Up to 30 unique pages; differs from the old prototype's 60 rendered-row cutoff."
+  },
+  "corpus": {
+    "source": {
+      "source": "Production Fumadocs static export",
+      "path": "/Users/cedric/workspace/docs-engine-semantic-search/examples/semantic-search/public/data/baseline.json",
+      "sha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "bytes": 39619411
+    },
+    "assets": "Production section-aware chunks and build output",
+    "manifest": {
+      "format": 1,
+      "model": "Xenova/all-MiniLM-L6-v2",
+      "revision": "751bff37182d3f1213fa05d7196b954e230abad9",
+      "dimensions": 384,
+      "sourceSha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "chunks": "immutable/bc648dfe90f1ff31e0bec54d2ddafae26996a057aa93864531515251e930f828/chunks.json",
+      "vectors": "immutable/bc648dfe90f1ff31e0bec54d2ddafae26996a057aa93864531515251e930f828/vectors.f32",
+      "worker": "immutable/5a4d6fb912453a333235e9ea85dd9c537cdd27390d125c069f598a750f141658/worker.js",
+      "wasmBase": "immutable/0d8bfac62dfaa3a6eb020ae552dde2f8923375f5b1aa9bb8c1625d63857c96b8/wasm/",
+      "modelBase": "immutable/8757e73df047616ddf479aa5c6bec4b3186227dee68aa7b6b871526f8b46cd0c/models/751bff37182d3f1213fa05d7196b954e230abad9/"
+    },
+    "artifactHashes": {
+      "source": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "chunks": "130adf5569beb656d27e3cde811b6a032684b62a3b01bf3049af46d2b7269721",
+      "vectors": "b153de07529b6606e185029fd29742a5ec4736428b59c393b4f15dcfff1d02ae"
+    }
+  },
+  "evaluation": {
+    "queryFile": "examples/semantic-search/short-queries.json",
+    "queryFileSha256": "b611c41aea8e12a04f45a5a70131b9e43e3fe2ac7edb697a83155ab1fc1384b8",
+    "queries": 40,
+    "relevanceQueries": 36,
+    "outOfDomainQueries": 4,
+    "maxWords": 3,
+    "cutoff": 5,
+    "labels": "Source-grounded synthetic labels chosen before retrieval, without query-specific ranking adjustments. Multiple acceptable pages allowed for ambiguous brief queries. Not exhaustive relevance judgments or user traffic.",
+    "outOfDomain": "Excluded from hit-rate and MRR denominators. Empty-result behavior is reported separately; there is no calibrated semantic confidence threshold."
+  },
+  "metrics": {
+    "allRelevant": {
+      "keyword": {
+        "queries": 36,
+        "hitsAt1": 7,
+        "hitsAt5": 22,
+        "hitAt5": 0.6111111111111112,
+        "mrrAt5": 0.3597222222222223
+      },
+      "vector": {
+        "queries": 36,
+        "hitsAt1": 20,
+        "hitsAt5": 31,
+        "hitAt5": 0.8611111111111112,
+        "mrrAt5": 0.6643518518518519
+      },
+      "hybrid": {
+        "queries": 36,
+        "hitsAt1": 19,
+        "hitsAt5": 30,
+        "hitAt5": 0.8333333333333334,
+        "mrrAt5": 0.6458333333333334
+      }
+    },
+    "shortTopic": {
+      "keyword": {
+        "queries": 24,
+        "hitsAt1": 3,
+        "hitsAt5": 11,
+        "hitAt5": 0.4583333333333333,
+        "mrrAt5": 0.2652777777777778
+      },
+      "vector": {
+        "queries": 24,
+        "hitsAt1": 13,
+        "hitsAt5": 19,
+        "hitAt5": 0.7916666666666666,
+        "mrrAt5": 0.6180555555555557
+      },
+      "hybrid": {
+        "queries": 24,
+        "hitsAt1": 12,
+        "hitsAt5": 18,
+        "hitAt5": 0.75,
+        "mrrAt5": 0.5868055555555556
+      }
+    },
+    "exact": {
+      "keyword": {
+        "queries": 12,
+        "hitsAt1": 4,
+        "hitsAt5": 11,
+        "hitAt5": 0.9166666666666666,
+        "mrrAt5": 0.548611111111111
+      },
+      "vector": {
+        "queries": 12,
+        "hitsAt1": 7,
+        "hitsAt5": 12,
+        "hitAt5": 1,
+        "mrrAt5": 0.7569444444444445
+      },
+      "hybrid": {
+        "queries": 12,
+        "hitsAt1": 7,
+        "hitsAt5": 12,
+        "hitAt5": 1,
+        "mrrAt5": 0.7638888888888888
+      }
+    }
+  },
+  "regressionsAt5": [],
+  "improvementsAt5": [
+    {
+      "query": "VPN timeout",
+      "kind": "short-topic",
+      "expected": [
+        "/admin/networking/troubleshooting",
+        "/admin/networking/stun"
+      ],
+      "ranks": {
+        "keyword": 15,
+        "vector": 1,
+        "hybrid": 1
+      }
+    },
+    {
+      "query": "workspace files",
+      "kind": "short-topic",
+      "expected": [
+        "/user-guides/workspace-access/filebrowser",
+        "/user-guides/desktop/desktop-connect-sync"
+      ],
+      "ranks": {
+        "keyword": 18,
+        "vector": 23,
+        "hybrid": 4
+      }
+    },
+    {
+      "query": "idle shutdown",
+      "kind": "short-topic",
+      "expected": [
+        "/user-guides/workspace-scheduling",
+        "/admin/templates/managing-templates/schedule",
+        "/user-guides/workspace-lifecycle"
+      ],
+      "ranks": {
+        "keyword": 9,
+        "vector": 1,
+        "hybrid": 1
+      }
+    },
+    {
+      "query": "startup failed",
+      "kind": "short-topic",
+      "expected": [
+        "/admin/templates/troubleshooting",
+        "/admin/templates/startup-coordination/troubleshooting"
+      ],
+      "ranks": {
+        "keyword": 11,
+        "vector": 1,
+        "hybrid": 1
+      }
+    },
+    {
+      "query": "deploy offline",
+      "kind": "short-topic",
+      "expected": [
+        "/install/airgap"
+      ],
+      "ranks": {
+        "keyword": 16,
+        "vector": 1,
+        "hybrid": 3
+      }
+    },
+    {
+      "query": "GitHub login",
+      "kind": "short-topic",
+      "expected": [
+        "/admin/users/github-auth",
+        "/get-started/customize-your-template/authenticate-to-github"
+      ],
+      "ranks": {
+        "keyword": 7,
+        "vector": 3,
+        "hybrid": 3
+      }
+    },
+    {
+      "query": "startup faster",
+      "kind": "short-topic",
+      "expected": [
+        "/admin/templates/extending-templates/prebuilt-workspaces",
+        "/tutorials/best-practices/speed-up-templates",
+        "/admin/templates/troubleshooting"
+      ],
+      "ranks": {
+        "keyword": 7,
+        "vector": 3,
+        "hybrid": 3
+      }
+    },
+    {
+      "query": "STUN",
+      "kind": "exact",
+      "expected": [
+        "/admin/networking/stun",
+        "/admin/networking/troubleshooting"
+      ],
+      "ranks": {
+        "keyword": 7,
+        "vector": 2,
+        "hybrid": 2
+      }
+    }
+  ],
+  "outOfDomain": {
+    "keyword": {
+      "queries": 4,
+      "queriesReturningResults": 1,
+      "queriesReturningNoResults": 3
+    },
+    "vector": {
+      "queries": 4,
+      "queriesReturningResults": 4,
+      "queriesReturningNoResults": 0
+    },
+    "hybrid": {
+      "queries": 4,
+      "queriesReturningResults": 4,
+      "queriesReturningNoResults": 0
+    }
+  },
+  "timing": {
+    "keywordLoadMs": 38.321957999999995,
+    "vectorLoadMs": 22.734000000000037,
+    "modelLoadMs": 70.248875,
+    "firstEmbeddingMs": 4.728665999999976,
+    "warmEmbeddingMedianMs": 0.8297089999999798,
+    "warmEmbeddingP95Ms": 1.249166999999943,
+    "keywordMedianMs": 0.4360419999999863,
+    "retrievalMedianMs": 4.601958999999965,
+    "retrievalP95Ms": 6.003084000000001
+  },
+  "memory": {
+    "rss": 605962240,
+    "heapTotal": 258850816,
+    "heapUsed": 200895968,
+    "external": 120370797,
+    "arrayBuffers": 70899363
+  },
+  "rows": [
+    {
+      "query": "AI budget",
+      "expected": [
+        "/ai-coder/ai-gateway/cost-controls",
+        "/ai-coder/agents/platform-controls/spend-management"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 2,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 8.813167000000021,
+        "embeddingMs": 0.8567910000000438,
+        "retrievalMs": 7.185666999999967
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-period",
+            "title": "Configuration reference",
+            "score": 14.618521702449314
+          },
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#deployment-settings",
+            "title": "AI Governance Cost Control",
+            "score": 14.618521702449314
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ai-budget-policy",
+            "title": "server",
+            "score": 14.618521702449314
+          },
+          {
+            "page": "/reference/api/enterprise",
+            "url": "/reference/api/enterprise#parameters-12",
+            "title": "Enterprise",
+            "score": 13.300510212010913
+          },
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#cost-control-metrics",
+            "title": "Monitoring",
+            "score": 11.268555662081349
+          }
+        ],
+        "vector": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#user-override",
+            "title": "AI Governance Cost Control",
+            "score": 0.6721760063308215
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/spend-management",
+            "url": "/ai-coder/agents/platform-controls/spend-management#budgets",
+            "title": "Spend management (Premium)",
+            "score": 0.6654461031281524
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-period",
+            "title": "Configuration reference",
+            "score": 0.5883644840821752
+          },
+          {
+            "page": "/ai-coder/agents/models",
+            "url": "/ai-coder/agents/models#google",
+            "title": "Models",
+            "score": 0.5810265446658325
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#spend-management",
+            "title": "Platform Controls",
+            "score": 0.5721934456086827
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#user-override",
+            "title": "AI Governance Cost Control",
+            "score": 0.016327340031729243,
+            "keywordRank": 2,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-period",
+            "title": "Configuration reference",
+            "score": 0.01600312256049961,
+            "keywordRank": 1,
+            "vectorRank": 3
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/spend-management",
+            "url": "/ai-coder/agents/platform-controls/spend-management#budgets",
+            "title": "Spend management (Premium)",
+            "score": 0.015521431727794962,
+            "keywordRank": 13,
+            "vectorRank": 2
+          },
+          {
+            "page": "/ai-coder/agents/models",
+            "url": "/ai-coder/agents/models#google",
+            "title": "Models",
+            "score": 0.015395220588235295,
+            "keywordRank": 8,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ai-budget-policy",
+            "title": "server",
+            "score": 0.015162283819000236,
+            "keywordRank": 3,
+            "vectorRank": 7
+          }
+        ]
+      }
+    },
+    {
+      "query": "Claude gateway",
+      "expected": [
+        "/ai-coder/ai-gateway/clients/claude-code"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 3,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.8039580000000228,
+        "embeddingMs": 0.8129159999999729,
+        "retrievalMs": 6.612541999999962
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#claude-desktop-example",
+            "title": "MCP Server",
+            "score": 13.317620560256959
+          },
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#rest-api",
+            "title": "Monitoring",
+            "score": 10.831570816116194
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code#vs-code-extension",
+            "title": "Claude Code",
+            "score": 10.831570816116194
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients",
+            "url": "/ai-coder/ai-gateway/clients#compatibility",
+            "title": "Client Configuration",
+            "score": 10.831570816116194
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#summary",
+            "title": "Version Requirements",
+            "score": 8.878413706837973
+          }
+        ],
+        "vector": [
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code",
+            "title": "Claude Code",
+            "score": 0.5083129506821005
+          },
+          {
+            "page": "/ai-coder/ai-gateway/standalone",
+            "url": "/ai-coder/ai-gateway/standalone#direct-ai-clients",
+            "title": "Deploy AI Gateway as a standalone service",
+            "score": 0.4143888571400586
+          },
+          {
+            "page": "/ai-coder/ai-gateway/setup",
+            "url": "/ai-coder/ai-gateway/setup#dashboard",
+            "title": "Setup",
+            "score": 0.3799598544573387
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#ai-gateway",
+            "title": "Glossary",
+            "score": 0.36375313911730256
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients",
+            "url": "/ai-coder/ai-gateway/clients#authentication",
+            "title": "Client Configuration",
+            "score": 0.3514177230712111
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code",
+            "title": "Claude Code",
+            "score": 0.016263335935467083,
+            "keywordRank": 3,
+            "vectorRank": 1
+          },
+          {
+            "page": "/ai-coder/ai-gateway/standalone",
+            "url": "/ai-coder/ai-gateway/standalone#direct-ai-clients",
+            "title": "Deploy AI Gateway as a standalone service",
+            "score": 0.01566820276497696,
+            "keywordRank": 10,
+            "vectorRank": 2
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients",
+            "url": "/ai-coder/ai-gateway/clients#authentication",
+            "title": "Client Configuration",
+            "score": 0.015444711538461539,
+            "keywordRank": 4,
+            "vectorRank": 5
+          },
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#standalone-gateway-monitoring",
+            "title": "Monitoring",
+            "score": 0.015226287915262397,
+            "keywordRank": 2,
+            "vectorRank": 7
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#ai-gateway",
+            "title": "Glossary",
+            "score": 0.015190972222222222,
+            "keywordRank": 12,
+            "vectorRank": 4
+          }
+        ]
+      }
+    },
+    {
+      "query": "VPN timeout",
+      "expected": [
+        "/admin/networking/troubleshooting",
+        "/admin/networking/stun"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 15,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.27833399999997255,
+        "embeddingMs": 0.8594170000000076,
+        "retrievalMs": 4.28129100000001
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/agent-api/schemas",
+            "url": "/reference/agent-api/schemas#properties-1",
+            "title": "Schemas",
+            "score": 12.972905850462876
+          },
+          {
+            "page": "/reference/api/builds",
+            "url": "/reference/api/builds#responses-5",
+            "title": "Builds",
+            "score": 12.972905850462876
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-543",
+            "title": "Schemas",
+            "score": 12.972905850462876
+          },
+          {
+            "page": "/reference/api/templates",
+            "url": "/reference/api/templates#responses-26",
+            "title": "Templates",
+            "score": 12.972905850462876
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#dispatch-timeout",
+            "title": "Configuration reference",
+            "score": 11.545954813572488
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/networking/troubleshooting",
+            "url": "/admin/networking/troubleshooting#vpns",
+            "title": "Troubleshooting",
+            "score": 0.5026136353874724
+          },
+          {
+            "page": "/user-guides/desktop",
+            "url": "/user-guides/desktop#recover-from-a-stale-tunnel",
+            "title": "Coder Desktop",
+            "score": 0.4615112174603773
+          },
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#how-can-i-resolve-disconnects-when-connected-to-coder-via-jetbrains-gateway",
+            "title": "FAQs",
+            "score": 0.42935888895279567
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#connection-timeouts",
+            "title": "MCP Server",
+            "score": 0.398554718374421
+          },
+          {
+            "page": "/admin/networking/stun",
+            "url": "/admin/networking/stun#direct-connections-with-vpn-and-nat-hairpinning",
+            "title": "STUN and NAT",
+            "score": 0.38752049745373407
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/networking/troubleshooting",
+            "url": "/admin/networking/troubleshooting#vpns",
+            "title": "Troubleshooting",
+            "score": 0.01558455565142364,
+            "keywordRank": 16,
+            "vectorRank": 1
+          },
+          {
+            "page": "/user-guides/desktop",
+            "url": "/user-guides/desktop#recover-from-a-stale-tunnel",
+            "title": "Coder Desktop",
+            "score": 0.015568996415770609,
+            "keywordRank": 12,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/cli/ping",
+            "url": "/reference/cli/ping#-t---timeout",
+            "title": "ping",
+            "score": 0.014925373134328358,
+            "keywordRank": 7,
+            "vectorRank": 7
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#connection-timeouts",
+            "title": "MCP Server",
+            "score": 0.014883306962025316,
+            "keywordRank": 19,
+            "vectorRank": 4
+          },
+          {
+            "page": "/admin/networking/stun",
+            "url": "/admin/networking/stun#direct-connections-with-vpn-and-nat-hairpinning",
+            "title": "STUN and NAT",
+            "score": 0.014871794871794873,
+            "keywordRank": 15,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "workspace files",
+      "expected": [
+        "/user-guides/workspace-access/filebrowser",
+        "/user-guides/desktop/desktop-connect-sync"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 18,
+        "vector": 23,
+        "hybrid": 4
+      },
+      "timing": {
+        "keywordMs": 3.0610000000000355,
+        "embeddingMs": 0.8297089999999798,
+        "retrievalMs": 5.758459000000016
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/support/support-bundle",
+            "url": "/support/support-bundle#what-is-a-support-bundle",
+            "title": "Generate and upload a Support Bundle to Coder Support",
+            "score": 10.546014715060666
+          },
+          {
+            "page": "/reference/api/chats",
+            "url": "/reference/api/chats#responses-1",
+            "title": "Chats",
+            "score": 10.133251460222251
+          },
+          {
+            "page": "/reference/api/files",
+            "url": "/reference/api/files#code-samples",
+            "title": "Files",
+            "score": 10.133251460222251
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-79",
+            "title": "Schemas",
+            "score": 10.133251460222251
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#certificate-files",
+            "title": "Configuration reference",
+            "score": 9.01864738886693
+          }
+        ],
+        "vector": [
+          {
+            "page": "/reference/cli/open",
+            "url": "/reference/cli/open",
+            "title": "open",
+            "score": 0.6520422834958209
+          },
+          {
+            "page": "/reference/cli/open_app",
+            "url": "/reference/cli/open_app",
+            "title": "open app",
+            "score": 0.6387900835425749
+          },
+          {
+            "page": "/about/screenshots",
+            "url": "/about/screenshots#workspaces",
+            "title": "Screenshots",
+            "score": 0.6313057477698697
+          },
+          {
+            "page": "/reference/cli/external-workspaces_create",
+            "url": "/reference/cli/external-workspaces_create#usage",
+            "title": "external-workspaces create",
+            "score": 0.6303857886318497
+          },
+          {
+            "page": "/user-guides/workspace-access/web-terminal",
+            "url": "/user-guides/workspace-access/web-terminal#architecture",
+            "title": "Web Terminal",
+            "score": 0.6302253356884315
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#workspace-prebuilds",
+            "title": "Configuration reference",
+            "score": 0.013714574898785425,
+            "keywordRank": 5,
+            "vectorRank": 16
+          },
+          {
+            "page": "/user-guides/workspace-access/emacs-tramp",
+            "url": "/user-guides/workspace-access/emacs-tramp#directory-tracking",
+            "title": "Emacs TRAMP",
+            "score": 0.013051750380517504,
+            "keywordRank": 30,
+            "vectorRank": 13
+          },
+          {
+            "page": "/reference/cli/open",
+            "url": "/reference/cli/open",
+            "title": "open",
+            "score": 0.012295081967213115,
+            "vectorRank": 1
+          },
+          {
+            "page": "/user-guides/workspace-access/filebrowser",
+            "url": "/user-guides/workspace-access/filebrowser",
+            "title": "File Browser",
+            "score": 0.012241272783441458,
+            "keywordRank": 18,
+            "vectorRank": 23
+          },
+          {
+            "page": "/reference/cli/open_app",
+            "url": "/reference/cli/open_app",
+            "title": "open app",
+            "score": 0.012096774193548387,
+            "vectorRank": 2
+          }
+        ]
+      }
+    },
+    {
+      "query": "idle shutdown",
+      "expected": [
+        "/user-guides/workspace-scheduling",
+        "/admin/templates/managing-templates/schedule",
+        "/user-guides/workspace-lifecycle"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 9,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.24383399999999256,
+        "embeddingMs": 0.7766659999999774,
+        "retrievalMs": 6.003084000000001
+      },
+      "resultCounts": {
+        "keyword": 28,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/monitoring/notifications",
+            "url": "/admin/monitoring/notifications#task-events",
+            "title": "Notifications",
+            "score": 11.892879259072402
+          },
+          {
+            "page": "/user-guides/workspace-management",
+            "url": "/user-guides/workspace-management#logging",
+            "title": "Workspaces",
+            "score": 10.955214276361252
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#enumerated-values-65",
+            "title": "Schemas",
+            "score": 10.714356686028633
+          },
+          {
+            "page": "/",
+            "url": "/#coder-workspaces",
+            "title": "Home",
+            "score": 9.944433493642101
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#postgres-connection-max-idle",
+            "title": "Configuration reference",
+            "score": 9.748346202049587
+          }
+        ],
+        "vector": [
+          {
+            "page": "/user-guides/workspace-scheduling",
+            "url": "/user-guides/workspace-scheduling#activity-detection",
+            "title": "Managing workspace schedules",
+            "score": 0.5156472794273987
+          },
+          {
+            "page": "/reference/cli/templates_edit",
+            "url": "/reference/cli/templates_edit#--activity-bump",
+            "title": "templates edit",
+            "score": 0.5078561267278251
+          },
+          {
+            "page": "/reference/cli/create",
+            "url": "/reference/cli/create#--stop-after",
+            "title": "create",
+            "score": 0.4816266085548581
+          },
+          {
+            "page": "/reference/cli/ssh",
+            "url": "/reference/cli/ssh#--workspace-poll-interval",
+            "title": "ssh",
+            "score": 0.4488162802835601
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#quiet-hours",
+            "title": "Glossary",
+            "score": 0.43944706623428176
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/user-guides/workspace-scheduling",
+            "url": "/user-guides/workspace-scheduling#activity-detection",
+            "title": "Managing workspace schedules",
+            "score": 0.015420081967213114,
+            "keywordRank": 20,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/cli/templates_edit",
+            "url": "/reference/cli/templates_edit#--activity-bump",
+            "title": "templates edit",
+            "score": 0.015343527440301635,
+            "keywordRank": 17,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/cli/ssh",
+            "url": "/reference/cli/ssh#--workspace-poll-interval",
+            "title": "ssh",
+            "score": 0.01523987676056338,
+            "keywordRank": 11,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--postgres-conn-max-idle",
+            "title": "server",
+            "score": 0.015040106951871659,
+            "keywordRank": 8,
+            "vectorRank": 6
+          },
+          {
+            "page": "/admin/monitoring/notifications",
+            "url": "/admin/monitoring/notifications#task-events",
+            "title": "Notifications",
+            "score": 0.01481264637002342,
+            "keywordRank": 1,
+            "vectorRank": 10
+          }
+        ]
+      }
+    },
+    {
+      "query": "keep disk",
+      "expected": [
+        "/admin/templates/extending-templates/resource-persistence",
+        "/tutorials/template-from-scratch"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": null,
+        "vector": 16,
+        "hybrid": 17
+      },
+      "timing": {
+        "keywordMs": 0.442957999999976,
+        "embeddingMs": 0.6487079999999992,
+        "retrievalMs": 3.6942090000000007
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/cli/stat_disk",
+            "url": "/reference/cli/stat_disk",
+            "title": "stat disk",
+            "score": 11.046101553897067
+          },
+          {
+            "page": "/ai-coder/best-practices",
+            "url": "/ai-coder/best-practices#keep-it-simple",
+            "title": "Best Practices",
+            "score": 9.155177447217762
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/template-optimization",
+            "url": "/ai-coder/agents/platform-controls/template-optimization#put-routing-context-near-the-top-of-the-readme",
+            "title": "Template Optimization",
+            "score": 9.155177447217762
+          },
+          {
+            "page": "/reference/cli/stat",
+            "url": "/reference/cli/stat#subcommands",
+            "title": "stat",
+            "score": 9.054260098389767
+          },
+          {
+            "page": "/user-guides/workspace-access/code-server",
+            "url": "/user-guides/workspace-access/code-server#differences-between-code-server-and-vs-code-web",
+            "title": "code-server",
+            "score": 9.054260098389767
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/setup/data-retention",
+            "url": "/admin/setup/data-retention#keeping-data-indefinitely",
+            "title": "Data Retention",
+            "score": 0.44544284623097585
+          },
+          {
+            "page": "/reference/cli/stat_disk",
+            "url": "/reference/cli/stat_disk#options",
+            "title": "stat disk",
+            "score": 0.3824849914711139
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures",
+            "url": "/admin/infrastructure/validated-architectures#storage-recommendations",
+            "title": "Coder Validated Architecture",
+            "score": 0.34147393827108546
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#retention",
+            "title": "Configuration reference",
+            "score": 0.3395709986937609
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/chat-retention",
+            "url": "/ai-coder/agents/platform-controls/chat-retention#unarchive-safety",
+            "title": "Conversation Data Retention",
+            "score": 0.3255535418600197
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/reference/cli/stat_disk",
+            "url": "/reference/cli/stat_disk#options",
+            "title": "stat disk",
+            "score": 0.016195134849286093,
+            "keywordRank": 1,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/setup/data-retention",
+            "url": "/admin/setup/data-retention#keeping-data-indefinitely",
+            "title": "Data Retention",
+            "score": 0.01545963892923843,
+            "keywordRank": 19,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/monitoring/notifications",
+            "url": "/admin/monitoring/notifications#configure-oomood-notifications",
+            "title": "Notifications",
+            "score": 0.014204545454545454,
+            "keywordRank": 6,
+            "vectorRank": 12
+          },
+          {
+            "page": "/user-guides/user-secrets",
+            "url": "/user-guides/user-secrets#file-secrets",
+            "title": "User secrets",
+            "score": 0.013768508486818345,
+            "keywordRank": 18,
+            "vectorRank": 11
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/chat-auto-archive",
+            "url": "/ai-coder/agents/platform-controls/chat-auto-archive#interaction-with-retention",
+            "title": "Conversation Auto-Archive",
+            "score": 0.013523274478330658,
+            "keywordRank": 29,
+            "vectorRank": 10
+          }
+        ]
+      }
+    },
+    {
+      "query": "login expires",
+      "expected": [
+        "/admin/users/oidc-auth/refresh-tokens",
+        "/admin/users/sessions-tokens"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": null,
+        "vector": 4,
+        "hybrid": 11
+      },
+      "timing": {
+        "keywordMs": 0.3168749999999818,
+        "embeddingMs": 0.8102909999999497,
+        "retrievalMs": 4.491417000000013
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-230",
+            "title": "Schemas",
+            "score": 14.347693759381235
+          },
+          {
+            "page": "/reference/cli/login",
+            "url": "/reference/cli/login",
+            "title": "login",
+            "score": 10.973169372014466
+          },
+          {
+            "page": "/reference/api/authorization",
+            "url": "/reference/api/authorization#parameters-1",
+            "title": "Authorization",
+            "score": 9.766178772232134
+          },
+          {
+            "page": "/reference/cli/login_token",
+            "url": "/reference/cli/login_token",
+            "title": "login token",
+            "score": 9.766178772232134
+          },
+          {
+            "page": "/reference/cli/users_create",
+            "url": "/reference/cli/users_create#--login-type",
+            "title": "users create",
+            "score": 9.766178772232134
+          }
+        ],
+        "vector": [
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--disable-session-expiry-refresh",
+            "title": "server",
+            "score": 0.4948918838255558
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-3",
+            "title": "Schemas",
+            "score": 0.4759063237982807
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#disable-session-expiry-refresh",
+            "title": "Configuration reference",
+            "score": 0.4731573006017584
+          },
+          {
+            "page": "/admin/users/sessions-tokens",
+            "url": "/admin/users/sessions-tokens#remove-or-expire-a-token",
+            "title": "API & Session Tokens",
+            "score": 0.45410962319071485
+          },
+          {
+            "page": "/reference/cli/tokens_list",
+            "url": "/reference/cli/tokens_list#--include-expired",
+            "title": "tokens list",
+            "score": 0.41821654974123257
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-3",
+            "title": "Schemas",
+            "score": 0.016195134849286093,
+            "keywordRank": 1,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--disable-session-expiry-refresh",
+            "title": "server",
+            "score": 0.01562841530054645,
+            "keywordRank": 15,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#disable-session-expiry-refresh",
+            "title": "Configuration reference",
+            "score": 0.015283140283140283,
+            "keywordRank": 14,
+            "vectorRank": 3
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#configure-refresh-tokens",
+            "title": "OpenID Connect",
+            "score": 0.015040106951871659,
+            "keywordRank": 8,
+            "vectorRank": 6
+          },
+          {
+            "page": "/admin/users",
+            "url": "/admin/users#dormant-user",
+            "title": "Users",
+            "score": 0.014981908638625056,
+            "keywordRank": 6,
+            "vectorRank": 7
+          }
+        ]
+      }
+    },
+    {
+      "query": "startup failed",
+      "expected": [
+        "/admin/templates/troubleshooting",
+        "/admin/templates/startup-coordination/troubleshooting"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 11,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.4360419999999863,
+        "embeddingMs": 0.868082999999956,
+        "retrievalMs": 3.8712079999999673
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/provisioners/manage-provisioner-jobs",
+            "url": "/admin/provisioners/manage-provisioner-jobs#provisioner-job-status",
+            "title": "Manage provisioner jobs",
+            "score": 11.553745144953014
+          },
+          {
+            "page": "/ai-coder/agents/tasks-to-chats-migration",
+            "url": "/ai-coder/agents/tasks-to-chats-migration#update-status-handling",
+            "title": "Migrating from the Tasks API to the Chats API",
+            "score": 11.553745144953014
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-564",
+            "title": "Schemas",
+            "score": 11.553745144953014
+          },
+          {
+            "page": "/admin/integrations/oauth2-provider",
+            "url": "/admin/integrations/oauth2-provider#pkce-verification-failed",
+            "title": "OAuth2 Provider (Experimental)",
+            "score": 9.263912857933903
+          },
+          {
+            "page": "/admin/monitoring/health-check",
+            "url": "/admin/monitoring/health-check#database-ping-failed",
+            "title": "Deployment Health",
+            "score": 9.263912857933903
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/templates/troubleshooting",
+            "url": "/admin/templates/troubleshooting#startup-script-exited-with-an-error",
+            "title": "Troubleshooting templates",
+            "score": 0.5208973356826745
+          },
+          {
+            "page": "/admin/templates/startup-coordination/troubleshooting",
+            "url": "/admin/templates/startup-coordination/troubleshooting#cycle-detected",
+            "title": "Workspace Startup Coordination Troubleshooting",
+            "score": 0.4511582559163033
+          },
+          {
+            "page": "/get-started",
+            "url": "/get-started#troubleshooting",
+            "title": "Quickstart",
+            "score": 0.43272287821428623
+          },
+          {
+            "page": "/about/contributing/templates",
+            "url": "/about/contributing/templates#platform-specific",
+            "title": "Contributing templates",
+            "score": 0.38940721967683545
+          },
+          {
+            "page": "/ai-coder/ai-gateway/providers",
+            "url": "/ai-coder/ai-gateway/providers#failure-modes",
+            "title": "Provider Configuration",
+            "score": 0.377514724948198
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/templates/troubleshooting",
+            "url": "/admin/templates/troubleshooting#startup-script-exited-with-an-error",
+            "title": "Troubleshooting templates",
+            "score": 0.015816208727776494,
+            "keywordRank": 11,
+            "vectorRank": 1
+          },
+          {
+            "page": "/about/contributing/templates",
+            "url": "/about/contributing/templates#platform-specific",
+            "title": "Contributing templates",
+            "score": 0.015290178571428571,
+            "keywordRank": 10,
+            "vectorRank": 4
+          },
+          {
+            "page": "/admin/templates/startup-coordination/troubleshooting",
+            "url": "/admin/templates/startup-coordination/troubleshooting#cycle-detected",
+            "title": "Workspace Startup Coordination Troubleshooting",
+            "score": 0.015261331155573703,
+            "keywordRank": 19,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/monitoring/health-check",
+            "url": "/admin/monitoring/health-check#database-ping-failed",
+            "title": "Deployment Health",
+            "score": 0.01487556561085973,
+            "keywordRank": 5,
+            "vectorRank": 8
+          },
+          {
+            "page": "/user-guides/devcontainers/troubleshooting-dev-containers",
+            "url": "/user-guides/devcontainers/troubleshooting-dev-containers#dev-container-not-starting",
+            "title": "Troubleshooting dev containers",
+            "score": 0.01466625207296849,
+            "keywordRank": 12,
+            "vectorRank": 7
+          }
+        ]
+      }
+    },
+    {
+      "query": "choose instance size",
+      "expected": [
+        "/admin/templates/extending-templates/parameters",
+        "/admin/templates/extending-templates/dynamic-parameters"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 21,
+        "vector": 10,
+        "hybrid": 13
+      },
+      "timing": {
+        "keywordMs": 0.43874999999997044,
+        "embeddingMs": 0.9200829999999769,
+        "retrievalMs": 5.470708000000002
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/integrations/prometheus",
+            "url": "/admin/integrations/prometheus#available-metrics",
+            "title": "Prometheus",
+            "score": 12.41127631167467
+          },
+          {
+            "page": "/admin/infrastructure/scale-utility",
+            "url": "/admin/infrastructure/scale-utility#kubernetes-cluster",
+            "title": "Scale Tests and Utilities",
+            "score": 11.046101553897067
+          },
+          {
+            "page": "/admin/templates",
+            "url": "/admin/templates#extending-templates",
+            "title": "Template",
+            "score": 10.58581305728687
+          },
+          {
+            "page": "/reference/api",
+            "url": "/reference/api#request-size-limits",
+            "title": "REST API",
+            "score": 9.951490253990798
+          },
+          {
+            "page": "/get-started",
+            "url": "/get-started#initial-setup",
+            "title": "Quickstart",
+            "score": 9.151764314263543
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/infrastructure/validated-architectures/10k-users",
+            "url": "/admin/infrastructure/validated-architectures/10k-users#footnotes-for-aws-instance-types",
+            "title": "Reference Architecture: up to 10,000 users",
+            "score": 0.5100881529555223
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures/3k-users",
+            "url": "/admin/infrastructure/validated-architectures/3k-users#footnotes-for-aws-instance-types",
+            "title": "Reference Architecture: up to 3,000 users",
+            "score": 0.5084385314937332
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures/2k-users",
+            "url": "/admin/infrastructure/validated-architectures/2k-users#footnotes-for-aws-instance-types",
+            "title": "Reference Architecture: up to 2,000 users",
+            "score": 0.5031626360641778
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures/1k-users",
+            "url": "/admin/infrastructure/validated-architectures/1k-users#footnotes-for-aws-instance-types",
+            "title": "Reference Architecture: up to 1,000 users",
+            "score": 0.49813710214996554
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures",
+            "url": "/admin/infrastructure/validated-architectures#aws-instance-types",
+            "title": "Coder Validated Architecture",
+            "score": 0.45094507641525944
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/infrastructure/validated-architectures/10k-users",
+            "url": "/admin/infrastructure/validated-architectures/10k-users#footnotes-for-aws-instance-types",
+            "title": "Reference Architecture: up to 10,000 users",
+            "score": 0.015673460345591493,
+            "keywordRank": 14,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures/3k-users",
+            "url": "/admin/infrastructure/validated-architectures/3k-users#footnotes-for-aws-instance-types",
+            "title": "Reference Architecture: up to 3,000 users",
+            "score": 0.015343527440301635,
+            "keywordRank": 17,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures/2k-users",
+            "url": "/admin/infrastructure/validated-architectures/2k-users#footnotes-for-aws-instance-types",
+            "title": "Reference Architecture: up to 2,000 users",
+            "score": 0.01519423558897243,
+            "keywordRank": 16,
+            "vectorRank": 3
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures",
+            "url": "/admin/infrastructure/validated-architectures#aws-instance-types",
+            "title": "Coder Validated Architecture",
+            "score": 0.015161649944258641,
+            "keywordRank": 9,
+            "vectorRank": 5
+          },
+          {
+            "page": "/admin/infrastructure/scale-utility",
+            "url": "/admin/infrastructure/scale-utility#kubernetes-cluster",
+            "title": "Scale Tests and Utilities",
+            "score": 0.015061669829222012,
+            "keywordRank": 2,
+            "vectorRank": 8
+          }
+        ]
+      }
+    },
+    {
+      "query": "local browser app",
+      "expected": [
+        "/user-guides/workspace-access/port-forwarding",
+        "/admin/networking/port-forwarding"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 29,
+        "vector": 11,
+        "hybrid": 9
+      },
+      "timing": {
+        "keywordMs": 1.3872910000000047,
+        "embeddingMs": 0.7386659999999665,
+        "retrievalMs": 4.1347920000000045
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/user-guides/workspace-access/vscode",
+            "url": "/user-guides/workspace-access/vscode#local-telemetry",
+            "title": "Visual Studio Code",
+            "score": 10.603917810947037
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures",
+            "url": "/admin/infrastructure/validated-architectures#storage",
+            "title": "Coder Validated Architecture",
+            "score": 10.603917810947037
+          },
+          {
+            "page": "/reference/api/enterprise",
+            "url": "/reference/api/enterprise#parameters-23",
+            "title": "Enterprise",
+            "score": 10.069853658553198
+          },
+          {
+            "page": "/user-guides/devcontainers/customizing-dev-containers",
+            "url": "/user-guides/devcontainers/customizing-dev-containers#display-apps",
+            "title": "Customizing dev containers",
+            "score": 10.069853658553198
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#browser-only",
+            "title": "Configuration reference",
+            "score": 9.873771628683723
+          }
+        ],
+        "vector": [
+          {
+            "page": "/user-guides/desktop/desktop-connect-sync",
+            "url": "/user-guides/desktop/desktop-connect-sync#accessing-web-apps-in-a-secure-browser-context",
+            "title": "Coder Desktop Connect and Sync",
+            "score": 0.4706712491442583
+          },
+          {
+            "page": "/admin/integrations/island",
+            "url": "/admin/integrations/island#general-configuration",
+            "title": "Island Browser Integration",
+            "score": 0.43652623560458237
+          },
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#workspace-apps",
+            "title": "Security - best practices",
+            "score": 0.3910100979583816
+          },
+          {
+            "page": "/admin/networking",
+            "url": "/admin/networking#browser-only-connections",
+            "title": "Networking",
+            "score": 0.3810786928232744
+          },
+          {
+            "page": "/user-guides/workspace-access/web-terminal",
+            "url": "/user-guides/workspace-access/web-terminal#url-handling",
+            "title": "Web Terminal",
+            "score": 0.37882007400210455
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/user-guides/desktop/desktop-connect-sync",
+            "url": "/user-guides/desktop/desktop-connect-sync#accessing-web-apps-in-a-secure-browser-context",
+            "title": "Coder Desktop Connect and Sync",
+            "score": 0.015381501720299534,
+            "keywordRank": 21,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/integrations/island",
+            "url": "/admin/integrations/island#general-configuration",
+            "title": "Island Browser Integration",
+            "score": 0.015343527440301635,
+            "keywordRank": 17,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#browser-only",
+            "title": "Configuration reference",
+            "score": 0.01520979020979021,
+            "keywordRank": 5,
+            "vectorRank": 6
+          },
+          {
+            "page": "/admin/networking",
+            "url": "/admin/networking#browser-only-connections",
+            "title": "Networking",
+            "score": 0.014883306962025316,
+            "keywordRank": 19,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--browser-only",
+            "title": "server",
+            "score": 0.014817290552584671,
+            "keywordRank": 6,
+            "vectorRank": 8
+          }
+        ]
+      }
+    },
+    {
+      "query": "Kubernetes install",
+      "expected": [
+        "/install/kubernetes"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 2,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.7128329999999892,
+        "embeddingMs": 0.7921249999999986,
+        "retrievalMs": 4.419416999999953
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/networking/high-availability",
+            "url": "/admin/networking/high-availability#up-next",
+            "title": "High Availability",
+            "score": 15.78353200857066
+          },
+          {
+            "page": "/install/kubernetes",
+            "url": "/install/kubernetes",
+            "title": "Install Coder on Kubernetes",
+            "score": 14.360482744737578
+          },
+          {
+            "page": "/admin/integrations/platformx",
+            "url": "/admin/integrations/platformx#requirements",
+            "title": "DX PlatformX",
+            "score": 9.93273559665151
+          },
+          {
+            "page": "/admin/setup/appearance",
+            "url": "/admin/setup/appearance#kubernetes",
+            "title": "Appearance (Premium)",
+            "score": 9.93273559665151
+          },
+          {
+            "page": "/admin/templates/extending-templates/provider-authentication",
+            "url": "/admin/templates/extending-templates/provider-authentication",
+            "title": "Provider Authentication",
+            "score": 9.93273559665151
+          }
+        ],
+        "vector": [
+          {
+            "page": "/install/kubernetes",
+            "url": "/install/kubernetes#load-balancing-considerations",
+            "title": "Install Coder on Kubernetes",
+            "score": 0.7011370462278099
+          },
+          {
+            "page": "/admin/integrations/multiple-kube-clusters",
+            "url": "/admin/integrations/multiple-kube-clusters#modify-the-kubernetes-template",
+            "title": "Additional clusters",
+            "score": 0.6762464260145321
+          },
+          {
+            "page": "/admin/integrations/kubernetes-logs",
+            "url": "/admin/integrations/kubernetes-logs#normal-pod-deployment",
+            "title": "Kubernetes event logs",
+            "score": 0.661858507908613
+          },
+          {
+            "page": "/install/rancher",
+            "url": "/install/rancher#requirements",
+            "title": "Deploy Coder on Rancher",
+            "score": 0.6473182791802605
+          },
+          {
+            "page": "/admin/networking/high-availability",
+            "url": "/admin/networking/high-availability#up-next",
+            "title": "High Availability",
+            "score": 0.6122667481085926
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/install/kubernetes",
+            "url": "/install/kubernetes#load-balancing-considerations",
+            "title": "Install Coder on Kubernetes",
+            "score": 0.016327340031729243,
+            "keywordRank": 2,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/networking/high-availability",
+            "url": "/admin/networking/high-availability#up-next",
+            "title": "High Availability",
+            "score": 0.015636822194199245,
+            "keywordRank": 1,
+            "vectorRank": 5
+          },
+          {
+            "page": "/install/rancher",
+            "url": "/install/rancher#requirements",
+            "title": "Deploy Coder on Rancher",
+            "score": 0.015052083333333334,
+            "keywordRank": 15,
+            "vectorRank": 4
+          },
+          {
+            "page": "/admin/integrations/multiple-kube-clusters",
+            "url": "/admin/integrations/multiple-kube-clusters#modify-the-kubernetes-template",
+            "title": "Additional clusters",
+            "score": 0.015003750937734433,
+            "keywordRank": 26,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/integrations/kubernetes-logs",
+            "url": "/admin/integrations/kubernetes-logs#normal-pod-deployment",
+            "title": "Kubernetes event logs",
+            "score": 0.01484593837535014,
+            "keywordRank": 25,
+            "vectorRank": 3
+          }
+        ]
+      }
+    },
+    {
+      "query": "private repo",
+      "expected": [
+        "/get-started/customize-your-template/authenticate-to-github",
+        "/tutorials/cloning-git-repositories",
+        "/admin/external-auth"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 1,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.49183399999992616,
+        "embeddingMs": 0.9928340000000162,
+        "retrievalMs": 5.275999999999954
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/get-started/customize-your-template/authenticate-to-github",
+            "url": "/get-started/customize-your-template/authenticate-to-github#what-youll-do",
+            "title": "Clone private repositories",
+            "score": 14.65916516008406
+          },
+          {
+            "page": "/admin/templates/extending-templates/modules",
+            "url": "/admin/templates/extending-templates/modules#offline-installations",
+            "title": "Reusing template code",
+            "score": 14.022350612773653
+          },
+          {
+            "page": "/ai-coder/agents/chat-search-syntax",
+            "url": "/ai-coder/agents/chat-search-syntax#filters",
+            "title": "Conversation Search Syntax",
+            "score": 12.845860911476429
+          },
+          {
+            "page": "/reference/cli/templates_create",
+            "url": "/reference/cli/templates_create#--private",
+            "title": "templates create",
+            "score": 11.859652821406211
+          },
+          {
+            "page": "/reference/cli/templates_edit",
+            "url": "/reference/cli/templates_edit#--private",
+            "title": "templates edit",
+            "score": 11.859652821406211
+          }
+        ],
+        "vector": [
+          {
+            "page": "/get-started/customize-your-template/authenticate-to-github",
+            "url": "/get-started/customize-your-template/authenticate-to-github#what-youll-do",
+            "title": "Clone private repositories",
+            "score": 0.5403778284400158
+          },
+          {
+            "page": "/get-started/customize-your-template/install-command-line-tools",
+            "url": "/get-started/customize-your-template/install-command-line-tools#whats-next",
+            "title": "Install your own command-line tools",
+            "score": 0.5142853639842622
+          },
+          {
+            "page": "/admin/templates/extending-templates/modules",
+            "url": "/admin/templates/extending-templates/modules#private-git-repository",
+            "title": "Reusing template code",
+            "score": 0.4337969643491274
+          },
+          {
+            "page": "/admin/external-auth",
+            "url": "/admin/external-auth#configure-a-github-oauth-app",
+            "title": "External Authentication",
+            "score": 0.4307740513482156
+          },
+          {
+            "page": "/admin/templates/open-in-coder",
+            "url": "/admin/templates/open-in-coder#modify-your-template-to-auto-clone-repos",
+            "title": "Open in Coder",
+            "score": 0.38709387311039883
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/get-started/customize-your-template/authenticate-to-github",
+            "url": "/get-started/customize-your-template/authenticate-to-github#what-youll-do",
+            "title": "Clone private repositories",
+            "score": 0.01639344262295082,
+            "keywordRank": 1,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/templates/extending-templates/modules",
+            "url": "/admin/templates/extending-templates/modules#private-git-repository",
+            "title": "Reusing template code",
+            "score": 0.015937019969278033,
+            "keywordRank": 2,
+            "vectorRank": 3
+          },
+          {
+            "page": "/get-started/customize-your-template/install-command-line-tools",
+            "url": "/get-started/customize-your-template/install-command-line-tools#whats-next",
+            "title": "Install your own command-line tools",
+            "score": 0.015261331155573703,
+            "keywordRank": 19,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/external-auth",
+            "url": "/admin/external-auth#configure-a-github-oauth-app",
+            "title": "External Authentication",
+            "score": 0.01484375,
+            "keywordRank": 20,
+            "vectorRank": 4
+          },
+          {
+            "page": "/admin/templates/open-in-coder",
+            "url": "/admin/templates/open-in-coder#modify-your-template-to-auto-clone-repos",
+            "title": "Open in Coder",
+            "score": 0.014550509731232623,
+            "keywordRank": 23,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "deploy offline",
+      "expected": [
+        "/install/airgap"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 16,
+        "vector": 1,
+        "hybrid": 3
+      },
+      "timing": {
+        "keywordMs": 0.9574999999999818,
+        "embeddingMs": 0.8479579999999487,
+        "retrievalMs": 4.601958999999965
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/templates/extending-templates/modules",
+            "url": "/admin/templates/extending-templates/modules#offline-installations",
+            "title": "Reusing template code",
+            "score": 11.585469503451375
+          },
+          {
+            "page": "/admin/licensing",
+            "url": "/admin/licensing#offline-license-validation",
+            "title": "Licensing",
+            "score": 10.437409640764047
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#enumerated-values-65",
+            "title": "Schemas",
+            "score": 10.437409640764047
+          },
+          {
+            "page": "/reference/cli/provisioner_list",
+            "url": "/reference/cli/provisioner_list#-f---show-offline",
+            "title": "provisioner list",
+            "score": 10.437409640764047
+          },
+          {
+            "page": "/about/contributing/CONTRIBUTING",
+            "url": "/about/contributing/CONTRIBUTING#available-options",
+            "title": "Contributing",
+            "score": 9.563339738986294
+          }
+        ],
+        "vector": [
+          {
+            "page": "/install/airgap",
+            "url": "/install/airgap#jetbrains-ides",
+            "title": "Air-gapped Deployments",
+            "score": 0.5661243332655903
+          },
+          {
+            "page": "/reference/cli/provisioner_list",
+            "url": "/reference/cli/provisioner_list#-f---show-offline",
+            "title": "provisioner list",
+            "score": 0.5047118183320433
+          },
+          {
+            "page": "/admin/templates/extending-templates/modules",
+            "url": "/admin/templates/extending-templates/modules#offline-installations",
+            "title": "Reusing template code",
+            "score": 0.491398627618875
+          },
+          {
+            "page": "/install/registry-mirror-artifactory",
+            "url": "/install/registry-mirror-artifactory",
+            "title": "Mirror the Coder Registry with JFrog Artifactory",
+            "score": 0.43742221492716193
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#air-gapped-deployment",
+            "title": "Glossary",
+            "score": 0.4357519316441001
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/templates/extending-templates/modules",
+            "url": "/admin/templates/extending-templates/modules#offline-installations",
+            "title": "Reusing template code",
+            "score": 0.01600312256049961,
+            "keywordRank": 1,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/cli/provisioner_list",
+            "url": "/reference/cli/provisioner_list#-f---show-offline",
+            "title": "provisioner list",
+            "score": 0.016003024193548387,
+            "keywordRank": 4,
+            "vectorRank": 2
+          },
+          {
+            "page": "/install/airgap",
+            "url": "/install/airgap#jetbrains-ides",
+            "title": "Air-gapped Deployments",
+            "score": 0.01558455565142364,
+            "keywordRank": 16,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/licensing",
+            "url": "/admin/licensing#offline-license-validation",
+            "title": "Licensing",
+            "score": 0.015061669829222012,
+            "keywordRank": 2,
+            "vectorRank": 8
+          },
+          {
+            "page": "/install/registry-mirror-artifactory",
+            "url": "/install/registry-mirror-artifactory",
+            "title": "Mirror the Coder Registry with JFrog Artifactory",
+            "score": 0.014965503246753248,
+            "keywordRank": 17,
+            "vectorRank": 4
+          }
+        ]
+      }
+    },
+    {
+      "query": "publish template CI",
+      "expected": [
+        "/admin/templates/managing-templates/change-management",
+        "/tutorials/testing-templates"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 1,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 1.5821670000000267,
+        "embeddingMs": 0.6979160000000775,
+        "retrievalMs": 5.0497910000000275
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/tutorials/testing-templates",
+            "url": "/tutorials/testing-templates",
+            "title": "Test and Publish Coder Templates Through CI/CD",
+            "score": 15.840534849039987
+          },
+          {
+            "page": "/admin/templates/extending-templates/dynamic-parameters",
+            "url": "/admin/templates/extending-templates/dynamic-parameters#how-to-use-dynamic-parameters",
+            "title": "Dynamic Parameters",
+            "score": 13.06510667105755
+          },
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#validation",
+            "title": "Prebuilt workspaces",
+            "score": 13.06510667105755
+          },
+          {
+            "page": "/admin/templates/managing-templates/change-management",
+            "url": "/admin/templates/managing-templates/change-management",
+            "title": "Template Change Management",
+            "score": 12.458549404766947
+          },
+          {
+            "page": "/get-started/customize-your-template/authenticate-to-github",
+            "url": "/get-started/customize-your-template/authenticate-to-github#require-github-authentication",
+            "title": "Clone private repositories",
+            "score": 10.467901653035653
+          }
+        ],
+        "vector": [
+          {
+            "page": "/tutorials/testing-templates",
+            "url": "/tutorials/testing-templates#overview",
+            "title": "Test and Publish Coder Templates Through CI/CD",
+            "score": 0.637045553926664
+          },
+          {
+            "page": "/admin/templates/managing-templates/change-management",
+            "url": "/admin/templates/managing-templates/change-management#testing-and-publishing-coder-templates-in-cicd",
+            "title": "Template Change Management",
+            "score": 0.5795555126523618
+          },
+          {
+            "page": "/admin/templates/creating-templates",
+            "url": "/admin/templates/creating-templates#from-an-existing-template",
+            "title": "Creating Templates",
+            "score": 0.4950780533691855
+          },
+          {
+            "page": "/about/screenshots",
+            "url": "/about/screenshots#templates",
+            "title": "Screenshots",
+            "score": 0.4758351874397379
+          },
+          {
+            "page": "/about/contributing/templates",
+            "url": "/about/contributing/templates#create-your-template-directory",
+            "title": "Contributing templates",
+            "score": 0.4699785253817196
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/tutorials/testing-templates",
+            "url": "/tutorials/testing-templates#overview",
+            "title": "Test and Publish Coder Templates Through CI/CD",
+            "score": 0.01639344262295082,
+            "keywordRank": 1,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/templates/managing-templates/change-management",
+            "url": "/admin/templates/managing-templates/change-management#testing-and-publishing-coder-templates-in-cicd",
+            "title": "Template Change Management",
+            "score": 0.016003024193548387,
+            "keywordRank": 4,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/templates",
+            "url": "/admin/templates",
+            "title": "Template",
+            "score": 0.01465311004784689,
+            "keywordRank": 16,
+            "vectorRank": 6
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+            "url": "/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+            "title": "Add an Envbuilder template",
+            "score": 0.014041459957476968,
+            "keywordRank": 23,
+            "vectorRank": 8
+          },
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#monitoring-and-observability",
+            "title": "Prebuilt workspaces",
+            "score": 0.013583638583638584,
+            "keywordRank": 3,
+            "vectorRank": 18
+          }
+        ]
+      }
+    },
+    {
+      "query": "encrypted database",
+      "expected": [
+        "/admin/security/database-encryption"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 3,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.52049999999997,
+        "embeddingMs": 1.1792919999999185,
+        "retrievalMs": 4.982540999999969
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/cli/server_dbcrypt",
+            "url": "/reference/cli/server_dbcrypt#subcommands",
+            "title": "server dbcrypt",
+            "score": 15.052442556605676
+          },
+          {
+            "page": "/reference/cli/server_dbcrypt_decrypt",
+            "url": "/reference/cli/server_dbcrypt_decrypt",
+            "title": "server dbcrypt decrypt",
+            "score": 15.052442556605676
+          },
+          {
+            "page": "/admin/security/database-encryption",
+            "url": "/admin/security/database-encryption#how-it-works",
+            "title": "Database Encryption",
+            "score": 12.916033107830373
+          },
+          {
+            "page": "/admin/templates/extending-templates/resource-metadata",
+            "url": "/admin/templates/extending-templates/resource-metadata#using-a-custom-resource-icon",
+            "title": "Resource Metadata",
+            "score": 11.45080452094906
+          },
+          {
+            "page": "/tutorials/postgres-ssl",
+            "url": "/tutorials/postgres-ssl",
+            "title": "Configure Coder to connect to PostgreSQL using SSL",
+            "score": 9.533339978241745
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/security/database-encryption",
+            "url": "/admin/security/database-encryption#next-steps",
+            "title": "Database Encryption",
+            "score": 0.7483928300503403
+          },
+          {
+            "page": "/reference/cli/server_dbcrypt",
+            "url": "/reference/cli/server_dbcrypt",
+            "title": "server dbcrypt",
+            "score": 0.7080876422027137
+          },
+          {
+            "page": "/reference/cli/server_dbcrypt_decrypt",
+            "url": "/reference/cli/server_dbcrypt_decrypt",
+            "title": "server dbcrypt decrypt",
+            "score": 0.6507148937095546
+          },
+          {
+            "page": "/reference/cli/server_dbcrypt_rotate",
+            "url": "/reference/cli/server_dbcrypt_rotate",
+            "title": "server dbcrypt rotate",
+            "score": 0.5677908159458832
+          },
+          {
+            "page": "/reference/cli/server_dbcrypt_delete",
+            "url": "/reference/cli/server_dbcrypt_delete#-y---yes",
+            "title": "server dbcrypt delete",
+            "score": 0.5339079839216812
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/security/database-encryption",
+            "url": "/admin/security/database-encryption#next-steps",
+            "title": "Database Encryption",
+            "score": 0.016263335935467083,
+            "keywordRank": 3,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/cli/server_dbcrypt",
+            "url": "/reference/cli/server_dbcrypt",
+            "title": "server dbcrypt",
+            "score": 0.016195134849286093,
+            "keywordRank": 1,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/cli/server_dbcrypt_decrypt",
+            "url": "/reference/cli/server_dbcrypt_decrypt",
+            "title": "server dbcrypt decrypt",
+            "score": 0.015937019969278033,
+            "keywordRank": 2,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/cli/server_dbcrypt_delete",
+            "url": "/reference/cli/server_dbcrypt_delete#-y---yes",
+            "title": "server dbcrypt delete",
+            "score": 0.015326340326340327,
+            "keywordRank": 6,
+            "vectorRank": 5
+          },
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#encryption-at-rest-4",
+            "title": "Security - best practices",
+            "score": 0.014412416851441241,
+            "keywordRank": 22,
+            "vectorRank": 6
+          }
+        ]
+      }
+    },
+    {
+      "query": "audit events",
+      "expected": [
+        "/admin/security/audit-logs",
+        "/reference/api/audit"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 2,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.5097079999999323,
+        "embeddingMs": 1.5063329999999269,
+        "retrievalMs": 5.311500000000024
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/setup/chat-lifecycle-hooks",
+            "url": "/admin/setup/chat-lifecycle-hooks#plan-failure-recovery",
+            "title": "Configure chat lifecycle hooks",
+            "score": 11.812676315217036
+          },
+          {
+            "page": "/reference/api/audit",
+            "url": "/reference/api/audit#code-samples",
+            "title": "Audit",
+            "score": 11.20685372521192
+          },
+          {
+            "page": "/install/releases/esr-2-24-2-29-upgrade",
+            "url": "/install/releases/esr-2-24-2-29-upgrade#changes-to-be-aware-of",
+            "title": "Upgrading from ESR 2.24 to 2.29",
+            "score": 10.89785347684128
+          },
+          {
+            "page": "/admin/security/audit-logs",
+            "url": "/admin/security/audit-logs",
+            "title": "Audit Logs (Premium)",
+            "score": 10.513344391379166
+          },
+          {
+            "page": "/admin/monitoring/notifications",
+            "url": "/admin/monitoring/notifications#event-types",
+            "title": "Notifications",
+            "score": 10.513344391379166
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/security/audit-logs",
+            "url": "/admin/security/audit-logs#service-logs",
+            "title": "Audit Logs (Premium)",
+            "score": 0.573237301977721
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#audit-logging",
+            "title": "Glossary",
+            "score": 0.5211161700212683
+          },
+          {
+            "page": "/ai-coder/ai-gateway/audit",
+            "url": "/ai-coder/ai-gateway/audit#conducting-a-forensic-audit",
+            "title": "Auditing AI Sessions",
+            "score": 0.5152634405721672
+          },
+          {
+            "page": "/reference/api/audit",
+            "url": "/reference/api/audit#get-audit-logs",
+            "title": "Audit",
+            "score": 0.45270200307447217
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/chat-auto-archive",
+            "url": "/ai-coder/agents/platform-controls/chat-auto-archive#audit-trail",
+            "title": "Conversation Auto-Archive",
+            "score": 0.44524304636219564
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/security/audit-logs",
+            "url": "/admin/security/audit-logs#service-logs",
+            "title": "Audit Logs (Premium)",
+            "score": 0.016201331967213115,
+            "keywordRank": 4,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#audit-logging",
+            "title": "Glossary",
+            "score": 0.015884652981427175,
+            "keywordRank": 6,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/api/audit",
+            "url": "/reference/api/audit#get-audit-logs",
+            "title": "Audit",
+            "score": 0.01575100806451613,
+            "keywordRank": 2,
+            "vectorRank": 4
+          },
+          {
+            "page": "/ai-coder/ai-gateway/audit",
+            "url": "/ai-coder/ai-gateway/audit#conducting-a-forensic-audit",
+            "title": "Auditing AI Sessions",
+            "score": 0.01519423558897243,
+            "keywordRank": 16,
+            "vectorRank": 3
+          },
+          {
+            "page": "/admin/setup/chat-lifecycle-hooks",
+            "url": "/admin/setup/chat-lifecycle-hooks#audit-dispatches",
+            "title": "Configure chat lifecycle hooks",
+            "score": 0.015127772420443587,
+            "keywordRank": 1,
+            "vectorRank": 8
+          }
+        ]
+      }
+    },
+    {
+      "query": "GitHub login",
+      "expected": [
+        "/admin/users/github-auth",
+        "/get-started/customize-your-template/authenticate-to-github"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 7,
+        "vector": 3,
+        "hybrid": 3
+      },
+      "timing": {
+        "keywordMs": 0.621915999999942,
+        "embeddingMs": 0.9207500000001119,
+        "retrievalMs": 5.345708000000059
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/users",
+            "url": "/admin/users#user-filtering",
+            "title": "Users",
+            "score": 13.954703148476035
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#client-id",
+            "title": "Configuration reference",
+            "score": 12.69551639307247
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oauth2-github-client-id",
+            "title": "server",
+            "score": 12.69551639307247
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-187",
+            "title": "Schemas",
+            "score": 11.014618728853726
+          },
+          {
+            "page": "/reference/cli/login",
+            "url": "/reference/cli/login",
+            "title": "login",
+            "score": 10.973169372014466
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#oauth2",
+            "title": "Configuration reference",
+            "score": 0.7024596120475106
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oauth2-github-allow-signups",
+            "title": "server",
+            "score": 0.6582706928453881
+          },
+          {
+            "page": "/admin/users/github-auth",
+            "url": "/admin/users/github-auth",
+            "title": "GitHub",
+            "score": 0.6556906525728451
+          },
+          {
+            "page": "/reference/api/users",
+            "url": "/reference/api/users#get-github-device-auth",
+            "title": "Users",
+            "score": 0.6329633089256463
+          },
+          {
+            "page": "/get-started/customize-your-template/authenticate-to-github",
+            "url": "/get-started/customize-your-template/authenticate-to-github#connect-your-workspace-to-github",
+            "title": "Clone private repositories",
+            "score": 0.6294212427538075
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#oauth2",
+            "title": "Configuration reference",
+            "score": 0.016327340031729243,
+            "keywordRank": 2,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oauth2-github-allow-signups",
+            "title": "server",
+            "score": 0.016065028161802355,
+            "keywordRank": 3,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/users/github-auth",
+            "url": "/admin/users/github-auth",
+            "title": "GitHub",
+            "score": 0.015376984126984126,
+            "keywordRank": 12,
+            "vectorRank": 3
+          },
+          {
+            "page": "/get-started/customize-your-template/authenticate-to-github",
+            "url": "/get-started/customize-your-template/authenticate-to-github#connect-your-workspace-to-github",
+            "title": "Clone private repositories",
+            "score": 0.015269804822043629,
+            "keywordRank": 7,
+            "vectorRank": 5
+          },
+          {
+            "page": "/admin/external-auth",
+            "url": "/admin/external-auth#github",
+            "title": "External Authentication",
+            "score": 0.015151515151515152,
+            "keywordRank": 6,
+            "vectorRank": 6
+          }
+        ]
+      }
+    },
+    {
+      "query": "multiple teams",
+      "expected": [
+        "/admin/users/organizations",
+        "/tutorials/best-practices/organizations",
+        "/admin/users/groups-roles"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 2,
+        "vector": 1,
+        "hybrid": 2
+      },
+      "timing": {
+        "keywordMs": 0.41962499999999636,
+        "embeddingMs": 0.6604579999999487,
+        "retrievalMs": 4.9162919999999986
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#allowed-teams",
+            "title": "Configuration reference",
+            "score": 10.576470116385769
+          },
+          {
+            "page": "/tutorials/best-practices/organizations",
+            "url": "/tutorials/best-practices/organizations#organization-use-case-examples",
+            "title": "Organizations - best practices",
+            "score": 10.576470116385769
+          },
+          {
+            "page": "/admin/monitoring/notifications/teams",
+            "url": "/admin/monitoring/notifications/teams#requirements",
+            "title": "Microsoft Teams Notifications",
+            "score": 9.528396853069408
+          },
+          {
+            "page": "/admin",
+            "url": "/admin#development-containers-dev-containers",
+            "title": "Administration",
+            "score": 8.669312959812375
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oauth2-github-allow-everyone",
+            "title": "server",
+            "score": 8.669312959812375
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/users/organizations",
+            "url": "/admin/users/organizations#example",
+            "title": "Organizations (Premium)",
+            "score": 0.37680259927435045
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#organization",
+            "title": "Glossary",
+            "score": 0.37318489437486385
+          },
+          {
+            "page": "/admin/monitoring/notifications/teams",
+            "url": "/admin/monitoring/notifications/teams#requirements",
+            "title": "Microsoft Teams Notifications",
+            "score": 0.36544703168136067
+          },
+          {
+            "page": "/reference/api/enterprise",
+            "url": "/reference/api/enterprise#create-group-for-organization",
+            "title": "Enterprise",
+            "score": 0.34006531896395825
+          },
+          {
+            "page": "/tutorials/best-practices/organizations",
+            "url": "/tutorials/best-practices/organizations#organization-use-case-examples",
+            "title": "Organizations - best practices",
+            "score": 0.33360158206282325
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/monitoring/notifications/teams",
+            "url": "/admin/monitoring/notifications/teams#requirements",
+            "title": "Microsoft Teams Notifications",
+            "score": 0.015873015873015872,
+            "keywordRank": 3,
+            "vectorRank": 3
+          },
+          {
+            "page": "/tutorials/best-practices/organizations",
+            "url": "/tutorials/best-practices/organizations#organization-use-case-examples",
+            "title": "Organizations - best practices",
+            "score": 0.015570719602977668,
+            "keywordRank": 2,
+            "vectorRank": 5
+          },
+          {
+            "page": "/admin/users/organizations",
+            "url": "/admin/users/organizations#example",
+            "title": "Organizations (Premium)",
+            "score": 0.015500210172341319,
+            "keywordRank": 18,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin",
+            "url": "/admin#workspace",
+            "title": "Administration",
+            "score": 0.015269886363636364,
+            "keywordRank": 4,
+            "vectorRank": 6
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#allowed-teams",
+            "title": "Configuration reference",
+            "score": 0.015127772420443587,
+            "keywordRank": 1,
+            "vectorRank": 8
+          }
+        ]
+      }
+    },
+    {
+      "query": "startup faster",
+      "expected": [
+        "/admin/templates/extending-templates/prebuilt-workspaces",
+        "/tutorials/best-practices/speed-up-templates",
+        "/admin/templates/troubleshooting"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 7,
+        "vector": 3,
+        "hybrid": 3
+      },
+      "timing": {
+        "keywordMs": 0.4015840000000708,
+        "embeddingMs": 0.6369590000000471,
+        "retrievalMs": 4.460207999999966
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/agents/getting-started",
+            "url": "/ai-coder/agents/getting-started#consider-prebuilt-workspaces-for-faster-startup",
+            "title": "Getting Started",
+            "score": 15.233437286835695
+          },
+          {
+            "page": "/admin",
+            "url": "/admin#startup-scripts",
+            "title": "Administration",
+            "score": 9.247322104418704
+          },
+          {
+            "page": "/tutorials/template-from-scratch",
+            "url": "/tutorials/template-from-scratch#coder_agent",
+            "title": "Write a template from scratch",
+            "score": 9.247322104418704
+          },
+          {
+            "page": "/user-guides/workspace-access/vscode",
+            "url": "/user-guides/workspace-access/vscode#adding-extensions-to-custom-images",
+            "title": "Visual Studio Code",
+            "score": 9.247322104418704
+          },
+          {
+            "page": "/admin/infrastructure/validated-architectures",
+            "url": "/admin/infrastructure/validated-architectures#aws-instance-types",
+            "title": "Coder Validated Architecture",
+            "score": 8.811591487494299
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/templates/startup-coordination/usage",
+            "url": "/admin/templates/startup-coordination/usage#will-this-slow-down-my-workspace",
+            "title": "Workspace Startup Coordination Usage",
+            "score": 0.4962449062319305
+          },
+          {
+            "page": "/user-guides/devcontainers/troubleshooting-dev-containers",
+            "url": "/user-guides/devcontainers/troubleshooting-dev-containers#slow-container-startup",
+            "title": "Troubleshooting dev containers",
+            "score": 0.4767553778454201
+          },
+          {
+            "page": "/admin/templates/troubleshooting",
+            "url": "/admin/templates/troubleshooting#slow-workspace-startup-times",
+            "title": "Troubleshooting templates",
+            "score": 0.47412918551081445
+          },
+          {
+            "page": "/tutorials/best-practices/speed-up-templates",
+            "url": "/tutorials/best-practices/speed-up-templates",
+            "title": "Speed up your Coder templates and workspaces",
+            "score": 0.44909338017424466
+          },
+          {
+            "page": "/get-started",
+            "url": "/get-started#troubleshooting",
+            "title": "Quickstart",
+            "score": 0.4370311094393568
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/user-guides/devcontainers/troubleshooting-dev-containers",
+            "url": "/user-guides/devcontainers/troubleshooting-dev-containers#slow-container-startup",
+            "title": "Troubleshooting dev containers",
+            "score": 0.01577324478178368,
+            "keywordRank": 8,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/templates/startup-coordination/usage",
+            "url": "/admin/templates/startup-coordination/usage#will-this-slow-down-my-workspace",
+            "title": "Workspace Startup Coordination Usage",
+            "score": 0.01571973950145969,
+            "keywordRank": 13,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/templates/troubleshooting",
+            "url": "/admin/templates/troubleshooting#slow-workspace-startup-times",
+            "title": "Troubleshooting templates",
+            "score": 0.015636105188343994,
+            "keywordRank": 7,
+            "vectorRank": 3
+          },
+          {
+            "page": "/ai-coder/agents/getting-started",
+            "url": "/ai-coder/agents/getting-started#consider-prebuilt-workspaces-for-faster-startup",
+            "title": "Getting Started",
+            "score": 0.01546199701937407,
+            "keywordRank": 1,
+            "vectorRank": 6
+          },
+          {
+            "page": "/admin/templates/startup-coordination/troubleshooting",
+            "url": "/admin/templates/startup-coordination/troubleshooting#common-issues",
+            "title": "Workspace Startup Coordination Troubleshooting",
+            "score": 0.014501633986928105,
+            "keywordRank": 12,
+            "vectorRank": 8
+          }
+        ]
+      }
+    },
+    {
+      "query": "SSH config",
+      "expected": [
+        "/reference/cli/config-ssh",
+        "/reference/cli/ssh"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 2,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 1.702333000000067,
+        "embeddingMs": 1.1359160000000657,
+        "retrievalMs": 4.663917000000083
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/api/general",
+            "url": "/reference/api/general#code-samples-3",
+            "title": "General",
+            "score": 18.256907410293593
+          },
+          {
+            "page": "/reference/cli/config-ssh",
+            "url": "/reference/cli/config-ssh#--ssh-config-file",
+            "title": "config-ssh",
+            "score": 18.256907410293593
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ssh-config-options",
+            "title": "Configuration reference",
+            "score": 16.447742696829646
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#-c---config",
+            "title": "server",
+            "score": 16.447742696829646
+          },
+          {
+            "page": "/user-guides/devcontainers/working-with-dev-containers",
+            "url": "/user-guides/devcontainers/working-with-dev-containers#using-openssh-config-ssh",
+            "title": "Working with Dev Containers",
+            "score": 14.96480794409308
+          }
+        ],
+        "vector": [
+          {
+            "page": "/reference/cli/config-ssh",
+            "url": "/reference/cli/config-ssh#--ssh-config-file",
+            "title": "config-ssh",
+            "score": 0.7111905557706426
+          },
+          {
+            "page": "/reference/api/general",
+            "url": "/reference/api/general#ssh-config",
+            "title": "General",
+            "score": 0.6313309116275391
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ssh-config-options",
+            "title": "Configuration reference",
+            "score": 0.6229535231236224
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#configure-ssh",
+            "title": "Access your workspace",
+            "score": 0.614643710352241
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ssh-config-options",
+            "title": "server",
+            "score": 0.6101517844935118
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/reference/cli/config-ssh",
+            "url": "/reference/cli/config-ssh#--ssh-config-file",
+            "title": "config-ssh",
+            "score": 0.016327340031729243,
+            "keywordRank": 2,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/api/general",
+            "url": "/reference/api/general#ssh-config",
+            "title": "General",
+            "score": 0.016195134849286093,
+            "keywordRank": 1,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ssh-config-options",
+            "title": "Configuration reference",
+            "score": 0.015873015873015872,
+            "keywordRank": 3,
+            "vectorRank": 3
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#configure-ssh",
+            "title": "Access your workspace",
+            "score": 0.01545009328358209,
+            "keywordRank": 7,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ssh-config-options",
+            "title": "server",
+            "score": 0.015444711538461539,
+            "keywordRank": 4,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "inject user credentials",
+      "expected": [
+        "/user-guides/user-secrets",
+        "/admin/security/secrets"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": null,
+        "vector": 6,
+        "hybrid": 15
+      },
+      "timing": {
+        "keywordMs": 2.259999999999991,
+        "embeddingMs": 0.8726250000000846,
+        "retrievalMs": 5.357959000000051
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/cli/agent-firewall",
+            "url": "/reference/cli/agent-firewall#--enable-session-correlation",
+            "title": "agent-firewall",
+            "score": 10.110685829118548
+          },
+          {
+            "page": "/ai-coder/agents/tasks-to-chats-migration",
+            "url": "/ai-coder/agents/tasks-to-chats-migration#key-architectural-differences",
+            "title": "Migrating from the Tasks API to the Chats API",
+            "score": 9.641018332378994
+          },
+          {
+            "page": "/ai-coder/ai-gateway/providers",
+            "url": "/ai-coder/ai-gateway/providers#static-bedrock-credentials",
+            "title": "Provider Configuration",
+            "score": 9.641018332378994
+          },
+          {
+            "page": "/install/kubernetes/kubernetes-azure-app-gateway",
+            "url": "/install/kubernetes/kubernetes-azure-app-gateway#deploy-coder-on-azure-with-an-application-gateway",
+            "title": "Deploy Coder on Azure with an Application Gateway",
+            "score": 8.685643482914355
+          },
+          {
+            "page": "/user-guides/workspace-access/vscode",
+            "url": "/user-guides/workspace-access/vscode#tracked-activity",
+            "title": "Visual Studio Code",
+            "score": 8.685643482914355
+          }
+        ],
+        "vector": [
+          {
+            "page": "/reference/cli/users_create",
+            "url": "/reference/cli/users_create#--service-account",
+            "title": "users create",
+            "score": 0.4578840709822277
+          },
+          {
+            "page": "/admin/users/headless-auth",
+            "url": "/admin/users/headless-auth#create-a-service-account",
+            "title": "Headless Authentication",
+            "score": 0.4391131198891384
+          },
+          {
+            "page": "/reference/cli/external-auth",
+            "url": "/reference/cli/external-auth#usage",
+            "title": "external-auth",
+            "score": 0.43809244274863207
+          },
+          {
+            "page": "/admin/external-auth",
+            "url": "/admin/external-auth#custom-scopes",
+            "title": "External Authentication",
+            "score": 0.43567799868671087
+          },
+          {
+            "page": "/reference/cli/server_create-admin-user",
+            "url": "/reference/cli/server_create-admin-user#--password",
+            "title": "server create-admin-user",
+            "score": 0.4264996845964569
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/integrations/oauth2-provider",
+            "url": "/admin/integrations/oauth2-provider#method-2-management-api",
+            "title": "OAuth2 Provider (Experimental)",
+            "score": 0.014483503534956794,
+            "keywordRank": 16,
+            "vectorRank": 7
+          },
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#provisioner-daemons",
+            "title": "Security - best practices",
+            "score": 0.014084507042253521,
+            "keywordRank": 11,
+            "vectorRank": 11
+          },
+          {
+            "page": "/reference/api/authorization",
+            "url": "/reference/api/authorization#convert-user-from-password-to-oauth-authentication",
+            "title": "Authorization",
+            "score": 0.01369047619047619,
+            "keywordRank": 24,
+            "vectorRank": 10
+          },
+          {
+            "page": "/reference/api/secrets",
+            "url": "/reference/api/secrets#import-user-secrets-from-a-file",
+            "title": "Secrets",
+            "score": 0.013398972602739725,
+            "keywordRank": 20,
+            "vectorRank": 13
+          },
+          {
+            "page": "/reference/cli/login",
+            "url": "/reference/cli/login#--first-user-password",
+            "title": "login",
+            "score": 0.01329185520361991,
+            "keywordRank": 8,
+            "vectorRank": 18
+          }
+        ]
+      }
+    },
+    {
+      "query": "pair programming",
+      "expected": [
+        "/user-guides/shared-workspaces",
+        "/tutorials/persistent-shared-workspaces"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 1,
+        "vector": 4,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.22033399999997982,
+        "embeddingMs": 0.6054169999999885,
+        "retrievalMs": 5.148249999999962
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/user-guides/shared-workspaces",
+            "url": "/user-guides/shared-workspaces#features",
+            "title": "Shared Workspaces",
+            "score": 14.746789205590886
+          },
+          {
+            "page": "/ai-coder/agent-firewall",
+            "url": "/ai-coder/agent-firewall#implementation-comparison-namespacesiptables-vs-landlock-v4",
+            "title": "Agent Firewall",
+            "score": 9.3681404820266
+          },
+          {
+            "page": "/",
+            "url": "/#what-coder-is-not",
+            "title": "Home",
+            "score": 9.094804403062254
+          },
+          {
+            "page": "/tutorials/persistent-shared-workspaces",
+            "url": "/tutorials/persistent-shared-workspaces",
+            "title": "Persistent Shared Workspaces with Service Accounts",
+            "score": 8.156916790522592
+          },
+          {
+            "page": "/get-started/customize-your-template/add-a-language",
+            "url": "/get-started/customize-your-template/add-a-language#add-ruby-to-your-workspace",
+            "title": "Add a programming language to your template",
+            "score": 8.136491616067648
+          }
+        ],
+        "vector": [
+          {
+            "page": "/ai-coder/agents/chat-search-syntax",
+            "url": "/ai-coder/agents/chat-search-syntax#examples",
+            "title": "Conversation Search Syntax",
+            "score": 0.3227429215230537
+          },
+          {
+            "page": "/ai-coder",
+            "url": "/ai-coder#agents-in-the-ide",
+            "title": "Run AI Coding Agents in Coder",
+            "score": 0.30553249024040885
+          },
+          {
+            "page": "/ai-coder/agents/getting-started",
+            "url": "/ai-coder/agents/getting-started#things-to-know-before-you-start",
+            "title": "Getting Started",
+            "score": 0.2985792073915822
+          },
+          {
+            "page": "/user-guides/shared-workspaces",
+            "url": "/user-guides/shared-workspaces",
+            "title": "Shared Workspaces",
+            "score": 0.2969832462230768
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#what-platform-teams-control-today",
+            "title": "Platform Controls",
+            "score": 0.2966700218920716
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/user-guides/shared-workspaces",
+            "url": "/user-guides/shared-workspaces",
+            "title": "Shared Workspaces",
+            "score": 0.015817110655737706,
+            "keywordRank": 1,
+            "vectorRank": 4
+          },
+          {
+            "page": "/ai-coder/agents/models",
+            "url": "/ai-coder/agents/models#openai",
+            "title": "Models",
+            "score": 0.01294871794871795,
+            "keywordRank": 15,
+            "vectorRank": 18
+          },
+          {
+            "page": "/tutorials/persistent-shared-workspaces",
+            "url": "/tutorials/persistent-shared-workspaces#share-the-workspace",
+            "title": "Persistent Shared Workspaces with Service Accounts",
+            "score": 0.012526939655172414,
+            "keywordRank": 4,
+            "vectorRank": 27
+          },
+          {
+            "page": "/ai-coder/agents/chat-search-syntax",
+            "url": "/ai-coder/agents/chat-search-syntax#examples",
+            "title": "Conversation Search Syntax",
+            "score": 0.012295081967213115,
+            "vectorRank": 1
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/mcp-servers",
+            "url": "/ai-coder/agents/platform-controls/mcp-servers#custom-headers",
+            "title": "MCP Servers",
+            "score": 0.01212253193960511,
+            "keywordRank": 24,
+            "vectorRank": 22
+          }
+        ]
+      }
+    },
+    {
+      "query": "MCP tools",
+      "expected": [
+        "/ai-coder/mcp-server",
+        "/ai-coder/agents/platform-controls/mcp-servers",
+        "/ai-coder/agents/tools"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": 5,
+        "vector": 3,
+        "hybrid": 3
+      },
+      "timing": {
+        "keywordMs": 0.5310420000000704,
+        "embeddingMs": 0.7399169999999913,
+        "retrievalMs": 4.542249999999967
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/agents/extending-agents",
+            "url": "/ai-coder/agents/extending-agents",
+            "title": "Extending Agents",
+            "score": 16.31575051315968
+          },
+          {
+            "page": "/ai-coder/ai-governance",
+            "url": "/ai-coder/ai-governance#standardize-mcp-tools-and-servers",
+            "title": "AI Governance",
+            "score": 13.617002122754688
+          },
+          {
+            "page": "/install/releases/esr-2-29-2-34-upgrade",
+            "url": "/install/releases/esr-2-29-2-34-upgrade#changes-to-be-aware-of",
+            "title": "Upgrading from ESR 2.29 to 2.34",
+            "score": 13.617002122754688
+          },
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#traced-operations",
+            "title": "Monitoring",
+            "score": 12.576849189570758
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#available-tools",
+            "title": "MCP Server",
+            "score": 10.91008612627239
+          }
+        ],
+        "vector": [
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#mcp",
+            "title": "Glossary",
+            "score": 0.5769862541214671
+          },
+          {
+            "page": "/ai-coder/agents/extending-agents",
+            "url": "/ai-coder/agents/extending-agents#workspace-mcp-tools",
+            "title": "Extending Agents",
+            "score": 0.5640232278604941
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#available-tools",
+            "title": "MCP Server",
+            "score": 0.5621945452203603
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#mcp-servers",
+            "title": "Platform Controls",
+            "score": 0.5500898473088609
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/mcp-servers",
+            "url": "/ai-coder/agents/platform-controls/mcp-servers#add-an-mcp-server",
+            "title": "MCP Servers",
+            "score": 0.5170792751957723
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/agents/extending-agents",
+            "url": "/ai-coder/agents/extending-agents#workspace-mcp-tools",
+            "title": "Extending Agents",
+            "score": 0.016195134849286093,
+            "keywordRank": 1,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#mcp",
+            "title": "Glossary",
+            "score": 0.016082960755091903,
+            "keywordRank": 6,
+            "vectorRank": 1
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#available-tools",
+            "title": "MCP Server",
+            "score": 0.01575091575091575,
+            "keywordRank": 5,
+            "vectorRank": 3
+          },
+          {
+            "page": "/ai-coder/ai-gateway/mcp",
+            "url": "/ai-coder/ai-gateway/mcp#tool-injection",
+            "title": "MCP",
+            "score": 0.015094979647218454,
+            "keywordRank": 7,
+            "vectorRank": 6
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#mcp-servers",
+            "title": "Platform Controls",
+            "score": 0.015008223684210526,
+            "keywordRank": 16,
+            "vectorRank": 4
+          }
+        ]
+      }
+    },
+    {
+      "query": "shell customization",
+      "expected": [
+        "/user-guides/workspace-dotfiles",
+        "/reference/cli/dotfiles"
+      ],
+      "kind": "short-topic",
+      "ranks": {
+        "keyword": null,
+        "vector": 3,
+        "hybrid": 12
+      },
+      "timing": {
+        "keywordMs": 0.3342920000000049,
+        "embeddingMs": 1.164083000000005,
+        "retrievalMs": 5.7237499999999955
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/user-guides/workspace-access/web-terminal",
+            "url": "/user-guides/workspace-access/web-terminal#keyboard-shortcuts",
+            "title": "Web Terminal",
+            "score": 15.1571280497107
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#oidc-login-customization",
+            "title": "OpenID Connect",
+            "score": 12.153142696799254
+          },
+          {
+            "page": "/about/contributing/templates",
+            "url": "/about/contributing/templates#variables",
+            "title": "Contributing templates",
+            "score": 11.05741071750923
+          },
+          {
+            "page": "/admin/setup/appearance",
+            "url": "/admin/setup/appearance#oidc-login-button-customization",
+            "title": "Appearance (Premium)",
+            "score": 11.05741071750923
+          },
+          {
+            "page": "/ai-coder/agents/architecture",
+            "url": "/ai-coder/agents/architecture#what-runs-where",
+            "title": "Architecture",
+            "score": 10.90872930174503
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin",
+            "url": "/admin#dotfiles--personalization",
+            "title": "Administration",
+            "score": 0.5772854435260177
+          },
+          {
+            "page": "/user-guides/workspace-access/web-terminal",
+            "url": "/user-guides/workspace-access/web-terminal#user-side-customization",
+            "title": "Web Terminal",
+            "score": 0.48957028802088903
+          },
+          {
+            "page": "/user-guides/workspace-dotfiles",
+            "url": "/user-guides/workspace-dotfiles#personalize-script",
+            "title": "Dotfiles",
+            "score": 0.4882600771086284
+          },
+          {
+            "page": "/get-started/customize-your-template/install-command-line-tools",
+            "url": "/get-started/customize-your-template/install-command-line-tools#install-homebrew-and-mise",
+            "title": "Install your own command-line tools",
+            "score": 0.4587290221561184
+          },
+          {
+            "page": "/get-started/customize-your-template",
+            "url": "/get-started/customize-your-template#open-the-template-for-editing",
+            "title": "Customize your template",
+            "score": 0.4365502281048775
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/user-guides/workspace-access/web-terminal",
+            "url": "/user-guides/workspace-access/web-terminal#user-side-customization",
+            "title": "Web Terminal",
+            "score": 0.016195134849286093,
+            "keywordRank": 1,
+            "vectorRank": 2
+          },
+          {
+            "page": "/get-started/customize-your-template/install-command-line-tools",
+            "url": "/get-started/customize-your-template/install-command-line-tools#install-homebrew-and-mise",
+            "title": "Install your own command-line tools",
+            "score": 0.014923878205128204,
+            "keywordRank": 18,
+            "vectorRank": 4
+          },
+          {
+            "page": "/admin/setup/appearance",
+            "url": "/admin/setup/appearance",
+            "title": "Appearance (Premium)",
+            "score": 0.014322916666666666,
+            "keywordRank": 4,
+            "vectorRank": 12
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#dotfiles",
+            "title": "Glossary",
+            "score": 0.013260135135135135,
+            "keywordRank": 20,
+            "vectorRank": 14
+          },
+          {
+            "page": "/admin/integrations/devcontainers/integration",
+            "url": "/admin/integrations/devcontainers/integration#per-container-customizations",
+            "title": "Configure a template for Dev Containers",
+            "score": 0.012753378378378378,
+            "keywordRank": 14,
+            "vectorRank": 20
+          }
+        ]
+      }
+    },
+    {
+      "query": "Claude Code",
+      "expected": [
+        "/ai-coder/ai-gateway/clients/claude-code"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 2,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 6.780750000000012,
+        "embeddingMs": 0.9974999999999454,
+        "retrievalMs": 5.549209000000019
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/ai-gateway/monitoring",
+            "url": "/ai-coder/ai-gateway/monitoring#rest-api",
+            "title": "Monitoring",
+            "score": 15.762588839176242
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code#vs-code-extension",
+            "title": "Claude Code",
+            "score": 15.762588839176242
+          },
+          {
+            "page": "/ai-coder/ai-gateway/clients",
+            "url": "/ai-coder/ai-gateway/clients#compatibility",
+            "title": "Client Configuration",
+            "score": 15.762588839176242
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#claude-desktop-example",
+            "title": "MCP Server",
+            "score": 13.317620560256959
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#summary",
+            "title": "Version Requirements",
+            "score": 12.920266799785685
+          }
+        ],
+        "vector": [
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code#byok-claude-subscription",
+            "title": "Claude Code",
+            "score": 0.5853645996484413
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#coding-agent",
+            "title": "Glossary",
+            "score": 0.5301637529070979
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#recommended-versions",
+            "title": "Version Requirements",
+            "score": 0.4772157253831048
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#claude-desktop-remote",
+            "title": "MCP Server",
+            "score": 0.4455945554142514
+          },
+          {
+            "page": "/ai-coder/best-practices",
+            "url": "/ai-coder/best-practices#memory",
+            "title": "Best Practices",
+            "score": 0.4387129628092188
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/ai-gateway/clients/claude-code",
+            "url": "/ai-coder/ai-gateway/clients/claude-code#byok-claude-subscription",
+            "title": "Claude Code",
+            "score": 0.016327340031729243,
+            "keywordRank": 2,
+            "vectorRank": 1
+          },
+          {
+            "page": "/ai-coder/agent-firewall/version",
+            "url": "/ai-coder/agent-firewall/version#recommended-versions",
+            "title": "Version Requirements",
+            "score": 0.01575091575091575,
+            "keywordRank": 5,
+            "vectorRank": 3
+          },
+          {
+            "page": "/ai-coder/mcp-server",
+            "url": "/ai-coder/mcp-server#claude-desktop-remote",
+            "title": "MCP Server",
+            "score": 0.015625,
+            "keywordRank": 4,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#coding-agent",
+            "title": "Glossary",
+            "score": 0.015386247877758913,
+            "keywordRank": 16,
+            "vectorRank": 2
+          },
+          {
+            "page": "/ai-coder/best-practices",
+            "url": "/ai-coder/best-practices#memory",
+            "title": "Best Practices",
+            "score": 0.01505958829902492,
+            "keywordRank": 11,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "CODER_AI_BUDGET_POLICY",
+      "expected": [
+        "/ai-coder/ai-gateway/cost-controls",
+        "/reference/cli/server"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "vector": 4,
+        "hybrid": 2
+      },
+      "timing": {
+        "keywordMs": 0.06691699999998946,
+        "embeddingMs": 0.8980840000000399,
+        "retrievalMs": 4.92795799999999
+      },
+      "resultCounts": {
+        "keyword": 2,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#deployment-settings",
+            "title": "AI Governance Cost Control",
+            "score": 18.08668903905134
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-policy",
+            "title": "Configuration reference",
+            "score": 14.502095125363896
+          }
+        ],
+        "vector": [
+          {
+            "page": "/ai-coder/agents/platform-controls/spend-management",
+            "url": "/ai-coder/agents/platform-controls/spend-management#budgets",
+            "title": "Spend management (Premium)",
+            "score": 0.6801589061436435
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-policy",
+            "title": "Configuration reference",
+            "score": 0.6576240516405377
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#spend-management",
+            "title": "Platform Controls",
+            "score": 0.6528350289546674
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ai-budget-policy",
+            "title": "server",
+            "score": 0.6451454356750722
+          },
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#deployment-settings",
+            "title": "AI Governance Cost Control",
+            "score": 0.6448056963232898
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ai-budget-policy",
+            "title": "Configuration reference",
+            "score": 0.016129032258064516,
+            "keywordRank": 2,
+            "vectorRank": 2
+          },
+          {
+            "page": "/ai-coder/ai-gateway/cost-controls",
+            "url": "/ai-coder/ai-gateway/cost-controls#deployment-settings",
+            "title": "AI Governance Cost Control",
+            "score": 0.015636822194199245,
+            "keywordRank": 1,
+            "vectorRank": 5
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/spend-management",
+            "url": "/ai-coder/agents/platform-controls/spend-management#budgets",
+            "title": "Spend management (Premium)",
+            "score": 0.012295081967213115,
+            "vectorRank": 1
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls",
+            "url": "/ai-coder/agents/platform-controls#spend-management",
+            "title": "Platform Controls",
+            "score": 0.011904761904761904,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ai-budget-policy",
+            "title": "server",
+            "score": 0.01171875,
+            "vectorRank": 4
+          }
+        ]
+      }
+    },
+    {
+      "query": "CODER_OIDC_IGNORE_USERINFO",
+      "expected": [
+        "/admin/users/oidc-auth",
+        "/reference/cli/server"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 3,
+        "vector": 2,
+        "hybrid": 3
+      },
+      "timing": {
+        "keywordMs": 0.0705839999999398,
+        "embeddingMs": 1.5381660000000466,
+        "retrievalMs": 4.925083000000086
+      },
+      "resultCounts": {
+        "keyword": 3,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ignore-userinfo",
+            "title": "Configuration reference",
+            "score": 14.011018538159208
+          },
+          {
+            "page": "/admin/users/idp-sync",
+            "url": "/admin/users/idp-sync#provider-specific-guides",
+            "title": "IdP Sync",
+            "score": 12.747779764641825
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#oidc-claims",
+            "title": "OpenID Connect",
+            "score": 4.272719446967218
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ignore-userinfo",
+            "title": "Configuration reference",
+            "score": 0.8121175257448444
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-ignore-userinfo",
+            "title": "server",
+            "score": 0.7703975256396535
+          },
+          {
+            "page": "/admin/users/idp-sync",
+            "url": "/admin/users/idp-sync#user-not-being-assigned--group-does-not-exist",
+            "title": "IdP Sync",
+            "score": 0.598652150444654
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#oidc-claims",
+            "title": "OpenID Connect",
+            "score": 0.5820935395266887
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#sso",
+            "title": "Glossary",
+            "score": 0.5684638729172482
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ignore-userinfo",
+            "title": "Configuration reference",
+            "score": 0.01639344262295082,
+            "keywordRank": 1,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/users/idp-sync",
+            "url": "/admin/users/idp-sync#user-not-being-assigned--group-does-not-exist",
+            "title": "IdP Sync",
+            "score": 0.015937019969278033,
+            "keywordRank": 2,
+            "vectorRank": 3
+          },
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#oidc-claims",
+            "title": "OpenID Connect",
+            "score": 0.015687003968253968,
+            "keywordRank": 3,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-ignore-userinfo",
+            "title": "server",
+            "score": 0.012096774193548387,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#sso",
+            "title": "Glossary",
+            "score": 0.011538461538461539,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "coder_workspace_preset",
+      "expected": [
+        "/admin/templates/extending-templates/parameters",
+        "/admin/templates/extending-templates/prebuilt-workspaces"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.053291000000058375,
+        "embeddingMs": 1.0739169999999376,
+        "retrievalMs": 5.684333999999922
+      },
+      "resultCounts": {
+        "keyword": 2,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/templates/extending-templates/parameters",
+            "url": "/admin/templates/extending-templates/parameters#workspace-presets",
+            "title": "Parameters",
+            "score": 4.863380365807596
+          },
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#enable-prebuilt-workspaces-for-template-presets",
+            "title": "Prebuilt workspaces",
+            "score": 3.175122323651824
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#relationship-to-workspace-presets",
+            "title": "Prebuilt workspaces",
+            "score": 0.7752933118579506
+          },
+          {
+            "page": "/reference/cli/external-workspaces_create",
+            "url": "/reference/cli/external-workspaces_create#--preset",
+            "title": "external-workspaces create",
+            "score": 0.6700382777852741
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#workspace-prebuilds",
+            "title": "Configuration reference",
+            "score": 0.6604809691380239
+          },
+          {
+            "page": "/admin/templates/extending-templates/parameters",
+            "url": "/admin/templates/extending-templates/parameters#workspace-presets",
+            "title": "Parameters",
+            "score": 0.6365001073188988
+          },
+          {
+            "page": "/reference/cli/templates_create",
+            "url": "/reference/cli/templates_create#--agents-allowed",
+            "title": "templates create",
+            "score": 0.5935879605269658
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/templates/extending-templates/prebuilt-workspaces",
+            "url": "/admin/templates/extending-templates/prebuilt-workspaces#relationship-to-workspace-presets",
+            "title": "Prebuilt workspaces",
+            "score": 0.016327340031729243,
+            "keywordRank": 2,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/templates/extending-templates/parameters",
+            "url": "/admin/templates/extending-templates/parameters#workspace-presets",
+            "title": "Parameters",
+            "score": 0.015817110655737706,
+            "keywordRank": 1,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/external-workspaces_create",
+            "url": "/reference/cli/external-workspaces_create#--preset",
+            "title": "external-workspaces create",
+            "score": 0.012096774193548387,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#workspace-prebuilds",
+            "title": "Configuration reference",
+            "score": 0.011904761904761904,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/cli/templates_create",
+            "url": "/reference/cli/templates_create#--agents-allowed",
+            "title": "templates create",
+            "score": 0.011538461538461539,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "Port Forwarding",
+      "expected": [
+        "/admin/networking/port-forwarding",
+        "/user-guides/workspace-access/port-forwarding",
+        "/reference/cli/port-forward"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 4,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.4005409999999756,
+        "embeddingMs": 0.6855000000000473,
+        "retrievalMs": 3.9277079999999387
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#coder-desktop",
+            "title": "Access your workspace",
+            "score": 19.788529155035683
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#port-forwarding",
+            "title": "Glossary",
+            "score": 19.5989789754963
+          },
+          {
+            "page": "/admin/infrastructure/architecture",
+            "url": "/admin/infrastructure/architecture#agents",
+            "title": "Architecture",
+            "score": 19.5989789754963
+          },
+          {
+            "page": "/admin/networking/port-forwarding",
+            "url": "/admin/networking/port-forwarding#ssh",
+            "title": "Port Forwarding",
+            "score": 19.5989789754963
+          },
+          {
+            "page": "/user-guides/devcontainers/working-with-dev-containers",
+            "url": "/user-guides/devcontainers/working-with-dev-containers#port-forwarding",
+            "title": "Working with Dev Containers",
+            "score": 19.5989789754963
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/networking/port-forwarding",
+            "url": "/admin/networking/port-forwarding#examples",
+            "title": "Port Forwarding",
+            "score": 0.7037249339781143
+          },
+          {
+            "page": "/user-guides/workspace-access/port-forwarding",
+            "url": "/user-guides/workspace-access/port-forwarding#examples",
+            "title": "Workspace Ports",
+            "score": 0.6676873264525486
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#port-forwarding",
+            "title": "Glossary",
+            "score": 0.6578767650427245
+          },
+          {
+            "page": "/admin/networking",
+            "url": "/admin/networking#up-next",
+            "title": "Networking",
+            "score": 0.6214745541224953
+          },
+          {
+            "page": "/reference/cli/port-forward",
+            "url": "/reference/cli/port-forward#usage",
+            "title": "port-forward",
+            "score": 0.6089042603392902
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/networking/port-forwarding",
+            "url": "/admin/networking/port-forwarding#examples",
+            "title": "Port Forwarding",
+            "score": 0.016201331967213115,
+            "keywordRank": 4,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#port-forwarding",
+            "title": "Glossary",
+            "score": 0.015937019969278033,
+            "keywordRank": 2,
+            "vectorRank": 3
+          },
+          {
+            "page": "/user-guides/workspace-access/port-forwarding",
+            "url": "/user-guides/workspace-access/port-forwarding#examples",
+            "title": "Workspace Ports",
+            "score": 0.015884652981427175,
+            "keywordRank": 6,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/networking",
+            "url": "/admin/networking#up-next",
+            "title": "Networking",
+            "score": 0.015290178571428571,
+            "keywordRank": 10,
+            "vectorRank": 4
+          },
+          {
+            "page": "/user-guides/devcontainers/working-with-dev-containers",
+            "url": "/user-guides/devcontainers/working-with-dev-containers#port-forwarding",
+            "title": "Working with Dev Containers",
+            "score": 0.01520979020979021,
+            "keywordRank": 5,
+            "vectorRank": 6
+          }
+        ]
+      }
+    },
+    {
+      "query": "STUN",
+      "expected": [
+        "/admin/networking/stun",
+        "/admin/networking/troubleshooting"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 7,
+        "vector": 2,
+        "hybrid": 2
+      },
+      "timing": {
+        "keywordMs": 0.12666699999999764,
+        "embeddingMs": 0.5735419999999749,
+        "retrievalMs": 4.306500000000028
+      },
+      "resultCounts": {
+        "keyword": 12,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#server-stun-addresses",
+            "title": "Configuration reference",
+            "score": 15.408132006279944
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--derp-server-stun-addresses",
+            "title": "server",
+            "score": 14.506615423036827
+          },
+          {
+            "page": "/install/airgap",
+            "url": "/install/airgap",
+            "title": "Air-gapped Deployments",
+            "score": 12.256926383720723
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-585",
+            "title": "Schemas",
+            "score": 12.256926383720723
+          },
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#stun",
+            "title": "Security - best practices",
+            "score": 12.256926383720723
+          }
+        ],
+        "vector": [
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#stun",
+            "title": "Security - best practices",
+            "score": 0.6242689388191708
+          },
+          {
+            "page": "/admin/networking/stun",
+            "url": "/admin/networking/stun#examples",
+            "title": "STUN and NAT",
+            "score": 0.5632296060278471
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-613",
+            "title": "Schemas",
+            "score": 0.5399944300778401
+          },
+          {
+            "page": "/admin/monitoring/health-check",
+            "url": "/admin/monitoring/health-check#no-stun-servers-available",
+            "title": "Deployment Health",
+            "score": 0.53133561269044
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--derp-server-stun-addresses",
+            "title": "server",
+            "score": 0.531091027098976
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/tutorials/best-practices/security-best-practices",
+            "url": "/tutorials/best-practices/security-best-practices#stun",
+            "title": "Security - best practices",
+            "score": 0.01614123581336696,
+            "keywordRank": 5,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/networking/stun",
+            "url": "/admin/networking/stun#examples",
+            "title": "STUN and NAT",
+            "score": 0.015828117477130477,
+            "keywordRank": 7,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-613",
+            "title": "Schemas",
+            "score": 0.015811011904761904,
+            "keywordRank": 4,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--derp-server-stun-addresses",
+            "title": "server",
+            "score": 0.015570719602977668,
+            "keywordRank": 2,
+            "vectorRank": 5
+          },
+          {
+            "page": "/admin/monitoring/health-check",
+            "url": "/admin/monitoring/health-check#no-stun-servers-available",
+            "title": "Deployment Health",
+            "score": 0.015341938405797102,
+            "keywordRank": 9,
+            "vectorRank": 4
+          }
+        ]
+      }
+    },
+    {
+      "query": "OpenID Connect",
+      "expected": [
+        "/admin/users/oidc-auth"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.836832999999956,
+        "embeddingMs": 0.8339160000000447,
+        "retrievalMs": 4.248709000000076
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth",
+            "title": "OpenID Connect",
+            "score": 20.477920018802763
+          },
+          {
+            "page": "/reference/api/users",
+            "url": "/reference/api/users#enumerated-values",
+            "title": "Users",
+            "score": 18.448664489891733
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#openid-connect-sign-in-text",
+            "title": "Configuration reference",
+            "score": 16.785325865381832
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-sign-in-text",
+            "title": "server",
+            "score": 15.397116014873092
+          },
+          {
+            "page": "/admin/users",
+            "url": "/admin/users#configuring-sso",
+            "title": "Users",
+            "score": 12.336332204704878
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#tls",
+            "title": "OpenID Connect",
+            "score": 0.7369682011477153
+          },
+          {
+            "page": "/reference/api/users",
+            "url": "/reference/api/users#openid-connect-callback",
+            "title": "Users",
+            "score": 0.6646790887702683
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#oidc",
+            "title": "Glossary",
+            "score": 0.6623103879756655
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#openid-connect-sign-in-text",
+            "title": "Configuration reference",
+            "score": 0.648935537883251
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-icon-url",
+            "title": "server",
+            "score": 0.5841849468843994
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/users/oidc-auth",
+            "url": "/admin/users/oidc-auth#tls",
+            "title": "OpenID Connect",
+            "score": 0.01639344262295082,
+            "keywordRank": 1,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/api/users",
+            "url": "/reference/api/users#openid-connect-callback",
+            "title": "Users",
+            "score": 0.016129032258064516,
+            "keywordRank": 2,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#openid-connect-sign-in-text",
+            "title": "Configuration reference",
+            "score": 0.015687003968253968,
+            "keywordRank": 3,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#oidc",
+            "title": "Glossary",
+            "score": 0.015527950310559006,
+            "keywordRank": 9,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--oidc-icon-url",
+            "title": "server",
+            "score": 0.015444711538461539,
+            "keywordRank": 4,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "nsjail",
+      "expected": [
+        "/ai-coder/agent-firewall/nsjail"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 3,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.06654199999991306,
+        "embeddingMs": 0.6365420000000768,
+        "retrievalMs": 4.079249999999888
+      },
+      "resultCounts": {
+        "keyword": 7,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/docker",
+            "url": "/ai-coder/agent-firewall/nsjail/docker",
+            "title": "nsjail on Docker",
+            "score": 10.851283864897015
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/ecs",
+            "url": "/ai-coder/agent-firewall/nsjail/ecs",
+            "title": "nsjail on ECS",
+            "score": 10.851283864897015
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail",
+            "url": "/ai-coder/agent-firewall/nsjail",
+            "title": "nsjail Jail Type",
+            "score": 10.851283864897015
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/k8s",
+            "url": "/ai-coder/agent-firewall/nsjail/k8s#user-namespaces-on-bottlerocket",
+            "title": "nsjail on Kubernetes",
+            "score": 10.851283864897015
+          },
+          {
+            "page": "/reference/cli/agent-firewall",
+            "url": "/reference/cli/agent-firewall#--jail-type",
+            "title": "agent-firewall",
+            "score": 9.872927974263641
+          }
+        ],
+        "vector": [
+          {
+            "page": "/ai-coder/agent-firewall/nsjail",
+            "url": "/ai-coder/agent-firewall/nsjail#overview",
+            "title": "nsjail Jail Type",
+            "score": 0.4953245407925413
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/k8s",
+            "url": "/ai-coder/agent-firewall/nsjail/k8s#example-3-eks--fargate-firecracker-vms",
+            "title": "nsjail on Kubernetes",
+            "score": 0.49137028654070597
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/docker",
+            "url": "/ai-coder/agent-firewall/nsjail/docker#runtime--permission-requirements-for-running-boundary-in-docker",
+            "title": "nsjail on Docker",
+            "score": 0.4042527747218885
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/ecs",
+            "url": "/ai-coder/agent-firewall/nsjail/ecs#runtime--permission-requirements-for-running-agent-firewall-in-ecs",
+            "title": "nsjail on ECS",
+            "score": 0.29411153834119086
+          },
+          {
+            "page": "/reference/cli/agent-firewall",
+            "url": "/reference/cli/agent-firewall#--jail-type",
+            "title": "agent-firewall",
+            "score": 0.29134428878664725
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/ai-coder/agent-firewall/nsjail",
+            "url": "/ai-coder/agent-firewall/nsjail#overview",
+            "title": "nsjail Jail Type",
+            "score": 0.016263335935467083,
+            "keywordRank": 3,
+            "vectorRank": 1
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/docker",
+            "url": "/ai-coder/agent-firewall/nsjail/docker#runtime--permission-requirements-for-running-boundary-in-docker",
+            "title": "nsjail on Docker",
+            "score": 0.01600312256049961,
+            "keywordRank": 1,
+            "vectorRank": 3
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/k8s",
+            "url": "/ai-coder/agent-firewall/nsjail/k8s#example-3-eks--fargate-firecracker-vms",
+            "title": "nsjail on Kubernetes",
+            "score": 0.016003024193548387,
+            "keywordRank": 4,
+            "vectorRank": 2
+          },
+          {
+            "page": "/ai-coder/agent-firewall/nsjail/ecs",
+            "url": "/ai-coder/agent-firewall/nsjail/ecs#runtime--permission-requirements-for-running-agent-firewall-in-ecs",
+            "title": "nsjail on ECS",
+            "score": 0.01575100806451613,
+            "keywordRank": 2,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/agent-firewall",
+            "url": "/reference/cli/agent-firewall#--jail-type",
+            "title": "agent-firewall",
+            "score": 0.015384615384615385,
+            "keywordRank": 5,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "code-server",
+      "expected": [
+        "/user-guides/workspace-access/code-server"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 3,
+        "vector": 2,
+        "hybrid": 2
+      },
+      "timing": {
+        "keywordMs": 5.828875000000039,
+        "embeddingMs": 0.70049999999992,
+        "retrievalMs": 4.018374999999992
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/",
+            "url": "/#ide-support",
+            "title": "Home",
+            "score": 12.08987202192039
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#code-server",
+            "title": "Glossary",
+            "score": 12.08987202192039
+          },
+          {
+            "page": "/user-guides/workspace-access/code-server",
+            "url": "/user-guides/workspace-access/code-server#differences-between-code-server-and-vs-code-web",
+            "title": "code-server",
+            "score": 12.08987202192039
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#visual-studio-code",
+            "title": "Access your workspace",
+            "score": 12.08987202192039
+          },
+          {
+            "page": "/user-guides/workspace-access/web-ides",
+            "url": "/user-guides/workspace-access/web-ides#code-server",
+            "title": "Web IDEs",
+            "score": 12.08987202192039
+          }
+        ],
+        "vector": [
+          {
+            "page": "/user-guides/workspace-access/web-ides",
+            "url": "/user-guides/workspace-access/web-ides#code-server",
+            "title": "Web IDEs",
+            "score": 0.6184501178056978
+          },
+          {
+            "page": "/user-guides/workspace-access/code-server",
+            "url": "/user-guides/workspace-access/code-server#differences-between-code-server-and-vs-code-web",
+            "title": "code-server",
+            "score": 0.6146195036097178
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#code-server",
+            "title": "Glossary",
+            "score": 0.5945164589522358
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server",
+            "title": "server",
+            "score": 0.5654285104543667
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#code-server",
+            "title": "Access your workspace",
+            "score": 0.5554363702483112
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/user-guides/workspace-access/web-ides",
+            "url": "/user-guides/workspace-access/web-ides#code-server",
+            "title": "Web IDEs",
+            "score": 0.01614123581336696,
+            "keywordRank": 5,
+            "vectorRank": 1
+          },
+          {
+            "page": "/user-guides/workspace-access/code-server",
+            "url": "/user-guides/workspace-access/code-server#differences-between-code-server-and-vs-code-web",
+            "title": "code-server",
+            "score": 0.016065028161802355,
+            "keywordRank": 3,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#code-server",
+            "title": "Glossary",
+            "score": 0.015937019969278033,
+            "keywordRank": 2,
+            "vectorRank": 3
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#code-server",
+            "title": "Access your workspace",
+            "score": 0.015444711538461539,
+            "keywordRank": 4,
+            "vectorRank": 5
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server",
+            "title": "server",
+            "score": 0.014965503246753248,
+            "keywordRank": 17,
+            "vectorRank": 4
+          }
+        ]
+      }
+    },
+    {
+      "query": "config-ssh",
+      "expected": [
+        "/reference/cli/config-ssh"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 2,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 1.20474999999999,
+        "embeddingMs": 0.884584000000018,
+        "retrievalMs": 4.455583000000047
+      },
+      "resultCounts": {
+        "keyword": 30,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/api/general",
+            "url": "/reference/api/general#code-samples-3",
+            "title": "General",
+            "score": 18.256907410293593
+          },
+          {
+            "page": "/reference/cli/config-ssh",
+            "url": "/reference/cli/config-ssh#--ssh-config-file",
+            "title": "config-ssh",
+            "score": 18.256907410293593
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ssh-config-options",
+            "title": "Configuration reference",
+            "score": 16.447742696829646
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#-c---config",
+            "title": "server",
+            "score": 16.447742696829646
+          },
+          {
+            "page": "/user-guides/devcontainers/working-with-dev-containers",
+            "url": "/user-guides/devcontainers/working-with-dev-containers#using-openssh-config-ssh",
+            "title": "Working with Dev Containers",
+            "score": 14.96480794409308
+          }
+        ],
+        "vector": [
+          {
+            "page": "/reference/cli/config-ssh",
+            "url": "/reference/cli/config-ssh#options",
+            "title": "config-ssh",
+            "score": 0.7461947014275199
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ssh-config-options",
+            "title": "server",
+            "score": 0.6416240527060567
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ssh-config-options",
+            "title": "Configuration reference",
+            "score": 0.6369248822791379
+          },
+          {
+            "page": "/reference/cli/ssh",
+            "url": "/reference/cli/ssh#options",
+            "title": "ssh",
+            "score": 0.6135161782498596
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#configure-ssh",
+            "title": "Access your workspace",
+            "score": 0.5961119608710547
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/reference/cli/config-ssh",
+            "url": "/reference/cli/config-ssh#options",
+            "title": "config-ssh",
+            "score": 0.016327340031729243,
+            "keywordRank": 2,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ssh-config-options",
+            "title": "server",
+            "score": 0.016003024193548387,
+            "keywordRank": 4,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/setup/configuration-reference",
+            "url": "/admin/setup/configuration-reference#ssh-config-options",
+            "title": "Configuration reference",
+            "score": 0.015873015873015872,
+            "keywordRank": 3,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/api/general",
+            "url": "/reference/api/general#ssh-config",
+            "title": "General",
+            "score": 0.01546199701937407,
+            "keywordRank": 1,
+            "vectorRank": 6
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#configure-ssh",
+            "title": "Access your workspace",
+            "score": 0.015269804822043629,
+            "keywordRank": 7,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "ImagePullSecrets",
+      "expected": [
+        "/tutorials/image-pull-secret"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "vector": 1,
+        "hybrid": 1
+      },
+      "timing": {
+        "keywordMs": 0.03487500000005639,
+        "embeddingMs": 0.7024579999999787,
+        "retrievalMs": 3.7893329999999423
+      },
+      "resultCounts": {
+        "keyword": 1,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/tutorials/image-pull-secret",
+            "url": "/tutorials/image-pull-secret",
+            "title": "Defining ImagePullSecrets for Coder workspaces",
+            "score": 12.103339037158879
+          }
+        ],
+        "vector": [
+          {
+            "page": "/tutorials/image-pull-secret",
+            "url": "/tutorials/image-pull-secret#push-new-template-version",
+            "title": "Defining ImagePullSecrets for Coder workspaces",
+            "score": 0.44330128447162176
+          },
+          {
+            "page": "/admin",
+            "url": "/admin#what-is-an-image-template-dev-container-or-workspace",
+            "title": "Administration",
+            "score": 0.3242663852792135
+          },
+          {
+            "page": "/admin/templates/managing-templates/image-management",
+            "url": "/admin/templates/managing-templates/image-management#create-golden-images-with-standard-tooling",
+            "title": "Image Management",
+            "score": 0.3109392814556424
+          },
+          {
+            "page": "/ai-coder/agents",
+            "url": "/ai-coder/agents#image-attachments",
+            "title": "Coder Agents",
+            "score": 0.25252243214719094
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/template-optimization",
+            "url": "/ai-coder/agents/platform-controls/template-optimization#what-to-pre-install",
+            "title": "Template Optimization",
+            "score": 0.23120827819063222
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/tutorials/image-pull-secret",
+            "url": "/tutorials/image-pull-secret#push-new-template-version",
+            "title": "Defining ImagePullSecrets for Coder workspaces",
+            "score": 0.01639344262295082,
+            "keywordRank": 1,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin",
+            "url": "/admin#what-is-an-image-template-dev-container-or-workspace",
+            "title": "Administration",
+            "score": 0.012096774193548387,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/templates/managing-templates/image-management",
+            "url": "/admin/templates/managing-templates/image-management#create-golden-images-with-standard-tooling",
+            "title": "Image Management",
+            "score": 0.011904761904761904,
+            "vectorRank": 3
+          },
+          {
+            "page": "/ai-coder/agents",
+            "url": "/ai-coder/agents#image-attachments",
+            "title": "Coder Agents",
+            "score": 0.01171875,
+            "vectorRank": 4
+          },
+          {
+            "page": "/ai-coder/agents/platform-controls/template-optimization",
+            "url": "/ai-coder/agents/platform-controls/template-optimization#what-to-pre-install",
+            "title": "Template Optimization",
+            "score": 0.011538461538461539,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "Envbuilder",
+      "expected": [
+        "/admin/templates/managing-templates/envbuilder",
+        "/admin/integrations/devcontainers/envbuilder"
+      ],
+      "kind": "exact",
+      "ranks": {
+        "keyword": 3,
+        "vector": 3,
+        "hybrid": 3
+      },
+      "timing": {
+        "keywordMs": 0.09987499999999727,
+        "embeddingMs": 0.625,
+        "retrievalMs": 4.600041000000033
+      },
+      "resultCounts": {
+        "keyword": 15,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/reference/glossary",
+            "url": "/reference/glossary#envbuilder",
+            "title": "Glossary",
+            "score": 12.65203557171887
+          },
+          {
+            "page": "/admin/integrations/devcontainers",
+            "url": "/admin/integrations/devcontainers#envbuilder",
+            "title": "Dev Containers",
+            "score": 12.65203557171887
+          },
+          {
+            "page": "/admin/templates/managing-templates/envbuilder",
+            "url": "/admin/templates/managing-templates/envbuilder",
+            "title": "Envbuilder",
+            "score": 12.65203557171887
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder",
+            "url": "/admin/integrations/devcontainers/envbuilder#next-steps",
+            "title": "Envbuilder",
+            "score": 12.65203557171887
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#enumerated-values-8",
+            "title": "Schemas",
+            "score": 10.144533529293128
+          }
+        ],
+        "vector": [
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder/envbuilder-releases-known-issues",
+            "url": "/admin/integrations/devcontainers/envbuilder/envbuilder-releases-known-issues#known-issues",
+            "title": "Envbuilder releases and known issues",
+            "score": 0.6606885781940418
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder/envbuilder-security-caching",
+            "url": "/admin/integrations/devcontainers/envbuilder/envbuilder-security-caching#next-steps",
+            "title": "Envbuilder security and caching",
+            "score": 0.5900385230714082
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder",
+            "url": "/admin/integrations/devcontainers/envbuilder#next-steps",
+            "title": "Envbuilder",
+            "score": 0.5566356788745689
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+            "url": "/admin/integrations/devcontainers/envbuilder/add-envbuilder#next-steps",
+            "title": "Add an Envbuilder template",
+            "score": 0.515811201103458
+          },
+          {
+            "page": "/admin/templates/managing-templates/envbuilder",
+            "url": "/admin/templates/managing-templates/envbuilder",
+            "title": "Envbuilder",
+            "score": 0.4076817961333792
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder/envbuilder-releases-known-issues",
+            "url": "/admin/integrations/devcontainers/envbuilder/envbuilder-releases-known-issues#known-issues",
+            "title": "Envbuilder releases and known issues",
+            "score": 0.015918270373010215,
+            "keywordRank": 9,
+            "vectorRank": 1
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder/envbuilder-security-caching",
+            "url": "/admin/integrations/devcontainers/envbuilder/envbuilder-security-caching#next-steps",
+            "title": "Envbuilder security and caching",
+            "score": 0.015828117477130477,
+            "keywordRank": 7,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder",
+            "url": "/admin/integrations/devcontainers/envbuilder#next-steps",
+            "title": "Envbuilder",
+            "score": 0.015811011904761904,
+            "keywordRank": 4,
+            "vectorRank": 3
+          },
+          {
+            "page": "/admin/templates/managing-templates/envbuilder",
+            "url": "/admin/templates/managing-templates/envbuilder",
+            "title": "Envbuilder",
+            "score": 0.015506715506715507,
+            "keywordRank": 3,
+            "vectorRank": 5
+          },
+          {
+            "page": "/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+            "url": "/admin/integrations/devcontainers/envbuilder/add-envbuilder#next-steps",
+            "title": "Add an Envbuilder template",
+            "score": 0.015506628787878788,
+            "keywordRank": 6,
+            "vectorRank": 4
+          }
+        ]
+      }
+    },
+    {
+      "query": "banana bread",
+      "expected": [],
+      "kind": "out-of-domain",
+      "ranks": {
+        "keyword": null,
+        "vector": null,
+        "hybrid": null
+      },
+      "timing": {
+        "keywordMs": 0.05483300000003055,
+        "embeddingMs": 0.5424170000000004,
+        "retrievalMs": 3.626333000000045
+      },
+      "resultCounts": {
+        "keyword": 0,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [],
+        "vector": [
+          {
+            "page": "/about/contributing/backend",
+            "url": "/about/contributing/backend#recipes",
+            "title": "Backend",
+            "score": 0.2064514074030213
+          },
+          {
+            "page": "/reference/cli/tokens_create",
+            "url": "/reference/cli/tokens_create",
+            "title": "tokens create",
+            "score": 0.17456203618879373
+          },
+          {
+            "page": "/reference/cli/tokens_view",
+            "url": "/reference/cli/tokens_view#-c---column",
+            "title": "tokens view",
+            "score": 0.16038909909063262
+          },
+          {
+            "page": "/reference/cli/login_token",
+            "url": "/reference/cli/login_token#usage",
+            "title": "login token",
+            "score": 0.15850813283288884
+          },
+          {
+            "page": "/reference/cli/tokens_list",
+            "url": "/reference/cli/tokens_list#-c---column",
+            "title": "tokens list",
+            "score": 0.15718908749762775
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/about/contributing/backend",
+            "url": "/about/contributing/backend#recipes",
+            "title": "Backend",
+            "score": 0.012295081967213115,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/cli/tokens_create",
+            "url": "/reference/cli/tokens_create",
+            "title": "tokens create",
+            "score": 0.012096774193548387,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/cli/tokens_view",
+            "url": "/reference/cli/tokens_view#-c---column",
+            "title": "tokens view",
+            "score": 0.011904761904761904,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/cli/login_token",
+            "url": "/reference/cli/login_token#usage",
+            "title": "login token",
+            "score": 0.01171875,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/tokens_list",
+            "url": "/reference/cli/tokens_list#-c---column",
+            "title": "tokens list",
+            "score": 0.011538461538461539,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "lunar eclipse",
+      "expected": [],
+      "kind": "out-of-domain",
+      "ranks": {
+        "keyword": null,
+        "vector": null,
+        "hybrid": null
+      },
+      "timing": {
+        "keywordMs": 0.0337090000000444,
+        "embeddingMs": 0.5155829999999924,
+        "retrievalMs": 4.166084000000069
+      },
+      "resultCounts": {
+        "keyword": 1,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [
+          {
+            "page": "/user-guides/workspace-access/vscode",
+            "url": "/user-guides/workspace-access/vscode#using-the-public-extensions-marketplaces",
+            "title": "Visual Studio Code",
+            "score": 4.649831812630887
+          }
+        ],
+        "vector": [
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#codersdkauditaction",
+            "title": "Schemas",
+            "score": 0.22623371913297308
+          },
+          {
+            "page": "/reference/api/audit",
+            "url": "/reference/api/audit",
+            "title": "Audit",
+            "score": 0.2204695395052331
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#antigravity",
+            "title": "Access your workspace",
+            "score": 0.1897129501020099
+          },
+          {
+            "page": "/reference/cli/tokens_remove",
+            "url": "/reference/cli/tokens_remove#--delete",
+            "title": "tokens remove",
+            "score": 0.18479081773764436
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ai-budget-period",
+            "title": "server",
+            "score": 0.1844378234440467
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#codersdkauditaction",
+            "title": "Schemas",
+            "score": 0.012295081967213115,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/api/audit",
+            "url": "/reference/api/audit",
+            "title": "Audit",
+            "score": 0.012096774193548387,
+            "vectorRank": 2
+          },
+          {
+            "page": "/user-guides/workspace-access",
+            "url": "/user-guides/workspace-access#antigravity",
+            "title": "Access your workspace",
+            "score": 0.011904761904761904,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/cli/tokens_remove",
+            "url": "/reference/cli/tokens_remove#--delete",
+            "title": "tokens remove",
+            "score": 0.01171875,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/cli/server",
+            "url": "/reference/cli/server#--ai-budget-period",
+            "title": "server",
+            "score": 0.011538461538461539,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "mortgage refinancing",
+      "expected": [],
+      "kind": "out-of-domain",
+      "ranks": {
+        "keyword": null,
+        "vector": null,
+        "hybrid": null
+      },
+      "timing": {
+        "keywordMs": 0.025624999999990905,
+        "embeddingMs": 0.8657499999999345,
+        "retrievalMs": 3.7599579999999833
+      },
+      "resultCounts": {
+        "keyword": 0,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [],
+        "vector": [
+          {
+            "page": "/admin/infrastructure/validated-architectures",
+            "url": "/admin/infrastructure/validated-architectures#disaster-recovery",
+            "title": "Coder Validated Architecture",
+            "score": 0.22152813142399397
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-334",
+            "title": "Schemas",
+            "score": 0.19043250424865593
+          },
+          {
+            "page": "/reference/api/portsharing",
+            "url": "/reference/api/portsharing#example-responses",
+            "title": "PortSharing",
+            "score": 0.18866211385795498
+          },
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#how-can-i-resolve-disconnects-when-connected-to-coder-via-jetbrains-gateway",
+            "title": "FAQs",
+            "score": 0.18456556932490245
+          },
+          {
+            "page": "/install/upgrade",
+            "url": "/install/upgrade",
+            "title": "Upgrade",
+            "score": 0.17977726032355493
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/admin/infrastructure/validated-architectures",
+            "url": "/admin/infrastructure/validated-architectures#disaster-recovery",
+            "title": "Coder Validated Architecture",
+            "score": 0.012295081967213115,
+            "vectorRank": 1
+          },
+          {
+            "page": "/reference/api/schemas",
+            "url": "/reference/api/schemas#properties-334",
+            "title": "Schemas",
+            "score": 0.012096774193548387,
+            "vectorRank": 2
+          },
+          {
+            "page": "/reference/api/portsharing",
+            "url": "/reference/api/portsharing#example-responses",
+            "title": "PortSharing",
+            "score": 0.011904761904761904,
+            "vectorRank": 3
+          },
+          {
+            "page": "/tutorials/faqs",
+            "url": "/tutorials/faqs#how-can-i-resolve-disconnects-when-connected-to-coder-via-jetbrains-gateway",
+            "title": "FAQs",
+            "score": 0.01171875,
+            "vectorRank": 4
+          },
+          {
+            "page": "/install/upgrade",
+            "url": "/install/upgrade",
+            "title": "Upgrade",
+            "score": 0.011538461538461539,
+            "vectorRank": 5
+          }
+        ]
+      }
+    },
+    {
+      "query": "zzzxqv999",
+      "expected": [],
+      "kind": "out-of-domain",
+      "ranks": {
+        "keyword": null,
+        "vector": null,
+        "hybrid": null
+      },
+      "timing": {
+        "keywordMs": 0.014416999999980362,
+        "embeddingMs": 1.249166999999943,
+        "retrievalMs": 5.5860830000000306
+      },
+      "resultCounts": {
+        "keyword": 0,
+        "vector": 30,
+        "hybrid": 30
+      },
+      "top5": {
+        "keyword": [],
+        "vector": [
+          {
+            "page": "/about/contributing/CONTRIBUTING",
+            "url": "/about/contributing/CONTRIBUTING#troubleshooting",
+            "title": "Contributing",
+            "score": 0.2243885545696567
+          },
+          {
+            "page": "/user-guides/desktop",
+            "url": "/user-guides/desktop#getting-help",
+            "title": "Coder Desktop",
+            "score": 0.21450983675895408
+          },
+          {
+            "page": "/admin/security/audit-logs",
+            "url": "/admin/security/audit-logs#tracked-events",
+            "title": "Audit Logs (Premium)",
+            "score": 0.2076266431155158
+          },
+          {
+            "page": "/reference/api/chats",
+            "url": "/reference/api/chats#responses-1",
+            "title": "Chats",
+            "score": 0.20350325275144301
+          },
+          {
+            "page": "/reference/api/builds",
+            "url": "/reference/api/builds#responses-9",
+            "title": "Builds",
+            "score": 0.20232225647174285
+          }
+        ],
+        "hybrid": [
+          {
+            "page": "/about/contributing/CONTRIBUTING",
+            "url": "/about/contributing/CONTRIBUTING#troubleshooting",
+            "title": "Contributing",
+            "score": 0.012295081967213115,
+            "vectorRank": 1
+          },
+          {
+            "page": "/user-guides/desktop",
+            "url": "/user-guides/desktop#getting-help",
+            "title": "Coder Desktop",
+            "score": 0.012096774193548387,
+            "vectorRank": 2
+          },
+          {
+            "page": "/admin/security/audit-logs",
+            "url": "/admin/security/audit-logs#tracked-events",
+            "title": "Audit Logs (Premium)",
+            "score": 0.011904761904761904,
+            "vectorRank": 3
+          },
+          {
+            "page": "/reference/api/chats",
+            "url": "/reference/api/chats#responses-1",
+            "title": "Chats",
+            "score": 0.01171875,
+            "vectorRank": 4
+          },
+          {
+            "page": "/reference/api/builds",
+            "url": "/reference/api/builds#responses-9",
+            "title": "Builds",
+            "score": 0.011538461538461539,
+            "vectorRank": 5
+          }
+        ]
+      }
+    }
+  ]
+}

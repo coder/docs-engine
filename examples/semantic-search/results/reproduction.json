@@ -1,0 +1,738 @@
+{
+  "completedAt": "2026-09-17T21:41:56.867Z",
+  "summary": {
+    "passed": true,
+    "requiredCommands": [
+      {
+        "command": "npm ci --offline --no-audit --no-fund",
+        "finalExitCode": 0,
+        "attempts": 1
+      },
+      {
+        "command": "npm run setup",
+        "finalExitCode": 0,
+        "attempts": 3
+      },
+      {
+        "command": "npm run index",
+        "finalExitCode": 0,
+        "attempts": 1
+      },
+      {
+        "command": "npm test",
+        "finalExitCode": 0,
+        "attempts": 1
+      },
+      {
+        "command": "npm run evaluate",
+        "finalExitCode": 0,
+        "attempts": 1
+      },
+      {
+        "command": "npm run build",
+        "finalExitCode": 0,
+        "attempts": 1
+      }
+    ],
+    "testsPassed": 5,
+    "testsFailed": 0,
+    "sourceChunksAndVectorsMatchOriginal": true,
+    "queriesCompared": 20,
+    "allRanksMatch": true,
+    "allTop5Match": true,
+    "allMetricsMatch": true,
+    "allTestedInputsMatchCurrentOriginal": true,
+    "originalEvaluationUnchanged": true,
+    "freshIndexSeconds": 43.795798749999996,
+    "freshlyEmbeddedUniqueTexts": 7083
+  },
+  "cleanDirectory": "/private/tmp/docs-semantic-repro-pa71oxtk/semantic-search",
+  "initialArchive": {
+    "path": "/Users/cedric/workspace/docs-engine-semantic-search/deliverables/docs-semantic-search-prototype.zip",
+    "sha256": "bae9b06d04a920d64290e3d8f272575d2e90029c5f1be1d080ef912b616d02dd",
+    "entries": 26,
+    "note": "Fingerprint of the initial archive extracted for this test. The final deliverable is repackaged with the corrected setup script and this report; this is not its final archive hash."
+  },
+  "correctionDuringReproduction": {
+    "copied": "scripts/setup.mjs",
+    "initialSha256": "316510725d03fa251656d89c6ccc5be628a16a92c8d1cf775a824d01ce5ffc2d",
+    "correctedSha256": "6ae6eedbd6e104ebcddf43eb3391053efe35c4382e2540999714435321dc31cf",
+    "removedGeneratedFiles": [
+      "public/data/baseline.json",
+      "public/data/source.json"
+    ],
+    "reason": "Initial setup inflated the bundled corpus correctly but replaced capture metadata with a current timestamp and the live SOURCE URL. The main agent corrected setup to read snapshot/source.json when generated source metadata is absent, preserving it when its hash matches.",
+    "procedure": "After successful cold model download, copied only corrected scripts/setup.mjs from the original project, removed only the generated public/data/baseline.json and public/data/source.json, and reran setup. Model files remained cached. Then ran the index, tests, evaluation, and build once.",
+    "result": "Generated source metadata exactly matches bundled snapshot metadata."
+  },
+  "commands": [
+    {
+      "command": "npm ci --offline --no-audit --no-fund",
+      "startedAt": "2026-09-17T21:37:44.552Z",
+      "elapsedObservedMs": 2799,
+      "exitCode": 0,
+      "sandboxPermissions": "use_default",
+      "output": "npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.\n\nadded 69 packages in 3s\nnpm warn install-scripts 5 packages have install scripts not yet covered by allowScripts:\nnpm warn install-scripts   esbuild@0.25.12 (postinstall: node install.js)\nnpm warn install-scripts   fsevents@2.3.3 (install: (install scripts present))\nnpm warn install-scripts   onnxruntime-node@1.21.0 (postinstall: node ./script/install)\nnpm warn install-scripts   protobufjs@7.6.6 (postinstall: node scripts/postinstall)\nnpm warn install-scripts   sharp@0.34.5 (install: node install/check.js || npm run build)\nnpm warn install-scripts\nnpm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.\n"
+    },
+    {
+      "command": "npm run setup",
+      "startedAt": "2026-09-17T21:37:53.936Z",
+      "elapsedObservedMs": 419,
+      "exitCode": 1,
+      "sandboxPermissions": "use_default",
+      "output": "\n> docs-semantic-search-prototype@0.1.0 setup\n> node scripts/setup.mjs\n\nnode:internal/modules/run_main:107\n    triggerUncaughtException(\n    ^\n\n[TypeError: fetch failed] {\n  [cause]: Error: getaddrinfo ENOTFOUND huggingface.co\n      at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26) {\n    errno: -3008,\n    code: 'ENOTFOUND',\n    syscall: 'getaddrinfo',\n    hostname: 'huggingface.co'\n  }\n}\n\nNode.js v26.8.2\n"
+    },
+    {
+      "command": "npm run setup",
+      "startedAt": "2026-09-17T21:38:04.803Z",
+      "elapsedObservedMs": 12862,
+      "exitCode": 0,
+      "sandboxPermissions": "require_escalated",
+      "output": "\n> docs-semantic-search-prototype@0.1.0 setup\n> node scripts/setup.mjs\n\nDownloaded public/models/751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/config.json (0.00 MB)\nDownloaded public/models/751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/tokenizer.json (0.71 MB)\nDownloaded public/models/751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/tokenizer_config.json (0.00 MB)\nDownloaded public/models/751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/special_tokens_map.json (0.00 MB)\nDownloaded public/models/751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/vocab.txt (0.23 MB)\nDownloaded public/models/751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx (22.97 MB)\nSource SHA-256: e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a\nReady. Run npm run index.\n"
+    },
+    {
+      "command": "npm run setup",
+      "startedAt": "2026-09-17T21:38:41.032Z",
+      "elapsedObservedMs": 393,
+      "exitCode": 0,
+      "sandboxPermissions": "use_default",
+      "note": "Corrected provenance logic; generated baseline/source reset; six model assets retained from cold download.",
+      "output": "\n> docs-semantic-search-prototype@0.1.0 setup\n> node scripts/setup.mjs\n\nSource SHA-256: e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a\nReady. Run npm run index.\n"
+    },
+    {
+      "command": "npm run index",
+      "startedAt": "2026-09-17T21:38:47.567Z",
+      "elapsedObservedMs": 62920,
+      "exitCode": 0,
+      "sandboxPermissions": "use_default",
+      "output": "\n> docs-semantic-search-prototype@0.1.0 index\n> node scripts/build-index.mjs\n\nLoaded Xenova/all-MiniLM-L6-v2 (q8) in 0.07 s\n16/7670 chunks (16 new)\n272/7670 chunks (272 new)\n528/7670 chunks (528 new)\n784/7670 chunks (784 new)\n1040/7670 chunks (1040 new)\n1296/7670 chunks (1296 new)\n1552/7670 chunks (1550 new)\n1808/7670 chunks (1806 new)\n2064/7670 chunks (2062 new)\n2320/7670 chunks (2290 new)\n2576/7670 chunks (2499 new)\n2832/7670 chunks (2708 new)\n3088/7670 chunks (2879 new)\n3344/7670 chunks (3090 new)\n3600/7670 chunks (3316 new)\n3856/7670 chunks (3546 new)\n4112/7670 chunks (3787 new)\n4368/7670 chunks (4016 new)\n4624/7670 chunks (4246 new)\n4880/7670 chunks (4463 new)\n5136/7670 chunks (4665 new)\n5392/7670 chunks (4837 new)\n5648/7670 chunks (5061 new)\n5904/7670 chunks (5317 new)\n6160/7670 chunks (5573 new)\n6416/7670 chunks (5829 new)\n6672/7670 chunks (6085 new)\n6928/7670 chunks (6341 new)\n7184/7670 chunks (6597 new)\n7440/7670 chunks (6853 new)\n{\n  \"format\": 1,\n  \"model\": \"Xenova/all-MiniLM-L6-v2\",\n  \"revision\": \"751bff37182d3f1213fa05d7196b954e230abad9\",\n  \"dtype\": \"q8\",\n  \"pooling\": \"mean\",\n  \"normalized\": true,\n  \"dimensions\": 384,\n  \"maxTokens\": 240,\n  \"overlapTokens\": 32,\n  \"sourceSha256\": \"e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a\",\n  \"chunksSha256\": \"02b217113b8f8c9cdb534a8b00692fc09b35d564df5ce0471c53f36cceac1a5c\",\n  \"vectorsSha256\": \"a1415ed66759a8728dbe70d3bd94ebc456bd9f4a7aff69440d6f883e0cd836a2\",\n  \"pages\": 447,\n  \"chunks\": 7670,\n  \"originalRecords\": 51674,\n  \"bytes\": {\n    \"baseline\": 39619411,\n    \"baselineGzip\": 5923717,\n    \"chunks\": 3571999,\n    \"chunksGzip\": 622187,\n    \"vectors\": 11781120,\n    \"vectorsGzip\": 10201111\n  },\n  \"build\": {\n    \"seconds\": 43.795798749999996,\n    \"embeddingSeconds\": 43.094541958,\n    \"newlyEmbedded\": 7083\n  }\n}\n"
+    },
+    {
+      "command": "npm test",
+      "startedAt": "2026-09-17T21:40:11.064Z",
+      "elapsedObservedMs": 290,
+      "exitCode": 0,
+      "sandboxPermissions": "use_default",
+      "output": "\n> docs-semantic-search-prototype@0.1.0 test\n> node --test test/*.test.mjs\n\n✔ sections preserve source anchors without mixing unrelated headings or pages (0.667042ms)\n✔ empty heading bodies and long sections fit the token window with overlap (0.836042ms)\n✔ binary vectors retrieve nearest pages and group repeated sections (1.629041ms)\n✔ rank fusion preserves keyword fallback and collapses shared pages (0.095458ms)\n✔ plain links stay inside the Coder docs base and preserve headings (0.075959ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 56.097666\n"
+    },
+    {
+      "command": "npm run evaluate",
+      "startedAt": "2026-09-17T21:40:24.994Z",
+      "elapsedObservedMs": 892,
+      "exitCode": 0,
+      "sandboxPermissions": "use_default",
+      "output": "\n> docs-semantic-search-prototype@0.1.0 evaluate\n> node scripts/evaluate.mjs\n\nparaphrase ranks {\"keyword\":2,\"semantic\":1,\"hybrid\":1} How do I make Claude Code send its requests through our company's Coder gateway?\nparaphrase ranks {\"keyword\":null,\"semantic\":1,\"hybrid\":1} How can I stop each developer's AI requests after they've spent their monthly allowance?\nparaphrase ranks {\"keyword\":null,\"semantic\":7,\"hybrid\":12} Does connecting an AI coding tool require giving every developer the company's model provider secret?\nparaphrase ranks {\"keyword\":1,\"semantic\":1,\"hybrid\":1} People keep getting signed out about an hour after logging in through the identity provider. How can their sessions stay active?\nparaphrase ranks {\"keyword\":null,\"semantic\":4,\"hybrid\":7} My workspace connection hangs when I'm on the company VPN. How can I diagnose the network path?\nparaphrase ranks {\"keyword\":null,\"semantic\":21,\"hybrid\":24} How can I open the web app running inside my remote workspace in a browser on my laptop?\nparaphrase ranks {\"keyword\":4,\"semantic\":7,\"hybrid\":1} How do I keep developers' files when stopping a workspace while deleting the expensive compute?\nparaphrase ranks {\"keyword\":1,\"semantic\":2,\"hybrid\":1} Where can I see what failed when a workspace's startup commands exit with an error?\nparaphrase ranks {\"keyword\":null,\"semantic\":1,\"hybrid\":5} How can a template ask developers to choose the machine size and region when they create a workspace?\nparaphrase ranks {\"keyword\":null,\"semantic\":1,\"hybrid\":5} How do I build my first Ubuntu development workspace in Docker using Terraform?\nexact      ranks {\"keyword\":2,\"semantic\":2,\"hybrid\":1} Claude Code\nexact      ranks {\"keyword\":1,\"semantic\":1,\"hybrid\":1} AI Governance Cost Control\nexact      ranks {\"keyword\":1,\"semantic\":3,\"hybrid\":2} CODER_AI_BUDGET_POLICY\nexact      ranks {\"keyword\":1,\"semantic\":1,\"hybrid\":1} OpenID Connect\nexact      ranks {\"keyword\":3,\"semantic\":3,\"hybrid\":3} CODER_OIDC_IGNORE_USERINFO\nexact      ranks {\"keyword\":4,\"semantic\":1,\"hybrid\":1} Port Forwarding\nexact      ranks {\"keyword\":1,\"semantic\":1,\"hybrid\":1} STUN and NAT\nexact      ranks {\"keyword\":2,\"semantic\":3,\"hybrid\":2} Resource persistence\nexact      ranks {\"keyword\":1,\"semantic\":7,\"hybrid\":3} Write a template from scratch\nexact      ranks {\"keyword\":1,\"semantic\":5,\"hybrid\":2} coder_workspace_preset\n{\n  \"metrics\": {\n    \"all\": {\n      \"keyword\": {\n        \"hitAt5\": 0.7,\n        \"mrrAt5\": 0.5166666666666666\n      },\n      \"semantic\": {\n        \"hitAt5\": 0.8,\n        \"mrrAt5\": 0.5725\n      },\n      \"hybrid\": {\n        \"hitAt5\": 0.85,\n        \"mrrAt5\": 0.6283333333333334\n      }\n    },\n    \"paraphrase\": {\n      \"keyword\": {\n        \"hitAt5\": 0.4,\n        \"mrrAt5\": 0.275\n      },\n      \"semantic\": {\n        \"hitAt5\": 0.7,\n        \"mrrAt5\": 0.575\n      },\n      \"hybrid\": {\n        \"hitAt5\": 0.7,\n        \"mrrAt5\": 0.54\n      }\n    },\n    \"exact\": {\n      \"keyword\": {\n        \"hitAt5\": 1,\n        \"mrrAt5\": 0.7583333333333334\n      },\n      \"semantic\": {\n        \"hitAt5\": 0.9,\n        \"mrrAt5\": 0.57\n      },\n      \"hybrid\": {\n        \"hitAt5\": 1,\n        \"mrrAt5\": 0.7166666666666667\n      }\n    }\n  },\n  \"timing\": {\n    \"baselineLoadMs\": 32.149709,\n    \"vectorLoadMs\": 97.17333300000001,\n    \"modelLoadMs\": 67.81579099999999,\n    \"firstEmbeddingMs\": 2.7939159999999674,\n    \"warmEmbeddingMedianMs\": 1.3394999999999868,\n    \"warmEmbeddingP95Ms\": 2.0044169999999895,\n    \"retrievalMedianMs\": 3.312667000000033,\n    \"retrievalP95Ms\": 3.9395829999999705\n  }\n}\n"
+    },
+    {
+      "command": "npm run build",
+      "startedAt": "2026-09-17T21:40:30.220Z",
+      "elapsedObservedMs": 2100,
+      "exitCode": 0,
+      "sandboxPermissions": "use_default",
+      "output": "\n> docs-semantic-search-prototype@0.1.0 build\n> vite build\n\nvite v6.4.1 building for production...\ntransforming...\n✓ 55 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                                             3.86 kB │ gzip:     1.59 kB\ndist/assets/worker-Bmb5gpRQ.js                             85.10 kB\ndist/assets/transformers.web-CIKb0UGV.js                  894.81 kB\ndist/assets/ort-wasm-simd-threaded.jsep-B0T3yYHD.wasm  21,596.02 kB │ gzip: 5,067.67 kB\ndist/assets/index-DInksTQ7.css                              4.27 kB │ gzip:     1.62 kB\ndist/assets/index-BkPvdUdw.js                               4.10 kB │ gzip:     1.83 kB\n✓ built in 1.14s\n"
+    }
+  ],
+  "setup": {
+    "installUsedOfflineNpmCache": true,
+    "onlineNpmFallbackNeeded": false,
+    "initialNetworkFailure": "Default-sandbox setup failed to resolve huggingface.co (ENOTFOUND). The authorized elevated retry succeeded.",
+    "successfulModelDownloadOperations": 6,
+    "corpusDownloadOperations": 0,
+    "requestsEvidence": "Cold setup logged six model Downloaded lines and no public/data/baseline.json download. Setup selected the bundled gzip snapshot; its decompressed SHA-256 matches the original corpus. These are application download operations; HTTP redirects and raw network-request counts were not instrumented.",
+    "correctedSetupModelDownloadOperations": 0,
+    "source": {
+      "source": "local Fumadocs export",
+      "capturedAt": "2026-09-17T21:21:20.989Z",
+      "sha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "bytes": 39619411
+    },
+    "snapshot": {
+      "source": "local Fumadocs export",
+      "capturedAt": "2026-09-17T21:21:20.989Z",
+      "sha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "bytes": 39619411
+    },
+    "sourceMetadataMatchesBundledSnapshot": true,
+    "modelFiles": [
+      {
+        "path": "751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/config.json",
+        "bytes": 650,
+        "sha256": "7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7"
+      },
+      {
+        "path": "751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
+        "bytes": 22972370,
+        "sha256": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1"
+      },
+      {
+        "path": "751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/special_tokens_map.json",
+        "bytes": 125,
+        "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3"
+      },
+      {
+        "path": "751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/tokenizer.json",
+        "bytes": 711661,
+        "sha256": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0"
+      },
+      {
+        "path": "751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/tokenizer_config.json",
+        "bytes": 366,
+        "sha256": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3"
+      },
+      {
+        "path": "751bff37182d3f1213fa05d7196b954e230abad9/Xenova/all-MiniLM-L6-v2/vocab.txt",
+        "bytes": 231508,
+        "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+      }
+    ],
+    "modelFileCount": 6,
+    "modelBytes": 23916680
+  },
+  "environment": {
+    "node": "v26.8.2",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5",
+    "runtime": "ONNX Runtime CPU (Node), not a browser latency measurement"
+  },
+  "freshBuild": {
+    "seconds": 43.795798749999996,
+    "embeddingSeconds": 43.094541958,
+    "newlyEmbedded": 7083
+  },
+  "modelRevision": "751bff37182d3f1213fa05d7196b954e230abad9",
+  "hashComparisons": [
+    {
+      "file": "public/data/baseline.json",
+      "cleanSha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "originalSha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "savedEvaluationSha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+      "matchesOriginalAndSavedEvaluation": true,
+      "bytes": 39619411
+    },
+    {
+      "file": "public/data/chunks.json",
+      "cleanSha256": "02b217113b8f8c9cdb534a8b00692fc09b35d564df5ce0471c53f36cceac1a5c",
+      "originalSha256": "02b217113b8f8c9cdb534a8b00692fc09b35d564df5ce0471c53f36cceac1a5c",
+      "savedEvaluationSha256": "02b217113b8f8c9cdb534a8b00692fc09b35d564df5ce0471c53f36cceac1a5c",
+      "matchesOriginalAndSavedEvaluation": true,
+      "bytes": 3571999
+    },
+    {
+      "file": "public/data/vectors.f32",
+      "cleanSha256": "a1415ed66759a8728dbe70d3bd94ebc456bd9f4a7aff69440d6f883e0cd836a2",
+      "originalSha256": "a1415ed66759a8728dbe70d3bd94ebc456bd9f4a7aff69440d6f883e0cd836a2",
+      "savedEvaluationSha256": "a1415ed66759a8728dbe70d3bd94ebc456bd9f4a7aff69440d6f883e0cd836a2",
+      "matchesOriginalAndSavedEvaluation": true,
+      "bytes": 11781120
+    }
+  ],
+  "queryComparisons": [
+    {
+      "query": "How do I make Claude Code send its requests through our company's Coder gateway?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 2,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "How can I stop each developer's AI requests after they've spent their monthly allowance?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "Does connecting an AI coding tool require giving every developer the company's model provider secret?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 7,
+        "hybrid": 12
+      },
+      "originalRanks": {
+        "keyword": null,
+        "semantic": 7,
+        "hybrid": 12
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "People keep getting signed out about an hour after logging in through the identity provider. How can their sessions stay active?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "My workspace connection hangs when I'm on the company VPN. How can I diagnose the network path?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 4,
+        "hybrid": 7
+      },
+      "originalRanks": {
+        "keyword": null,
+        "semantic": 4,
+        "hybrid": 7
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "How can I open the web app running inside my remote workspace in a browser on my laptop?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 21,
+        "hybrid": 24
+      },
+      "originalRanks": {
+        "keyword": null,
+        "semantic": 21,
+        "hybrid": 24
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "How do I keep developers' files when stopping a workspace while deleting the expensive compute?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 4,
+        "semantic": 7,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 4,
+        "semantic": 7,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "Where can I see what failed when a workspace's startup commands exit with an error?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 2,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 1,
+        "semantic": 2,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "How can a template ask developers to choose the machine size and region when they create a workspace?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 5
+      },
+      "originalRanks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 5
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "How do I build my first Ubuntu development workspace in Docker using Terraform?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 5
+      },
+      "originalRanks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 5
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "Claude Code",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 2,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 2,
+        "semantic": 2,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "AI Governance Cost Control",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "CODER_AI_BUDGET_POLICY",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 3,
+        "hybrid": 2
+      },
+      "originalRanks": {
+        "keyword": 1,
+        "semantic": 3,
+        "hybrid": 2
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "OpenID Connect",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "CODER_OIDC_IGNORE_USERINFO",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 3,
+        "semantic": 3,
+        "hybrid": 3
+      },
+      "originalRanks": {
+        "keyword": 3,
+        "semantic": 3,
+        "hybrid": 3
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "Port Forwarding",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 4,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 4,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "STUN and NAT",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "originalRanks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "Resource persistence",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 3,
+        "hybrid": 2
+      },
+      "originalRanks": {
+        "keyword": 2,
+        "semantic": 3,
+        "hybrid": 2
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "Write a template from scratch",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 7,
+        "hybrid": 3
+      },
+      "originalRanks": {
+        "keyword": 1,
+        "semantic": 7,
+        "hybrid": 3
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    },
+    {
+      "query": "coder_workspace_preset",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 5,
+        "hybrid": 2
+      },
+      "originalRanks": {
+        "keyword": 1,
+        "semantic": 5,
+        "hybrid": 2
+      },
+      "ranksMatch": true,
+      "top5Match": true
+    }
+  ],
+  "allRanksMatch": true,
+  "allTop5Match": true,
+  "allMetricsMatch": true,
+  "metrics": {
+    "all": {
+      "keyword": {
+        "hitAt5": 0.7,
+        "mrrAt5": 0.5166666666666666
+      },
+      "semantic": {
+        "hitAt5": 0.8,
+        "mrrAt5": 0.5725
+      },
+      "hybrid": {
+        "hitAt5": 0.85,
+        "mrrAt5": 0.6283333333333334
+      }
+    },
+    "paraphrase": {
+      "keyword": {
+        "hitAt5": 0.4,
+        "mrrAt5": 0.275
+      },
+      "semantic": {
+        "hitAt5": 0.7,
+        "mrrAt5": 0.575
+      },
+      "hybrid": {
+        "hitAt5": 0.7,
+        "mrrAt5": 0.54
+      }
+    },
+    "exact": {
+      "keyword": {
+        "hitAt5": 1,
+        "mrrAt5": 0.7583333333333334
+      },
+      "semantic": {
+        "hitAt5": 0.9,
+        "mrrAt5": 0.57
+      },
+      "hybrid": {
+        "hitAt5": 1,
+        "mrrAt5": 0.7166666666666667
+      }
+    }
+  },
+  "timing": {
+    "baselineLoadMs": 32.149709,
+    "vectorLoadMs": 97.17333300000001,
+    "modelLoadMs": 67.81579099999999,
+    "firstEmbeddingMs": 2.7939159999999674,
+    "warmEmbeddingMedianMs": 1.3394999999999868,
+    "warmEmbeddingP95Ms": 2.0044169999999895,
+    "retrievalMedianMs": 3.312667000000033,
+    "retrievalP95Ms": 3.9395829999999705
+  },
+  "sourceInputFingerprints": [
+    {
+      "file": "evaluation-queries.json",
+      "archiveSha256": "44bdf5d21ab712eb398f7895e569ba7c7701689962af8c0af335ee1016fa09f8",
+      "cleanSha256": "44bdf5d21ab712eb398f7895e569ba7c7701689962af8c0af335ee1016fa09f8",
+      "currentOriginalSha256": "44bdf5d21ab712eb398f7895e569ba7c7701689962af8c0af335ee1016fa09f8",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "index.html",
+      "archiveSha256": "14dbce5ea1a1aae877d1150db77ee442a8ecc211f87f90fafada6bc4f78046ef",
+      "cleanSha256": "14dbce5ea1a1aae877d1150db77ee442a8ecc211f87f90fafada6bc4f78046ef",
+      "currentOriginalSha256": "14dbce5ea1a1aae877d1150db77ee442a8ecc211f87f90fafada6bc4f78046ef",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "package-lock.json",
+      "archiveSha256": "b5542eb1e67cca518f54d39946875a36ddf491a40db1a714d25d98341c47e3f7",
+      "cleanSha256": "b5542eb1e67cca518f54d39946875a36ddf491a40db1a714d25d98341c47e3f7",
+      "currentOriginalSha256": "b5542eb1e67cca518f54d39946875a36ddf491a40db1a714d25d98341c47e3f7",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "package.json",
+      "archiveSha256": "19ad7c8a679e3cceb1515724f416d03262118045df962ea7a30525c303d58f22",
+      "cleanSha256": "19ad7c8a679e3cceb1515724f416d03262118045df962ea7a30525c303d58f22",
+      "currentOriginalSha256": "19ad7c8a679e3cceb1515724f416d03262118045df962ea7a30525c303d58f22",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "scripts/build-index.mjs",
+      "archiveSha256": "72770ff665fc2389d67b9ae1ec239c1417931589afc06f626bdf69015d6a65cd",
+      "cleanSha256": "72770ff665fc2389d67b9ae1ec239c1417931589afc06f626bdf69015d6a65cd",
+      "currentOriginalSha256": "72770ff665fc2389d67b9ae1ec239c1417931589afc06f626bdf69015d6a65cd",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "scripts/evaluate.mjs",
+      "archiveSha256": "3d61f9f181684fca55ad2ec68f00221c998b9774c81fde5f7462b16fb043e6cb",
+      "cleanSha256": "3d61f9f181684fca55ad2ec68f00221c998b9774c81fde5f7462b16fb043e6cb",
+      "currentOriginalSha256": "3d61f9f181684fca55ad2ec68f00221c998b9774c81fde5f7462b16fb043e6cb",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "scripts/model.mjs",
+      "archiveSha256": "eed43adad4fc1482057b8662e901e8b7fa82105079e18fbc05421cda55573292",
+      "cleanSha256": "eed43adad4fc1482057b8662e901e8b7fa82105079e18fbc05421cda55573292",
+      "currentOriginalSha256": "eed43adad4fc1482057b8662e901e8b7fa82105079e18fbc05421cda55573292",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "scripts/setup.mjs",
+      "archiveSha256": "316510725d03fa251656d89c6ccc5be628a16a92c8d1cf775a824d01ce5ffc2d",
+      "cleanSha256": "6ae6eedbd6e104ebcddf43eb3391053efe35c4382e2540999714435321dc31cf",
+      "currentOriginalSha256": "6ae6eedbd6e104ebcddf43eb3391053efe35c4382e2540999714435321dc31cf",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "src/chunks.mjs",
+      "archiveSha256": "be25820c36fbb990c2a756ea51ca53dd4e02d800c8218e9a41eb15af45d7184a",
+      "cleanSha256": "be25820c36fbb990c2a756ea51ca53dd4e02d800c8218e9a41eb15af45d7184a",
+      "currentOriginalSha256": "be25820c36fbb990c2a756ea51ca53dd4e02d800c8218e9a41eb15af45d7184a",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "src/config.mjs",
+      "archiveSha256": "86b541157e2b6625acd8a8b784db735d139a7d4281a71c1d757ba55b515bebc1",
+      "cleanSha256": "86b541157e2b6625acd8a8b784db735d139a7d4281a71c1d757ba55b515bebc1",
+      "currentOriginalSha256": "86b541157e2b6625acd8a8b784db735d139a7d4281a71c1d757ba55b515bebc1",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "src/main.mjs",
+      "archiveSha256": "1e015b669ed6c80a9d1f216eea45cd617b8e90dc9fc1be30530e16563eb65234",
+      "cleanSha256": "1e015b669ed6c80a9d1f216eea45cd617b8e90dc9fc1be30530e16563eb65234",
+      "currentOriginalSha256": "1e015b669ed6c80a9d1f216eea45cd617b8e90dc9fc1be30530e16563eb65234",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "src/search.mjs",
+      "archiveSha256": "a1a73e2f183701b046e866fa98f1563eeeb826cbac8bc00b600d34722e5d7edd",
+      "cleanSha256": "a1a73e2f183701b046e866fa98f1563eeeb826cbac8bc00b600d34722e5d7edd",
+      "currentOriginalSha256": "a1a73e2f183701b046e866fa98f1563eeeb826cbac8bc00b600d34722e5d7edd",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "src/style.css",
+      "archiveSha256": "272293fecc45cd3b1cd95f2b782482459efd15a18f97d11fab756b9943f478f6",
+      "cleanSha256": "272293fecc45cd3b1cd95f2b782482459efd15a18f97d11fab756b9943f478f6",
+      "currentOriginalSha256": "272293fecc45cd3b1cd95f2b782482459efd15a18f97d11fab756b9943f478f6",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "src/worker.mjs",
+      "archiveSha256": "0615f3da0ca810cea2381dc379437e6150b2d11a838a4ff2a44f01e8075f73df",
+      "cleanSha256": "0615f3da0ca810cea2381dc379437e6150b2d11a838a4ff2a44f01e8075f73df",
+      "currentOriginalSha256": "0615f3da0ca810cea2381dc379437e6150b2d11a838a4ff2a44f01e8075f73df",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "test/search.test.mjs",
+      "archiveSha256": "f75f63b62dbdc0a8f6d5dcb532c8360670804579ecdc6a6e8eddebcb6bf99e1c",
+      "cleanSha256": "f75f63b62dbdc0a8f6d5dcb532c8360670804579ecdc6a6e8eddebcb6bf99e1c",
+      "currentOriginalSha256": "f75f63b62dbdc0a8f6d5dcb532c8360670804579ecdc6a6e8eddebcb6bf99e1c",
+      "matchesCurrentOriginal": true
+    },
+    {
+      "file": "vite.config.mjs",
+      "archiveSha256": "496885fa95449f3aee364964f098b7b879493c6aa01d88ad70b80a85240a88f6",
+      "cleanSha256": "496885fa95449f3aee364964f098b7b879493c6aa01d88ad70b80a85240a88f6",
+      "currentOriginalSha256": "496885fa95449f3aee364964f098b7b879493c6aa01d88ad70b80a85240a88f6",
+      "matchesCurrentOriginal": true
+    }
+  ],
+  "sourceDifferencesFromInitialArchive": [
+    "scripts/setup.mjs"
+  ],
+  "allTestedInputsMatchCurrentOriginal": true,
+  "originalEvaluationSha256": "c4edd2590c19600e8daa0d30db12802b9e3273fee0819a605200bf1f8b8b3b17",
+  "initialArchiveEvaluationSha256": "c4edd2590c19600e8daa0d30db12802b9e3273fee0819a605200bf1f8b8b3b17",
+  "originalEvaluationUnchangedFromArchive": true,
+  "cleanEvaluationSha256": "1132a52b27e2da6c2dc89ed155965220e29efab938d4e4540afe26561b9174d0",
+  "limitations": [
+    "This clean directory used the machine's existing npm package cache. It did not reuse node_modules, embeddings, vector artifacts, or model files from the original project.",
+    "A successful cold public model download and a successful corrected snapshot-provenance rerun were tested separately because the metadata correction arrived immediately after the cold download completed.",
+    "All required index, test, evaluation, and production-build commands ran once after corrected setup; no development server or additional browser test was run in this reproduction.",
+    "Node CPU performance was measured on this Apple M5 machine. Browser timings and behavior are covered by the separate browser report.",
+    "The original archive's only changed executable/input file was scripts/setup.mjs; input fingerprints document exact tested source for final repackaging."
+  ]
+}

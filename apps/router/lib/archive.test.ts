@@ -25,6 +25,8 @@ test("response headers carry the security set and the cache rule", () => {
   assert.equal(asset.get("cache-control"), "public, max-age=31536000, immutable");
   assert.equal(asset.get("x-content-type-options"), "nosniff");
   assert.match(asset.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
+  assert.match(asset.get("content-security-policy") ?? "", /'wasm-unsafe-eval'/);
+  assert.ok(!asset.get("content-security-policy")?.includes("'unsafe-eval'"));
   const page = responseHeadersFor("versions/x/beta-docs/admin/index.html", "text/html; charset=utf-8");
   assert.equal(page.get("cache-control"), "public, max-age=60");
   const svg = responseHeadersFor("versions/x/beta-docs/images/logo.svg", "image/svg+xml");
@@ -147,6 +149,31 @@ test("_next/static immutability is anchored to its position after the version's 
     ),
     "public, max-age=60",
   );
+});
+
+test("semantic search content hashes are immutable while its manifest can change", () => {
+  const prefix = "versions/x";
+  const base = `${prefix}/beta-docs/@2.36/api/search-semantic`;
+  const digest = "a".repeat(64);
+  for (const file of ["worker.js", "chunks.json", "vectors.f32", "wasm/ort.mjs", "wasm/ort.wasm", "models/revision/Xenova/model/onnx/model_quantized.onnx"]) {
+    const headers = responseHeadersFor(`${base}/immutable/${digest}/${file}`, "application/octet-stream", prefix);
+    assert.equal(headers.get("cache-control"), "public, max-age=31536000, immutable");
+  }
+  for (const key of [`${base}/manifest.json`, `${base}/immutable/not-a-hash/worker.js`, `${prefix}/beta-docs/@2.36/docs/api/search-semantic/immutable/${digest}/worker.js`]) {
+    assert.equal(responseHeadersFor(key, "application/json", prefix).get("cache-control"), "public, max-age=60");
+  }
+});
+
+test("semantic search files resolve under the requesting archive version and retain wasm MIME", async () => {
+  const path = `/beta-docs/@2.36/api/search-semantic/immutable/${"a".repeat(64)}/wasm/ort.wasm`;
+  const key = `versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce${path}`;
+  const target = { deployment, path, versionId: "2.36" };
+  assert.deepEqual(archiveKey(target), { kind: "object", key });
+  const { get } = fakeGet({ [key]: { body: "wasm bytes", contentType: "application/wasm", etag: '"w1"' } });
+  const response = await serveArchive(target, new Request(`https://docs.example${path}`), { get });
+  assert.equal(response?.status, 200);
+  assert.equal(response?.headers.get("content-type"), "application/wasm");
+  assert.equal(response?.headers.get("cache-control"), "public, max-age=31536000, immutable");
 });
 
 test("an empty ETag is omitted rather than echoed", async () => {

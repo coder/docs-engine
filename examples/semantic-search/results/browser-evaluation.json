@@ -1,0 +1,207 @@
+{
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:155.0) Gecko/20100101 Firefox/155.0",
+  "initialization": "Model + vector initialization: 0.57 s",
+  "note": "Firefox dev build on localhost, model files already locally served/cached; not an internet cold-download benchmark.",
+  "rows": [
+    {
+      "query": "How do I make Claude Code send its requests through our company's Coder gateway?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 14 ms · Vector + fusion 4 ms · Keyword 28 ms"
+    },
+    {
+      "query": "How can I stop each developer's AI requests after they've spent their monthly allowance?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 10 ms · Vector + fusion 4 ms · Keyword 11 ms"
+    },
+    {
+      "query": "Does connecting an AI coding tool require giving every developer the company's model provider secret?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": null,
+        "hybrid": null
+      },
+      "timing": "Query embedding 10 ms · Vector + fusion 3 ms · Keyword 9 ms"
+    },
+    {
+      "query": "People keep getting signed out about an hour after logging in through the identity provider. How can their sessions stay active?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 12 ms · Vector + fusion 3 ms · Keyword 10 ms"
+    },
+    {
+      "query": "My workspace connection hangs when I'm on the company VPN. How can I diagnose the network path?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 4,
+        "hybrid": null
+      },
+      "timing": "Query embedding 14 ms · Vector + fusion 3 ms · Keyword 10 ms"
+    },
+    {
+      "query": "How can I open the web app running inside my remote workspace in a browser on my laptop?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": null,
+        "hybrid": null
+      },
+      "timing": "Query embedding 11 ms · Vector + fusion 3 ms · Keyword 15 ms"
+    },
+    {
+      "query": "How do I keep developers' files when stopping a workspace while deleting the expensive compute?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 4,
+        "semantic": null,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 10 ms · Vector + fusion 3 ms · Keyword 18 ms"
+    },
+    {
+      "query": "Where can I see what failed when a workspace's startup commands exit with an error?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 2,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 11 ms · Vector + fusion 4 ms · Keyword 17 ms"
+    },
+    {
+      "query": "How can a template ask developers to choose the machine size and region when they create a workspace?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 5
+      },
+      "timing": "Query embedding 12 ms · Vector + fusion 2 ms · Keyword 17 ms"
+    },
+    {
+      "query": "How do I build my first Ubuntu development workspace in Docker using Terraform?",
+      "kind": "paraphrase",
+      "ranks": {
+        "keyword": null,
+        "semantic": 1,
+        "hybrid": 5
+      },
+      "timing": "Query embedding 11 ms · Vector + fusion 3 ms · Keyword 10 ms"
+    },
+    {
+      "query": "Claude Code",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 2,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 3 ms · Vector + fusion 3 ms · Keyword 5 ms"
+    },
+    {
+      "query": "AI Governance Cost Control",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 4 ms · Vector + fusion 3 ms · Keyword 0 ms"
+    },
+    {
+      "query": "CODER_AI_BUDGET_POLICY",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 3,
+        "hybrid": 2
+      },
+      "timing": "Query embedding 6 ms · Vector + fusion 4 ms · Keyword 1 ms"
+    },
+    {
+      "query": "OpenID Connect",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 4 ms · Vector + fusion 2 ms · Keyword 1 ms"
+    },
+    {
+      "query": "CODER_OIDC_IGNORE_USERINFO",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 3,
+        "semantic": 3,
+        "hybrid": 3
+      },
+      "timing": "Query embedding 7 ms · Vector + fusion 4 ms · Keyword 0 ms"
+    },
+    {
+      "query": "Port Forwarding",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 4,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 4 ms · Vector + fusion 1 ms · Keyword 0 ms"
+    },
+    {
+      "query": "STUN and NAT",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 1,
+        "hybrid": 1
+      },
+      "timing": "Query embedding 4 ms · Vector + fusion 3 ms · Keyword 2 ms"
+    },
+    {
+      "query": "Resource persistence",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 2,
+        "semantic": 3,
+        "hybrid": 2
+      },
+      "timing": "Query embedding 3 ms · Vector + fusion 3 ms · Keyword 1 ms"
+    },
+    {
+      "query": "Write a template from scratch",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": null,
+        "hybrid": 3
+      },
+      "timing": "Query embedding 5 ms · Vector + fusion 2 ms · Keyword 12 ms"
+    },
+    {
+      "query": "coder_workspace_preset",
+      "kind": "exact",
+      "ranks": {
+        "keyword": 1,
+        "semantic": 5,
+        "hybrid": 2
+      },
+      "timing": "Query embedding 4 ms · Vector + fusion 4 ms · Keyword 0 ms"
+    }
+  ]
+}

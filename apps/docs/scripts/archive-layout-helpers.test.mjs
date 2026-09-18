@@ -66,6 +66,26 @@ test("without a base path a non-root version still prefixes its assets", () => {
   );
 });
 
+test("semantic search assets follow the baseline into each version's asset prefix", () => {
+  const assets = [
+    "api/search-semantic/manifest.json",
+    `api/search-semantic/immutable/${"a".repeat(64)}/chunks.json`,
+    `api/search-semantic/immutable/${"a".repeat(64)}/vectors.f32`,
+    `api/search-semantic/immutable/${"b".repeat(64)}/worker.js`,
+    `api/search-semantic/immutable/${"c".repeat(64)}/wasm/ort-wasm-simd-threaded.wasm`,
+    `api/search-semantic/immutable/${"d".repeat(64)}/models/revision/Xenova/model/onnx/model_quantized.onnx`,
+  ];
+  for (const basePath of ["", "/beta-docs"]) {
+    const assetPrefix = `${basePath}/@2.36`;
+    const plan = layoutPlan({ basePath, assetPrefix, files: assets });
+    assert.deepEqual(plan.moves.map((move) => move.to), assets.map((file) => `${assetPrefix.slice(1)}/${file}`));
+    assert.deepEqual(plan.dropped, []);
+  }
+  // A similarly named corpus path is not a version asset.
+  const ordinary = layoutPlan({ basePath: "/beta-docs", assetPrefix: "/beta-docs/@2.36", files: ["api/search-semantic-example/index.html"] });
+  assert.equal(ordinary.moves[0].to, "beta-docs/api/search-semantic-example/index.html");
+});
+
 test("two files cannot land on the same destination", () => {
   assert.throws(
     () =>
@@ -85,6 +105,22 @@ test("content types follow the extension, with the search index as JSON", () => 
   assert.equal(contentTypeFor("images/logo.svg"), "image/svg+xml");
   assert.equal(contentTypeFor("fonts/x.woff2"), "font/woff2");
   assert.equal(contentTypeFor("weird.bin"), "application/octet-stream");
+  assert.equal(contentTypeFor("beta-docs/@2.36/api/search-semantic/immutable/hash/wasm/ort.wasm"), "application/wasm");
+  assert.equal(contentTypeFor("beta-docs/@2.36/api/search-semantic/immutable/hash/wasm/ort.mjs"), "text/javascript; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/@2.36/api/search-semantic/immutable/hash/vectors.f32"), "application/octet-stream");
+});
+
+test("deployed semantic search assets have WebAssembly CSP/MIME and separate mutable/immutable caches", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  const byKey = (rule) => Object.fromEntries(rule.headers.map((header) => [header.key, header.value]));
+  const csp = byKey(config.headers.find((rule) => rule.source === "/(.*)"))["Content-Security-Policy"];
+  assert.match(csp, /'wasm-unsafe-eval'/);
+  assert.ok(!csp.includes("'unsafe-eval'"), "JavaScript string evaluation stays disabled");
+  assert.equal(byKey(config.headers.find((rule) => rule.source.endsWith("search-semantic/manifest.json")))["Cache-Control"], "public, max-age=60");
+  assert.equal(byKey(config.headers.find((rule) => rule.source.includes("search-semantic/immutable/")))["Cache-Control"], "public, max-age=31536000, immutable");
+  assert.equal(byKey(config.headers.find((rule) => rule.source.endsWith("\\.wasm")))["Content-Type"], "application/wasm");
+  assert.equal(byKey(config.headers.find((rule) => rule.source.endsWith("\\.mjs")))["Content-Type"], "text/javascript; charset=utf-8");
 });
 
 test("assertSingleVersionSynced passes when the slug manifest has exactly the requested version", () => {

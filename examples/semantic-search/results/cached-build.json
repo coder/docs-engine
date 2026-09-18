@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "model": "Xenova/all-MiniLM-L6-v2",
+  "revision": "751bff37182d3f1213fa05d7196b954e230abad9",
+  "dtype": "q8",
+  "pooling": "mean",
+  "normalized": true,
+  "dimensions": 384,
+  "maxTokens": 240,
+  "overlapTokens": 32,
+  "sourceSha256": "e218d06edfa0beea48b1bc767865364246eae15f911529485096521176aa7b6a",
+  "chunksSha256": "02b217113b8f8c9cdb534a8b00692fc09b35d564df5ce0471c53f36cceac1a5c",
+  "vectorsSha256": "a1415ed66759a8728dbe70d3bd94ebc456bd9f4a7aff69440d6f883e0cd836a2",
+  "pages": 447,
+  "chunks": 7670,
+  "originalRecords": 51674,
+  "bytes": {
+    "baseline": 39619411,
+    "baselineGzip": 5923717,
+    "chunks": 3571999,
+    "chunksGzip": 622187,
+    "vectors": 11781120,
+    "vectorsGzip": 10201111
+  },
+  "build": {
+    "seconds": 1.7122046249999998,
+    "embeddingSeconds": 0.8117074160000002,
+    "newlyEmbedded": 0
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "docs-semantic-search-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "index": "node scripts/build-index.mjs",
+    "evaluate": "node scripts/evaluate.mjs",
+    "dev": "vite --host 127.0.0.1 --port 4173 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1",
+    "zbsearch": "4.0.0"
+  },
+  "devDependencies": { "vite": "6.4.1" }
+}

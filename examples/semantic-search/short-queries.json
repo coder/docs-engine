@@ -1,0 +1,202 @@
+[
+  {
+    "query": "AI budget",
+    "expected": ["/ai-coder/ai-gateway/cost-controls", "/ai-coder/agents/platform-controls/spend-management"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "Claude gateway",
+    "expected": ["/ai-coder/ai-gateway/clients/claude-code"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "VPN timeout",
+    "expected": ["/admin/networking/troubleshooting", "/admin/networking/stun"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "workspace files",
+    "expected": ["/user-guides/workspace-access/filebrowser", "/user-guides/desktop/desktop-connect-sync"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "idle shutdown",
+    "expected": ["/user-guides/workspace-scheduling", "/admin/templates/managing-templates/schedule", "/user-guides/workspace-lifecycle"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "keep disk",
+    "expected": ["/admin/templates/extending-templates/resource-persistence", "/tutorials/template-from-scratch"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "login expires",
+    "expected": ["/admin/users/oidc-auth/refresh-tokens", "/admin/users/sessions-tokens"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "startup failed",
+    "expected": ["/admin/templates/troubleshooting", "/admin/templates/startup-coordination/troubleshooting"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "choose instance size",
+    "expected": ["/admin/templates/extending-templates/parameters", "/admin/templates/extending-templates/dynamic-parameters"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "local browser app",
+    "expected": ["/user-guides/workspace-access/port-forwarding", "/admin/networking/port-forwarding"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "Kubernetes install",
+    "expected": ["/install/kubernetes"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "private repo",
+    "expected": ["/get-started/customize-your-template/authenticate-to-github", "/tutorials/cloning-git-repositories", "/admin/external-auth"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "deploy offline",
+    "expected": ["/install/airgap"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "publish template CI",
+    "expected": ["/admin/templates/managing-templates/change-management", "/tutorials/testing-templates"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "encrypted database",
+    "expected": ["/admin/security/database-encryption"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "audit events",
+    "expected": ["/admin/security/audit-logs", "/reference/api/audit"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "GitHub login",
+    "expected": ["/admin/users/github-auth", "/get-started/customize-your-template/authenticate-to-github"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "multiple teams",
+    "expected": ["/admin/users/organizations", "/tutorials/best-practices/organizations", "/admin/users/groups-roles"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "startup faster",
+    "expected": ["/admin/templates/extending-templates/prebuilt-workspaces", "/tutorials/best-practices/speed-up-templates", "/admin/templates/troubleshooting"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "SSH config",
+    "expected": ["/reference/cli/config-ssh", "/reference/cli/ssh"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "inject user credentials",
+    "expected": ["/user-guides/user-secrets", "/admin/security/secrets"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "pair programming",
+    "expected": ["/user-guides/shared-workspaces", "/tutorials/persistent-shared-workspaces"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "MCP tools",
+    "expected": ["/ai-coder/mcp-server", "/ai-coder/agents/platform-controls/mcp-servers", "/ai-coder/agents/tools"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "shell customization",
+    "expected": ["/user-guides/workspace-dotfiles", "/reference/cli/dotfiles"],
+    "kind": "short-topic"
+  },
+  {
+    "query": "Claude Code",
+    "expected": ["/ai-coder/ai-gateway/clients/claude-code"],
+    "kind": "exact"
+  },
+  {
+    "query": "CODER_AI_BUDGET_POLICY",
+    "expected": ["/ai-coder/ai-gateway/cost-controls", "/reference/cli/server"],
+    "kind": "exact"
+  },
+  {
+    "query": "CODER_OIDC_IGNORE_USERINFO",
+    "expected": ["/admin/users/oidc-auth", "/reference/cli/server"],
+    "kind": "exact"
+  },
+  {
+    "query": "coder_workspace_preset",
+    "expected": ["/admin/templates/extending-templates/parameters", "/admin/templates/extending-templates/prebuilt-workspaces"],
+    "kind": "exact"
+  },
+  {
+    "query": "Port Forwarding",
+    "expected": ["/admin/networking/port-forwarding", "/user-guides/workspace-access/port-forwarding", "/reference/cli/port-forward"],
+    "kind": "exact"
+  },
+  {
+    "query": "STUN",
+    "expected": ["/admin/networking/stun", "/admin/networking/troubleshooting"],
+    "kind": "exact"
+  },
+  {
+    "query": "OpenID Connect",
+    "expected": ["/admin/users/oidc-auth"],
+    "kind": "exact"
+  },
+  {
+    "query": "nsjail",
+    "expected": ["/ai-coder/agent-firewall/nsjail"],
+    "kind": "exact"
+  },
+  {
+    "query": "code-server",
+    "expected": ["/user-guides/workspace-access/code-server"],
+    "kind": "exact"
+  },
+  {
+    "query": "config-ssh",
+    "expected": ["/reference/cli/config-ssh"],
+    "kind": "exact"
+  },
+  {
+    "query": "ImagePullSecrets",
+    "expected": ["/tutorials/image-pull-secret"],
+    "kind": "exact"
+  },
+  {
+    "query": "Envbuilder",
+    "expected": ["/admin/templates/managing-templates/envbuilder", "/admin/integrations/devcontainers/envbuilder"],
+    "kind": "exact"
+  },
+  {
+    "query": "banana bread",
+    "expected": [],
+    "kind": "out-of-domain"
+  },
+  {
+    "query": "lunar eclipse",
+    "expected": [],
+    "kind": "out-of-domain"
+  },
+  {
+    "query": "mortgage refinancing",
+    "expected": [],
+    "kind": "out-of-domain"
+  },
+  {
+    "query": "zzzxqv999",
+    "expected": [],
+    "kind": "out-of-domain"
+  }
+]

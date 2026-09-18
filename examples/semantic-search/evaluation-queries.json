@@ -1,0 +1,102 @@
+[
+  {
+    "query": "How do I make Claude Code send its requests through our company's Coder gateway?",
+    "expected": ["/ai-coder/ai-gateway/clients/claude-code"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "How can I stop each developer's AI requests after they've spent their monthly allowance?",
+    "expected": ["/ai-coder/ai-gateway/cost-controls"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "Does connecting an AI coding tool require giving every developer the company's model provider secret?",
+    "expected": ["/ai-coder/ai-gateway/auth"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "People keep getting signed out about an hour after logging in through the identity provider. How can their sessions stay active?",
+    "expected": ["/admin/users/oidc-auth/refresh-tokens", "/admin/users/oidc-auth"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "My workspace connection hangs when I'm on the company VPN. How can I diagnose the network path?",
+    "expected": ["/admin/networking/troubleshooting", "/admin/networking/stun"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "How can I open the web app running inside my remote workspace in a browser on my laptop?",
+    "expected": ["/admin/networking/port-forwarding"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "How do I keep developers' files when stopping a workspace while deleting the expensive compute?",
+    "expected": ["/admin/templates/extending-templates/resource-persistence", "/tutorials/template-from-scratch"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "Where can I see what failed when a workspace's startup commands exit with an error?",
+    "expected": ["/admin/templates/troubleshooting"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "How can a template ask developers to choose the machine size and region when they create a workspace?",
+    "expected": ["/admin/templates/extending-templates/parameters"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "How do I build my first Ubuntu development workspace in Docker using Terraform?",
+    "expected": ["/tutorials/template-from-scratch"],
+    "kind": "paraphrase"
+  },
+  {
+    "query": "Claude Code",
+    "expected": ["/ai-coder/ai-gateway/clients/claude-code"],
+    "kind": "exact"
+  },
+  {
+    "query": "AI Governance Cost Control",
+    "expected": ["/ai-coder/ai-gateway/cost-controls"],
+    "kind": "exact"
+  },
+  {
+    "query": "CODER_AI_BUDGET_POLICY",
+    "expected": ["/ai-coder/ai-gateway/cost-controls"],
+    "kind": "exact"
+  },
+  {
+    "query": "OpenID Connect",
+    "expected": ["/admin/users/oidc-auth"],
+    "kind": "exact"
+  },
+  {
+    "query": "CODER_OIDC_IGNORE_USERINFO",
+    "expected": ["/admin/users/oidc-auth"],
+    "kind": "exact"
+  },
+  {
+    "query": "Port Forwarding",
+    "expected": ["/admin/networking/port-forwarding"],
+    "kind": "exact"
+  },
+  {
+    "query": "STUN and NAT",
+    "expected": ["/admin/networking/stun"],
+    "kind": "exact"
+  },
+  {
+    "query": "Resource persistence",
+    "expected": ["/admin/templates/extending-templates/resource-persistence"],
+    "kind": "exact"
+  },
+  {
+    "query": "Write a template from scratch",
+    "expected": ["/tutorials/template-from-scratch"],
+    "kind": "exact"
+  },
+  {
+    "query": "coder_workspace_preset",
+    "expected": ["/admin/templates/extending-templates/parameters"],
+    "kind": "exact"
+  }
+]
