@@ -94,6 +94,24 @@ test(
     assert.ok(flight.includes('"href":"/admin"'), "same-page target in v0.2 (root-served)");
     assert.ok(flight.includes('"href":"/@main/admin"'), "same-page target in main");
 
+    // The trailing "Next steps" heading is kept out of "On this page" by
+    // filtering the TOC data, not by hiding its rendered entry: Fumadocs draws
+    // the TOC highlight as one path through every rendered entry's measured
+    // box, and a `display: none` entry measures as a zero-height box at the
+    // top, so the path doubles back and draws a second line beside the list.
+    // The heading itself still renders in the body (with its anchor link).
+    const users = await readFile(path.join(outDir, "admin", "users", "index.html"), "utf8");
+    assert.ok(users.includes('href="#next-steps">Next steps</a>'), "the heading renders in the body");
+    assert.ok(users.includes('href="#roles"'), "sibling headings keep their TOC entries");
+    assert.ok(
+      !users.includes('data-active="false" href="#next-steps"'),
+      "no TOC entry is rendered for the Next steps heading",
+    );
+    assert.ok(
+      !users.replace(/\\"/g, '"').includes('"url":"#next-steps"'),
+      "the TOC data handed to the client omits the Next steps heading",
+    );
+
     // Every /_next/static/... reference in the stitched HTML must resolve to
     // a real file in out/: unionInto's byte-identity check keeps a same-named
     // chunk from silently diverging across passes, but only walking the

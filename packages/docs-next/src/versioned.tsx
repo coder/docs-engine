@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { markdownTwinUrl } from "./llms.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
+import { pageToc } from "./toc.js";
 import type { DocsSource } from "./types.js";
 import { resolveSlug, versionPrefix, versionStaticParams } from "./version-routing.js";
 
@@ -71,7 +72,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
 
     const MDX = found.page.data.body;
     return (
-      <DocsPage toc={found.page.data.toc} full={found.page.data.full}>
+      <DocsPage toc={pageToc(found.page.data.toc)} full={found.page.data.full}>
         <DocsTitle>{found.page.data.title}</DocsTitle>
         <PageHeader
           description={found.page.data.description}

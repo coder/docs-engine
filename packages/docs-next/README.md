@@ -21,6 +21,8 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
 - `baseOptions()` is `createBaseOptions()` with no overrides.
 - `createDocsPage(source)` returns the catch-all route module: `{ Page, generateStaticParams, generateMetadata, dynamicParams }`.
   `Page` is an async server component; `dynamicParams` is `false` for a static export.
+  Both page factories hand Fumadocs the table of contents through `pageToc(toc, hidden?)`, which drops the trailing "Next steps" / "Next up" headings (`HIDDEN_TOC_URLS`) from the data.
+  They are filtered rather than hidden with CSS because Fumadocs draws the TOC highlight as one path through every rendered entry's measured box, and a `display: none` entry makes that path double back and draw a second line.
 - `createDocsSearchRoute(source)` returns `{ GET, revalidate }` for the search route.
   `GET` is the static Orama index writer; `revalidate` is `false`.
 - `DocsShell({ source, children, options?, sidebarBanner?, copyrightYear?, providerOptions? })` composes `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the `@coder/docs-ui` `Copyright` notice in the sidebar footer.
