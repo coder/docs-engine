@@ -17,22 +17,23 @@ test("the description and the actions share one row that can wrap", () => {
   assert.ok(description > 0 && actions > description, "description precedes the actions");
   assert.match(
     html,
-    /<p class="[^"]*\bmb-0\b[^"]*\bflex-1\b/,
-    "the description flexes and keeps no bottom margin of its own",
+    /<p class="[^"]*\bmb-0\b[^"]*\bbasis-full\b[^"]*\blg:flex-1\b/,
+    "the description owns the row below desktop and flexes beside the actions from desktop up",
   );
   assert.match(
     html,
-    /<div class="[^"]*\bml-auto\b[^"]*\bshrink-0\b/,
-    "the actions sit at the right edge",
+    /<div class="[^"]*\bshrink-0\b[^"]*\blg:ml-auto\b/,
+    "the actions sit beneath the description below desktop and at the right edge from desktop up",
   );
+  assert.doesNotMatch(html, /class="[^"]*\sml-auto\b/, "never right-aligned below desktop");
   assert.doesNotMatch(html, /style=|<script/);
 });
 
-test("a page without a description keeps its actions at the right edge", () => {
+test("a page without a description keeps its actions at the right edge on desktop", () => {
   const html = renderToStaticMarkup(<PageHeader markdownUrl={MARKDOWN_URL} />);
   assert.doesNotMatch(html, /<p\b/, "no empty description paragraph");
   assert.match(html, /Copy Markdown/);
-  assert.match(html, /\bml-auto\b/);
+  assert.match(html, /\blg:ml-auto\b/);
 });
 
 test("pageActions: false renders the description alone, as fumadocs styles it", () => {
