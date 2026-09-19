@@ -6,7 +6,9 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- :/apps/docs :/packages :/package.json :/pnpm-lock.yaml :/pnpm-workspace.yaml :/turbo.json || exit 1",
   "build": {
     "env": {
-      "DOCS_REPO": "https://github.com/coder/coder"
+      "DOCS_REPO": "https://github.com/coder/coder",
+      "DOCS_OG_IMAGE_ENDPOINT": "https://coder.com/api/dynamic-og",
+      "DOCS_SITE_URL": "https://coder.com/beta-docs"
     }
   },
   "rewrites": [

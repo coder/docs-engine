@@ -262,6 +262,10 @@ jobs:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
           DOCS_SOURCE_REPO: https://github.com/${{ inputs.content_repository }}
           DOCS_ENGINE_SHA: ${{ github.workflow_sha }}
+          # The public site's social cards: its own image generator, and the
+          # origin plus base path its pages are served under.
+          DOCS_OG_IMAGE_ENDPOINT: https://coder.com/api/dynamic-og
+          DOCS_SITE_URL: https://coder.com/beta-docs
           # Turns a stripped or incomplete single-version environment (e.g. a
           # turbo.json env array missing a variable) into a hard failure
           # instead of a silent fixture-corpus build.

@@ -65,3 +65,52 @@ test("server mode enables dynamicParams for on-demand refs", () => {
   const route = createVersionedDocs({ versions, source: (id) => sources[id], mode: "server" });
   assert.equal(route.dynamicParams, true);
 });
+
+// A two-page tree, so the card's badge has a parent title to read: the
+// factory asks the version's own source for every slug prefix.
+const tree: Record<string, { slugs: string[]; data: { title: string; description?: string } }> = {
+  admin: { slugs: ["admin"], data: { title: "Administration" } },
+  "admin/users": {
+    slugs: ["admin", "users"],
+    data: { title: "Users", description: "Manage users." },
+  },
+};
+
+const treeSource = (id: string) =>
+  ({
+    ...sources[id],
+    getPage: (slug: string[] = []) => tree[slug.join("/")],
+  }) as unknown as DocsSource;
+
+test("a page's metadata carries the card an image endpoint turns on", async () => {
+  const route = createVersionedDocs({
+    versions,
+    source: treeSource,
+    assetBasePath: "/beta-docs",
+    openGraph: {
+      imageEndpoint: "https://example.test/og",
+      siteUrl: "https://example.test/beta-docs",
+    },
+  });
+  const metadata = await route.generateMetadata({
+    params: Promise.resolve({ slug: ["@2.19", "admin", "users"] }),
+  });
+  const image = metadata.openGraph?.images;
+  assert.equal(
+    (image as { url: string }[])[0]?.url,
+    "https://example.test/og?title=Users&description=Manage+users.&badge=Administration+%3E+Users&header=Coder+Docs",
+  );
+  // The public URL keeps the version prefix and the export's trailing slash;
+  // the base path arrives through the site URL, not `assetBasePath`.
+  assert.equal(metadata.openGraph?.url, "https://example.test/beta-docs/@2.19/admin/users/");
+  assert.equal((metadata.twitter as { card: string } | undefined)?.card, "summary_large_image");
+});
+
+test("a page carries no card tags when no image endpoint is configured", async () => {
+  const route = createVersionedDocs({ versions, source: treeSource });
+  const metadata = await route.generateMetadata({
+    params: Promise.resolve({ slug: ["admin", "users"] }),
+  });
+  assert.ok(!("openGraph" in metadata), "expected no openGraph key");
+  assert.ok(!("twitter" in metadata), "expected no twitter key");
+});
