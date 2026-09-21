@@ -242,6 +242,21 @@ async function assertRoundTrip(out, { id, root }) {
     index.files.find((f) => f.path === "beta-docs/@0.1/llms-full.txt")?.contentType,
     "text/plain; charset=utf-8",
   );
+  // The corpus video the sync ships (see stitch-parity.e2e.mjs) is uploaded
+  // as video, not as an untyped blob: Safari refuses to play an
+  // application/octet-stream video. Corpus media stays under the base path
+  // with no version prefix, like the image assertions above. More generally,
+  // nothing the layout produces may fall through to octet-stream; a new file
+  // kind needs a type in archive-layout-helpers.mjs before it can ship.
+  assert.equal(
+    index.files.find((f) => f.path === "beta-docs/images/demo.mp4")?.contentType,
+    "video/mp4",
+  );
+  assert.deepEqual(
+    index.files.filter((f) => f.contentType === "application/octet-stream").map((f) => f.path),
+    [],
+    "every archive object has a real content type",
+  );
   await assertRoundTrip(out, { id: "0.1", root: false });
 }
 
