@@ -10,10 +10,12 @@
 // production corpus is verified by hand and reported in the PR.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { DIMENSIONS, MODEL, MODEL_FILES } from "@coder/docs-search/config";
 import { relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -35,6 +37,7 @@ const env = Object.fromEntries(
 // so the exported pages carry the Open Graph and Twitter tags asserted below.
 const vercelBuildEnv = {
   ...env,
+  DOCS_SEMANTIC_SEARCH: "1",
   VERCEL: "1",
   NEXT_DEPLOYMENT_ID: "dpl_e2e_fixture",
   DOCS_OG_IMAGE_ENDPOINT: "https://example.test/og",
@@ -56,8 +59,12 @@ async function listFiles(root, rel = "") {
   return files;
 }
 
-// Build ids and chunk hashes are per build, so _next/ is excluded from parity.
-const comparable = (files) => files.filter((file) => !file.startsWith("_next/")).sort();
+// Build ids and chunk hashes are per build. Semantic artifacts are added only
+// after stitching, so validate them separately against the final search export.
+const comparable = (files) =>
+  files
+    .filter((file) => !file.startsWith("_next/") && !file.startsWith("api/search-semantic/"))
+    .sort();
 
 test(
   "the stitched per-version build matches the monolithic export",
@@ -84,6 +91,30 @@ test(
     const stitched = comparable(stitchedFiles);
 
     assert.deepEqual(stitched, monolithic);
+    const semanticDir = path.join(outDir, "api/search-semantic");
+    const semantic = JSON.parse(await readFile(path.join(semanticDir, "manifest.json"), "utf8"));
+    const searchBytes = await readFile(path.join(outDir, "api/search"));
+    assert.equal(semantic.sourceSha256, createHash("sha256").update(searchBytes).digest("hex"));
+    assert.equal(semantic.dimensions, DIMENSIONS);
+    const chunks = JSON.parse(await readFile(path.join(semanticDir, semantic.chunks), "utf8"));
+    const vectors = await readFile(path.join(semanticDir, semantic.vectors));
+    assert.ok(chunks.length > 0, "the final search export is indexed");
+    assert.equal(vectors.length, chunks.length * DIMENSIONS * 4);
+    for (const file of [
+      semantic.worker,
+      ...MODEL_FILES.map((file) => `${semantic.modelBase}${MODEL}/${file}`),
+    ]) {
+      assert.ok(stitchedFiles.includes(`api/search-semantic/${file}`), `${file} is shipped`);
+    }
+    const runtime = await readdir(path.join(semanticDir, semantic.wasmBase));
+    assert.ok(
+      runtime.some((file) => file.endsWith(".wasm")),
+      "the WASM runtime is shipped",
+    );
+    assert.ok(
+      runtime.some((file) => file.endsWith(".mjs")),
+      "the runtime loader is shipped",
+    );
     assert.ok(stitched.includes("index.html"), "the latest version serves the root");
     assert.ok(stitched.includes("404.html"));
     assert.ok(stitched.includes(path.join("@0.1", "admin", "index.html")));
@@ -115,7 +146,10 @@ test(
     // supported way to drop an entry is the `[!toc]` heading marker, which
     // keeps it out of the data; nothing may hide a rendered entry.
     const users = await readFile(path.join(outDir, "admin", "users", "index.html"), "utf8");
-    assert.ok(users.includes('href="#next-steps">Next steps</a>'), "the heading renders in the body");
+    assert.ok(
+      users.includes('href="#next-steps">Next steps</a>'),
+      "the heading renders in the body",
+    );
     assert.ok(
       users.includes('data-active="false" href="#next-steps"'),
       "the Next steps heading has its TOC entry like any other heading",
