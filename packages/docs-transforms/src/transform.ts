@@ -9,8 +9,9 @@ import {
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
 
-// The image-extension set comes from the shared @coder/docs-config contract so
-// this link rewriter and the content loader never disagree on what is an image.
+// The asset-extension set (images and videos) comes from the shared
+// @coder/docs-config contract so this link rewriter and the content loader
+// never disagree on what is a copied asset.
 const IMAGE_EXT = new Set(IMAGE_EXTENSIONS);
 
 const LANG_ALIAS: Record<string, string> = {
@@ -867,7 +868,12 @@ export function rewriteTarget(
   ctx: RewriteContext,
 ): string | null {
   if (/^(https?:|mailto:|tel:|#|\/\/)/i.test(target)) return null;
-  const [rawPath, anchor] = target.split("#");
+  const [pathWithQuery, anchor] = target.split("#");
+  // A query string means nothing on a file in the corpus; it is a GitHub
+  // habit (`open-in-coder.mp4?raw=true` renders the file instead of its blob
+  // page there). Drop it before the extension test and from the rewrite, or
+  // a video keeps a relative, query-suffixed src that resolves to nothing.
+  const rawPath = pathWithQuery?.split("?")[0];
   if (!rawPath) return null;
   const withAnchor = (href: string) => (anchor ? `${href}#${anchor}` : href);
 

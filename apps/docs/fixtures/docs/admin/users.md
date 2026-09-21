@@ -25,6 +25,10 @@ A table:
 
 Roles are assigned per user.
 
+<video controls>
+  <source src="../images/demo.mp4?raw=true" type="video/mp4">
+</video>
+
 ## Next steps
 
 Read the [admin index](./index.md).

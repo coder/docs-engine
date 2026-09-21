@@ -130,6 +130,41 @@ test("a: tel links stay live through the internal resolver", () => {
   assert.match(out, /href="tel:\+18005551234"/);
 });
 
+test("video: prefixes src and poster with the base path, keeps flags, and drops handlers", () => {
+  const components = getMDXComponents(undefined, { assetBasePath: "/beta-docs" });
+  const Video = components.video as ElementType;
+  const Source = components.source as ElementType;
+  const Track = components.track as ElementType;
+  const out = renderToStaticMarkup(
+    <Video poster="/images/poster.png" autoPlay="" playsInline="" loop="" onError="alert(1)">
+      <Source src="/images/demo.mp4" type="video/mp4" />
+      <Track src="/images/demo.vtt" kind="captions" srcLang="en" default="" />
+    </Video>,
+  );
+  const [video, source, track] = out
+    .split("<")
+    .filter((tag) => /^(video|source|track)\b/.test(tag));
+  assert.match(video ?? "", /poster="\/beta-docs\/images\/poster\.png"/);
+  // Raw-HTML boolean attributes arrive as "" and must still switch the flag on.
+  // React writes these names in their DOM casing; HTML attribute names are
+  // case-insensitive, so match them that way.
+  assert.match(video ?? "", /\bautoplay=""/i);
+  assert.match(video ?? "", /\bplaysinline=""/i);
+  assert.match(video ?? "", /\bloop=""/);
+  assert.doesNotMatch(out, /onError|alert/);
+  assert.equal(source, 'source src="/beta-docs/images/demo.mp4" type="video/mp4"/>');
+  assert.match(track ?? "", /src="\/beta-docs\/images\/demo\.vtt"/);
+  assert.match(track ?? "", /kind="captions"/);
+  assert.match(track ?? "", /\bsrclang="en"/i);
+  assert.match(track ?? "", /\bdefault=""/);
+});
+
+test("video: leaves absolute and already-prefixed sources alone at the root", () => {
+  const Source = getMDXComponents().source as ElementType;
+  const out = renderToStaticMarkup(<Source src="https://cdn.example/demo.mp4" type="video/mp4" />);
+  assert.match(out, /src="https:\/\/cdn\.example\/demo\.mp4"/);
+});
+
 function renderImg(extra: ImgHTMLAttributes<HTMLImageElement>): string {
   const Img = getMDXComponents().img as ElementType;
   return renderToStaticMarkup(
@@ -187,7 +222,10 @@ test("prefixAssetPath prefixes only root-relative paths that lack the base path"
   assert.equal(prefixAssetPath("/beta-docs/images/a.png", "/beta-docs"), "/beta-docs/images/a.png");
   assert.equal(prefixAssetPath("images/a.png", "/beta-docs"), "images/a.png");
   assert.equal(prefixAssetPath("./a.png", "/beta-docs"), "./a.png");
-  assert.equal(prefixAssetPath("https://example.com/a.png", "/beta-docs"), "https://example.com/a.png");
+  assert.equal(
+    prefixAssetPath("https://example.com/a.png", "/beta-docs"),
+    "https://example.com/a.png",
+  );
   assert.equal(prefixAssetPath("//evil.example/a.png", "/beta-docs"), "//evil.example/a.png");
   assert.equal(prefixAssetPath("/images/a.png", ""), "/images/a.png");
   assert.equal(prefixAssetPath(undefined, "/beta-docs"), undefined);
@@ -200,5 +238,8 @@ test("img renders under the configured asset base path", () => {
   const html = renderToStaticMarkup(<Img src="/images/logo.svg" alt="logo" />);
   assert.match(html, /src="\/beta-docs\/images\/logo\.svg"/);
   const RootImg = getMDXComponents().img as ElementType<ImgHTMLAttributes<HTMLImageElement>>;
-  assert.match(renderToStaticMarkup(<RootImg src="/images/logo.svg" alt="logo" />), /src="\/images\/logo\.svg"/);
+  assert.match(
+    renderToStaticMarkup(<RootImg src="/images/logo.svg" alt="logo" />),
+    /src="\/images\/logo\.svg"/,
+  );
 });

@@ -7,7 +7,15 @@ import { Experimental, Premium, Var } from "./docs-context.js";
 import { ExternalLinkMark } from "./icons.js";
 import { OSTab } from "./os-tab.js";
 import type { MDXComponents } from "mdx/types";
-import type { AnchorHTMLAttributes, ElementType, ImgHTMLAttributes, ReactNode } from "react";
+import type {
+  AnchorHTMLAttributes,
+  ElementType,
+  ImgHTMLAttributes,
+  ReactNode,
+  SourceHTMLAttributes,
+  TrackHTMLAttributes,
+  VideoHTMLAttributes,
+} from "react";
 
 /**
  * Render children inline and ignore unknown attributes. Used as a stub for
@@ -60,6 +68,18 @@ const IMG_ALIGN = new Set(["left", "center", "right"]);
 
 type LocalImgProps = ImgHTMLAttributes<HTMLImageElement> & { align?: string };
 
+// The `aria-*` attributes the pipeline sanitizer admits on media elements; the
+// only part of an untrusted element's rest-props worth forwarding.
+function ariaProps(rest: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(rest).filter(([key]) => key.startsWith("aria-")));
+}
+
+// A boolean attribute written in raw HTML (`<video autoplay>`) reaches the
+// component as `""`, which React would treat as false; present means on.
+function flag(value: unknown): boolean | undefined {
+  return value === undefined || value === null || value === false ? undefined : true;
+}
+
 /**
  * Prefix a root-relative asset URL with the site's base path.
  *
@@ -70,7 +90,10 @@ type LocalImgProps = ImgHTMLAttributes<HTMLImageElement> & { align?: string };
  * absolute URLs, protocol-relative `//host` forms, and paths that already
  * carry the base path pass through unchanged.
  */
-export function prefixAssetPath(url: string | undefined, assetBasePath: string): string | undefined {
+export function prefixAssetPath(
+  url: string | undefined,
+  assetBasePath: string,
+): string | undefined {
   if (url === undefined || assetBasePath === "") return url;
   if (!url.startsWith("/") || url.startsWith("//")) return url;
   if (url === assetBasePath || url.startsWith(`${assetBasePath}/`)) return url;
@@ -80,34 +103,32 @@ export function prefixAssetPath(url: string | undefined, assetBasePath: string):
 function createLocalImg(assetBasePath: string) {
   return function LocalImg({ src, alt, width, height, title, align, ...rest }: LocalImgProps) {
     const url = prefixAssetPath(typeof src === "string" ? src : undefined, assetBasePath);
-  // Forward only a safe allowlist instead of spreading `{...props}`: the corpus
-  // is untrusted, and a raw `<img>` can carry an event handler (`onerror=...`)
-  // or other attribute injection that a blind spread would hand straight to the
-  // DOM. `src`/`alt` are handled explicitly; width/height/title are the layout
-  // hints worth keeping, `align` is honored via the frame class below, and
-  // `aria-*` (which the pipeline sanitizer deliberately admits on img) carries
-  // accessibility metadata. `srcset` is deliberately absent: markdown images
-  // never produce it and the sanitizer's img allowlist does not admit it.
-  const aria = Object.fromEntries(
-    Object.entries(rest as Record<string, unknown>).filter(([key]) => key.startsWith("aria-")),
-  );
-  const alignClass =
-    typeof align === "string" && IMG_ALIGN.has(align) ? ` doc-image-align-${align}` : "";
-  return (
-    <span className={`doc-image-frame${alignClass}`}>
-      <ImageZoom src={url}>
-        <img
-          {...aria}
-          src={url}
-          alt={alt ?? ""}
-          width={width}
-          height={height}
-          title={title}
-          loading="lazy"
-        />
-      </ImageZoom>
-    </span>
-  );
+    // Forward only a safe allowlist instead of spreading `{...props}`: the corpus
+    // is untrusted, and a raw `<img>` can carry an event handler (`onerror=...`)
+    // or other attribute injection that a blind spread would hand straight to the
+    // DOM. `src`/`alt` are handled explicitly; width/height/title are the layout
+    // hints worth keeping, `align` is honored via the frame class below, and
+    // `aria-*` (which the pipeline sanitizer deliberately admits on img) carries
+    // accessibility metadata. `srcset` is deliberately absent: markdown images
+    // never produce it and the sanitizer's img allowlist does not admit it.
+    const aria = ariaProps(rest as Record<string, unknown>);
+    const alignClass =
+      typeof align === "string" && IMG_ALIGN.has(align) ? ` doc-image-align-${align}` : "";
+    return (
+      <span className={`doc-image-frame${alignClass}`}>
+        <ImageZoom src={url}>
+          <img
+            {...aria}
+            src={url}
+            alt={alt ?? ""}
+            width={width}
+            height={height}
+            title={title}
+            loading="lazy"
+          />
+        </ImageZoom>
+      </span>
+    );
   };
 }
 
@@ -192,6 +213,87 @@ function createDocsLink(InternalLink: ElementType) {
   };
 }
 
+/**
+ * `<video>`, its `<source>` children, and `<track>` captions: the same
+ * base-path prefix `LocalImg` applies, on `src` and `poster`, with the same
+ * forwarded allowlist (mirroring the sanitizer's) instead of a blind spread.
+ * The corpus writes screencasts as raw HTML, so these arrive as elements.
+ */
+function createLocalVideo(assetBasePath: string) {
+  return function LocalVideo({
+    src,
+    poster,
+    controls,
+    width,
+    height,
+    loop,
+    muted,
+    autoPlay,
+    playsInline,
+    preload,
+    children,
+    ...rest
+  }: VideoHTMLAttributes<HTMLVideoElement>) {
+    return (
+      <video
+        {...ariaProps(rest as Record<string, unknown>)}
+        src={prefixAssetPath(src, assetBasePath)}
+        poster={prefixAssetPath(poster, assetBasePath)}
+        controls={flag(controls)}
+        width={width}
+        height={height}
+        loop={flag(loop)}
+        muted={flag(muted)}
+        autoPlay={flag(autoPlay)}
+        playsInline={flag(playsInline)}
+        preload={preload}
+      >
+        {children}
+      </video>
+    );
+  };
+}
+
+function createLocalSource(assetBasePath: string) {
+  return function LocalSource({
+    src,
+    srcSet,
+    sizes,
+    media,
+    type,
+  }: SourceHTMLAttributes<HTMLSourceElement>) {
+    return (
+      <source
+        src={prefixAssetPath(src, assetBasePath)}
+        srcSet={srcSet}
+        sizes={sizes}
+        media={media}
+        type={type}
+      />
+    );
+  };
+}
+
+function createLocalTrack(assetBasePath: string) {
+  return function LocalTrack({
+    src,
+    srcLang,
+    kind,
+    label,
+    default: isDefault,
+  }: TrackHTMLAttributes<HTMLTrackElement>) {
+    return (
+      <track
+        src={prefixAssetPath(src, assetBasePath)}
+        srcLang={srcLang}
+        kind={kind}
+        label={label}
+        default={flag(isDefault)}
+      />
+    );
+  };
+}
+
 export interface MdxComponentOptions {
   /** Base path the site is served under (`""` for the root); refer to `prefixAssetPath`. */
   assetBasePath?: string;
@@ -219,6 +321,9 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
     ExperimentalNote,
     Var,
     img: createLocalImg(assetBasePath),
+    video: createLocalVideo(assetBasePath),
+    source: createLocalSource(assetBasePath),
+    track: createLocalTrack(assetBasePath),
     ...rest,
     a: createDocsLink(InternalLink),
   } satisfies MDXComponents;

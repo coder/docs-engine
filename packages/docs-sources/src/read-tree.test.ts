@@ -29,6 +29,7 @@ test("readDocTree returns raw files, the parsed manifest, and served images", as
   await write("README.md", "# Home\n");
   await write("about/screenshots.md", "# Screenshots\n");
   await write("images/icons/home.svg", "<svg />");
+  await write("images/demo.mp4", "not really a video");
 
   const source = await readDocTree(root);
 
@@ -39,11 +40,15 @@ test("readDocTree returns raw files, the parsed manifest, and served images", as
   );
   assert.equal(source.files.find((file) => file.path === "README.md")?.content, "# Home\n");
   assert.equal(source.manifest.routes[0]?.title, "Home");
+  // Videos are collected beside images: the shared extension list covers both.
   assert.deepEqual(
     source.images.map((image) => image.path),
-    ["/images/icons/home.svg"],
+    ["/images/demo.mp4", "/images/icons/home.svg"],
   );
-  assert.equal(source.images[0]?.sourcePath, path.join(root, "images/icons/home.svg"));
+  assert.equal(
+    source.images.find((image) => image.path === "/images/icons/home.svg")?.sourcePath,
+    path.join(root, "images/icons/home.svg"),
+  );
 });
 
 test("readDocTree skips dot-directories by default and can include them", async () => {
@@ -89,10 +94,7 @@ test("readDocTree rejects a manifest over the per-file size cap, naming it", asy
   // The manifest is neither a doc nor an image extension, so the capped loop
   // skips it — yet it is read on every load. It must be capped like the rest.
   await write("index.md", "# ok\n");
-  await write(
-    "manifest.json",
-    JSON.stringify({ versions: [], routes: [], pad: "x".repeat(64) }),
-  );
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [], pad: "x".repeat(64) }));
   await assert.rejects(
     () => readDocTree(root, { maxFileBytes: 32 }),
     /manifest\.json.*per-file limit/,
@@ -141,7 +143,10 @@ test("readDocTree loads experiments.json beside the manifest when present", asyn
     }),
   );
   const source = await readDocTree(root);
-  assert.deepEqual(source.experiments?.map((e) => e.id), ["flag-a"]);
+  assert.deepEqual(
+    source.experiments?.map((e) => e.id),
+    ["flag-a"],
+  );
 });
 
 test("readDocTree leaves experiments undefined for a tree without the file", async () => {

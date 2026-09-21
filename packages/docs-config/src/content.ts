@@ -59,12 +59,14 @@ export interface DocImage {
 }
 
 /**
- * The file extensions the engine treats as servable images, lowercase and
- * dot-prefixed. This is contract: it defines what a versions provider collects
- * into `DocSource.images`, and in turn what the transform layer treats as an
- * image link. The content loader (`@coder/docs-sources`) and the link rewriter
- * (`@coder/docs-transforms`) both consume this one list so they never diverge
- * on what counts as an image.
+ * The file extensions the engine treats as servable static media, lowercase
+ * and dot-prefixed: the images a page embeds and the videos a `<video>` plays.
+ * This is contract: it defines what a versions provider collects into
+ * `DocSource.images`, and in turn what the transform layer treats as an asset
+ * link to copy rather than a document link to route. The content loader
+ * (`@coder/docs-sources`) and the link rewriter (`@coder/docs-transforms`) both
+ * consume this one list so they never diverge on what counts as an asset. The
+ * name predates the video entries; `DocSource.images` carries both.
  */
 export const IMAGE_EXTENSIONS: readonly string[] = [
   ".svg",
@@ -75,6 +77,9 @@ export const IMAGE_EXTENSIONS: readonly string[] = [
   ".webp",
   ".avif",
   ".ico",
+  ".mp4",
+  ".webm",
+  ".mov",
 ];
 
 /**
