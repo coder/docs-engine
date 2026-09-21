@@ -84,6 +84,12 @@ test("content types follow the extension, with the search index as JSON", () => 
   assert.equal(contentTypeFor("_next/static/chunks/a.js"), "text/javascript; charset=utf-8");
   assert.equal(contentTypeFor("images/logo.svg"), "image/svg+xml");
   assert.equal(contentTypeFor("fonts/x.woff2"), "font/woff2");
+  assert.equal(contentTypeFor("images/hero.avif"), "image/avif");
+  // Every extension the sync ships as a video has a video type: an
+  // octet-stream video does not play in Safari.
+  assert.equal(contentTypeFor("images/templates/open-in-coder.mp4"), "video/mp4");
+  assert.equal(contentTypeFor("images/x.webm"), "video/webm");
+  assert.equal(contentTypeFor("images/x.MOV"), "video/quicktime");
   assert.equal(contentTypeFor("weird.bin"), "application/octet-stream");
 });
 
