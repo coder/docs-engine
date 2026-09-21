@@ -109,13 +109,19 @@ export type ObjectPath = { kind: "object"; key: string };
  * A page's markdown twin is a file by that rule and needs no case of its own:
  * `/admin/users.md` carries an extension, so it maps to itself, while
  * `/admin/users` is the page's own directory.
+ *
+ * "Has a dot" is the file test because the sync's slugs never carry one
+ * (`slugSegment` in `@coder/docs-transforms` collapses every separator to a
+ * dash), with one exception: a version segment (`@2.36`, `@2.36.4`) always
+ * does, and a bare version root is a page, so a terminal segment that starts
+ * with the version sigil is a page regardless of its dots.
  */
 export function objectPath(pathname: string): ObjectPath {
   if (pathname.endsWith("/")) return { kind: "object", key: `${pathname.slice(1)}index.html` };
   const segments = pathname.split("/");
   const last = segments[segments.length - 1] ?? "";
   const isSearchIndex = last === "search" && segments[segments.length - 2] === "api";
-  const isPage = !last.includes(".") && !isSearchIndex;
+  const isPage = !isSearchIndex && (last.startsWith(VERSION_SIGIL) || !last.includes("."));
   if (isPage) return { kind: "object", key: `${pathname.slice(1)}/index.html` };
   return { kind: "object", key: pathname.slice(1) };
 }

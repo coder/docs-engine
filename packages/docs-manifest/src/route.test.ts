@@ -174,6 +174,18 @@ test("objectPath maps directories and bare page paths to index.html, and leaves 
     kind: "object",
     key: "beta-docs/@2.36/admin/index.html",
   });
+  // The bare version root is a page too, although its segment carries dots:
+  // a line id, a tag id, or main. Only a version segment can, since slugs
+  // never do, so the dot test yields to the version sigil.
+  assert.deepEqual(objectPath("/beta-docs/@2.36"), {
+    kind: "object",
+    key: "beta-docs/@2.36/index.html",
+  });
+  assert.deepEqual(objectPath("/beta-docs/@2.36.4"), {
+    kind: "object",
+    key: "beta-docs/@2.36.4/index.html",
+  });
+  assert.deepEqual(objectPath("/@main"), { kind: "object", key: "@main/index.html" });
   assert.deepEqual(objectPath("/beta-docs/_next/static/chunks/a.js"), {
     kind: "object",
     key: "beta-docs/_next/static/chunks/a.js",

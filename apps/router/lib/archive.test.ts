@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { parseManifestItems, resolveRoute } from "@coder/docs-manifest";
 import { archiveKey, isArchiveDeployment, responseHeadersFor, serveArchive } from "./archive.js";
 
 const deployment =
@@ -20,6 +21,37 @@ test("archiveKey joins the prefix and the object path", () => {
   assert.deepEqual(archiveKey({ deployment, path: "/beta-docs/@2.36/admin", versionId: "2.36" }), {
     kind: "object",
     key: "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html",
+  });
+});
+
+test("a bare version root resolves to that version's index.html, the request coder.com forwards", () => {
+  // coder.com strips the trailing slash, so the router only ever sees
+  // `/beta-docs/@2.36` for a version's landing page; a non-mainline version
+  // keeps its prefix in the target path, whose last segment is the dotted id.
+  const manifest = parseManifestItems({
+    "line_2-37": {
+      id: "2.37",
+      label: "v2.37",
+      ref: "release/2.37",
+      sha: "a".repeat(40),
+      deployment: `https://abc123.private.blob.vercel-storage.com/versions/2.37/${"a".repeat(40)}`,
+      publishedAt: "2026-09-21T00:00:00Z",
+    },
+    "line_2-36": {
+      id: "2.36",
+      label: "v2.36",
+      ref: "release/2.36",
+      sha: "5627dae63cb058e4c0b4f3eb2019437ad3c268ce",
+      deployment,
+      publishedAt: "2026-09-21T00:00:00Z",
+    },
+    mainline: "2.37",
+  });
+  const target = resolveRoute("/beta-docs/@2.36", manifest, { basePath: "/beta-docs" });
+  assert.ok(target);
+  assert.deepEqual(archiveKey(target), {
+    kind: "object",
+    key: "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/index.html",
   });
 });
 
