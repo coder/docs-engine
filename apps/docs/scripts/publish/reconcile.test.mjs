@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyDrift, parseLsRemote } from "./reconcile.mjs";
+import { classifyDrift, dispatchPlan, floorFromSupport, parseLsRemote } from "./reconcile.mjs";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -69,7 +69,7 @@ test("behind lines, missing refs, moved tags, orphans, and engine drift are clas
       publishedAt: "2026-09-05T00:00:00Z",
     },
     mainline: "2.36",
-    support: { "2.36": "mainline" },
+    support: { 2.36: "mainline" },
   };
   const refs = {
     heads: { main: B, "release/2.36": A, "release/2.35": A, "release/2.37": B, "release/2.8": A },
@@ -91,27 +91,38 @@ test("content ids decide whether a moved line is actually behind", () => {
 
   // Different sha, same content id: the docs didn't change, so not behind.
   const sameContent = { [A]: "hash-1", [B]: "hash-1" };
-  assert.deepEqual(classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: sameContent }).publish, []);
+  assert.deepEqual(
+    classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: sameContent }).publish,
+    [],
+  );
 
   // Different sha, different content id: the docs did change, so behind.
   const diffContent = { [A]: "hash-1", [B]: "hash-2" };
-  assert.deepEqual(classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: diffContent }).publish, [
+  assert.deepEqual(
+    classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: diffContent }).publish,
+    ["release/2.36"],
+  );
+
+  // Different sha, no content ids at all: fall back to the sha comparison.
+  assert.deepEqual(classifyDrift({ refs: refsFor(B), manifest, floor: "2.9" }).publish, [
     "release/2.36",
   ]);
 
-  // Different sha, no content ids at all: fall back to the sha comparison.
-  assert.deepEqual(classifyDrift({ refs: refsFor(B), manifest, floor: "2.9" }).publish, ["release/2.36"]);
-
   // Different sha, content id known for only one side: fall back too.
   assert.deepEqual(
-    classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: { [A]: "hash-1" } }).publish,
+    classifyDrift({ refs: refsFor(B), manifest, floor: "2.9", contentIds: { [A]: "hash-1" } })
+      .publish,
     ["release/2.36"],
   );
 
   // A line missing from the manifest entirely is always behind, content ids or not.
   assert.deepEqual(
-    classifyDrift({ refs: refsFor(B), manifest: { mainline: "2.36" }, floor: "2.9", contentIds: diffContent })
-      .publish,
+    classifyDrift({
+      refs: refsFor(B),
+      manifest: { mainline: "2.36" },
+      floor: "2.9",
+      contentIds: diffContent,
+    }).publish,
     ["release/2.36"],
   );
 });
@@ -135,5 +146,44 @@ test("a clean archive produces an empty report", () => {
     floor: "2.9",
     engine: E1,
   });
-  assert.deepEqual(report, { publish: [], movedTags: [], orphans: [], engineDrift: [] });
+  assert.deepEqual(report, {
+    floor: "2.9",
+    publish: [],
+    movedTags: [],
+    orphans: [],
+    engineDrift: [],
+  });
+});
+
+test("the floor is the oldest supported line, numerically, or undefined without a matrix", () => {
+  assert.equal(floorFromSupport({ 2.36: "mainline", 2.29: "esr", 2.35: "stable" }), "2.29");
+  // "2.9" is older than "2.10": numeric, not lexicographic.
+  assert.equal(floorFromSupport({ "2.10": "stable", 2.9: "security" }), "2.9");
+  assert.equal(floorFromSupport({}), undefined);
+  assert.equal(floorFromSupport(undefined), undefined);
+});
+
+test("a dispatch plan publishes main and lines before tags, newest first, capped per run", () => {
+  const publish = [
+    "v2.9.0",
+    "release/2.9",
+    "v2.36.4",
+    "main",
+    "release/2.36",
+    "v2.10.1",
+    "release/2.10",
+  ];
+  const { dispatch, deferred } = dispatchPlan(publish, 4);
+  assert.deepEqual(dispatch, ["main", "release/2.36", "release/2.10", "release/2.9"]);
+  assert.deepEqual(deferred, ["v2.36.4", "v2.10.1", "v2.9.0"]);
+  // No cap (or a non-positive one) dispatches everything, still ordered.
+  assert.deepEqual(dispatchPlan(publish, 0).deferred, []);
+  assert.deepEqual(dispatchPlan(publish, Number.NaN).dispatch.length, publish.length);
+  assert.deepEqual(dispatchPlan([], 4), { dispatch: [], deferred: [] });
+  // A ref of a shape the plan does not know is neither dropped nor sorted
+  // among the versions: it goes last, and nothing goes missing.
+  const odd = dispatchPlan(["vNext", "release/2.36", "hotfix/x", "main"], 2);
+  assert.deepEqual(odd.dispatch, ["main", "release/2.36"]);
+  assert.deepEqual(odd.deferred, ["vNext", "hotfix/x"]);
+  assert.equal(odd.dispatch.length + odd.deferred.length, 4);
 });
