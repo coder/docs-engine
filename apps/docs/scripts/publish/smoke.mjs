@@ -97,16 +97,27 @@ export async function probe(
       const url = `${target.url}${target.url.includes("?") ? "&" : "?"}smoke=${started}-${round}`;
       let status = 0;
       let type = "";
+      // A referenced timer, not `AbortSignal.timeout`: that one is unreferenced,
+      // so a process with nothing else pending can exit before it fires and
+      // leave the request hanging forever, which is the failure being guarded.
+      const controller = new AbortController();
+      const timer = setTimeout(
+        () =>
+          controller.abort(new DOMException(`no response within ${timeoutMs}ms`, "TimeoutError")),
+        timeoutMs,
+      );
       try {
         const response = await fetch(url, {
           redirect: "follow",
           headers: { "cache-control": "no-cache" },
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: controller.signal,
         });
         status = response.status;
         type = response.headers.get("content-type") ?? "";
       } catch (error) {
         type = String(error);
+      } finally {
+        clearTimeout(timer);
       }
       const ok = status === 200 && type.includes("text/html");
       results.push({ ...target, status, type, ok });
