@@ -1,4 +1,9 @@
-import { type ObjectPath, type RouteTarget, hasUnsafePathSegment, objectPath } from "@coder/docs-manifest";
+import {
+  type ObjectPath,
+  type RouteTarget,
+  hasUnsafePathSegment,
+  objectPath,
+} from "@coder/docs-manifest";
 import { get as blobGet } from "@vercel/blob";
 
 type Getter = typeof blobGet;
@@ -33,7 +38,6 @@ function prefixFor(target: RouteTarget): string {
  */
 export function archiveKey(target: RouteTarget): ObjectPath {
   const mapped = objectPath(target.path);
-  if (mapped.kind === "redirect") return mapped;
   const prefix = prefixFor(target);
   return { kind: "object", key: prefix ? `${prefix}/${mapped.key}` : mapped.key };
 }
@@ -76,7 +80,9 @@ function isFingerprintedAsset(key: string, prefix: string): boolean {
 }
 
 function cacheControlFor(key: string, prefix: string): string {
-  return isFingerprintedAsset(key, prefix) ? "public, max-age=31536000, immutable" : "public, max-age=60";
+  return isFingerprintedAsset(key, prefix)
+    ? "public, max-age=31536000, immutable"
+    : "public, max-age=60";
 }
 
 /**
@@ -104,23 +110,15 @@ export function responseHeadersFor(key: string, contentType: string, prefix = ""
 }
 
 /**
- * A redirect to the directory form of a page path. Carries the same security
- * headers and a short cache lifetime, and preserves the request's query
- * string (the object mapping that produced `location` only sees the path).
- */
-function redirectResponse(location: string, request: Request): Response {
-  const headers = securityHeadersFor(location);
-  headers.set("cache-control", "public, max-age=60");
-  headers.set("location", `${location}${new URL(request.url).search}`);
-  return new Response(null, { status: 308, headers });
-}
-
-/**
  * Serve a request from the private archive. Returns null on a miss, or on a
  * request whose path this router will not resolve against the store at all,
  * so the proxy falls through to the router's 404 page.
  */
-export async function serveArchive(target: RouteTarget, request: Request, deps: { get: Getter }): Promise<Response | null> {
+export async function serveArchive(
+  target: RouteTarget,
+  request: Request,
+  deps: { get: Getter },
+): Promise<Response | null> {
   // The archive only ever answers reads; anything else gets a plain 405
   // rather than being forwarded to the store.
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -129,8 +127,6 @@ export async function serveArchive(target: RouteTarget, request: Request, deps: 
   if (hasUnsafePathSegment(target.path)) return null;
 
   const mapped = archiveKey(target);
-  if (mapped.kind === "redirect") return redirectResponse(mapped.location, request);
-
   const prefix = prefixFor(target);
   // Belt-and-braces: `archiveKey` only ever builds a key by concatenating the
   // prefix with a mapped path, so this should always hold; assert it anyway
@@ -146,7 +142,11 @@ export async function serveArchive(target: RouteTarget, request: Request, deps: 
   // must reach frozen tags. A cached read there keeps serving the pre-rewrite
   // bytes after the fix is published, which is exactly what that path exists
   // to prevent.
-  const result = await deps.get(mapped.key, { access: "private", useCache: false, ...(ifNoneMatch ? { ifNoneMatch } : {}) });
+  const result = await deps.get(mapped.key, {
+    access: "private",
+    useCache: false,
+    ...(ifNoneMatch ? { ifNoneMatch } : {}),
+  });
   if (!result) return null;
   // The store defaults `etag` to an empty string when the origin omits one;
   // never echo that as a header, and never let it satisfy a client's
@@ -164,7 +164,11 @@ export async function serveArchive(target: RouteTarget, request: Request, deps: 
     return new Response(null, { status: 304, headers });
   }
 
-  const headers = responseHeadersFor(mapped.key, result.blob.contentType ?? "application/octet-stream", prefix);
+  const headers = responseHeadersFor(
+    mapped.key,
+    result.blob.contentType ?? "application/octet-stream",
+    prefix,
+  );
   if (etag) headers.set("etag", etag);
   if (request.method === "HEAD") {
     // The body is never sent, so release it rather than leaving an unconsumed

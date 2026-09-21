@@ -11,7 +11,9 @@
 // confirm it never reaches a reader.
 const base = process.env.ROUTER_URL?.replace(/\/$/, "");
 if (!base) throw new Error("ROUTER_URL is required");
-const headers = process.env.ROUTER_BYPASS_SECRET ? { "x-vercel-protection-bypass": process.env.ROUTER_BYPASS_SECRET } : {};
+const headers = process.env.ROUTER_BYPASS_SECRET
+  ? { "x-vercel-protection-bypass": process.env.ROUTER_BYPASS_SECRET }
+  : {};
 const archiveBypassSecret = process.env.ARCHIVE_PROTECTION_BYPASS_SECRET;
 
 let failures = 0;
@@ -22,12 +24,20 @@ function check(label, condition, detail = "") {
 
 function checkNoLeakedSecret(label, response) {
   const names = [...response.headers.keys()];
-  check(`${label} has no x-middleware-* headers`, !names.some((name) => name.startsWith("x-middleware-")));
+  check(
+    `${label} has no x-middleware-* headers`,
+    !names.some((name) => name.startsWith("x-middleware-")),
+  );
   if (archiveBypassSecret) {
     const values = [...response.headers.values()];
-    check(`${label} does not leak the archive bypass secret`, !values.includes(archiveBypassSecret));
+    check(
+      `${label} does not leak the archive bypass secret`,
+      !values.includes(archiveBypassSecret),
+    );
   } else {
-    console.log(`skip ${label} archive bypass secret check (ARCHIVE_PROTECTION_BYPASS_SECRET not set)`);
+    console.log(
+      `skip ${label} archive bypass secret check (ARCHIVE_PROTECTION_BYPASS_SECRET not set)`,
+    );
   }
 }
 
@@ -43,7 +53,11 @@ check("schemaVersion 1", document.schemaVersion === 1);
 check("no deployment URLs leak", !JSON.stringify(document).includes("vercel.app"));
 
 const root = await fetch(`${base}/`, { headers, redirect: "manual" });
-check("root is 200 html", root.status === 200 && (root.headers.get("content-type") ?? "").includes("text/html"), String(root.status));
+check(
+  "root is 200 html",
+  root.status === 200 && (root.headers.get("content-type") ?? "").includes("text/html"),
+  String(root.status),
+);
 checkNoLeakedSecret("root", root);
 
 const other = document.lines.find((line) => !line.root);
@@ -51,6 +65,11 @@ if (other) {
   const versioned = await fetch(`${base}/@${other.id}/`, { headers, redirect: "manual" });
   check(`/@${other.id}/ is 200`, versioned.status === 200, String(versioned.status));
   checkNoLeakedSecret(`/@${other.id}/`, versioned);
+  // The bare form must be served, not redirected: the proxy in front strips
+  // trailing slashes, so a 308 here loops. This is the request that took the
+  // site down on the first archive-backed publish.
+  const bare = await fetch(`${base}/@${other.id}`, { headers, redirect: "manual" });
+  check(`/@${other.id} (no slash) is 200`, bare.status === 200, String(bare.status));
 } else {
   console.log("skip versioned path (only the mainline is published)");
 }

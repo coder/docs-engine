@@ -112,12 +112,17 @@ async function assertRoundTrip(out, { id, root }) {
     const key = mapped.key.slice(prefix.length + 1);
     assert.ok(written.has(key), `${requestPath} -> ${key} is not in _publish.json`);
   }
-  // A page path without its trailing slash is a redirect, never a miss: the
-  // export is built with trailingSlash: true and has no object at that key.
-  assert.deepEqual(archiveKey(resolveRoute(`${base}/admin`, manifest, { basePath: BASE_PATH })), {
-    kind: "redirect",
-    location: `${base}/admin/`,
-  });
+  // A page path without its trailing slash serves the page's directory
+  // index, never a redirect and never a miss: the export is built with
+  // trailingSlash: true, so the object lives under the slash form, and the
+  // proxy in front of the router strips trailing slashes, so a redirect to
+  // the slash form would bounce between the two.
+  const bare = archiveKey(resolveRoute(`${base}/admin`, manifest, { basePath: BASE_PATH }));
+  assert.equal(bare.kind, "object");
+  assert.ok(
+    written.has(bare.key.slice(prefix.length + 1)),
+    `${base}/admin -> ${bare.key} is in _publish.json`,
+  );
 }
 
 // Non-root line under the beta base path.

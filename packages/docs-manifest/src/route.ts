@@ -61,11 +61,17 @@ export function resolveRoute(
   const mainlineLine = manifest.mainline ? manifest.lines.get(manifest.mainline) : undefined;
 
   const firstSlash = relative.indexOf("/", 1);
-  const firstSegment = decodeSegment(firstSlash === -1 ? relative.slice(1) : relative.slice(1, firstSlash));
+  const firstSegment = decodeSegment(
+    firstSlash === -1 ? relative.slice(1) : relative.slice(1, firstSlash),
+  );
 
   if (!firstSegment.startsWith(VERSION_SIGIL)) {
     if (!mainlineLine) return null;
-    return { deployment: mainlineLine.deployment, path: `${basePath}${relative}`, versionId: mainlineLine.id };
+    return {
+      deployment: mainlineLine.deployment,
+      path: `${basePath}${relative}`,
+      versionId: mainlineLine.id,
+    };
   }
 
   const id = firstSegment.slice(VERSION_SIGIL.length);
@@ -85,24 +91,37 @@ export function resolveRoute(
   return null;
 }
 
-export type ObjectPath = { kind: "object"; key: string } | { kind: "redirect"; location: string };
+export type ObjectPath = { kind: "object"; key: string };
 
 /**
  * From a request path to the archive object that serves it. A directory path
- * serves its index.html; a page path without a trailing slash redirects to
- * the directory form (the export is built with trailingSlash: true); files,
- * including the extensionless api/search index, map to themselves.
+ * serves its index.html, and so does a page path without a trailing slash
+ * (the export is built with trailingSlash: true, so `/admin` and `/admin/`
+ * are the same page); files, including the extensionless api/search index,
+ * map to themselves.
+ *
+ * The bare page path is served, never redirected to the slash form: the
+ * reverse proxy in front of this router (coder.com) strips trailing slashes
+ * with its own 308, so a router that added one back would bounce every page
+ * request between the two. Vercel's static host, which served the versions
+ * before the archive did, answers a bare path directly for the same reason.
  *
  * A page's markdown twin is a file by that rule and needs no case of its own:
  * `/admin/users.md` carries an extension, so it maps to itself, while
- * `/admin/users` still redirects to the page's directory form.
+ * `/admin/users` is the page's own directory.
+ *
+ * "Has a dot" is the file test because the sync's slugs never carry one
+ * (`slugSegment` in `@coder/docs-transforms` collapses every separator to a
+ * dash), with one exception: a version segment (`@2.36`, `@2.36.4`) always
+ * does, and a bare version root is a page, so a terminal segment that starts
+ * with the version sigil is a page regardless of its dots.
  */
 export function objectPath(pathname: string): ObjectPath {
   if (pathname.endsWith("/")) return { kind: "object", key: `${pathname.slice(1)}index.html` };
   const segments = pathname.split("/");
   const last = segments[segments.length - 1] ?? "";
   const isSearchIndex = last === "search" && segments[segments.length - 2] === "api";
-  const isPage = !last.includes(".") && !isSearchIndex;
-  if (isPage) return { kind: "redirect", location: `${pathname}/` };
+  const isPage = !isSearchIndex && (last.startsWith(VERSION_SIGIL) || !last.includes("."));
+  if (isPage) return { kind: "object", key: `${pathname.slice(1)}/index.html` };
   return { kind: "object", key: pathname.slice(1) };
 }
