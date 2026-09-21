@@ -10,6 +10,7 @@ let dir: string;
 let contentDir: string;
 let publicDir: string;
 let imageSrc: string;
+let videoSrc: string;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "docs-sync-"));
@@ -18,6 +19,8 @@ beforeEach(async () => {
   imageSrc = path.join(dir, "src-images", "logo.svg");
   await mkdir(path.dirname(imageSrc), { recursive: true });
   await writeFile(imageSrc, "<svg/>");
+  videoSrc = path.join(dir, "src-images", "demo.mp4");
+  await writeFile(videoSrc, "not really a video");
 });
 
 afterEach(async () => {
@@ -34,7 +37,11 @@ function source(): DocSource {
         content: "# About\n\nSee [admin](./admin/index.md) and [users](./admin/users.md).\n",
       },
       { path: "admin/index.md", content: "# Administration\n\nA ![logo](../images/logo.svg).\n" },
-      { path: "admin/users.md", content: "# Managing users\n\nBody.\n" },
+      {
+        path: "admin/users.md",
+        content:
+          '# Managing users\n\nBody.\n\n<video controls>\n  <source src="../images/demo.mp4?raw=true" type="video/mp4" />\n</video>\n',
+      },
     ],
     manifest: {
       versions: ["main"],
@@ -47,7 +54,10 @@ function source(): DocSource {
         },
       ],
     },
-    images: [{ path: "/images/logo.svg", sourcePath: imageSrc }],
+    images: [
+      { path: "/images/logo.svg", sourcePath: imageSrc },
+      { path: "/images/demo.mp4", sourcePath: videoSrc },
+    ],
     // An empty (but present) experiments list: this fixture's pages never use
     // data-feature, and a present list keeps these unrelated tests from
     // tripping the "no docs/experiments.json" warning that a genuinely absent
@@ -106,13 +116,19 @@ test("rewrites inter-doc links to routes and image links to served paths", async
   assert.match(index, /\[users\]\(\/admin\/users\)/);
   const admin = await read("admin/index.md");
   assert.match(admin, /\[logo\]\(\/images\/logo\.svg\)/);
+  // A raw-HTML video source is an asset link too: served path, GitHub query dropped.
+  const users = await read("admin/users.md");
+  assert.match(users, /<source src="\/images\/demo\.mp4" type="video\/mp4" \/>/);
+  assert.doesNotMatch(users, /raw=true/);
 });
 
-test("copies every image to its served path under publicDir", async () => {
+test("copies every image and video to its served path under publicDir", async () => {
   const result = await syncDocSource(source(), { contentDir, publicDir });
-  assert.equal(result.imagesCopied, 1);
+  assert.equal(result.imagesCopied, 2);
   const copied = await stat(path.join(publicDir, "images", "logo.svg"));
   assert.ok(copied.isFile());
+  const video = await stat(path.join(publicDir, "images", "demo.mp4"));
+  assert.ok(video.isFile());
 });
 
 test("generates per-directory meta.json in manifest order", async () => {
@@ -665,7 +681,10 @@ test("overwriting a shared publicDir image with different bytes is recorded, not
   const otherSrc = path.join(dir, "src-images", "logo-v2.svg");
   await writeFile(otherSrc, "<svg><title>changed</title></svg>");
   const second = source();
-  second.images = [{ path: "/images/logo.svg", sourcePath: otherSrc }];
+  second.images = [
+    { path: "/images/logo.svg", sourcePath: otherSrc },
+    { path: "/images/demo.mp4", sourcePath: videoSrc },
+  ];
   // Strict mode must not throw on the collision.
   const result = await syncDocSource(second, { contentDir, publicDir });
   assert.deepEqual(result.issues.imageCollisions, [{ path: "images/logo.svg", source: otherSrc }]);

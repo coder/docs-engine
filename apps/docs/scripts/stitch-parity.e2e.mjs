@@ -88,6 +88,11 @@ test(
     assert.ok(stitched.includes("404.html"));
     assert.ok(stitched.includes(path.join("@0.1", "admin", "index.html")));
     assert.ok(stitched.includes(path.join("images", "logo.svg")), "public/ is copied once");
+    // Videos ride along with images: the corpus embeds screencasts as raw
+    // <video><source src="../images/x.mp4?raw=true">, so the file must be
+    // copied and the reference rewritten to its served path with GitHub's
+    // query dropped, or the player points at nothing.
+    assert.ok(stitched.includes(path.join("images", "demo.mp4")), "a corpus video is copied");
 
     // From v0.1's admin page the switcher must point at the same page in
     // v0.2 (root-served) and main. Neither collection was compiled in the
@@ -115,6 +120,19 @@ test(
       users.includes('data-active="false" href="#next-steps"'),
       "the Next steps heading has its TOC entry like any other heading",
     );
+    assert.ok(
+      users.includes('<source src="/images/demo.mp4" type="video/mp4"'),
+      "the video source is rewritten to its served path",
+    );
+    assert.ok(!users.includes("raw=true"), "GitHub's ?raw=true query is dropped");
+    // The raw-HTML boolean attributes must reach the static markup through
+    // the whole pipeline (sanitizer, MDX components, static render): browsers
+    // autoplay only a muted video, and React did not serialise `muted` in
+    // older server renderers.
+    const videoTag = /<video[^>]*>/.exec(users)?.[0] ?? "";
+    for (const attr of ["autoplay", "muted", "playsinline", "loop", "controls"]) {
+      assert.match(videoTag, new RegExp(`\\b${attr}=""`, "i"), `<video> keeps ${attr}`);
+    }
 
     // Every /_next/static/... reference in the stitched HTML must resolve to
     // a real file in out/: unionInto's byte-identity check keeps a same-named

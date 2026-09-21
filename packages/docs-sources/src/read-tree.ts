@@ -4,6 +4,7 @@ import {
   IMAGE_EXTENSIONS,
   parseExperiments,
   parseManifest,
+  VIDEO_EXTENSIONS,
   type DocFile,
   type DocImage,
   type DocSource,
@@ -15,6 +16,14 @@ const DEFAULT_DOC_EXTENSIONS = [".md", ".mdx"];
 
 /** Default per-file size cap for doc files and images: 25 MiB. */
 export const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Default per-file size cap for videos (`VIDEO_EXTENSIONS`): 200 MiB. A
+ * screencast is routinely tens of megabytes, so the image cap would reject
+ * it with a message that reads like a size-limit bug rather than "video too
+ * big"; the aggregate cap still bounds the whole tree.
+ */
+export const DEFAULT_MAX_MEDIA_FILE_BYTES = 200 * 1024 * 1024;
 
 /** Default aggregate size cap across one version's doc files and images: 1 GiB. */
 export const DEFAULT_MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
@@ -43,6 +52,11 @@ export interface ReadDocTreeOptions {
    * `DEFAULT_MAX_FILE_BYTES` (25 MiB).
    */
   maxFileBytes?: number;
+  /**
+   * Per-file size cap in bytes for videos (`VIDEO_EXTENSIONS`). Defaults to
+   * `DEFAULT_MAX_MEDIA_FILE_BYTES` (200 MiB).
+   */
+  maxMediaFileBytes?: number;
   /**
    * Aggregate size cap in bytes across every doc file and image in one
    * version's tree. Defaults to `DEFAULT_MAX_TOTAL_BYTES` (1 GiB).
@@ -82,6 +96,7 @@ export async function readDocTree(
   const imageExtensions = options.imageExtensions ?? IMAGE_EXTENSIONS;
   const includeDotfiles = options.includeDotfiles ?? false;
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+  const maxMediaFileBytes = options.maxMediaFileBytes ?? DEFAULT_MAX_MEDIA_FILE_BYTES;
   const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
   const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
 
@@ -109,9 +124,11 @@ export async function readDocTree(
     // around, failing loudly with the offending path named. Sizes are checked
     // before the read so an oversized file is never pulled into memory.
     const { size } = await stat(entry.absPath);
-    if (size > maxFileBytes) {
+    const isVideo = VIDEO_EXTENSIONS.includes(ext);
+    const cap = isVideo ? maxMediaFileBytes : maxFileBytes;
+    if (size > cap) {
       throw new Error(
-        `@coder/docs-sources: ${entry.relPath} is ${size} bytes, over the ${maxFileBytes}-byte per-file limit`,
+        `@coder/docs-sources: ${entry.relPath} is ${size} bytes, over the ${cap}-byte per-file limit for ${isVideo ? "videos" : "doc files and images"}`,
       );
     }
     totalBytes += size;
