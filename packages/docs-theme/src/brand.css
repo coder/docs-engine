@@ -263,20 +263,17 @@ samp {
 }
 
 /*
- * Breadcrumb link above the page title (the parent category, e.g. "Install"
- * or "Get started"). Rendered in the muted (grey) color (not the
- * accent/blue) with a leading left arrow to signal it navigates back up, and
- * no underline.
+ * The breadcrumb's linked crumb above the page title (Fumadocs gives the
+ * nearest parent the primary color). Rendered in the muted (grey) color
+ * rather than the accent/blue, with no underline, so it reads as part of the
+ * trail. It once also carried a leading left arrow, from when the crumb was
+ * shown on its own as a single "back up" link; the full trail with its
+ * chevron separators (Administration > Infrastructure > ...) made that
+ * arrow a second, contradictory direction marker, so it is gone.
  */
 #nd-page a.text-fd-primary {
   color: var(--color-fd-muted-foreground);
   text-decoration: none;
-}
-
-#nd-page a.text-fd-primary::before {
-  content: "\2190";
-  margin-inline-end: 0.375rem;
-  display: inline-block;
 }
 
 /*
