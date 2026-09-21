@@ -25,7 +25,7 @@ A table:
 
 Roles are assigned per user.
 
-<video controls>
+<video autoplay muted playsinline loop controls>
   <source src="../images/demo.mp4?raw=true" type="video/mp4">
 </video>
 
