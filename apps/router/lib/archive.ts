@@ -80,7 +80,7 @@ function isFingerprintedAsset(key: string, prefix: string): boolean {
 }
 
 /**
- * Pages, payloads, redirects, and everything else that is not a fingerprinted
+ * Pages, payloads, and everything else that is not a fingerprinted
  * asset: browsers revalidate on every use (`max-age=0`), but every edge in
  * front of the router keeps a copy for a minute and serves it while it fetches
  * a fresh one, so a reader's request is answered from the nearest edge rather
