@@ -44,4 +44,5 @@ pnpm --filter @coder/docs-manifest manifest show
 
 `create`, `write`, and `show` read `VERCEL_TOKEN` and `VERCEL_TEAM_ID`; `write` and `show` also read `DOCS_VERSIONS_GLOBAL_CONFIG_ID`.
 `write` validates the whole file first and sends every key in one PATCH, so a partial write is impossible.
+A key whose value is `null` is deleted; the publisher's rollback uses this to remove an item a failed publish created.
 `writeManifestItems` itself validates every value against the item schemas before sending, so a malformed value can never reach the store, regardless of which caller invokes it.

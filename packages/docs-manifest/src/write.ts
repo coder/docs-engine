@@ -9,7 +9,10 @@ export interface ManifestWrite {
 }
 
 export interface ItemsPatch {
-  items: { operation: "upsert"; key: string; value: unknown }[];
+  items: (
+    | { operation: "upsert"; key: string; value: unknown }
+    | { operation: "delete"; key: string }
+  )[];
 }
 
 export interface GlobalConfigTarget {
@@ -33,6 +36,10 @@ export class GlobalConfigError extends Error {
  * One publish is one PATCH: every item it touches goes in a single `items`
  * array, applied atomically by the API. Keys are validated here so an illegal
  * key fails before the request rather than failing the whole batch remotely.
+ *
+ * A `null` value deletes the key. The publisher's rollback uses it to remove
+ * an item the failed publish created, so a restore lands on exactly the state
+ * the store held before, not on a mix of old values and a new orphan.
  */
 export function buildItemsPatch(writes: ManifestWrite[]): ItemsPatch {
   if (writes.length === 0) throw new Error("a patch needs at least one write");
@@ -42,6 +49,7 @@ export function buildItemsPatch(writes: ManifestWrite[]): ItemsPatch {
       if (!MANIFEST_KEY_PATTERN.test(key)) throw new Error(`illegal key ${JSON.stringify(key)}`);
       if (seen.has(key)) throw new Error(`duplicate key ${JSON.stringify(key)}`);
       seen.add(key);
+      if (value === null) return { operation: "delete" as const, key };
       return { operation: "upsert" as const, key, value };
     }),
   };
@@ -85,8 +93,9 @@ export async function writeManifestItems(
   target: GlobalConfigTarget,
   writes: ManifestWrite[],
 ): Promise<void> {
-  parseManifestItems(Object.fromEntries(writes.map((write) => [write.key, write.value])));
-  for (const write of writes) {
+  const upserts = writes.filter((write) => write.value !== null);
+  parseManifestItems(Object.fromEntries(upserts.map((write) => [write.key, write.value])));
+  for (const write of upserts) {
     if (write.key === BANNER_KEY) parseBannerItem(write.value);
   }
   const body = JSON.stringify(buildItemsPatch(writes));

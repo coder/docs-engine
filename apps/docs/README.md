@@ -140,6 +140,8 @@ A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the 
 | `publish:mirror`    | Assembles `/versions.json` from the manifest and republishes it to the public mirror store.              |
 | `publish:cleanup`   | Deletes archive prefixes the manifest no longer references, after a seven-day grace period; never a tag. |
 | `publish:reconcile` | Compares coder/coder's refs against the manifest and classifies drift.                                   |
+| `publish:rollback`  | Snapshots the manifest items a publish is about to overwrite, so a failed post-write check can restore them. |
+| `publish:smoke`     | Asks the public site for the version just published and fails until the router serves it.               |
 
 ### The publisher's order of operations
 
@@ -150,9 +152,14 @@ It resolves the ref to a commit, checks out `docs/` sparsely at that commit, run
 
 `publish` needs `build` and is bound to the `docs-publish` environment, where every write-scoped secret lives.
 It checks out only the engine, never the untrusted content, at the workflow's own commit, and regenerates the plan itself from that checkout rather than trusting a copy that sat on disk in `build` while `next build` ran over untrusted input in that same job.
-In order, it then: downloads `build`'s artifact; for a tag, stops if `tag_<id>` is already in the manifest, since a tag is published once (a tag that turns out to be already published still pays for one wasted `build` job, because `build` has no way to check the manifest before it runs); reads the previous mainline, when this publish is about to move the mainline; uploads every file to `versions/<id>/<sha>/`, always allowing overwrite so a retry after any failure is safe; reads the upload back and compares hashes against what was uploaded; writes the manifest in one `PATCH`; refreshes the public mirror; prunes unreferenced archive prefixes; and, only when the mainline moved, dispatches a republish of the previous mainline line under its own prefix.
+In order, it then: downloads `build`'s artifact; for a tag, stops if `tag_<id>` is already in the manifest, since a tag is published once (a tag that turns out to be already published still pays for one wasted `build` job, because `build` has no way to check the manifest before it runs); reads the previous mainline, when this publish is about to move the mainline; uploads every file to `versions/<id>/<sha>/`, always allowing overwrite so a retry after any failure is safe; reads the upload back and compares hashes against what was uploaded; snapshots the manifest items the write is about to overwrite; writes the manifest in one `PATCH`; checks that the public site serves the new version and restores the snapshot if it does not; refreshes the public mirror; prunes unreferenced archive prefixes; and, only when the mainline moved, dispatches a republish of the previous mainline line under its own prefix.
 
 The manifest write is the last step a reader can reach: nothing a reader can see changes until the read-back verification above it has already proven the new prefix is intact, so a reader never sees a half-uploaded version and a failed run never corrupts anything already live.
+
+The post-write check exists because the first archive-backed publish passed every earlier step and then served 500 on every page: the archive was complete and verified, and the router's archive path had never carried real traffic.
+`publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and passes only when two consecutive rounds answer 200 `text/html` after the router's one-minute manifest cache has had time to refresh.
+On failure the run restores the store to its state before the write (`publish:rollback` snapshotted every key the write touches: its previous value, or `null` for a key the store did not hold, which the CLI writes as a delete) and fails, so readers see the previous state within a minute and the mirror is never refreshed with the bad one.
+On the very first publish that previous state is an empty store, which is what readers had; the version's archive prefix stays for inspection until cleanup's grace period.
 
 ### What read-back verification proves
 
