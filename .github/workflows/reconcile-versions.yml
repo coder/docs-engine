@@ -6,10 +6,14 @@
 # its release branches advance on plenty of non-docs commits, so a raw sha
 # comparison would dispatch a rebuild of identical documentation every hour.
 #
-# Deployment precondition: the `docs-archive-drift` label must already exist
-# on this repository (`gh label create docs-archive-drift`) before the first
-# run that needs to open an issue — `gh issue create --label` does not create
-# a missing label, it fails the step.
+# The first step checks the publishing configuration before anything runs:
+# the manifest read needs the `docs-publish` environment's Vercel token and
+# store ids, and every hourly run of the four days before this check existed
+# died inside an inline JSON.parse of the CLI's empty output, with the failure
+# note then failing too because the `docs-archive-drift` label did not exist.
+# A missing credential now fails the run at its first step with the name of
+# what is missing and where the runbook documents it, and the label is created
+# when it is absent (`gh issue create --label` does not create one).
 #
 # Runner choice: this job only compares manifest state, no compiling and no
 # memory need, so it runs on `ubuntu-latest` rather than metered Depot capacity.
@@ -47,6 +51,33 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Validate the publishing configuration
+        id: config
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN != '' }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+        run: |
+          set -euo pipefail
+          # Each of these is read by the manifest CLI two steps down, which
+          # reports a missing value on stderr and exits non-zero; the inline
+          # node consumer of its stdout then fails first, on empty input, and
+          # the run's only visible error is "Unexpected end of JSON input".
+          # Name the actual gap instead, with the runbook section that fills it.
+          where='apps/docs/README.md, "GitHub environment docs-publish"'
+          missing=0
+          [[ "$HAS_WRITE_TOKEN" == "true" ]] || { echo "secrets.DOCS_VERSIONS_WRITE_TOKEN is empty in the docs-publish environment ($where)" >&2; missing=1; }
+          [[ -n "$VERCEL_TEAM_ID" ]] || { echo "vars.VERCEL_TEAM_ID is empty in the docs-publish environment ($where)" >&2; missing=1; }
+          [[ -n "$DOCS_VERSIONS_GLOBAL_CONFIG_ID" ]] || { echo "vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID is empty in the docs-publish environment ($where)" >&2; missing=1; }
+          [[ "$missing" == 0 ]] || exit 1
+          # The tracking issue's label. `gh issue create --label` fails on a
+          # label that does not exist, so make sure it does before any step
+          # that files or annotates the issue can need it.
+          label="docs-archive-drift"
+          if ! gh label list -R "$GITHUB_REPOSITORY" --search "$label" --json name --jq '.[].name' | grep -qx "$label"; then
+            gh label create "$label" -R "$GITHUB_REPOSITORY" --color D93F0B --description "Docs archive drift tracked by the hourly reconciler"
+          fi
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -286,6 +317,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CONFIG: ${{ steps.config.outcome }}
           INSTALL: ${{ steps.install.outcome }}
           REFS: ${{ steps.refs.outcome }}
           CONTENTIDS: ${{ steps.contentids.outcome }}
@@ -296,8 +328,14 @@ jobs:
           set -euo pipefail
           label="docs-archive-drift"
           title="Docs archive drift"
+          # The validation step creates the label, but this step also runs
+          # when that step itself is what failed, so do not rely on it here.
+          if ! gh label list -R "$GITHUB_REPOSITORY" --search "$label" --json name --jq '.[].name' | grep -qx "$label"; then
+            gh label create "$label" -R "$GITHUB_REPOSITORY" --color D93F0B --description "Docs archive drift tracked by the hourly reconciler"
+          fi
           existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label "$label" --state open --json number --limit 1 --jq '.[0].number // empty')
           failed_step="unknown"
+          [[ "$CONFIG" == "failure" ]] && failed_step="Validate the publishing configuration"
           [[ "$INSTALL" == "failure" ]] && failed_step="Install and build the packages"
           [[ "$REFS" == "failure" ]] && failed_step="Fetch coder/coder's refs"
           [[ "$CONTENTIDS" == "failure" ]] && failed_step="Compute content ids for lines and main whose commit moved"
