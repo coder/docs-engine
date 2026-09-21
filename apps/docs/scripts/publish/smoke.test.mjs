@@ -59,6 +59,17 @@ test("smokeTargets asks for the version root, its bare form, and one bare page t
       }),
     /does not end with the base path/,
   );
+  // The variable may carry a trailing slash; the URLs must not carry a double one.
+  const slashed = smokeTargets({
+    plan: line,
+    basePath: "/beta-docs/",
+    siteUrl: "https://coder.com/beta-docs/",
+    index,
+  });
+  assert.deepEqual(
+    slashed.map((t) => t.url),
+    targets.map((t) => t.url),
+  );
 });
 
 function fakeFetch(script) {
@@ -122,6 +133,17 @@ test("probe fails when a target never comes back", async () => {
   assert.equal(result.ok, false);
   assert.equal(result.rounds.length, 3);
   assert.equal(result.rounds.at(-1)[0].status, 503);
+});
+
+test("probe times out a hanging request and counts it as a failed round", async () => {
+  const targets = [{ label: "a", url: "https://x/a" }];
+  const fetch = (_url, { signal }) =>
+    new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason));
+    });
+  const result = await probe(targets, { fetch, sleep: async () => {}, attempts: 1, timeoutMs: 20 });
+  assert.equal(result.ok, false);
+  assert.match(result.rounds[0][0].type, /TimeoutError|timeout/i);
 });
 
 test("probe treats a thrown fetch as a failed round, not a crash", async () => {

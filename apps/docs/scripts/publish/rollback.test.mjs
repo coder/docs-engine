@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { previousItems } from "./rollback.mjs";
 
-test("previousItems keeps the current value of every key the publish will overwrite", () => {
+test("previousItems keeps the current value of every key the publish writes, and null for a new one", () => {
   const current = {
     "line_2-37": { id: "2.37", deployment: "https://old" },
     mainline: "2.36",
@@ -13,17 +13,24 @@ test("previousItems keeps the current value of every key the publish will overwr
     "line_2-37": { id: "2.37", deployment: "https://new" },
     mainline: "2.37",
     support: { 2.37: "mainline" },
+    "tag_2-37-1": { id: "2.37.1" },
   };
   assert.deepEqual(previousItems(current, next), {
     "line_2-37": { id: "2.37", deployment: "https://old" },
     mainline: "2.36",
     support: { 2.36: "mainline" },
+    // New to the store: the restore deletes it rather than leaving an orphan.
+    "tag_2-37-1": null,
   });
 });
 
-test("a key the store has never held has nothing to restore", () => {
+test("the first publish against an empty store restores to an empty store", () => {
   assert.deepEqual(
-    previousItems({ mainline: "2.37" }, { "tag_2-37-1": { id: "2.37.1" }, support: {} }),
-    {},
+    previousItems({}, { "line_2-37": { id: "2.37" }, mainline: "2.37", support: {} }),
+    {
+      "line_2-37": null,
+      mainline: null,
+      support: null,
+    },
   );
 });

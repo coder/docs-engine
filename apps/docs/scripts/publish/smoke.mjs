@@ -13,9 +13,11 @@
 // the path readers take, it needs no bypass secret, and it covers the proxy's
 // own behaviour (coder.com strips trailing slashes, so a bare page path is
 // requested here on purpose). Every request carries a fresh query string so
-// neither the edge cache nor the router's 60-second manifest cache can answer
-// with the previous version.
+// the edge cache cannot answer with the previous version; the router's own
+// 60-second manifest cache is time-based and no query reaches it, which is
+// what the settle window in `probe` is for.
 import { readFile } from "node:fs/promises";
+import { normalizeBasePath } from "../single-version.mjs";
 import { expectedPrefixes } from "./verify.mjs";
 
 /**
@@ -23,7 +25,11 @@ import { expectedPrefixes } from "./verify.mjs";
  * `index` is the parsed `_publish.json`, whose paths are relative to the
  * archive prefix and start with the page prefix (`beta-docs/@0.1/...`).
  */
-export function smokeTargets({ plan, basePath, siteUrl, index }) {
+export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, index }) {
+  // The same normalisation verify.mjs applies, so a trailing slash in the
+  // variable cannot build a double-slash URL that 404s and rolls back a
+  // healthy version.
+  const basePath = normalizeBasePath(rawBasePath);
   const origin = originOf(siteUrl, basePath);
   const { pagePrefix } = expectedPrefixes(plan, basePath);
   const at = (rel) => `${origin}/${pagePrefix}${rel}`;
@@ -56,7 +62,7 @@ export function samplePage(index, pagePrefix) {
 function originOf(siteUrl, basePath) {
   const url = new URL(siteUrl);
   const path = url.pathname.replace(/\/$/, "");
-  if (path !== basePath.replace(/\/$/, "")) {
+  if (path !== basePath) {
     throw new Error(`site URL ${siteUrl} does not end with the base path ${basePath}`);
   }
   return url.origin;
@@ -66,11 +72,21 @@ function originOf(siteUrl, basePath) {
  * Poll every target until all of them answer 200 text/html in two consecutive
  * rounds, the second no earlier than `settleMs` after the first round (the
  * router refreshes its manifest once a minute, so an early 200 may still be
- * the previous version). Gives up after `attempts` rounds.
+ * the previous version). A request that hangs past `timeoutMs` counts as a
+ * failed round, like a thrown fetch, so a stalled connection never holds the
+ * step until the job timeout. Gives up after `attempts` rounds.
  */
 export async function probe(
   targets,
-  { fetch, sleep, attempts = 15, intervalMs = 10_000, settleMs = 70_000, log = () => {} },
+  {
+    fetch,
+    sleep,
+    attempts = 15,
+    intervalMs = 10_000,
+    settleMs = 70_000,
+    timeoutMs = 8_000,
+    log = () => {},
+  },
 ) {
   const started = Date.now();
   let consecutive = 0;
@@ -85,6 +101,7 @@ export async function probe(
         const response = await fetch(url, {
           redirect: "follow",
           headers: { "cache-control": "no-cache" },
+          signal: AbortSignal.timeout(timeoutMs),
         });
         status = response.status;
         type = response.headers.get("content-type") ?? "";

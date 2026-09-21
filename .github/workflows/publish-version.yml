@@ -494,9 +494,12 @@ jobs:
       - name: Build the manifest items and snapshot what they overwrite
         # The snapshot is what the smoke check below restores if the router
         # does not serve the new version. Taken before the write, from the
-        # store, for exactly the keys the write touches; a key the store has
-        # never held (a tag's first publish) has no previous value and is
-        # reported rather than rolled back.
+        # store, for exactly the keys the write touches: a key the store
+        # already holds keeps its current value, and a key it does not (a
+        # tag's first publish, or every key on the very first publish) is
+        # recorded as null, which the manifest CLI writes as a delete. The
+        # restore therefore lands on exactly the previous state, an empty
+        # store included, never on old values beside a new orphan.
         if: steps.existing.outputs.skipped != 'true'
         id: snapshot
         working-directory: engine
@@ -510,9 +513,10 @@ jobs:
           release=(); [[ -f "$RUNNER_TEMP/release.json" ]] && release=(--release "$RUNNER_TEMP/release.json")
           pnpm --filter @coder/docs-site --silent publish:items -- --plan "$RUNNER_TEMP/plan.json" --sha "$SHA" --engine "$ENGINE" --deployment "$URL" "${release[@]}" --out "$RUNNER_TEMP/items.json"
           pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest-before.json"
-          keys=$(pnpm --filter @coder/docs-site --silent publish:rollback -- --current "$RUNNER_TEMP/manifest-before.json" --next "$RUNNER_TEMP/items.json" --out "$RUNNER_TEMP/previous-items.json")
-          echo "restorable=${keys:-none}"
-          echo "restorable=${keys:-}" >> "$GITHUB_OUTPUT"
+          pnpm --filter @coder/docs-site --silent publish:rollback -- --current "$RUNNER_TEMP/manifest-before.json" --next "$RUNNER_TEMP/items.json" --out "$RUNNER_TEMP/previous-items.json"
+          # The restore step reads the snapshot file itself, never a captured
+          # stdout that a stray notice could pollute; fail here if it is empty.
+          node -e 'const p = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); const keys = Object.keys(p); if (keys.length === 0) { console.error("the snapshot holds no keys; items.json is empty"); process.exit(1); } console.log("a restore would write:", keys.join(", "))' "$RUNNER_TEMP/previous-items.json"
 
       - name: Write the manifest (one request)
         if: steps.existing.outputs.skipped != 'true'
@@ -541,20 +545,20 @@ jobs:
           set -euo pipefail
           pnpm run --silent publish:smoke -- --plan "$RUNNER_TEMP/plan.json" --index "$RUNNER_TEMP/artifact/archive/_publish.json" --site-url "$DOCS_SITE_URL" --base-path "$DOCS_BASE_PATH"
 
-      - name: Restore the manifest items the failed check overwrote
+      - name: Restore the manifest to its state before this publish
+        # Runs only when the smoke check failed. The snapshot restores every
+        # key the write touched: previous values back in place, keys the write
+        # created deleted. On the very first publish that is an empty store,
+        # which is the state readers had before; the new version's archive
+        # prefix stays put for inspection until cleanup's grace period.
         if: failure() && steps.smoke.outcome == 'failure'
         working-directory: engine
         env:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          RESTORABLE: ${{ steps.snapshot.outputs.restorable }}
         run: |
           set -euo pipefail
-          if [[ -z "$RESTORABLE" ]]; then
-            echo "::error::the public site does not serve the new version and the manifest held none of these keys before ($RUNNER_TEMP/items.json); nothing to restore, the new entries stay"
-            exit 1
-          fi
           pnpm --filter @coder/docs-manifest --silent manifest write --file "$RUNNER_TEMP/previous-items.json"
-          echo "::error::the public site does not serve the new version; restored the previous manifest items: $RESTORABLE"
+          echo "::error::the public site does not serve the new version; the manifest is back to its state before this publish (the snapshot step above lists the keys)"
           exit 1
 
       - name: Refresh the public mirror
