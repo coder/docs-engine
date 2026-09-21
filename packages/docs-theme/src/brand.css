@@ -244,6 +244,26 @@ samp {
 }
 
 /*
+ * With the sidebar collapsed (tablet widths and up), Fumadocs floats its
+ * reopen and search buttons in a fixed pill at the top-left of the page, at
+ * `--spacing(4) + var(--fd-docs-row-3)`, and lets the article start at the
+ * same row with its usual top padding (32px below `xl`). Whenever the
+ * article is not centered with room to spare, which is every width below
+ * about 1280px, the pill sits on the page title. Reserve the pill's band:
+ * push the article's content down far enough that the pill (36px tall,
+ * 16px from the row top) floats above the title with a clear gap. Applies
+ * from `md`, where the collapse control exists; below that the sidebar is a
+ * drawer and the pill is never shown. Reproduced on fumadocs.dev at 820px
+ * and 1024px; fixed upstream by the same rule on the article container, so
+ * drop this once the Fumadocs release carrying it is in use.
+ */
+@media (min-width: 48rem) {
+  #nd-docs-layout[data-sidebar-collapsed="true"] #nd-page {
+    padding-top: 4rem;
+  }
+}
+
+/*
  * Docs body copy: 16px text on a 28px line. Scoped to the content container
  * so the sidebar/TOC scale is untouched.
  */
