@@ -192,7 +192,14 @@ test("a missing manifest automatically uses Fumadocs-compatible keyword results"
       return new FakeWorker();
     },
     keywordSearch: async () => [
-      { id: "cli", type: "page", content: "Coder <mark>CLI</mark>", url: "/cli" },
+      {
+        id: "cli",
+        type: "page",
+        content: "Coder <mark>CLI</mark>",
+        url: "/cli",
+        breadcrumbs: ["Docs", "Reference &amp; tools"],
+      },
+      { id: "cli-heading", type: "heading", content: "<mark>Login</mark>", url: "/cli#login" },
       { id: "cli-1", type: "text", content: "Use &lt;your-token&gt;", url: "/cli#login" },
     ],
   });
@@ -207,9 +214,15 @@ test("a missing manifest automatically uses Fumadocs-compatible keyword results"
       pageId: "cli",
       title: "Coder CLI",
       url: "/cli",
-      snippet: "Use <your-token>",
+      snippet: "Login",
       score: 1,
       keywordRank: 1,
+      pageUrl: "/cli",
+      breadcrumbs: ["Docs", "Reference & tools"],
+      matches: [
+        { id: "cli-heading", type: "heading", content: "Login", url: "/cli#login" },
+        { id: "cli-1", type: "text", content: "Use <your-token>", url: "/cli#login" },
+      ],
     },
   ]);
 });

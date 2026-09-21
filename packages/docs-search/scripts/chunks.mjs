@@ -64,6 +64,7 @@ export function chunkSections(sections, tokenizer) {
         title: section.title,
         url: section.url,
         heading: section.heading,
+        breadcrumbs: section.breadcrumbs,
         // Keep original casing/punctuation when the whole section fits.
         content: (ids.length <= budget ? text : body) || section.heading || section.title,
         embeddingText,

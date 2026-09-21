@@ -10,6 +10,17 @@ export interface SearchPageResult {
   score: number;
   keywordRank?: number;
   vectorRank?: number;
+  /** The page row navigates here; `url` remains the best matching section. */
+  pageUrl?: string;
+  breadcrumbs?: string[];
+  matches?: SearchMatch[];
+}
+
+export interface SearchMatch {
+  id: string;
+  type: "heading" | "text";
+  content: string;
+  url: string;
 }
 
 export interface SearchChunk {
@@ -18,6 +29,7 @@ export interface SearchChunk {
   title: string;
   url: string;
   heading?: string;
+  breadcrumbs?: string[];
   content: string;
 }
 
@@ -27,6 +39,7 @@ interface IndexedRecord {
   type: string;
   content: string;
   url: string;
+  breadcrumbs?: string[];
 }
 
 export function displayText(value: string): string {
@@ -95,6 +108,15 @@ export async function keywordSearch(
       url: record && isDocUrl(record.url) ? record.url : page.url,
       snippet: displayText(record?.content ?? page.content),
       score: group.result[0]?.score ?? 0,
+      pageUrl: page.url,
+      breadcrumbs: page.breadcrumbs?.map(displayText),
+      matches: group.result.flatMap((hit) => {
+        const match = hit.document as unknown as IndexedRecord;
+        if ((match.type !== "heading" && match.type !== "text") || !isDocUrl(match.url)) return [];
+        return [
+          { id: match.id, type: match.type, content: displayText(match.content), url: match.url },
+        ];
+      }),
     });
     if (pages.length === CANDIDATE_LIMIT) break;
   }
@@ -119,7 +141,11 @@ export function createVectorIndex(chunks: SearchChunk[], bytes: ArrayBuffer): Ve
       !isDocUrl(chunk.url) ||
       !isDocUrl(chunk.page_id) ||
       typeof chunk.title !== "string" ||
-      typeof chunk.content !== "string"
+      typeof chunk.content !== "string" ||
+      (chunk.heading !== undefined && typeof chunk.heading !== "string") ||
+      (chunk.breadcrumbs !== undefined &&
+        (!Array.isArray(chunk.breadcrumbs) ||
+          chunk.breadcrumbs.some((item) => typeof item !== "string")))
     )
       throw new Error("Invalid search chunk");
     let squared = 0;
@@ -160,12 +186,29 @@ export function vectorSearch(
     }
     const previous = pages.get(chunk.page_id);
     if (score <= 0 || (previous && previous.score >= score)) continue;
+    const heading = displayText(chunk.heading ?? "");
+    const snippet = displayText(chunk.content);
+    const matches: SearchMatch[] = [];
+    if (heading) {
+      matches.push({
+        id: `${chunk.id}:heading`,
+        type: "heading",
+        content: heading,
+        url: chunk.url,
+      });
+    }
+    if (snippet && snippet !== heading && snippet !== displayText(chunk.title)) {
+      matches.push({ id: `${chunk.id}:text`, type: "text", content: snippet, url: chunk.url });
+    }
     pages.set(chunk.page_id, {
       pageId: chunk.page_id,
       title: displayText(chunk.title),
       url: chunk.url,
-      snippet: displayText(chunk.content),
+      snippet,
       score,
+      pageUrl: chunk.page_id,
+      breadcrumbs: chunk.breadcrumbs,
+      matches,
     });
   }
   return [...pages.values()]
@@ -193,6 +236,20 @@ export function fuseResults(
       if (kind === "vectorRank") {
         combined.url = result.url;
         combined.snippet = result.snippet;
+        combined.pageUrl = result.pageUrl ?? combined.pageUrl;
+        combined.breadcrumbs = result.breadcrumbs ?? combined.breadcrumbs;
+        // Lead with the semantic section, then keep distinct keyword matches
+        // beneath the same page instead of flattening away their headings.
+        const matches = [...(result.matches ?? []), ...(combined.matches ?? [])];
+        const seenMatches = new Set<string>();
+        combined.matches = matches
+          .filter((match) => {
+            const key = JSON.stringify([match.type, match.url, match.content]);
+            if (seenMatches.has(key)) return false;
+            seenMatches.add(key);
+            return true;
+          })
+          .slice(0, 8);
       }
       merged.set(result.pageId, combined);
     }

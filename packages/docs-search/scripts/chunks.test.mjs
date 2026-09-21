@@ -31,6 +31,7 @@ test("heading anchors and original snippets survive while executable/network URL
   assert.equal(chunks[1].url, "/admin#oidc");
   assert.equal(chunks[1].page_id, "/admin");
   assert.equal(chunks[1].heading, "OIDC Setup");
+  assert.deepEqual(chunks[1].breadcrumbs, ["Docs", "Manage"]);
   assert.match(chunks[1].content, /CODER_OIDC_ISSUER_URL/);
   assert.ok(chunks[1].embeddingText.startsWith("Admin > OIDC Setup"));
   assert.throws(() => sectionsFromExport({ type: "simple", docs: [] }), /advanced static search/);

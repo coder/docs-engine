@@ -46,6 +46,22 @@ test("the native dialog upgrades automatically, renders inert text, and preserve
                 snippet: "<script>alert(1)</script> Configure <your-token>",
                 url: "/sso",
                 score: 1,
+                pageUrl: "/sso",
+                breadcrumbs: ["Administration", "<XML> & identity"],
+                matches: [
+                  {
+                    id: "login",
+                    type: "heading",
+                    content: "Configure <your-token>",
+                    url: "/sso#login",
+                  },
+                  {
+                    id: "body",
+                    type: "text",
+                    content: "<script>alert(1)</script> Configure <your-token>",
+                    url: "/sso#login",
+                  },
+                ],
               },
               {
                 pageId: "sso-setup",
@@ -126,6 +142,13 @@ test("the native dialog upgrades automatically, renders inert text, and preserve
     0,
     "index text is never parsed as markup",
   );
+  const rows = dialog.querySelectorAll<HTMLButtonElement>("button[aria-selected]");
+  assert.equal(rows.length, 5, "page, heading and text remain separate navigable rows");
+  assert.match(rows[0]?.textContent ?? "", /Administration<XML> & identity/);
+  assert.equal(rows[0]?.querySelector('[role="none"]'), null, "the page is the tree root");
+  assert.ok(rows[1]?.querySelector("svg"), "headings get the native # icon");
+  assert.ok(rows[1]?.querySelector('[role="none"]'), "headings get the native tree line");
+  assert.ok(rows[2]?.querySelector('[role="none"]'), "snippets are indented children");
 
   await act(async () => {
     const worker = workers[0];
@@ -144,8 +167,8 @@ test("the native dialog upgrades automatically, renders inert text, and preserve
   });
   assert.deepEqual(
     navigated,
-    ["/sso/setup"],
-    "the native router receives the source-relative link",
+    ["/sso#login"],
+    "ArrowDown and Enter navigate to the heading with its source-relative anchor",
   );
   assert.deepEqual(closed, [false]);
 

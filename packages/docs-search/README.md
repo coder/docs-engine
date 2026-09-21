@@ -18,6 +18,13 @@ There is no vector service, API key, or remote query request. The normal dialog
 can show keyword results while the semantic runtime loads, and retains keyword
 search if model loading or WebAssembly is unavailable.
 
+Results retain the docs hierarchy: each ranked page shows its navigation
+breadcrumbs, followed by indented heading and snippet matches using the native
+Fumadocs tree styling. Page rows open the page; heading and snippet rows open
+their matching anchors. Semantic matches lead each group, followed by distinct
+keyword matches (up to eight children per page). The keyword fallback retains
+the same page/heading/text structure, and all labels render as inert text.
+
 ## Reproduce the actual site
 
 From the repository root, using Node 22 and pnpm 10:

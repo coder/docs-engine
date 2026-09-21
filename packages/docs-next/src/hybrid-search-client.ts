@@ -1,14 +1,7 @@
 import type { SortedResult } from "fumadocs-core/search";
+import type { SearchPageResult } from "@coder/docs-search";
 
-export interface HybridSearchResult {
-  pageId: string;
-  title: string;
-  url: string;
-  snippet: string;
-  score: number;
-  keywordRank?: number;
-  vectorRank?: number;
-}
+export type HybridSearchResult = SearchPageResult;
 
 type WorkerReply =
   | { type: "ready" }
@@ -90,10 +83,17 @@ function keywordPages(items: SortedResult[]): HybridSearchResult[] {
         snippet: "",
         score: 1 / (pages.length + 1),
         keywordRank: pages.length + 1,
+        pageUrl: item.url,
+        breadcrumbs: item.breadcrumbs?.map(plainSearchText),
+        matches: [],
       });
     } else {
       const page = pages.at(-1);
-      if (page && !page.snippet) page.snippet = plainSearchText(item.content);
+      if (page) {
+        const content = plainSearchText(item.content);
+        if (!page.snippet) page.snippet = content;
+        page.matches?.push({ id: item.id, type: item.type, content, url: item.url });
+      }
     }
   }
   return pages;

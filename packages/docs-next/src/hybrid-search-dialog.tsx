@@ -15,7 +15,7 @@ import {
 import type { DefaultSearchDialogProps } from "fumadocs-ui/components/dialog/search-default";
 import { useI18n } from "fumadocs-ui/contexts/i18n";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { createHybridSearchClient, plainSearchText } from "./hybrid-search-client.js";
+import { createHybridSearchClient } from "./hybrid-search-client.js";
 
 export default function HybridSearchDialog({
   open,
@@ -50,23 +50,36 @@ export default function HybridSearchDialog({
         : null;
     }
     return (
-      state.results?.map((result) => ({
-        type: "page",
-        id: result.pageId,
-        // Next's router supplies basePath. These source-relative links must not
-        // acquire the manifest's deployment prefix a second time.
-        url: result.url,
-        content: (
-          <>
-            <div>{result.title}</div>
-            {result.snippet && (
-              <p className="mt-1 line-clamp-2 font-normal text-fd-muted-foreground">
-                {result.snippet}
-              </p>
-            )}
-          </>
-        ),
-      })) ?? null
+      state.results?.flatMap((result): SearchItemType[] => {
+        // Keep each ranked page followed by its heading/text matches. Native
+        // item types supply breadcrumbs, tree lines, indentation and # icons.
+        // Next's router supplies basePath for both page and section links.
+        const matches =
+          result.matches ??
+          (result.snippet
+            ? [
+                {
+                  id: "snippet",
+                  type: "text" as const,
+                  content: result.snippet,
+                  url: result.url,
+                },
+              ]
+            : []);
+        return [
+          {
+            type: "page",
+            id: result.pageId,
+            url: result.pageUrl ?? result.url.split("#")[0] ?? result.url,
+            content: result.title,
+            breadcrumbs: result.breadcrumbs,
+          },
+          ...matches.map((match) => ({
+            ...match,
+            id: JSON.stringify([result.pageId, match.type, match.id]),
+          })),
+        ];
+      }) ?? null
     );
   }, [links, search, state.results]);
 
@@ -95,7 +108,13 @@ export default function HybridSearchDialog({
         </SearchDialogHeader>
         <SearchDialogList
           items={items}
-          Item={(props) => <SearchDialogListItem {...props} renderMarkdown={plainSearchText} />}
+          Item={(props) => (
+            <SearchDialogListItem
+              {...props}
+              className={props.item.type === "text" ? "[&>div:last-child]:line-clamp-2" : undefined}
+              renderMarkdown={(value) => value}
+            />
+          )}
         />
         {(state.semanticStatus === "loading" || state.error) && (
           <SearchDialogFooter className="text-xs text-fd-muted-foreground">
