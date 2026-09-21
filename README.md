@@ -54,3 +54,4 @@ Artifact signing (`remoteCache.signature`) was evaluated and rejected: the signa
 Enabling it would also have broken the next Vercel deploy outright, because `TURBO_REMOTE_CACHE_SIGNATURE_KEY` is set in no Vercel environment.
 DOCS-794 stays open with a revised direction: separate remote-cache scopes per environment (e.g. cache disabled or read-only for preview builds), so preview artifacts can never become production inputs.
 The app `build` and `typecheck` tasks (`@coder/docs-site#build`, `@coder/offlinedocs#build`, and their `#typecheck` counterparts) are deliberately uncacheable (`"cache": false` in `turbo.json`): they consume the docs corpus fetched by the uncacheable `sync` task in the same run, and Turbo hashes inputs before dependencies execute, so a cached run could silently replay (or skip checking) a stale corpus on deploy.
+
