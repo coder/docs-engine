@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { archiveKey, isArchiveDeployment, responseHeadersFor, serveArchive } from "./archive.js";
 
-const deployment = "https://abc123.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+const deployment =
+  "https://abc123.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
 
 test("archive deployments are recognised by host", () => {
   assert.equal(isArchiveDeployment(deployment), true);
@@ -14,18 +15,26 @@ test("archiveKey joins the prefix and the object path", () => {
     kind: "object",
     key: "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html",
   });
+  // A bare page path is the same object as its directory form: the proxy in
+  // front of the router strips trailing slashes, so a redirect would loop.
   assert.deepEqual(archiveKey({ deployment, path: "/beta-docs/@2.36/admin", versionId: "2.36" }), {
-    kind: "redirect",
-    location: "/beta-docs/@2.36/admin/",
+    kind: "object",
+    key: "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html",
   });
 });
 
 test("response headers carry the security set and the cache rule", () => {
-  const asset = responseHeadersFor("versions/x/_next/static/chunks/a.js", "text/javascript; charset=utf-8");
+  const asset = responseHeadersFor(
+    "versions/x/_next/static/chunks/a.js",
+    "text/javascript; charset=utf-8",
+  );
   assert.equal(asset.get("cache-control"), "public, max-age=31536000, immutable");
   assert.equal(asset.get("x-content-type-options"), "nosniff");
   assert.match(asset.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
-  const page = responseHeadersFor("versions/x/beta-docs/admin/index.html", "text/html; charset=utf-8");
+  const page = responseHeadersFor(
+    "versions/x/beta-docs/admin/index.html",
+    "text/html; charset=utf-8",
+  );
   assert.equal(page.get("cache-control"), "public, max-age=60");
   const svg = responseHeadersFor("versions/x/beta-docs/images/logo.svg", "image/svg+xml");
   assert.match(svg.get("content-security-policy") ?? "", /^sandbox; frame-ancestors 'self'$/);
@@ -58,11 +67,18 @@ function fakeGet(store: Record<string, { body: string; contentType: string; etag
   return { get: get as never, calls, cancelled };
 }
 
-test("serveArchive streams an object with headers, honours If-None-Match, redirects, and misses", async () => {
-  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
-  const { get, calls } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
+test("serveArchive streams an object with headers, honours If-None-Match, serves bare page paths, and misses", async () => {
+  const key =
+    "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
+  const { get, calls } = fakeGet({
+    [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' },
+  });
   const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
-  const ok = await serveArchive(target, new Request("https://docs.example/beta-docs/@2.36/admin/"), { get });
+  const ok = await serveArchive(
+    target,
+    new Request("https://docs.example/beta-docs/@2.36/admin/"),
+    { get },
+  );
   assert.equal(ok?.status, 200);
   // The one archive path that rewrites a prefix in place (an emergency tag
   // republish) is invisible through the SDK's cache, so reads must bypass it.
@@ -70,20 +86,39 @@ test("serveArchive streams an object with headers, honours If-None-Match, redire
   assert.equal(ok?.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(ok?.headers.get("etag"), '"e1"');
   assert.equal(await ok?.text(), "<html>ok</html>");
-  const notModified = await serveArchive(target, new Request("https://docs.example/x", { headers: { "if-none-match": '"e1"' } }), { get });
+  const notModified = await serveArchive(
+    target,
+    new Request("https://docs.example/x", { headers: { "if-none-match": '"e1"' } }),
+    { get },
+  );
   assert.equal(notModified?.status, 304);
-  const redirect = await serveArchive({ ...target, path: "/beta-docs/@2.36/admin" }, new Request("https://docs.example/x"), { get });
-  assert.equal(redirect?.status, 308);
-  assert.equal(redirect?.headers.get("location"), "/beta-docs/@2.36/admin/");
-  const miss = await serveArchive({ ...target, path: "/beta-docs/@2.36/nope/" }, new Request("https://docs.example/x"), { get });
+  const bare = await serveArchive(
+    { ...target, path: "/beta-docs/@2.36/admin" },
+    new Request("https://docs.example/x"),
+    { get },
+  );
+  assert.equal(bare?.status, 200);
+  assert.equal(await bare?.text(), "<html>ok</html>");
+  const miss = await serveArchive(
+    { ...target, path: "/beta-docs/@2.36/nope/" },
+    new Request("https://docs.example/x"),
+    { get },
+  );
   assert.equal(miss, null);
 });
 
 test("a 304 carries no Content-Type, only the ETag, cache rule, and security headers", async () => {
-  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
-  const { get } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
+  const key =
+    "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
+  const { get } = fakeGet({
+    [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' },
+  });
   const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
-  const notModified = await serveArchive(target, new Request("https://docs.example/x", { headers: { "if-none-match": '"e1"' } }), { get });
+  const notModified = await serveArchive(
+    target,
+    new Request("https://docs.example/x", { headers: { "if-none-match": '"e1"' } }),
+    { get },
+  );
   assert.equal(notModified?.status, 304);
   assert.equal(notModified?.headers.has("content-type"), false);
   assert.equal(notModified?.headers.get("etag"), '"e1"');
@@ -91,37 +126,46 @@ test("a 304 carries no Content-Type, only the ETag, cache rule, and security hea
   assert.equal(notModified?.headers.get("x-content-type-options"), "nosniff");
 });
 
-test("the redirect preserves the request's query string and carries security and cache headers", async () => {
-  const target = { deployment, path: "/beta-docs/@2.36/admin", versionId: "2.36" };
-  const { get } = fakeGet({});
-  const redirect = await serveArchive(target, new Request("https://docs.example/beta-docs/@2.36/admin?q=1"), { get });
-  assert.equal(redirect?.status, 308);
-  assert.equal(redirect?.headers.get("location"), "/beta-docs/@2.36/admin/?q=1");
-  assert.equal(redirect?.headers.get("cache-control"), "public, max-age=60");
-  assert.equal(redirect?.headers.get("x-content-type-options"), "nosniff");
-  assert.equal(redirect?.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
-  assert.match(redirect?.headers.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
-});
-
 test("the containment guard rejects unsafe path segments before ever calling get()", async () => {
   const { get, calls } = fakeGet({});
-  const traversalViaEncodedSlash = { deployment, path: "/@2.38/..%2f..%2fx/index.html", versionId: "2.38" };
+  const traversalViaEncodedSlash = {
+    deployment,
+    path: "/@2.38/..%2f..%2fx/index.html",
+    versionId: "2.38",
+  };
   const dotDotSegment = { deployment, path: "/@2.38/%2e%2e/x/", versionId: "2.38" };
-  const blocked1 = await serveArchive(traversalViaEncodedSlash, new Request("https://docs.example/x"), { get });
-  const blocked2 = await serveArchive(dotDotSegment, new Request("https://docs.example/x"), { get });
+  const blocked1 = await serveArchive(
+    traversalViaEncodedSlash,
+    new Request("https://docs.example/x"),
+    { get },
+  );
+  const blocked2 = await serveArchive(dotDotSegment, new Request("https://docs.example/x"), {
+    get,
+  });
   assert.equal(blocked1, null);
   assert.equal(blocked2, null);
   assert.equal(calls.length, 0);
 });
 
 test("only GET and HEAD are served; other methods get 405, and HEAD gets no body", async () => {
-  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
-  const { get, cancelled } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' } });
+  const key =
+    "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
+  const { get, cancelled } = fakeGet({
+    [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: '"e1"' },
+  });
   const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
-  const posted = await serveArchive(target, new Request("https://docs.example/x", { method: "POST" }), { get });
+  const posted = await serveArchive(
+    target,
+    new Request("https://docs.example/x", { method: "POST" }),
+    { get },
+  );
   assert.equal(posted?.status, 405);
   assert.equal(posted?.headers.get("allow"), "GET, HEAD");
-  const headed = await serveArchive(target, new Request("https://docs.example/x", { method: "HEAD" }), { get });
+  const headed = await serveArchive(
+    target,
+    new Request("https://docs.example/x", { method: "HEAD" }),
+    { get },
+  );
   assert.equal(headed?.status, 200);
   assert.equal(headed?.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(await headed?.text(), "");
@@ -134,24 +178,37 @@ test("only GET and HEAD are served; other methods get 405, and HEAD gets no body
 test("_next/static immutability is anchored to its position after the version's prefix", () => {
   const prefix = "versions/x";
   assert.equal(
-    responseHeadersFor("versions/x/beta-docs/@2.36/_next/static/a.js", "text/javascript; charset=utf-8", prefix).get("cache-control"),
+    responseHeadersFor(
+      "versions/x/beta-docs/@2.36/_next/static/a.js",
+      "text/javascript; charset=utf-8",
+      prefix,
+    ).get("cache-control"),
     "public, max-age=31536000, immutable",
   );
   assert.equal(
-    responseHeadersFor("versions/x/_next/static/a.js", "text/javascript; charset=utf-8", prefix).get("cache-control"),
+    responseHeadersFor(
+      "versions/x/_next/static/a.js",
+      "text/javascript; charset=utf-8",
+      prefix,
+    ).get("cache-control"),
     "public, max-age=31536000, immutable",
   );
   assert.equal(
-    responseHeadersFor("versions/x/beta-docs/@2.36/docs/_next/static/a.js", "text/javascript; charset=utf-8", prefix).get(
-      "cache-control",
-    ),
+    responseHeadersFor(
+      "versions/x/beta-docs/@2.36/docs/_next/static/a.js",
+      "text/javascript; charset=utf-8",
+      prefix,
+    ).get("cache-control"),
     "public, max-age=60",
   );
 });
 
 test("an empty ETag is omitted rather than echoed", async () => {
-  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
-  const { get } = fakeGet({ [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: "" } });
+  const key =
+    "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/admin/index.html";
+  const { get } = fakeGet({
+    [key]: { body: "<html>ok</html>", contentType: "text/html; charset=utf-8", etag: "" },
+  });
   const target = { deployment, path: "/beta-docs/@2.36/admin/", versionId: "2.36" };
   const ok = await serveArchive(target, new Request("https://docs.example/x"), { get });
   assert.equal(ok?.status, 200);
@@ -161,10 +218,16 @@ test("an empty ETag is omitted rather than echoed", async () => {
 test("a markdown twin is served as the plain text the archive recorded, never sniffed", async () => {
   const prefix = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
   const key = `${prefix}/beta-docs/@2.36/admin/users.md`;
-  const { get } = fakeGet({ [key]: { body: "# Users\n\nbody\n", contentType: "text/markdown; charset=utf-8", etag: '"m1"' } });
+  const { get } = fakeGet({
+    [key]: { body: "# Users\n\nbody\n", contentType: "text/markdown; charset=utf-8", etag: '"m1"' },
+  });
   const target = { deployment, path: "/beta-docs/@2.36/admin/users.md", versionId: "2.36" };
   assert.deepEqual(archiveKey(target), { kind: "object", key });
-  const response = await serveArchive(target, new Request("https://docs.example/beta-docs/@2.36/admin/users.md"), { get });
+  const response = await serveArchive(
+    target,
+    new Request("https://docs.example/beta-docs/@2.36/admin/users.md"),
+    { get },
+  );
   assert.equal(response?.status, 200);
   // The plain-text channel: the type is the one the publish laid down, and
   // `nosniff` keeps a browser from rendering corpus markdown as HTML.
@@ -177,9 +240,15 @@ test("a markdown twin is served as the plain text the archive recorded, never sn
 test("the llms index files resolve as objects under their version's own prefix", () => {
   const prefix = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
   for (const file of ["llms.txt", "llms-full.txt"]) {
-    assert.deepEqual(archiveKey({ deployment, path: `/beta-docs/@2.36/${file}`, versionId: "2.36" }), { kind: "object", key: `${prefix}/beta-docs/@2.36/${file}` });
+    assert.deepEqual(
+      archiveKey({ deployment, path: `/beta-docs/@2.36/${file}`, versionId: "2.36" }),
+      { kind: "object", key: `${prefix}/beta-docs/@2.36/${file}` },
+    );
   }
-  const headers = responseHeadersFor(`${prefix}/beta-docs/@2.36/llms.txt`, "text/plain; charset=utf-8");
+  const headers = responseHeadersFor(
+    `${prefix}/beta-docs/@2.36/llms.txt`,
+    "text/plain; charset=utf-8",
+  );
   assert.equal(headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(headers.get("x-content-type-options"), "nosniff");
 });
