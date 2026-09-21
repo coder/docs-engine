@@ -17,7 +17,7 @@ export type {
   RedirectMap,
 } from "./content.js";
 
-export { IMAGE_EXTENSIONS } from "./content.js";
+export { IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from "./content.js";
 
 export {
   manifestNodeSchema,

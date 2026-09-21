@@ -136,7 +136,14 @@ test("video: prefixes src and poster with the base path, keeps flags, and drops 
   const Source = components.source as ElementType;
   const Track = components.track as ElementType;
   const out = renderToStaticMarkup(
-    <Video poster="/images/poster.png" autoPlay="" playsInline="" loop="" onError="alert(1)">
+    <Video
+      poster="/images/poster.png"
+      autoPlay=""
+      playsInline=""
+      loop=""
+      muted=""
+      onError="alert(1)"
+    >
       <Source src="/images/demo.mp4" type="video/mp4" />
       <Track src="/images/demo.vtt" kind="captions" srcLang="en" default="" />
     </Video>,
@@ -151,12 +158,28 @@ test("video: prefixes src and poster with the base path, keeps flags, and drops 
   assert.match(video ?? "", /\bautoplay=""/i);
   assert.match(video ?? "", /\bplaysinline=""/i);
   assert.match(video ?? "", /\bloop=""/);
+  // Browsers only autoplay a muted video, so `muted` must reach the markup.
+  assert.match(video ?? "", /\bmuted=""/);
   assert.doesNotMatch(out, /onError|alert/);
   assert.equal(source, 'source src="/beta-docs/images/demo.mp4" type="video/mp4"/>');
   assert.match(track ?? "", /src="\/beta-docs\/images\/demo\.vtt"/);
   assert.match(track ?? "", /kind="captions"/);
   assert.match(track ?? "", /\bsrclang="en"/i);
   assert.match(track ?? "", /\bdefault=""/);
+});
+
+test("source: prefixes every srcset candidate with the base path", () => {
+  const Source = getMDXComponents(undefined, { assetBasePath: "/beta-docs" }).source as ElementType;
+  const out = renderToStaticMarkup(
+    <Source
+      srcSet="/images/a-1x.png 1x, /images/a-2x.png 2x, https://cdn.example/a.png 3x"
+      type="image/png"
+    />,
+  );
+  assert.match(
+    out,
+    /srcset="\/beta-docs\/images\/a-1x\.png 1x, \/beta-docs\/images\/a-2x\.png 2x, https:\/\/cdn\.example\/a\.png 3x"/i,
+  );
 });
 
 test("video: leaves absolute and already-prefixed sources alone at the root", () => {

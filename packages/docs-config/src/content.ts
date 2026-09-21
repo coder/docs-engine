@@ -67,7 +67,13 @@ export interface DocImage {
  * (`@coder/docs-sources`) and the link rewriter (`@coder/docs-transforms`) both
  * consume this one list so they never diverge on what counts as an asset. The
  * name predates the video entries; `DocSource.images` carries both.
+ *
+ * `VIDEO_EXTENSIONS` is the subset the content loader gives a larger per-file
+ * size cap (a screencast is routinely tens of megabytes where an image is
+ * not); refer to `readDocTree`'s `maxMediaFileBytes`.
  */
+export const VIDEO_EXTENSIONS: readonly string[] = [".mp4", ".webm", ".mov"];
+
 export const IMAGE_EXTENSIONS: readonly string[] = [
   ".svg",
   ".png",
@@ -77,9 +83,7 @@ export const IMAGE_EXTENSIONS: readonly string[] = [
   ".webp",
   ".avif",
   ".ico",
-  ".mp4",
-  ".webm",
-  ".mov",
+  ...VIDEO_EXTENSIONS,
 ];
 
 /**

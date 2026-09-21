@@ -90,6 +90,23 @@ test("readDocTree rejects a tree over the aggregate size cap", async () => {
   );
 });
 
+test("a video gets the media cap, not the image cap, and is named when it exceeds it", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  await write("images/clip.mp4", "v".repeat(40));
+  await write("images/still.png", "p".repeat(10));
+  // 40 bytes is over the 32-byte file cap but under the 64-byte media cap
+  // (the 27-byte manifest and the 10-byte image stay under the file cap).
+  const source = await readDocTree(root, { maxFileBytes: 32, maxMediaFileBytes: 64 });
+  assert.deepEqual(
+    source.images.map((image) => image.path),
+    ["/images/clip.mp4", "/images/still.png"],
+  );
+  await assert.rejects(
+    () => readDocTree(root, { maxFileBytes: 32, maxMediaFileBytes: 36 }),
+    /clip\.mp4 is 40 bytes, over the 36-byte per-file limit for videos/,
+  );
+});
+
 test("readDocTree rejects a manifest over the per-file size cap, naming it", async () => {
   // The manifest is neither a doc nor an image extension, so the capped loop
   // skips it — yet it is read on every load. It must be capped like the rest.

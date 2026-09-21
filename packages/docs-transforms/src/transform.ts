@@ -869,10 +869,16 @@ export function rewriteTarget(
 ): string | null {
   if (/^(https?:|mailto:|tel:|#|\/\/)/i.test(target)) return null;
   const [pathWithQuery, anchor] = target.split("#");
-  // A query string means nothing on a file in the corpus; it is a GitHub
-  // habit (`open-in-coder.mp4?raw=true` renders the file instead of its blob
-  // page there). Drop it before the extension test and from the rewrite, or
-  // a video keeps a relative, query-suffixed src that resolves to nothing.
+  // A query string on a relative target is dropped, whatever the target: a
+  // page, an image, or a video. It means nothing on a file in the corpus and
+  // is a GitHub habit (`open-in-coder.mp4?raw=true` renders the file instead
+  // of its blob page there); left in place, a video keeps a relative,
+  // query-suffixed src that resolves to nothing. This also applies with
+  // `imageRemote` set, where a query could otherwise reach the remote as a
+  // transform parameter; the corpus writes none, and a remote transform would
+  // be a per-image contract to design, not something to forward by accident.
+  // Only the query before the `#` is dropped: text after the anchor belongs
+  // to the fragment and is passed through untouched.
   const rawPath = pathWithQuery?.split("?")[0];
   if (!rawPath) return null;
   const withAnchor = (href: string) => (anchor ? `${href}#${anchor}` : href);

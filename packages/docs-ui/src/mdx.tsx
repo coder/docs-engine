@@ -75,7 +75,9 @@ function ariaProps(rest: Record<string, unknown>): Record<string, unknown> {
 }
 
 // A boolean attribute written in raw HTML (`<video autoplay>`) reaches the
-// component as `""`, which React would treat as false; present means on.
+// component as `""`, which React would treat as false; present means on. That
+// is HTML's own rule for boolean attributes, so `controls="false"` also means
+// on, exactly as it does in a browser.
 function flag(value: unknown): boolean | undefined {
   return value === undefined || value === null || value === false ? undefined : true;
 }
@@ -254,6 +256,21 @@ function createLocalVideo(assetBasePath: string) {
   };
 }
 
+// `srcset` is a comma-separated list of "<url> <descriptor>" candidates; each
+// URL gets the same base-path prefix as `src`. The sanitizer admits `srcSet`
+// on `source`, so a candidate list can reach this component even though the
+// corpus does not write one today.
+function prefixSrcSet(srcSet: string | undefined, assetBasePath: string): string | undefined {
+  if (srcSet === undefined) return undefined;
+  return srcSet
+    .split(",")
+    .map((candidate) => {
+      const [url, ...descriptor] = candidate.trim().split(/\s+/);
+      return [prefixAssetPath(url, assetBasePath) ?? url, ...descriptor].join(" ");
+    })
+    .join(", ");
+}
+
 function createLocalSource(assetBasePath: string) {
   return function LocalSource({
     src,
@@ -265,7 +282,7 @@ function createLocalSource(assetBasePath: string) {
     return (
       <source
         src={prefixAssetPath(src, assetBasePath)}
-        srcSet={srcSet}
+        srcSet={prefixSrcSet(srcSet, assetBasePath)}
         sizes={sizes}
         media={media}
         type={type}
