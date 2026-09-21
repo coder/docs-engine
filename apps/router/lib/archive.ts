@@ -79,10 +79,20 @@ function isFingerprintedAsset(key: string, prefix: string): boolean {
   return nextIndex !== -1 && nextIndex <= 2 && segments[nextIndex + 1] === "static";
 }
 
+/**
+ * Pages, payloads, and everything else that is not a fingerprinted
+ * asset: browsers revalidate on every use (`max-age=0`), but every edge in
+ * front of the router keeps a copy for a minute and serves it while it fetches
+ * a fresh one, so a reader's request is answered from the nearest edge rather
+ * than by a function call and a store read. A publish is visible everywhere
+ * within a minute, and a page that is served stale a little longer still
+ * renders; a mismatched navigation payload only makes the client fall back to
+ * a page load.
+ */
+const SHORT_LIVED = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+
 function cacheControlFor(key: string, prefix: string): string {
-  return isFingerprintedAsset(key, prefix)
-    ? "public, max-age=31536000, immutable"
-    : "public, max-age=60";
+  return isFingerprintedAsset(key, prefix) ? "public, max-age=31536000, immutable" : SHORT_LIVED;
 }
 
 /**

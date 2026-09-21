@@ -158,7 +158,7 @@ The manifest write is the last step a reader can reach: nothing a reader can see
 
 The post-write check exists because the first archive-backed publish passed every earlier step and then served 500 on every page: the archive was complete and verified, and the router's archive path had never carried real traffic.
 `publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and passes only when two consecutive rounds answer 200 `text/html` after the router's one-minute manifest cache has had time to refresh.
-On failure the run restores the store to its state before the write (`publish:rollback` snapshotted every key the write touches: its previous value, or `null` for a key the store did not hold, which the CLI writes as a delete) and fails, so readers see the previous state within a minute and the mirror is never refreshed with the bad one.
+On failure the run restores the store to its state before the write (`publish:rollback` snapshotted every key the write touches: its previous value, or `null` for a key the store did not hold, which the CLI writes as a delete) and fails, so readers see the previous state within about two minutes (the router refreshes its manifest once a minute, and the edge keeps a page copy for another) and the mirror is never refreshed with the bad one.
 On the very first publish that previous state is an empty store, which is what readers had; the version's archive prefix stays for inspection until cleanup's grace period.
 
 ### What read-back verification proves
@@ -319,6 +319,14 @@ The link's accessible name carries the lead as well, so a reader on a phone or i
 Dismissal is remembered per browser and keyed on the message the reader saw, the manifest's or the default, so changed wording shows once more.
 The banner floats over the content at the bottom of the viewport and takes no layout space, so its late arrival moves nothing and adds no height to short pages.
 A page opened by its raw deployment URL has no `/versions.json` and shows no banner.
+
+### Edge caching
+
+Every request for a page or a navigation payload reaches this deployment through two proxies, coder.com's rewrite and the router, and a response that no edge may keep costs all three hops each time.
+`vercel.json` therefore marks HTML, payloads, and everything else that is not a fingerprinted asset `public, max-age=0, s-maxage=60, stale-while-revalidate=300`: browsers revalidate on every use, while Vercel's edges, including coder.com's in front of the rewrite, keep a copy for a minute and serve it while fetching a fresh one.
+`_next/static/` files carry content hashes in their names and are immutable for a year.
+A deploy is visible everywhere within a minute; inside that window a navigation payload from the old build makes the client fall back to a page load, which is the behaviour without caching.
+The router applies the same two rules to archive objects.
 
 ### Client-side navigation on a static host
 

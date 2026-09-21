@@ -67,7 +67,10 @@ test("response headers carry the security set and the cache rule", () => {
     "versions/x/beta-docs/admin/index.html",
     "text/html; charset=utf-8",
   );
-  assert.equal(page.get("cache-control"), "public, max-age=60");
+  assert.equal(
+    page.get("cache-control"),
+    "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
+  );
   const svg = responseHeadersFor("versions/x/beta-docs/images/logo.svg", "image/svg+xml");
   assert.match(svg.get("content-security-policy") ?? "", /^sandbox; frame-ancestors 'self'$/);
 });
@@ -154,7 +157,10 @@ test("a 304 carries no Content-Type, only the ETag, cache rule, and security hea
   assert.equal(notModified?.status, 304);
   assert.equal(notModified?.headers.has("content-type"), false);
   assert.equal(notModified?.headers.get("etag"), '"e1"');
-  assert.equal(notModified?.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(
+    notModified?.headers.get("cache-control"),
+    "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
+  );
   assert.equal(notModified?.headers.get("x-content-type-options"), "nosniff");
 });
 
@@ -231,7 +237,7 @@ test("_next/static immutability is anchored to its position after the version's 
       "text/javascript; charset=utf-8",
       prefix,
     ).get("cache-control"),
-    "public, max-age=60",
+    "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
   );
 });
 
@@ -265,7 +271,10 @@ test("a markdown twin is served as the plain text the archive recorded, never sn
   // `nosniff` keeps a browser from rendering corpus markdown as HTML.
   assert.equal(response?.headers.get("content-type"), "text/markdown; charset=utf-8");
   assert.equal(response?.headers.get("x-content-type-options"), "nosniff");
-  assert.equal(response?.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(
+    response?.headers.get("cache-control"),
+    "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
+  );
   assert.equal(await response?.text(), "# Users\n\nbody\n");
 });
 
