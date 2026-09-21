@@ -16,7 +16,7 @@
 # when it is absent (`gh issue create --label` does not create one).
 #
 # Runner choice: this job only compares manifest state, no compiling and no
-# memory need, so it runs on `ubuntu-latest` rather than metered Depot capacity.
+# memory need, so `ubuntu-latest` is all it takes.
 name: reconcile-versions
 
 on:

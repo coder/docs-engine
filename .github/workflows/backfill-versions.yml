@@ -5,9 +5,9 @@
 # minor-version parity (Y % 2 of vX.Y.Z) rather than list position, so a tag
 # cut between the two dispatches never shifts which chunk any tag belongs to.
 #
-# Runner choice: this workflow only dispatches publish-version runs (which do
-# the actual compiling on Depot), so it runs on `ubuntu-latest` itself rather
-# than metered Depot capacity.
+# Runner choice: this workflow only dispatches publish-version runs, which do
+# the actual compiling on their own runner, so it needs nothing beyond
+# `ubuntu-latest`.
 name: backfill-versions
 
 on:

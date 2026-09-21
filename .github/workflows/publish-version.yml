@@ -30,9 +30,12 @@
 # ref+commit and every upload allows overwrite, so retrying either job after
 # any failure is safe; "a tag is published once" is enforced solely by the
 # tag-exists check, never by refusing to overwrite an archive object.
-# Runner choice: `build` compiles content and needs 16 GB of memory, so it
-# runs on Depot (`depot-ubuntu-22.04-4`); `publish` needs neither, so it runs
-# on `ubuntu-latest` rather than metered Depot capacity.
+# Runner choice: both jobs run on GitHub-hosted `ubuntu-latest` (4 vCPU,
+# 16 GB), which is what `build` needs to compile a version. Depot's
+# `depot-ubuntu-22.04-4` is accepted as a `runner` input for when the
+# repository is enabled on Depot; every Depot job this repository has ever
+# dispatched was assigned a runner that never connected to GitHub, so it is
+# not the default until that is fixed on Depot's side.
 #
 # The same concurrency group cancels an older run of the same ref when a
 # newer push arrives; if that lands between the manifest write and the
@@ -84,7 +87,7 @@ on:
       runner:
         description: runs-on label for the build job; needs 16 GB of memory
         type: string
-        default: depot-ubuntu-22.04-4
+        default: ubuntu-latest
       force:
         description: Republish a tag that already has a manifest entry
         type: boolean
@@ -109,7 +112,7 @@ on:
       runner:
         description: runs-on label for the build job; needs 16 GB of memory
         type: string
-        default: depot-ubuntu-22.04-4
+        default: ubuntu-latest
       force:
         description: Republish a tag that already has a manifest entry
         type: boolean
@@ -183,8 +186,8 @@ jobs:
             .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
           esac
           case "$RUNNER" in
-            depot-ubuntu-22.04-4|ubuntu-latest) ;;
-            *) echo "runner must be depot-ubuntu-22.04-4 or ubuntu-latest" >&2; exit 1;;
+            ubuntu-latest|depot-ubuntu-22.04-4) ;;
+            *) echo "runner must be ubuntu-latest or depot-ubuntu-22.04-4" >&2; exit 1;;
           esac
 
       - name: Resolve the ref to a commit
