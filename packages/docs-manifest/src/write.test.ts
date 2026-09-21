@@ -37,6 +37,11 @@ test("buildItemsPatch upserts every write and rejects illegal or duplicate keys"
       { operation: "upsert", key: "mainline", value: "2.37" },
     ],
   });
+  // A null value is a delete, the rollback's way of removing an item the
+  // failed publish created.
+  assert.deepEqual(buildItemsPatch([{ key: lineKey("2.37"), value: null }]), {
+    items: [{ operation: "delete", key: "line_2-37" }],
+  });
   assert.throws(() => buildItemsPatch([{ key: "line:2.37", value: 1 }]), /illegal key/);
   assert.throws(
     () =>
@@ -62,6 +67,20 @@ test("writeManifestItems sends one PATCH with the bearer token and team id", asy
   assert.equal(headers.get("content-type"), "application/json");
   assert.deepEqual(JSON.parse(String(call.init.body)), {
     items: [{ operation: "upsert", key: "mainline", value: "2.37" }],
+  });
+});
+
+test("writeManifestItems sends a delete for a null value and validates only the upserts", async () => {
+  const { fetchImpl, calls } = fakeFetch({ status: 200, body: { status: "ok" } });
+  await writeManifestItems({ ...target, fetch: fetchImpl }, [
+    { key: "mainline", value: "2.36" },
+    { key: lineKey("2.37"), value: null },
+  ]);
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), {
+    items: [
+      { operation: "upsert", key: "mainline", value: "2.36" },
+      { operation: "delete", key: "line_2-37" },
+    ],
   });
 });
 

@@ -9,8 +9,9 @@ import {
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
 
-// The image-extension set comes from the shared @coder/docs-config contract so
-// this link rewriter and the content loader never disagree on what is an image.
+// The asset-extension set (images and videos) comes from the shared
+// @coder/docs-config contract so this link rewriter and the content loader
+// never disagree on what is a copied asset.
 const IMAGE_EXT = new Set(IMAGE_EXTENSIONS);
 
 const LANG_ALIAS: Record<string, string> = {
@@ -867,7 +868,18 @@ export function rewriteTarget(
   ctx: RewriteContext,
 ): string | null {
   if (/^(https?:|mailto:|tel:|#|\/\/)/i.test(target)) return null;
-  const [rawPath, anchor] = target.split("#");
+  const [pathWithQuery, anchor] = target.split("#");
+  // A query string on a relative target is dropped, whatever the target: a
+  // page, an image, or a video. It means nothing on a file in the corpus and
+  // is a GitHub habit (`open-in-coder.mp4?raw=true` renders the file instead
+  // of its blob page there); left in place, a video keeps a relative,
+  // query-suffixed src that resolves to nothing. This also applies with
+  // `imageRemote` set, where a query could otherwise reach the remote as a
+  // transform parameter; the corpus writes none, and a remote transform would
+  // be a per-image contract to design, not something to forward by accident.
+  // Only the query before the `#` is dropped: text after the anchor belongs
+  // to the fragment and is passed through untouched.
+  const rawPath = pathWithQuery?.split("?")[0];
   if (!rawPath) return null;
   const withAnchor = (href: string) => (anchor ? `${href}#${anchor}` : href);
 

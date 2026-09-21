@@ -71,7 +71,7 @@ Next applies its own `basePath` to the links a page renders; this snapshot never
 The one exception is a link written inside a raw `<details>` block, whose body reaches the snapshot as text rather than as a link node: it keeps the form the corpus wrote (2 of 5,818 links in the current corpus).
 That is the same remark-phase boundary the threat-model note below describes.
 
-Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and its header shows fumadocs' **Copy Markdown** button and **Open** dropdown, both pointed at the same URL.
+Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and shows fumadocs' **Copy Markdown** button and our **Open** dropdown to the right of the description, in the same row (they drop beneath it on a narrow viewport), both pointed at the same URL.
 The button fetches the URL and the dropdown links to it, so a root-relative URL is enough and no hostname is ever baked into the build; the dropdown's "Open in <assistant>" links carry the page's own URL, which `ViewOptions` reads from `window.location` in the browser (fumadocs' own popover derives it from the router pathname, which omits a Next `basePath`).
 
 A build emits only the versions it compiled, so the routes are safe under the per-version build: the exceptions are the root version's files, which every pass emits (`latest` is stitched last, the ordering the search index already relies on) and the root version's `@<id>` alias, which the router accepts as a second address for the site root.
@@ -92,18 +92,20 @@ This is the mode the per-version publisher uses to fill the private Blob archive
 
 ### Environment contract
 
-| Variable                | Example                           | Meaning                                                                  |
-| ----------------------- | --------------------------------- | ------------------------------------------------------------------------ |
-| `DOCS_VERSION_ID`       | `2.36`, `2.36.4`, `main`          | The version id; presence selects single-version mode.                    |
-| `DOCS_VERSION_LABEL`    | `v2.36`                           | Picker label; defaults to `v<id>` for lines and tags, `main` for main.   |
-| `DOCS_VERSION_REF`      | `release/2.36`                    | The coder/coder ref, recorded for source links.                          |
-| `DOCS_VERSION_CHANNEL`  | `stable`                          | Optional; one of the `DocVersion` channels.                              |
-| `DOCS_VERSION_ROOT`     | `1`                               | Set only for the mainline line: built at the root (`latest: true`).      |
-| `DOCS_BASE_PATH`        | `/beta-docs`                      | Optional Next `basePath`; empty means none.                              |
-| `DOCS_ROOT`             | `/work/content/docs`              | The docs tree to sync.                                                   |
-| `DOCS_SOURCE_REPO`      | `https://github.com/coder/coder`  | Repository for "edit this page" source links.                            |
-| `DOCS_ENGINE_SHA`       | 40-hex                            | The docs-engine commit doing the build.                                  |
-| `DOCS_PUBLISH`          | `1`                               | Set only by the publisher; see "The corpus guard" below.                 |
+| Variable                 | Example                            | Meaning                                                                |
+| ------------------------ | ---------------------------------- | ---------------------------------------------------------------------- |
+| `DOCS_VERSION_ID`        | `2.36`, `2.36.4`, `main`           | The version id; presence selects single-version mode.                  |
+| `DOCS_VERSION_LABEL`     | `v2.36`                            | Picker label; defaults to `v<id>` for lines and tags, `main` for main. |
+| `DOCS_VERSION_REF`       | `release/2.36`                     | The coder/coder ref, recorded for source links.                        |
+| `DOCS_VERSION_CHANNEL`   | `stable`                           | Optional; one of the `DocVersion` channels.                            |
+| `DOCS_VERSION_ROOT`      | `1`                                | Set only for the mainline line: built at the root (`latest: true`).    |
+| `DOCS_BASE_PATH`         | `/beta-docs`                       | Optional Next `basePath`; empty means none.                            |
+| `DOCS_ROOT`              | `/work/content/docs`               | The docs tree to sync.                                                 |
+| `DOCS_SOURCE_REPO`       | `https://github.com/coder/coder`   | Repository for "edit this page" source links.                          |
+| `DOCS_ENGINE_SHA`        | 40-hex                             | The docs-engine commit doing the build.                                |
+| `DOCS_PUBLISH`           | `1`                                | Set only by the publisher; see "The corpus guard" below.               |
+| `DOCS_OG_IMAGE_ENDPOINT` | `https://coder.com/api/dynamic-og` | Optional; the social-card image generator; see "Social cards" below.   |
+| `DOCS_SITE_URL`          | `https://coder.com/beta-docs`      | Optional; the public origin plus base path, for `og:url`.              |
 
 A local single-version build, against a real coder/coder clone:
 
@@ -115,6 +117,7 @@ pnpm build
 
 Turborepo's default strict env mode strips any variable a task does not declare in its own `env` array in `turbo.json`.
 Every task the publisher's `pnpm turbo run build --filter=@coder/docs-site` touches (`sync`, `@coder/docs-site#build`) must declare all nine `DOCS_VERSION_*`/`DOCS_BASE_PATH`/`DOCS_SOURCE_REPO`/`DOCS_ENGINE_SHA`/`DOCS_PUBLISH` variables, or the publisher silently builds the wrong corpus with no failing step.
+The build task declares the two social-card variables for the same reason: stripped, they take the preview image off every published page with nothing failing.
 
 ### The corpus guard
 
@@ -137,6 +140,8 @@ A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the 
 | `publish:mirror`    | Assembles `/versions.json` from the manifest and republishes it to the public mirror store.              |
 | `publish:cleanup`   | Deletes archive prefixes the manifest no longer references, after a seven-day grace period; never a tag. |
 | `publish:reconcile` | Compares coder/coder's refs against the manifest and classifies drift.                                   |
+| `publish:rollback`  | Snapshots the manifest items a publish is about to overwrite, so a failed post-write check can restore them. |
+| `publish:smoke`     | Asks the public site for the version just published and fails until the router serves it.               |
 
 ### The publisher's order of operations
 
@@ -147,9 +152,14 @@ It resolves the ref to a commit, checks out `docs/` sparsely at that commit, run
 
 `publish` needs `build` and is bound to the `docs-publish` environment, where every write-scoped secret lives.
 It checks out only the engine, never the untrusted content, at the workflow's own commit, and regenerates the plan itself from that checkout rather than trusting a copy that sat on disk in `build` while `next build` ran over untrusted input in that same job.
-In order, it then: downloads `build`'s artifact; for a tag, stops if `tag_<id>` is already in the manifest, since a tag is published once (a tag that turns out to be already published still pays for one wasted `build` job, because `build` has no way to check the manifest before it runs); reads the previous mainline, when this publish is about to move the mainline; uploads every file to `versions/<id>/<sha>/`, always allowing overwrite so a retry after any failure is safe; reads the upload back and compares hashes against what was uploaded; writes the manifest in one `PATCH`; refreshes the public mirror; prunes unreferenced archive prefixes; and, only when the mainline moved, dispatches a republish of the previous mainline line under its own prefix.
+In order, it then: downloads `build`'s artifact; for a tag, stops if `tag_<id>` is already in the manifest, since a tag is published once (a tag that turns out to be already published still pays for one wasted `build` job, because `build` has no way to check the manifest before it runs); reads the previous mainline, when this publish is about to move the mainline; uploads every file to `versions/<id>/<sha>/`, always allowing overwrite so a retry after any failure is safe; reads the upload back and compares hashes against what was uploaded; snapshots the manifest items the write is about to overwrite; writes the manifest in one `PATCH`; checks that the public site serves the new version and restores the snapshot if it does not; refreshes the public mirror; prunes unreferenced archive prefixes; and, only when the mainline moved, dispatches a republish of the previous mainline line under its own prefix.
 
 The manifest write is the last step a reader can reach: nothing a reader can see changes until the read-back verification above it has already proven the new prefix is intact, so a reader never sees a half-uploaded version and a failed run never corrupts anything already live.
+
+The post-write check exists because the first archive-backed publish passed every earlier step and then served 500 on every page: the archive was complete and verified, and the router's archive path had never carried real traffic.
+`publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and passes only when two consecutive rounds answer 200 `text/html` after the router's one-minute manifest cache has had time to refresh.
+On failure the run restores the store to its state before the write (`publish:rollback` snapshotted every key the write touches: its previous value, or `null` for a key the store did not hold, which the CLI writes as a delete) and fails, so readers see the previous state within a minute and the mirror is never refreshed with the bad one.
+On the very first publish that previous state is an empty store, which is what readers had; the version's archive prefix stays for inspection until cleanup's grace period.
 
 ### What read-back verification proves
 
@@ -171,8 +181,10 @@ The archive needs two Vercel Blob stores in the team, created once from the dash
 - `docs-versions-mirror` — **public**.
   Holds the unprotected `/versions.json` mirror for consumers outside the docs host.
 
-Connect `docs-versions-archive` to the `coder-docs-router` project, for all environments, so the router's `@vercel/blob` SDK authenticates through OIDC with no token variable of its own (see `apps/router/README.md`).
-Copy each store's read-write token from its Settings tab; they become `BLOB_READ_WRITE_TOKEN` (archive) and `BLOB_READ_WRITE_TOKEN_MIRROR` (mirror) below.
+Connect `docs-versions-archive` to the `coder-docs-router` project, for all environments, without a token variable, so the router's `@vercel/blob` SDK authenticates through OIDC (see `apps/router/README.md`).
+A Blob read-write token exists only as the environment variable of a project connection, so keep an empty holder project, `docs-publish-tokens` (`vercel project add docs-publish-tokens --scope codercom`), that never deploys: connect both stores to it with the token variable ticked, then read the values with `vercel env pull` from a directory linked to that project (they cannot be revealed in the dashboard) and store them in the environment below as `BLOB_READ_WRITE_TOKEN` (archive) and `BLOB_READ_WRITE_TOKEN_MIRROR` (mirror).
+Vercel only lets a second connection *prefix* the variable name, so the holder project holds the mirror token as `MIRROR_BLOB_READ_WRITE_TOKEN`; the GitHub secret keeps the suffixed name the workflow reads.
+Disconnecting a store from the holder project revokes its token, so leave both connections in place.
 
 ### GitHub environment `docs-publish`
 
@@ -220,10 +232,14 @@ Once the environment above exists:
 ### Reconciler
 
 `reconcile-versions.yml` runs hourly, through `apps/docs/scripts/publish/reconcile.mjs`.
-Before its first run, create the tracking label it depends on: `gh label create docs-archive-drift`.
+Its first step checks that the `docs-publish` environment holds `DOCS_VERSIONS_WRITE_TOKEN`, `VERCEL_TEAM_ID`, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, and fails the run naming whichever is missing.
+It also creates the `docs-archive-drift` tracking label when it does not exist yet.
 `gh issue create --label` does not create a missing label; it fails the step instead.
 
-It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
+Its floor is the oldest line in the manifest's support matrix (2.9 only when the matrix is empty), and it starts at most four publishes per run, `main` and lines before tags and newest first; the rest stays on the tracking issue for later runs, and everything below the floor is `backfill-versions.yml`'s job, in chunks, on demand.
+The first run against an empty archive once dispatched 230 builds at once, which is what the cap is for.
+Builds run on GitHub-hosted `ubuntu-latest` (16 GB); Depot's `depot-ubuntu-22.04-4` stays available as the `runner` input once the repository is enabled on Depot, whose runners have so far been assigned to this repository's jobs without ever connecting.
+It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above that floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
 Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
 It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
@@ -266,6 +282,17 @@ Both build modes honor `DOCS_BASE_PATH`.
 Next applies it to routes and `_next/` assets, the MDX component map applies it to root-relative image URLs, and the layout applies it to the favicon links, so a page built with `DOCS_BASE_PATH=/beta-docs` asks the host only for paths under `/beta-docs/`.
 The static export is still written as if at the root, so the stitched `coder-docs` deployment carries a rewrite in `apps/docs/vercel.json` that maps `/beta-docs/:path` back to `/:path`; the router keeps the base path in the paths it forwards, and that rewrite is what makes the stitched deployment answer them.
 The archive needs no such rewrite because the layout step places files under the base path itself.
+
+### Social cards
+
+A page's Open Graph and Twitter tags name a preview image at `DOCS_OG_IMAGE_ENDPOINT`, coder.com's `/api/dynamic-og`, with the page's title, description, and section path in the query string.
+The classic docs site already uses that generator, so the two sites share one card design and restyling them is one change on coder.com rather than a rebuild of every archived version here.
+Generating the images at build time was the alternative and is the wrong shape for this export: it is static, so it has no image route to serve, and the endpoint is same-origin with the beta docs anyway.
+
+`DOCS_SITE_URL` is the public origin plus base path, `https://coder.com/beta-docs`, and it is the only thing that can tell a static export where its pages are actually served; `og:url` is omitted without it.
+A Vercel preview builds the same export at its own deployment URL, so it names that instead (`scripts/site-url.mjs`), and `og:url` on a preview page points at the preview.
+A build with no endpoint emits no card tags at all.
+That is what the offline export does: an air-gapped reader cannot reach coder.com, and a card pointing at an image they cannot load is worse than no card.
 
 ### The beta banner
 

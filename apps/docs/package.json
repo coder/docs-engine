@@ -28,7 +28,9 @@
     "publish:mirror": "node --import tsx scripts/publish/mirror.mjs",
     "publish:cleanup": "node --import tsx scripts/publish/cleanup.mjs",
     "publish:reconcile": "node --import tsx scripts/publish/reconcile.mjs",
-    "preview": "node scripts/serve-static.mjs"
+    "preview": "node scripts/serve-static.mjs",
+    "publish:smoke": "node --import tsx scripts/publish/smoke.mjs",
+    "publish:rollback": "node --import tsx scripts/publish/rollback.mjs"
   },
   "dependencies": {
     "@coder/docs-build": "workspace:*",

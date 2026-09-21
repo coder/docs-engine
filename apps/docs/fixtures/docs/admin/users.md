@@ -20,3 +20,15 @@ A table:
 | Column | Value |
 | ------ | ----- |
 | a      | 1     |
+
+## Roles
+
+Roles are assigned per user.
+
+<video autoplay muted playsinline loop controls>
+  <source src="../images/demo.mp4?raw=true" type="video/mp4">
+</video>
+
+## Next steps
+
+Read the [admin index](./index.md).

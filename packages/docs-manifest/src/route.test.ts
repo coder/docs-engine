@@ -8,8 +8,16 @@ const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
 const manifest = parseManifestItems(fixtureItems);
 
 test("root paths go to the mainline deployment unchanged", () => {
-  assert.deepEqual(resolveRoute("/", manifest), { deployment: DEPLOYMENT, path: "/", versionId: "2.37" });
-  assert.deepEqual(resolveRoute("/admin/users/", manifest), { deployment: DEPLOYMENT, path: "/admin/users/", versionId: "2.37" });
+  assert.deepEqual(resolveRoute("/", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/",
+    versionId: "2.37",
+  });
+  assert.deepEqual(resolveRoute("/admin/users/", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/admin/users/",
+    versionId: "2.37",
+  });
   assert.deepEqual(resolveRoute("/_next/static/chunks/app.js", manifest), {
     deployment: DEPLOYMENT,
     path: "/_next/static/chunks/app.js",
@@ -18,18 +26,34 @@ test("root paths go to the mainline deployment unchanged", () => {
 });
 
 test("the mainline id prefix is stripped because that deployment is built at the root", () => {
-  assert.deepEqual(resolveRoute("/@2.37/admin/users/", manifest), { deployment: DEPLOYMENT, path: "/admin/users/", versionId: "2.37" });
-  assert.deepEqual(resolveRoute("/@2.37", manifest), { deployment: DEPLOYMENT, path: "/", versionId: "2.37" });
+  assert.deepEqual(resolveRoute("/@2.37/admin/users/", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/admin/users/",
+    versionId: "2.37",
+  });
+  assert.deepEqual(resolveRoute("/@2.37", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/",
+    versionId: "2.37",
+  });
 });
 
 test("other lines, tags, and main keep their prefix", () => {
-  assert.deepEqual(resolveRoute("/@2.36/admin/", manifest), { deployment: DEPLOYMENT, path: "/@2.36/admin/", versionId: "2.36" });
+  assert.deepEqual(resolveRoute("/@2.36/admin/", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/@2.36/admin/",
+    versionId: "2.36",
+  });
   assert.deepEqual(resolveRoute("/@2.36.4/_next/static/x.js", manifest), {
     deployment: DEPLOYMENT,
     path: "/@2.36.4/_next/static/x.js",
     versionId: "2.36.4",
   });
-  assert.deepEqual(resolveRoute("/@main/", manifest), { deployment: DEPLOYMENT, path: "/@main/", versionId: "main" });
+  assert.deepEqual(resolveRoute("/@main/", manifest), {
+    deployment: DEPLOYMENT,
+    path: "/@main/",
+    versionId: "main",
+  });
 });
 
 test("unknown ids and a manifest without a mainline resolve to null", () => {
@@ -124,32 +148,87 @@ test("normalizeRouterBasePath rejects traversal segments, percent-encoded or not
 });
 
 test("a deployment prefix is preserved in the resolution", () => {
-  const prefixed = "https://store.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
-  const item = { ...(fixtureItems[lineKey("2.36")] as Record<string, unknown>), deployment: prefixed };
+  const prefixed =
+    "https://store.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+  const item = {
+    ...(fixtureItems[lineKey("2.36")] as Record<string, unknown>),
+    deployment: prefixed,
+  };
   const manifest = parseManifestItems({ ...fixtureItems, [lineKey("2.36")]: item });
-  assert.deepEqual(resolveRoute("/@2.36/admin/", manifest), { deployment: prefixed, path: "/@2.36/admin/", versionId: "2.36" });
+  assert.deepEqual(resolveRoute("/@2.36/admin/", manifest), {
+    deployment: prefixed,
+    path: "/@2.36/admin/",
+    versionId: "2.36",
+  });
 });
 
-test("objectPath maps directories to index.html, redirects bare page paths, and leaves files alone", () => {
+test("objectPath maps directories and bare page paths to index.html, and leaves files alone", () => {
   assert.deepEqual(objectPath("/"), { kind: "object", key: "index.html" });
-  assert.deepEqual(objectPath("/beta-docs/@2.36/admin/"), { kind: "object", key: "beta-docs/@2.36/admin/index.html" });
-  assert.deepEqual(objectPath("/beta-docs/@2.36/admin"), { kind: "redirect", location: "/beta-docs/@2.36/admin/" });
-  assert.deepEqual(objectPath("/beta-docs/_next/static/chunks/a.js"), { kind: "object", key: "beta-docs/_next/static/chunks/a.js" });
-  assert.deepEqual(objectPath("/beta-docs/api/search"), { kind: "object", key: "beta-docs/api/search" });
-  assert.deepEqual(objectPath("/beta-docs/admin/index.txt"), { kind: "object", key: "beta-docs/admin/index.txt" });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin/"), {
+    kind: "object",
+    key: "beta-docs/@2.36/admin/index.html",
+  });
+  // A bare page path is the same page, served directly: the proxy in front
+  // strips trailing slashes, so a redirect to the slash form would loop.
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin"), {
+    kind: "object",
+    key: "beta-docs/@2.36/admin/index.html",
+  });
+  // The bare version root is a page too, although its segment carries dots:
+  // a line id, a tag id, or main. Only a version segment can, since slugs
+  // never do, so the dot test yields to the version sigil.
+  assert.deepEqual(objectPath("/beta-docs/@2.36"), {
+    kind: "object",
+    key: "beta-docs/@2.36/index.html",
+  });
+  assert.deepEqual(objectPath("/beta-docs/@2.36.4"), {
+    kind: "object",
+    key: "beta-docs/@2.36.4/index.html",
+  });
+  assert.deepEqual(objectPath("/@main"), { kind: "object", key: "@main/index.html" });
+  assert.deepEqual(objectPath("/beta-docs/_next/static/chunks/a.js"), {
+    kind: "object",
+    key: "beta-docs/_next/static/chunks/a.js",
+  });
+  assert.deepEqual(objectPath("/beta-docs/api/search"), {
+    kind: "object",
+    key: "beta-docs/api/search",
+  });
+  assert.deepEqual(objectPath("/beta-docs/admin/index.txt"), {
+    kind: "object",
+    key: "beta-docs/admin/index.txt",
+  });
 });
 
 test("objectPath maps a page's markdown twin to itself, and the page beside it to its directory", () => {
   // The per-page markdown twins are a plain-text channel: a request for one
-  // must resolve to an object, never to the directory redirect a page gets.
+  // must resolve to the twin object, never to the page's directory.
   // Each is the page's own path with `.md` in place of the trailing slash, so
   // the extension rule above already covers it.
   assert.deepEqual(objectPath("/index.md"), { kind: "object", key: "index.md" });
-  assert.deepEqual(objectPath("/beta-docs/@2.36/admin/users.md"), { kind: "object", key: "beta-docs/@2.36/admin/users.md" });
-  assert.deepEqual(objectPath("/beta-docs/@2.36/admin.md"), { kind: "object", key: "beta-docs/@2.36/admin.md" });
-  assert.deepEqual(objectPath("/beta-docs/llms.txt"), { kind: "object", key: "beta-docs/llms.txt" });
-  assert.deepEqual(objectPath("/beta-docs/@2.36/llms-full.txt"), { kind: "object", key: "beta-docs/@2.36/llms-full.txt" });
-  // The page the twin is a copy of keeps the directory redirect.
-  assert.deepEqual(objectPath("/beta-docs/@2.36/admin"), { kind: "redirect", location: "/beta-docs/@2.36/admin/" });
-  assert.deepEqual(objectPath("/beta-docs/@2.36/admin/users"), { kind: "redirect", location: "/beta-docs/@2.36/admin/users/" });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin/users.md"), {
+    kind: "object",
+    key: "beta-docs/@2.36/admin/users.md",
+  });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin.md"), {
+    kind: "object",
+    key: "beta-docs/@2.36/admin.md",
+  });
+  assert.deepEqual(objectPath("/beta-docs/llms.txt"), {
+    kind: "object",
+    key: "beta-docs/llms.txt",
+  });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/llms-full.txt"), {
+    kind: "object",
+    key: "beta-docs/@2.36/llms-full.txt",
+  });
+  // The page the twin is a copy of is its directory's index.
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin"), {
+    kind: "object",
+    key: "beta-docs/@2.36/admin/index.html",
+  });
+  assert.deepEqual(objectPath("/beta-docs/@2.36/admin/users"), {
+    kind: "object",
+    key: "beta-docs/@2.36/admin/users/index.html",
+  });
 });

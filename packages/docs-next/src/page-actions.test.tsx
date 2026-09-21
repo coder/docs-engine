@@ -85,9 +85,7 @@ function pathDataOf(html: string): string[] {
 }
 
 test("the Open trigger carries the shared dropdown caret, so it reads as a dropdown", () => {
-  const html = renderToStaticMarkup(
-    <ViewOptions markdownUrl="/beta-docs/admin/users.md" />,
-  );
+  const html = renderToStaticMarkup(<ViewOptions markdownUrl="/beta-docs/admin/users.md" />);
   const trigger = html.match(/<button[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
   assert.match(trigger, /Open/);
   // Radix supplies the semantics (`aria-haspopup`, `aria-expanded`); the caret
@@ -141,7 +139,8 @@ async function openDropdown(t: TestContext): Promise<HTMLAnchorElement[]> {
 
 test("opening the dropdown lists every item, addressed at the page the reader is on", async (t) => {
   const items = await openDropdown(t);
-  const prompt = `Read ${PAGE_URL}, I want to ask questions about it.`;
+  // The assistants are handed the Markdown twin, resolved against the page.
+  const prompt = `Read ${new URL(MARKDOWN_URL, PAGE_URL).href}, I want to ask questions about it.`;
   const encoded = encodeURIComponent(prompt).replace(/%20/g, "+");
   assert.deepEqual(
     items.map((item) => item.getAttribute("href")),

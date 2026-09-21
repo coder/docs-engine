@@ -27,10 +27,15 @@
     // depends on sync — build and typecheck alike — must therefore never be
     // cached (DOCS-805). Outputs stay declared (DOCS-797) to document the
     // real artifacts should caching ever become safe.
+    // DOCS_OG_IMAGE_ENDPOINT and DOCS_SITE_URL are the public site's
+    // social-card wiring, read by the page route; strict envMode would strip
+    // them too, and the pages would ship without a preview image. VERCEL_ENV
+    // and VERCEL_URL go with them: a preview deployment serves the export at
+    // its own URL, and og:url should name it rather than production.
     "@coder/docs-site#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH", "DOCS_SEMANTIC_SEARCH", "DOCS_SEARCH_CACHE_DIR", "DOCS_SEARCH_MODEL_DIR"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH", "DOCS_SEMANTIC_SEARCH", "DOCS_SEARCH_CACHE_DIR", "DOCS_SEARCH_MODEL_DIR", "DOCS_OG_IMAGE_ENDPOINT", "DOCS_SITE_URL", "VERCEL_ENV", "VERCEL_URL"],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "@coder/offlinedocs#build": {

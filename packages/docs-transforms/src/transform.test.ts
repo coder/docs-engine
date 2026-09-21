@@ -683,6 +683,25 @@ test("rewriteTarget resolves .md links and images through ctx", () => {
   assert.equal(rewriteTarget("../../x.md", "b.md", ctx), null);
 });
 
+test("rewriteTarget treats videos as copied assets and drops a query string", () => {
+  const ctx = {
+    imageRemote: "",
+    resolveMd: (rel: string) => (rel === "guide.md" ? "/guide" : null),
+    copyImage: (rel: string) => `/assets/${rel}`,
+  };
+  // The corpus writes screencasts as GitHub raw links: a relative path with a
+  // `?raw=true` query. The query is dropped and the file is copied like an image.
+  assert.equal(
+    rewriteTarget("../images/demo.mp4?raw=true", "admin/page.md", ctx),
+    "/assets/images/demo.mp4",
+  );
+  assert.equal(rewriteTarget("clip.webm", "b.md", ctx), "/assets/clip.webm");
+  // A query on a document link is dropped too; the anchor survives.
+  assert.equal(rewriteTarget("guide.md?plain=1#sec", "b.md", ctx), "/guide#sec");
+  // A bare query is not a target.
+  assert.equal(rewriteTarget("?raw=true", "b.md", ctx), null);
+});
+
 test("rewriteTarget uses the remote image base when configured", () => {
   const ctx = {
     imageRemote: "https://cdn.example/img",

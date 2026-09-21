@@ -31,7 +31,15 @@ const env = Object.fromEntries(
 // becomes a full page load. The payload assertion below only means something
 // when both are present. Only the builds get them: the sync refuses to deploy
 // the fixture corpus when it believes it is running on Vercel.
-const vercelBuildEnv = { ...env, VERCEL: "1", NEXT_DEPLOYMENT_ID: "dpl_e2e_fixture" };
+// The card-image generator and the public site URL stand in for coder.com's,
+// so the exported pages carry the Open Graph and Twitter tags asserted below.
+const vercelBuildEnv = {
+  ...env,
+  VERCEL: "1",
+  NEXT_DEPLOYMENT_ID: "dpl_e2e_fixture",
+  DOCS_OG_IMAGE_ENDPOINT: "https://example.test/og",
+  DOCS_SITE_URL: "https://example.test/beta-docs",
+};
 
 function run(file, args, runEnv = env) {
   execFileSync(file, args, { cwd: appDir, env: runEnv, stdio: "inherit" });
@@ -80,6 +88,11 @@ test(
     assert.ok(stitched.includes("404.html"));
     assert.ok(stitched.includes(path.join("@0.1", "admin", "index.html")));
     assert.ok(stitched.includes(path.join("images", "logo.svg")), "public/ is copied once");
+    // Videos ride along with images: the corpus embeds screencasts as raw
+    // <video><source src="../images/x.mp4?raw=true">, so the file must be
+    // copied and the reference rewritten to its served path with GitHub's
+    // query dropped, or the player points at nothing.
+    assert.ok(stitched.includes(path.join("images", "demo.mp4")), "a corpus video is copied");
 
     // From v0.1's admin page the switcher must point at the same page in
     // v0.2 (root-served) and main. Neither collection was compiled in the
@@ -93,6 +106,33 @@ test(
     const flight = admin.replace(/\\"/g, '"');
     assert.ok(flight.includes('"href":"/admin"'), "same-page target in v0.2 (root-served)");
     assert.ok(flight.includes('"href":"/@main/admin"'), "same-page target in main");
+
+    // Every heading gets its "On this page" entry, the trailing "Next steps"
+    // one included. Fumadocs draws the TOC highlight as one path through
+    // every rendered entry's measured box, so an entry that is rendered but
+    // hidden with CSS measures as a zero-height box at the top of the list
+    // and the path doubles back, drawing a second line beside the list. The
+    // supported way to drop an entry is the `[!toc]` heading marker, which
+    // keeps it out of the data; nothing may hide a rendered entry.
+    const users = await readFile(path.join(outDir, "admin", "users", "index.html"), "utf8");
+    assert.ok(users.includes('href="#next-steps">Next steps</a>'), "the heading renders in the body");
+    assert.ok(
+      users.includes('data-active="false" href="#next-steps"'),
+      "the Next steps heading has its TOC entry like any other heading",
+    );
+    assert.ok(
+      users.includes('<source src="/images/demo.mp4" type="video/mp4"'),
+      "the video source is rewritten to its served path",
+    );
+    assert.ok(!users.includes("raw=true"), "GitHub's ?raw=true query is dropped");
+    // The raw-HTML boolean attributes must reach the static markup through
+    // the whole pipeline (sanitizer, MDX components, static render): browsers
+    // autoplay only a muted video, and React did not serialise `muted` in
+    // older server renderers.
+    const videoTag = /<video[^>]*>/.exec(users)?.[0] ?? "";
+    for (const attr of ["autoplay", "muted", "playsinline", "loop", "controls"]) {
+      assert.match(videoTag, new RegExp(`\\b${attr}=""`, "i"), `<video> keeps ${attr}`);
+    }
 
     // Every /_next/static/... reference in the stitched HTML must resolve to
     // a real file in out/: unionInto's byte-identity check keeps a same-named
@@ -224,6 +264,8 @@ test(
     for (const file of cssFiles) {
       const css = await readFile(path.join(outDir, file), "utf8");
       assert.ok(!css.includes("--fd-banner-height"), `${file} reserves a banner row`);
+      // Refer to the TOC note above: a hidden entry breaks the highlight path.
+      assert.ok(!css.includes("#nd-toc a[href="), `${file} targets an individual TOC entry`);
     }
 
     // Every non-latest pass emits an EMPTY api/search (its latestSource
@@ -274,6 +316,31 @@ test(
     assert.match(adminHtml, /href="\/admin\/licensing\/?"/);
     assert.match(archivedAdminHtml, /href="\/@0\.1\/admin\/licensing\/?"/);
     assert.doesNotMatch(archivedAdminHtml, /href="\/admin\/licensing\/?"/);
+
+    // Social cards: the image is the configured generator's URL, with the
+    // page's title and its section path, and the page names its own public
+    // URL — version prefix, base path from DOCS_SITE_URL, trailing slash.
+    // Next escapes the query separators into the attribute, so `&` reads
+    // `&amp;` here.
+    assert.match(
+      archivedUsersHtml,
+      /<meta property="og:image" content="https:\/\/example\.test\/og\?title=Managing\+users&amp;/,
+    );
+    assert.match(
+      archivedUsersHtml,
+      /badge=Administration\+%3E\+Managing\+users&amp;header=Coder\+Docs"/,
+    );
+    assert.match(
+      archivedUsersHtml,
+      /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/@0\.1\/admin\/users\/"/,
+    );
+    assert.match(archivedUsersHtml, /<meta name="twitter:card" content="summary_large_image"/);
+    assert.match(archivedUsersHtml, /<meta name="twitter:site" content="@coderhq"/);
+    assert.match(archivedUsersHtml, /<meta name="twitter:image:alt" content="Managing users"/);
+    assert.match(
+      usersHtml,
+      /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/admin\/users\/"/,
+    );
 
     // The banner is runtime-fed: the built page carries its mount and none of
     // its text, so a page opened without /versions.json shows nothing. Both

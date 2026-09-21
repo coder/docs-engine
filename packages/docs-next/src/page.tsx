@@ -1,10 +1,12 @@
-import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import { getMDXComponents } from "@coder/docs-ui";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { markdownTwinUrl } from "./llms.js";
-import { PageActions, type PageActionsOption } from "./page-actions.js";
+import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
+import type { PageActionsOption } from "./page-actions.js";
+import { PageHeader } from "./page-header.js";
 import type { DocsSource } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
@@ -31,6 +33,12 @@ export interface DocsPageOptions {
    * `PageActionsOption`. Defaults to the whole row.
    */
   pageActions?: PageActionsOption;
+  /**
+   * The Open Graph and Twitter card every page carries; refer to
+   * `OpenGraphOptions`. Omitted, a page emits no card tags at all, which is
+   * what an export whose readers cannot reach the image generator wants.
+   */
+  openGraph?: OpenGraphOptions;
 }
 
 export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}) {
@@ -44,8 +52,8 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     return (
       <DocsPage toc={page.data.toc} full={page.data.full}>
         <DocsTitle>{page.data.title}</DocsTitle>
-        <DocsDescription>{page.data.description}</DocsDescription>
-        <PageActions
+        <PageHeader
+          description={page.data.description}
           markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
           githubUrl={page.data.source_url}
           options={options.pageActions}
@@ -73,6 +81,12 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     return {
       title: page.data.title,
       description: page.data.description,
+      ...openGraphMetadata(options.openGraph, {
+        title: page.data.title,
+        description: page.data.description,
+        badge: sectionBadge(source, page.slugs),
+        segments: page.slugs,
+      }),
       // `<link rel="alternate" type="text/markdown">`: the page's plain-text
       // twin, so a reader that fetched the HTML finds it without knowing the
       // URL rule.

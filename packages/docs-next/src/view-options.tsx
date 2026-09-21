@@ -40,7 +40,7 @@ function ViewOptionItem({ link }: { link: ViewOptionLink }): ReactElement {
  * The page's "Open in ..." dropdown: the markdown twin, the assistants, and
  * the page's source on GitHub when it has one.
  *
- * The page URL each prompt names comes from `window.location` in the browser,
+ * The page URL the twin is resolved against comes from `window.location` in the browser,
  * never from the router: Next's pathname omits the site's configured
  * `basePath`, so a router-derived URL would send every assistant to a path
  * outside the deployment (`/admin/users/` rather than

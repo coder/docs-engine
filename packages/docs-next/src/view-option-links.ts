@@ -2,7 +2,10 @@
  * The links behind the page's "Open in ..." dropdown, as pure string work over
  * one absolute page URL.
  *
- * The assistant items each carry a prompt that names the page by its full URL,
+ * The assistant items each carry a prompt that names the page's Markdown twin
+ * by its full URL: the twin is the clean post-rendered text the site already
+ * publishes, so an assistant fetching it gets the content without the page
+ * shell. The twin is resolved against the page URL,
  * so the URL has to be the one a reader is actually looking at — including any
  * base path the site is mounted under. Next's router pathname omits the
  * configured `basePath`, so nothing here derives the URL from the router; the
@@ -65,7 +68,9 @@ export function viewOptionLinks({
   // absolute URL like every other one here even though the caller only knows
   // the twin as a root-relative path.
   const markdownHref = new URL(markdownUrl, pageUrl).href;
-  const prompt = `Read ${pageUrl}, I want to ask questions about it.`;
+  // The assistants read the twin, not the HTML page: it is the same content
+  // as clean Markdown, with every link carrying the base path.
+  const prompt = `Read ${markdownHref}, I want to ask questions about it.`;
   const links: ViewOptionLink[] = [
     { title: "View as Markdown", href: markdownHref, external: false },
     {
