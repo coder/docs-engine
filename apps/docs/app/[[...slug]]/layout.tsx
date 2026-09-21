@@ -1,5 +1,5 @@
 import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
-import { BetaBanner, VersionSwitcher } from "@coder/docs-ui";
+import { BetaBanner, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
@@ -57,13 +57,27 @@ export default async function VersionedLayout({
   // rendered above a 404, or a page with no title, gives null and the link
   // names the version alone.
   const bannerTitle = (resolved && source.getPage(resolved.slug)?.data.title) || null;
+  // Both the switcher and the banner read the router's /versions.json at
+  // runtime: a per-version build knows only itself, so its build-time options
+  // are one entry, and the document supplies the rest once it answers (the
+  // two share one fetch). Where there is no router, a preview or a raw
+  // deployment URL, the fetch fails and the build-time options stand.
+  const versionsUrl = `${basePath}/versions.json`;
   return (
     <DocsShell
       source={source}
-      sidebarBanner={<VersionSwitcher options={options} />}
+      sidebarBanner={
+        <RuntimeVersionSwitcher
+          options={options}
+          versionsUrl={versionsUrl}
+          currentVersionId={currentVersionId}
+          slug={resolved?.slug ?? []}
+          basePath={basePath}
+        />
+      }
       topBanner={
         <BetaBanner
-          versionsUrl={`${basePath}/versions.json`}
+          versionsUrl={versionsUrl}
           version={bannerVersion}
           title={bannerTitle}
           slug={resolved?.slug ?? []}

@@ -31,6 +31,13 @@ export { ErrorPage } from "./error-page.js";
 export { Copyright } from "./copyright.js";
 export { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";
 export {
+  RuntimeVersionSwitcher,
+  runtimeVersionHref,
+  versionSwitcherOptionsFromDocument,
+  type VersionsDocumentDevelopment,
+  type VersionsDocumentLine,
+} from "./runtime-version-switcher.js";
+export {
   fetchVersionsDocument,
   useVersionsDocument,
   type VersionsDocumentBanner,

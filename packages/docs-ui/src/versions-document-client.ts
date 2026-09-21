@@ -19,6 +19,8 @@ export interface VersionsDocumentShape {
   schemaVersion: 1;
   banner: VersionsDocumentBanner | null;
   lines: unknown[];
+  /** Every other field the document carries (`development`, `tags`, ...), for consumers to validate themselves. */
+  [extra: string]: unknown;
 }
 
 export type VersionsDocumentState =
