@@ -223,7 +223,8 @@ Once the environment above exists:
 ### Reconciler
 
 `reconcile-versions.yml` runs hourly, through `apps/docs/scripts/publish/reconcile.mjs`.
-Before its first run, create the tracking label it depends on: `gh label create docs-archive-drift`.
+Its first step checks that the `docs-publish` environment holds `DOCS_VERSIONS_WRITE_TOKEN`, `VERCEL_TEAM_ID`, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, and fails the run naming whichever is missing.
+It also creates the `docs-archive-drift` tracking label when it does not exist yet.
 `gh issue create --label` does not create a missing label; it fails the step instead.
 
 It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
