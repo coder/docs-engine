@@ -174,8 +174,10 @@ The archive needs two Vercel Blob stores in the team, created once from the dash
 - `docs-versions-mirror` — **public**.
   Holds the unprotected `/versions.json` mirror for consumers outside the docs host.
 
-Connect `docs-versions-archive` to the `coder-docs-router` project, for all environments, so the router's `@vercel/blob` SDK authenticates through OIDC with no token variable of its own (see `apps/router/README.md`).
-Copy each store's read-write token from its Settings tab; they become `BLOB_READ_WRITE_TOKEN` (archive) and `BLOB_READ_WRITE_TOKEN_MIRROR` (mirror) below.
+Connect `docs-versions-archive` to the `coder-docs-router` project, for all environments, without a token variable, so the router's `@vercel/blob` SDK authenticates through OIDC (see `apps/router/README.md`).
+A Blob read-write token exists only as the environment variable of a project connection, so keep an empty holder project, `docs-publish-tokens` (`vercel project add docs-publish-tokens --scope codercom`), that never deploys: connect both stores to it with the token variable ticked, then read the values with `vercel env pull` from a directory linked to that project (they cannot be revealed in the dashboard) and store them in the environment below as `BLOB_READ_WRITE_TOKEN` (archive) and `BLOB_READ_WRITE_TOKEN_MIRROR` (mirror).
+Vercel only lets a second connection *prefix* the variable name, so the holder project holds the mirror token as `MIRROR_BLOB_READ_WRITE_TOKEN`; the GitHub secret keeps the suffixed name the workflow reads.
+Disconnecting a store from the holder project revokes its token, so leave both connections in place.
 
 ### GitHub environment `docs-publish`
 
@@ -227,7 +229,9 @@ Its first step checks that the `docs-publish` environment holds `DOCS_VERSIONS_W
 It also creates the `docs-archive-drift` tracking label when it does not exist yet.
 `gh issue create --label` does not create a missing label; it fails the step instead.
 
-It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above the 2.9 floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
+Its floor is the oldest line in the manifest's support matrix (2.9 only when the matrix is empty), and it starts at most four publishes per run, `main` and lines before tags and newest first; the rest stays on the tracking issue for later runs, and everything below the floor is `backfill-versions.yml`'s job, in chunks, on demand.
+The first run against an empty archive once dispatched 230 builds at once and lost every Depot runner to it, which is what the cap is for.
+It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above that floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
 Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
 It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.

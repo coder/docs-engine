@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyDrift, parseLsRemote } from "./reconcile.mjs";
+import { classifyDrift, dispatchPlan, floorFromSupport, parseLsRemote } from "./reconcile.mjs";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -135,5 +135,24 @@ test("a clean archive produces an empty report", () => {
     floor: "2.9",
     engine: E1,
   });
-  assert.deepEqual(report, { publish: [], movedTags: [], orphans: [], engineDrift: [] });
+  assert.deepEqual(report, { floor: "2.9", publish: [], movedTags: [], orphans: [], engineDrift: [] });
+});
+
+test("the floor is the oldest supported line, numerically, or undefined without a matrix", () => {
+  assert.equal(floorFromSupport({ "2.36": "mainline", "2.29": "esr", "2.35": "stable" }), "2.29");
+  // "2.9" is older than "2.10": numeric, not lexicographic.
+  assert.equal(floorFromSupport({ "2.10": "stable", "2.9": "security" }), "2.9");
+  assert.equal(floorFromSupport({}), undefined);
+  assert.equal(floorFromSupport(undefined), undefined);
+});
+
+test("a dispatch plan publishes main and lines before tags, newest first, capped per run", () => {
+  const publish = ["v2.9.0", "release/2.9", "v2.36.4", "main", "release/2.36", "v2.10.1", "release/2.10"];
+  const { dispatch, deferred } = dispatchPlan(publish, 4);
+  assert.deepEqual(dispatch, ["main", "release/2.36", "release/2.10", "release/2.9"]);
+  assert.deepEqual(deferred, ["v2.36.4", "v2.10.1", "v2.9.0"]);
+  // No cap (or a non-positive one) dispatches everything, still ordered.
+  assert.deepEqual(dispatchPlan(publish, 0).deferred, []);
+  assert.deepEqual(dispatchPlan(publish, Number.NaN).dispatch.length, publish.length);
+  assert.deepEqual(dispatchPlan([], 4), { dispatch: [], deferred: [] });
 });

@@ -28,6 +28,10 @@ on:
         description: Dispatch publishes for drift
         type: boolean
         default: true
+      max_dispatch:
+        description: Publishes to start this run (main and lines first, then tags, newest first); 0 for no cap
+        type: number
+        default: 4
 
 permissions:
   contents: read
@@ -194,9 +198,15 @@ jobs:
           # but a workflow_dispatch from a branch would otherwise report every
           # version as drifted.
           ENGINE: ${{ github.workflow_sha }}
+          # The schedule has no inputs; four an hour is the steady-state cap.
+          # The floor is not passed: the script takes it from the manifest's
+          # support matrix (the oldest supported line), falling back to 2.9
+          # only when the matrix is empty. Everything below the floor is
+          # backfill-versions.yml's job, in chunks, on demand.
+          MAX_DISPATCH: ${{ inputs.max_dispatch || 4 }}
         run: |
           set -euo pipefail
-          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" | tee "$RUNNER_TEMP/report.json"
+          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --max-dispatch "$MAX_DISPATCH" | tee "$RUNNER_TEMP/report.json"
 
       - name: Dispatch publishes for drift
         id: dispatch
@@ -208,7 +218,9 @@ jobs:
         if: github.event_name == 'schedule' || inputs.dispatch
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISH: ${{ steps.drift.outputs.publish }}
+          # The capped, ordered slice of `publish`; the rest is reported on
+          # the tracking issue and picked up by later runs.
+          PUBLISH: ${{ steps.drift.outputs.dispatch }}
         run: |
           set -euo pipefail
           # Every status a run can sit in before or during execution;

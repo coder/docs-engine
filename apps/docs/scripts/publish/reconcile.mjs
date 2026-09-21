@@ -40,6 +40,51 @@ const atOrAbove = (id, floor) => {
   return a > fa || (a === fa && b >= fb);
 };
 
+// Numeric X.Y ordering (also X.Y.Z), newest first: "2.10" sorts above "2.9".
+const byVersionDesc = (x, y) => {
+  const a = x.split(".").map(Number);
+  const b = y.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (b[i] ?? 0) - (a[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+};
+
+/**
+ * The oldest line in the manifest's support matrix, as the reconciler's
+ * floor: the hourly job keeps *supported* versions in step with GitHub, and
+ * every tag below the matrix is history that `backfill-versions.yml` publishes
+ * in chunks on demand. Undefined when the matrix is empty, so the caller can
+ * fall back to an explicit floor.
+ */
+export function floorFromSupport(support) {
+  const lines = Object.keys(support ?? {}).filter((id) => /^\d+\.\d+$/.test(id));
+  if (lines.length === 0) return undefined;
+  return lines.sort(byVersionDesc).at(-1);
+}
+
+/**
+ * Which of the refs to publish this cycle, and in what order. `main` and the
+ * release lines carry the docs readers reach first, so they go ahead of
+ * tags; within each group newest first. The cap bounds one cycle's fan-out:
+ * the first run against an empty archive once dispatched 230 builds at once
+ * and lost every Depot runner to it. What is left over waits for the next
+ * hourly run, which sees it as still missing.
+ */
+export function dispatchPlan(publish, max) {
+  const main = publish.filter((ref) => ref === "main");
+  const lines = publish
+    .filter((ref) => ref.startsWith("release/"))
+    .sort((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
+  const tags = publish
+    .filter((ref) => ref.startsWith("v"))
+    .sort((x, y) => byVersionDesc(x.slice(1), y.slice(1)));
+  const ordered = [...main, ...lines, ...tags];
+  const limit = Number.isFinite(max) && max > 0 ? max : ordered.length;
+  return { dispatch: ordered.slice(0, limit), deferred: ordered.slice(limit) };
+}
+
 /**
  * A line or `main` whose manifest sha differs from GitHub's head is behind
  * only when its docs/ content actually differs. `main` and backport lines
@@ -87,7 +132,7 @@ export function classifyDrift({ refs, manifest: items, floor, engine, contentIds
     for (const line of manifest.lines.values()) if (line.engine && line.engine !== engine) engineDrift.push({ id: line.id, engine: line.engine });
     if (manifest.dev?.engine && manifest.dev.engine !== engine) engineDrift.push({ id: "main", engine: manifest.dev.engine });
   }
-  return { publish: [...publish], movedTags, orphans, engineDrift };
+  return { floor, publish: [...publish], movedTags, orphans, engineDrift };
 }
 
 function flag(args, name) {
@@ -106,10 +151,15 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
   const items = await readManifestItems({ token: need("DOCS_VERSIONS_WRITE_TOKEN"), teamId: need("VERCEL_TEAM_ID"), configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID") });
   const contentIdsPath = flag(args, "--content-ids");
   const contentIds = contentIdsPath ? JSON.parse(await readFile(contentIdsPath, "utf8")) : undefined;
-  const report = classifyDrift({ refs, manifest: items, floor: flag(args, "--floor") ?? "2.9", engine: flag(args, "--engine"), contentIds });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  const floor = flag(args, "--floor") ?? floorFromSupport(parseManifestItems(items).support) ?? "2.9";
+  const report = classifyDrift({ refs, manifest: items, floor, engine: flag(args, "--engine"), contentIds });
+  const plan = dispatchPlan(report.publish, Number(flag(args, "--max-dispatch") ?? 4));
+  process.stdout.write(`${JSON.stringify({ ...report, ...plan }, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) {
     const clean = report.publish.length + report.movedTags.length + report.orphans.length === 0;
-    await appendFile(process.env.GITHUB_OUTPUT, `publish=${JSON.stringify(report.publish)}\nclean=${clean}\n`);
+    await appendFile(
+      process.env.GITHUB_OUTPUT,
+      `publish=${JSON.stringify(report.publish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\n`,
+    );
   }
 }
