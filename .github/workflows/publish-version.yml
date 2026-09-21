@@ -18,8 +18,11 @@
 #             out the engine only, never the content, downloads the build
 #             artifact (static files; nothing from it is ever executed as
 #             code here), regenerates the plan from inputs.ref, then: (tag
-#             already published? stop) → upload → read back → one manifest
-#             write → mirror → cleanup → previous-mainline dispatch.
+#             already published? stop) → upload → read back → snapshot the
+#             manifest items about to change → one manifest write → smoke
+#             the public site for the new version (restoring the snapshot
+#             if it does not answer) → mirror → cleanup → previous-mainline
+#             dispatch.
 #
 # Order matters within `publish`: nothing a reader can reach changes before
 # the manifest write, and that write never happens for a prefix that failed
@@ -488,8 +491,14 @@ jobs:
             exit 1
           fi
 
-      - name: Write the manifest (one request)
+      - name: Build the manifest items and snapshot what they overwrite
+        # The snapshot is what the smoke check below restores if the router
+        # does not serve the new version. Taken before the write, from the
+        # store, for exactly the keys the write touches; a key the store has
+        # never held (a tag's first publish) has no previous value and is
+        # reported rather than rolled back.
         if: steps.existing.outputs.skipped != 'true'
+        id: snapshot
         working-directory: engine
         env:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
@@ -500,7 +509,53 @@ jobs:
           set -euo pipefail
           release=(); [[ -f "$RUNNER_TEMP/release.json" ]] && release=(--release "$RUNNER_TEMP/release.json")
           pnpm --filter @coder/docs-site --silent publish:items -- --plan "$RUNNER_TEMP/plan.json" --sha "$SHA" --engine "$ENGINE" --deployment "$URL" "${release[@]}" --out "$RUNNER_TEMP/items.json"
+          pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest-before.json"
+          keys=$(pnpm --filter @coder/docs-site --silent publish:rollback -- --current "$RUNNER_TEMP/manifest-before.json" --next "$RUNNER_TEMP/items.json" --out "$RUNNER_TEMP/previous-items.json")
+          echo "restorable=${keys:-none}"
+          echo "restorable=${keys:-}" >> "$GITHUB_OUTPUT"
+
+      - name: Write the manifest (one request)
+        if: steps.existing.outputs.skipped != 'true'
+        working-directory: engine
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
           pnpm --filter @coder/docs-manifest --silent manifest write --file "$RUNNER_TEMP/items.json"
+
+      - name: Check the public site serves the new version
+        # The manifest flip is the one step a reader can see, so it is the one
+        # step that gets checked from the reader's side: the version root, its
+        # bare form, and one bare page, through coder.com, with cache-busting
+        # queries, until two consecutive rounds answer 200 after the router's
+        # manifest cache has had its minute to refresh. The first
+        # archive-backed publish passed every check before this one and then
+        # served 500 on every page; this is what would have caught it.
+        if: steps.existing.outputs.skipped != 'true'
+        id: smoke
+        working-directory: engine/apps/docs
+        env:
+          DOCS_SITE_URL: https://coder.com/beta-docs
+          DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
+        run: |
+          set -euo pipefail
+          pnpm run --silent publish:smoke -- --plan "$RUNNER_TEMP/plan.json" --index "$RUNNER_TEMP/artifact/archive/_publish.json" --site-url "$DOCS_SITE_URL" --base-path "$DOCS_BASE_PATH"
+
+      - name: Restore the manifest items the failed check overwrote
+        if: failure() && steps.smoke.outcome == 'failure'
+        working-directory: engine
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          RESTORABLE: ${{ steps.snapshot.outputs.restorable }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$RESTORABLE" ]]; then
+            echo "::error::the public site does not serve the new version and the manifest held none of these keys before ($RUNNER_TEMP/items.json); nothing to restore, the new entries stay"
+            exit 1
+          fi
+          pnpm --filter @coder/docs-manifest --silent manifest write --file "$RUNNER_TEMP/previous-items.json"
+          echo "::error::the public site does not serve the new version; restored the previous manifest items: $RESTORABLE"
+          exit 1
 
       - name: Refresh the public mirror
         if: steps.existing.outputs.skipped != 'true'
