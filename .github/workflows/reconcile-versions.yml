@@ -199,11 +199,14 @@ jobs:
           # version as drifted.
           ENGINE: ${{ github.workflow_sha }}
           # The schedule has no inputs; four an hour is the steady-state cap.
+          # A manual run carries its own input, default 4, and `0` must reach
+          # the script as the documented "no cap": GitHub's `||` treats 0 as
+          # false, so the fallback is keyed on the event, not on the value.
           # The floor is not passed: the script takes it from the manifest's
           # support matrix (the oldest supported line), falling back to 2.9
           # only when the matrix is empty. Everything below the floor is
           # backfill-versions.yml's job, in chunks, on demand.
-          MAX_DISPATCH: ${{ inputs.max_dispatch || 4 }}
+          MAX_DISPATCH: ${{ github.event_name == 'schedule' && '4' || inputs.max_dispatch }}
         run: |
           set -euo pipefail
           pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --max-dispatch "$MAX_DISPATCH" | tee "$RUNNER_TEMP/report.json"
