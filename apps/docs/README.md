@@ -237,7 +237,8 @@ It also creates the `docs-archive-drift` tracking label when it does not exist y
 `gh issue create --label` does not create a missing label; it fails the step instead.
 
 Its floor is the oldest line in the manifest's support matrix (2.9 only when the matrix is empty), and it starts at most four publishes per run, `main` and lines before tags and newest first; the rest stays on the tracking issue for later runs, and everything below the floor is `backfill-versions.yml`'s job, in chunks, on demand.
-The first run against an empty archive once dispatched 230 builds at once and lost every Depot runner to it, which is what the cap is for.
+The first run against an empty archive once dispatched 230 builds at once, which is what the cap is for.
+Builds run on GitHub-hosted `ubuntu-latest` (16 GB); Depot's `depot-ubuntu-22.04-4` stays available as the `runner` input once the repository is enabled on Depot, whose runners have so far been assigned to this repository's jobs without ever connecting.
 It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above that floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
 Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.

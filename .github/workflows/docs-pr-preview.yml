@@ -17,8 +17,10 @@
 # pr_number before any other step checks out, builds, deploys, or calls an
 # API with them.
 #
-# Runner choice: this job compiles content and needs 16 GB of memory, so it
-# runs on Depot (`depot-ubuntu-22.04-4`) rather than `ubuntu-latest`.
+# Runner choice: GitHub-hosted `ubuntu-latest` (4 vCPU, 16 GB), which is what
+# compiling a version needs. Depot's `depot-ubuntu-22.04-4` is accepted as a
+# `runner` input for when the repository is enabled on Depot (see
+# publish-version.yml for why it is not the default).
 name: docs-pr-preview
 
 on:
@@ -39,7 +41,7 @@ on:
       runner:
         description: runs-on label; needs 16 GB of memory
         type: string
-        default: depot-ubuntu-22.04-4
+        default: ubuntu-latest
   workflow_dispatch:
     inputs:
       content_repository:
@@ -57,7 +59,7 @@ on:
       runner:
         description: runs-on label; needs 16 GB of memory
         type: string
-        default: depot-ubuntu-22.04-4
+        default: ubuntu-latest
 
 permissions:
   contents: read
