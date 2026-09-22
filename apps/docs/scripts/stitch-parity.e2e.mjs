@@ -89,6 +89,23 @@ test(
     assert.deepEqual(stitched, monolithic);
     assert.ok(stitched.includes("index.html"), "the latest version serves the root");
     assert.ok(stitched.includes("404.html"));
+    // The 404 is the docs site's own not-found page, rendered inside the
+    // docs shell of the version that shipped it (the latest, stitched last):
+    // the heading, coder.com's 404 artwork from public/brand/, the sidebar,
+    // and a way home. The router serves this same object for every miss in
+    // the archive, so what it carries is what a reader sees.
+    const notFound = await readFile(path.join(outDir, "404.html"), "utf8");
+    assert.match(notFound, /<h1[^>]*>Page not found<\/h1>/, "the not-found heading");
+    assert.match(notFound, /<img[^>]* src="\/brand\/404-bg\.webp"/, "the 404 artwork");
+    assert.ok(stitched.includes(path.join("brand", "404-bg.webp")), "the artwork ships");
+    assert.match(notFound, /<title>Page not found \| Coder Docs<\/title>/);
+    assert.match(notFound, /href="\/admin\/?"/, "the mainline's sidebar is in the 404 page");
+    assert.match(notFound, /<a href="\/"[^>]*>Go to the docs home<\/a>/, "the way home");
+    assert.equal(
+      await readFile(path.join(outDir, "_not-found", "index.html"), "utf8"),
+      notFound,
+      "_not-found/index.html is the same page as 404.html",
+    );
     assert.ok(stitched.includes(path.join("@0.1", "admin", "index.html")));
     assert.ok(stitched.includes(path.join("images", "logo.svg")), "public/ is copied once");
     // Videos ride along with images: the corpus embeds screencasts as raw
@@ -304,13 +321,32 @@ test(
     // Every navigation payload must carry its build id and no asset URL may
     // carry Vercel's skew-protection query, or the client router rejects the
     // payload and reloads the page on every click (next.config.mjs explains).
-    const payloads = stitchedFiles.filter((file) => file.endsWith("index.txt"));
+    // The payloads are the `index.txt` beside each page; the `__next.*.txt`
+    // files beside them are the per-segment prefetch data, a different
+    // format (`__next._index.txt`, the root segment, spells the id out as
+    // `buildId`), checked separately below.
+    const payloads = stitchedFiles.filter((file) => path.basename(file) === "index.txt");
     assert.ok(payloads.length > 0, "the export carries navigation payloads");
     for (const file of payloads) {
       const payload = await readFile(path.join(outDir, file), "utf8");
       const row0 = payload.split("\n").find((line) => line.startsWith("0:")) ?? "";
       assert.match(row0, /"b":"[A-Za-z0-9_-]+"/, `${file} names its build id`);
       assert.ok(!payload.includes("?dpl="), `${file} carries no deployment-id query`);
+    }
+    // The root segment ships as its own prefetch file rather than inlined
+    // into its child, because the root not-found page (the docs shell around
+    // the 404 body) travels in the root segment of every page: Next renders
+    // `app/not-found.tsx` into the root boundary's fallback, so each page's
+    // payload carries it. That is the price of a 404 with the sidebar; the
+    // file must still name the build and carry no skew query.
+    const rootSegments = stitchedFiles.filter(
+      (file) => path.basename(file) === "__next._index.txt",
+    );
+    assert.ok(rootSegments.length > 0, "the export outlines the root segment");
+    for (const file of rootSegments) {
+      const segment = await readFile(path.join(outDir, file), "utf8");
+      assert.match(segment, /"buildId":"[A-Za-z0-9_-]+"/, `${file} names its build id`);
+      assert.ok(!segment.includes("?dpl="), `${file} carries no deployment-id query`);
     }
 
     // The banner floats and reserves no layout space, so nothing in the built

@@ -12,6 +12,8 @@ The `latest` (mainline) release serves at the site root and every other version 
 2. `scripts/build-versions.mjs` runs `next build` once per version with every other version's `content/<id>` and `public/` moved aside, so each pass compiles one version's content and exports only its pages (the root for `latest`, `@<id>/…` otherwise).
    One version at a time peaks near 6 GB; the monolithic build of all versions needs more than 8 GB and is OOM-killed on a standard Vercel machine.
 3. The first pass (in latest-last order) is renamed directly into `out/` and the remaining passes are overlaid onto it, so the root files every pass emits (`404.html`, the search index) ship from the latest version, and `public/` is copied in once.
+   `404.html` and `_not-found/index.html` are `app/not-found.tsx`: the shared `NotFoundPage` inside the docs shell of the version that pass serves (`lib/versioned-shell.tsx`, the same shell the catch-all layout renders), so the stitched site's 404 carries the mainline's sidebar and an archived build's carries its own.
+   Next renders the root `not-found.tsx` into the root boundary of every page, so each page's HTML and navigation payload also carry the not-found tree (about 2.5 KB per page on the fixture; the sidebar tree itself is shared by reference within a payload) and the root segment ships as its own `__next._index.txt` prefetch file instead of being inlined into its child.
 
 `pnpm test:e2e` builds the offline fixture both ways and asserts the stitched site matches the monolithic export.
 

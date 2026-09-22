@@ -1,33 +1,9 @@
-import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
-import { BetaBanner, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
-import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
-import { versions } from "@/lib/versions";
-import {
-  normalizeBasePath,
-  singleVersionFromEnv,
-  versionAssetPrefix,
-} from "../../scripts/single-version.mjs";
+import { VersionedShell } from "@/lib/versioned-shell";
 
-// The static search index is emitted at api/search and, off the root, placed
-// under this version's prefix by scripts/archive-layout.mjs so the router
-// serves it from this version's archive prefix; the client fetches that path.
-const basePath = normalizeBasePath(process.env.DOCS_BASE_PATH);
-const single = singleVersionFromEnv(process.env);
-const searchFrom = `${(single && versionAssetPrefix(single, basePath)) ?? basePath}/api/search`;
-
-// The link back to the main site in the sidebar footer. Only the public
-// site's builds set DOCS_HOME_URL (the publisher's workflow, beside
-// DOCS_SITE_URL); a preview or a local build leaves it unset and renders no
-// link, since it has no public site to send a reader to.
-const homeUrl = process.env.DOCS_HOME_URL || undefined;
-
-// The sidebar tree follows the version the slug resolves to. The switcher in
-// the sidebar banner keeps the reader on the same page across a switch when
-// the target version has it; each option's href is resolved here on the
-// server from the sync's slug manifest (.generated/slug-manifest.json, via
-// versionHasSlug), so the client payload carries only the finished options
-// rather than every version's slug list.
+// The shell itself lives in lib/versioned-shell.tsx, shared with the
+// not-found page: Next renders `app/not-found.tsx` inside the root layout
+// alone, never inside this one, so both build the shell from the same code.
 export default async function VersionedLayout({
   params,
   children,
@@ -36,63 +12,5 @@ export default async function VersionedLayout({
   children: ReactNode;
 }) {
   const { slug } = await params;
-  const resolved = resolveSlug(versions, slug);
-  const source = (resolved && sourceFor(resolved.version.id)) ?? latestSource;
-  const currentVersionId =
-    resolved?.version.id ?? versions.find((version) => version.latest)?.id ?? "";
-  const options = versionSwitcherOptions(
-    versions,
-    currentVersionId,
-    resolved?.slug ?? [],
-    (version, pageSlug) => versionHasSlug(version.id, pageSlug),
-    basePath,
-  );
-  // The banner is fed by the router's /versions.json at runtime; the build
-  // contributes only the version and page it is rendering. `root` is the
-  // version marked latest, which in a single-version build is DOCS_VERSION_ROOT.
-  const bannerVersion = resolved
-    ? {
-        id: resolved.version.id,
-        channel: resolved.version.channel,
-        root: resolved.version.latest === true,
-      }
-    : null;
-  // The page title the banner's link names. `source` falls back to
-  // latestSource when the slug resolves to nothing, so the lookup is gated on
-  // `resolved` rather than asking the wrong version for the slug; a layout
-  // rendered above a 404, or a page with no title, gives null and the link
-  // names the version alone.
-  const bannerTitle = (resolved && source.getPage(resolved.slug)?.data.title) || null;
-  // Both the switcher and the banner read the router's /versions.json at
-  // runtime: a per-version build knows only itself, so its build-time options
-  // are one entry, and the document supplies the rest once it answers (the
-  // two share one fetch). Where there is no router, a preview or a raw
-  // deployment URL, the fetch fails and the build-time options stand.
-  const versionsUrl = `${basePath}/versions.json`;
-  return (
-    <DocsShell
-      source={source}
-      sidebarBanner={
-        <RuntimeVersionSwitcher
-          options={options}
-          versionsUrl={versionsUrl}
-          currentVersionId={currentVersionId}
-          slug={resolved?.slug ?? []}
-          basePath={basePath}
-        />
-      }
-      topBanner={
-        <BetaBanner
-          versionsUrl={versionsUrl}
-          version={bannerVersion}
-          title={bannerTitle}
-          slug={resolved?.slug ?? []}
-        />
-      }
-      homeUrl={homeUrl}
-      providerOptions={{ search: { from: searchFrom } }}
-    >
-      {children}
-    </DocsShell>
-  );
+  return <VersionedShell slug={slug}>{children}</VersionedShell>;
 }
