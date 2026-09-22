@@ -115,9 +115,11 @@ test("serveArchive streams an object with headers, honours If-None-Match, serves
     { get },
   );
   assert.equal(ok?.status, 200);
-  // The one archive path that rewrites a prefix in place (an emergency tag
-  // republish) is invisible through the SDK's cache, so reads must bypass it.
-  assert.equal(calls[0]?.options.useCache, false);
+  // Reads go through the Blob store's CDN cache: every key is immutable per
+  // publish, and the one in-place rewrite (an emergency tag republish) is
+  // covered by the store's own overwrite propagation. `useCache: false` would
+  // send every miss at the router's edge to origin storage.
+  assert.equal(calls[0]?.options.useCache, undefined);
   assert.equal(ok?.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(ok?.headers.get("etag"), '"e1"');
   assert.equal(await ok?.text(), "<html>ok</html>");

@@ -137,7 +137,7 @@ A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the 
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | `publish:plan`      | Turns a coder/coder ref into the publish plan: kind, id, label, root, mainline, support.                 |
 | `publish:items`     | Turns a plan plus the built prefix, sha, and engine commit into a manifest items file.                   |
-| `publish:upload`    | Uploads a laid-out export to `versions/<id>/<sha>/` in the archive store.                                |
+| `publish:upload`    | Uploads a laid-out export to `versions/<id>/<sha>/` in the archive store, immutable for a year.          |
 | `publish:verify`    | Reads the uploaded objects back and checks them against the publish index.                               |
 | `publish:mirror`    | Assembles `/versions.json` from the manifest and republishes it to the public mirror store.              |
 | `publish:cleanup`   | Deletes archive prefixes the manifest no longer references, after a seven-day grace period; never a tag. |
@@ -348,7 +348,10 @@ Every request for a page or a navigation payload reaches this deployment through
 `vercel.json` therefore marks HTML, payloads, and everything else that is not a fingerprinted asset `public, max-age=0, s-maxage=60, stale-while-revalidate=300`: browsers revalidate on every use, while Vercel's edges, including coder.com's in front of the rewrite, keep a copy for a minute and serve it while fetching a fresh one.
 `_next/static/` files carry content hashes in their names and are immutable for a year.
 A deploy is visible everywhere within a minute; inside that window a navigation payload from the old build makes the client fall back to a page load, which is the behaviour without caching.
-The router applies the same two rules to archive objects.
+The router applies the same two rules to archive objects, and serves them from a route handler rather than its middleware so that its own edge keeps the copy: Vercel's CDN never caches a middleware response.
+The archive objects themselves are uploaded with a one-year store TTL, pages and payloads included, because every key lives under `versions/<id>/<sha>/` and a publish never changes the bytes behind one; the router reads through the store's CDN and sets the client-facing `Cache-Control` above itself, so the TTL only decides whether a miss at the router's edge is answered by the store's CDN or by origin storage.
+Only `_publish.json` keeps a 60-second TTL: it is rewritten with new content when the previous mainline is republished under its `@<id>` layout, and only the publisher reads it.
+The emergency tag republish (`republish-lines.yml` with `tags: true`) rewrites archive keys in place; Vercel propagates an overwrite through the store's cache within 60 seconds whatever the object's TTL, the same minute the edge rule already tolerates.
 
 ### Client-side navigation on a static host
 

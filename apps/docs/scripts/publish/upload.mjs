@@ -55,6 +55,20 @@ function flag(args, name) {
 }
 
 /**
+ * How long the store's own CDN may keep an archive object. Every object lives
+ * under `versions/<id>/<sha>/`, so a publish never changes the bytes behind a
+ * key: a new commit is a new prefix, and a retry of the same commit re-uploads
+ * the same bytes. The router reads through that cache and sets the
+ * client-facing `Cache-Control` itself (pages revalidate at the edge every
+ * minute regardless of this value), so a year here only decides whether the
+ * router's misses are answered by the store's CDN or by origin storage. The
+ * one in-place rewrite, an emergency tag republish, is covered by the store's
+ * overwrite propagation, which Vercel documents at up to 60 seconds whatever
+ * the object's TTL.
+ */
+const ARCHIVE_OBJECT_MAX_AGE = 31536000;
+
+/**
  * What an object is uploaded with, derived from its key alone.
  *
  * `_publish.json` is written by the build job, which compiles untrusted
@@ -67,7 +81,7 @@ function flag(args, name) {
 export function uploadOptionsFor(file) {
   return {
     contentType: contentTypeFor(file),
-    cacheControlMaxAge: file.includes("_next/static/") ? 31536000 : 60,
+    cacheControlMaxAge: ARCHIVE_OBJECT_MAX_AGE,
   };
 }
 
@@ -157,7 +171,11 @@ export async function uploadDir({
     }
   }
   await Promise.all(Array.from({ length: concurrency }, (_, id) => worker(id)));
-  // The index goes last: its presence means every file above it is there.
+  // The index goes last: its presence means every file above it is there. It
+  // keeps a short TTL, unlike the objects above: it is the one key a prefix
+  // rewrites with different content (the previous mainline republished under
+  // its `@<id>` layout), and it is read back by the publisher, never by the
+  // router.
   await putWithRetry(`${prefix}/_publish.json`, JSON.stringify(index), {
     access: "private",
     addRandomSuffix: false,

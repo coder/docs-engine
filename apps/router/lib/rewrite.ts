@@ -44,6 +44,23 @@ export function stripRouterBasePath(pathname: string, basePath: string): string 
   return null;
 }
 
+export type RouterOwnRoute = "versions" | "favicon";
+
+/**
+ * Whether a base-path-relative pathname (from `stripRouterBasePath`) names one
+ * of the router's own routes rather than a version's content: `/versions.json`
+ * (with or without a stray trailing slash) or `/favicon.ico` (any case). The
+ * proxy rewrites these back to the root-mounted handlers before routing, and
+ * the archive route handler recognises them for the same reason, so the two
+ * cannot disagree about what belongs to the router itself.
+ */
+export function routerOwnRoute(relative: string | null): RouterOwnRoute | null {
+  if (relative === null) return null;
+  if (relative === "/versions.json" || relative === "/versions.json/") return "versions";
+  if (relative.toLowerCase() === "/favicon.ico") return "favicon";
+  return null;
+}
+
 export function planRewrite(
   url: URL,
   manifest: Manifest,
@@ -53,7 +70,10 @@ export function planRewrite(
   // archive deployment before calling this) pass it in as `target` so this
   // function does not re-run `resolveRoute` on the same request; callers that
   // have not resolved it yet simply omit the option.
-  const target = options.target !== undefined ? options.target : resolveRoute(url.pathname, manifest, { basePath: options.basePath });
+  const target =
+    options.target !== undefined
+      ? options.target
+      : resolveRoute(url.pathname, manifest, { basePath: options.basePath });
   if (!target) return null;
   const destination = new URL(target.path, target.deployment);
   // `resolveRoute` already rejects `//`- and `\`-carrying pathnames, but this

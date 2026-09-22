@@ -1,9 +1,21 @@
 # @coder/docs-router
 
 The router is the one production deployment readers will reach once the reverse proxy targets it.
-Its `proxy.ts` reads the version manifest from Global Config and rewrites every request to the version deployment the manifest names; `/versions.json` publishes the manifest without deployment URLs.
+It reads the version manifest from Global Config and answers every request from the version the manifest names; `/versions.json` publishes the manifest without deployment URLs.
 `/versions.json` also carries a `banner` field, the beta banner switch, read by the docs builds at runtime.
-It has no pages of its own beyond a 404 and a placeholder root shown only when no mainline is published.
+It has no pages of its own beyond a 404 and a placeholder root shown only when no mainline is published, both plain HTML from `lib/pages.ts`.
+
+The work is split between two pieces, by what Vercel's CDN will cache:
+
+- `proxy.ts`, the middleware, does only what must happen before routing: rewrites.
+  Under a configured base path it rewrites the router's own routes back to their root-mounted handlers, and a version whose manifest deployment is still a Vercel deployment URL is rewritten to that deployment with the bypass header.
+  Everything else — every archive-backed version and every unknown id — passes through untouched.
+- `app/[[...path]]/route.ts`, the catch-all route handler, serves archive-backed versions from the Blob store and the router's own 404 and placeholder pages.
+  It resolves the request on its own with the same `resolveRoute`, `stripRouterBasePath`, and `routerOwnRoute` the middleware uses, so the two cannot disagree and the handler stays correct if the middleware is ever retired.
+
+Vercel's CDN never caches a response produced by middleware, whatever its `Cache-Control`, so while the archive was served from `proxy.ts` the `s-maxage` on pages and payloads only ever produced a HIT at coder.com's edge, and every request that edge forwarded ran the function and read the store.
+A route handler's response is cached per its own `Cache-Control` and carries `x-vercel-cache`, so the router's own edge now answers repeat requests; middleware still runs first on every request, but a `next()` from it does not stop the CDN from serving the handler's cached response.
+The static `app/versions.json/route.ts` takes precedence over the catch-all, as Next's routing guarantees for a static segment; `lib/archive-handler.test.ts` and the smoke test both exercise the split.
 
 ## Routing rules
 
@@ -20,7 +32,7 @@ Assets are routed, not excluded: a page from version 2.36 loads chunks that exis
 ## Serving the Blob archive
 
 A manifest deployment whose host ends in `.blob.vercel-storage.com` is a private Blob archive prefix, not a Vercel deployment.
-The router recognises it by that host suffix and serves the request directly from the store instead of rewriting to it.
+The router recognises it by that host suffix and serves the request directly from the store, in the route handler, instead of rewriting to it.
 The object key is the deployment's own path prefix (its pathname, without the origin) joined with the request path mapped the same way a version's build output is published: a directory path serves its `index.html`, a page path without a trailing slash serves that same `index.html`, and files map to themselves.
 A bare page path is never redirected to the slash form: coder.com strips trailing slashes in front of this router, so a 308 adding one back would bounce every page between the two, and Next's proxy runtime rejects a relative `Location` outright (the failure that took the site down on the first archive-backed publish).
 Only `GET` and `HEAD` are served this way; any other method gets a 405 with `Allow: GET, HEAD`, and a `HEAD` gets the same headers as a `GET` with no body.
@@ -28,6 +40,9 @@ A miss falls through to the router's own 404 page, the same as an unknown versio
 Every 200 and 304 response carries the same security header set `apps/docs/vercel.json` applies to its own output — `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy` (a stricter sandboxing policy for `.svg` files) — plus a cache rule: `public, max-age=31536000, immutable` for a `_next/static/` asset that is the version's own build output (immediately under its prefix, or under at most two more segments — a base path and the `@<id>` segment) and `public, max-age=0, s-maxage=60, stale-while-revalidate=300` for everything else: browsers revalidate on every use, while the edges in front of the router keep a copy for a minute and serve it while refreshing, so a reader is answered from the nearest edge rather than by a function call and a store read.
 `Content-Type` and `ETag` come straight from the blob on a 200; a 304 (a client's `If-None-Match` matched the blob's ETag) carries no `Content-Type` at all, since the value it would otherwise reuse cannot be trusted to still be right and some caches would adopt it.
 An empty `ETag` from the store is omitted rather than echoed.
+The 404 page carries the same short-lived cache rule as a page, so a probe for a version that is not published is answered from the edge too; a version published after that is visible within the minute the manifest cache already imposes.
+The 503 is never cached.
+Reads go through the Blob store's own CDN cache (the SDK's default, rather than `useCache: false`, which would fetch from origin storage on every miss at the router's edge): the publisher uploads every archive object with a one-year TTL, since a key under `versions/<id>/<sha>/` never changes content, and the one in-place rewrite (an emergency tag republish) is covered by the store's overwrite propagation, which Vercel documents at up to 60 seconds regardless of the object's TTL.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
 Connecting a store to a project is what supplies both `BLOB_STORE_ID` and the OIDC credential the SDK reads on its own; nothing under `apps/router` names either one.
 Items whose deployment is still a Vercel deployment URL are unaffected and keep going through the existing rewrite path.
