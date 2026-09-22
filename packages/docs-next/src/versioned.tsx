@@ -8,6 +8,7 @@ import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
+import { docsPageSlots, tableOfContent } from "./toc-options.js";
 import { pageToc } from "./toc.js";
 import type { DocsSource } from "./types.js";
 import { resolveSlug, versionPrefix, versionStaticParams } from "./version-routing.js";
@@ -84,6 +85,8 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
       <DocsPage
         toc={pageToc(found.page.data.toc, { maxDepth: found.page.data.toc_depth })}
         full={found.page.data.full}
+        tableOfContent={tableOfContent}
+        slots={docsPageSlots}
       >
         <DocsTitle>{found.page.data.title}</DocsTitle>
         <PageHeader

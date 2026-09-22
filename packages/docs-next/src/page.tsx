@@ -7,6 +7,7 @@ import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
+import { docsPageSlots, tableOfContent } from "./toc-options.js";
 import { pageToc } from "./toc.js";
 import type { DocsSource } from "./types.js";
 
@@ -57,6 +58,8 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
       <DocsPage
         toc={pageToc(page.data.toc, { maxDepth: page.data.toc_depth })}
         full={page.data.full}
+        tableOfContent={tableOfContent}
+        slots={docsPageSlots}
       >
         <DocsTitle>{page.data.title}</DocsTitle>
         <PageHeader
