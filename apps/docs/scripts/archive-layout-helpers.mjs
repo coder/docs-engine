@@ -212,7 +212,15 @@ const TYPES = new Map([
   [".jpeg", "image/jpeg"],
   [".gif", "image/gif"],
   [".webp", "image/webp"],
+  [".avif", "image/avif"],
   [".ico", "image/x-icon"],
+  // The corpus's screencasts, shipped like images by the sync
+  // (VIDEO_EXTENSIONS in @coder/docs-config). Served as octet-stream, Safari
+  // refuses to play them and no browser can seek; the real type also lets
+  // the store answer range requests as video.
+  [".mp4", "video/mp4"],
+  [".webm", "video/webm"],
+  [".mov", "video/quicktime"],
   [".woff2", "font/woff2"],
   [".woff", "font/woff"],
   [".xml", "application/xml"],
