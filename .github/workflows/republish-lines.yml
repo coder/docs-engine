@@ -48,10 +48,15 @@ jobs:
         with:
           node-version: 22
       - name: Install and build the manifest package
+        # Through turbo, so the manifest package's workspace dependency
+        # (@coder/docs-config) is built first; `pnpm --filter <pkg> build`
+        # alone compiles the one package against a dist that does not exist
+        # yet and fails with TS2307, which is how the first run of this
+        # workflow died before dispatching anything.
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile
-          pnpm --filter @coder/docs-manifest build
+          pnpm turbo run build --filter=@coder/docs-manifest
       - id: list
         env:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
