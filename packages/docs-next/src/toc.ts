@@ -19,13 +19,12 @@ export interface PageTocOptions {
 }
 
 /**
- * The entries of `toc` at or above `maxDepth`, in their original order. Both
- * page factories apply this before handing the table of contents to
- * `DocsPage`, so the desktop list and the mobile popover, which share that
- * prop, agree. The filter runs at render time rather than in the remark
- * pipeline: every heading keeps its id, so a deep link to an h4 still lands,
- * and the Markdown twins and `llms.txt`, which never see the TOC, are
- * untouched.
+ * The entries of `toc` at or above `maxDepth`, in their original order.
+ * `DocsArticle` applies this once and hands the result to `DocsPage` and to the
+ * inline small-screen list, so every rendering of the table of contents
+ * agrees. The filter runs at render time rather than in the remark pipeline:
+ * every heading keeps its id, so a deep link to an h4 still lands, and the
+ * Markdown twins and `llms.txt`, which never see the TOC, are untouched.
  *
  * Fumadocs draws the highlight as one path through every rendered entry's
  * box, so an entry has to leave the data like this; hiding a rendered entry

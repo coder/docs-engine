@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DocVersion } from "@coder/docs-config";
-import { DocsPage } from "fumadocs-ui/layouts/docs/page";
-import { docsPageSlots, tableOfContent } from "./toc-options.js";
+import { DocsArticle } from "./article.js";
 import type { DocsSource } from "./types.js";
 import { createVersionedDocs } from "./versioned.js";
 
@@ -63,7 +62,7 @@ test("a page's metadata links its markdown twin under the version's own prefix",
   assert.equal(latest.alternates?.types?.["text/markdown"], "/beta-docs/guide.md");
 });
 
-test("a versioned page hands Fumadocs the same one-entry TOC options and slots as an unversioned one", async () => {
+test("a versioned page renders through the same DocsArticle as an unversioned one", async () => {
   const page = {
     slugs: ["guide"],
     data: { title: "Guide", description: "Get started.", toc: [] },
@@ -73,12 +72,10 @@ test("a versioned page hands Fumadocs the same one-entry TOC options and slots a
   const route = createVersionedDocs({ versions, source: withPage });
   const element = (await route.Page({ params: Promise.resolve({ slug: ["@2.19", "guide"] }) })) as {
     type: unknown;
-    props: { tableOfContent?: { single?: boolean }; slots?: unknown };
+    props: { page?: unknown };
   };
-  assert.equal(element.type, DocsPage);
-  assert.equal(element.props.tableOfContent, tableOfContent);
-  assert.equal(element.props.tableOfContent?.single, true);
-  assert.equal(element.props.slots, docsPageSlots);
+  assert.equal(element.type, DocsArticle);
+  assert.equal(element.props.page, page.data);
 });
 
 test("server mode enables dynamicParams for on-demand refs", () => {

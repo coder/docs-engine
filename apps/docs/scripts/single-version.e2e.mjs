@@ -160,6 +160,17 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(!files.some((f) => f.startsWith("beta-docs/_next/")), "no unprefixed _next");
   const html = await readFile(path.join(out, "beta-docs", "@0.1", "admin", "index.html"), "utf8");
   assert.match(html, /\/beta-docs\/@0\.1\/_next\/static\//, "asset URLs carry the asset prefix");
+  // The small-screen TOC is the inline list under the title, in the static
+  // markup of the published page; fumadocs' sticky popover is not rendered.
+  // The users page is the fixture with headings in its TOC (the admin index
+  // keeps its headings inside a tabs block, which the TOC leaves out).
+  const usersHtml = await readFile(
+    path.join(out, "beta-docs", "@0.1", "admin", "users", "index.html"),
+    "utf8",
+  );
+  assert.match(usersHtml, /<details data-inline-toc=""[^>]*>\s*<summary[^>]*>On this page/);
+  assert.doesNotMatch(usersHtml, /data-toc-popover/, "the sticky TOC popover is gone");
+  assert.doesNotMatch(html, /data-toc-popover/, "no page renders the sticky TOC popover");
   assert.doesNotMatch(html, /"\/_next\/static\//, "no root-relative asset URLs");
   assert.match(
     html,
