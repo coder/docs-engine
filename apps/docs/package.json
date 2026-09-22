@@ -21,6 +21,7 @@
     "test:e2e:stitch": "node --test scripts/stitch-parity.e2e.mjs",
     "test:e2e:single": "node --import tsx scripts/single-version.e2e.mjs",
     "lint": "biome lint .",
+    "perf:probe": "node scripts/perf-probe.mjs",
     "publish:plan": "node --import tsx scripts/publish/plan.mjs",
     "publish:items": "node --import tsx scripts/publish/items.mjs",
     "publish:upload": "node --import tsx scripts/publish/upload.mjs",
