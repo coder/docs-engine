@@ -445,10 +445,15 @@ test("BetaBanner leads with the default message and names the page in the link",
   // A long page title wraps inside the floating card instead of being clipped.
   assert.match(link?.getAttribute("class") ?? "", /\bbreak-words\b/);
   assert.doesNotMatch(link?.getAttribute("class") ?? "", /\btruncate\b/);
-  assert.match(
-    container.querySelector('[role="region"] button')?.getAttribute("class") ?? "",
-    /\bshrink-0\b/,
-  );
+  // The dismiss control is pinned to the card's corner with a fixed square hit
+  // area, so wrapping text never moves or shrinks it, and it shows an icon
+  // glyph (hidden from assistive technology; the button's label names it)
+  // rather than a bare text character.
+  const dismiss = container.querySelector('[role="region"] button');
+  assert.match(dismiss?.getAttribute("class") ?? "", /\babsolute\b/);
+  assert.match(dismiss?.getAttribute("class") ?? "", /\bsize-7\b/);
+  assert.equal(dismiss?.textContent, "");
+  assert.equal(dismiss?.querySelector("svg")?.getAttribute("aria-hidden"), "true");
 
   // A manifest message replaces the lead; the link text is ours either way.
   resetVersionsDocumentCache();

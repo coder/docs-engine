@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "@phosphor-icons/react/ssr";
 import { useMemo, useState } from "react";
 import { useVersionsDocument, type VersionsDocumentBanner } from "./versions-document-client.js";
 
@@ -244,7 +245,15 @@ export function BetaBanner({
       // load and adds its height to a layout that already fills the viewport,
       // which gave short pages a scrollbar. A fixed element takes no space,
       // so its arrival moves nothing and reserves nothing.
-      className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 rounded border border-fd-border bg-fd-accent px-4 py-3 text-sm text-fd-accent-foreground shadow-lg"
+      //
+      // `w-fit` sizes the card to its sentence and link instead of stretching
+      // it to the `max-w-2xl` cap, which left a wide empty tail after the
+      // dismiss control on desktop; the cap and the viewport insets still bound
+      // it, so a long link wraps rather than overflowing on a phone. `mx-auto`
+      // keeps the fitted card centered in the column. The right padding
+      // reserves the corner the dismiss button is pinned into, so the link
+      // never runs under it.
+      className="fixed inset-x-4 bottom-4 z-40 mx-auto flex w-fit max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 rounded border border-fd-border bg-fd-accent py-3 pr-12 pl-4 text-sm text-fd-accent-foreground shadow-lg"
     >
       {/*
         The card wraps, so the message stays visible at every width instead of
@@ -267,16 +276,26 @@ export function BetaBanner({
       >
         {betaBannerLinkText(version, title)}
       </a>
+      {/*
+        Pinned to the card's top-right corner rather than flowing after the
+        link, so it sits where a dismiss control is expected no matter how the
+        text wraps, and given a fixed 28px square so the hit area is the same
+        on every line length. The glyph is Phosphor's X, the family the
+        controls we draw ourselves use (see `icons.tsx`); it replaces a bare
+        "×" text character, which rendered at the font's size and weight and
+        matched no icon on the page. The button's `aria-label` carries the
+        name, so the glyph is hidden from assistive technology.
+      */}
       <button
         type="button"
         aria-label="Dismiss the beta documentation notice"
-        className="ml-2 shrink-0 rounded px-2 py-1 hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
+        className="absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
         onClick={() => {
           writeDismissed(store, key);
           setDismissedKey(key);
         }}
       >
-        ×
+        <X className="size-4" aria-hidden />
       </button>
     </div>
   );
