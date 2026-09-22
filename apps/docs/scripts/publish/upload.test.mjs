@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { BlobServiceRateLimited } from "@vercel/blob";
-import { SHED_FLOOR, assertArchivePrefix, uploadDir, uploadOptionsFor } from "./upload.mjs";
+import {
+  DEFAULT_UPLOAD_CONCURRENCY,
+  SHED_FLOOR,
+  assertArchivePrefix,
+  uploadConcurrency,
+  uploadDir,
+  uploadOptionsFor,
+} from "./upload.mjs";
 
 const sha = "5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
 
@@ -302,4 +309,54 @@ test("a put failure that is not a rate limit still stops the upload at once, wit
   );
   assert.equal(store.attempts.get(`${prefix}/${files[1]}`), 1);
   assert.deepEqual(sheds, []);
+});
+
+// The workflow sets DOCS_UPLOAD_CONCURRENCY from a repository variable so a
+// store's rate limits can be probed on a real publish; a bad value must fail
+// loudly rather than quietly change every publish.
+test("uploadConcurrency reads DOCS_UPLOAD_CONCURRENCY and defaults to 16", () => {
+  assert.equal(uploadConcurrency({}), DEFAULT_UPLOAD_CONCURRENCY);
+  assert.equal(uploadConcurrency({ DOCS_UPLOAD_CONCURRENCY: "" }), 16);
+  assert.equal(uploadConcurrency({ DOCS_UPLOAD_CONCURRENCY: "32" }), 32);
+  assert.equal(uploadConcurrency({ DOCS_UPLOAD_CONCURRENCY: "64" }), 64);
+});
+
+test("uploadConcurrency refuses anything but a whole number of at least 1", () => {
+  for (const raw of ["0", "-4", "1.5", "sixteen", " 16", "0x10"]) {
+    assert.throws(
+      () => uploadConcurrency({ DOCS_UPLOAD_CONCURRENCY: raw }),
+      /DOCS_UPLOAD_CONCURRENCY/,
+      `accepted ${raw}`,
+    );
+  }
+});
+
+test("uploadDir runs at most `concurrency` puts at once", async () => {
+  const files = Array.from({ length: 12 }, (_, i) => `p${i}.html`);
+  const dir = await mkdtemp(path.join(tmpdir(), "docs-upload-"));
+  for (const file of files) await writeFile(path.join(dir, file), "<!doctype html>");
+  await writeFile(
+    path.join(dir, "_publish.json"),
+    JSON.stringify({ version: 1, files: files.map((f) => entry(f)) }),
+  );
+  let inFlight = 0;
+  let peak = 0;
+  const blobPut = async (key) => {
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight -= 1;
+    return { url: `https://store.private.blob.vercel-storage.com/${key}` };
+  };
+
+  const result = await uploadDir({
+    dir,
+    prefix: `versions/main/${sha}`,
+    token: "t",
+    concurrency: 4,
+    blobPut,
+  });
+
+  assert.equal(result.count, 12);
+  assert.equal(peak, 4);
 });

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
+  clearNextDir,
   countPages,
   dirSize,
   holdPaths,
@@ -66,7 +67,10 @@ test("holdPaths moves existing paths aside and restorePaths brings them back int
 
   await restorePaths(moves);
   assert.equal(await readFile(path.join(dir, "content/2.37/index.md"), "utf8"), "latest");
-  assert.equal(await readFile(path.join(dir, "content/release/2.36/index.md"), "utf8"), "nested id");
+  assert.equal(
+    await readFile(path.join(dir, "content/release/2.36/index.md"), "utf8"),
+    "nested id",
+  );
   assert.equal(await readFile(path.join(dir, "public/images/logo.svg"), "utf8"), "<svg/>");
 });
 
@@ -80,7 +84,10 @@ test("holdPaths keeps two paths with the same basename apart", async () => {
   assert.equal(moves.length, 2);
   assert.notEqual(moves[0].to, moves[1].to);
   await restorePaths(moves);
-  assert.equal(await readFile(path.join(dir, "other/main/index.md"), "utf8"), "something else called main");
+  assert.equal(
+    await readFile(path.join(dir, "other/main/index.md"), "utf8"),
+    "something else called main",
+  );
 });
 
 test("holdPaths rejects a non-ENOENT stat failure instead of silently skipping it", async () => {
@@ -121,10 +128,7 @@ test("unionInto accepts a _next/ chunk that collides with identical bytes", asyn
 
   await unionInto(out, [path.join(dir, "stage", "a"), path.join(dir, "stage", "b")]);
 
-  assert.equal(
-    await readFile(path.join(out, "_next/static/chunks/x.js"), "utf8"),
-    "same bytes",
-  );
+  assert.equal(await readFile(path.join(out, "_next/static/chunks/x.js"), "utf8"), "same bytes");
 });
 
 test("unionInto rejects a _next/ chunk that collides with different bytes", async () => {
@@ -188,4 +192,34 @@ test("dirSize sums the bytes of every file under dir, recursively", async () => 
 test("dirSize returns 0 for an empty directory", async () => {
   await mkdir(path.join(dir, "empty"), { recursive: true });
   assert.equal(await dirSize(path.join(dir, "empty")), 0);
+});
+
+// The publisher restores one Turbopack cache per version into .next/cache
+// before a single-version build; a multi-version build must still start every
+// pass cold, because a cache from a different graph costs more than it saves.
+test("clearNextDir keeps .next/cache and removes everything else when asked", async () => {
+  await write(".next/cache/turbopack/db", "warm");
+  await write(".next/server/app/index.html", "stale");
+  await write(".next/BUILD_ID", "stale");
+
+  await clearNextDir(path.join(dir, ".next"), { keepCache: true });
+
+  assert.equal(await exists(".next/cache/turbopack/db"), true);
+  assert.equal(await exists(".next/server"), false);
+  assert.equal(await exists(".next/BUILD_ID"), false);
+});
+
+test("clearNextDir removes the whole directory, cache included, when not asked to keep it", async () => {
+  await write(".next/cache/turbopack/db", "warm");
+  await write(".next/BUILD_ID", "stale");
+
+  await clearNextDir(path.join(dir, ".next"), { keepCache: false });
+
+  assert.equal(await exists(".next"), false);
+});
+
+test("clearNextDir tolerates a missing .next either way", async () => {
+  await clearNextDir(path.join(dir, ".next"), { keepCache: true });
+  await clearNextDir(path.join(dir, ".next"), { keepCache: false });
+  assert.equal(await exists(".next"), false);
 });

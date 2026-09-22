@@ -4,25 +4,33 @@
 # Two jobs, split so the job that compiles untrusted content never holds a
 # write-scoped secret:
 #
-#   build   — no secrets but the optional engine read token. Resolves the
-#             ref, checks out the content at that commit, runs the engine's
-#             plugin chain over it (`next build`), lays the export out, and
-#             uploads the laid-out export — content only, never control
-#             data — as a workflow artifact. A build task that can run
-#             arbitrary code from `coder/coder` never sees
-#             BLOB_READ_WRITE_TOKEN, the mirror token, or the manifest
-#             write token, and nothing it could rewrite on disk after it
-#             runs (e.g. plan.json) is trusted downstream: `publish`
-#             regenerates the plan itself from the engine-only checkout.
+#   build   — no secrets but the optional engine read token. Compiles the
+#             engine's workspace packages from the engine-only checkout and
+#             uploads their dist/ as one artifact, with a digest of it
+#             recorded as a step output, both BEFORE any untrusted content
+#             is on disk. Then resolves the ref, checks out the content at
+#             that commit, runs the engine's plugin chain over it (`next
+#             build`), lays the export out, and uploads the laid-out export
+#             — content only, never control data — as a second artifact. A
+#             build task that can run arbitrary code from `coder/coder`
+#             never sees BLOB_READ_WRITE_TOKEN, the mirror token, or the
+#             manifest write token, and nothing it could rewrite on disk
+#             after it runs (e.g. plan.json, or packages/*/dist) is trusted
+#             downstream: `publish` regenerates the plan itself from the
+#             engine-only checkout and accepts the packages artifact only
+#             when it hashes to the digest recorded before the content
+#             checkout.
 #   publish — needs: build, bound to the docs-publish environment. Checks
-#             out the engine only, never the content, downloads the build
-#             artifact (static files; nothing from it is ever executed as
-#             code here), regenerates the plan from inputs.ref, then: (tag
-#             already published? stop) → upload → read back → snapshot the
-#             manifest items about to change → one manifest write → smoke
-#             the public site for the new version (restoring the snapshot
-#             if it does not answer) → mirror → cleanup → previous-mainline
-#             dispatch.
+#             out the engine only, never the content, restores the packages
+#             artifact in place of compiling packages/* a second time (and
+#             refuses it unless its digest matches `build`'s recorded one),
+#             downloads the content artifact (static files; nothing from it
+#             is ever executed as code here), regenerates the plan from
+#             inputs.ref, then: (tag already published? stop) → upload →
+#             read back → snapshot the manifest items about to change → one
+#             manifest write → smoke the public site for the new version
+#             (restoring the snapshot if it does not answer) → mirror →
+#             cleanup → previous-mainline dispatch.
 #
 # Order matters within `publish`: nothing a reader can reach changes before
 # the manifest write, and that write never happens for a prefix that failed
@@ -137,6 +145,7 @@ jobs:
       kind: ${{ steps.plan.outputs.kind }}
       id: ${{ steps.plan.outputs.id }}
       root: ${{ steps.plan.outputs.root }}
+      dist_digest: ${{ steps.packages.outputs.dist_digest }}
     env:
       DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
     steps:
@@ -235,10 +244,39 @@ jobs:
           pnpm install --frozen-lockfile
 
       - name: Build the workspace packages
+        # This step, and the upload right after it, run before the content
+        # checkout below, so what they produce is a pure function of the
+        # engine at github.workflow_sha. The digest is recorded as a step
+        # output here for the same reason needs.build.outputs.kind/id/root
+        # are trusted: the Actions service captures $GITHUB_OUTPUT when the
+        # step completes, and no later step's filesystem tampering (a
+        # malicious page rewriting packages/*/dist during `next build`) can
+        # change an output already recorded. `publish` recomputes the same
+        # digest over the downloaded artifact and refuses a mismatch, so the
+        # only package code it ever runs is what tsc emitted from the trusted
+        # checkout — byte for byte what it used to compile itself.
+        id: packages
         working-directory: engine
         run: |
           set -euo pipefail
           pnpm turbo run build --filter='./packages/*'
+          # Keep this command identical to the one in `publish`'s "Check the
+          # restored packages" step: same file set, same order, same paths.
+          digest=$(find packages -mindepth 3 -type f -path 'packages/*/dist/*' -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          echo "dist_digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "packages/*/dist digest $digest"
+
+      - name: Upload the built packages as a workflow artifact
+        # Uploaded before the content checkout, so the bytes are the ones the
+        # step above hashed; `publish` checks that anyway. Same retention as
+        # the content artifact below: re-running only `publish` must find
+        # both or neither.
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: packages-${{ steps.resolve.outputs.sha }}
+          path: engine/packages/*/dist
+          retention-days: 3
+          if-no-files-found: error
 
       - name: Plan the publish
         id: plan
@@ -261,6 +299,35 @@ jobs:
           sparse-checkout: docs
           sparse-checkout-cone-mode: true
           persist-credentials: false
+
+      - name: Restore this version's Turbopack cache
+        # `next build` keeps Turbopack's persistent cache under .next/cache,
+        # and build-versions.mjs keeps that directory across a single-version
+        # build (only there: a multi-pass build still starts each pass cold).
+        # Safe to restore because: the cache is written and read by this same
+        # job, in this same repository, for this same version id — the key
+        # carries the version id, the content commit, and the engine commit,
+        # and the only fallback is an earlier cache of the SAME version id
+        # (`next-<id>-`, where the trailing dash keeps `2.3-` from matching
+        # `2.37-`), so no version ever builds on another version's cache and
+        # a frozen tag can never pick up a line's. A cache poisoned by
+        # untrusted content could therefore only affect later builds of the
+        # version that content already authors, which is the design (see
+        # apps/docs/README.md, "What read-back verification proves"). No
+        # write-scoped secret is involved: the cache API uses the job's own
+        # runtime token. An exact key hit means this commit was built before
+        # and nothing is saved again; a fallback hit saves under the new key.
+        # Tags skip it: a tag is built once, so a cache saved for it would
+        # never be read, and a backfill of hundreds of tags would evict the
+        # caches main and the lines do reuse (the repository shares a 10 GB
+        # cache budget, LRU-evicted).
+        if: steps.plan.outputs.kind != 'tag'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engine/apps/docs/.next/cache
+          key: next-${{ steps.plan.outputs.id }}-${{ steps.resolve.outputs.sha }}-${{ github.workflow_sha }}
+          restore-keys: |
+            next-${{ steps.plan.outputs.id }}-
 
       - name: Build and lay out the version
         working-directory: engine
@@ -298,9 +365,11 @@ jobs:
 
       - name: Upload the built version as a workflow artifact
         # Invariant: this artifact carries content only, never control
-        # data. It is exactly the laid-out export this job built from
-        # untrusted input — nothing that decides *what the manifest write
-        # says* travels through it. `publish` regenerates plan.json itself,
+        # data and never code `publish` runs (the packages artifact above is
+        # the one exception to "nothing from an artifact is executed", and
+        # it is gated by the digest check in `publish`). It is exactly the
+        # laid-out export this job built from untrusted input — nothing that
+        # decides *what the manifest write says* travels through it. `publish` regenerates plan.json itself,
         # from the engine-only checkout, rather than trusting a copy that
         # sat on disk while `next build` ran over that untrusted input in
         # this same job.
@@ -356,17 +425,49 @@ jobs:
         with:
           node-version: 22
 
+      - name: Restore the built packages
+        # In place of compiling packages/* a second time at the same commit.
+        # Restored before `pnpm install`, so the install finds
+        # packages/docs-manifest/dist/cli.js and links the docs-manifest bin
+        # instead of warning that it cannot. Nothing here is executed until
+        # the digest check below has passed: download and install only write
+        # files (the workspace packages declare no lifecycle scripts).
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: packages-${{ needs.build.outputs.sha }}
+          path: engine/packages
+
+      - name: Check the restored packages against the build job's digest
+        # The artifact was uploaded by a job that goes on to run untrusted
+        # code, so it is not trusted on its own: it is accepted only if it
+        # hashes to the digest `build` recorded as a step output before it
+        # checked out any content. See that job's "Build the workspace
+        # packages" step for why the recorded output cannot be tampered with
+        # after the fact.
+        working-directory: engine
+        env:
+          EXPECTED: ${{ needs.build.outputs.dist_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || { echo "build recorded no packages digest; refusing to run restored code" >&2; exit 1; }
+          # Keep this command identical to the one in `build`'s "Build the
+          # workspace packages" step.
+          digest=$(find packages -mindepth 3 -type f -path 'packages/*/dist/*' -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          if [[ "$digest" != "$EXPECTED" ]]; then
+            echo "restored packages/*/dist hashes to $digest but build recorded $EXPECTED; refusing to run it" >&2
+            exit 1
+          fi
+          [[ -f packages/docs-manifest/dist/cli.js ]] || { echo "packages/docs-manifest/dist/cli.js is missing from the restored packages" >&2; exit 1; }
+          echo "restored packages/*/dist match the build job's digest $digest"
+
       - name: Install dependencies
         working-directory: engine
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile
-
-      - name: Build the workspace packages
-        working-directory: engine
-        run: |
-          set -euo pipefail
-          pnpm turbo run build --filter='./packages/*'
+          # The bin must resolve to the restored dist; a missing shim means
+          # the install ran before the packages were restored.
+          [[ -x apps/docs/node_modules/.bin/docs-manifest ]] || { echo "docs-manifest bin was not linked; packages/*/dist must be restored before pnpm install" >&2; exit 1; }
 
       - name: Regenerate the plan
         # plan.json decides the manifest key, the whole support map, and
@@ -395,6 +496,7 @@ jobs:
           pnpm run --silent publish:plan -- "$REF" > "$RUNNER_TEMP/plan.json"
 
       - name: Download the built version
+        # Static files only; nothing from this artifact is ever executed.
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: publish-${{ needs.build.outputs.sha }}
@@ -453,6 +555,11 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           ID: ${{ needs.build.outputs.id }}
           SHA: ${{ needs.build.outputs.sha }}
+          # How many puts run at once (upload.mjs defaults to 16 when this
+          # is empty). Set the variable to 32 or 64 on the environment or
+          # the repository to try the store's rate limits on a real publish;
+          # the upload step's log line reports the elapsed time either way.
+          DOCS_UPLOAD_CONCURRENCY: ${{ vars.DOCS_UPLOAD_CONCURRENCY }}
         run: |
           set -euo pipefail
           prefix="versions/$ID/$SHA"
