@@ -3,6 +3,7 @@ import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { ReactNode } from "react";
 import { createBaseOptions } from "./base-options.js";
+import { HomeLink } from "./home-link.js";
 import { DocsProvider, type DocsProviderOptions } from "./provider.js";
 import type { DocsSource } from "./types.js";
 
@@ -22,7 +23,8 @@ export type DocsShellProviderOptions = Omit<DocsProviderOptions, "provider">;
 /**
  * The docs shell: the provider wrapped around the Fumadocs docs layout (sidebar
  * + nav) and the page content, with the legal copyright notice in the sidebar
- * footer. Does NOT render `<html>`/`<body>`; the consumer app owns those so it
+ * footer and, when `homeUrl` is set, the link back to the main site above it.
+ * Does NOT render `<html>`/`<body>`; the consumer app owns those so it
  * can set `lang` and load its own fonts.
  *
  * Next.js-only: always renders fumadocs' Next `DocsLayout`, so `providerOptions`
@@ -36,6 +38,7 @@ export function DocsShell({
   sidebarBanner,
   topBanner,
   copyrightYear,
+  homeUrl,
   context,
   providerOptions,
 }: {
@@ -58,6 +61,15 @@ export function DocsShell({
    * A frozen offline export pins its build year by passing this explicitly.
    */
   copyrightYear?: number;
+  /**
+   * The main site the docs belong to, `https://coder.com/`. Set, the sidebar
+   * footer gets a link to it (refer to `HomeLink`), in the desktop sidebar and
+   * the mobile drawer alike, labelled with the URL's host and marked as leaving
+   * the docs. Unset, no such link renders: the offline export and a preview
+   * have no public site to send a reader to. The header mark keeps linking to
+   * the docs home either way, so the two stay distinct.
+   */
+  homeUrl?: string;
   /**
    * Deployment context source for conditional content, forwarded to
    * `DocsProvider` (refer to its docstring). Omitted, gating fails closed.
@@ -97,7 +109,14 @@ export function DocsShell({
         tree={source.pageTree}
         sidebar={{
           banner: sidebarBanner,
-          footer: <Copyright year={year} className="text-xs text-fd-muted-foreground" />,
+          footer: (
+            <>
+              {homeUrl ? (
+                <HomeLink href={homeUrl} className="mb-2 text-xs text-fd-muted-foreground" />
+              ) : null}
+              <Copyright year={year} className="text-xs text-fd-muted-foreground" />
+            </>
+          ),
         }}
         {...createBaseOptions(options)}
       >

@@ -134,3 +134,36 @@ test("a page without headings renders neither TOC control", () => {
   // Fumadocs leaves its zero-size placeholder in the sidebar TOC's grid area.
   assert.match(out, /id="nd-toc-placeholder"/);
 });
+
+test("DocsShell links back to the main site when homeUrl is set", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource} homeUrl="https://coder.com/">
+      <p>page content</p>
+    </DocsShell>,
+  );
+  const link = /<a[^>]*data-home-link=""[^>]*>.*?<\/a>/.exec(out)?.[0];
+  assert.ok(link, "the footer carries the home link");
+  assert.match(link, /href="https:\/\/coder\.com\/"/);
+  // Ordinary navigation back to the main site: the same tab, with the rel
+  // fumadocs puts on its own external links.
+  assert.doesNotMatch(link, /target=/);
+  assert.match(link, /rel="noreferrer noopener"/);
+  // The visible label is the host; the accessible name adds where it goes,
+  // keeping the visible text verbatim inside it.
+  assert.match(link, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span>/);
+  // The shared external mark, decorative.
+  assert.match(link, /<svg[^>]*aria-hidden="true"/);
+  // The header mark still links to the docs home, so the two are distinct.
+  assert.match(out, /<a[^>]*href="\/"[^>]*>[^<]*<span[^>]*>[\s\S]*?Coder Docs/);
+});
+
+test("DocsShell renders no link to the main site without homeUrl", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource}>
+      <p>page content</p>
+    </DocsShell>,
+  );
+  assert.doesNotMatch(out, /data-home-link/);
+  assert.doesNotMatch(out, /coder\.com/);
+  assert.doesNotMatch(out, /opens the main site/);
+});

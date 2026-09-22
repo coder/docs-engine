@@ -16,6 +16,12 @@ const basePath = normalizeBasePath(process.env.DOCS_BASE_PATH);
 const single = singleVersionFromEnv(process.env);
 const searchFrom = `${(single && versionAssetPrefix(single, basePath)) ?? basePath}/api/search`;
 
+// The link back to the main site in the sidebar footer. Only the public
+// site's builds set DOCS_HOME_URL (the publisher's workflow, beside
+// DOCS_SITE_URL); a preview or a local build leaves it unset and renders no
+// link, since it has no public site to send a reader to.
+const homeUrl = process.env.DOCS_HOME_URL || undefined;
+
 // The sidebar tree follows the version the slug resolves to. The switcher in
 // the sidebar banner keeps the reader on the same page across a switch when
 // the target version has it; each option's href is resolved here on the
@@ -83,6 +89,7 @@ export default async function VersionedLayout({
           slug={resolved?.slug ?? []}
         />
       }
+      homeUrl={homeUrl}
       providerOptions={{ search: { from: searchFrom } }}
     >
       {children}
