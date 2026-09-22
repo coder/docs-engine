@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { get } from "@vercel/blob";
 import { normalizeBasePath, versionAssetPrefix } from "../single-version.mjs";
+import { withBlobRetry } from "./blob-retry.mjs";
 import { assertArchivePrefix } from "./upload.mjs";
 
 const stripLeadingSlash = (value) => value.replace(/^\/+/, "");
@@ -75,14 +76,23 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
   const { pagePrefix, assetPrefix } = expectedPrefixes(plan, basePath);
 
   const read = async (key) => {
-    const result = await blobGet(`${prefix}/${key}`, { access: "private", useCache: false, token });
+    // `get` fetches the object URL directly rather than through the SDK's API
+    // path, so a refused read arrives as a plain error naming 429; the retry
+    // helper recognises that shape too. Three reads per publish will rarely
+    // trip the limit alone, but they run while sibling publishes upload.
+    const result = await withBlobRetry(
+      () => blobGet(`${prefix}/${key}`, { access: "private", useCache: false, token }),
+      { key: `${prefix}/${key}` },
+    );
     if (!result || !result.stream) return null;
     return Buffer.from(await new Response(result.stream).arrayBuffer());
   };
 
   const indexBytes = await read("_publish.json");
   if (!indexBytes) {
-    return { checks: [{ ok: false, error: "FAIL _publish.json is missing; the upload did not complete" }] };
+    return {
+      checks: [{ ok: false, error: "FAIL _publish.json is missing; the upload did not complete" }],
+    };
   }
   const index = JSON.parse(indexBytes.toString("utf8"));
   const assets = checkAssetPrefix(index, assetPrefix);

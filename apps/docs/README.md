@@ -255,6 +255,12 @@ With `tags: true` it also rewrites every frozen tag's archive prefix in place â€
 Tags are chunked into two matrix dispatches by minor-version parity (the `tag_chunk` input, `0` or `1`) rather than by list position, since GitHub caps one matrix at 256 jobs and there are more tags than that; chunking by parity means a tag cut between the two dispatches never shifts which chunk any tag belongs to.
 Publishing is idempotent per ref and commit, so re-running either workflow only ever fills gaps.
 
+Both workflows fan out `publish-version.yml` runs, and the archive Blob store caps concurrent requests per store, not per job: with sixteen puts in flight per publish, a few publishes at once already exceed it, which is how a republish matrix and a run of forced tag publishes on the same afternoon lost four uploads to `BlobServiceRateLimited` ("Too many requests please lower the number of concurrent requests - try again in 60 seconds").
+The `@vercel/blob` SDK retries other transient failures on its own but bails on a rate limit at once, so every Blob call in the publish path (`publish:upload`'s puts, `publish:verify`'s reads, `publish:mirror`'s write, `publish:cleanup`'s lists and deletes) goes through `scripts/publish/blob-retry.mjs`, which waits as long as the store's `Retry-After` asks, backs off exponentially with jitter when it does not say, logs each wait, and after five minutes gives up with the store's own error.
+`publish:upload` also sheds load: the first 429 halves the number of workers still pulling files, and each later burst halves it again, down to two, for the rest of that run, so a batch of publishes converges on what the store will take instead of every job retrying at sixteen.
+The `max_parallel` defaults (`2` for republish, `3` for backfill) keep a batch under the limit with that margin, and both inputs stay adjustable for an operator who has watched a run.
+Any experiment with `DOCS_UPLOAD_CONCURRENCY` above `16` must be a single publish with nothing else publishing, never a batch: during a batch the store's answer measures the batch, not the new value, and the shedding would quietly undo the setting under test.
+
 ### Cleanup
 
 `publish:cleanup` deletes an archive prefix once the manifest no longer references it and it has stayed unreferenced for at least seven days, giving an in-flight reader time to finish against a prefix the manifest just stopped pointing at.

@@ -32,7 +32,8 @@ on:
       max_parallel:
         description: Concurrent builds
         type: number
-        default: 10
+        # Three, not more: the archive Blob store caps concurrent requests per store, and each publish already uploads sixteen at a time.
+        default: 3
       content_repository:
         type: string
         default: coder/coder
