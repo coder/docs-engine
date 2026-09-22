@@ -15,6 +15,7 @@ The work is split between two pieces, by what Vercel's CDN will cache:
 
 Vercel's CDN never caches a response produced by middleware, whatever its `Cache-Control`, so while the archive was served from `proxy.ts` the `s-maxage` on pages and payloads only ever produced a HIT at coder.com's edge, and every request that edge forwarded ran the function and read the store.
 A route handler's response is cached per its own `Cache-Control` and carries `x-vercel-cache`, so the router's own edge now answers repeat requests; middleware still runs first on every request, but a `next()` from it does not stop the CDN from serving the handler's cached response.
+Every cacheable response carries its rule twice, as `Cache-Control` and as `CDN-Cache-Control`: with `Cache-Control` alone Vercel consumes `s-maxage` and `stale-while-revalidate` at the router's edge and forwards only `public, max-age=0`, which would leave coder.com's edge in front nothing to cache on; `CDN-Cache-Control` is forwarded unmodified and makes Vercel pass `Cache-Control` through as is, so readers and every hop see the same headers the middleware used to send.
 The static `app/versions.json/route.ts` takes precedence over the catch-all, as Next's routing guarantees for a static segment; `lib/archive-handler.test.ts` and the smoke test both exercise the split.
 
 ## Routing rules

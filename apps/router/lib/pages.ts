@@ -1,4 +1,4 @@
-import { SHORT_LIVED } from "./archive";
+import { SHORT_LIVED, setCacheRule } from "./archive";
 
 /**
  * The router's own pages, as plain HTML: a route handler cannot render a React
@@ -31,12 +31,12 @@ const NOT_FOUND = document(
 );
 const PLACEHOLDER = document("<h1>Coder docs</h1>\n<p>No mainline version is published yet.</p>");
 
-function htmlHeaders(cacheControl: string): Record<string, string> {
-  return {
+function htmlHeaders(cacheControl: string): Headers {
+  const headers = new Headers({
     "content-type": "text/html; charset=utf-8",
-    "cache-control": cacheControl,
     "x-content-type-options": "nosniff",
-  };
+  });
+  return setCacheRule(headers, cacheControl);
 }
 
 /**

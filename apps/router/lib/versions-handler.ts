@@ -29,7 +29,9 @@ function matchesEtag(header: string | null, etag: string): boolean {
  * `generatedAt` is the snapshot's fetch time, not the request time, so the
  * ETag only changes when the manifest does and conditional requests get 304s.
  */
-export function createVersionsHandler(getReader: () => ManifestReader): (request: Request) => Promise<Response> {
+export function createVersionsHandler(
+  getReader: () => ManifestReader,
+): (request: Request) => Promise<Response> {
   return async (request) => {
     let snapshot: Awaited<ReturnType<ManifestReader["read"]>>;
     try {
@@ -45,7 +47,9 @@ export function createVersionsHandler(getReader: () => ManifestReader): (request
         },
       });
     }
-    const body = JSON.stringify(assembleVersionsDocument(snapshot.manifest, new Date(snapshot.fetchedAt)));
+    const body = JSON.stringify(
+      assembleVersionsDocument(snapshot.manifest, new Date(snapshot.fetchedAt)),
+    );
     const etag = `"${createHash("sha256").update(body).digest("hex").slice(0, 32)}"`;
     if (matchesEtag(request.headers.get("if-none-match"), etag)) {
       return new Response(null, { status: 304, headers: { ...HEADERS, etag } });

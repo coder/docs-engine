@@ -17,7 +17,9 @@ const manifest = parseManifestItems({
 });
 
 test("plans a rewrite to the version deployment, keeping the query string", () => {
-  const plan = planRewrite(new URL("https://docs.example/admin/users/?q=1"), manifest, { bypassSecret: "s3cret" });
+  const plan = planRewrite(new URL("https://docs.example/admin/users/?q=1"), manifest, {
+    bypassSecret: "s3cret",
+  });
   assert.equal(plan?.destination.href, `${DEPLOYMENT}/admin/users/?q=1`);
   assert.equal(plan?.headers.get("x-vercel-protection-bypass"), "s3cret");
 });

@@ -97,6 +97,7 @@ test("GET serves an archived page with the archive's headers and cache rule", as
   assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(response.headers.get("etag"), '"e1"');
   assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+  assert.equal(response.headers.get("cdn-cache-control"), SHORT_LIVED);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
   assert.match(
@@ -174,6 +175,7 @@ test("an unknown version, an archive miss, and an unsafe segment all reach the r
     assert.equal(response.status, 404, path);
     assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
     assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+    assert.equal(response.headers.get("cdn-cache-control"), SHORT_LIVED);
     assert.match(await response.text(), /Version not found/);
   }
   // Only the genuine miss ever asked the store.

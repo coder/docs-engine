@@ -96,14 +96,27 @@ function cacheControlFor(key: string, prefix: string): string {
 }
 
 /**
+ * The cache rule under both names Vercel's CDN honours. With `Cache-Control`
+ * alone, the router's own edge consumes `s-maxage` and
+ * `stale-while-revalidate` and forwards only `public, max-age=0`, so the edge
+ * in front of it (coder.com's rewrite) would have nothing left to cache on.
+ * `CDN-Cache-Control` is forwarded downstream unmodified and, once present,
+ * makes Vercel pass `Cache-Control` through as is, so every hop sees the same
+ * rule readers saw when the middleware served these bytes.
+ */
+export function setCacheRule(headers: Headers, rule: string): Headers {
+  headers.set("cache-control", rule);
+  headers.set("cdn-cache-control", rule);
+  return headers;
+}
+
+/**
  * The security headers plus the cache rule, with no `Content-Type`: shared by
  * the 200 response (which adds one, from the blob) and the 304 response
  * (which must not carry one at all — see `serveArchive`).
  */
 function baseHeadersFor(key: string, prefix: string): Headers {
-  const headers = securityHeadersFor(key);
-  headers.set("cache-control", cacheControlFor(key, prefix));
-  return headers;
+  return setCacheRule(securityHeadersFor(key), cacheControlFor(key, prefix));
 }
 
 /**

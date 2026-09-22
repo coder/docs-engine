@@ -61,6 +61,9 @@ test("response headers carry the security set and the cache rule", () => {
     "text/javascript; charset=utf-8",
   );
   assert.equal(asset.get("cache-control"), "public, max-age=31536000, immutable");
+  // The same rule under the name Vercel forwards to the CDN in front of the
+  // router instead of consuming, so that edge can cache on it too.
+  assert.equal(asset.get("cdn-cache-control"), "public, max-age=31536000, immutable");
   assert.equal(asset.get("x-content-type-options"), "nosniff");
   assert.match(asset.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
   const page = responseHeadersFor(
@@ -71,6 +74,7 @@ test("response headers carry the security set and the cache rule", () => {
     page.get("cache-control"),
     "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
   );
+  assert.equal(page.get("cdn-cache-control"), page.get("cache-control"));
   const svg = responseHeadersFor("versions/x/beta-docs/images/logo.svg", "image/svg+xml");
   assert.match(svg.get("content-security-policy") ?? "", /^sandbox; frame-ancestors 'self'$/);
 });
