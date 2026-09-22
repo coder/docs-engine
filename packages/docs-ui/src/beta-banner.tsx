@@ -267,10 +267,18 @@ export function BetaBanner({
       >
         {betaBannerLinkText(version, title)}
       </a>
+      {/*
+        `ml-auto` keeps the dismiss button at the card's right edge. The card
+        is `max-w-2xl` wide whatever its content measures, and this flex row
+        has no `justify-between`, so without the auto margin the button sat
+        wherever the link happened to end, up to 190px inboard of the edge.
+        The auto margin pushes it to the end of whichever line it lands on,
+        including the second line the card wraps onto below `sm`.
+      */}
       <button
         type="button"
         aria-label="Dismiss the beta documentation notice"
-        className="ml-2 shrink-0 rounded px-2 py-1 hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
+        className="ml-auto shrink-0 rounded px-2 py-1 hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
         onClick={() => {
           writeDismissed(store, key);
           setDismissedKey(key);

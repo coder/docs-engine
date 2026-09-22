@@ -520,4 +520,9 @@ test("the banner floats over the content and hides nothing at any width", async 
   assert.doesNotMatch(message?.getAttribute("class") ?? "", /\bhidden\b/, "never hidden");
   const link = container.querySelector('[role="region"] a');
   assert.doesNotMatch(link?.getAttribute("class") ?? "", /\b(hidden|truncate)\b/, "never clipped");
+  // The card is max-w-2xl wide however short its text runs, so the dismiss
+  // button needs an auto margin to reach the right edge rather than sitting
+  // wherever the link ends.
+  const dismiss = container.querySelector('[role="region"] button');
+  assert.match(dismiss?.getAttribute("class") ?? "", /\bml-auto\b/, "dismiss hugs the right edge");
 });
