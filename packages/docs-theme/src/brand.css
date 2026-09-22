@@ -125,36 +125,21 @@ samp {
 }
 
 /*
- * The left navigation already scrolls when its content exceeds the viewport
- * (e.g. when a submenu is unfolded), but Fumadocs/Radix hides the
- * scrollbar, so the scroll affordance is invisible. Show a thin scrollbar
- * in the sidebar scroll area so it is clear the nav can scroll.
+ * The left navigation's scroll area keeps Fumadocs' own overlay scrollbar
+ * (a Radix ScrollArea: the thumb appears while scrolling and fades when
+ * idle) and the viewport's top and bottom fade mask as the scroll
+ * affordance. An earlier version of this theme forced a native scrollbar
+ * here instead (`scrollbar-width: thin`, a styled `::-webkit-scrollbar`)
+ * and hid the Radix one. Do not bring that back: Radix renders the viewport
+ * with `overflow-y: hidden` in the server HTML and flips it to `scroll`
+ * after hydration, so in any browser that draws classic, space-taking
+ * scrollbars (Firefox with a mouse attached, Windows, macOS set to always
+ * show scrollbars) a native scrollbar appears after first paint, every
+ * folder chevron in the tree jumps left by its width, and the tree rows end
+ * up narrower than the search box and version switcher above them, which
+ * sit outside the viewport. An overlay scrollbar takes no layout space, so
+ * nothing moves and the rows stay flush with the header in every browser.
  */
-#nd-sidebar [data-radix-scroll-area-viewport] {
-  scrollbar-width: thin !important;
-  scrollbar-color: var(--color-fd-border) transparent;
-}
-
-#nd-sidebar [data-radix-scroll-area-viewport]::-webkit-scrollbar {
-  display: block !important;
-  width: 8px;
-}
-
-#nd-sidebar [data-radix-scroll-area-viewport]::-webkit-scrollbar-thumb {
-  background-color: var(--color-fd-border);
-  border-radius: 4px;
-}
-
-/*
- * Fumadocs' own ScrollArea also renders a Radix scrollbar (client-side, it
- * fades when idle). With the native scrollbar re-enabled above, an overflowing
- * nav shows two scrollbars at once. Hide the Radix one so only the always-on
- * native scrollbar remains. The Radix scrollbar carries no dedicated
- * attribute, so it is matched as the viewport's sibling.
- */
-#nd-sidebar [data-radix-scroll-area-viewport] ~ [data-orientation] {
-  display: none !important;
-}
 
 /*
  * Doc screenshots sit on the Coder supergraphic. The frame adds padding so
