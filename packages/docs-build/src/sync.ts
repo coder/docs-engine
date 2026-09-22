@@ -37,6 +37,14 @@ const MAX_HTML_NESTING_DEPTH = 100;
 const MAX_PREMIUM_CALLOUT_CHARS = 1000;
 
 /**
+ * The range of a `toc_depth` frontmatter value: the deepest heading level the
+ * rendered page's "On this page" list shows. h1 is the page title and never
+ * listed, so 2 is the shallowest useful cap; Markdown has no h7.
+ */
+const MIN_TOC_DEPTH = 2;
+const MAX_TOC_DEPTH = 6;
+
+/**
  * "This version has no docs/experiments.json" is a property of the corpus, not
  * of a page or a version, so it is worth saying exactly once per process. A
  * multi-version build syncs six versions of the same repository; six identical
@@ -177,6 +185,13 @@ export interface SyncIssues {
    * most `MAX_PREMIUM_CALLOUT_CHARS` characters.
    */
   invalidPremiumCallout: { source: string; reason: string }[];
+  /**
+   * Pages whose `toc_depth` frontmatter is not an integer from
+   * `MIN_TOC_DEPTH` to `MAX_TOC_DEPTH`. Strict (fatal): the page schema
+   * would reject the value at the Next build anyway, with an error that
+   * cannot name the source file; this report can.
+   */
+  invalidTocDepth: { source: string; reason: string }[];
 }
 
 /** Summary returned by a successful `syncDocSource`. */
@@ -233,6 +248,7 @@ function emptyIssues(): SyncIssues {
     conditionalMarkers: [],
     unknownExperiments: [],
     invalidPremiumCallout: [],
+    invalidTocDepth: [],
   };
 }
 
@@ -252,7 +268,8 @@ function hasIssues(i: SyncIssues): boolean {
     i.missingManifestRoutes.length > 0 ||
     i.conditionalMarkers.length > 0 ||
     i.unknownExperiments.length > 0 ||
-    i.invalidPremiumCallout.length > 0
+    i.invalidPremiumCallout.length > 0 ||
+    i.invalidTocDepth.length > 0
   );
 }
 
@@ -355,6 +372,13 @@ function formatIssues(i: SyncIssues): string {
   if (i.invalidPremiumCallout.length > 0) {
     parts.push(
       `${i.invalidPremiumCallout.length} page(s) with an invalid premium_callout (Markdown, non-empty, at most 1000 characters):\n${i.invalidPremiumCallout
+        .map((u) => `  ${u.source}: ${u.reason}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.invalidTocDepth.length > 0) {
+    parts.push(
+      `${i.invalidTocDepth.length} page(s) with an invalid toc_depth (an integer from ${MIN_TOC_DEPTH} to ${MAX_TOC_DEPTH}):\n${i.invalidTocDepth
         .map((u) => `  ${u.source}: ${u.reason}`)
         .join("\n")}`,
     );
@@ -509,6 +533,7 @@ export async function syncDocSource(
       frontmatterEnd,
       description: fmDescription,
       premiumCalloutRaw,
+      tocDepthRaw,
     } = extracted;
     const title =
       route === "" && options.rootTitle !== undefined ? options.rootTitle : extractedTitle;
@@ -602,6 +627,26 @@ export async function syncDocSource(
       }
     }
 
+    // Same terms as premium_callout: the raw value, so a present-but-wrong one
+    // (a quoted "4", a fraction, 7) is reported rather than silently dropped
+    // and the page shipped with the default cap the author meant to raise.
+    let tocDepth: number | null = null;
+    if (tocDepthRaw !== undefined) {
+      if (
+        typeof tocDepthRaw === "number" &&
+        Number.isInteger(tocDepthRaw) &&
+        tocDepthRaw >= MIN_TOC_DEPTH &&
+        tocDepthRaw <= MAX_TOC_DEPTH
+      ) {
+        tocDepth = tocDepthRaw;
+      } else {
+        issues.invalidTocDepth.push({
+          source: rel,
+          reason: `toc_depth must be an integer from ${MIN_TOC_DEPTH} to ${MAX_TOC_DEPTH} (the deepest heading level the on-page table of contents lists)`,
+        });
+      }
+    }
+
     // Strip the leading frontmatter block and the body H1 in one pass so neither
     // survives beneath the injected frontmatter. The scanned content (with any
     // <include> elements removed) carries forward; in strict mode an include
@@ -644,6 +689,7 @@ export async function syncDocSource(
     const sourceUrl = options.sourceLink?.(path.posix.join("docs", rel));
     if (sourceUrl) fm.push(`source_url: ${yamlString(sourceUrl)}`);
     if (premiumCallout !== null) fm.push(`premium_callout: ${yamlString(premiumCallout)}`);
+    if (tocDepth !== null) fm.push(`toc_depth: ${tocDepth}`);
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;

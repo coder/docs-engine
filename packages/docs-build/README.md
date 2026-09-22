@@ -9,6 +9,7 @@ Only pages named by the manifest are emitted, so the generated sidebar mirrors `
 With a `sourceLink` resolver the page's own repo-relative path is recorded as `source_url` frontmatter, which is what the rendered page links to as "Open in GitHub"; the route mapping renames files, so nothing downstream can reconstruct that path.
 
 A source page's `premium_callout` frontmatter (Markdown, non-empty, at most 1000 characters) passes straight through to the written page's frontmatter.
+So does its `toc_depth` (an integer from 2 to 6, the deepest heading level the rendered page's "On this page" list shows); any other value fails the sync strictly, naming the file, since the page schema would reject it at the Next build with an error that cannot.
 Every `data-feature` flag a page names is also written to the page's frontmatter as `experiments: {"<flag>": "<display name>"}`, resolved against the version's `DocSource.experiments`.
 When the version has an `experiments` list, an unknown `data-feature` flag fails the sync strictly, the same as a dead link.
 When the version has no `experiments` list at all (a ref that predates `docs/experiments.json`), flag validation is skipped for that sync with a single logged warning, and `SyncResult.experimentsValidated` is `false`.

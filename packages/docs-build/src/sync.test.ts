@@ -845,3 +845,47 @@ test("sync rejects a non-string premium_callout (a YAML list), naming the file",
     assertInvalidPremiumCallout,
   );
 });
+
+test("sync passes toc_depth through as a number, and writes nothing for a page without it", async () => {
+  const src = fixtureSource(
+    {
+      "index.md": "---\ntitle: Home\ntoc_depth: 4\n---\n\nBody\n",
+      "plain.md": "# Plain\n\nBody\n",
+    },
+    { experiments: [] },
+  );
+  await syncDocSource(src, { contentDir, publicDir });
+  assert.match(await read("index.md"), /^toc_depth: 4$/m);
+  assert.doesNotMatch(await read("plain.md"), /toc_depth/);
+});
+
+// Like assertInvalidPremiumCallout: each malformed shape asserts on the
+// reported `issues.invalidTocDepth` entry itself, so a change that quietly
+// stopped reporting one shape could not stay green behind some other failure.
+function assertInvalidTocDepth(err: unknown): true {
+  assert.ok(err instanceof DocSyncError);
+  assert.equal(err.issues.invalidTocDepth.length, 1);
+  assert.equal(err.issues.invalidTocDepth[0]?.source, "index.md");
+  assert.match(err.issues.invalidTocDepth[0]?.reason ?? "", /toc_depth.*2 to 6/);
+  assert.match(err.message, /index\.md.*toc_depth|toc_depth.*index\.md/s);
+  return true;
+}
+
+for (const [label, value] of [
+  ["out of range (7)", "7"],
+  ["below the shallowest useful cap (1)", "1"],
+  ["a fraction", "3.5"],
+  ['a quoted numeric string ("4")', '"4"'],
+  ["a list", "[2, 3]"],
+] as const) {
+  test(`sync rejects a toc_depth that is ${label}, naming the file`, async () => {
+    const src = fixtureSource(
+      { "index.md": `---\ntitle: Home\ntoc_depth: ${value}\n---\n\nBody\n` },
+      { experiments: [] },
+    );
+    await assert.rejects(
+      () => syncDocSource(src, { contentDir, publicDir }),
+      assertInvalidTocDepth,
+    );
+  });
+}

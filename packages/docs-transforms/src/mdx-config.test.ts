@@ -3,7 +3,7 @@ import test from "node:test";
 import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
 import { remarkSteps } from "fumadocs-core/mdx-plugins";
 import rehypeRaw from "rehype-raw";
-import { coderMdxOptions, createCoderMdxOptions } from "./mdx-config.js";
+import { coderMdxOptions, coderPageSchema, createCoderMdxOptions } from "./mdx-config.js";
 import {
   rehypeProtectTrustedIds,
   rehypeRestoreTrustedIds,
@@ -49,14 +49,53 @@ test("createCoderMdxOptions threads the static context into the conditional-cont
 
 test("rehypePlugins protects trusted ids, then runs rehype-raw (with passthrough), then sanitize, then restores trusted ids, then the step-toc fix, then the caller's", () => {
   const out = (coderMdxOptions.rehypePlugins as Resolve)([callerPlugin]);
-  assert.equal(out[0], rehypeProtectTrustedIds, "trusted ids are stashed before rehype-raw reparses the tree");
+  assert.equal(
+    out[0],
+    rehypeProtectTrustedIds,
+    "trusted ids are stashed before rehype-raw reparses the tree",
+  );
   const second = out[1] as [unknown, { passThrough: string[] }];
   assert.ok(Array.isArray(second) && second[0] === rehypeRaw, "rehype-raw runs right after");
   assert.ok(second[1].passThrough.includes("mdxJsxFlowElement"));
   assert.equal(out[2], rehypeSanitizeCoderDocs, "sanitize runs right after rehype-raw");
-  assert.equal(out[3], rehypeRestoreTrustedIds, "trusted ids are restored (and links fixed up) right after sanitize");
+  assert.equal(
+    out[3],
+    rehypeRestoreTrustedIds,
+    "trusted ids are restored (and links fixed up) right after sanitize",
+  );
   assert.equal(out[4], rehypeStepTocNumbers, "the step-toc fix runs after that");
   assert.equal(out[out.length - 1], callerPlugin);
+});
+
+test("coderPageSchema keeps the sync's frontmatter keys that pageSchema would drop", () => {
+  const parsed = coderPageSchema.parse({
+    title: "T",
+    premium_callout: "Needs **Premium**.",
+    experiments: { alpha: "Alpha Flag" },
+    source_url: "https://github.com/coder/coder/blob/main/docs/index.md",
+    toc_depth: 4,
+  });
+  assert.equal(parsed.premium_callout, "Needs **Premium**.");
+  assert.deepEqual(parsed.experiments, { alpha: "Alpha Flag" });
+  assert.equal(parsed.source_url, "https://github.com/coder/coder/blob/main/docs/index.md");
+  assert.equal(parsed.toc_depth, 4);
+  assert.equal(coderPageSchema.parse({ title: "T" }).toc_depth, undefined, "toc_depth is optional");
+});
+
+test("coderPageSchema accepts toc_depth only as an integer from 2 to 6", () => {
+  for (const depth of [2, 3, 4, 5, 6]) {
+    assert.equal(coderPageSchema.parse({ title: "T", toc_depth: depth }).toc_depth, depth);
+  }
+  // Out of range, a fraction, a numeric string, and null: each fails the
+  // page's frontmatter validation rather than reaching the page factory,
+  // which would otherwise compare heading depths against it.
+  for (const bad of [1, 7, 0, -3, 3.5, "4", null, true]) {
+    assert.equal(
+      coderPageSchema.safeParse({ title: "T", toc_depth: bad }).success,
+      false,
+      `toc_depth: ${JSON.stringify(bad)} is rejected`,
+    );
+  }
 });
 
 test("image optimization is disabled and raw HTML is preserved", () => {

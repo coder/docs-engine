@@ -58,6 +58,8 @@ export type { DocsProviderOptions } from "./provider.js";
 export { createDocsSearchRoute } from "./search.js";
 export { DocsShell } from "./shell.js";
 export type { DocsShellProviderOptions } from "./shell.js";
+export { DEFAULT_TOC_DEPTH, pageToc } from "./toc.js";
+export type { PageTocOptions } from "./toc.js";
 export { coderFaviconIcons, coderFaviconIconsFor } from "./favicons.js";
 export type { DocsSource } from "./types.js";
 export { createVersionedDocs } from "./versioned.js";

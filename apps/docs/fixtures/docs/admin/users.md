@@ -25,6 +25,14 @@ A table:
 
 Roles are assigned per user.
 
+### Built-in roles
+
+Owner, admin, and member: an h3, within the default TOC depth.
+
+#### Role precedence
+
+The most permissive role wins: an h4, below the default TOC depth, so it renders with its id but has no "On this page" entry.
+
 <video autoplay muted playsinline loop controls>
   <source src="../images/demo.mp4?raw=true" type="video/mp4">
 </video>
