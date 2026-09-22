@@ -40,6 +40,8 @@
     "@coder/docs-theme": "workspace:*",
     "@coder/docs-transforms": "workspace:*",
     "@coder/docs-ui": "workspace:*",
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
     "@vercel/blob": "catalog:",
     "fumadocs-core": "catalog:",
     "fumadocs-mdx": "catalog:",

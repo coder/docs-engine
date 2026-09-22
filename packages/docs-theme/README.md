@@ -25,7 +25,10 @@ The theme references host-owned resources it deliberately does not ship:
   Copy them to the site root's `public/brand/` (the app sync scripts copy them beside the favicons); a host that skips the copy still renders a token-derived gradient fallback beneath the missing layer.
   Swap the art by overriding `--docs-screenshot-backdrop` and `--docs-screenshot-backdrop-dark` with `url(...)` values the host serves itself.
 - **Fonts.** The stack is `Geist Variable` / `Geist Mono Variable` with a system fallback.
-  Load the faces in the app (for example `@fontsource-variable/geist` and `@fontsource-variable/geist-mono`), or the fallback applies.
+  The theme ships no font files, so the app must load the faces or the fallback applies.
+  `apps/docs` and `apps/offlinedocs` import `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` in their `global.css`.
+  Those packages declare exactly these family names, and Next emits their `.woff2` files into `_next/static`, so the faces are self-hosted.
+  A new host must do the same.
 
 One set of brand resources ships in this package rather than being host-owned: the favicons.
 

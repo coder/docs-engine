@@ -257,6 +257,45 @@ async function assertRoundTrip(out, { id, root }) {
     [],
     "every archive object has a real content type",
   );
+  // The theme names Geist Variable and Geist Mono Variable but ships no font
+  // files; the app imports the two Fontsource packages so the built CSS
+  // carries their @font-face rules and the .woff2 files land under _next.
+  // Without this the stack silently falls through to system-ui and the docs
+  // render in SF Pro, which nothing else here would notice. The minifier
+  // strips the quotes from the family names, so match both spellings.
+  const cssPaths = files.filter(
+    (f) => f.startsWith("beta-docs/@0.1/_next/static/") && f.endsWith(".css"),
+  );
+  const css = (await Promise.all(cssPaths.map((f) => readFile(path.join(out, f), "utf8")))).join(
+    "\n",
+  );
+  for (const family of ["Geist Variable", "Geist Mono Variable"]) {
+    assert.match(
+      css,
+      new RegExp(`@font-face\\{[^}]*font-family:["']?${family}["']?[;}]`),
+      `the built CSS declares @font-face for ${family}`,
+    );
+  }
+  // Every face the CSS references resolves to an object in this archive (a
+  // rule that names a missing file fails over to system-ui just as quietly),
+  // and every font object is uploaded as font/woff2, not a generic blob.
+  const fontFiles = files.filter((f) => f.endsWith(".woff2"));
+  assert.ok(fontFiles.length > 0, "at least one .woff2 lands in the archive");
+  for (const cssPath of cssPaths) {
+    const body = await readFile(path.join(out, cssPath), "utf8");
+    for (const ref of body.matchAll(/url\(([^)]*\.woff2)\)/g)) {
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(cssPath), ref[1]));
+      assert.ok(files.includes(resolved), `${ref[1]} in ${cssPath} names an archived file`);
+    }
+  }
+  for (const f of fontFiles) {
+    assert.ok(f.startsWith("beta-docs/@0.1/_next/static/"), `${f} lives under the asset prefix`);
+    assert.equal(
+      index.files.find((entry) => entry.path === f)?.contentType,
+      "font/woff2",
+      `${f} is typed as a font`,
+    );
+  }
   await assertRoundTrip(out, { id: "0.1", root: false });
 }
 
