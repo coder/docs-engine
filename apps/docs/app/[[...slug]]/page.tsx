@@ -1,4 +1,5 @@
-import { createVersionedDocs } from "@coder/docs-next";
+import { createVersionedDocs, resolveSlug, seoMetadata, withSeoMetadata } from "@coder/docs-next";
+import type { Metadata } from "next";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import { normalizeBasePath } from "../../scripts/single-version.mjs";
@@ -16,13 +17,34 @@ const openGraph = imageEndpoint
   ? { imageEndpoint, siteUrl: siteUrlForEnv(process.env, basePath) }
   : undefined;
 
-const { Page, generateStaticParams, generateMetadata } = createVersionedDocs({
+// The canonical link names the public site itself, not a preview's own URL:
+// a preview is a copy of the public site, and its canonical should say so.
+// Without DOCS_SITE_URL there is no canonical and no robots directive.
+const canonicalSiteUrl = process.env.DOCS_SITE_URL || undefined;
+
+const {
+  Page,
+  generateStaticParams,
+  generateMetadata: versionedMetadata,
+} = createVersionedDocs({
   versions,
   source: sourceFor,
   // Root-relative image URLs get the same base path Next applies to routes.
   assetBasePath: basePath,
   openGraph,
 });
+
+// Every version serves the same page at the same slug, so the canonical is the
+// mainline URL for that slug on every version, and every non-root version is
+// `noindex, follow`. A slug with no page 404s inside `versionedMetadata`
+// before either is added, so the not-found page carries no canonical.
+async function generateMetadata(props: {
+  params: Promise<{ slug?: string[] }>;
+}): Promise<Metadata> {
+  const metadata = await versionedMetadata(props);
+  const resolved = resolveSlug(versions, (await props.params).slug);
+  return withSeoMetadata(metadata, seoMetadata(canonicalSiteUrl, resolved));
+}
 
 export default Page;
 export { generateStaticParams, generateMetadata };

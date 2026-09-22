@@ -58,6 +58,8 @@ export type { PageActionsOption } from "./page-actions.js";
 export { DocsProvider } from "./provider.js";
 export type { DocsProviderOptions } from "./provider.js";
 export { createDocsSearchRoute } from "./search.js";
+export { canonicalUrl, seoMetadata, withSeoMetadata } from "./seo.js";
+export type { SeoMetadata } from "./seo.js";
 export { DocsShell } from "./shell.js";
 export type { DocsShellProviderOptions } from "./shell.js";
 export { DEFAULT_TOC_DEPTH, pageToc } from "./toc.js";
