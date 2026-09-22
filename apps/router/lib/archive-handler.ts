@@ -1,5 +1,5 @@
 import { type ManifestReader, normalizeRouterBasePath, resolveRoute } from "@coder/docs-manifest";
-import { type Getter, isArchiveDeployment, serveArchive } from "./archive";
+import { type Getter, isArchiveDeployment, serveArchive, serveNotFoundPage } from "./archive";
 import { notFoundResponse, placeholderResponse, unavailableResponse } from "./pages";
 import { routerOwnRoute, stripRouterBasePath } from "./rewrite";
 import { createVersionsHandler } from "./versions-handler";
@@ -57,21 +57,49 @@ export function createArchiveHandler(
       return unavailableResponse();
     }
 
+    // Every miss is answered with the docs site's own not-found page, which
+    // renders inside the docs shell: the version the reader was inside when
+    // it has one (so the sidebar is that version's), else the mainline's.
+    // The plain HTML 404 remains only when neither archive carries the page:
+    // no mainline is published, or the archives predate the page. A store
+    // failure here degrades to the plain 404 too, never to a 500: the reader
+    // asked for a page that does not exist, and a 404 is still the answer.
+    const mainline = manifest.mainline ? manifest.lines.get(manifest.mainline) : undefined;
+    const notFound = async (inside?: string): Promise<Response> => {
+      const candidates = [inside, mainline?.deployment].filter(
+        (deployment, index, all): deployment is string =>
+          deployment !== undefined &&
+          isArchiveDeployment(deployment) &&
+          all.indexOf(deployment) === index,
+      );
+      for (const deployment of candidates) {
+        try {
+          const page = await serveNotFoundPage(deployment, basePath, request, {
+            get: deps.get(),
+          });
+          if (page) return page;
+        } catch (error) {
+          console.error("docs-router: not-found page read failed", error);
+        }
+      }
+      return notFoundResponse();
+    };
+
     const target = resolveRoute(pathname, manifest, { basePath });
     // The literal root with nothing to serve there (no mainline published, or
     // a base path that puts the site elsewhere) keeps its placeholder; any
     // other unresolved path is an unknown version.
-    if (!target) return pathname === "/" ? placeholderResponse() : notFoundResponse();
+    if (!target) return pathname === "/" ? placeholderResponse() : notFound();
     // A version still on a Vercel deployment is rewritten upstream by the
     // proxy and never reaches this handler; one that does has no origin the
     // router will fetch from here, so it is treated as unpublished.
-    if (!isArchiveDeployment(target.deployment)) return notFoundResponse();
+    if (!isArchiveDeployment(target.deployment)) return notFound();
 
     try {
       const served = await serveArchive(target, request, { get: deps.get() });
-      // A miss, or a path with an unsafe segment, falls through to the
-      // router's own 404 page, the same as an unknown version id.
-      return served ?? notFoundResponse();
+      // A miss, or a path with an unsafe segment, is answered with the
+      // not-found page of the version the path named.
+      return served ?? notFound(target.deployment);
     } catch (error) {
       // A store outage or an expired OIDC token must not 500 every archived
       // path; degrade to the same unavailable response a manifest outage

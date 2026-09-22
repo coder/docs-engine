@@ -76,7 +76,22 @@ const store = {
     contentType: "text/html; charset=utf-8",
     etag: '"h1"',
   },
+  [`${PREFIX}/_not-found/index.html`]: {
+    body: "<html>2.36 not found</html>",
+    contentType: "text/html; charset=utf-8",
+    etag: '"n1"',
+  },
+  [`${MAINLINE_PREFIX}/_not-found/index.html`]: {
+    body: "<html>mainline not found</html>",
+    contentType: "text/html; charset=utf-8",
+    etag: '"n2"',
+  },
 };
+// The stores of the archives before the docs site shipped its own not-found
+// page: the same objects without either `_not-found/index.html`.
+const storeWithoutNotFound = Object.fromEntries(
+  Object.entries(store).filter(([key]) => !key.endsWith("/_not-found/index.html")),
+);
 
 function handlerWith(
   getter = fakeGet(store),
@@ -166,10 +181,84 @@ test("If-None-Match matching the blob's ETag yields a 304 with no Content-Type",
   assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
 });
 
-test("an unknown version, an archive miss, and an unsafe segment all reach the router's 404 page", async () => {
+test("a miss inside a known version is answered with that version's own not-found page", async () => {
   const { handler, calls } = handlerWith();
   // A percent-encoded slash survives the URL parser (a literal `..` segment
   // would not), so it is the unsafe shape that can actually reach the handler.
+  for (const path of ["/@2.36/nope/", "/@2.36/a%2fb/"]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+    // The same headers a page gets: the security set and the short-lived
+    // cache rule, so a probe for a missing page is answered from the edge.
+    assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+    assert.equal(response.headers.get("cdn-cache-control"), SHORT_LIVED);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.match(
+      response.headers.get("content-security-policy") ?? "",
+      /script-src 'self' 'unsafe-inline'/,
+    );
+    // No validator on a 404 body: a client's If-None-Match for the missing
+    // URL must never turn into a 304.
+    assert.equal(response.headers.has("etag"), false, path);
+    assert.equal(await response.text(), "<html>2.36 not found</html>", path);
+  }
+  // The unsafe segment never asked the store for the page itself; both
+  // misses read the version's not-found object, and neither needed the
+  // mainline's.
+  assert.deepEqual(calls, [
+    `${PREFIX}/@2.36/nope/index.html`,
+    `${PREFIX}/_not-found/index.html`,
+    `${PREFIX}/_not-found/index.html`,
+  ]);
+});
+
+test("an unknown version and a miss on the mainline are answered with the mainline's not-found page", async () => {
+  const { handler, calls } = handlerWith();
+  for (const path of ["/@9.9/admin/", "/nope/", "/@2.37/nope/"]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+    assert.equal(await response.text(), "<html>mainline not found</html>", path);
+  }
+  assert.deepEqual(calls, [
+    `${MAINLINE_PREFIX}/_not-found/index.html`,
+    `${MAINLINE_PREFIX}/nope/index.html`,
+    `${MAINLINE_PREFIX}/_not-found/index.html`,
+    `${MAINLINE_PREFIX}/nope/index.html`,
+    `${MAINLINE_PREFIX}/_not-found/index.html`,
+  ]);
+});
+
+test("HEAD on a miss carries the not-found page's headers and no body", async () => {
+  const { handler } = handlerWith();
+  const response = await handler(
+    new Request("https://docs.example/@2.36/nope/", { method: "HEAD" }),
+  );
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+  assert.equal(await response.text(), "");
+});
+
+test("a version whose archive has no not-found page falls back to the mainline's", async () => {
+  const partial = fakeGet({
+    ...storeWithoutNotFound,
+    [`${MAINLINE_PREFIX}/_not-found/index.html`]: store[`${MAINLINE_PREFIX}/_not-found/index.html`],
+  });
+  const { handler, calls } = handlerWith(partial);
+  const response = await handler(new Request("https://docs.example/@2.36/nope/"));
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), "<html>mainline not found</html>");
+  assert.deepEqual(calls, [
+    `${PREFIX}/@2.36/nope/index.html`,
+    `${PREFIX}/_not-found/index.html`,
+    `${MAINLINE_PREFIX}/_not-found/index.html`,
+  ]);
+});
+
+test("the plain 404 remains when no archive carries a not-found page", async () => {
+  const { handler, calls } = handlerWith(fakeGet(storeWithoutNotFound));
   for (const path of ["/@9.9/admin/", "/@2.36/nope/", "/@2.36/a%2fb/"]) {
     const response = await handler(new Request(`https://docs.example${path}`));
     assert.equal(response.status, 404, path);
@@ -178,15 +267,42 @@ test("an unknown version, an archive miss, and an unsafe segment all reach the r
     assert.equal(response.headers.get("cdn-cache-control"), SHORT_LIVED);
     assert.match(await response.text(), /Version not found/);
   }
-  // Only the genuine miss ever asked the store.
-  assert.deepEqual(calls, [`${PREFIX}/@2.36/nope/index.html`]);
+  // The unknown version and the unsafe segment never asked the store for a
+  // page; every miss asked both archives for their not-found page.
+  assert.deepEqual(calls, [
+    `${MAINLINE_PREFIX}/_not-found/index.html`,
+    `${PREFIX}/@2.36/nope/index.html`,
+    `${PREFIX}/_not-found/index.html`,
+    `${MAINLINE_PREFIX}/_not-found/index.html`,
+    `${PREFIX}/_not-found/index.html`,
+    `${MAINLINE_PREFIX}/_not-found/index.html`,
+  ]);
+});
+
+test("a store failure while reading the not-found page degrades to the plain 404, never a 500", async () => {
+  let reads = 0;
+  const flaky = {
+    get: (async (pathname: string) => {
+      reads++;
+      if (pathname.endsWith("/_not-found/index.html")) throw new Error("store down");
+      return null;
+    }) as never,
+    calls: [],
+  };
+  const { handler } = handlerWith(flaky);
+  const response = await handler(new Request("https://docs.example/@2.36/nope/"));
+  assert.equal(response.status, 404);
+  assert.match(await response.text(), /Version not found/);
+  assert.equal(reads, 3);
 });
 
 test("a version still on a Vercel deployment is the proxy's to rewrite; here it is unpublished", async () => {
   const { handler, calls } = handlerWith();
   const response = await handler(new Request("https://docs.example/@2.38/admin/"));
   assert.equal(response.status, 404);
-  assert.equal(calls.length, 0);
+  // Its deployment is no archive, so only the mainline's not-found page is read.
+  assert.deepEqual(calls, [`${MAINLINE_PREFIX}/_not-found/index.html`]);
+  assert.equal(await response.text(), "<html>mainline not found</html>");
 });
 
 test("the root keeps its placeholder when no mainline is published; other paths are 404", async () => {
@@ -208,6 +324,9 @@ test("the root keeps its placeholder when no mainline is published; other paths 
   assert.match(await root.text(), /No mainline version is published yet/);
   const other = await handler(new Request("https://docs.example/admin/"));
   assert.equal(other.status, 404);
+  // Without a mainline there is no not-found page to serve, so the plain
+  // HTML stands.
+  assert.match(await other.text(), /Version not found/);
 });
 
 test("the router's own routes are recognised without consulting the manifest or the store", async () => {
@@ -236,10 +355,32 @@ test("under a base path, the site lives beneath it and the literal root is the p
   assert.equal(prefixed.status, 404);
   const withBase = fakeGet({
     [`${PREFIX}/beta-docs/@2.36/admin/index.html`]: page,
+    // The layout writes every version's not-found page under the base path
+    // and never under its `@<id>` segment.
+    [`${PREFIX}/beta-docs/_not-found/index.html`]: store[`${PREFIX}/_not-found/index.html`],
+    [`${MAINLINE_PREFIX}/beta-docs/_not-found/index.html`]:
+      store[`${MAINLINE_PREFIX}/_not-found/index.html`],
   });
-  const { handler: based } = handlerWith(withBase, { basePath: "/beta-docs" });
+  const { handler: based, calls } = handlerWith(withBase, { basePath: "/beta-docs" });
   const served = await based(new Request("https://docs.example/beta-docs/@2.36/admin"));
   assert.equal(served.status, 200);
+  const missing = await based(new Request("https://docs.example/beta-docs/@2.36/nope"));
+  assert.equal(missing.status, 404);
+  assert.equal(await missing.text(), "<html>2.36 not found</html>");
+  const unknown = await based(new Request("https://docs.example/beta-docs/@9.9/"));
+  assert.equal(unknown.status, 404);
+  assert.equal(await unknown.text(), "<html>mainline not found</html>");
+  // A path outside the base path is a miss too, answered with the mainline's page.
+  const outside = await based(new Request("https://docs.example/elsewhere/"));
+  assert.equal(outside.status, 404);
+  assert.equal(await outside.text(), "<html>mainline not found</html>");
+  assert.deepEqual(calls, [
+    `${PREFIX}/beta-docs/@2.36/admin/index.html`,
+    `${PREFIX}/beta-docs/@2.36/nope/index.html`,
+    `${PREFIX}/beta-docs/_not-found/index.html`,
+    `${MAINLINE_PREFIX}/beta-docs/_not-found/index.html`,
+    `${MAINLINE_PREFIX}/beta-docs/_not-found/index.html`,
+  ]);
   const root = await based(new Request("https://docs.example/"));
   assert.equal(root.status, 200);
   assert.match(await root.text(), /No mainline version is published yet/);
