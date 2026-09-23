@@ -762,6 +762,13 @@ export function parseFrontmatter(content: string): {
    * needs this instead.
    */
   premiumCalloutRaw?: unknown;
+  /**
+   * The raw `toc_depth` frontmatter value, on the same terms as
+   * `premiumCalloutRaw`: present exactly when the key is, as whatever YAML
+   * parsed. The sync validates it (an integer from 2 to 6) and reports
+   * anything else against the file.
+   */
+  tocDepthRaw?: unknown;
   endLine: number;
 } {
   const none = { title: null, description: null, premiumCallout: null, endLine: 0 };
@@ -797,6 +804,7 @@ export function parseFrontmatter(content: string): {
     premiumCallout: pick(obj.premium_callout),
     endLine,
     ...(obj.premium_callout !== undefined ? { premiumCalloutRaw: obj.premium_callout } : {}),
+    ...(obj.toc_depth !== undefined ? { tocDepthRaw: obj.toc_depth } : {}),
   };
 }
 
@@ -815,6 +823,8 @@ export function extractTitle(
   premiumCallout: string | null;
   /** See `parseFrontmatter`'s `premiumCalloutRaw`; threaded through unchanged. */
   premiumCalloutRaw?: unknown;
+  /** See `parseFrontmatter`'s `tocDepthRaw`; threaded through unchanged. */
+  tocDepthRaw?: unknown;
 } {
   const fm = parseFrontmatter(content);
   const body = fm.endLine > 0 ? content.split("\n").slice(fm.endLine).join("\n") : content;
@@ -847,6 +857,7 @@ export function extractTitle(
     description: fm.description,
     premiumCallout: fm.premiumCallout,
     ...(fm.premiumCalloutRaw !== undefined ? { premiumCalloutRaw: fm.premiumCalloutRaw } : {}),
+    ...(fm.tocDepthRaw !== undefined ? { tocDepthRaw: fm.tocDepthRaw } : {}),
   };
 }
 

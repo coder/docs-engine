@@ -115,10 +115,41 @@ test(
     // supported way to drop an entry is the `[!toc]` heading marker, which
     // keeps it out of the data; nothing may hide a rendered entry.
     const users = await readFile(path.join(outDir, "admin", "users", "index.html"), "utf8");
-    assert.ok(users.includes('href="#next-steps">Next steps</a>'), "the heading renders in the body");
+    assert.ok(
+      users.includes('href="#next-steps">Next steps</a>'),
+      "the heading renders in the body",
+    );
     assert.ok(
       users.includes('data-active="false" href="#next-steps"'),
       "the Next steps heading has its TOC entry like any other heading",
+    );
+    // ...down to h3. The list stops there unless the page's `toc_depth`
+    // frontmatter raises the cap: the page factories filter the TOC data
+    // before `DocsPage` renders it (nothing is hidden with CSS, per the note
+    // above), so the h4 keeps its id in the body and a deep link to it still
+    // lands, but neither the rendered list nor the TOC data the mobile
+    // popover renders from (the same prop, in the RSC flight data) carries
+    // an entry for it.
+    const usersFlight = users.replace(/\\"/g, '"');
+    assert.ok(users.includes('data-active="false" href="#built-in-roles"'), "an h3 has its entry");
+    assert.ok(users.includes('id="role-precedence"'), "the h4 renders in the body with its id");
+    assert.ok(
+      !users.includes('data-active="false" href="#role-precedence"'),
+      "an h4 has no TOC entry by default",
+    );
+    assert.ok(
+      !usersFlight.includes('"url":"#role-precedence"'),
+      "the h4 is absent from the TOC data too, not only from the rendered list",
+    );
+    const reference = await readFile(path.join(outDir, "admin", "reference", "index.html"), "utf8");
+    assert.ok(
+      reference.includes('data-active="false" href="#access-url"'),
+      "toc_depth: 4 admits the page's h4",
+    );
+    assert.ok(reference.includes('id="legacy-access-url"'), "the h5 renders in the body");
+    assert.ok(
+      !reference.includes('data-active="false" href="#legacy-access-url"'),
+      "the raised cap is still a cap: the h5 stays out",
     );
     assert.ok(
       users.includes('<source src="/images/demo.mp4" type="video/mp4"'),

@@ -35,7 +35,8 @@ export default defineConfig({
 `docs.schema` must be `coderPageSchema`, not fumadocs' default `pageSchema`.
 Fumadocs validates every page's frontmatter against that schema before any remark plugin sees it, and a zod object schema silently drops keys it does not declare.
 `premium_callout` and `experiments` are the sync's frontmatter (see `@coder/docs-build`'s sync), so without `coderPageSchema` they never reach `remarkConditionalContent`: every Premium block would silently fall back to the default callout copy and every Experimental label would silently show the raw flag id instead of its display name.
-`coderPageSchema` is `pageSchema` (from `fumadocs-core/source/schema`) extended with those two optional fields; it validates them only loosely (the sync's own validation, which can name the offending file, is the strict check).
+`coderPageSchema` is `pageSchema` (from `fumadocs-core/source/schema`) extended with those two optional fields plus `source_url` and `toc_depth`; it validates the string fields only loosely (the sync's own validation, which can name the offending file, is the strict check).
+`toc_depth` is the exception: it must be an integer from 2 to 6, the deepest heading level the rendered page's "On this page" list shows (the default is 3, h2 and h3), and any other value fails the page's frontmatter validation the way a wrong `title` type does, because the page factory uses it arithmetically and has no safe fallback for a bad one.
 
 `createCoderMdxOptions({ renderContext, linkPrefix })` builds the pipeline; a static surface (the public site, the offline export) passes `renderContext: STATIC_DOCS_RENDER_CONTEXT` (from `@coder/docs-config`) so conditional content resolves at compile time, and the in-product build omits it so conditional content resolves in the browser instead.
 `linkPrefix` is the root-absolute prefix for the two links the pipeline itself injects (the licensing link in the default premium callout and the feature-stages link on an experimental block).
@@ -87,6 +88,13 @@ Conditional-content markers compile to annotations, not gates.
 `<div data-feature="<flag>">` becomes an `ExperimentalNote` (static) or the runtime `Experimental` component, which hides the block only when a fetched context does not enable the flag.
 Both carry an `href` for the feature-stages page, built from `linkPrefix`, rather than the component hardcoding one.
 A page sets its own callout text with `premium_callout` frontmatter (Markdown); the sync writes the display names of the flags a page uses into its `experiments` frontmatter.
+
+## Table of contents depth
+
+The rendered page's "On this page" list shows h2 and h3 headings; deeper headings render in the body with their ids (a deep link to an h4 still lands) but get no entry, so a long reference page's h4s and h5s do not turn the list into a second copy of the page.
+A page that needs deeper entries raises the cap with `toc_depth` frontmatter, an integer from 2 to 6 naming the deepest heading level to list (`toc_depth: 4` adds the h4s).
+The sync fails on any other value and names the file.
+The cap changes only the rendered list: the Markdown twins and `llms.txt` carry the page's headings as they are.
 
 ## Security: the corpus is untrusted
 

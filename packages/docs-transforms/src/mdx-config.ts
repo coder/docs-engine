@@ -30,19 +30,28 @@ export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
  * `fumadocs-mdx`'s `defineDocs` validates every page's frontmatter against
  * `pageSchema` (title/description/icon/full/_openapi) before this pipeline's
  * remark plugins ever see it; a zod object schema silently drops keys it does
- * not declare. `premium_callout`, `experiments`, and `source_url` are the
- * sync's frontmatter (see `@coder/docs-build`'s sync), so without this extension
- * `remarkConditionalContent` would always see them as absent: every page's
- * premium callout would silently fall back to the default copy and every
- * experimental block would silently display its flag id instead of its name.
- * Each app's `defineDocs({ docs: { schema: coderPageSchema } })` keeps them.
+ * not declare. `premium_callout`, `experiments`, `source_url`, and `toc_depth`
+ * are the sync's frontmatter (see `@coder/docs-build`'s sync), so without this
+ * extension `remarkConditionalContent` would always see the first two as
+ * absent: every page's premium callout would silently fall back to the
+ * default copy and every experimental block would silently display its flag
+ * id instead of its name. Each app's
+ * `defineDocs({ docs: { schema: coderPageSchema } })` keeps them.
  *
  * `source_url` is the page's own file upstream, which the sync records when
  * it is given a source-link resolver; the page-actions row links to it.
  *
- * The fields are declared looser than the sync's own contract (non-empty,
- * at most 1000 characters for `premium_callout`; known flag ids for
- * `experiments`, both validated in `@coder/docs-build`'s sync): validation
+ * `toc_depth` is the deepest heading level the rendered page's "On this page"
+ * list shows (the page factories in `@coder/docs-next` default it to 3, h2
+ * and h3): an integer from 2 to 6, and nothing else. Unlike the string fields
+ * below, it is held to that contract here as well as in the sync, because
+ * the value is used arithmetically at render time and has no safe fallback
+ * of its own; a bad one fails the page's frontmatter validation the way a
+ * wrong `title` type does, instead of emptying the list.
+ *
+ * The other fields are declared looser than the sync's own contract
+ * (non-empty, at most 1000 characters for `premium_callout`; known flag ids
+ * for `experiments`, both validated in `@coder/docs-build`'s sync): validation
  * belongs to the sync, which can name the offending file in its report; this
  * schema exists only to keep the keys from being stripped before the remark
  * plugins run. A stricter schema here would instead fail the whole Next
@@ -54,6 +63,7 @@ export const coderPageSchema = pageSchema.extend({
   premium_callout: z.string().optional(),
   experiments: z.record(z.string(), z.string()).optional(),
   source_url: z.string().optional(),
+  toc_depth: z.number().int().min(2).max(6).optional(),
 });
 
 export interface CoderMdxOptionsInput {

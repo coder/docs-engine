@@ -626,6 +626,21 @@ test("parseFrontmatter exposes the raw premium_callout value, untouched by pick"
   assert.deepEqual(list.premiumCalloutRaw, ["a", "b"]);
 });
 
+test("parseFrontmatter exposes the raw toc_depth value, present exactly when the key is", () => {
+  const withValue = parseFrontmatter("---\ntitle: T\ntoc_depth: 4\n---\nBody\n");
+  assert.equal(withValue.tocDepthRaw, 4);
+  const absent = parseFrontmatter("---\ntitle: T\n---\nBody\n");
+  assert.equal("tocDepthRaw" in absent, false);
+  // Whatever YAML parsed, untouched: the sync decides what is valid.
+  const quoted = parseFrontmatter('---\ntitle: T\ntoc_depth: "4"\n---\nBody\n');
+  assert.equal(quoted.tocDepthRaw, "4");
+  const fraction = parseFrontmatter("---\ntitle: T\ntoc_depth: 3.5\n---\nBody\n");
+  assert.equal(fraction.tocDepthRaw, 3.5);
+  // extractTitle threads it through on the same terms.
+  assert.equal(extractTitle("---\ntitle: T\ntoc_depth: 5\n---\nBody\n", "t").tocDepthRaw, 5);
+  assert.equal("tocDepthRaw" in extractTitle("# T\n\nBody\n", "t"), false);
+});
+
 test("parseFrontmatter throws a labeled FrontmatterError on invalid YAML", () => {
   // An opened/closed block whose body is invalid YAML throws a labeled
   // FrontmatterError so the sync can name the offending file.

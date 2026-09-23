@@ -8,6 +8,7 @@ import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
+import { pageToc } from "./toc.js";
 import type { DocsSource } from "./types.js";
 import { resolveSlug, versionPrefix, versionStaticParams } from "./version-routing.js";
 
@@ -77,8 +78,13 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     if (!found) notFound();
 
     const MDX = found.page.data.body;
+    // Same cap as `createDocsPage`: h2 and h3 unless the page's `toc_depth`
+    // frontmatter says otherwise (refer to `pageToc`).
     return (
-      <DocsPage toc={found.page.data.toc} full={found.page.data.full}>
+      <DocsPage
+        toc={pageToc(found.page.data.toc, { maxDepth: found.page.data.toc_depth })}
+        full={found.page.data.full}
+      >
         <DocsTitle>{found.page.data.title}</DocsTitle>
         <PageHeader
           description={found.page.data.description}

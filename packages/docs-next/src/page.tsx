@@ -7,6 +7,7 @@ import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
+import { pageToc } from "./toc.js";
 import type { DocsSource } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
@@ -49,8 +50,14 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
 
     const MDX = page.data.body;
 
+    // The "On this page" list stops at h3 unless the page's frontmatter
+    // raises the cap; the desktop list and the mobile popover both read this
+    // prop, so filtering it here covers both (refer to `pageToc`).
     return (
-      <DocsPage toc={page.data.toc} full={page.data.full}>
+      <DocsPage
+        toc={pageToc(page.data.toc, { maxDepth: page.data.toc_depth })}
+        full={page.data.full}
+      >
         <DocsTitle>{page.data.title}</DocsTitle>
         <PageHeader
           description={page.data.description}

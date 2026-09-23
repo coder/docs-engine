@@ -28,6 +28,13 @@ export interface DocsPageData extends PageData {
    * one renders the page-actions row without its "Open in GitHub" item.
    */
   source_url?: string;
+  /**
+   * The deepest heading level the page's "On this page" list shows, from the
+   * page's `toc_depth` frontmatter (an integer from 2 to 6, which
+   * `coderPageSchema` enforces). Optional: without it the factories cap the
+   * list at `DEFAULT_TOC_DEPTH` (h2 and h3).
+   */
+  toc_depth?: number;
 }
 
 /**
