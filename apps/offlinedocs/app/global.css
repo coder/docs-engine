@@ -3,14 +3,6 @@
 @import "fumadocs-ui/css/preset.css";
 @import "@coder/docs-theme";
 
-/* The theme names Geist Variable and Geist Mono Variable but ships no font
- * files (see packages/docs-theme/README.md, "Consumer contracts"); without
- * these imports the browser falls through to system-ui, and the docs render
- * in SF Pro or Segoe UI. The Fontsource packages declare the same family
- * names the theme's --font-sans / --font-mono use, and their @font-face rules
- * point at .woff2 files Next copies into _next/static, so the faces are
- * self-hosted: the page requests nothing from a third party. The same two
- * packages, at the same versions, give the Coder product its type. */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
