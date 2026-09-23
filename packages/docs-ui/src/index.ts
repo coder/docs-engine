@@ -57,4 +57,5 @@ export {
   shouldShowBetaBanner,
   type BetaBannerVersion,
 } from "./beta-banner.js";
-export { StateBadges, stateBadgeHref } from "./state-badges.js";
+export { StateBadges } from "./state-badges.js";
+export { StateBadgeLinks, stateBadgeHref } from "./state-badge-links.js";

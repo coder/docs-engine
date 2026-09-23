@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { StateBadges } from "@coder/docs-ui";
+import { StateBadgeLinks } from "@coder/docs-ui";
 import { DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { DocsArticle } from "./article.js";
 import { InlineToc } from "./inline-toc.js";
@@ -68,14 +68,13 @@ test("a page's states render as title pills directly under the h1, with the vers
   }) as unknown as PageElement;
   const children = element.props.children ?? [];
   const title = children.findIndex((child) => child?.type === DocsTitle);
-  const pills = children.findIndex((child) => child?.type === StateBadges);
+  const pills = children.findIndex((child) => child?.type === StateBadgeLinks);
   assert.ok(title >= 0, "the title is a child of DocsPage");
   assert.equal(pills, title + 1, "the pills follow the title directly");
   const props = children[pills]?.props as
-    | { states?: unknown; variant?: unknown; versionBase?: unknown; hasRoute?: unknown }
+    | { states?: unknown; versionBase?: unknown; hasRoute?: unknown }
     | undefined;
   assert.deepEqual(props?.states, ["premium", "beta"]);
-  assert.equal(props?.variant, "title");
   assert.equal(props?.versionBase, "/@2.36");
   assert.equal(props?.hasRoute, hasRoute);
 });
@@ -88,7 +87,7 @@ test("a page without state renders no pills element at all", () => {
       children: null,
     }) as unknown as PageElement;
     assert.equal(
-      element.props.children?.some((child) => child?.type === StateBadges),
+      element.props.children?.some((child) => child?.type === StateBadgeLinks),
       false,
       JSON.stringify(state),
     );

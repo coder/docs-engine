@@ -1,4 +1,4 @@
-import { StateBadges } from "@coder/docs-ui";
+import { StateBadgeLinks } from "@coder/docs-ui";
 import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import type { ReactElement, ReactNode } from "react";
 import { InlineToc } from "./inline-toc.js";
@@ -22,7 +22,7 @@ import type { DocsPageData } from "./types.js";
  * A page with manifest states (`["premium"]`, ...) shows them as pills right
  * under the title, each linking to the page that explains the term within the
  * version being read: `versionBase` is the version's URL prefix and `hasRoute`
- * says whether that version holds the target page (refer to `StateBadges`).
+ * says whether that version holds the target page (refer to `StateBadgeLinks`).
  */
 export function DocsArticle({
   page,
@@ -57,12 +57,7 @@ export function DocsArticle({
     >
       <DocsTitle>{page.title}</DocsTitle>
       {page.state && page.state.length > 0 ? (
-        <StateBadges
-          states={page.state}
-          variant="title"
-          versionBase={versionBase}
-          hasRoute={hasRoute}
-        />
+        <StateBadgeLinks states={page.state} versionBase={versionBase} hasRoute={hasRoute} />
       ) : null}
       <PageHeader
         description={page.description}

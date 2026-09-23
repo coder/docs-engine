@@ -1,8 +1,17 @@
-import slugManifest from "@/.generated/slug-manifest.json";
-import { docsV0, docsV1, docsV2, docsV3, docsV4, docsV5 } from "@/.source/server";
 import type { DocsSource } from "@coder/docs-next";
 import { stateBadgesPlugin, versionBaseUrl } from "@coder/docs-next";
 import { loader } from "fumadocs-core/source";
+
+// The generated content collections stay below the package imports. This
+// module is the one place the seven route handlers (api/search and the llms
+// routes) reach the compiled corpus, and Turbopack decides from the order it
+// meets these imports whether the ~61 MB server root chunk holding the corpus
+// is shared across the handlers or emitted once for api/search and once for
+// the llms routes. With the collections first, it is emitted twice, which is
+// enough extra build memory to have the Vercel container kill the build. The
+// blank line keeps Biome's import sorting from moving them back up.
+import slugManifest from "@/.generated/slug-manifest.json";
+import { docsV0, docsV1, docsV2, docsV3, docsV4, docsV5 } from "@/.source/server";
 import { versions } from "./versions";
 
 // One Fumadocs source per version, each loaded with the version's URL prefix

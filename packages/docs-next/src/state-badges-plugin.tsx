@@ -21,7 +21,7 @@ export function stateBadgesPlugin(): LoaderPlugin {
         node.name = (
           <>
             {node.name}
-            <StateBadges states={state.filter((s) => typeof s === "string")} variant="sidebar" />
+            <StateBadges states={state.filter((s) => typeof s === "string")} />
           </>
         );
         return node;

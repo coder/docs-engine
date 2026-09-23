@@ -41,7 +41,7 @@ test("a page with state gets the sidebar pills after its name", () => {
     renderToStaticMarkup(
       <>
         users
-        <StateBadges states={["premium", "beta"]} variant="sidebar" />
+        <StateBadges states={["premium", "beta"]} />
       </>,
     ),
   );
