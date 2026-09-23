@@ -89,6 +89,28 @@ test("viewOptions: false keeps Copy Markdown and drops the Open dropdown", () =>
   assert.equal(root.querySelector("[aria-haspopup]"), null);
 });
 
+const editLink = (root: ParentNode) =>
+  [...root.querySelectorAll("a")].find((link) => link.textContent?.startsWith("Edit this page"));
+
+test("the edit link follows the dropdown when the page has a source link", () => {
+  const root = renderRow({ markdownUrl: MARKDOWN_URL, githubUrl: GITHUB_URL });
+  const edit = editLink(root);
+  assert.equal(edit?.getAttribute("href"), GITHUB_URL);
+  const trigger = root.querySelector("[aria-haspopup]");
+  assert.ok(trigger && edit, "the dropdown trigger and the edit link both render");
+  assert.ok(trigger.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+test("the edit link is left out without a source link or with editLink: false", () => {
+  assert.equal(editLink(renderRow({ markdownUrl: MARKDOWN_URL })), undefined);
+  const off = renderRow({
+    markdownUrl: MARKDOWN_URL,
+    githubUrl: GITHUB_URL,
+    options: { viewOptions: false, editLink: false },
+  });
+  assert.equal(editLink(off), undefined);
+});
+
 test("pageActions: false renders no row at all", () => {
   const root = renderRow({ markdownUrl: MARKDOWN_URL, options: false });
   assert.equal(root.childNodes.length, 0);
