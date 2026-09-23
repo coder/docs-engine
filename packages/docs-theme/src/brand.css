@@ -50,6 +50,9 @@
   --color-fd-error: #a8102c; /* Caution: crimson, off-palette; the brand has no red */
 
   --docs-segment-selected: var(--color-fd-background);
+
+  /* Outline of bordered controls (search, version switcher, page actions): 3:1 on the page. */
+  --docs-control-border: hsl(240 4% 54%);
 }
 
 .dark {
@@ -82,6 +85,8 @@
     var(--color-fd-foreground) 15%,
     var(--color-fd-accent)
   );
+
+  --docs-control-border: hsl(240 4% 44%);
 }
 
 /* The type color on the edge, border, icon and title, over a tint of it. */
@@ -528,6 +533,10 @@ samp {
   margin: 0;
   font-size: 0.6875rem;
   color: var(--color-fd-muted-foreground);
+}
+
+:is(#nd-sidebar, #nd-subnav, #nd-page) button.border {
+  border-color: var(--docs-control-border);
 }
 
 [data-sidebar-panel].opacity-0 {
