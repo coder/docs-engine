@@ -82,6 +82,15 @@ test("llms.txt lists every page and llms-full.txt inlines every body", async () 
   assert.doesNotMatch(fullBody, /^# Admin$/m);
 });
 
+test("llms.txt and llms-full.txt list pages in URL order, whatever order the loader returns", async () => {
+  const shuffled = [fixturePages[2], fixturePages[0], fixturePages[1]];
+  const routes = createLlmsRoutes(mockSource("", shuffled));
+  const links = (await (await routes.index.GET()).text()).match(/^- \[[^\]]+]\([^)]+\)/gm);
+  assert.deepEqual(links, ["- [Home](/)", "- [Admin](/admin/)", "- [Users](/admin/users/)"]);
+  const headings = (await (await routes.full.GET()).text()).match(/^# .+$/gm);
+  assert.deepEqual(headings, ["# Home (/)", "# Admin (/admin/)", "# Users (/admin/users/)"]);
+});
+
 const versions: DocVersion[] = [
   { id: "0.2", label: "v0.2", ref: "release/0.2", latest: true },
   { id: "0.1", label: "v0.1", ref: "release/0.1" },

@@ -104,6 +104,10 @@ on:
         description: Republish a tag that already has a manifest entry
         type: boolean
         default: false
+      fresh_build_id:
+        description: New Next build id and a full upload, so every open tab reloads on its next click
+        type: boolean
+        default: false
     outputs:
       deployment:
         value: ${{ jobs.publish.outputs.deployment }}
@@ -127,6 +131,10 @@ on:
         default: ubuntu-latest
       force:
         description: Republish a tag that already has a manifest entry
+        type: boolean
+        default: false
+      fresh_build_id:
+        description: New Next build id and a full upload, so every open tab reloads on its next click
         type: boolean
         default: false
 
@@ -370,6 +378,10 @@ jobs:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
           DOCS_SOURCE_REPO: https://github.com/${{ inputs.content_repository }}
           DOCS_ENGINE_SHA: ${{ github.workflow_sha }}
+          # The build id is a hash of the engine commit and the version id,
+          # so unchanged pages stay byte-identical from publish to publish;
+          # fresh_build_id mixes this run into it.
+          DOCS_BUILD_ID_SALT: ${{ inputs.fresh_build_id && format('{0}-{1}', github.run_id, github.run_attempt) || '' }}
           # The public site's social cards: its own image generator, and the
           # origin plus base path its pages are served under.
           DOCS_OG_IMAGE_ENDPOINT: https://coder.com/api/dynamic-og
@@ -583,9 +595,10 @@ jobs:
           echo "previous_mainline=$previous" >> "$GITHUB_OUTPUT"
 
       - name: Read the manifest for objects this publish can reuse
-        # Opt-in with the DOCS_UPLOAD_REUSE variable. Reuse only saves time,
-        # so a failed read here means a full upload, never a failed publish.
-        if: steps.existing.outputs.skipped != 'true' && vars.DOCS_UPLOAD_REUSE == 'true'
+        # Opt-in with the DOCS_UPLOAD_REUSE variable, and off for a
+        # fresh_build_id run. Reuse only saves time, so a failed read here
+        # means a full upload, never a failed publish.
+        if: steps.existing.outputs.skipped != 'true' && vars.DOCS_UPLOAD_REUSE == 'true' && !inputs.fresh_build_id
         continue-on-error: true
         working-directory: engine
         env:

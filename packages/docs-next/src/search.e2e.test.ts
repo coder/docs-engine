@@ -330,3 +330,21 @@ test("toSearchText decodes entities exactly once and re-strips what they form", 
   // NUL and lone-surrogate references are junk, not smuggled characters.
   assert.equal(toSearchText("&#0;x&#xD800;y"), "x y");
 });
+
+test("e2e: the exported index does not depend on the order the loader returns pages in", async () => {
+  const structuredData = await compileToStructuredData("# Guide\n\nSome text.\n");
+  const page = (url: string) => ({
+    path: `${url}.md`,
+    url,
+    locale: undefined,
+    data: { title: url, structuredData },
+  });
+  const indexOf = async (urls: string[]) => {
+    const source = {
+      getPages: () => urls.map(page),
+      getPageTree: () => ({ name: "", children: [] }),
+    } as unknown as DocsSource;
+    return await (await createDocsSearchRoute(source).GET()).text();
+  };
+  assert.equal(await indexOf(["/b", "/a", "/c"]), await indexOf(["/a", "/b", "/c"]));
+});
