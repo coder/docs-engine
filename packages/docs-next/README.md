@@ -25,7 +25,7 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   `GET` is the static Orama index writer; `revalidate` is `false`.
 - `DocsShell({ source, children, options?, sidebarBanner?, topBanner?, copyrightYear?, homeUrl?, context?, providerOptions? })` composes `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the `@coder/docs-ui` `Copyright` notice in the sidebar footer.
   `sidebarBanner` fills the top of the sidebar, above the nav tree: the slot the version switcher goes in.
-  `homeUrl` (for example `https://coder.com/`) adds a link back to the main site above the copyright notice, labelled with the URL's host, marked with `ExternalLinkMark`, and opening in the same tab; the footer slot renders in the desktop sidebar and the mobile drawer alike.
+  `homeUrl` (for example `https://coder.com/`) adds a link back to the main site above the copyright notice, labelled with the URL's host and opening in the same tab; the footer slot renders in the desktop sidebar and the mobile drawer alike.
   Unset, no link renders, which is what the offline export and a preview want; the header mark links to the docs home either way.
   `providerOptions` is forwarded to `DocsProvider`'s `options`; refer to `DocsProvider` above.
   It does NOT render `<html>`/`<body>`.

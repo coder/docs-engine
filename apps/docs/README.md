@@ -307,7 +307,7 @@ That is what the offline export does: an air-gapped reader cannot reach coder.co
 ### The link back to the main site
 
 The classic docs sit inside coder.com's header, so a reader there is never more than a click from the main site; the beta docs have no such header, and Fumadocs' header mark links to the docs home, as its convention has it.
-`DOCS_HOME_URL`, `https://coder.com/`, adds a "coder.com" link to the sidebar footer, under the GitHub and theme controls on a desktop and at the bottom of the drawer on a phone, marked as leaving the docs and opening in the same tab.
+`DOCS_HOME_URL`, `https://coder.com/`, adds a "coder.com" link to the sidebar footer, under the GitHub and theme controls on a desktop and at the bottom of the drawer on a phone, opening in the same tab.
 The publisher's workflow is the only place that sets it: a preview and the offline export render no link, since neither has a public site to send a reader to.
 
 ### The beta banner

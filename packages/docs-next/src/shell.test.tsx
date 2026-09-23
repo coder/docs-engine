@@ -151,8 +151,8 @@ test("DocsShell links back to the main site when homeUrl is set", () => {
   // The visible label is the host; the accessible name adds where it goes,
   // keeping the visible text verbatim inside it.
   assert.match(link, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span>/);
-  // The shared external mark, decorative.
-  assert.match(link, /<svg[^>]*aria-hidden="true"/);
+  // Text only: no mark, since one would promise a new tab the link does not open.
+  assert.doesNotMatch(link, /<svg/);
   // The header mark still links to the docs home, so the two are distinct.
   assert.match(out, /<a[^>]*href="\/"[^>]*>[^<]*<span[^>]*>[\s\S]*?Coder Docs/);
 });

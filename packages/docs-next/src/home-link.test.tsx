@@ -22,6 +22,6 @@ test("HomeLink is a same-tab anchor with the host as its visible label", () => {
   );
   assert.doesNotMatch(out, /target=/);
   assert.match(out, /class="[^"]*text-xs[^"]*"/);
-  assert.match(out, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span><svg/);
-  assert.match(out, /<svg[^>]*aria-hidden="true"/);
+  assert.match(out, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span><\/a>$/);
+  assert.doesNotMatch(out, /<svg/);
 });

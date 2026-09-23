@@ -1,4 +1,3 @@
-import { ExternalLinkMark } from "@coder/docs-ui";
 import type { ReactElement } from "react";
 
 /**
@@ -26,10 +25,9 @@ export function homeLinkLabel(href: string): string {
  * open every external URL in a new tab, and an `icon` item carries no label
  * in the sidebar, while going back to the main site is ordinary navigation
  * that should replace the docs in this tab. The `rel` matches what fumadocs
- * sets on its own external links. The mark says the link leaves the docs; the
- * visually hidden text says where to, so the accessible name reads
- * "coder.com (opens the main site)" with the visible label kept verbatim
- * inside it.
+ * sets on its own external links. The visually hidden text says where the
+ * link goes, so the accessible name reads "coder.com (opens the main site)"
+ * with the visible label kept verbatim inside it.
  */
 export function HomeLink({ href, className }: { href: string; className?: string }): ReactElement {
   return (
@@ -37,11 +35,10 @@ export function HomeLink({ href, className }: { href: string; className?: string
       href={href}
       rel="noreferrer noopener"
       data-home-link=""
-      className={`inline-flex items-center gap-1 self-start hover:text-fd-accent-foreground ${className ?? ""}`.trim()}
+      className={`self-start hover:text-fd-accent-foreground ${className ?? ""}`.trim()}
     >
       {homeLinkLabel(href)}
       <span className="sr-only"> (opens the main site)</span>
-      <ExternalLinkMark className="size-3.5 shrink-0" />
     </a>
   );
 }
