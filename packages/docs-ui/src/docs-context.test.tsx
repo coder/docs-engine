@@ -46,6 +46,10 @@ async function render(source: DocsContextSource | undefined, children: React.Rea
 
 // The shape the compiler always emits: a `PremiumCallout` first child, then
 // the body. A fresh element per call, so nothing is shared across renders.
+// A payload off the wire is untyped until the schema parses it; this one lacks
+// `features` and `vars`.
+const malformedPayload = '{"license":"enterprise"}';
+
 function premiumBlock() {
   return (
     <Premium>
@@ -229,10 +233,7 @@ test("a rejected or malformed fetch leaves the callout in place", async () => {
   await render({ fetch: () => Promise.reject(new Error("down")) }, premiumBlock());
   assert.ok(container.textContent?.includes("Callout."));
   assert.ok(container.textContent?.includes("Body."));
-  await render(
-    { fetch: () => Promise.resolve({ license: "enterprise" } as unknown as DocsRenderContext) },
-    premiumBlock(),
-  );
+  await render({ fetch: () => Promise.resolve(JSON.parse(malformedPayload)) }, premiumBlock());
   assert.ok(container.textContent?.includes("Callout."));
   assert.ok(container.textContent?.includes("Body."));
 });
@@ -244,7 +245,7 @@ test("a malformed payload fails closed immediately without spending the retry bu
   const source: DocsContextSource = {
     fetch: () => {
       calls += 1;
-      return Promise.resolve({ license: "enterprise" } as unknown as DocsRenderContext);
+      return Promise.resolve(JSON.parse(malformedPayload));
     },
   };
   await render(source, premiumBlock());

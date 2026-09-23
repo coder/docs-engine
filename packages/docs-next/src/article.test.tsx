@@ -1,78 +1,96 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
-import { DocsPage } from "fumadocs-ui/layouts/docs/page";
-import { renderToFragment } from "../test/dom.js";
+import type { TOCItemType } from "fumadocs-core/toc";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { docsSource, renderInShell } from "../test/source.js";
 import { DocsArticle, PAGE_FOOTER_CLASS } from "./article.js";
-import { InlineToc } from "./inline-toc.js";
 import { DocsShell } from "./shell.js";
-import { docsPageSlots, tableOfContent } from "./toc-options.js";
-import type { DocsPageData, DocsSource } from "./types.js";
 
-// These first tests inspect the article's element tree without rendering it;
-// `shell.test.tsx` covers the TOC in the rendered markup. The state pill tests
-// further down render the article.
-type PageElement = {
-  type: unknown;
-  props: {
-    toc?: unknown;
-    tableOfContent?: { single?: boolean };
-    tableOfContentPopover?: { enabled?: boolean };
-    slots?: unknown;
-    children?: { type?: unknown; props?: { items?: unknown } }[];
-  };
-};
-
-const toc = [
+const toc: TOCItemType[] = [
   { title: "Roles", url: "#roles", depth: 2 },
   { title: "Role precedence", url: "#role-precedence", depth: 4 },
   { title: "Next steps", url: "#next-steps", depth: 2 },
 ];
 
-const article = (page: { toc_depth?: number }) =>
-  DocsArticle({
-    page: { title: "Users", toc, ...page },
-    markdownUrl: "/admin/users.md",
-    children: null,
-  }) as unknown as PageElement;
+type ArticleProps = Omit<Parameters<typeof DocsArticle>[0], "children">;
 
-test("the article is DocsPage with the one-entry TOC options and slots, and no sticky popover", () => {
-  const element = article({});
-  assert.equal(element.type, DocsPage);
-  assert.equal(element.props.tableOfContent, tableOfContent);
-  assert.equal(element.props.tableOfContent?.single, true);
-  assert.equal(element.props.slots, docsPageSlots);
-  assert.equal(element.props.tableOfContentPopover?.enabled, false);
-});
+const renderArticle = (props: ArticleProps) =>
+  renderInShell(<DocsArticle {...props}>{null}</DocsArticle>);
+
+const hrefs = (root: ParentNode, selector: string) =>
+  [...root.querySelectorAll(`${selector} a[href^="#"]`)].map((a) => a.getAttribute("href"));
 
 test("one depth-filtered TOC feeds both the sidebar list and the inline list", () => {
-  const element = article({});
-  assert.deepEqual(element.props.toc, [toc[0], toc[2]]);
-  const inline = element.props.children?.find((child) => child?.type === InlineToc);
-  assert.ok(inline, "the inline list is a child of DocsPage");
-  assert.equal(inline.props?.items, element.props.toc);
+  const root = renderArticle({ page: { title: "Users", toc }, markdownUrl: "/admin/users.md" });
+  assert.deepEqual(hrefs(root, "#nd-toc"), ["#roles", "#next-steps"]);
+  assert.deepEqual(hrefs(root, "[data-inline-toc]"), ["#roles", "#next-steps"]);
 });
 
 test("the page's toc_depth raises the cap for both lists at once", () => {
-  const element = article({ toc_depth: 4 });
-  assert.deepEqual(element.props.toc, toc);
-  const inline = element.props.children?.find((child) => child?.type === InlineToc);
-  assert.equal(inline?.props?.items, element.props.toc);
+  const root = renderArticle({
+    page: { title: "Users", toc, toc_depth: 4 },
+    markdownUrl: "/admin/users.md",
+  });
+  const all = ["#roles", "#role-precedence", "#next-steps"];
+  assert.deepEqual(hrefs(root, "#nd-toc"), all);
+  assert.deepEqual(hrefs(root, "[data-inline-toc]"), all);
 });
 
-// The pills are asserted on the rendered page: `DocsPage` reads the layout
-// contexts `DocsShell` provides, so the article renders inside the shell, and
-// its markup is parsed into a DOM.
-const noFiles: VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[] = [];
-const shellSource: DocsSource = loader({ baseUrl: "/", source: { files: noFiles } });
+test("the article renders no sticky TOC popover", () => {
+  const root = renderArticle({ page: { title: "Users", toc }, markdownUrl: "/admin/users.md" });
+  assert.ok(root.querySelector("#nd-toc"), "the article rendered its TOC");
+  assert.equal(root.querySelector("[data-toc-popover]"), null);
+});
 
-function renderArticle(props: Omit<Parameters<typeof DocsArticle>[0], "children">) {
-  return renderToFragment(
-    <DocsShell source={shellSource}>
-      <DocsArticle {...props}>{null}</DocsArticle>
-    </DocsShell>,
+// Fumadocs' own sidebar list highlights from an IntersectionObserver, which
+// never fires in jsdom; a highlight after a scroll is the article's own list.
+test("the sidebar TOC highlights the heading the reader has scrolled to", async (t) => {
+  let scrollY = 0;
+  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+  Object.defineProperty(window, "scrollY", { get: () => scrollY, configurable: true });
+  Object.defineProperty(document.documentElement, "scrollHeight", {
+    value: 4000,
+    configurable: true,
+  });
+  window.history.replaceState(null, "", "/");
+  for (const [id, top] of [
+    ["roles", 500],
+    ["next-steps", 1500],
+  ] as const) {
+    const heading = document.createElement("h2");
+    heading.id = id;
+    heading.getBoundingClientRect = () => DOMRect.fromRect({ y: top - scrollY });
+    document.body.append(heading);
+  }
+  const mount = document.createElement("div");
+  document.body.append(mount);
+  const root = createRoot(mount);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+  await act(async () => {
+    root.render(
+      <DocsShell source={docsSource()}>
+        <DocsArticle page={{ title: "Users", toc }} markdownUrl="/admin/users.md">
+          {null}
+        </DocsArticle>
+      </DocsShell>,
+    );
+  });
+  scrollY = 900;
+  await act(async () => {
+    window.dispatchEvent(new Event("scroll"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.deepEqual(hrefs(mount, "#nd-toc"), ["#roles", "#next-steps"]);
+  const active = [...mount.querySelectorAll("#nd-toc a[data-active='true']")];
+  assert.deepEqual(
+    active.map((a) => a.getAttribute("href")),
+    ["#roles"],
   );
-}
+});
 
 test("a page's states render as title pills directly under the h1, with the version's links", () => {
   const root = renderArticle({

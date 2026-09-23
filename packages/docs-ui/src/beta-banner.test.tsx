@@ -171,7 +171,7 @@ const doc = {
   banner: enabled,
 };
 function fakeFetch(body: unknown, status = 200): typeof fetch {
-  return (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  return async () => new Response(JSON.stringify(body), { status });
 }
 function memoryStorage(initial: Record<string, string> = {}) {
   const map = new Map(Object.entries(initial));
