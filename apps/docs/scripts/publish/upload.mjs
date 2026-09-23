@@ -71,6 +71,8 @@ export function uploadOptionsFor(file) {
   };
 }
 
+export const DEFAULT_UPLOAD_CONCURRENCY = 16;
+
 // The prefix is versions/<id>/<sha>: stable for a given ref+commit, so a
 // retry of the same commit re-uploads onto itself. Always allowing overwrite
 // here is what makes that retry succeed instead of dying on the first object
@@ -86,7 +88,7 @@ export async function uploadDir({
   dir,
   prefix,
   token,
-  concurrency = 16,
+  concurrency = DEFAULT_UPLOAD_CONCURRENCY,
   blobPut = put,
   retry = {},
   onShed = logShed,
@@ -180,6 +182,26 @@ function logShed({ from, to }) {
   );
 }
 
+/**
+ * How many puts run at once, from `DOCS_UPLOAD_CONCURRENCY` when set. The
+ * publisher exposes it as a workflow variable so a store's rate limits can be
+ * probed on a real publish without a code change; unset means the default.
+ * Anything that is not a whole number of at least 1 is refused rather than
+ * silently clamped, because a typo here would otherwise change every publish
+ * without a failing step.
+ *
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {number}
+ */
+export function uploadConcurrency(env) {
+  const raw = env.DOCS_UPLOAD_CONCURRENCY;
+  if (raw === undefined || raw === "") return DEFAULT_UPLOAD_CONCURRENCY;
+  if (!/^[1-9]\d*$/.test(raw)) {
+    throw new Error(`DOCS_UPLOAD_CONCURRENCY must be a whole number of at least 1: ${raw}`);
+  }
+  return Number(raw);
+}
+
 if (process.argv[1]?.endsWith("upload.mjs")) {
   const args = process.argv.slice(2);
   const dir = flag(args, "--dir");
@@ -192,7 +214,11 @@ if (process.argv[1]?.endsWith("upload.mjs")) {
     process.exit(1);
   }
   assertArchivePrefix(prefix);
-  const { storeOrigin, count } = await uploadDir({ dir, prefix, token });
+  const concurrency = uploadConcurrency(process.env);
+  const started = Date.now();
+  const { storeOrigin, count } = await uploadDir({ dir, prefix, token, concurrency });
   process.stdout.write(`${storeOrigin}\n`);
-  process.stderr.write(`uploaded ${count} files to ${prefix}\n`);
+  process.stderr.write(
+    `uploaded ${count} files to ${prefix} in ${((Date.now() - started) / 1000).toFixed(1)}s at concurrency ${concurrency}\n`,
+  );
 }

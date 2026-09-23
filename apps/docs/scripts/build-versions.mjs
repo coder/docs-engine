@@ -26,6 +26,7 @@ import { versionPrefix } from "@coder/docs-next/version-routing";
 import { versions } from "../lib/versions.ts";
 import { aliasPlainTextPaths, relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
 import {
+  clearNextDir,
   countPages,
   dirSize,
   holdPaths,
@@ -164,8 +165,11 @@ for (const [index, version] of order.entries()) {
   try {
     regenerateSource();
     // A cold .next per pass: a warm Turbopack cache from a different graph
-    // costs memory and time rather than saving them.
-    await rm(path.join(appDir, ".next"), { recursive: true, force: true });
+    // costs memory and time rather than saving them. A single-version build
+    // is one pass, so a cache found under .next/cache can only be this
+    // version's own (the publisher restores one per version, never shared),
+    // and it stays.
+    await clearNextDir(path.join(appDir, ".next"), { keepCache: versions.length === 1 });
     await rm(outDir, { recursive: true, force: true });
     runNextBuild();
     await mkdir(path.dirname(stage), { recursive: true });

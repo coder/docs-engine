@@ -1,6 +1,6 @@
 // Pure helpers for scripts/build-versions.mjs, split out so they can be unit
 // tested without running a build.
-import { cp, mkdir, readdir, readFile, rename, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -150,6 +150,37 @@ export async function dirSize(dir) {
   const files = await listFiles(dir);
   const stats = await Promise.all(files.map((rel) => stat(path.join(dir, rel))));
   return stats.reduce((total, fileStat) => total + fileStat.size, 0);
+}
+
+/**
+ * Empty a `.next/` directory before a pass, optionally keeping `.next/cache/`.
+ *
+ * Turbopack's build cache lives under `.next/cache/`, and a warm cache from a
+ * different module graph costs memory and time rather than saving them, so a
+ * multi-version build starts every pass cold. A single-version build has one
+ * pass, and the only cache that can be sitting there is an earlier build of
+ * the same version (the publisher restores exactly one, keyed by version);
+ * that one is worth keeping. Everything else under `.next/` goes either way.
+ *
+ * @param {string} nextDir - the app's `.next/` directory
+ * @param {{ keepCache: boolean }} options
+ */
+export async function clearNextDir(nextDir, { keepCache }) {
+  if (!keepCache) {
+    await rm(nextDir, { recursive: true, force: true });
+    return;
+  }
+  let entries;
+  try {
+    entries = await readdir(nextDir);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  for (const entry of entries) {
+    if (entry === "cache") continue;
+    await rm(path.join(nextDir, entry), { recursive: true, force: true });
+  }
 }
 
 /**
