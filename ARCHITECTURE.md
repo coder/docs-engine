@@ -55,21 +55,21 @@ Search is the static index described under "Search" below, so the bundle needs n
 
 ### Public docs site
 
-The multi-version site, deployed on Vercel.
+The multi-version site, served by `apps/router` from a private Vercel Blob archive that holds one build per release line, tag, and `main`.
 The `createGitRefsProvider` clones `coder/coder` once and loads each version from a detached worktree at its ref, `syncDocSource` runs once per version with `baseUrl: versionBaseUrl(version)`, and `createVersionedDocs` resolves the `@<id>` prefix in the catch-all slug across one Fumadocs source per version.
 The `latest` version serves at the site root, and the layout resolves `versionSwitcherOptions` at build time and renders the `@coder/docs-ui` `VersionSwitcher` in the sidebar.
-The site is a static export, not a server: `createVersionedDocs` runs in its default `static` mode, the page sets `dynamicParams = false`, `next.config.mjs` sets `output: "export"`, and Vercel serves the exported `out/` as plain static files with no framework preset (`framework: null` in `vercel.json`).
+The site is a static export, not a server: `createVersionedDocs` runs in its default `static` mode, the page sets `dynamicParams = false`, `next.config.mjs` sets `output: "export"`, and the exported `out/` is plain static files with no framework preset (`framework: null` in `vercel.json`).
 The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicParams: true`) is unused by both apps, so there are no on-demand branch previews; the per-version publishing design in `docs/superpowers/specs/` is where previews of unlisted refs are planned.
-The build runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
+The multi-version build (`pnpm build`, used locally and checked against the monolithic export by the stitch parity e2e) runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
 Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
 Alongside each version's pages the build emits that version's machine-readable outputs — a per-page Markdown twin at the page's own URL with `.md` in place of the trailing slash, plus `<version base>/llms.txt` and `<version base>/llms-full.txt` — served as plain text with `nosniff`, and every page links to its own twin through a `text/markdown` alternate and fumadocs' Copy Markdown and Open actions (`apps/docs/README.md`, "Markdown twins and llms.txt").
 Preview deployments build only the latest version and `main`; production builds every listed version.
 
-The per-version publishing platform (spec in `docs/superpowers/specs/`) replaces the stitched deployment with one deployment per version behind a router.
-`apps/router` is that router: a Next.js proxy that reads the manifest from Global Config through `@coder/docs-manifest`, rewrites each request to the version deployment it names (assets included, so version builds carry their own `/@<id>` asset prefix), and serves `/versions.json`.
-It deploys to its own protected project beside the stitched site until cutover, when the coder.com reverse proxy switches targets.
+The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced the stitched deployment: every version is built on its own and published to the archive, and the stitched `coder-docs` deployment is retired.
+`apps/router` serves the archive: a Next.js route handler that reads the manifest from Global Config through `@coder/docs-manifest`, answers each request from the archive prefix the manifest names for that version (assets included, so version builds carry their own `/@<id>` asset prefix), and serves `/versions.json`.
+coder.com rewrites `/beta-docs` to the router.
 
-Part of that platform is already built: `apps/docs` also builds in a single-version mode, selected by `DOCS_VERSION_*` environment variables, for one coder/coder ref at a time, synced from a sparse `docs/` checkout through `DOCS_ROOT` and built with a per-version Next `basePath`/`assetPrefix` under the configured `DOCS_BASE_PATH`, laid out as the exact URL tree the router serves (`apps/docs/README.md`, "Single-version builds and the publisher").
+The publisher builds `apps/docs` in its single-version mode, selected by `DOCS_VERSION_*` environment variables, for one coder/coder ref at a time, synced from a sparse `docs/` checkout through `DOCS_ROOT` and built with a per-version Next `basePath`/`assetPrefix` under the configured `DOCS_BASE_PATH`, laid out as the exact URL tree the router serves (`apps/docs/README.md`, "Single-version builds and the publisher").
 Each single-version build uploads to a private Vercel Blob store, `docs-versions-archive`, under an immutable prefix `versions/<id>/<sha>/`, which the router described above serves directly rather than rewriting to another deployment.
 A tag's prefix is written once and never rewritten; a line or `main` gains a new prefix on every publish, and its previous prefix is deleted, after a seven-day grace, once the manifest no longer references it.
 A GitHub Actions publisher, `publish-version.yml`, builds and publishes one ref per invocation across two jobs: an untrusted `build` job with no write-scoped secrets that resolves the ref and runs the version build, and a `publish` job, bound to a `docs-publish` environment, that regenerates the plan from its own engine-only checkout, uploads the build to the archive, verifies the upload by reading it back, writes the Global Config manifest in one request, refreshes a public mirror of `/versions.json`, and prunes unreferenced prefixes.
@@ -147,7 +147,7 @@ The docs therefore inherit the dashboard's CSP and DOM, so the build-time saniti
 
 ### Content Security Policy for the public docs host (2026-09-16)
 
-The public site ships this policy on every page, from `apps/docs/vercel.json` on the stitched deployment and from the `SECURITY` map in `apps/router/lib/archive.ts` for archive objects:
+The public site ships this policy on every page, from the `SECURITY` map in `apps/router/lib/archive.ts` on every archive object; `apps/docs/vercel.json` carries the same policy for a Vercel deployment of the export:
 
 ```
 script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
