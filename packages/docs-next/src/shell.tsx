@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { createBaseOptions } from "./base-options.js";
 import { HomeLink } from "./home-link.js";
 import { DocsProvider, type DocsProviderOptions } from "./provider.js";
+import { SidebarScrollbar } from "./sidebar-scrollbar.js";
 import type { DocsSource } from "./types.js";
 
 /**
@@ -122,6 +123,7 @@ export function DocsShell({
       >
         {children}
       </DocsLayout>
+      <SidebarScrollbar />
     </DocsProvider>
   );
 }

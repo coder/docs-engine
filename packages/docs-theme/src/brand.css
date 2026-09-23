@@ -128,22 +128,31 @@ samp {
   background-color: var(--color-fd-background);
 }
 
-/*
- * The left navigation's scroll area keeps Fumadocs' own overlay scrollbar
- * (a Radix ScrollArea: the thumb appears while scrolling and fades when
- * idle) and the viewport's top and bottom fade mask as the scroll
- * affordance. An earlier version of this theme forced a native scrollbar
- * here instead (`scrollbar-width: thin`, a styled `::-webkit-scrollbar`)
- * and hid the Radix one. Do not bring that back: Radix renders the viewport
- * with `overflow-y: hidden` in the server HTML and flips it to `scroll`
- * after hydration, so in any browser that draws classic, space-taking
- * scrollbars (Firefox with a mouse attached, Windows, macOS set to always
- * show scrollbars) a native scrollbar appears after first paint, every
- * folder chevron in the tree jumps left by its width, and the tree rows end
- * up narrower than the search box and version switcher above them, which
- * sit outside the viewport. An overlay scrollbar takes no layout space, so
- * nothing moves and the rows stay flush with the header in every browser.
- */
+@keyframes docs-sidebar-scrollbar-hold {
+  to {
+    opacity: 1;
+  }
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile)
+  [data-radix-scroll-area-viewport]
+  ~ [data-orientation="vertical"] {
+  width: 0.5rem;
+  padding: 1px;
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile)
+  [data-radix-scroll-area-viewport]
+  ~ [data-orientation="vertical"][data-state="hidden"] {
+  animation: docs-sidebar-scrollbar-hold 1s infinite paused;
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile)
+  [data-radix-scroll-area-viewport]
+  ~ [data-orientation="vertical"]
+  > * {
+  background-color: var(--color-fd-muted-foreground);
+}
 
 /*
  * Doc screenshots sit on the Coder supergraphic. The frame adds padding so
