@@ -1,17 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment as render } from "../test/dom.js";
 import { StateBadges } from "./state-badges.js";
-
-// The markup is parsed by the jsdom that test/jsdom-setup.mjs installs, and
-// asserted on through DOM queries rather than pattern-matched as text.
-function render(element: ReactElement): DocumentFragment {
-  const template = document.createElement("template");
-  template.innerHTML = renderToStaticMarkup(element);
-  return template.content;
-}
 
 test("the sidebar pills are plain spans, one per state, never a link", () => {
   const root = render(<StateBadges states={["premium", "early access"]} />);

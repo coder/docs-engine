@@ -1,16 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment as render } from "../test/dom.js";
 import { StateBadgeLinks, stateBadgeHref } from "./state-badge-links.js";
-
-// The markup is parsed by the jsdom that test/jsdom-setup.mjs installs, and
-// asserted on through DOM queries rather than pattern-matched as text.
-function render(element: ReactElement): DocumentFragment {
-  const template = document.createElement("template");
-  template.innerHTML = renderToStaticMarkup(element);
-  return template.content;
-}
 
 const pill = (root: ParentNode, state: string) =>
   root.querySelector<HTMLElement>(`.docs-state-pill[data-state="${state}"]`);

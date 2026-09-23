@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { DocVersion } from "@coder/docs-config";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import type { DocsPageData, DocsSource } from "./types.js";
@@ -166,9 +166,8 @@ async function titlePills(slug: string[]) {
   const page = await route.Page({ params: Promise.resolve({ slug }) });
   const source = stateSources[slug[0] === "@2.19" ? "2.19" : "2.20"];
   assert.ok(source);
-  const template = document.createElement("template");
-  template.innerHTML = renderToStaticMarkup(<DocsShell source={source}>{page}</DocsShell>);
-  const pills = template.content.querySelector("h1")?.nextElementSibling;
+  const root = renderToFragment(<DocsShell source={source}>{page}</DocsShell>);
+  const pills = root.querySelector("h1")?.nextElementSibling;
   assert.equal(pills?.getAttribute("data-state-pills"), "title");
   return pills;
 }

@@ -9,7 +9,7 @@ import {
   type VirtualFile,
   loader,
 } from "fumadocs-core/source";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { stateBadgesPlugin } from "./state-badges-plugin.js";
 
 // Fumadocs' page and meta data declare no `state`; the plugin reads it off
@@ -32,21 +32,13 @@ function findItem(nodes: Node[], url: string): Item | undefined {
   return undefined;
 }
 
-// The name markup is parsed by the jsdom test/jsdom-setup.mjs installs and
-// asserted on through DOM queries rather than pattern-matched as text.
-function parse(html: string): DocumentFragment {
-  const template = document.createElement("template");
-  template.innerHTML = html;
-  return template.content;
-}
-
 test("a page with state gets the sidebar pills after its name", () => {
   const tree = pageTree([
     { type: "page", path: "admin/users.md", data: { title: "Users", state: ["premium", "beta"] } },
   ]);
   const item = findItem(tree.children, "/admin/users");
   assert.ok(item, "the tree lists admin/users");
-  const name = parse(renderToStaticMarkup(item.name));
+  const name = renderToFragment(item.name);
   assert.equal(name.firstChild?.nodeType, 3, "the name comes first, as text");
   assert.equal(name.firstChild?.textContent, "Users");
   assert.deepEqual(

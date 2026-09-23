@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { DocsPage } from "fumadocs-ui/layouts/docs/page";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { DocsArticle } from "./article.js";
 import { InlineToc } from "./inline-toc.js";
 import { DocsShell } from "./shell.js";
@@ -62,19 +62,16 @@ test("the page's toc_depth raises the cap for both lists at once", () => {
 
 // The pills are asserted on the rendered page: `DocsPage` reads the layout
 // contexts `DocsShell` provides, so the article renders inside the shell, and
-// its markup is parsed by the jsdom test/jsdom-setup.mjs installs.
+// its markup is parsed into a DOM.
 const noFiles: VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[] = [];
 const shellSource: DocsSource = loader({ baseUrl: "/", source: { files: noFiles } });
 
 function renderArticle(props: Omit<Parameters<typeof DocsArticle>[0], "children">) {
-  const html = renderToStaticMarkup(
+  return renderToFragment(
     <DocsShell source={shellSource}>
       <DocsArticle {...props}>{null}</DocsArticle>
     </DocsShell>,
   );
-  const template = document.createElement("template");
-  template.innerHTML = html;
-  return template.content;
 }
 
 test("a page's states render as title pills directly under the h1, with the version's links", () => {

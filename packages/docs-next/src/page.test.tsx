@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { DocsArticle } from "./article.js";
 import { createDocsPage } from "./page.js";
 import { DocsShell } from "./shell.js";
@@ -74,9 +74,8 @@ test("a root-served page links its state pills without a version prefix, to page
   const source: DocsSource = loader({ baseUrl: "/", source: { files } });
   const { Page } = createDocsPage(source);
   const page = await Page({ params: Promise.resolve({ slug: ["admin", "users"] }) });
-  const template = document.createElement("template");
-  template.innerHTML = renderToStaticMarkup(<DocsShell source={source}>{page}</DocsShell>);
-  const pills = template.content.querySelector("h1")?.nextElementSibling;
+  const root = renderToFragment(<DocsShell source={source}>{page}</DocsShell>);
+  const pills = root.querySelector("h1")?.nextElementSibling;
   assert.equal(pills?.getAttribute("data-state-pills"), "title");
   const premium = pills?.querySelector('[data-state="premium"]');
   assert.equal(premium?.tagName, "A");
