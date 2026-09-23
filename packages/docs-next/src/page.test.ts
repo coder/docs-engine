@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DocsPage } from "fumadocs-ui/layouts/docs/page";
+import { DocsArticle } from "./article.js";
 import { createDocsPage } from "./page.js";
-import { docsPageSlots, tableOfContent } from "./toc-options.js";
 import type { DocsSource } from "./types.js";
 
 // A minimal Fumadocs loader stand-in: only the members `generateMetadata`
@@ -30,20 +29,19 @@ test("a page's metadata links its markdown twin as a text/markdown alternate", a
   assert.equal(metadata.alternates?.types?.["text/markdown"], "/beta-docs/admin/users.md");
 });
 
-test("a page hands Fumadocs the one-entry TOC: its own desktop list, and single for the popover", async () => {
+test("a page renders through DocsArticle with its own data", async () => {
   // The route's element tree is inspected without rendering it (the MDX body
-  // is a stand-in): the page must be Fumadocs' DocsPage with the shared TOC
-  // options and slots, so the desktop list is `TableOfContents` and the mobile
-  // popover highlights one entry.
+  // is a stand-in): the page must be `DocsArticle`, which is where Fumadocs'
+  // `DocsPage` gets the shared TOC options and slots (refer to
+  // `article.test.ts`), fed the page's data.
   const { Page } = createDocsPage(mockSource(["admin", "users"]));
   const element = (await Page({ params: Promise.resolve({ slug: ["admin", "users"] }) })) as {
     type: unknown;
-    props: { tableOfContent?: { single?: boolean }; slots?: unknown };
+    props: { page?: { title?: string; toc?: unknown } };
   };
-  assert.equal(element.type, DocsPage);
-  assert.equal(element.props.tableOfContent?.single, true);
-  assert.equal(element.props.tableOfContent, tableOfContent);
-  assert.equal(element.props.slots, docsPageSlots);
+  assert.equal(element.type, DocsArticle);
+  assert.equal(element.props.page?.title, "Users");
+  assert.deepEqual(element.props.page?.toc, []);
 });
 
 test("the twin of the home page is index.md, and the base path is optional", async () => {

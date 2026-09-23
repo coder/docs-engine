@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { DocsArticle } from "./article.js";
 import { DocsProvider } from "./provider.js";
 import { DocsShell } from "./shell.js";
 import type { DocsSource } from "./types.js";
@@ -82,4 +83,54 @@ test("DocsShell accepts a topBanner and places it before the layout", () => {
   // The slot carries no layout of its own: the banner inside it floats.
   assert.equal(first?.props?.className, undefined);
   assert.equal(first?.props?.children?.props?.["data-testid"], "banner");
+});
+
+// The article inside the shell: fumadocs' `DocsPage` reads the layout and
+// tree contexts `DocsLayout` provides, so the page's own chrome can only be
+// rendered here, not in isolation.
+test("a page's small-screen TOC is the inline list, and fumadocs' sticky popover is gone", () => {
+  const toc = [
+    { title: "Roles", url: "#roles", depth: 2 },
+    { title: "Role precedence", url: "#role-precedence", depth: 4 },
+    { title: "Next steps", url: "#next-steps", depth: 2 },
+  ];
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource}>
+      <DocsArticle
+        page={{ title: "Managing users", description: "Manage users.", toc }}
+        markdownUrl="/admin/users.md"
+      >
+        <p>page content</p>
+      </DocsArticle>
+    </DocsShell>,
+  );
+  // The order a reader meets on a phone: title, description, the list, the body.
+  const title = out.indexOf("Managing users</h1>");
+  const description = out.indexOf("Manage users.");
+  const inline = out.indexOf('<details data-inline-toc="" open=""');
+  const body = out.indexOf("page content");
+  assert.ok(title > 0 && description > title && inline > description && body > inline, out);
+  assert.match(out, /<summary[^>]*>On this page/);
+  assert.doesNotMatch(out, /data-toc-popover/, "the sticky popover is not rendered");
+  assert.doesNotMatch(
+    out,
+    /href="#role-precedence"/,
+    "the h4 is beyond the default depth in both lists",
+  );
+  // The wide-screen sidebar TOC stays, with the same label.
+  assert.match(out, /<div id="nd-toc"/);
+  assert.match(out, /<h3 id="toc-title"[^>]*>.*?On this page<\/h3>/);
+});
+
+test("a page without headings renders neither TOC control", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource}>
+      <DocsArticle page={{ title: "Overview", toc: [] }} markdownUrl="/index.md">
+        <p>page content</p>
+      </DocsArticle>
+    </DocsShell>,
+  );
+  assert.doesNotMatch(out, /data-inline-toc|data-toc-popover/);
+  // Fumadocs leaves its zero-size placeholder in the sidebar TOC's grid area.
+  assert.match(out, /id="nd-toc-placeholder"/);
 });

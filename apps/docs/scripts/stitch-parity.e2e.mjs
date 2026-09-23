@@ -124,12 +124,11 @@ test(
       "the Next steps heading has its TOC entry like any other heading",
     );
     // ...down to h3. The list stops there unless the page's `toc_depth`
-    // frontmatter raises the cap: the page factories filter the TOC data
-    // before `DocsPage` renders it (nothing is hidden with CSS, per the note
-    // above), so the h4 keeps its id in the body and a deep link to it still
-    // lands, but neither the rendered list nor the TOC data the mobile
-    // popover renders from (the same prop, in the RSC flight data) carries
-    // an entry for it.
+    // frontmatter raises the cap: `DocsArticle` filters the TOC data before
+    // `DocsPage` renders it (nothing is hidden with CSS, per the note above),
+    // so the h4 keeps its id in the body and a deep link to it still lands,
+    // but neither the rendered lists nor the TOC data behind them (one prop,
+    // in the RSC flight data) carries an entry for it.
     const usersFlight = users.replace(/\\"/g, '"');
     assert.ok(users.includes('data-active="false" href="#built-in-roles"'), "an h3 has its entry");
     assert.ok(users.includes('id="role-precedence"'), "the h4 renders in the body with its id");
@@ -151,6 +150,27 @@ test(
       !reference.includes('data-active="false" href="#legacy-access-url"'),
       "the raised cap is still a cap: the h5 stays out",
     );
+    // On small screens the TOC is a plain list under the title, not
+    // fumadocs' sticky popover (which covered the text and showed the
+    // current heading in place of a label). The list is in the static
+    // markup, open for a short page, labelled like the sidebar TOC, and the
+    // popover's trigger is nowhere in the page.
+    assert.match(
+      users,
+      /<details data-inline-toc="" open=""[^>]*>\s*<summary[^>]*>On this page/,
+      "the inline TOC opens under the title",
+    );
+    assert.ok(
+      /<details data-inline-toc=""[^>]*>[\s\S]*?href="#next-steps"[\s\S]*?<\/details>/.test(users),
+      "the inline TOC lists the page's headings",
+    );
+    assert.ok(
+      !/<details data-inline-toc=""[^>]*>[\s\S]*?href="#role-precedence"[\s\S]*?<\/details>/.test(
+        users,
+      ),
+      "the inline TOC reads the same depth-filtered data as the sidebar list",
+    );
+    assert.ok(!users.includes("data-toc-popover"), "the sticky TOC popover is gone");
     assert.ok(
       users.includes('<source src="/images/demo.mp4" type="video/mp4"'),
       "the video source is rewritten to its served path",

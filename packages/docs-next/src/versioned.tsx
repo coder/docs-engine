@@ -1,15 +1,12 @@
 import { getMDXComponents } from "@coder/docs-ui";
 import type { DocVersion } from "@coder/docs-config";
-import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DocsArticle } from "./article.js";
 import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
-import { PageHeader } from "./page-header.js";
-import { docsPageSlots, tableOfContent } from "./toc-options.js";
-import { pageToc } from "./toc.js";
 import type { DocsSource } from "./types.js";
 import { resolveSlug, versionPrefix, versionStaticParams } from "./version-routing.js";
 
@@ -79,35 +76,19 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     if (!found) notFound();
 
     const MDX = found.page.data.body;
-    // Same cap as `createDocsPage`: h2 and h3 unless the page's `toc_depth`
-    // frontmatter says otherwise (refer to `pageToc`).
     return (
-      <DocsPage
-        toc={pageToc(found.page.data.toc, { maxDepth: found.page.data.toc_depth })}
-        full={found.page.data.full}
-        tableOfContent={tableOfContent}
-        slots={docsPageSlots}
+      <DocsArticle
+        page={found.page.data}
+        markdownUrl={markdownTwinUrl(versionPrefix(found.version), found.page.slugs, assetBasePath)}
+        pageActions={pageActions}
       >
-        <DocsTitle>{found.page.data.title}</DocsTitle>
-        <PageHeader
-          description={found.page.data.description}
-          markdownUrl={markdownTwinUrl(
-            versionPrefix(found.version),
-            found.page.slugs,
-            assetBasePath,
+        <MDX
+          components={getMDXComponents(
+            { a: createRelativeLink(found.source, found.page) },
+            { assetBasePath },
           )}
-          githubUrl={found.page.data.source_url}
-          options={pageActions}
         />
-        <DocsBody>
-          <MDX
-            components={getMDXComponents(
-              { a: createRelativeLink(found.source, found.page) },
-              { assetBasePath },
-            )}
-          />
-        </DocsBody>
-      </DocsPage>
+      </DocsArticle>
     );
   }
 

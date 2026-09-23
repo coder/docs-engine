@@ -1,14 +1,11 @@
-import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import { getMDXComponents } from "@coder/docs-ui";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { DocsArticle } from "./article.js";
 import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
-import { PageHeader } from "./page-header.js";
-import { docsPageSlots, tableOfContent } from "./toc-options.js";
-import { pageToc } from "./toc.js";
 import type { DocsSource } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
@@ -51,35 +48,22 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
 
     const MDX = page.data.body;
 
-    // The "On this page" list stops at h3 unless the page's frontmatter
-    // raises the cap; the desktop list and the mobile popover both read this
-    // prop, so filtering it here covers both (refer to `pageToc`).
     return (
-      <DocsPage
-        toc={pageToc(page.data.toc, { maxDepth: page.data.toc_depth })}
-        full={page.data.full}
-        tableOfContent={tableOfContent}
-        slots={docsPageSlots}
+      <DocsArticle
+        page={page.data}
+        markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
+        pageActions={options.pageActions}
       >
-        <DocsTitle>{page.data.title}</DocsTitle>
-        <PageHeader
-          description={page.data.description}
-          markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
-          githubUrl={page.data.source_url}
-          options={options.pageActions}
+        <MDX
+          components={getMDXComponents(
+            {
+              // Resolve relative inter-doc links against the current page.
+              a: createRelativeLink(source, page),
+            },
+            { assetBasePath: options.assetBasePath },
+          )}
         />
-        <DocsBody>
-          <MDX
-            components={getMDXComponents(
-              {
-                // Resolve relative inter-doc links against the current page.
-                a: createRelativeLink(source, page),
-              },
-              { assetBasePath: options.assetBasePath },
-            )}
-          />
-        </DocsBody>
-      </DocsPage>
+      </DocsArticle>
     );
   }
 

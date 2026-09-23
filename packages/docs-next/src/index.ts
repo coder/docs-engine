@@ -49,6 +49,8 @@ export type {
   OpenGraphOptions,
   OpenGraphPage,
 } from "./open-graph.js";
+export { DocsArticle } from "./article.js";
+export { INLINE_TOC_OPEN_LIMIT, InlineToc } from "./inline-toc.js";
 export { createDocsPage } from "./page.js";
 export type { DocsPageOptions } from "./page.js";
 export { PageActions } from "./page-actions.js";
