@@ -64,8 +64,9 @@ test("a TOC with nothing below the cap is returned whole, and an empty TOC stays
   assert.deepEqual(pageToc([]), []);
 });
 
-test("a maxDepth that is not a positive integer throws instead of emptying the list", () => {
-  for (const bad of [Number.NaN, 0, -1, 2.5, Number.POSITIVE_INFINITY]) {
+test("a maxDepth below 2 or not an integer throws instead of emptying the list", () => {
+  for (const bad of [Number.NaN, 1, 0, -1, 2.5, Number.POSITIVE_INFINITY]) {
     assert.throws(() => pageToc(toc, { maxDepth: bad }), RangeError, String(bad));
   }
+  assert.doesNotThrow(() => pageToc(toc, { maxDepth: 2 }));
 });

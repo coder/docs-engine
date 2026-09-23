@@ -12,8 +12,8 @@ export interface PageTocOptions {
   /**
    * The deepest heading level to keep, as the heading's own level (`3` keeps
    * h2 and h3). `undefined` means `DEFAULT_TOC_DEPTH`; a page's `toc_depth`
-   * frontmatter is passed here as-is. Must be a positive integer; the schema
-   * (`coderPageSchema`) already holds the frontmatter to 2 through 6.
+   * frontmatter is passed here as-is. Must be an integer of at least 2; the
+   * schema (`coderPageSchema`) already holds the frontmatter to 2 through 6.
    */
   maxDepth?: number;
 }
@@ -36,10 +36,12 @@ export function pageToc(
   toc: TableOfContents,
   { maxDepth = DEFAULT_TOC_DEPTH }: PageTocOptions = {},
 ): TableOfContents {
-  // A NaN or a fraction would compare false against every depth and empty
-  // the list without a word; fail loudly instead.
-  if (!Number.isInteger(maxDepth) || maxDepth < 1) {
-    throw new RangeError(`pageToc: maxDepth must be a positive integer, got ${String(maxDepth)}`);
+  // A NaN, a fraction, or a 1 would compare false against every depth and
+  // empty the list without a word; fail loudly instead.
+  if (!Number.isInteger(maxDepth) || maxDepth < 2) {
+    throw new RangeError(
+      `pageToc: maxDepth must be an integer of at least 2, got ${String(maxDepth)}`,
+    );
   }
   return toc.filter((item) => item.depth <= maxDepth);
 }
