@@ -162,6 +162,10 @@ export function createDocsSearchRoute(source: DocsSource) {
   // indexed string through `toSearchText`, so raw corpus HTML never reaches
   // the index the search dialog re-renders (DOCS-792).
   const { staticGET: GET } = createFromSource(source, {
+    // Fumadocs' search ranks by relevance and never sorts results, so the
+    // sort index Orama builds by default (content/page_id/type/url) is dead
+    // weight: about 28% of the exported index.
+    sort: { enabled: false },
     async buildIndex(page) {
       const structuredData = await loadStructuredData(page.data as IndexablePageData);
       const fallbackTitle = (page.path.split("/").pop() ?? page.path).replace(/\.[^.]+$/, "");

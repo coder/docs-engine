@@ -194,6 +194,18 @@ test("the search index carries premium bodies, not callouts or experimental bodi
   );
 });
 
+test("e2e: the exported index carries no sort data", async () => {
+  // Fumadocs' search ranks by relevance and never sorts, so Orama's sort
+  // index (content/page_id/type/url, duplicated per document) should never
+  // be exported: `sorting.sorts` and `sortableProperties` must be absent,
+  // leaving only the disabled marker.
+  const structuredData = await compileToStructuredData(
+    "# Guide\n\nSome body text about experiments and prometheus.\n",
+  );
+  const index = (await exportIndex(structuredData)) as { sorting?: unknown };
+  assert.deepEqual(index.sorting, { enabled: false });
+});
+
 test("toSearchText strips real tags, split and attribute-embedded ones included", () => {
   // Split openers: the tag-shaped `<scr<b>` has no HTML name, so it is escaped
   // rather than stripped — either way nothing raw survives.
@@ -226,8 +238,14 @@ test("toSearchText classifies markup by shape, not by element name", () => {
     toSearchText("coder create --template <template>"),
     "coder create --template &lt;template&gt;",
   );
-  assert.equal(toSearchText("declare <var> and <select>"), "declare &lt;var&gt; and &lt;select&gt;");
-  assert.equal(toSearchText("pipe <output> into <data> at <time>"), "pipe &lt;output&gt; into &lt;data&gt; at &lt;time&gt;");
+  assert.equal(
+    toSearchText("declare <var> and <select>"),
+    "declare &lt;var&gt; and &lt;select&gt;",
+  );
+  assert.equal(
+    toSearchText("pipe <output> into <data> at <time>"),
+    "pipe &lt;output&gt; into &lt;data&gt; at &lt;time&gt;",
+  );
   // Real markup shapes are still stripped, whatever the name: a close tag...
   assert.equal(toSearchText("a</template>b"), "a b");
   // ...a self-closing tag...
