@@ -262,7 +262,7 @@ jobs:
           pnpm turbo run build --filter='./packages/*'
           # Keep this command identical to the one in `publish`'s "Check the
           # restored packages" step: same file set, same order, same paths.
-          digest=$(find packages -mindepth 3 -type f -path 'packages/*/dist/*' -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          digest=$(find packages -mindepth 3 -type f -path 'packages/*/dist/*' -not -path '*/node_modules/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
           echo "dist_digest=$digest" >> "$GITHUB_OUTPUT"
           echo "packages/*/dist digest $digest"
 
@@ -452,7 +452,7 @@ jobs:
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || { echo "build recorded no packages digest; refusing to run restored code" >&2; exit 1; }
           # Keep this command identical to the one in `build`'s "Build the
           # workspace packages" step.
-          digest=$(find packages -mindepth 3 -type f -path 'packages/*/dist/*' -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          digest=$(find packages -mindepth 3 -type f -path 'packages/*/dist/*' -not -path '*/node_modules/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
           if [[ "$digest" != "$EXPECTED" ]]; then
             echo "restored packages/*/dist hashes to $digest but build recorded $EXPECTED; refusing to run it" >&2
             exit 1
