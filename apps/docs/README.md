@@ -368,3 +368,24 @@ The first cutover serves the stitched deployment through the router, so the only
 7. Rollback is removing the coder.com rewrite; nothing about the router, the manifest, or the archive needs to change to roll back.
 
 Later, once `main`, the mainline line, every supported line, and the backfilled tags serve from the archive, the manifest flips each version from the stitched deployment to its prefix with no change on coder.com.
+
+## Performance probe
+
+`scripts/perf-probe.mjs` is a repeatable Playwright probe for a fixed page set against a base URL.
+Run it before and after any change to caching, routing, prefetch, or bundle size, and paste its table into the pull request.
+It measures a cold load (TTFB, DOMContentLoaded, load, LCP, request count, bytes by type, the document's `x-vercel-cache`), Next.js prefetch health (`Next-Router-Prefetch`/`Next-Router-Segment-Prefetch` responses by status), a sidebar-link navigation (time to URL and title, full-reload detection, request count by status), and a repeat load's cache state.
+It runs five times by default and reports the median of each metric in one aligned table.
+
+Playwright is optional: it is not a declared dependency, so install it once per machine before running the probe.
+
+```sh
+pnpm add -D playwright && pnpm exec playwright install chromium
+pnpm --filter @coder/docs-site perf:probe -- --base https://coder.com --pages /beta-docs/admin/users,/beta-docs/install/kubernetes
+```
+
+Add `--compare <url> --compare-pages </docs/admin/users,/docs/install/kubernetes>` to run the classic site side by side and get a comparison table.
+The sidebar link selector defaults to `#nd-sidebar a[href^="<base path>/"]` for the beta site and `aside a[href^="/docs/"]` for the classic site; override either with `--sidebar-selector` / `--compare-sidebar-selector` if a page's sidebar markup differs.
+Other flags: `--runs <n>` (default 5), `--json <path>` to also write the raw per-run data, and `--chromium <path>` (or the `PERF_PROBE_CHROMIUM` env var) to pin a specific Chromium binary.
+
+Reading the table: `ttfb`/`dcl`/`load`/`lcp` are load timings, lower is better; `reqs` and `bytes` are the cold load's request count and total transferred bytes; `cache` is the document response's `x-vercel-cache` (`HIT` is the goal on a repeat load); `nav ms` and `nav reqs` are the sidebar click's time and request count; `reload` is `true` when the click fell back to a full page load instead of a client-side navigation, which is a regression to chase down.
+A prefetch line under each page's row reports prefetch responses by status; `404`/`308` entries there flag a broken router prefetch that a plain load can hide.
