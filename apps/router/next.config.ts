@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 delete process.env.NEXT_DEPLOYMENT_ID;
 
 const config: NextConfig = {
+  // Empty, not unset: with Skew Protection on, Vercel's adapter fills an unset deploymentId from VERCEL_DEPLOYMENT_ID.
+  deploymentId: "",
   // The version deployments own trailing-slash handling for their pages; the
   // router forwards paths exactly as they arrive.
   skipTrailingSlashRedirect: true,
