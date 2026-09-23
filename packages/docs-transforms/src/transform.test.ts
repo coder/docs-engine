@@ -34,6 +34,7 @@ test("slugSegment preserves case, strips .md, and dashes separators", () => {
   assert.equal(slugSegment("tokens_create.md"), "tokens_create");
   assert.equal(slugSegment("A B/C"), "A-B-C");
   assert.equal(slugSegment("---"), "page");
+  assert.equal(slugSegment("--a b--"), "a-b");
   assert.equal(slugSegment(""), "page");
 });
 
@@ -71,9 +72,26 @@ test("normalizeFences maps language aliases and lowercases the info string", () 
   assert.equal(normalizeFences("~~~Bash\n~~~"), "~~~bash\n~~~");
 });
 
+const elapsedMs = (fn: () => unknown): number => {
+  const start = performance.now();
+  fn();
+  return performance.now() - start;
+};
+
+test("line regexes stay linear on pathological input", () => {
+  assert.ok(elapsedMs(() => slugSegment(`a${"-a".repeat(50_000)}-`)) < 500);
+  assert.ok(elapsedMs(() => normalizeFences(`\`\`\`${" ".repeat(50_000)}x\r`)) < 500);
+  assert.ok(elapsedMs(() => normalizeStepHeadings(`## Step 1:${"\t".repeat(5_000)}\r`)) < 500);
+});
+
+test("normalizeFences keeps a trailing carriage return on the opening fence", () => {
+  assert.equal(normalizeFences("```JS\r\nx\r\n```\r"), "```js\r\nx\r\n```\r");
+});
+
 test("normalizeStepHeadings rewrites 'Step N:' headings and skips fences", () => {
   assert.equal(normalizeStepHeadings("## Step 1: Install"), "## Install [step]");
   assert.equal(normalizeStepHeadings("### step 2: Do it"), "### Do it [step]");
+  assert.equal(normalizeStepHeadings("## Step 3:\t Tidy \t"), "## Tidy [step]");
   assert.equal(normalizeStepHeadings("```\n## Step 1: Nope\n```"), "```\n## Step 1: Nope\n```");
 });
 

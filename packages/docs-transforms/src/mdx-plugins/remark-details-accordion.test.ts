@@ -11,6 +11,21 @@ test("stripTags removes inline tags and collapses whitespace", () => {
   assert.equal(stripTags(""), "");
 });
 
+test("stripTags keeps a bare less-than sign and the text after it", () => {
+  assert.equal(stripTags("a < b <code>x</code>"), "a < b x");
+});
+
+test("stripTags repeats until no tag remains, so nested fragments cannot reassemble one", () => {
+  assert.equal(stripTags("<scr<script>ipt>alert(1)</scr</script>ipt>"), "alert(1)");
+  assert.equal(stripTags("<script>alert(1)</script>"), "alert(1)");
+});
+
+test("stripTags stays linear on a run of unclosed tags", () => {
+  const start = performance.now();
+  stripTags("<".repeat(50_000));
+  assert.ok(performance.now() - start < 500);
+});
+
 test("stripTags decodes character references after stripping tags", () => {
   // Decoded after stripping, so `&lt;code&gt;` yields the literal text (as
   // GitHub renders it) instead of shipping the entity into the title verbatim.

@@ -16,12 +16,13 @@ const SUMMARY = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
 // let `&lt;code&gt;` be stripped as a tag; not decoding renders the entity
 // text literally, diverging from GitHub).
 export function stripTags(html: string): string {
-  return parseEntities(
-    html
-      .replace(/<[^>]+>/g, "")
-      .replace(/\s+/g, " ")
-      .trim(),
-  );
+  let text = html;
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<[^<>]+>/g, "");
+  } while (text !== previous);
+  return parseEntities(text.replace(/\s+/g, " ").trim());
 }
 
 type Built = { node: MdastNode; endIndex: number };
