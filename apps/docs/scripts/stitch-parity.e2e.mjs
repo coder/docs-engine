@@ -33,12 +33,15 @@ const env = Object.fromEntries(
 // the fixture corpus when it believes it is running on Vercel.
 // The card-image generator and the public site URL stand in for coder.com's,
 // so the exported pages carry the Open Graph and Twitter tags asserted below.
+// The main-site URL is what the publisher sets, so the footer's link back to
+// it is asserted as it ships.
 const vercelBuildEnv = {
   ...env,
   VERCEL: "1",
   NEXT_DEPLOYMENT_ID: "dpl_e2e_fixture",
   DOCS_OG_IMAGE_ENDPOINT: "https://example.test/og",
   DOCS_SITE_URL: "https://example.test/beta-docs",
+  DOCS_HOME_URL: "https://coder.com/",
 };
 
 function run(file, args, runEnv = env) {
@@ -430,5 +433,20 @@ test(
     assert.match(archivedAdminHtml, /data-top-banner=""/);
     assert.doesNotMatch(archivedAdminHtml, /Switch back to the classic docs site/);
     assert.doesNotMatch(archivedAdminHtml, /Coder 0\.1 docs/);
+
+    // The link back to the main site, from DOCS_HOME_URL: a plain same-tab
+    // anchor in the sidebar footer, on the root and the archived pass alike.
+    // The drawer copy is not in the export (the drawer mounts when opened),
+    // so the desktop sidebar's is the one asserted here.
+    for (const [name, html] of [
+      ["admin/index.html", adminHtml],
+      ["@0.1/admin/index.html", archivedAdminHtml],
+    ]) {
+      const homeLink = /<a[^>]*data-home-link=""[^>]*>.*?<\/a>/.exec(html)?.[0];
+      assert.ok(homeLink, `${name} carries the link back to the main site`);
+      assert.match(homeLink, /href="https:\/\/coder\.com\/"/, `${name} links to DOCS_HOME_URL`);
+      assert.doesNotMatch(homeLink, /target=/, `${name}: the link opens in the same tab`);
+      assert.match(homeLink, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span>/);
+    }
   },
 );

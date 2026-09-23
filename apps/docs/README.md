@@ -106,6 +106,7 @@ This is the mode the per-version publisher uses to fill the private Blob archive
 | `DOCS_PUBLISH`           | `1`                                | Set only by the publisher; see "The corpus guard" below.                         |
 | `DOCS_OG_IMAGE_ENDPOINT` | `https://coder.com/api/dynamic-og` | Optional; the social-card image generator; see "Social cards" below.             |
 | `DOCS_SITE_URL`          | `https://coder.com/beta-docs`      | Optional; the public origin plus base path, for `og:url` and the canonical link. |
+| `DOCS_HOME_URL`          | `https://coder.com/`               | Optional; the main site the sidebar footer links back to.                        |
 
 A local single-version build, against a real coder/coder clone:
 
@@ -118,6 +119,7 @@ pnpm build
 Turborepo's default strict env mode strips any variable a task does not declare in its own `env` array in `turbo.json`.
 Every task the publisher's `pnpm turbo run build --filter=@coder/docs-site` touches (`sync`, `@coder/docs-site#build`) must declare all nine `DOCS_VERSION_*`/`DOCS_BASE_PATH`/`DOCS_SOURCE_REPO`/`DOCS_ENGINE_SHA`/`DOCS_PUBLISH` variables, or the publisher silently builds the wrong corpus with no failing step.
 The build task declares the two social-card variables for the same reason: stripped, they take the preview image off every published page with nothing failing.
+`DOCS_HOME_URL` is declared there too; stripped, the published pages would lose their link back to the main site the same silent way.
 
 ### The corpus guard
 
@@ -301,6 +303,12 @@ Every version that is not the root also carries `<meta name="robots" content="no
 Unlike `og:url`, the canonical always names `DOCS_SITE_URL` itself, never a Vercel preview's own URL: a preview is a copy of the public site, and its canonical says so.
 Without `DOCS_SITE_URL` a page carries neither tag (`packages/docs-next/src/seo.ts`).
 That is what the offline export does: an air-gapped reader cannot reach coder.com, and a card pointing at an image they cannot load is worse than no card.
+
+### The link back to the main site
+
+The classic docs sit inside coder.com's header, so a reader there is never more than a click from the main site; the beta docs have no such header, and Fumadocs' header mark links to the docs home, as its convention has it.
+`DOCS_HOME_URL`, `https://coder.com/`, adds a "coder.com" link to the sidebar footer, under the GitHub and theme controls on a desktop and at the bottom of the drawer on a phone, opening in the same tab.
+The publisher's workflow is the only place that sets it: a preview and the offline export render no link, since neither has a public site to send a reader to.
 
 ### The beta banner
 
