@@ -535,6 +535,13 @@ samp {
   color: var(--color-fd-muted-foreground);
 }
 
+/* The card description wraps instead of cutting off, so no text is lost under larger text spacing. */
+#nd-page div:has(> a p.truncate) p.truncate {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}
+
 :is(#nd-sidebar, #nd-subnav, #nd-page) button.border {
   border-color: var(--docs-control-border);
 }
