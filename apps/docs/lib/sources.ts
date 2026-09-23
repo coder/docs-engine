@@ -1,12 +1,14 @@
-import type { DocsSource } from "@coder/docs-next";
-import { versionBaseUrl } from "@coder/docs-next";
-import { loader } from "fumadocs-core/source";
-import { docsV0, docsV1, docsV2, docsV3, docsV4, docsV5 } from "@/.source/server";
 import slugManifest from "@/.generated/slug-manifest.json";
+import { docsV0, docsV1, docsV2, docsV3, docsV4, docsV5 } from "@/.source/server";
+import type { DocsSource } from "@coder/docs-next";
+import { stateBadgesPlugin, versionBaseUrl } from "@coder/docs-next";
+import { loader } from "fumadocs-core/source";
 import { versions } from "./versions";
 
 // One Fumadocs source per version, each loaded with the version's URL prefix
-// so page URLs and relative links carry it (mainline `latest` sits at "/").
+// so page URLs and relative links carry it (mainline `latest` sits at "/"),
+// and with the plugin that puts a page's manifest state pills on its sidebar
+// item.
 const collections = [docsV0, docsV1, docsV2, docsV3, docsV4, docsV5];
 
 const byId = new Map<string, DocsSource>(
@@ -18,6 +20,7 @@ const byId = new Map<string, DocsSource>(
       loader({
         baseUrl: versionBaseUrl(version),
         source: collection.toFumadocsSource(),
+        plugins: [stateBadgesPlugin()],
       }),
     ];
   }),
