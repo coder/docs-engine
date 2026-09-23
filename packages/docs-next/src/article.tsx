@@ -6,6 +6,7 @@ import { editOnGithubFrom } from "./edit-on-github.js";
 import { InlineToc } from "./inline-toc.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
+import type { pageNeighbours } from "./slim-tree.js";
 import { docsPageSlots, tableOfContent } from "./toc-options.js";
 import { pageToc } from "./toc.js";
 import type { DocsPageData } from "./types.js";
@@ -40,6 +41,7 @@ export function DocsArticle({
   versionBase,
   hasRoute,
   editLink = true,
+  neighbours,
   children,
 }: {
   page: Pick<
@@ -55,6 +57,8 @@ export function DocsArticle({
   hasRoute?: (route: string) => boolean;
   /** Whether the page gets its "Edit on GitHub" link; defaults to true. */
   editLink?: boolean;
+  /** The footer's previous and next pages; refer to `pageNeighbours`. */
+  neighbours?: ReturnType<typeof pageNeighbours>;
   /** The rendered MDX body. */
   children: ReactNode;
 }): ReactElement {
@@ -65,7 +69,7 @@ export function DocsArticle({
       full={page.full}
       tableOfContent={tableOfContent}
       tableOfContentPopover={{ enabled: false }}
-      footer={{ className: PAGE_FOOTER_CLASS }}
+      footer={{ className: PAGE_FOOTER_CLASS, ...(neighbours ? { items: neighbours } : {}) }}
       slots={docsPageSlots}
       editOnGithub={editLink ? editOnGithubFrom(page) : undefined}
     >

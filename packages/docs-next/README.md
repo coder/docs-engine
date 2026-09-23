@@ -38,6 +38,8 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   `homeUrl` (for example `https://coder.com/`) adds a link back to the main site above the copyright notice, labelled with the URL's host and opening in the same tab; the footer slot renders in the desktop sidebar and the mobile drawer alike.
   It also leads the icon bar with Coder's shorthand mark linking to the same URL in the same tab (`homeLinkItem`), with the accessible name "Coder home".
   Unset, no link renders, which is what the offline export and a preview want; the header mark links to the docs home either way.
+  The sidebar gets a slim copy of `source.pageTree` (`slimPageTree`): names, urls, and structure, without page descriptions, `$ref`, child `$id`s, or `undefined` fields, because the whole tree rides in every page's flight data.
+  The page footer's previous and next links, which do show descriptions, are resolved on the server from the full tree instead (`pageNeighbours`).
   `providerOptions` is forwarded to `DocsProvider`'s `options`; refer to `DocsProvider` above.
   It does NOT render `<html>`/`<body>`.
   **`DocsShell` is Next.js-only**: it always renders fumadocs' Next `DocsLayout`, whose sidebar requires the Next `RootProvider`'s routing context.

@@ -7,6 +7,7 @@ import { DocsArticle } from "./article.js";
 import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
+import { pageNeighbours } from "./slim-tree.js";
 import type { DocsSource } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
@@ -63,6 +64,7 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
         versionBase=""
         hasRoute={(route) => source.getPage(route.split("/")) !== undefined}
         editLink={options.editLink}
+        neighbours={pageNeighbours(source.pageTree, page.url)}
       >
         <MDX
           components={getMDXComponents(
