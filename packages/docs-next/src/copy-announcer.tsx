@@ -69,6 +69,7 @@ export function CopyAnnouncer(): ReactElement {
     };
   }, []);
   return (
+    // biome-ignore lint/a11y/useSemanticElements: screen readers announce an explicit role="status" more reliably than <output>'s implicit one
     <div role="status" className="sr-only">
       {message}
     </div>
