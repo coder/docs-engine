@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root, createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   BetaBanner,
+  DEFAULT_MESSAGE,
   betaBannerHref,
   betaBannerLinkLabel,
   betaBannerLinkText,
   betaBannerStorageKey,
-  DEFAULT_MESSAGE,
   isSafeLegacyBase,
   shouldShowBetaBanner,
 } from "./beta-banner.js";
@@ -445,10 +445,11 @@ test("BetaBanner leads with the default message and names the page in the link",
   // A long page title wraps inside the floating card instead of being clipped.
   assert.match(link?.getAttribute("class") ?? "", /\bbreak-words\b/);
   assert.doesNotMatch(link?.getAttribute("class") ?? "", /\btruncate\b/);
-  assert.match(
-    container.querySelector('[role="region"] button')?.getAttribute("class") ?? "",
-    /\bshrink-0\b/,
-  );
+  const dismiss = container.querySelector('[role="region"] button');
+  assert.match(dismiss?.getAttribute("class") ?? "", /\babsolute\b/);
+  assert.match(dismiss?.getAttribute("class") ?? "", /\bsize-7\b/);
+  assert.equal(dismiss?.textContent, "");
+  assert.equal(dismiss?.querySelector("svg")?.getAttribute("aria-hidden"), "true");
 
   // A manifest message replaces the lead; the link text is ours either way.
   resetVersionsDocumentCache();

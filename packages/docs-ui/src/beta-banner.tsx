@@ -1,7 +1,8 @@
 "use client";
 
+import { X } from "@phosphor-icons/react/ssr";
 import { useMemo, useState } from "react";
-import { useVersionsDocument, type VersionsDocumentBanner } from "./versions-document-client.js";
+import { type VersionsDocumentBanner, useVersionsDocument } from "./versions-document-client.js";
 
 /** What a build knows about the version it is rendering. */
 export interface BetaBannerVersion {
@@ -244,7 +245,7 @@ export function BetaBanner({
       // load and adds its height to a layout that already fills the viewport,
       // which gave short pages a scrollbar. A fixed element takes no space,
       // so its arrival moves nothing and reserves nothing.
-      className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 rounded border border-fd-border bg-fd-accent px-4 py-3 text-sm text-fd-accent-foreground shadow-lg"
+      className="fixed inset-x-4 bottom-4 z-40 mx-auto flex w-fit max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 rounded border border-fd-border bg-fd-accent py-3 pr-12 pl-4 text-sm text-fd-accent-foreground shadow-lg"
     >
       {/*
         The card wraps, so the message stays visible at every width instead of
@@ -270,13 +271,13 @@ export function BetaBanner({
       <button
         type="button"
         aria-label="Dismiss the beta documentation notice"
-        className="ml-2 shrink-0 rounded px-2 py-1 hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
+        className="absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
         onClick={() => {
           writeDismissed(store, key);
           setDismissedKey(key);
         }}
       >
-        ×
+        <X className="size-4" aria-hidden />
       </button>
     </div>
   );
