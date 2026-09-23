@@ -4,12 +4,14 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { put } from "@vercel/blob";
 import { contentTypeFor } from "../archive-layout-helpers.mjs";
+import { logBlobRetry, withBlobRetry } from "./blob-retry.mjs";
 
 const ARCHIVE_PREFIX = /^versions\/(\d+\.\d+(\.\d+)?|main)\/[0-9a-f]{40}$/;
 
 export function archivePrefix({ id, sha }) {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`sha must be a 40-hex commit: ${sha}`);
-  if (!/^(\d+\.\d+(\.\d+)?|main)$/.test(id)) throw new Error(`id must be X.Y, X.Y.Z, or main: ${id}`);
+  if (!/^(\d+\.\d+(\.\d+)?|main)$/.test(id))
+    throw new Error(`id must be X.Y, X.Y.Z, or main: ${id}`);
   // The per-field checks above exist for their error messages; ARCHIVE_PREFIX
   // stays the one authority on the shape, so the constructor and the assertion
   // can never drift apart.
@@ -77,8 +79,18 @@ export function uploadOptionsFor(file) {
 // object.
 //
 // `blobPut` is the injection seam the tests use to observe what would be
-// uploaded; production always uses `@vercel/blob`'s `put`.
-export async function uploadDir({ dir, prefix, token, concurrency = 16, blobPut = put }) {
+// uploaded; production always uses `@vercel/blob`'s `put`. `retry` is passed
+// through to `withBlobRetry` (its `sleep`/`now`/`jitter` seams, budget, and
+// logger), and `onShed` hears each time the run lowers its own concurrency.
+export async function uploadDir({
+  dir,
+  prefix,
+  token,
+  concurrency = 16,
+  blobPut = put,
+  retry = {},
+  onShed = logShed,
+}) {
   assertArchivePrefix(prefix);
   const index = JSON.parse(await readFile(path.join(dir, "_publish.json"), "utf8"));
   const byPath = new Map(index.files.map((file) => [file.path, file]));
@@ -87,17 +99,54 @@ export async function uploadDir({ dir, prefix, token, concurrency = 16, blobPut 
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
     .filter((p) => p !== "_publish.json")
     .sort();
-  if (files.length === 0) throw new Error(`upload: ${dir} has no files to upload (besides _publish.json)`);
+  if (files.length === 0)
+    throw new Error(`upload: ${dir} has no files to upload (besides _publish.json)`);
   let storeOrigin;
   let next = 0;
-  async function worker() {
-    while (next < files.length) {
+
+  // Load shedding. The store's rate limit is per store, so when it refuses a
+  // put the right response is not only to wait but to send less: `limit` is
+  // how many workers may still pull files, and a 429 halves it for the rest
+  // of the run, down to SHED_FLOOR. Workers whose id is at or past the limit
+  // finish the file they hold and stop; the survivors drain the rest, so every
+  // file is still uploaded exactly once. A burst of refusals sheds once, not
+  // once per worker: each attempt remembers the limit it started under and
+  // only halves if no other worker has halved it since.
+  let limit = concurrency;
+  function shed(seen) {
+    if (seen !== limit) return;
+    const to = Math.max(SHED_FLOOR, Math.floor(limit / 2));
+    if (to === limit) return;
+    limit = to;
+    onShed({ from: seen, to });
+  }
+  const onRetry = retry.onRetry ?? logBlobRetry;
+  function putWithRetry(key, body, options) {
+    let seen;
+    return withBlobRetry(
+      () => {
+        seen = limit;
+        return blobPut(key, body, options);
+      },
+      {
+        ...retry,
+        key,
+        onRetry: (info) => {
+          shed(seen);
+          onRetry(info);
+        },
+      },
+    );
+  }
+
+  async function worker(id) {
+    while (id < limit && next < files.length) {
       const file = files[next++];
       if (!byPath.has(file)) throw new Error(`${file} is not in _publish.json`);
       const body = await readFile(path.join(dir, ...file.split("/")));
       // The key-derived options are spread first: a field added to that helper
       // later must never be able to override the flags that follow it.
-      const result = await blobPut(`${prefix}/${file}`, body, {
+      const result = await putWithRetry(`${prefix}/${file}`, body, {
         ...uploadOptionsFor(file),
         access: "private",
         addRandomSuffix: false,
@@ -107,9 +156,9 @@ export async function uploadDir({ dir, prefix, token, concurrency = 16, blobPut 
       storeOrigin ??= new URL(result.url).origin;
     }
   }
-  await Promise.all(Array.from({ length: concurrency }, worker));
+  await Promise.all(Array.from({ length: concurrency }, (_, id) => worker(id)));
   // The index goes last: its presence means every file above it is there.
-  await blobPut(`${prefix}/_publish.json`, JSON.stringify(index), {
+  await putWithRetry(`${prefix}/_publish.json`, JSON.stringify(index), {
     access: "private",
     addRandomSuffix: false,
     allowOverwrite: true,
@@ -120,13 +169,26 @@ export async function uploadDir({ dir, prefix, token, concurrency = 16, blobPut 
   return { storeOrigin, count: files.length };
 }
 
+// The fewest workers a rate-limited run drops to. Two keeps the upload
+// moving while the batch that caused the contention drains.
+export const SHED_FLOOR = 2;
+
+/** @param {{ from: number; to: number }} change */
+function logShed({ from, to }) {
+  console.warn(
+    `upload: rate limited; lowering concurrency ${from} -> ${to} for the rest of this run`,
+  );
+}
+
 if (process.argv[1]?.endsWith("upload.mjs")) {
   const args = process.argv.slice(2);
   const dir = flag(args, "--dir");
   const prefix = flag(args, "--prefix");
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!dir || !prefix || !token) {
-    process.stderr.write("usage: BLOB_READ_WRITE_TOKEN=... upload.mjs --dir .archive --prefix versions/<id>/<sha>\n");
+    process.stderr.write(
+      "usage: BLOB_READ_WRITE_TOKEN=... upload.mjs --dir .archive --prefix versions/<id>/<sha>\n",
+    );
     process.exit(1);
   }
   assertArchivePrefix(prefix);

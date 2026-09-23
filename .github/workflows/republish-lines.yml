@@ -27,7 +27,8 @@ on:
       max_parallel:
         description: Concurrent builds
         type: number
-        default: 3
+        # Two, not more: the archive Blob store caps concurrent requests per store, and each publish already uploads sixteen at a time.
+        default: 2
 
 permissions:
   contents: read

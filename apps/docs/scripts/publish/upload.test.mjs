@@ -3,7 +3,8 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { assertArchivePrefix, uploadDir, uploadOptionsFor } from "./upload.mjs";
+import { BlobServiceRateLimited } from "@vercel/blob";
+import { SHED_FLOOR, assertArchivePrefix, uploadDir, uploadOptionsFor } from "./upload.mjs";
 
 const sha = "5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
 
@@ -39,7 +40,10 @@ test("upload options come from the key, so long-lived caching follows the finger
     contentType: "text/javascript; charset=utf-8",
     cacheControlMaxAge: 31536000,
   });
-  assert.equal(uploadOptionsFor("beta-docs/api/search").contentType, "application/json; charset=utf-8");
+  assert.equal(
+    uploadOptionsFor("beta-docs/api/search").contentType,
+    "application/json; charset=utf-8",
+  );
 });
 
 async function archiveFixture(indexFiles) {
@@ -47,11 +51,19 @@ async function archiveFixture(indexFiles) {
   await mkdir(path.join(dir, "_next/static/chunks"), { recursive: true });
   await writeFile(path.join(dir, "index.html"), "<!doctype html>");
   await writeFile(path.join(dir, "_next/static/chunks/a.js"), "export {};");
-  await writeFile(path.join(dir, "_publish.json"), JSON.stringify({ version: 1, files: indexFiles }));
+  await writeFile(
+    path.join(dir, "_publish.json"),
+    JSON.stringify({ version: 1, files: indexFiles }),
+  );
   return dir;
 }
 
-const entry = (file, contentType) => ({ path: file, sha256: "a".repeat(64), bytes: 1, contentType });
+const entry = (file, contentType) => ({
+  path: file,
+  sha256: "a".repeat(64),
+  bytes: 1,
+  contentType,
+});
 
 test("a tampered contentType in the publish index never reaches the uploaded object", async () => {
   // _publish.json is written by the build job, which compiles untrusted
@@ -94,4 +106,200 @@ test("a file missing from the publish index stops the upload", async () => {
     () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", concurrency: 1, blobPut }),
     /_next\/static\/chunks\/a\.js is not in _publish\.json/,
   );
+});
+
+// Rate limiting. The store's limit is per store, so these fakes stand in for
+// a batch of publishes: puts refused with the SDK's own error class, no
+// network, no real waiting (`sleep` returns at once; `now` stands still).
+const instantly = { sleep: async () => {}, now: () => 0, jitter: () => 0, onRetry: () => {} };
+
+async function wideFixture(count) {
+  const dir = await mkdtemp(path.join(tmpdir(), "docs-upload-wide-"));
+  await mkdir(path.join(dir, "_next/static/chunks"), { recursive: true });
+  const files = [];
+  for (let i = 0; i < count; i++) {
+    const file = i % 2 === 0 ? `page-${i}/index.html` : `_next/static/chunks/${i}.js`;
+    await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+    await writeFile(path.join(dir, file), `file ${i}`);
+    files.push(file);
+  }
+  await writeFile(
+    path.join(dir, "_publish.json"),
+    JSON.stringify({ version: 1, files: files.map((f) => entry(f)) }),
+  );
+  return { dir, files };
+}
+
+// A store that refuses the first attempt at each key in `refuse` (or every key
+// when `refuse` is "all") and records every attempt. Each first attempt's
+// start and end are stamped with one shared event counter, so how many were
+// in flight together can be worked out afterwards for any subset of keys.
+function contendedStore({ refuse, error = () => new BlobServiceRateLimited() } = {}) {
+  const attempts = new Map();
+  const succeeded = [];
+  const spans = new Map();
+  let seq = 0;
+  let inFlight = 0;
+  let peak = 0;
+  const blobPut = async (key) => {
+    const n = (attempts.get(key) ?? 0) + 1;
+    attempts.set(key, n);
+    if (n === 1) spans.set(key, { start: ++seq, end: Number.POSITIVE_INFINITY });
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    // Yield so other workers can start their puts before this one settles;
+    // this is what makes concurrency observable.
+    await new Promise((resolve) => setImmediate(resolve));
+    inFlight--;
+    if (n === 1) spans.get(key).end = ++seq;
+    if (n === 1 && (refuse === "all" || refuse?.has(key))) throw error(key);
+    succeeded.push(key);
+    return { url: `https://store.private.blob.vercel-storage.com/${key}` };
+  };
+  return {
+    blobPut,
+    attempts,
+    succeeded,
+    spans,
+    seq: () => seq,
+    peak: () => peak,
+    inFlight: () => inFlight,
+  };
+}
+
+// The most first attempts among `keys` that were in flight at the same moment.
+function peakOverlap(spans, keys) {
+  const events = [];
+  for (const key of keys) {
+    const { start, end } = spans.get(key);
+    events.push([start, 1], [end, -1]);
+  }
+  events.sort((a, b) => a[0] - b[0]);
+  let open = 0;
+  let peak = 0;
+  for (const [, delta] of events) {
+    open += delta;
+    peak = Math.max(peak, open);
+  }
+  return peak;
+}
+
+test("a rate-limited put is retried, logged with its key, and the file lands exactly once", async () => {
+  const { dir, files } = await wideFixture(6);
+  const prefix = `versions/2.36/${sha}`;
+  const refused = `${prefix}/${files[2]}`;
+  const store = contendedStore({
+    refuse: new Set([refused]),
+    error: () => new BlobServiceRateLimited(60),
+  });
+  const retries = [];
+  const sheds = [];
+
+  const result = await uploadDir({
+    dir,
+    prefix,
+    token: "t",
+    concurrency: 4,
+    blobPut: store.blobPut,
+    retry: { ...instantly, onRetry: (info) => retries.push(info) },
+    onShed: (change) => sheds.push(change),
+  });
+
+  assert.equal(result.count, 6);
+  assert.deepEqual(
+    [...store.attempts.entries()].filter(([, n]) => n !== 1),
+    [[refused, 2]],
+  );
+  assert.deepEqual(
+    [...store.succeeded].sort(),
+    [...files.map((f) => `${prefix}/${f}`), `${prefix}/_publish.json`].sort(),
+  );
+  assert.equal(store.succeeded.at(-1), `${prefix}/_publish.json`);
+  assert.equal(retries.length, 1);
+  assert.equal(retries[0].key, refused);
+  assert.equal(retries[0].attempt, 1);
+  assert.equal(retries[0].retryAfterMs, 60_000);
+  assert.equal(retries[0].delayMs, 60_000);
+  assert.ok(retries[0].error instanceof BlobServiceRateLimited);
+  assert.deepEqual(sheds, [{ from: 4, to: 2 }]);
+});
+
+test("uploadDir sheds concurrency after a 429, down to the floor, and still uploads every file exactly once", async () => {
+  const { dir, files } = await wideFixture(48);
+  const prefix = `versions/main/${sha}`;
+  const sheds = [];
+  let floorAt = Number.POSITIVE_INFINITY;
+  const store = contendedStore({ refuse: "all" });
+
+  const result = await uploadDir({
+    dir,
+    prefix,
+    token: "t",
+    concurrency: 16,
+    blobPut: store.blobPut,
+    retry: instantly,
+    onShed: (change) => {
+      sheds.push(change);
+      if (change.to === SHED_FLOOR) floorAt = store.seq();
+    },
+  });
+
+  assert.equal(result.count, 48);
+  // One halving per burst, not one per refused worker.
+  assert.deepEqual(sheds, [
+    { from: 16, to: 8 },
+    { from: 8, to: 4 },
+    { from: 4, to: SHED_FLOOR },
+  ]);
+  assert.ok(
+    store.peak() > SHED_FLOOR,
+    `the run never exceeded the floor (peak ${store.peak()}), so shedding was not exercised`,
+  );
+  // Once at the floor, only SHED_FLOOR workers may claim new files. A worker
+  // shed by that halving still uploads the one file it had already claimed,
+  // so among the files first attempted after the floor, the lowest-indexed
+  // (claims happen in sorted order) may be up to `from - to` such holdovers;
+  // every later one must have been claimed by a surviving worker.
+  const sorted = files.map((f) => `${prefix}/${f}`).sort();
+  const afterFloor = sorted.filter((key) => store.spans.get(key).start > floorAt);
+  const claimedAtFloor = afterFloor.slice(sheds.at(-1).from - SHED_FLOOR);
+  assert.ok(
+    claimedAtFloor.length >= 8,
+    `only ${claimedAtFloor.length} files were left for the floor to upload`,
+  );
+  const overlap = peakOverlap(store.spans, claimedAtFloor);
+  assert.ok(
+    overlap <= SHED_FLOOR,
+    `${overlap} new files were in flight together after the run reached the floor`,
+  );
+  // Every key once, each refused key exactly twice, the index last.
+  const expected = [...sorted, `${prefix}/_publish.json`].sort();
+  assert.deepEqual([...store.succeeded].sort(), expected);
+  assert.ok([...store.attempts.values()].every((n) => n === 2));
+  assert.equal(store.succeeded.at(-1), `${prefix}/_publish.json`);
+  assert.equal(store.inFlight(), 0);
+});
+
+test("a put failure that is not a rate limit still stops the upload at once, without shedding", async () => {
+  const { dir, files } = await wideFixture(4);
+  const prefix = `versions/2.36/${sha}`;
+  const sheds = [];
+  const store = contendedStore({
+    refuse: new Set([`${prefix}/${files[1]}`]),
+    error: (key) => new Error(`boom on ${key}`),
+  });
+  await assert.rejects(
+    uploadDir({
+      dir,
+      prefix,
+      token: "t",
+      concurrency: 2,
+      blobPut: store.blobPut,
+      retry: instantly,
+      onShed: (change) => sheds.push(change),
+    }),
+    /boom on/,
+  );
+  assert.equal(store.attempts.get(`${prefix}/${files[1]}`), 1);
+  assert.deepEqual(sheds, []);
 });
