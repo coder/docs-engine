@@ -84,6 +84,10 @@ samp {
   border-radius: 2px;
 }
 
+[role="dialog"] > * > input:focus-visible {
+  outline: none;
+}
+
 /*
  * Left navigation items match the Coder product Settings sidebar
  * (site/src/components/Sidebar.tsx SettingsSidebarNavItem): the active
