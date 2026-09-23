@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,6 +9,7 @@ import {
   DEFAULT_UPLOAD_CONCURRENCY,
   SHED_FLOOR,
   assertArchivePrefix,
+  liveArchivePrefix,
   uploadConcurrency,
   uploadDir,
   uploadOptionsFor,
@@ -101,6 +103,11 @@ test("a tampered contentType in the publish index never reaches the uploaded obj
       maxAge: 31536000,
     },
     { key: `${prefix}/index.html`, contentType: "text/html; charset=utf-8", maxAge: 31536000 },
+    {
+      key: `${prefix}/_objects.json`,
+      contentType: "application/json; charset=utf-8",
+      maxAge: 60,
+    },
     {
       key: `${prefix}/_publish.json`,
       contentType: "application/json; charset=utf-8",
@@ -232,7 +239,11 @@ test("a rate-limited put is retried, logged with its key, and the file lands exa
   );
   assert.deepEqual(
     [...store.succeeded].sort(),
-    [...files.map((f) => `${prefix}/${f}`), `${prefix}/_publish.json`].sort(),
+    [
+      ...files.map((f) => `${prefix}/${f}`),
+      `${prefix}/_objects.json`,
+      `${prefix}/_publish.json`,
+    ].sort(),
   );
   assert.equal(store.succeeded.at(-1), `${prefix}/_publish.json`);
   assert.equal(retries.length, 1);
@@ -299,7 +310,7 @@ test("uploadDir sheds concurrency after a 429, down to the floor, and still uplo
     `${overlap} new files were in flight together after the run reached the floor`,
   );
   // Every key once, each refused key exactly twice, the index last.
-  const expected = [...sorted, `${prefix}/_publish.json`].sort();
+  const expected = [...sorted, `${prefix}/_objects.json`, `${prefix}/_publish.json`].sort();
   assert.deepEqual([...store.succeeded].sort(), expected);
   assert.ok([...store.attempts.values()].every((n) => n === 2));
   assert.equal(store.succeeded.at(-1), `${prefix}/_publish.json`);
@@ -378,4 +389,186 @@ test("uploadDir runs at most `concurrency` puts at once", async () => {
 
   assert.equal(result.count, 12);
   assert.equal(peak, 4);
+});
+
+// Reuse. The uploader records the hash of every byte it wrote in
+// _objects.json; the next publish of the same version copies, server side,
+// each object whose hash it recorded there instead of uploading it again.
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+const previous = `versions/2.36/${"b".repeat(40)}`;
+
+function recordingStore({ objects } = {}) {
+  const puts = [];
+  const copies = [];
+  const gets = [];
+  return {
+    puts,
+    copies,
+    gets,
+    blobPut: async (key, body, options) => {
+      puts.push({ key, body: body.toString(), options });
+      return { url: `https://store.private.blob.vercel-storage.com/${key}` };
+    },
+    blobCopy: async (from, to, options) => {
+      copies.push({ from, to, options });
+      return { url: `https://store.private.blob.vercel-storage.com/${to}` };
+    },
+    blobGet: async (key, options) => {
+      gets.push({ key, options });
+      if (objects === undefined) return null;
+      return { stream: new Response(JSON.stringify(objects)).body };
+    },
+  };
+}
+
+test("the uploader records the hashes it computed itself, never the build's", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const store = recordingStore();
+  const prefix = `versions/2.36/${sha}`;
+  await uploadDir({ dir, prefix, token: "t", concurrency: 1, ...store });
+
+  const keys = store.puts.map((p) => p.key);
+  assert.deepEqual(keys.slice(-2), [`${prefix}/_objects.json`, `${prefix}/_publish.json`]);
+  const objects = store.puts.find((p) => p.key === `${prefix}/_objects.json`);
+  assert.deepEqual(JSON.parse(objects.body), {
+    version: 1,
+    files: {
+      "_next/static/chunks/a.js": { sha256: sha256("export {};"), bytes: 10 },
+      "index.html": { sha256: sha256("<!doctype html>"), bytes: 15 },
+    },
+  });
+  assert.equal(objects.options.access, "private");
+  assert.equal(objects.options.cacheControlMaxAge, 60);
+  assert.equal(store.gets.length, 0);
+  assert.equal(store.copies.length, 0);
+});
+
+test("with reuseFrom, an object whose recorded hash matches is copied instead of uploaded", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const store = recordingStore({
+    objects: {
+      version: 1,
+      files: {
+        "index.html": { sha256: sha256("<!doctype html>"), bytes: 15 },
+        "_next/static/chunks/a.js": { sha256: sha256("changed"), bytes: 7 },
+      },
+    },
+  });
+  const prefix = `versions/2.36/${sha}`;
+  const result = await uploadDir({
+    dir,
+    prefix,
+    token: "t",
+    concurrency: 1,
+    reuseFrom: previous,
+    ...store,
+  });
+
+  assert.deepEqual(
+    store.gets.map((g) => g.key),
+    [`${previous}/_objects.json`],
+  );
+  assert.equal(store.gets[0].options.access, "private");
+  assert.deepEqual(
+    store.copies.map(({ from, to }) => ({ from, to })),
+    [{ from: `${previous}/index.html`, to: `${prefix}/index.html` }],
+  );
+  assert.deepEqual(store.copies[0].options, {
+    contentType: "text/html; charset=utf-8",
+    cacheControlMaxAge: 31536000,
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    token: "t",
+  });
+  assert.deepEqual(
+    store.puts.map((p) => p.key),
+    [`${prefix}/_next/static/chunks/a.js`, `${prefix}/_objects.json`, `${prefix}/_publish.json`],
+  );
+  assert.equal(result.count, 2);
+  assert.equal(result.copied, 1);
+  assert.equal(result.uploadedBytes, 10);
+  assert.equal(result.copiedBytes, 15);
+  // A copied object is recorded too, so reuse carries forward publish after publish.
+  const objects = JSON.parse(store.puts.find((p) => p.key === `${prefix}/_objects.json`).body);
+  assert.deepEqual(Object.keys(objects.files).sort(), ["_next/static/chunks/a.js", "index.html"]);
+});
+
+test("a source prefix without a readable _objects.json means a full upload, not a failure", async () => {
+  for (const objects of [undefined, { version: 2, files: {} }, { version: 1 }]) {
+    const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+    const store = recordingStore({ objects });
+    const result = await uploadDir({
+      dir,
+      prefix: `versions/2.36/${sha}`,
+      token: "t",
+      concurrency: 1,
+      reuseFrom: previous,
+      onReuseSkipped: () => {},
+      ...store,
+    });
+    assert.equal(store.copies.length, 0);
+    assert.equal(result.copied, 0);
+    assert.equal(store.puts.length, 4);
+  }
+});
+
+test("a failed copy falls back to uploading that object", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const store = recordingStore({
+    objects: {
+      version: 1,
+      files: { "index.html": { sha256: sha256("<!doctype html>"), bytes: 15 } },
+    },
+  });
+  store.blobCopy = async () => {
+    throw new Error("Vercel Blob: The requested blob does not exist");
+  };
+  const prefix = `versions/2.36/${sha}`;
+  const result = await uploadDir({
+    dir,
+    prefix,
+    token: "t",
+    concurrency: 1,
+    reuseFrom: previous,
+    ...store,
+  });
+  assert.equal(result.copied, 0);
+  assert.ok(store.puts.some((p) => p.key === `${prefix}/index.html`));
+});
+
+test("reuseFrom must be a well-formed prefix, and reusing a prefix onto itself is a plain upload", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const prefix = `versions/2.36/${sha}`;
+  await assert.rejects(
+    () => uploadDir({ dir, prefix, token: "t", reuseFrom: "versions/../x", ...recordingStore() }),
+    /versions\/<id>\/<sha>/,
+  );
+  const store = recordingStore({ objects: { version: 1, files: {} } });
+  await uploadDir({ dir, prefix, token: "t", concurrency: 1, reuseFrom: prefix, ...store });
+  assert.equal(store.gets.length, 0);
+});
+
+test("liveArchivePrefix finds the prefix the manifest serves this version from", () => {
+  const deployment = (id) => `https://abc.private.blob.vercel-storage.com/versions/${id}/${sha}`;
+  const items = {
+    "line_2-37": { deployment: deployment("2.37") },
+    "tag_2-37-3": { deployment: deployment("2.37.3") },
+    dev_main: { deployment: deployment("main") },
+    "line_2-36": { deployment: "https://coder-docs-v2-36.vercel.app" },
+  };
+  assert.equal(
+    liveArchivePrefix({ items, plan: { kind: "line", id: "2.37" } }),
+    `versions/2.37/${sha}`,
+  );
+  assert.equal(
+    liveArchivePrefix({ items, plan: { kind: "tag", id: "2.37.3" } }),
+    `versions/2.37.3/${sha}`,
+  );
+  assert.equal(
+    liveArchivePrefix({ items, plan: { kind: "dev", id: "main" } }),
+    `versions/main/${sha}`,
+  );
+  assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.36" } }), undefined);
+  assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.35" } }), undefined);
 });

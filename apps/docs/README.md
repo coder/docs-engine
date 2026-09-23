@@ -224,8 +224,15 @@ Variables, environment-scoped, for the same reason:
 | `VERCEL_TEAM_ID`                     | The team id, for example `team_tGkWfhEGGelkkqUUm9nXq17r`.      |
 | `DOCS_VERSIONS_GLOBAL_CONFIG_ID`     | The `docs-versions` Global Config store id.                    |
 | `DOCS_UPLOAD_CONCURRENCY`            | Optional; how many archive puts run at once (default `16`).    |
+| `DOCS_UPLOAD_REUSE`                  | Optional; `true` copies unchanged objects (see below).         |
 
 `DOCS_UPLOAD_CONCURRENCY` is a tuning knob, not a precondition: `publish:upload` refuses anything but a whole number of at least 1 and logs the elapsed upload time and the concurrency it ran at, so the way to try `32` or `64` against the archive store's rate limits is to set the variable, dispatch one publish, read the "Upload to the archive" step's timing line, and keep or unset it.
+
+`DOCS_UPLOAD_REUSE` is also opt-in.
+Every upload writes `_objects.json` beside `_publish.json`, recording the SHA-256 and size of each object as the publish job itself read it; the untrusted `build` job never writes it.
+With the variable set to `true`, the publish job reads the manifest before uploading, finds the prefix this version is served from now, and copies each object whose bytes hash to what that prefix's `_objects.json` recorded with a server-side `copy()` instead of uploading it again.
+The storage layout does not change: every prefix still holds a full copy of its version, so the router, cleanup, and rollback are untouched.
+A missing record, a failed manifest read, or a failed copy falls back to a plain upload, and the "Upload to the archive" step's log line reports how many objects were copied and how many megabytes were sent.
 
 Two settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
 
@@ -368,7 +375,7 @@ Every request for a page or a navigation payload reaches this deployment through
 A deploy is visible everywhere within a minute; inside that window a navigation payload from the old build makes the client fall back to a page load, which is the behaviour without caching.
 The router applies the same two rules to archive objects, and serves them from a route handler rather than its middleware so that its own edge keeps the copy: Vercel's CDN never caches a middleware response.
 The archive objects themselves are uploaded with a one-year store TTL, pages and payloads included, because every key lives under `versions/<id>/<sha>/` and a publish never changes the bytes behind one; the router reads through the store's CDN and sets the client-facing `Cache-Control` above itself, so the TTL only decides whether a miss at the router's edge is answered by the store's CDN or by origin storage.
-Only `_publish.json` keeps a 60-second TTL: it is rewritten with new content when the previous mainline is republished under its `@<id>` layout, and only the publisher reads it.
+Only `_publish.json` and `_objects.json` keep a 60-second TTL: both are rewritten with new content when the previous mainline is republished under its `@<id>` layout, and only the publisher reads them.
 The emergency tag republish (`republish-lines.yml` with `tags: true`) rewrites archive keys in place; Vercel propagates an overwrite through the store's cache within 60 seconds whatever the object's TTL, the same minute the edge rule already tolerates.
 
 ### Client-side navigation on a static host

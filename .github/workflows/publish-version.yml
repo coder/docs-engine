@@ -582,6 +582,19 @@ jobs:
           previous=$(pnpm run --silent publish:plan -- --previous-mainline "$NEW_MAINLINE")
           echo "previous_mainline=$previous" >> "$GITHUB_OUTPUT"
 
+      - name: Read the manifest for objects this publish can reuse
+        # Opt-in with the DOCS_UPLOAD_REUSE variable. Reuse only saves time,
+        # so a failed read here means a full upload, never a failed publish.
+        if: steps.existing.outputs.skipped != 'true' && vars.DOCS_UPLOAD_REUSE == 'true'
+        continue-on-error: true
+        working-directory: engine
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest-live.json.tmp"
+          mv "$RUNNER_TEMP/manifest-live.json.tmp" "$RUNNER_TEMP/manifest-live.json"
+
       - name: Upload to the archive
         if: steps.existing.outputs.skipped != 'true'
         id: deployment
@@ -598,7 +611,11 @@ jobs:
         run: |
           set -euo pipefail
           prefix="versions/$ID/$SHA"
-          origin=$(pnpm run --silent publish:upload -- --dir "$RUNNER_TEMP/artifact/archive" --prefix "$prefix")
+          reuse=()
+          if [[ -f "$RUNNER_TEMP/manifest-live.json" ]]; then
+            reuse=(--reuse-manifest "$RUNNER_TEMP/manifest-live.json" --plan "$RUNNER_TEMP/plan.json")
+          fi
+          origin=$(pnpm run --silent publish:upload -- --dir "$RUNNER_TEMP/artifact/archive" --prefix "$prefix" "${reuse[@]}")
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "url=$origin/$prefix" >> "$GITHUB_OUTPUT"
 

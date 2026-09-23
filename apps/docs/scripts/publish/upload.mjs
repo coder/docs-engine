@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Upload a laid-out version to the private archive under its immutable prefix.
+import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import { put } from "@vercel/blob";
+import { DEV_KEY, lineKey, tagKey } from "@coder/docs-manifest";
+import { copy, get, put } from "@vercel/blob";
 import { contentTypeFor } from "../archive-layout-helpers.mjs";
 import { logBlobRetry, withBlobRetry } from "./blob-retry.mjs";
 
@@ -87,6 +89,54 @@ export function uploadOptionsFor(file) {
 
 export const DEFAULT_UPLOAD_CONCURRENCY = 16;
 
+/**
+ * The archive prefix the manifest currently serves this plan's version from,
+ * or undefined when it has none (a first publish, or a Vercel deployment).
+ *
+ * @param {{ items: Record<string, unknown>; plan: { kind: string; id: string } }} input
+ */
+export function liveArchivePrefix({ items, plan }) {
+  const key =
+    plan.kind === "line" ? lineKey(plan.id) : plan.kind === "tag" ? tagKey(plan.id) : DEV_KEY;
+  const deployment = items[key]?.deployment;
+  if (typeof deployment !== "string") return undefined;
+  const prefix = new URL(deployment).pathname.replace(/^\/+/, "");
+  return isArchivePrefix(prefix) ? prefix : undefined;
+}
+
+// Written by this uploader, never by the build job, so each hash describes
+// bytes the publisher itself put (or copied from an object it put) under the
+// prefix. That is what makes it safe to copy from on the next publish:
+// `_publish.json` hashes are the untrusted build's claims.
+const OBJECTS_KEY = "_objects.json";
+
+async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
+  try {
+    const result = await withBlobRetry(
+      () => blobGet(`${prefix}/${OBJECTS_KEY}`, { access: "private", useCache: false, token }),
+      { key: `${prefix}/${OBJECTS_KEY}` },
+    );
+    if (!result?.stream) throw new Error("not found");
+    const recorded = JSON.parse(
+      Buffer.from(await new Response(result.stream).arrayBuffer()).toString("utf8"),
+    );
+    if (recorded?.version !== 1 || typeof recorded.files !== "object" || recorded.files === null) {
+      throw new Error("unrecognised format");
+    }
+    return new Map(Object.entries(recorded.files).map(([file, entry]) => [file, entry?.sha256]));
+  } catch (error) {
+    onReuseSkipped({ prefix, reason: error.message });
+    return new Map();
+  }
+}
+
+/** @param {{ prefix: string; reason: string }} info */
+function logReuseSkipped({ prefix, reason }) {
+  console.warn(
+    `upload: nothing to reuse from ${prefix} (${prefix}/${OBJECTS_KEY}: ${reason}); uploading every object`,
+  );
+}
+
 // The prefix is versions/<id>/<sha>: stable for a given ref+commit, so a
 // retry of the same commit re-uploads onto itself. Always allowing overwrite
 // here is what makes that retry succeed instead of dying on the first object
@@ -94,22 +144,33 @@ export const DEFAULT_UPLOAD_CONCURRENCY = 16;
 // the manifest tag-exists check, not by refusing to overwrite an archive
 // object.
 //
-// `blobPut` is the injection seam the tests use to observe what would be
-// uploaded; production always uses `@vercel/blob`'s `put`. `read` loads a
-// file's bytes, called in the same tick the file is claimed. `retry` is passed
-// through to `withBlobRetry` (its `sleep`/`now`/`jitter` seams, budget, and
-// logger), and `onShed` hears each time the run lowers its own concurrency.
+// `reuseFrom` names an earlier prefix of the same version: every object whose
+// bytes hash to what that prefix's `_objects.json` recorded is copied server
+// side instead of uploaded. A missing record or a failed copy only costs the
+// upload it would have saved.
+//
+// `blobPut`, `blobCopy`, and `blobGet` are the injection seams the tests use
+// to observe what would be uploaded; production always uses `@vercel/blob`.
+// `read` loads a file's bytes, called in the same tick the file is claimed.
+// `retry` is passed through to `withBlobRetry` (its `sleep`/`now`/`jitter`
+// seams, budget, and logger), and `onShed` hears each time the run lowers its
+// own concurrency.
 export async function uploadDir({
   dir,
   prefix,
   token,
   concurrency = DEFAULT_UPLOAD_CONCURRENCY,
+  reuseFrom,
   blobPut = put,
   read = readFile,
+  blobCopy = copy,
+  blobGet = get,
   retry = {},
   onShed = logShed,
+  onReuseSkipped = logReuseSkipped,
 }) {
   assertArchivePrefix(prefix);
+  if (reuseFrom !== undefined) assertArchivePrefix(reuseFrom);
   const index = JSON.parse(await readFile(path.join(dir, "_publish.json"), "utf8"));
   const byPath = new Map(index.files.map((file) => [file.path, file]));
   const files = (await readdir(dir, { recursive: true, withFileTypes: true }))
@@ -119,6 +180,14 @@ export async function uploadDir({
     .sort();
   if (files.length === 0)
     throw new Error(`upload: ${dir} has no files to upload (besides _publish.json)`);
+  const reusable =
+    reuseFrom === undefined || reuseFrom === prefix
+      ? new Map()
+      : await readRecordedObjects({ prefix: reuseFrom, token, blobGet, onReuseSkipped });
+  const recorded = {};
+  let copied = 0;
+  let copiedBytes = 0;
+  let uploadedBytes = 0;
   let storeOrigin;
   let next = 0;
 
@@ -139,12 +208,12 @@ export async function uploadDir({
     onShed({ from: seen, to });
   }
   const onRetry = retry.onRetry ?? logBlobRetry;
-  function putWithRetry(key, body, options) {
+  function withShedding(key, call) {
     let seen;
     return withBlobRetry(
       () => {
         seen = limit;
-        return blobPut(key, body, options);
+        return call();
       },
       {
         ...retry,
@@ -156,25 +225,61 @@ export async function uploadDir({
       },
     );
   }
+  const putWithRetry = (key, body, options) => withShedding(key, () => blobPut(key, body, options));
+
+  async function reuse(file, options) {
+    try {
+      return await withShedding(`${prefix}/${file}`, () =>
+        blobCopy(`${reuseFrom}/${file}`, `${prefix}/${file}`, options),
+      );
+    } catch {
+      return undefined;
+    }
+  }
 
   async function worker(id) {
     while (id < limit && next < files.length) {
       const file = files[next++];
       if (!byPath.has(file)) throw new Error(`${file} is not in _publish.json`);
       const body = await read(path.join(dir, ...file.split("/")));
+      const hash = createHash("sha256").update(body).digest("hex");
       // The key-derived options are spread first: a field added to that helper
       // later must never be able to override the flags that follow it.
-      const result = await putWithRetry(`${prefix}/${file}`, body, {
+      const options = {
         ...uploadOptionsFor(file),
         access: "private",
         addRandomSuffix: false,
         allowOverwrite: true,
         token,
-      });
+      };
+      let result = reusable.get(file) === hash ? await reuse(file, options) : undefined;
+      if (result) {
+        copied++;
+        copiedBytes += body.length;
+      } else {
+        result = await putWithRetry(`${prefix}/${file}`, body, options);
+        uploadedBytes += body.length;
+      }
+      recorded[file] = { sha256: hash, bytes: body.length };
       storeOrigin ??= new URL(result.url).origin;
     }
   }
   await Promise.all(Array.from({ length: concurrency }, (_, id) => worker(id)));
+  const recordedFiles = Object.fromEntries(
+    Object.entries(recorded).sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+  await putWithRetry(
+    `${prefix}/${OBJECTS_KEY}`,
+    JSON.stringify({ version: 1, files: recordedFiles }),
+    {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: "application/json; charset=utf-8",
+      cacheControlMaxAge: 60,
+      token,
+    },
+  );
   // The index goes last: its presence means every file above it is there. It
   // keeps a short TTL, unlike the objects above: it is the one key a prefix
   // rewrites with different content (the previous mainline republished under
@@ -188,7 +293,7 @@ export async function uploadDir({
     cacheControlMaxAge: 60,
     token,
   });
-  return { storeOrigin, count: files.length };
+  return { storeOrigin, count: files.length, copied, copiedBytes, uploadedBytes };
 }
 
 // The fewest workers a rate-limited run drops to. Two keeps the upload
@@ -226,19 +331,37 @@ if (process.argv[1]?.endsWith("upload.mjs")) {
   const args = process.argv.slice(2);
   const dir = flag(args, "--dir");
   const prefix = flag(args, "--prefix");
+  const manifestFile = flag(args, "--reuse-manifest");
+  const planFile = flag(args, "--plan");
+  let reuseFrom;
+  if (manifestFile && planFile) {
+    const { items } = JSON.parse(await readFile(manifestFile, "utf8"));
+    const plan = JSON.parse(await readFile(planFile, "utf8"));
+    reuseFrom = liveArchivePrefix({ items, plan });
+  }
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!dir || !prefix || !token) {
     process.stderr.write(
-      "usage: BLOB_READ_WRITE_TOKEN=... upload.mjs --dir .archive --prefix versions/<id>/<sha>\n",
+      "usage: BLOB_READ_WRITE_TOKEN=... upload.mjs --dir .archive --prefix versions/<id>/<sha> [--reuse-manifest manifest.json --plan plan.json]\n",
     );
     process.exit(1);
   }
   assertArchivePrefix(prefix);
   const concurrency = uploadConcurrency(process.env);
   const started = Date.now();
-  const { storeOrigin, count } = await uploadDir({ dir, prefix, token, concurrency });
+  const { storeOrigin, count, copied, copiedBytes, uploadedBytes } = await uploadDir({
+    dir,
+    prefix,
+    token,
+    concurrency,
+    reuseFrom,
+  });
   process.stdout.write(`${storeOrigin}\n`);
+  const mb = (bytes) => (bytes / 1e6).toFixed(1);
+  const reused = reuseFrom
+    ? `, ${copied} copied from ${reuseFrom} (${mb(copiedBytes)} MB not re-sent)`
+    : "";
   process.stderr.write(
-    `uploaded ${count} files to ${prefix} in ${((Date.now() - started) / 1000).toFixed(1)}s at concurrency ${concurrency}\n`,
+    `uploaded ${count} files to ${prefix} in ${((Date.now() - started) / 1000).toFixed(1)}s at concurrency ${concurrency}: ${mb(uploadedBytes)} MB sent${reused}\n`,
   );
 }
