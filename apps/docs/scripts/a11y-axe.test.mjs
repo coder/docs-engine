@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import {
+  DEFAULT_PAGES,
+  applyAllowlist,
+  parseArgs,
+  resolveStaticFile,
+  violationId,
+} from "./a11y-axe-helpers.mjs";
+
+test("parseArgs reads the flags and defaults the page list", () => {
+  assert.deepEqual(parseArgs([]).pages, DEFAULT_PAGES);
+  const options = parseArgs(["--out", "o", "--pages", "/a,/b", "--chromium", "c", "--axe", "x"]);
+  assert.deepEqual(options, { out: "o", pages: ["/a", "/b"], chromium: "c", axe: "x" });
+  assert.throws(() => parseArgs(["--bogus"]), /Unknown flag/);
+  assert.throws(() => parseArgs(["--out"]), /needs a value/);
+});
+
+test("resolveStaticFile maps export URLs to files and refuses to leave the root", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "a11y-"));
+  await mkdir(path.join(root, "admin", "users"), { recursive: true });
+  await writeFile(path.join(root, "index.html"), "");
+  await writeFile(path.join(root, "admin", "users", "index.html"), "");
+  await writeFile(path.join(root, "404.html"), "");
+  assert.equal(await resolveStaticFile(root, "/"), path.join(root, "index.html"));
+  assert.equal(
+    await resolveStaticFile(root, "/admin/users?x=1"),
+    path.join(root, "admin", "users", "index.html"),
+  );
+  assert.equal(await resolveStaticFile(root, "/404"), path.join(root, "404.html"));
+  assert.equal(await resolveStaticFile(root, "/missing"), undefined);
+  assert.equal(await resolveStaticFile(root, "/../etc/passwd"), undefined);
+});
+
+test("applyAllowlist passes only named rule and page pairs and reports stale ones", () => {
+  const violations = [
+    { mode: "light", page: "/", rule: "target-size" },
+    { mode: "dark", page: "/", rule: "color-contrast" },
+  ];
+  const { failures, allowed, stale } = applyAllowlist(
+    violations,
+    [
+      "pr-1 axe light / target-size",
+      "pr-2 axe dark / region",
+      "pr-3 axe dark /elsewhere region",
+      "pr-4 contrast light link",
+    ],
+    ["/"],
+  );
+  const id = (v) => violationId(v.mode, v.page, v.rule);
+  assert.deepEqual(failures.map(id), ["axe dark / color-contrast"]);
+  assert.deepEqual(allowed.map(id), ["axe light / target-size"]);
+  assert.deepEqual(stale, ["pr-2 axe dark / region"]);
+});

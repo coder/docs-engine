@@ -24,6 +24,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Lint
         run: pnpm lint
+      - name: Contrast check (packages/docs-theme)
+        run: pnpm --filter @coder/docs-theme contrast:check
       - name: Typecheck
         run: pnpm typecheck
       - name: Build

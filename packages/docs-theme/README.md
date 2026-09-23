@@ -39,6 +39,17 @@ One set of brand resources ships in this package rather than being host-owned: t
 ## Develop
 
 ```sh
-pnpm lint     # biome lints this CSS
-pnpm format   # biome format --write
+pnpm lint             # biome lints this CSS
+pnpm format           # biome format --write
+pnpm contrast:check   # WCAG AA contrast over the critical token pairs
+pnpm test             # the contrast checker's own tests
 ```
+
+## Contrast check
+
+`scripts/contrast.mjs` reads the light (`:root`) and dark (`.dark`) `--color-fd-*` tokens from `src/brand.css` and measures the WCAG contrast ratio of each critical pair: body, muted, link, button, card, popover, and hover-row text at 4.5:1, and the focus ring at 3:1.
+It also measures every foreground color of the Shiki themes named in `@coder/docs-transforms` against the code-block surfaces (`card` and `secondary`) at 4.5:1.
+CI runs it on every pull request and fails on any pair below WCAG AA that is not in `.github/a11y-allowlist.json`.
+
+Each allowlist entry is `pr-<number> <check id>`, where the number is the open pull request that fixes it.
+The check prints a stale-entry line once that pull request has merged and the failure is gone; delete the entry then.

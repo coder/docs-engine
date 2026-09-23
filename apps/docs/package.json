@@ -22,6 +22,7 @@
     "test:e2e:single": "node --import tsx scripts/single-version.e2e.mjs",
     "lint": "biome lint .",
     "perf:probe": "node scripts/perf-probe.mjs",
+    "a11y:axe": "node scripts/a11y-axe.mjs",
     "publish:plan": "node --import tsx scripts/publish/plan.mjs",
     "publish:items": "node --import tsx scripts/publish/items.mjs",
     "publish:upload": "node --import tsx scripts/publish/upload.mjs",
