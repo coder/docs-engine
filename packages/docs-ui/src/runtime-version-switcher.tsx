@@ -26,6 +26,7 @@ export interface VersionsDocumentDevelopment {
 interface VersionsDocumentTag {
   id: string;
   line: string;
+  label?: string;
 }
 
 const VERSION_SIGIL = "@";
@@ -55,7 +56,23 @@ function isDevelopment(value: unknown): value is VersionsDocumentDevelopment {
 }
 
 function isTag(value: unknown): value is VersionsDocumentTag {
-  return isRecord(value) && typeof value.id === "string" && typeof value.line === "string";
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    value.id !== "" &&
+    typeof value.line === "string" &&
+    (value.label === undefined || typeof value.label === "string")
+  );
+}
+
+function compareVersionIdsDesc(a: string, b: string): number {
+  const left = a.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  const right = b.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  for (let index = 0; index < Math.max(left.length, right.length); index++) {
+    const difference = (right[index] ?? 0) - (left[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return b.localeCompare(a);
 }
 
 /**
@@ -71,10 +88,11 @@ export function runtimeVersionHref(prefix: string[], slug: string[], basePath = 
 
 /**
  * Switcher options from the router's `/versions.json`: every published line
- * in document order, then the development ref, each linking to the same page
- * slug in that version. The build's own `current` option stands in for its
- * version's entry, so a tag build keeps its own label (`v2.36.4`) and href
- * while the list around it comes from the document.
+ * in document order with its tags nested newest first, then the development
+ * ref, each linking to the same page slug in that version. The build's own
+ * `current` option stands in for its version's entry, so a tag build keeps
+ * its own label (`v2.36.4`) and href while the list around it comes from the
+ * document.
  *
  * Returns null, and the caller keeps the build's options, when the document
  * lists no usable line or does not describe the version being viewed (an
@@ -98,34 +116,39 @@ export function versionSwitcherOptionsFromDocument(
   const development = isDevelopment(document.development) ? document.development : null;
   const tags = Array.isArray(document.tags) ? document.tags.filter(isTag) : [];
 
-  // The entry to mark current: the line itself, the line a tag belongs to,
-  // or the development ref.
-  const currentId =
-    lines.find((line) => line.id === currentVersionId)?.id ??
-    tags.find((tag) => tag.id === currentVersionId)?.line ??
-    (development?.id === currentVersionId ? development.id : undefined);
-  if (currentId === undefined) return null;
-
   const entry = (
     id: string,
     label: string,
     prefix: string[],
     channel: string | undefined,
   ): VersionSwitcherOption => {
-    if (id === currentId && own) return { ...own, current: true };
+    if (id === currentVersionId && own) return { ...own, current: true };
     const option: VersionSwitcherOption = {
       id,
       label,
       href: runtimeVersionHref(prefix, slug, basePath),
-      current: id === currentId,
+      current: id === currentVersionId,
     };
     if (channel) option.channel = channel;
     return option;
   };
 
-  const options = lines.map((line) =>
-    entry(line.id, line.label, line.root ? [] : [`${VERSION_SIGIL}${line.id}`], line.channel),
-  );
+  const options = lines.map((line) => {
+    const option = entry(
+      line.id,
+      line.label,
+      line.root ? [] : [`${VERSION_SIGIL}${line.id}`],
+      line.channel,
+    );
+    const lineTags = tags
+      .filter((tag) => tag.line === line.id)
+      .sort((a, b) => compareVersionIdsDesc(a.id, b.id))
+      .map((tag) =>
+        entry(tag.id, tag.label ?? `v${tag.id}`, [`${VERSION_SIGIL}${tag.id}`], undefined),
+      );
+    if (lineTags.length > 0) option.tags = lineTags;
+    return option;
+  });
   if (development) {
     options.push(
       entry(
@@ -136,7 +159,10 @@ export function versionSwitcherOptionsFromDocument(
       ),
     );
   }
-  return options;
+  const placed = options.some(
+    (option) => option.current || option.tags?.some((tag) => tag.current),
+  );
+  return placed ? options : null;
 }
 
 /**
