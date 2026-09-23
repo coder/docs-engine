@@ -7,6 +7,7 @@
   "build": {
     "env": {
       "DOCS_REPO": "https://github.com/coder/coder",
+      "DOCS_SEMANTIC_SEARCH": "1",
       "DOCS_OG_IMAGE_ENDPOINT": "https://coder.com/api/dynamic-og",
       "DOCS_SITE_URL": "https://coder.com/beta-docs",
       "DOCS_HOME_URL": "https://coder.com/"
