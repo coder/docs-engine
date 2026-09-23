@@ -154,3 +154,13 @@ test("options.provider replaces the default fumadocs RootProvider", () => {
   assert.ok(getCaptured(), "expected the stub provider to render instead of RootProvider");
   assert.match(out, /data-stub-provider="true"/);
 });
+
+test("options.search.hybrid swaps in the hybrid search dialog", () => {
+  renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider, search: { hybrid: true } }}>
+      <span />
+    </DocsProvider>,
+  );
+  assert.ok((getCaptured()?.search as { SearchDialog?: unknown })?.SearchDialog);
+  assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, { type: "static" });
+});

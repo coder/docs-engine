@@ -90,7 +90,9 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
         />
       }
       homeUrl={homeUrl}
-      providerOptions={{ search: { from: searchFrom } }}
+      providerOptions={{
+        search: { from: searchFrom, hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1" },
+      }}
     >
       {children}
     </DocsShell>

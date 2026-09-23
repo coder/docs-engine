@@ -179,7 +179,11 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
       dropped.push(file);
       continue;
     }
-    const isAsset = file === "_next" || file.startsWith("_next/") || file === "api/search";
+    const isAsset =
+      file === "_next" ||
+      file.startsWith("_next/") ||
+      file === "api/search" ||
+      file.startsWith("api/search-semantic/");
     // A twin the build has not relocated yet is laid out at its published
     // URL, so `_publish.json` records the key the router reads.
     const destination = relocatedTwinPath(file) ?? file;

@@ -6,7 +6,10 @@ import {
 } from "@coder/docs-ui";
 import type { SearchProviderProps } from "fumadocs-ui/contexts/search";
 import { RootProvider } from "fumadocs-ui/provider/next";
-import type { ComponentProps, ComponentType, ReactNode } from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, lazy } from "react";
+
+// Loaded on first open, so pages without hybrid search never download it.
+const HybridSearchDialog = lazy(() => import("./hybrid-search.js"));
 
 /** Props accepted by the fumadocs Next.js `RootProvider` (the default `provider`). */
 type FumadocsRootProviderProps = ComponentProps<typeof RootProvider>;
@@ -37,6 +40,14 @@ export interface DocsProviderOptions {
      * @defaultValue fumadocs' own default, `/api/search`
      */
     from?: string;
+    /**
+     * Fuse the keyword results with the semantic index the build writes beside
+     * it (`<from>-semantic/`, see apps/docs/scripts/semantic-index.mjs). Falls
+     * back to keyword-only search when that index is missing.
+     *
+     * @defaultValue `false`
+     */
+    hybrid?: boolean;
   };
   /**
    * Forwarded verbatim to the underlying provider's `theme` prop (fumadocs
@@ -65,6 +76,7 @@ function buildSearchProp(
   const prop: NonNullable<FumadocsRootProviderProps["search"]> = { options };
   if (search?.enabled !== undefined) prop.enabled = search.enabled;
   if (search?.hotKey !== undefined) prop.hotKey = search.hotKey;
+  if (search?.hybrid) prop.SearchDialog = HybridSearchDialog;
   return prop;
 }
 

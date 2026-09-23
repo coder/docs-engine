@@ -15,6 +15,10 @@
     "./version-routing": {
       "types": "./dist/version-routing.d.ts",
       "default": "./dist/version-routing.js"
+    },
+    "./semantic-search": {
+      "types": "./dist/semantic-search.d.ts",
+      "default": "./dist/semantic-search.js"
     }
   },
   "files": ["dist"],
