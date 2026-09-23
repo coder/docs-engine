@@ -17,7 +17,17 @@ import {
 } from "fumadocs-ui/components/dialog/search";
 import type { DefaultSearchDialogProps } from "fumadocs-ui/components/dialog/search-default";
 import { useI18n } from "fumadocs-ui/contexts/i18n";
-import { createContext, use, useId, useLayoutEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { returnFocusTo } from "./return-focus.js";
 
 const ActiveOptionContext = createContext<(id: string | null) => void>(() => {});
 
@@ -47,6 +57,66 @@ function renderOption(props: { item: SearchItemType; onClick: () => void }) {
   return <SearchOption {...props} />;
 }
 
+// Fumadocs' own `Empty` fallback now carries `role="status"` too (16.15.14),
+// which would duplicate the live region `SearchStatus` already renders.
+function NoResults() {
+  return <div className="py-12 text-center text-sm text-fd-muted-foreground">No results found</div>;
+}
+
+export function searchStatus(
+  search: string,
+  isLoading: boolean,
+  items: SearchItemType[] | null,
+): string {
+  if (search.trim() === "") return "";
+  if (isLoading) return "Searching";
+  if (items === null) return "";
+  if (items.length === 0) return "No results found";
+  return items.length === 1 ? "1 result" : `${items.length} results`;
+}
+
+function SearchStatus({ message, delayMs }: { message: string; delayMs: number }) {
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(message), delayMs);
+    return () => clearTimeout(timer);
+  }, [message, delayMs]);
+  return (
+    <output aria-live="polite" aria-atomic="true" className="sr-only">
+      {settled}
+    </output>
+  );
+}
+
+// A click on a button does not focus it in Safari, so the opener is also taken
+// from the last pointerdown.
+function useReturnFocus() {
+  const lastPressed = useRef<HTMLElement | null>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const onPointerDown = (event: Event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      lastPressed.current = target?.closest<HTMLElement>("button, a[href], [tabindex]") ?? null;
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
+  }, []);
+  return {
+    onOpenAutoFocus() {
+      const active = document.activeElement;
+      returnTo.current =
+        active instanceof HTMLElement && active !== document.body ? active : lastPressed.current;
+    },
+    onCloseAutoFocus(event: Event) {
+      const target = returnTo.current;
+      returnTo.current = null;
+      if (!target) return;
+      event.preventDefault();
+      returnFocusTo(target);
+    },
+  };
+}
+
 /**
  * Fumadocs' dialog layout with the ARIA 1.2 combobox pattern: the input is a
  * `combobox` that points at the results `listbox` and tracks the highlighted
@@ -60,6 +130,7 @@ export function ComboboxSearchDialog({
   isLoading,
   items,
   footer,
+  announceDelayMs = 500,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -68,8 +139,10 @@ export function ComboboxSearchDialog({
   isLoading?: boolean;
   items: SearchItemType[] | null;
   footer?: DefaultSearchDialogProps["footer"];
+  announceDelayMs?: number;
 }) {
   const listId = useId();
+  const returnFocus = useReturnFocus();
   const [activeOption, setActiveOption] = useState<string | null>(null);
   const expanded = items !== null && items.length > 0;
   return (
@@ -81,7 +154,11 @@ export function ComboboxSearchDialog({
       isLoading={isLoading}
     >
       <SearchDialogOverlay />
-      <SearchDialogContent>
+      <SearchDialogContent {...returnFocus}>
+        <SearchStatus
+          message={searchStatus(search, isLoading ?? false, items)}
+          delayMs={announceDelayMs}
+        />
         <SearchDialogHeader>
           <SearchDialogIcon />
           <SearchDialogInput
@@ -101,6 +178,7 @@ export function ComboboxSearchDialog({
             aria-label={expanded ? "Search results" : undefined}
             items={items}
             Item={renderOption}
+            Empty={NoResults}
           />
         </ActiveOptionContext>
       </SearchDialogContent>
