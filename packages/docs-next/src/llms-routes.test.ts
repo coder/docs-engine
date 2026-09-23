@@ -28,7 +28,11 @@ function mockSource(
   } as unknown as DocsSource;
 }
 
-const fixturePages = [
+type FixturePage = { slugs: string[]; title: string; description?: string; body: string };
+
+// A tuple, not `FixturePage[]`, so indexing it below stays exact under
+// `noUncheckedIndexedAccess` instead of widening to `FixturePage | undefined`.
+const fixturePages: [FixturePage, FixturePage, FixturePage] = [
   { slugs: [], title: "Home", body: "Welcome.\n" },
   { slugs: ["admin"], title: "Admin", description: "Administer it.", body: "Admin body.\n" },
   { slugs: ["admin", "users"], title: "Users", body: "Users body.\n" },
