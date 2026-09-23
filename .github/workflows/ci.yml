@@ -36,6 +36,8 @@ jobs:
         run: pnpm --filter @coder/offlinedocs annotations:check
       - name: CSP check (apps/docs)
         run: pnpm --filter @coder/docs-site csp:check
+      - name: URL and anchor parity (apps/docs)
+        run: pnpm --filter @coder/docs-site parity:urls
       - name: Stitch parity e2e (apps/docs)
         run: pnpm --filter @coder/docs-site test:e2e:stitch
       - name: Single-version e2e (apps/docs)

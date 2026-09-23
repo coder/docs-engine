@@ -431,6 +431,50 @@ pnpm --filter @coder/docs-site a11y:axe
 `--pages </a,/b>` picks other pages, `--out <dir>` another export, `--chromium <path>` (or `A11Y_CHROMIUM`) a specific browser, and `--axe <path to axe.min.js>` (or `AXE_CORE_PATH`) an axe build outside `node_modules`.
 `A11Y_PLAYWRIGHT` names a Playwright module to import when it is installed somewhere other than this workspace.
 
+## URL and anchor parity
+
+`scripts/url-parity.mjs` checks that every URL a reader or search engine can reach on the classic coder.com/docs resolves on this site to the same page, and every heading anchor on it to the same fragment.
+It is the safety net for moving `/docs` to this engine: run it, and get every delta approved or fixed, before the cutover.
+
+It builds the expected set from three sources:
+
+- Every page in coder/coder's `docs/manifest.json` at each line's ref, at the classic URL (`/docs/<route>` for the mainline, `/docs/v2.36/<route>` for another line), including the `/docs/about` alias the classic site gives the home page.
+- Every element id the classic renderer gives those pages, computed by running its remark and rehype stack (with `rehype-slug`) over the page's Markdown; the page's h1 is left out, since a missing fragment lands at the top of the page anyway.
+- The destination of every `/docs` rule in coder.com's `redirects.json`, followed through the whole chain, with pattern rules sampled once per version tag they accept and once with a real page slug.
+
+It then asks the new site for each one and reports mismatches grouped by kind:
+
+| Kind                      | Meaning                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `missing-page`            | The page is not served at the equivalent path.                                                                                 |
+| `path-changed`            | The page is served, but under the engine's slug for the file rather than the classic route.                                    |
+| `anchor-changed`          | A classic anchor is gone and a near-identical id exists (`reason` says whether a step prefix or punctuation changed).          |
+| `anchor-missing`          | A classic anchor is gone (`reason=tab-label` when the heading became a tab label).                                             |
+| `version-url-form`        | A version prefix the classic site accepts (`v2.36`, `@v2.36`, `@v2.36.6`, `@release%2F2.36`) does not resolve; live mode only. |
+| `redirect-target-missing` | A redirect chain ends at a page the new site does not serve.                                                                   |
+| `redirect-anchor-missing` | A redirect chain ends at a fragment the target page lacks (`classic=missing too` when the classic page lacks it as well).      |
+| `redirect-target-outside` | A redirect chain ends at docs this engine does not serve (code-server, v1).                                                    |
+| `redirect-loop`           | A redirect chain never settles.                                                                                                |
+| `redirect-unchecked`      | A pattern rule the checker cannot sample; listed for a reviewer and never fails the run.                                       |
+
+Build mode checks an export, with the lines from `lib/versions.ts` and the corpus from `DOCS_REPO` (or the fixture repo the sync generates).
+CI runs it against the stitched fixture with `fixtures/redirects.json`, and `fixtures/url-parity-approved.json` approves the fixture's known deltas.
+
+```sh
+pnpm --filter @coder/docs-site parity:urls
+```
+
+Live mode checks a deployed site: the lines are the mainline and every supported line in its `versions.json`, each line's ref is read from a local coder/coder clone, and `redirects.json` is fetched from coder/coder.com with `gh api`.
+It makes roughly one request per page per line (about 2,200 today), so it is a manual run, not a CI job.
+
+```sh
+git -C ../coder fetch origin 'refs/heads/release/*:refs/remotes/origin/release/*'
+pnpm --filter @coder/docs-site parity:urls:live -- --repo ../coder --json parity.json
+```
+
+Other flags: `--redirects <file>` for a local `redirects.json`, `--approved <file>` for reviewed deltas that should not fail the run (a JSON array of `{ "kind", "url", "anchor", "reason" }`, matched on kind, URL, and anchor; an approval that matches nothing is reported as stale), `--show <n>` for examples per kind, and `--concurrency <n>`.
+The run exits non-zero on any mismatch that is not approved.
+
 ## Performance probe
 
 `scripts/perf-probe.mjs` is a repeatable Playwright probe for a fixed page set against a base URL.
