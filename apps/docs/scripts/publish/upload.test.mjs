@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -181,6 +181,7 @@ function contendedStore({ refuse, error = () => new BlobServiceRateLimited() } =
     succeeded,
     spans,
     seq: () => seq,
+    stamp: () => ++seq,
     peak: () => peak,
     inFlight: () => inFlight,
   };
@@ -249,6 +250,13 @@ test("uploadDir sheds concurrency after a 429, down to the floor, and still uplo
   const sheds = [];
   let floorAt = Number.POSITIVE_INFINITY;
   const store = contendedStore({ refuse: "all" });
+  // Reads stay in memory so no disk I/O reorders the workers, and each one
+  // stamps the moment its file was claimed.
+  const claimed = new Map();
+  const read = async (file) => {
+    claimed.set(`${prefix}/${path.relative(dir, file).split(path.sep).join("/")}`, store.stamp());
+    return Buffer.from(file);
+  };
 
   const result = await uploadDir({
     dir,
@@ -256,6 +264,7 @@ test("uploadDir sheds concurrency after a 429, down to the floor, and still uplo
     token: "t",
     concurrency: 16,
     blobPut: store.blobPut,
+    read,
     retry: instantly,
     onShed: (change) => {
       sheds.push(change);
@@ -274,14 +283,12 @@ test("uploadDir sheds concurrency after a 429, down to the floor, and still uplo
     store.peak() > SHED_FLOOR,
     `the run never exceeded the floor (peak ${store.peak()}), so shedding was not exercised`,
   );
-  // Once at the floor, only SHED_FLOOR workers may claim new files. A worker
-  // shed by that halving still uploads the one file it had already claimed,
-  // so among the files first attempted after the floor, the lowest-indexed
-  // (claims happen in sorted order) may be up to `from - to` such holdovers;
-  // every later one must have been claimed by a surviving worker.
+  // Once at the floor, only SHED_FLOOR workers may claim new files; a shed
+  // worker still finishes the file it already holds, so only files claimed
+  // after the floor count.
   const sorted = files.map((f) => `${prefix}/${f}`).sort();
-  const afterFloor = sorted.filter((key) => store.spans.get(key).start > floorAt);
-  const claimedAtFloor = afterFloor.slice(sheds.at(-1).from - SHED_FLOOR);
+  assert.deepEqual([...claimed.keys()].sort(), sorted);
+  const claimedAtFloor = sorted.filter((key) => claimed.get(key) > floorAt);
   assert.ok(
     claimedAtFloor.length >= 8,
     `only ${claimedAtFloor.length} files were left for the floor to upload`,

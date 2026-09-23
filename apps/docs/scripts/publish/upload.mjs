@@ -95,7 +95,8 @@ export const DEFAULT_UPLOAD_CONCURRENCY = 16;
 // object.
 //
 // `blobPut` is the injection seam the tests use to observe what would be
-// uploaded; production always uses `@vercel/blob`'s `put`. `retry` is passed
+// uploaded; production always uses `@vercel/blob`'s `put`. `read` loads a
+// file's bytes, called in the same tick the file is claimed. `retry` is passed
 // through to `withBlobRetry` (its `sleep`/`now`/`jitter` seams, budget, and
 // logger), and `onShed` hears each time the run lowers its own concurrency.
 export async function uploadDir({
@@ -104,6 +105,7 @@ export async function uploadDir({
   token,
   concurrency = DEFAULT_UPLOAD_CONCURRENCY,
   blobPut = put,
+  read = readFile,
   retry = {},
   onShed = logShed,
 }) {
@@ -159,7 +161,7 @@ export async function uploadDir({
     while (id < limit && next < files.length) {
       const file = files[next++];
       if (!byPath.has(file)) throw new Error(`${file} is not in _publish.json`);
-      const body = await readFile(path.join(dir, ...file.split("/")));
+      const body = await read(path.join(dir, ...file.split("/")));
       // The key-derived options are spread first: a field added to that helper
       // later must never be able to override the flags that follow it.
       const result = await putWithRetry(`${prefix}/${file}`, body, {
