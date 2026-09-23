@@ -1,0 +1,277 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type ManifestReader, lineKey, parseManifestItems } from "@coder/docs-manifest";
+import { createArchiveHandler } from "./archive-handler.js";
+
+const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
+const PREFIX = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+const ARCHIVE_DEPLOYMENT = `https://abc123.private.blob.vercel-storage.com/${PREFIX}`;
+const MAINLINE_PREFIX = `versions/2.37/${"a".repeat(40)}`;
+const MAINLINE_DEPLOYMENT = `https://abc123.private.blob.vercel-storage.com/${MAINLINE_PREFIX}`;
+const SHORT_LIVED = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+
+const manifest = parseManifestItems({
+  [lineKey("2.37")]: {
+    id: "2.37",
+    label: "v2.37",
+    ref: "release/2.37",
+    sha: "a".repeat(40),
+    deployment: MAINLINE_DEPLOYMENT,
+    publishedAt: "2026-09-04T10:15:00Z",
+  },
+  [lineKey("2.36")]: {
+    id: "2.36",
+    label: "v2.36",
+    ref: "release/2.36",
+    sha: "5627dae63cb058e4c0b4f3eb2019437ad3c268ce",
+    deployment: ARCHIVE_DEPLOYMENT,
+    publishedAt: "2026-09-04T10:16:00Z",
+  },
+  [lineKey("2.38")]: {
+    id: "2.38",
+    label: "v2.38",
+    ref: "release/2.38",
+    sha: "0123456789abcdef0123456789abcdef01234567",
+    deployment: DEPLOYMENT,
+    publishedAt: "2026-09-04T10:17:00Z",
+  },
+  mainline: "2.37",
+});
+const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
+
+type Stored = { body: string; contentType: string; etag: string };
+
+function fakeGet(store: Record<string, Stored>) {
+  const calls: string[] = [];
+  const get = async (pathname: string, options: { ifNoneMatch?: string }) => {
+    calls.push(pathname);
+    const hit = store[pathname];
+    if (!hit) return null;
+    const blob = { contentType: hit.contentType, etag: hit.etag, size: hit.body.length };
+    if (options.ifNoneMatch === hit.etag) return { statusCode: 304, stream: null, blob };
+    return { statusCode: 200, stream: new Blob([hit.body]).stream(), blob };
+  };
+  return { get: get as never, calls };
+}
+
+const page: Stored = {
+  body: "<html>archived</html>",
+  contentType: "text/html; charset=utf-8",
+  etag: '"e1"',
+};
+const store = {
+  [`${PREFIX}/@2.36/admin/index.html`]: page,
+  [`${PREFIX}/@2.36/images/logo.svg`]: {
+    body: "<svg/>",
+    contentType: "image/svg+xml",
+    etag: '"s1"',
+  },
+  [`${PREFIX}/@2.36/_next/static/chunks/a.js`]: {
+    body: "export {};",
+    contentType: "text/javascript; charset=utf-8",
+    etag: '"j1"',
+  },
+  [`${MAINLINE_PREFIX}/index.html`]: {
+    body: "<html>home</html>",
+    contentType: "text/html; charset=utf-8",
+    etag: '"h1"',
+  },
+};
+
+function handlerWith(
+  getter = fakeGet(store),
+  overrides: { reader?: ManifestReader; basePath?: string } = {},
+) {
+  const handler = createArchiveHandler({
+    getReader: () => overrides.reader ?? reader,
+    get: () => getter.get,
+    basePath: overrides.basePath,
+  });
+  return { handler, calls: getter.calls };
+}
+
+test("GET serves an archived page with the archive's headers and cache rule", async () => {
+  const { handler } = handlerWith();
+  const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(response.headers.get("etag"), '"e1"');
+  assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+  assert.equal(response.headers.get("cdn-cache-control"), SHORT_LIVED);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.match(
+    response.headers.get("content-security-policy") ?? "",
+    /script-src 'self' 'unsafe-inline'/,
+  );
+  // Nothing that would stop a CDN from keeping the response.
+  assert.equal(response.headers.has("set-cookie"), false);
+  assert.equal(response.headers.has("vary"), false);
+  assert.equal(await response.text(), "<html>archived</html>");
+});
+
+test("a bare page path is served, never redirected to the slash form", async () => {
+  const { handler } = handlerWith();
+  const response = await handler(
+    new Request("https://docs.example/@2.36/admin", { redirect: "manual" }),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.has("location"), false);
+  assert.equal(await response.text(), "<html>archived</html>");
+});
+
+test("the mainline is served from its own prefix at the root", async () => {
+  const { handler } = handlerWith();
+  const response = await handler(new Request("https://docs.example/"));
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "<html>home</html>");
+});
+
+test("HEAD carries the GET headers and no body; other methods get 405 before the store is asked", async () => {
+  const { handler, calls } = handlerWith();
+  const headed = await handler(
+    new Request("https://docs.example/@2.36/admin/", { method: "HEAD" }),
+  );
+  assert.equal(headed.status, 200);
+  assert.equal(headed.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(headed.headers.get("cache-control"), SHORT_LIVED);
+  assert.equal(await headed.text(), "");
+  for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+    const response = await handler(new Request("https://docs.example/@2.36/admin/", { method }));
+    assert.equal(response.status, 405, method);
+    assert.equal(response.headers.get("allow"), "GET, HEAD");
+  }
+  assert.equal(calls.length, 1);
+});
+
+test("a fingerprinted asset is immutable and an SVG gets the sandboxing policy", async () => {
+  const { handler } = handlerWith();
+  const asset = await handler(new Request("https://docs.example/@2.36/_next/static/chunks/a.js"));
+  assert.equal(asset.status, 200);
+  assert.equal(asset.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  const svg = await handler(new Request("https://docs.example/@2.36/images/logo.svg"));
+  assert.equal(svg.status, 200);
+  assert.equal(svg.headers.get("content-type"), "image/svg+xml");
+  assert.equal(svg.headers.get("content-security-policy"), "sandbox; frame-ancestors 'self'");
+});
+
+test("If-None-Match matching the blob's ETag yields a 304 with no Content-Type", async () => {
+  const { handler } = handlerWith();
+  const response = await handler(
+    new Request("https://docs.example/@2.36/admin/", { headers: { "if-none-match": '"e1"' } }),
+  );
+  assert.equal(response.status, 304);
+  assert.equal(response.headers.has("content-type"), false);
+  assert.equal(response.headers.get("etag"), '"e1"');
+  assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+});
+
+test("an unknown version, an archive miss, and an unsafe segment all reach the router's 404 page", async () => {
+  const { handler, calls } = handlerWith();
+  // A percent-encoded slash survives the URL parser (a literal `..` segment
+  // would not), so it is the unsafe shape that can actually reach the handler.
+  for (const path of ["/@9.9/admin/", "/@2.36/nope/", "/@2.36/a%2fb/"]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+    assert.equal(response.headers.get("cdn-cache-control"), SHORT_LIVED);
+    assert.match(await response.text(), /Version not found/);
+  }
+  // Only the genuine miss ever asked the store.
+  assert.deepEqual(calls, [`${PREFIX}/@2.36/nope/index.html`]);
+});
+
+test("a version still on a Vercel deployment is the proxy's to rewrite; here it is unpublished", async () => {
+  const { handler, calls } = handlerWith();
+  const response = await handler(new Request("https://docs.example/@2.38/admin/"));
+  assert.equal(response.status, 404);
+  assert.equal(calls.length, 0);
+});
+
+test("the root keeps its placeholder when no mainline is published; other paths are 404", async () => {
+  const noMainline = parseManifestItems({
+    [lineKey("2.36")]: {
+      id: "2.36",
+      label: "v2.36",
+      ref: "release/2.36",
+      sha: "5627dae63cb058e4c0b4f3eb2019437ad3c268ce",
+      deployment: ARCHIVE_DEPLOYMENT,
+      publishedAt: "2026-09-04T10:16:00Z",
+    },
+  });
+  const { handler } = handlerWith(fakeGet(store), {
+    reader: { read: async () => ({ manifest: noMainline, fetchedAt: Date.now() }) },
+  });
+  const root = await handler(new Request("https://docs.example/"));
+  assert.equal(root.status, 200);
+  assert.match(await root.text(), /No mainline version is published yet/);
+  const other = await handler(new Request("https://docs.example/admin/"));
+  assert.equal(other.status, 404);
+});
+
+test("the router's own routes are recognised without consulting the manifest or the store", async () => {
+  let reads = 0;
+  const counting: ManifestReader = {
+    read: async () => {
+      reads++;
+      return { manifest, fetchedAt: Date.now() };
+    },
+  };
+  const { handler, calls } = handlerWith(fakeGet(store), { reader: counting });
+  const favicon = await handler(new Request("https://docs.example/favicon.ico"));
+  assert.equal(favicon.status, 404);
+  assert.equal(reads, 0);
+  const versions = await handler(new Request("https://docs.example/versions.json/"));
+  assert.equal(versions.status, 200);
+  assert.equal(versions.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.equal((await versions.json()).schemaVersion, 1);
+  assert.equal(calls.length, 0);
+});
+
+test("under a base path, the site lives beneath it and the literal root is the placeholder", async () => {
+  const { handler } = handlerWith(fakeGet(store), { basePath: "/beta-docs" });
+  const prefixed = await handler(new Request("https://docs.example/beta-docs/@2.36/admin/"));
+  // The archive key keeps the base path, exactly as the publish laid it out.
+  assert.equal(prefixed.status, 404);
+  const withBase = fakeGet({
+    [`${PREFIX}/beta-docs/@2.36/admin/index.html`]: page,
+  });
+  const { handler: based } = handlerWith(withBase, { basePath: "/beta-docs" });
+  const served = await based(new Request("https://docs.example/beta-docs/@2.36/admin"));
+  assert.equal(served.status, 200);
+  const root = await based(new Request("https://docs.example/"));
+  assert.equal(root.status, 200);
+  assert.match(await root.text(), /No mainline version is published yet/);
+  const versions = await based(new Request("https://docs.example/beta-docs/versions.json"));
+  assert.equal(versions.status, 200);
+});
+
+test("a store failure degrades to a 503 that is never cached", async () => {
+  const failing = {
+    get: (async () => {
+      throw new Error("store down");
+    }) as never,
+    calls: [],
+  };
+  const { handler } = handlerWith(failing);
+  const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  assert.equal(await response.text(), "Documentation is temporarily unavailable.");
+});
+
+test("a manifest failure degrades to the same 503", async () => {
+  const { handler } = handlerWith(fakeGet(store), {
+    reader: {
+      read: async () => {
+        throw new Error("store down");
+      },
+    },
+  });
+  const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});

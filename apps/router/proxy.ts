@@ -1,8 +1,14 @@
 import { normalizeRouterBasePath, resolveRoute } from "@coder/docs-manifest";
 import { type NextRequest, NextResponse } from "next/server";
-import { archiveGet, isArchiveDeployment, serveArchive } from "./lib/archive";
+import { isArchiveDeployment } from "./lib/archive";
 import { getManifestReader } from "./lib/manifest";
-import { forwardedRequestHeaders, planRewrite, stripRouterBasePath } from "./lib/rewrite";
+import { unavailableResponse } from "./lib/pages";
+import {
+  forwardedRequestHeaders,
+  planRewrite,
+  routerOwnRoute,
+  stripRouterBasePath,
+} from "./lib/rewrite";
 
 const basePath = normalizeRouterBasePath(process.env.ROUTER_BASE_PATH);
 
@@ -12,23 +18,22 @@ const basePath = normalizeRouterBasePath(process.env.ROUTER_BASE_PATH);
 // test harness (`next/dist/server/app-render/async-local-storage.js`), even
 // though it works fine in the real middleware runtime. NextResponse
 // sidesteps it and is what every other branch in this function returns.
-function unavailableResponse(): NextResponse {
-  return new NextResponse("Documentation is temporarily unavailable.", {
-    status: 503,
-    headers: {
-      "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-store",
-      "access-control-allow-origin": "*",
-    },
-  });
+function unavailable(): NextResponse {
+  const response = unavailableResponse();
+  return new NextResponse(response.body, response);
 }
 
 /**
- * Every request except the router's own routes is proxied to the version
- * deployment the manifest names. A path with no `@<id>` segment, including
- * `/_next/*` asset requests, belongs to the mainline line, whose deployment is
- * built at the root; `/@<id>/...` belongs to that version. Unknown ids fall
- * through to the router's 404 page.
+ * Only what must happen before routing lives here: rewrites. A version whose
+ * manifest deployment is still a Vercel deployment URL is rewritten to it with
+ * the bypass header; a path with no `@<id>` segment, including `/_next/*`
+ * asset requests, belongs to the mainline line, whose deployment is built at
+ * the root, and `/@<id>/...` belongs to that version. Everything else — every
+ * archive-backed version, and every unknown id — is passed through untouched
+ * to the catch-all route handler (`app/[[...path]]/route.ts`), which serves
+ * the archive and the router's 404. Vercel's CDN never caches a response this
+ * function produces, but it does cache the route handler's per its
+ * `Cache-Control`, which is why the archive is not served from here.
  *
  * The matcher below only excludes `/versions.json` and `/favicon.ico` at the
  * root, so under a configured `ROUTER_BASE_PATH` those same routes arrive
@@ -38,34 +43,14 @@ function unavailableResponse(): NextResponse {
  * root, which the matcher's `$`-anchored exclusion does not.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const relative = stripRouterBasePath(request.nextUrl.pathname, basePath);
-  if (relative === "/versions.json" || relative === "/versions.json/") {
-    return NextResponse.rewrite(new URL("/versions.json", request.nextUrl));
-  }
-  if (relative !== null && relative.toLowerCase() === "/favicon.ico") {
-    return NextResponse.rewrite(new URL("/favicon.ico", request.nextUrl));
-  }
+  const own = routerOwnRoute(stripRouterBasePath(request.nextUrl.pathname, basePath));
+  if (own === "versions") return NextResponse.rewrite(new URL("/versions.json", request.nextUrl));
+  if (own === "favicon") return NextResponse.rewrite(new URL("/favicon.ico", request.nextUrl));
 
   try {
     const { manifest } = await getManifestReader().read();
     const target = resolveRoute(request.nextUrl.pathname, manifest, { basePath });
-    if (target && isArchiveDeployment(target.deployment)) {
-      try {
-        const served = await serveArchive(target, request, { get: archiveGet() });
-        // `serveArchive` returns a plain `Response`; re-wrap it as a
-        // `NextResponse` so this function's return type stays uniform for
-        // every branch (and for the `next/experimental/testing/server`
-        // helpers used in tests, which expect one).
-        return served ? new NextResponse(served.body, served) : NextResponse.next();
-      } catch (error) {
-        // A store outage or an expired OIDC token must not 500 every archived
-        // path; degrade to the same unavailable response a manifest outage
-        // gets, but log it distinctly so an operator is not sent chasing the
-        // versions store for what is actually a Blob problem.
-        console.error("docs-router: archive read failed", error);
-        return unavailableResponse();
-      }
-    }
+    if (!target || isArchiveDeployment(target.deployment)) return NextResponse.next();
     const plan = planRewrite(request.nextUrl, manifest, {
       basePath,
       bypassSecret: process.env.ARCHIVE_PROTECTION_BYPASS_SECRET,
@@ -78,9 +63,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   } catch (error) {
     // A store outage or a missing env var on cold start must not 500 every
     // path the matcher covers (everything except the router's own routes);
-    // degrade to a single plain-text unavailable response instead.
+    // degrade to a single plain-text unavailable response instead. The route
+    // handler would reach the same conclusion, but answering here keeps a
+    // Vercel-deployment version from falling through to it as a 404.
     console.error("docs-router: manifest unavailable", error);
-    return unavailableResponse();
+    return unavailable();
   }
 }
 

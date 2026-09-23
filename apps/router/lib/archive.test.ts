@@ -61,6 +61,9 @@ test("response headers carry the security set and the cache rule", () => {
     "text/javascript; charset=utf-8",
   );
   assert.equal(asset.get("cache-control"), "public, max-age=31536000, immutable");
+  // The same rule under the name Vercel forwards to the CDN in front of the
+  // router instead of consuming, so that edge can cache on it too.
+  assert.equal(asset.get("cdn-cache-control"), "public, max-age=31536000, immutable");
   assert.equal(asset.get("x-content-type-options"), "nosniff");
   assert.match(asset.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
   const page = responseHeadersFor(
@@ -71,6 +74,7 @@ test("response headers carry the security set and the cache rule", () => {
     page.get("cache-control"),
     "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
   );
+  assert.equal(page.get("cdn-cache-control"), page.get("cache-control"));
   const svg = responseHeadersFor("versions/x/beta-docs/images/logo.svg", "image/svg+xml");
   assert.match(svg.get("content-security-policy") ?? "", /^sandbox; frame-ancestors 'self'$/);
 });
@@ -115,9 +119,11 @@ test("serveArchive streams an object with headers, honours If-None-Match, serves
     { get },
   );
   assert.equal(ok?.status, 200);
-  // The one archive path that rewrites a prefix in place (an emergency tag
-  // republish) is invisible through the SDK's cache, so reads must bypass it.
-  assert.equal(calls[0]?.options.useCache, false);
+  // Reads go through the Blob store's CDN cache: every key is immutable per
+  // publish, and the one in-place rewrite (an emergency tag republish) is
+  // covered by the store's own overwrite propagation. `useCache: false` would
+  // send every miss at the router's edge to origin storage.
+  assert.equal(calls[0]?.options.useCache, undefined);
   assert.equal(ok?.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(ok?.headers.get("etag"), '"e1"');
   assert.equal(await ok?.text(), "<html>ok</html>");

@@ -70,6 +70,38 @@ if (other) {
   // site down on the first archive-backed publish.
   const bare = await fetch(`${base}/@${other.id}`, { headers, redirect: "manual" });
   check(`/@${other.id} (no slash) is 200`, bare.status === 200, String(bare.status));
+  // The page is served by a route handler, not the middleware, so Vercel's CDN
+  // keeps it per its s-maxage: the header is present, and a second request
+  // within the minute is answered from the edge.
+  const again = await fetch(`${base}/@${other.id}/`, { headers, redirect: "manual" });
+  const cacheStates = [versioned, again].map((r) => r.headers.get("x-vercel-cache"));
+  check(
+    `/@${other.id}/ carries x-vercel-cache`,
+    cacheStates.every((state) => state !== null),
+    cacheStates.join(", "),
+  );
+  check(
+    `/@${other.id}/ is served from the edge on repeat`,
+    cacheStates[1] === "HIT" || cacheStates[1] === "STALE",
+    cacheStates.join(" then "),
+  );
+  // The rule must survive the router's own edge for the one in front of it:
+  // with Cache-Control alone Vercel consumes s-maxage, so CDN-Cache-Control
+  // carries it downstream and keeps Cache-Control intact.
+  check(
+    `/@${other.id}/ keeps its cache rule for the edge in front`,
+    (again.headers.get("cdn-cache-control") ?? "").includes("s-maxage=") &&
+      (again.headers.get("cache-control") ?? "").includes("s-maxage="),
+    `${again.headers.get("cache-control")} / ${again.headers.get("cdn-cache-control")}`,
+  );
+  const head = await fetch(`${base}/@${other.id}/`, { headers, method: "HEAD" });
+  check(`HEAD /@${other.id}/ is 200`, head.status === 200, String(head.status));
+  const posted = await fetch(`${base}/@${other.id}/`, { headers, method: "POST" });
+  check(
+    `POST /@${other.id}/ is 405 with Allow: GET, HEAD`,
+    posted.status === 405 && posted.headers.get("allow") === "GET, HEAD",
+    `${posted.status} ${posted.headers.get("allow")}`,
+  );
 } else {
   console.log("skip versioned path (only the mainline is published)");
 }

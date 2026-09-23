@@ -6,7 +6,7 @@ import {
 } from "@coder/docs-manifest";
 import { get as blobGet } from "@vercel/blob";
 
-type Getter = typeof blobGet;
+export type Getter = typeof blobGet;
 let getOverride: Getter | undefined;
 /** Test seam: replace the Blob getter (pass undefined to restore the SDK). */
 export function setArchiveGetForTests(replacement: Getter | undefined): void {
@@ -89,10 +89,25 @@ function isFingerprintedAsset(key: string, prefix: string): boolean {
  * renders; a mismatched navigation payload only makes the client fall back to
  * a page load.
  */
-const SHORT_LIVED = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
+export const SHORT_LIVED = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
 
 function cacheControlFor(key: string, prefix: string): string {
   return isFingerprintedAsset(key, prefix) ? "public, max-age=31536000, immutable" : SHORT_LIVED;
+}
+
+/**
+ * The cache rule under both names Vercel's CDN honours. With `Cache-Control`
+ * alone, the router's own edge consumes `s-maxage` and
+ * `stale-while-revalidate` and forwards only `public, max-age=0`, so the edge
+ * in front of it (coder.com's rewrite) would have nothing left to cache on.
+ * `CDN-Cache-Control` is forwarded downstream unmodified and, once present,
+ * makes Vercel pass `Cache-Control` through as is, so every hop sees the same
+ * rule readers saw when the middleware served these bytes.
+ */
+export function setCacheRule(headers: Headers, rule: string): Headers {
+  headers.set("cache-control", rule);
+  headers.set("cdn-cache-control", rule);
+  return headers;
 }
 
 /**
@@ -101,9 +116,7 @@ function cacheControlFor(key: string, prefix: string): string {
  * (which must not carry one at all — see `serveArchive`).
  */
 function baseHeadersFor(key: string, prefix: string): Headers {
-  const headers = securityHeadersFor(key);
-  headers.set("cache-control", cacheControlFor(key, prefix));
-  return headers;
+  return setCacheRule(securityHeadersFor(key), cacheControlFor(key, prefix));
 }
 
 /**
@@ -145,16 +158,19 @@ export async function serveArchive(
   if (prefix !== "" && !mapped.key.startsWith(`${prefix}/`)) return null;
 
   const ifNoneMatch = request.headers.get("if-none-match") ?? undefined;
-  // `useCache: false`: almost every key in the archive is immutable, so the
-  // SDK's own cache would be harmless — except on the one path that
-  // deliberately rewrites a prefix in place, `republish-lines.yml` with
-  // `tags: true`, the emergency fix for a defect in shared client code that
-  // must reach frozen tags. A cached read there keeps serving the pre-rewrite
-  // bytes after the fix is published, which is exactly what that path exists
-  // to prevent.
+  // The read goes through the Blob store's own CDN cache (the SDK's default;
+  // `useCache: false` would add `?cache=0` and fetch from origin storage on
+  // every miss at the router's edge). Every archive key lives under
+  // `versions/<id>/<sha>/`, so a publish never changes the bytes behind a
+  // key, and the publisher uploads them with a one-year TTL. The one path that
+  // does rewrite a prefix in place, `republish-lines.yml` with `tags: true`
+  // (the emergency fix for a defect in shared client code that must reach
+  // frozen tags), is covered by the store's overwrite propagation, which
+  // Vercel documents at up to 60 seconds regardless of the object's TTL: the
+  // same minute the client-facing `s-maxage=60` below already tolerates.
+  // https://vercel.com/docs/vercel-blob/private-storage#consistent-reads
   const result = await deps.get(mapped.key, {
     access: "private",
-    useCache: false,
     ...(ifNoneMatch ? { ifNoneMatch } : {}),
   });
   if (!result) return null;

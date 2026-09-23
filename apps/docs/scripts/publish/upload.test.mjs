@@ -38,10 +38,12 @@ test("assertArchivePrefix rejects anything that could read or write outside its 
   }
 });
 
-test("upload options come from the key, so long-lived caching follows the fingerprinted assets", () => {
+test("upload options come from the key, and every archive object is immutable for a year", () => {
+  // Pages and payloads too, not only the fingerprinted assets: the prefix is
+  // per commit, and the router sets the client-facing Cache-Control itself.
   assert.deepEqual(uploadOptionsFor("beta-docs/index.html"), {
     contentType: "text/html; charset=utf-8",
-    cacheControlMaxAge: 60,
+    cacheControlMaxAge: 31536000,
   });
   assert.deepEqual(uploadOptionsFor("beta-docs/_next/static/chunks/a.js"), {
     contentType: "text/javascript; charset=utf-8",
@@ -82,7 +84,7 @@ test("a tampered contentType in the publish index never reaches the uploaded obj
   ]);
   const puts = [];
   const blobPut = async (key, _body, options) => {
-    puts.push({ key, contentType: options.contentType });
+    puts.push({ key, contentType: options.contentType, maxAge: options.cacheControlMaxAge });
     return { url: `https://store.private.blob.vercel-storage.com/${key}` };
   };
 
@@ -90,10 +92,20 @@ test("a tampered contentType in the publish index never reaches the uploaded obj
   const result = await uploadDir({ dir, prefix, token: "test-token", concurrency: 1, blobPut });
 
   assert.equal(result.count, 2);
+  // Every archive object carries the year; only the index, which the publisher
+  // rewrites and reads back, keeps the short TTL.
   assert.deepEqual(puts, [
-    { key: `${prefix}/_next/static/chunks/a.js`, contentType: "text/javascript; charset=utf-8" },
-    { key: `${prefix}/index.html`, contentType: "text/html; charset=utf-8" },
-    { key: `${prefix}/_publish.json`, contentType: "application/json; charset=utf-8" },
+    {
+      key: `${prefix}/_next/static/chunks/a.js`,
+      contentType: "text/javascript; charset=utf-8",
+      maxAge: 31536000,
+    },
+    { key: `${prefix}/index.html`, contentType: "text/html; charset=utf-8", maxAge: 31536000 },
+    {
+      key: `${prefix}/_publish.json`,
+      contentType: "application/json; charset=utf-8",
+      maxAge: 60,
+    },
   ]);
 });
 
