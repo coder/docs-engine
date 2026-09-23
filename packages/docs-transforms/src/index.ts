@@ -19,13 +19,14 @@ export {
   escapeCurlyBraces,
   selfCloseVoidElements,
   scanHtmlContent,
+  findIncludeDirectives,
   parseFrontmatter,
   FrontmatterError,
   extractTitle,
   rewriteTarget,
   rewriteContent,
 } from "./transform.js";
-export type { HtmlScanResult, RewriteContext } from "./transform.js";
+export type { HtmlScanResult, IncludeDirective, RewriteContext } from "./transform.js";
 
 export {
   buildDirRoutes,

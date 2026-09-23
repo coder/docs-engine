@@ -4,8 +4,8 @@ import { posix } from "node:path";
 import { IMAGE_EXTENSIONS } from "@coder/docs-config";
 import { frontmatter as parseYamlFrontmatter } from "fumadocs-core/content/md/frontmatter";
 import {
-  isRawTextElement,
   PLAINTEXT_ELEMENT,
+  isRawTextElement,
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
 
@@ -270,6 +270,33 @@ export function normalizeStepHeadings(content: string): string {
     const m = stepHeading.exec(line);
     return m ? `${m[1]} ${(m[2] as string).trim()} [step]` : line;
   });
+}
+
+/** One `<include>path</include>` line found by `findIncludeDirectives`. */
+export interface IncludeDirective {
+  /** 0-based line index. */
+  index: number;
+  /** Leading whitespace, so an include inside a list item stays in the item. */
+  indent: string;
+  target: string;
+}
+
+const INCLUDE_DIRECTIVE = /^([ \t]*)<include>([^<>]*)<\/include>[ \t]*$/;
+
+// The include lines the docs sync expands: a whole line holding exactly
+// `<include>path</include>`, outside fenced code and HTML comments, at or after
+// line `from`. Anything else shaped like an include is left for scanHtmlContent.
+export function findIncludeDirectives(content: string, from = 0): IncludeDirective[] {
+  const found: IncludeDirective[] = [];
+  mapLines(stripHtmlComments(content).content, (line, info) => {
+    if (info.prose && info.index >= from) {
+      const m = INCLUDE_DIRECTIVE.exec(line);
+      if (m)
+        found.push({ index: info.index, indent: m[1] as string, target: (m[2] as string).trim() });
+    }
+    return line;
+  });
+  return found;
 }
 
 // Strip HTML comments outside fenced and inline code, preserving line count.

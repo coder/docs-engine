@@ -21,6 +21,7 @@ import {
   selfCloseVoidElements,
   stripHtmlComments,
 } from "@coder/docs-transforms";
+import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
 
 /**
  * Maximum HTML element nesting depth allowed in one page. The real corpus nests
@@ -120,34 +121,55 @@ export interface SyncDocSourceOptions {
  * (a dead link, a broken image, a blanked page, a dropped sidebar entry), so in
  * strict mode any non-empty group fails the sync via `DocSyncError`.
  */
+/**
+ * Set on a line-level issue found in content a page pulled in with
+ * `<include>`: `source` and `line` then name the included file, and `via` the
+ * page whose output carries the defect.
+ */
+interface IncludedVia {
+  via?: string;
+}
+
 export interface SyncIssues {
   /** Inter-doc `.md` links that resolve to no synced page. */
   unmappedLinks: { source: string; target: string }[];
   /** Image references with no matching image in the `DocSource`. */
   unresolvedImages: { source: string; target: string }[];
   /** Files with an HTML comment opened with `<!--` that never closes. */
-  unclosedComments: { source: string; line: number }[];
+  unclosedComments: ({ source: string; line: number } & IncludedVia)[];
   /**
    * Files with a raw-text element (`script`, `style`, `iframe`, `textarea`,
    * `title`, `xmp`) opened but never closed. rehype-raw parses such an opener
    * as swallowing every following block, which the sanitizer then strips.
    */
-  unclosedRawText: { source: string; line: number; tag: string }[];
+  unclosedRawText: ({ source: string; line: number; tag: string } & IncludedVia)[];
   /**
    * Files with a tag whose closing ">" never arrives by end of file (a
    * non-raw-text name, e.g. `<div a="` left open). parse5's tokenizer stays
    * inside the tag to end of input, so the rest of the page is swallowed
    * exactly as with an unclosed raw-text element.
    */
-  unterminatedTags: { source: string; line: number; tag: string }[];
+  unterminatedTags: ({ source: string; line: number; tag: string } & IncludedVia)[];
   /**
-   * Files containing an `<include>` element. fumadocs-mdx's remarkInclude
-   * resolves it as a build-machine file read, an arbitrary-file-read primitive
-   * the day the pipeline emits `.mdx`; lenient mode strips it from the output.
+   * `<include>` elements in any shape other than the supported
+   * `<include>path</include>` line (inline, with attributes, split across
+   * lines). fumadocs-mdx's remarkInclude would resolve one as a build-machine
+   * file read the day the pipeline emits `.mdx`, so lenient mode strips it.
    */
-  includeElements: { source: string; line: number }[];
+  includeElements: ({ source: string; line: number } & IncludedVia)[];
+  /**
+   * `<include>path</include>` lines that were not expanded: the path is not a
+   * relative path to a `.md` file inside docs/, names no synced file, forms a
+   * cycle, or nests deeper than `MAX_INCLUDE_DEPTH`. Lenient mode blanks the line.
+   */
+  unresolvedIncludes: ({
+    source: string;
+    line: number;
+    target: string;
+    reason: string;
+  } & IncludedVia)[];
   /** Files whose HTML element nesting exceeds `MAX_HTML_NESTING_DEPTH`. */
-  excessiveNesting: { source: string; line: number; depth: number }[];
+  excessiveNesting: ({ source: string; line: number; depth: number } & IncludedVia)[];
   /** Files whose leading `---` block is not valid YAML frontmatter. */
   malformedFrontmatter: { source: string; reason: string }[];
   /** Output paths claimed by more than one source file. */
@@ -170,7 +192,12 @@ export interface SyncIssues {
    * with a hole in it. If advisory-on-`latest` is ever wanted, ride the
    * `imageCollisions` advisory mechanism rather than inventing a parallel one.
    */
-  conditionalMarkers: { source: string; line: number; marker: string; reason: string }[];
+  conditionalMarkers: ({
+    source: string;
+    line: number;
+    marker: string;
+    reason: string;
+  } & IncludedVia)[];
   /**
    * `data-feature` flags a page names that this version's `docs/experiments.json`
    * does not list. Strict (fatal) exactly when the version has an experiments
@@ -179,7 +206,7 @@ export interface SyncIssues {
    * silently. Empty (never populated) when the version has none; see
    * `SyncResult.experimentsValidated`.
    */
-  unknownExperiments: { source: string; line: number; flag: string }[];
+  unknownExperiments: ({ source: string; line: number; flag: string } & IncludedVia)[];
   /**
    * Pages whose `premium_callout` frontmatter is not non-empty Markdown of at
    * most `MAX_PREMIUM_CALLOUT_CHARS` characters.
@@ -247,6 +274,7 @@ function emptyIssues(): SyncIssues {
     unclosedRawText: [],
     unterminatedTags: [],
     includeElements: [],
+    unresolvedIncludes: [],
     excessiveNesting: [],
     malformedFrontmatter: [],
     outputCollisions: [],
@@ -270,6 +298,7 @@ function hasIssues(i: SyncIssues): boolean {
     i.unclosedRawText.length > 0 ||
     i.unterminatedTags.length > 0 ||
     i.includeElements.length > 0 ||
+    i.unresolvedIncludes.length > 0 ||
     i.excessiveNesting.length > 0 ||
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
@@ -280,6 +309,10 @@ function hasIssues(i: SyncIssues): boolean {
     i.invalidTocDepth.length > 0 ||
     i.invalidState.length > 0
   );
+}
+
+function at(u: { source: string; line: number } & IncludedVia): string {
+  return `${u.source}:${u.line}${u.via ? ` (included by ${u.via})` : ""}`;
 }
 
 function formatIssues(i: SyncIssues): string {
@@ -301,35 +334,42 @@ function formatIssues(i: SyncIssues): string {
   if (i.unclosedComments.length > 0) {
     parts.push(
       `${i.unclosedComments.length} unterminated HTML comment(s):\n${i.unclosedComments
-        .map((u) => `  ${u.source}:${u.line}`)
+        .map((u) => `  ${at(u)}`)
         .join("\n")}`,
     );
   }
   if (i.unclosedRawText.length > 0) {
     parts.push(
       `${i.unclosedRawText.length} unclosed raw-text element(s) (swallows the rest of the page):\n${i.unclosedRawText
-        .map((u) => `  ${u.source}:${u.line} <${u.tag}>`)
+        .map((u) => `  ${at(u)} <${u.tag}>`)
         .join("\n")}`,
     );
   }
   if (i.unterminatedTags.length > 0) {
     parts.push(
       `${i.unterminatedTags.length} tag(s) never terminated by ">" (swallows the rest of the page):\n${i.unterminatedTags
-        .map((u) => `  ${u.source}:${u.line} <${u.tag}>`)
+        .map((u) => `  ${at(u)} <${u.tag}>`)
         .join("\n")}`,
     );
   }
   if (i.includeElements.length > 0) {
     parts.push(
-      `${i.includeElements.length} <include> element(s) (not supported; resolves as a build-machine file read under .mdx):\n${i.includeElements
-        .map((u) => `  ${u.source}:${u.line}`)
+      `${i.includeElements.length} <include> element(s) in an unsupported form (write <include>path</include> alone on its line):\n${i.includeElements
+        .map((u) => `  ${at(u)}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.unresolvedIncludes.length > 0) {
+    parts.push(
+      `${i.unresolvedIncludes.length} include(s) not expanded (a relative path to a .md file inside docs/, at most ${MAX_INCLUDE_DEPTH} deep, no cycles):\n${i.unresolvedIncludes
+        .map((u) => `  ${at(u)} <include>${u.target}</include>: ${u.reason}`)
         .join("\n")}`,
     );
   }
   if (i.excessiveNesting.length > 0) {
     parts.push(
       `${i.excessiveNesting.length} file(s) with HTML nested deeper than ${MAX_HTML_NESTING_DEPTH} levels:\n${i.excessiveNesting
-        .map((u) => `  ${u.source}:${u.line} (depth ${u.depth})`)
+        .map((u) => `  ${at(u)} (depth ${u.depth})`)
         .join("\n")}`,
     );
   }
@@ -367,14 +407,14 @@ function formatIssues(i: SyncIssues): string {
   if (i.conditionalMarkers.length > 0) {
     parts.push(
       `${i.conditionalMarkers.length} conditional-content marker(s) that will not render as a gate:\n${i.conditionalMarkers
-        .map((u) => `  ${u.source}:${u.line}: ${u.marker}\n    ${u.reason}`)
+        .map((u) => `  ${at(u)}: ${u.marker}\n    ${u.reason}`)
         .join("\n")}`,
     );
   }
   if (i.unknownExperiments.length > 0) {
     parts.push(
       `${i.unknownExperiments.length} experimental-content marker(s) name a flag this version does not define (see docs/experiments.json):\n${i.unknownExperiments
-        .map((u) => `  ${u.source}:${u.line}: ${u.flag}`)
+        .map((u) => `  ${at(u)}: ${u.flag}`)
         .join("\n")}`,
     );
   }
@@ -412,7 +452,8 @@ function yamlString(s: string): string {
  * Given the raw files, coder/coder manifest, and resolved images a versions
  * provider returns, this writes:
  *
- * - `contentDir/**\/*.md`: each manifest page as Markdown with an injected
+ * - `contentDir/**\/*.md`: each manifest page as Markdown, with its
+ *   `<include>path</include>` lines expanded first, an injected
  *   frontmatter `title` (and `description`, the manifest node's `state`
  *   list when it has one, and `nav_title` when the manifest node's own
  *   title is a code title that differs from the page's), the leading H1
@@ -534,9 +575,30 @@ export async function syncDocSource(
   const pageWrites: { outRel: string; route: string; out: string }[] = [];
   for (const rel of manifestMd) {
     const mapped = fileMap.get(rel);
-    const raw = contentByRel.get(rel);
-    if (!mapped || raw === undefined) continue;
+    const authored = contentByRel.get(rel);
+    if (!mapped || authored === undefined) continue;
     const { outRel, route } = mapped;
+
+    // Includes are expanded first so every check and transform below sees the
+    // page as published; issue lines are mapped back to the file that has them.
+    const expanded = expandIncludes(rel, authored, contentByRel);
+    const raw = expanded.content;
+    const locate = (line: number): { source: string; line: number } & IncludedVia => {
+      const origin = expanded.origins[line - 1];
+      if (!origin) return { source: rel, line };
+      return origin.file === rel
+        ? { source: rel, line: origin.line }
+        : { source: origin.file, line: origin.line, via: rel };
+    };
+    for (const p of expanded.problems) {
+      issues.unresolvedIncludes.push({
+        source: p.file,
+        line: p.line,
+        target: p.target,
+        reason: p.reason,
+        ...(p.file === rel ? {} : { via: rel }),
+      });
+    }
 
     let extracted: ReturnType<typeof extractTitle>;
     try {
@@ -564,7 +626,7 @@ export async function syncDocSource(
     // author edits, not an internal post-strip body.
     const stripped = stripHtmlComments(raw);
     if (stripped.unclosedCommentLine !== null) {
-      issues.unclosedComments.push({ source: rel, line: stripped.unclosedCommentLine });
+      issues.unclosedComments.push(locate(stripped.unclosedCommentLine));
     }
 
     // Structural HTML validation on the comment-stripped, line-count-preserved
@@ -579,18 +641,23 @@ export async function syncDocSource(
     }
     const scanned = scanHtmlContent(scanInput);
     if (scanned.unclosedRawText !== null) {
-      issues.unclosedRawText.push({ source: rel, ...scanned.unclosedRawText });
+      issues.unclosedRawText.push({
+        ...locate(scanned.unclosedRawText.line),
+        tag: scanned.unclosedRawText.tag,
+      });
     }
     if (scanned.unterminatedTag !== null) {
-      issues.unterminatedTags.push({ source: rel, ...scanned.unterminatedTag });
+      issues.unterminatedTags.push({
+        ...locate(scanned.unterminatedTag.line),
+        tag: scanned.unterminatedTag.tag,
+      });
     }
     for (const line of scanned.includeLines) {
-      issues.includeElements.push({ source: rel, line });
+      issues.includeElements.push(locate(line));
     }
     if (scanned.maxNestingDepth > MAX_HTML_NESTING_DEPTH) {
       issues.excessiveNesting.push({
-        source: rel,
-        line: scanned.maxNestingLine,
+        ...locate(scanned.maxNestingLine),
         depth: scanned.maxNestingDepth,
       });
     }
@@ -604,7 +671,7 @@ export async function syncDocSource(
     // that merely mentions the syntax is metadata, not markup, and defect
     // lines still point at the file the author edits.
     for (const defect of findConditionalMarkerDefects(scanned.content)) {
-      issues.conditionalMarkers.push({ source: rel, ...defect });
+      issues.conditionalMarkers.push({ ...defect, ...locate(defect.line) });
     }
 
     // Flags a page names must exist for this version, or the in-product
@@ -615,7 +682,7 @@ export async function syncDocSource(
     if (knownFlags === undefined && pageFlags.length > 0) warnMissingExperiments();
     for (const { flag, line } of pageFlags) {
       if (knownFlags && !knownFlags.has(flag)) {
-        issues.unknownExperiments.push({ source: rel, line, flag });
+        issues.unknownExperiments.push({ ...locate(line), flag });
       }
     }
     const experimentNames = Object.fromEntries(

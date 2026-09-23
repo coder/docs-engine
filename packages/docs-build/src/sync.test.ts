@@ -282,10 +282,8 @@ test("lenient mode records an unclosed raw-text element and still writes the pag
   assert.equal(result.pagesWritten, 3);
 });
 
-test("strict mode rejects an <include> element", async () => {
+test("strict mode rejects an include that escapes docs/", async () => {
   const bad = source();
-  // fumadocs-mdx's remarkInclude resolves <include> as a build-machine file
-  // read the moment the pipeline emits .mdx, so it must never survive a sync.
   bad.files[2] = {
     path: "admin/users.md",
     content: "# Managing users\n\n<include>../../../../.env</include>\n\nBody.\n",
@@ -294,21 +292,35 @@ test("strict mode rejects an <include> element", async () => {
     () => syncDocSource(bad, { contentDir, publicDir }),
     (err: unknown) => {
       assert.ok(err instanceof DocSyncError);
-      assert.deepEqual(err.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
-      assert.match(err.message, /<include>/);
+      assert.deepEqual(err.issues.unresolvedIncludes, [
+        {
+          source: "admin/users.md",
+          line: 3,
+          target: "../../../../.env",
+          reason: "include path escapes docs/",
+        },
+      ]);
+      assert.deepEqual(err.issues.includeElements, []);
+      assert.match(
+        err.message,
+        /admin\/users\.md:3 <include>\.\.\/\.\.\/\.\.\/\.\.\/\.env<\/include>: include path escapes docs\//,
+      );
       return true;
     },
   );
 });
 
-test("lenient mode strips an <include> element from the output and records it", async () => {
+test("lenient mode strips an include that escapes docs/ and records it", async () => {
   const bad = source();
   bad.files[2] = {
     path: "admin/users.md",
     content: "# Managing users\n\n<include>../../../../.env</include>\n\nBody.\n",
   };
   const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
-  assert.deepEqual(result.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
+  assert.deepEqual(
+    result.issues.unresolvedIncludes.map((u) => [u.source, u.line]),
+    [["admin/users.md", 3]],
+  );
   const users = await read("admin/users.md");
   assert.doesNotMatch(users, /include|\.env/);
   assert.match(users, /Body\./);
@@ -346,7 +358,7 @@ test("an <include> behind an unclosed raw-text element is still stripped and rec
   const bad = source();
   bad.files[2] = {
     path: "admin/users.md",
-    content: "# Managing users\n\n<script>\nvar x = 1\n<include>../../../../.env</include>\n",
+    content: "# Managing users\n\n<script>\nvar x = 1\n<include cwd>../../../../.env</include>\n",
   };
   const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
   assert.deepEqual(result.issues.unclosedRawText, [
