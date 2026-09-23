@@ -160,8 +160,7 @@ samp {
   margin-block: 1.5rem;
   border-radius: 8px;
   border: 1px solid var(--color-fd-border);
-  background-image:
-    var(--docs-screenshot-backdrop, url("/brand/screenshot-bg-light.webp")),
+  background-image: var(--docs-screenshot-backdrop, url("/brand/screenshot-bg-light.webp")),
     linear-gradient(135deg, #d2b8f3, #d9d2fc 30%, #f0daf0 55%, #facfd7 80%, #ffd5db);
   background-size: cover;
   background-position: center;
@@ -169,8 +168,7 @@ samp {
 }
 
 .dark .doc-image-frame {
-  background-image:
-    var(--docs-screenshot-backdrop-dark, url("/brand/screenshot-bg-dark.webp")),
+  background-image: var(--docs-screenshot-backdrop-dark, url("/brand/screenshot-bg-dark.webp")),
     linear-gradient(135deg, #352e43, #222752 30%, #26182d 55%, #31181a 80%, #4a1513);
 }
 
@@ -267,18 +265,36 @@ samp {
   text-decoration-color: var(--color-fd-foreground);
 }
 
-/*
- * The breadcrumb's linked crumb above the page title (Fumadocs gives the
- * nearest parent the primary color). Rendered in the muted (grey) color
- * rather than the accent/blue, with no underline, so it reads as part of the
- * trail. It once also carried a leading left arrow, from when the crumb was
- * shown on its own as a single "back up" link; the full trail with its
- * chevron separators (Administration > Infrastructure > ...) made that
- * arrow a second, contradictory direction marker, so it is gone.
- */
-#nd-page a.text-fd-primary {
+#nd-page > div:has(+ h1) :is(a, span).text-fd-primary {
   color: var(--color-fd-muted-foreground);
   text-decoration: none;
+  transition-property: color;
+}
+
+#nd-page > div:has(+ h1) a.text-fd-primary:hover {
+  color: var(--color-fd-foreground);
+  opacity: 1;
+}
+
+#nd-page > h1 + div {
+  margin-top: -0.5rem;
+  margin-bottom: 1rem;
+}
+
+#nd-page
+  div:has(> [data-orientation] > [data-accordion-value]):has(
+    + div > [data-orientation] > [data-accordion-value]
+  ) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+#nd-page
+  div:has(> [data-orientation] > [data-accordion-value])
+  + div:has(> [data-orientation] > [data-accordion-value]) {
+  border-top-width: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /*
