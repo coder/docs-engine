@@ -29,8 +29,7 @@ export type PageActionsOption = false | { viewOptions?: boolean; editLink?: bool
  *
  * `githubUrl` is the page's source link, omitted when there is none: the sync
  * records it only when it is given a source-link resolver, so a corpus synced
- * without one renders the row with the "Open in GitHub" item and the edit link
- * left out.
+ * without one renders the row with the edit link left out.
  */
 export function PageActions({
   markdownUrl,
@@ -48,9 +47,7 @@ export function PageActions({
   return (
     <div className={["flex flex-row items-center gap-2", className].filter(Boolean).join(" ")}>
       <MarkdownCopyButton markdownUrl={markdownUrl} />
-      {options.viewOptions === false ? undefined : (
-        <ViewOptions markdownUrl={markdownUrl} githubUrl={githubUrl} />
-      )}
+      {options.viewOptions === false ? undefined : <ViewOptions markdownUrl={markdownUrl} />}
       {githubUrl && options.editLink !== false ? <EditLink href={githubUrl} /> : undefined}
     </div>
   );

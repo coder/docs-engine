@@ -58,7 +58,7 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
 - `PageActions({ markdownUrl, githubUrl?, options?, className? })` is that row's actions: fumadocs' Copy Markdown button, `ViewOptions`, the "Open in ..." dropdown, and `EditLink`, "Edit this page", which opens the page's source in a new tab.
   Both factories take `pageActions`: `false` drops the row, `{ viewOptions: false }` keeps Copy Markdown and drops the Open dropdown (an air-gapped export, where its links to internet assistants are useless), and `{ editLink: false }` drops the edit link for the same reason.
   `ViewOptions` is ours rather than fumadocs' because fumadocs builds its assistant prompts from the router pathname, which omits a Next `basePath`; it reads `window.location` in the browser instead, through the pure `pageUrlFrom` and `viewOptionLinks` helpers exported beside it.
-  Both factories pass the page's `source_url` frontmatter as `githubUrl`, so a corpus synced with a source-link resolver gets an "Open in GitHub" item and the edit link, and one synced without it gets neither.
+  Both factories pass the page's `source_url` frontmatter as `githubUrl`, so a corpus synced with a source-link resolver gets the "Edit this page" link, and one synced without it does not.
 - `pageToc(toc, { maxDepth? })` is the filter both factories run the page's table of contents through before `DocsPage` renders it: the entries at or above `maxDepth` (default `DEFAULT_TOC_DEPTH`, 3), in their original order, so the "On this page" list shows h2 and h3 unless the page's `toc_depth` frontmatter (an integer from 2 to 6, which `coderPageSchema` enforces) raises the cap.
   The desktop list and the mobile popover read the same prop, so one filter covers both.
   It runs at render time rather than in the remark pipeline, so every heading keeps its id (a deep link to an h4 still lands) and the Markdown twins and `llms.txt` are untouched; an entry has to leave the data this way, since fumadocs draws the highlight as one path through every rendered entry and a CSS-hidden one bends it.
@@ -226,7 +226,7 @@ The `hasSlug` callback keeps the reader on the same page across a switch (fallin
 These stay in the consumer app; this package deliberately does not provide them:
 
 - `source.config.ts`: the `fumadocs-mdx` config (`defineDocs` + `defineConfig` from `fumadocs-mdx/config`), including the Markdown/MDX plugin pipeline and the content directory (for example `content/docs`).
-  Every `defineDocs` call must pass `docs: { schema: coderPageSchema }` (from `@coder/docs-transforms/mdx-config`), because fumadocs' default `pageSchema` silently drops frontmatter keys it does not declare and the sync's `premium_callout`, `experiments`, `source_url`, and `toc_depth` would be lost — leaving every premium block with the default callout copy, every experimental label showing a raw flag id, no "Open in GitHub" item, and every page's TOC at the default depth.
+  Every `defineDocs` call must pass `docs: { schema: coderPageSchema }` (from `@coder/docs-transforms/mdx-config`), because fumadocs' default `pageSchema` silently drops frontmatter keys it does not declare and the sync's `premium_callout`, `experiments`, `source_url`, and `toc_depth` would be lost — leaving every premium block with the default callout copy, every experimental label showing a raw flag id, no "Edit this page" link, and every page's TOC at the default depth.
   Refer to the `@coder/docs-transforms` README for the full recipe:
 
   ```ts

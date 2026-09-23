@@ -6,11 +6,9 @@ const PAGE_URL = "https://coder.com/beta-docs/@2.36/admin/users/";
 const TWIN_URL = "https://coder.com/beta-docs/@2.36/admin/users.md";
 const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
 
-const linksFor = (githubUrl?: string) =>
-  viewOptionLinks({ pageUrl: PAGE_URL, markdownUrl: MARKDOWN_URL, githubUrl });
+const linksFor = () => viewOptionLinks({ pageUrl: PAGE_URL, markdownUrl: MARKDOWN_URL });
 
-const hrefOf = (title: string, githubUrl?: string) =>
-  linksFor(githubUrl).find((link) => link.title === title)?.href;
+const hrefOf = (title: string) => linksFor().find((link) => link.title === title)?.href;
 
 test("the page URL drops the query string and the fragment", () => {
   assert.equal(
@@ -46,23 +44,15 @@ test("the markdown item resolves the root-relative twin against the page", () =>
   assert.equal(hrefOf("View as Markdown"), "https://coder.com/beta-docs/@2.36/admin/users.md");
 });
 
-test("the GitHub item appears only when the page has a source URL", () => {
+test("the dropdown lists the twin and the assistants, with no GitHub item beside the edit link", () => {
   assert.deepEqual(
     linksFor().map((link) => link.title),
     ["View as Markdown", "Open in Scira AI", "Open in ChatGPT", "Open in Claude", "Open in Cursor"],
   );
-  const source = "https://github.com/coder/coder/blob/v2.36.4/docs/admin/users.md";
-  const withSource = linksFor(source);
-  assert.equal(withSource.at(-1)?.title, "Open in GitHub");
-  assert.equal(hrefOf("Open in GitHub", source), source);
 });
 
 test("only the markdown twin stays inside the docs; every other item is marked external", () => {
-  const links = viewOptionLinks({
-    pageUrl: PAGE_URL,
-    markdownUrl: "/beta-docs/admin/users.md",
-    githubUrl: "https://github.com/coder/coder/blob/main/docs/admin/users.md",
-  });
+  const links = viewOptionLinks({ pageUrl: PAGE_URL, markdownUrl: "/beta-docs/admin/users.md" });
   assert.deepEqual(
     links.map((link) => [link.title, link.external]),
     [
@@ -71,7 +61,6 @@ test("only the markdown twin stays inside the docs; every other item is marked e
       ["Open in ChatGPT", true],
       ["Open in Claude", true],
       ["Open in Cursor", true],
-      ["Open in GitHub", true],
     ],
   );
 });

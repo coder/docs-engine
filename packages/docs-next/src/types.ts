@@ -25,7 +25,7 @@ export interface DocsPageData extends PageData {
   /**
    * The page's source file in the upstream repository, injected by the sync
    * when it is given a source-link resolver. Optional: a corpus synced without
-   * one renders the page-actions row without its "Open in GitHub" item.
+   * one renders the page-actions row without its "Edit this page" link.
    */
   source_url?: string;
   /**

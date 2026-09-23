@@ -21,9 +21,8 @@ export interface ViewOptionLink {
   /** Absolute URL the item opens. */
   href: string;
   /**
-   * Whether following the item leaves the docs: every assistant and the source
-   * on GitHub do, the markdown twin does not. The dropdown marks the items
-   * that do.
+   * Whether following the item leaves the docs: every assistant does, the
+   * markdown twin does not. The dropdown marks the items that do.
    *
    * Every item opens in a new tab, so this is not "opens a new tab" — that
    * would be true of all of them and the mark would say nothing. Fumadocs'
@@ -38,8 +37,6 @@ export interface ViewOptionLinksInput {
   pageUrl: string;
   /** The page's markdown twin, root-relative and carrying the base path. */
   markdownUrl: string;
-  /** The page's source file on GitHub; the item is omitted without one. */
-  githubUrl?: string;
 }
 
 /**
@@ -57,13 +54,9 @@ export function pageUrlFrom(href: string): string {
 
 /**
  * The dropdown's items, in display order: the markdown twin first, then the
- * assistants, then the source file on GitHub when the page has one.
+ * assistants.
  */
-export function viewOptionLinks({
-  pageUrl,
-  markdownUrl,
-  githubUrl,
-}: ViewOptionLinksInput): ViewOptionLink[] {
+export function viewOptionLinks({ pageUrl, markdownUrl }: ViewOptionLinksInput): ViewOptionLink[] {
   // Resolved against the page rather than passed through, so the item is an
   // absolute URL like every other one here even though the caller only knows
   // the twin as a root-relative path.
@@ -71,7 +64,7 @@ export function viewOptionLinks({
   // The assistants read the twin, not the HTML page: it is the same content
   // as clean Markdown, with every link carrying the base path.
   const prompt = `Read ${markdownHref}, I want to ask questions about it.`;
-  const links: ViewOptionLink[] = [
+  return [
     { title: "View as Markdown", href: markdownHref, external: false },
     {
       title: "Open in Scira AI",
@@ -94,6 +87,4 @@ export function viewOptionLinks({
       external: true,
     },
   ];
-  if (githubUrl) links.push({ title: "Open in GitHub", href: githubUrl, external: true });
-  return links;
 }

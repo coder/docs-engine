@@ -7,7 +7,7 @@ It also writes a per-directory `meta.json` ordering derived from the manifest, a
 Each copied image's intrinsic size comes back on `SyncResult.imageSizes`, keyed by served path, for the MDX pipeline's `imageSizes` option.
 Only pages named by the manifest are emitted, so the generated sidebar mirrors `manifest.json` exactly.
 
-With a `sourceLink` resolver the page's own repo-relative path is recorded as `source_url` frontmatter, which is what the rendered page links to as "Open in GitHub"; the route mapping renames files, so nothing downstream can reconstruct that path.
+With a `sourceLink` resolver the page's own repo-relative path is recorded as `source_url` frontmatter, which is what the rendered page links to as "Edit this page"; the route mapping renames files, so nothing downstream can reconstruct that path.
 
 A source page's `premium_callout` frontmatter (Markdown, non-empty, at most 1000 characters) passes straight through to the written page's frontmatter.
 So does its `toc_depth` (an integer from 2 to 6, the deepest heading level the rendered page's "On this page" list shows); any other value fails the sync strictly, naming the file, since the page schema would reject it at the Next build with an error that cannot.

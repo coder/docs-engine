@@ -21,7 +21,7 @@ export function PageHeader({
   description?: string;
   /** The page's markdown twin, root-relative and carrying the base path. */
   markdownUrl: string;
-  /** The page's source file on GitHub; the item is omitted without one. */
+  /** The page's source file on GitHub; the edit link is omitted without one. */
   githubUrl?: string;
   options?: PageActionsOption;
 }): ReactElement {
