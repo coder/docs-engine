@@ -25,9 +25,10 @@ import type { DocsSource } from "./types.js";
 export type DocsShellProviderOptions = Omit<DocsProviderOptions, "provider">;
 
 /**
- * The docs shell: the provider wrapped around the Fumadocs docs layout (sidebar
- * + nav) and the page content, with the legal copyright notice in the sidebar
- * footer and, when `homeUrl` is set, the links back to the main site.
+ * The docs shell: the provider wrapped around a "Skip to content" link (the
+ * first tab stop), the Fumadocs docs layout (sidebar + nav) and the page
+ * content, with the legal copyright notice in the sidebar footer and, when
+ * `homeUrl` is set, the links back to the main site.
  * Does NOT render `<html>`/`<body>`; the consumer app owns those so it
  * can set `lang` and load its own fonts.
  *
@@ -105,6 +106,9 @@ export function DocsShell({
   const links = homeUrl ? [homeLinkItem(homeUrl), ...(baseOptions.links ?? [])] : baseOptions.links;
   return (
     <DocsProvider context={context} options={providerOptions}>
+      <a href="#nd-page" className="docs-skip-link">
+        Skip to content
+      </a>
       {/*
         A DOM slot only: the banner it holds positions itself (it floats over
         the content and takes no layout space), so the slot has no size and

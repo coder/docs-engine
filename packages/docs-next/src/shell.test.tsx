@@ -52,7 +52,7 @@ test("DocsShell renders sidebar folders as split link and toggle rows", () => {
   }) as unknown as {
     props: { children: { props?: { sidebar?: { components?: { Folder?: unknown } } } }[] };
   };
-  const layout = element.props.children[2];
+  const layout = element.props.children[3];
   assert.equal(layout?.props?.sidebar?.components?.Folder, SidebarFolder);
 });
 
@@ -68,6 +68,22 @@ test("DocsShell places a topBanner in an unstyled slot just before the layout", 
   // The slot carries no layout of its own: the banner inside it floats.
   assert.equal(slot.getAttribute("class"), null);
   assert.equal(slot.nextElementSibling?.id, "nd-docs-layout");
+});
+
+test("the first thing in the shell is a skip link to the article, ahead of the banner", () => {
+  const root = renderToFragment(
+    <DocsShell source={source} topBanner={<a href="/beta">beta</a>}>
+      <DocsArticle page={{ title: "Overview", toc: [] }} markdownUrl="/index.md">
+        {content}
+      </DocsArticle>
+    </DocsShell>,
+  );
+  const firstLink = root.querySelector("a");
+  assert.equal(firstLink?.getAttribute("href"), "#nd-page");
+  assert.ok(firstLink?.classList.contains("docs-skip-link"));
+  assert.equal(firstLink?.textContent, "Skip to content");
+  // The target takes focus when the link is followed, so the next Tab lands inside it.
+  assert.equal(root.querySelector("article#nd-page")?.getAttribute("tabindex"), "-1");
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and
