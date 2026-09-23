@@ -64,6 +64,7 @@ export type {
   MotionPreference,
 } from "./display-preferences.js";
 export { DisplaySettings } from "./display-settings.js";
+export { editOnGithubFrom, type EditOnGithub } from "./edit-on-github.js";
 export { INLINE_TOC_OPEN_LIMIT, InlineToc } from "./inline-toc.js";
 export { createDocsPage } from "./page.js";
 export { NotFoundDocsPage } from "./not-found-page.js";

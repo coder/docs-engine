@@ -817,8 +817,14 @@ export async function syncDocSource(
     // typo. The route mapping renames files (`README.md` -> `index.md`,
     // `foo.md` -> `foo/index.md`), so the path cannot be recovered at render
     // time: record it here, where the repo-relative path is still in hand.
-    const sourceUrl = options.sourceLink?.(path.posix.join("docs", rel));
-    if (sourceUrl) fm.push(`source_url: ${yamlString(sourceUrl)}`);
+    // The path goes beside the URL so a renderer can split the URL at its ref
+    // even when the ref holds a slash (`release/2.36`).
+    const sourcePath = path.posix.join("docs", rel);
+    const sourceUrl = options.sourceLink?.(sourcePath);
+    if (sourceUrl) {
+      fm.push(`source_url: ${yamlString(sourceUrl)}`);
+      fm.push(`source_path: ${yamlString(sourcePath)}`);
+    }
     if (premiumCallout !== null) fm.push(`premium_callout: ${yamlString(premiumCallout)}`);
     if (states.length > 0) fm.push(`state: ${JSON.stringify(states)}`);
     if (navTitle !== undefined) fm.push(`nav_title: ${yamlString(navTitle)}`);

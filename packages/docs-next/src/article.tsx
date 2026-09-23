@@ -1,6 +1,8 @@
 import { StateBadgeLinks, TitleText } from "@coder/docs-ui";
-import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import { DocsBody, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import { DocsPage } from "fumadocs-ui/page";
 import type { ReactElement, ReactNode } from "react";
+import { editOnGithubFrom } from "./edit-on-github.js";
 import { InlineToc } from "./inline-toc.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { PageHeader } from "./page-header.js";
@@ -26,6 +28,10 @@ export const PAGE_FOOTER_CLASS = "coder-page-footer";
  * under the title, each linking to the page that explains the term within the
  * version being read: `versionBase` is the version's URL prefix and `hasRoute`
  * says whether that version holds the target page (refer to `StateBadgeLinks`).
+ *
+ * `DocsPage` is the one from `fumadocs-ui/page` for its `editOnGithub` option:
+ * Fumadocs' "Edit on GitHub" link at the end of the article, built from the
+ * page's synced source. `editLink: false` leaves it out.
  */
 export function DocsArticle({
   page,
@@ -33,11 +39,12 @@ export function DocsArticle({
   pageActions,
   versionBase,
   hasRoute,
+  editLink = true,
   children,
 }: {
   page: Pick<
     DocsPageData,
-    "title" | "description" | "toc" | "toc_depth" | "full" | "source_url" | "state"
+    "title" | "description" | "toc" | "toc_depth" | "full" | "source_url" | "source_path" | "state"
   >;
   /** The page's markdown twin, root-relative and carrying the base path. */
   markdownUrl: string;
@@ -46,6 +53,8 @@ export function DocsArticle({
   versionBase?: string;
   /** Whether the version holds a page at this unprefixed route. */
   hasRoute?: (route: string) => boolean;
+  /** Whether the page gets its "Edit on GitHub" link; defaults to true. */
+  editLink?: boolean;
   /** The rendered MDX body. */
   children: ReactNode;
 }): ReactElement {
@@ -58,6 +67,7 @@ export function DocsArticle({
       tableOfContentPopover={{ enabled: false }}
       footer={{ className: PAGE_FOOTER_CLASS }}
       slots={docsPageSlots}
+      editOnGithub={editLink ? editOnGithubFrom(page) : undefined}
     >
       <DocsTitle>
         <TitleText title={page.title} />
@@ -65,12 +75,7 @@ export function DocsArticle({
       {page.state && page.state.length > 0 ? (
         <StateBadgeLinks states={page.state} versionBase={versionBase} hasRoute={hasRoute} />
       ) : null}
-      <PageHeader
-        description={page.description}
-        markdownUrl={markdownUrl}
-        githubUrl={page.source_url}
-        options={pageActions}
-      />
+      <PageHeader description={page.description} markdownUrl={markdownUrl} options={pageActions} />
       <InlineToc items={toc} />
       <DocsBody>{children}</DocsBody>
     </DocsPage>

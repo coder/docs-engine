@@ -10,7 +10,7 @@
 // production corpus is verified by hand and reported in the PR.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile, readdir, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -149,9 +149,9 @@ test(
       users.includes('data-active="false" href="#next-steps"'),
       "the Next steps heading has its TOC entry like any other heading",
     );
-    // "Edit this page" opens the page's own source file, as the sync recorded
-    // it in the page's frontmatter, for the root-served line and an archived
-    // one alike.
+    // "Edit on GitHub" at the end of the article opens the page's own source
+    // file, as the sync recorded it in the page's frontmatter, for the
+    // root-served line and an archived one alike; the ref holds a slash.
     for (const [id, served] of [
       ["0.2", ["admin", "users"]],
       ["0.1", ["@0.1", "admin", "users"]],
@@ -164,13 +164,14 @@ test(
         `v${id} records its source file`,
       );
       const html = await readFile(path.join(outDir, ...served, "index.html"), "utf8");
-      const edit = html.match(
-        /<a [^>]*>Edit this page<span class="sr-only"> \(opens in a new tab\)<\/span>/,
-      )?.[0];
-      assert.ok(edit, `v${id}'s page carries the edit link with its new-tab notice`);
+      const edit = html.match(/<a [^>]*>(?:(?!<\/a>).)*Edit on GitHub<\/a>/)?.[0];
+      assert.ok(edit, `v${id}'s page carries the Edit on GitHub link`);
       assert.equal(edit.match(/ href="([^"]+)"/)?.[1], sourceUrl, "the edit link opens source_url");
       assert.match(edit, / target="_blank"/);
-      assert.match(edit, / rel="noopener noreferrer"/);
+      assert.ok(
+        html.indexOf(edit) > html.indexOf('id="next-steps"'),
+        "the link follows the article body",
+      );
     }
     // ...down to h3. The list stops there unless the page's `toc_depth`
     // frontmatter raises the cap: `DocsArticle` filters the TOC data before

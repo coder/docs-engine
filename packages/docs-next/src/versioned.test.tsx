@@ -89,6 +89,25 @@ test("a versioned page renders its own version's title, description, TOC and bod
   assert.equal(article.querySelector(".prose p")?.textContent, "page content");
 });
 
+test("editLink: false leaves a synced versioned page without its Edit on GitHub link", async () => {
+  const synced = docsSource([
+    pageFile("guide.md", {
+      title: "Guide",
+      source_url: "https://github.com/coder/coder/blob/main/docs/guide.md",
+      source_path: "docs/guide.md",
+    }),
+  ]);
+  const editLinks = async (editLink?: boolean) => {
+    const route = createVersionedDocs({ versions, source: () => synced, editLink });
+    const page = await route.Page({ params: Promise.resolve({ slug: ["guide"] }) });
+    return [...renderInShell(page, synced).querySelectorAll("a")].filter((a) =>
+      a.textContent?.includes("Edit on GitHub"),
+    ).length;
+  };
+  assert.equal(await editLinks(), 1);
+  assert.equal(await editLinks(false), 0);
+});
+
 test("server mode enables dynamicParams for on-demand refs", () => {
   const route = createVersionedDocs({ versions, source, mode: "server" });
   assert.equal(route.dynamicParams, true);

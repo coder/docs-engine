@@ -44,7 +44,7 @@ test("the markdown item resolves the root-relative twin against the page", () =>
   assert.equal(hrefOf("View as Markdown"), "https://coder.com/beta-docs/@2.36/admin/users.md");
 });
 
-test("the dropdown lists the twin and the assistants, with no GitHub item beside the edit link", () => {
+test("the dropdown lists the twin and the assistants, with no GitHub item", () => {
   assert.deepEqual(
     linksFor().map((link) => link.title),
     ["View as Markdown", "Open in Scira AI", "Open in ChatGPT", "Open in Claude", "Open in Cursor"],

@@ -11,7 +11,6 @@ import { ViewOptions } from "./view-options.js";
 const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
 const PAGE_PATH = "/beta-docs/@2.36/admin/users/";
 const PAGE_URL = `https://coder.com${PAGE_PATH}`;
-const GITHUB_URL = "https://github.com/coder/coder/blob/v2.36.4/docs/admin/users.md";
 
 // fumadocs' copy button reads the current pathname through `fumadocs-core`'s
 // framework context, which a real page gets from the Next `RootProvider` in
@@ -69,11 +68,8 @@ test("Copy Markdown copies the page's markdown twin", async (t) => {
   assert.equal(await copied[0]?.items["text/plain"], "# Users");
 });
 
-test("the Open dropdown links the page's markdown twin and leaves the source link to the edit link", async (t) => {
-  const items = await openDropdown(
-    t,
-    <PageActions markdownUrl={MARKDOWN_URL} githubUrl={GITHUB_URL} />,
-  );
+test("the Open dropdown links the page's markdown twin and no GitHub source", async (t) => {
+  const items = await openDropdown(t, <PageActions markdownUrl={MARKDOWN_URL} />);
   assert.equal(items[0]?.getAttribute("href"), new URL(MARKDOWN_URL, PAGE_URL).href);
   assert.ok(!items.some((item) => item.getAttribute("href")?.startsWith("https://github.com/")));
 });
@@ -84,28 +80,6 @@ test("viewOptions: false keeps Copy Markdown and drops the Open dropdown", () =>
   // the public internet are useless there.
   assert.deepEqual(buttonLabels(root), ["Copy Markdown"]);
   assert.equal(root.querySelector("[aria-haspopup]"), null);
-});
-
-const editLink = (root: ParentNode) =>
-  [...root.querySelectorAll("a")].find((link) => link.textContent?.startsWith("Edit this page"));
-
-test("the edit link follows the dropdown when the page has a source link", () => {
-  const root = renderRow({ markdownUrl: MARKDOWN_URL, githubUrl: GITHUB_URL });
-  const edit = editLink(root);
-  assert.equal(edit?.getAttribute("href"), GITHUB_URL);
-  const trigger = root.querySelector("[aria-haspopup]");
-  assert.ok(trigger && edit, "the dropdown trigger and the edit link both render");
-  assert.ok(trigger.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING);
-});
-
-test("the edit link is left out without a source link or with editLink: false", () => {
-  assert.equal(editLink(renderRow({ markdownUrl: MARKDOWN_URL })), undefined);
-  const off = renderRow({
-    markdownUrl: MARKDOWN_URL,
-    githubUrl: GITHUB_URL,
-    options: { viewOptions: false, editLink: false },
-  });
-  assert.equal(editLink(off), undefined);
 });
 
 test("pageActions: false renders no row at all", () => {
