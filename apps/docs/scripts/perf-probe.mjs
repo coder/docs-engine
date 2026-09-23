@@ -325,6 +325,7 @@ async function measureColdLoad(context, url) {
       status: response.status(),
       type: request.resourceType(),
       prefetch: isPrefetchRequest(request.headers()),
+      request,
     });
   });
 
@@ -345,15 +346,8 @@ async function measureColdLoad(context, url) {
   let totalBytes = 0;
   const sized = [];
   for (const response of responses) {
-    let length = 0;
-    try {
-      const raw = (await page.request.fetch(response.url).catch(() => null))?.headers()?.[
-        "content-length"
-      ];
-      length = raw ? Number.parseInt(raw, 10) : 0;
-    } catch {
-      length = 0;
-    }
+    const sizes = await response.request.sizes().catch(() => undefined);
+    const length = sizes ? sizes.responseBodySize + sizes.responseHeadersSize : 0;
     if (Number.isFinite(length) && length > 0) {
       bytesByType[response.type] = (bytesByType[response.type] || 0) + length;
       totalBytes += length;
