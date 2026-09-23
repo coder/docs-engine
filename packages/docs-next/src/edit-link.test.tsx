@@ -13,16 +13,16 @@ function pathDataOf(html: string): string[] {
 test("the edit link opens the page's source in a new tab, safely", () => {
   const html = renderToStaticMarkup(<EditLink href={SOURCE} />);
   const anchor = html.match(/<a [^>]*>/)?.[0] ?? "";
-  assert.match(anchor, new RegExp(`href="${SOURCE.replace(/[.]/g, "\\.")}"`));
+  assert.equal(anchor.match(/\shref="([^"]*)"/)?.[1], SOURCE);
   assert.match(anchor, /target="_blank"/);
   assert.match(anchor, /rel="noopener noreferrer"/);
 });
 
 test("its accessible name says what it does and that it opens a new tab", () => {
   const html = renderToStaticMarkup(<EditLink href={SOURCE} />);
-  const text = html
-    .replace(/<svg[\s\S]*?<\/svg>/g, "")
-    .replace(/<[^>]+>/g, "")
+  const text = [...html.matchAll(/>([^<]*)</g)]
+    .map((match) => match[1])
+    .join("")
     .trim();
   assert.equal(text, "Edit this page (opens in a new tab)");
   assert.match(html, /<span class="sr-only"> \(opens in a new tab\)<\/span>/);
