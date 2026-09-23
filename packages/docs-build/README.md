@@ -4,6 +4,7 @@ The docs sync: `syncDocSource` materializes one version's `DocSource` (the raw f
 
 Per manifest page it writes Markdown with an injected frontmatter `title`/`description`, the leading H1 stripped, inter-doc `.md` links rewritten to their routes (prefixed by an optional `baseUrl` per version), and image links pointed at their served paths.
 It also writes a per-directory `meta.json` ordering derived from the manifest, and copies every image under `publicDir` (unless `imageRemote` serves them remotely).
+Each copied image's intrinsic size comes back on `SyncResult.imageSizes`, keyed by served path, for the MDX pipeline's `imageSizes` option.
 Only pages named by the manifest are emitted, so the generated sidebar mirrors `manifest.json` exactly.
 
 With a `sourceLink` resolver the page's own repo-relative path is recorded as `source_url` frontmatter, which is what the rendered page links to as "Open in GitHub"; the route mapping renames files, so nothing downstream can reconstruct that path.

@@ -21,6 +21,7 @@ import {
   selfCloseVoidElements,
   stripHtmlComments,
 } from "@coder/docs-transforms";
+import { imageSize } from "@fumari/image-size";
 import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
 
 /**
@@ -242,6 +243,13 @@ export interface SyncResult {
   pagesWritten: number;
   metaFilesWritten: number;
   imagesCopied: number;
+  /**
+   * Intrinsic width and height of every copied image, keyed by served path
+   * (`/images/x.png`), for the MDX pipeline's `imageSizes` option. Files the
+   * probe cannot read (videos, unknown formats) are absent, and so is
+   * everything under `imageRemote`.
+   */
+  imageSizes: Record<string, { width: number; height: number }>;
   /** Files present in the source but omitted because the manifest omits them. */
   skippedNonManifest: number;
   /**
@@ -857,6 +865,7 @@ export async function syncDocSource(
 
   // Ship every image, referenced or not, so a hot-linked path never 404s.
   let imagesCopied = 0;
+  const imageSizes: Record<string, { width: number; height: number }> = {};
   if (!imageRemote) {
     for (const image of source.images) {
       const rel = image.path.replace(/^\/+/, "");
@@ -866,12 +875,17 @@ export async function syncDocSource(
       // overwriting an existing copy with different bytes silently changes what
       // an already-synced version serves. Record it — advisory only, never a
       // strict failure (see SyncIssues.imageCollisions) — before overwriting.
+      const bytes = await readFile(image.sourcePath);
       const existing = await readFile(dest).catch(() => null);
-      if (existing !== null && !existing.equals(await readFile(image.sourcePath))) {
+      if (existing !== null && !existing.equals(bytes)) {
         issues.imageCollisions.push({ path: rel, source: image.sourcePath });
       }
       await cp(image.sourcePath, dest);
       imagesCopied++;
+      const size = imageSize(bytes);
+      if (size && size.width > 0 && size.height > 0) {
+        imageSizes[`/${rel}`] = { width: size.width, height: size.height };
+      }
     }
   }
 
@@ -879,6 +893,7 @@ export async function syncDocSource(
     pagesWritten,
     metaFilesWritten,
     imagesCopied,
+    imageSizes,
     skippedNonManifest: allMd.length - manifestMd.length,
     pages,
     issues,

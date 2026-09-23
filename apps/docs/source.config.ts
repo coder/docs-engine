@@ -7,6 +7,7 @@ import {
   processedMarkdownOptions,
 } from "@coder/docs-transforms/mdx-config";
 import { applyMdxPreset, defineConfig, defineDocs } from "fumadocs-mdx/config";
+import imageSizes from "./.generated/image-sizes.json" with { type: "json" };
 import { versions } from "./lib/versions";
 
 // The prefix the two links the MDX pipeline injects (the licensing link in the
@@ -29,6 +30,7 @@ const coderMdxOptionsFor = (version: DocVersion | undefined) =>
   createCoderMdxOptions({
     renderContext: STATIC_DOCS_RENDER_CONTEXT,
     linkPrefix: versionLinkPrefix(version),
+    imageSizes,
   });
 
 // One collection per version slot, positionally matching lib/versions.ts

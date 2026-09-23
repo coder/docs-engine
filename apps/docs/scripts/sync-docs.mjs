@@ -23,6 +23,7 @@ import {
   assertDeployHasCorpus,
   buildSlugManifest,
   githubBlobSourceLink,
+  imageSizesPath,
   latestLastSyncOrder,
   redactRepoUrl,
   slugManifestPath,
@@ -94,10 +95,12 @@ if (single) {
 // one for a later build to trust.
 await rm(path.join(appDir, "content"), { recursive: true, force: true });
 await rm(slugManifestPath(appDir), { force: true });
+await rm(imageSizesPath(appDir), { force: true });
 
 // Latest syncs last: images share one unversioned public/, so the version
 // synced last wins path collisions, and that must be the pinned release.
 const slugEntries = [];
+const imageSizes = {};
 for (const version of latestLastSyncOrder(versions)) {
   // Living refs build strict; unpatchable historical releases build lenient
   // with every defect printed. Refer to resolveVersionPipeline.
@@ -121,6 +124,7 @@ for (const version of latestLastSyncOrder(versions)) {
     throw error;
   }
   slugEntries.push({ id: version.id, pages: result.pages });
+  Object.assign(imageSizes, result.imageSizes);
   console.log(
     `[sync] ${version.id}: ${result.pagesWritten} pages, ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,
   );
@@ -138,6 +142,7 @@ for (const version of latestLastSyncOrder(versions)) {
 const manifestFile = slugManifestPath(appDir);
 await mkdir(path.dirname(manifestFile), { recursive: true });
 await writeFile(manifestFile, `${JSON.stringify(buildSlugManifest(slugEntries), null, 2)}\n`);
+await writeFile(imageSizesPath(appDir), `${JSON.stringify(imageSizes)}\n`);
 
 // The favicon files and the supergraphic screenshot backdrops ship in
 // @coder/docs-theme (the root layout references the favicons via
