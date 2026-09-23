@@ -2,23 +2,27 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-export const AA_TEXT = 4.5;
-export const AA_UI = 3;
+export const MINIMUMS = {
+  text: { aa: 4.5, aaa: 7 },
+  large: { aa: 3, aaa: 4.5 },
+  // AAA adds no stricter non-text criterion, so UI stays at 3:1.
+  ui: { aa: 3, aaa: 3 },
+};
 
 export const PAIRS = [
-  { name: "body text", fg: "foreground", bg: "background", min: AA_TEXT },
-  { name: "muted text", fg: "muted-foreground", bg: "background", min: AA_TEXT },
-  { name: "muted text on muted surface", fg: "muted-foreground", bg: "muted", min: AA_TEXT },
-  { name: "muted text on hover row", fg: "muted-foreground", bg: "accent", min: AA_TEXT },
-  { name: "link", fg: "primary", bg: "background", min: AA_TEXT },
-  { name: "link on card", fg: "primary", bg: "card", min: AA_TEXT },
-  { name: "primary button label", fg: "primary-foreground", bg: "primary", min: AA_TEXT },
-  { name: "card text", fg: "card-foreground", bg: "card", min: AA_TEXT },
-  { name: "popover text", fg: "popover-foreground", bg: "popover", min: AA_TEXT },
-  { name: "secondary text", fg: "secondary-foreground", bg: "secondary", min: AA_TEXT },
-  { name: "accent text", fg: "accent-foreground", bg: "accent", min: AA_TEXT },
-  { name: "focus ring", fg: "ring", bg: "background", min: AA_UI },
-  { name: "focus ring on card", fg: "ring", bg: "card", min: AA_UI },
+  { name: "body text", fg: "foreground", bg: "background", kind: "text" },
+  { name: "muted text", fg: "muted-foreground", bg: "background", kind: "text" },
+  { name: "muted text on muted surface", fg: "muted-foreground", bg: "muted", kind: "text" },
+  { name: "muted text on hover row", fg: "muted-foreground", bg: "accent", kind: "text" },
+  { name: "link", fg: "primary", bg: "background", kind: "text" },
+  { name: "link on card", fg: "primary", bg: "card", kind: "text" },
+  { name: "primary button label", fg: "primary-foreground", bg: "primary", kind: "text" },
+  { name: "card text", fg: "card-foreground", bg: "card", kind: "text" },
+  { name: "popover text", fg: "popover-foreground", bg: "popover", kind: "text" },
+  { name: "secondary text", fg: "secondary-foreground", bg: "secondary", kind: "text" },
+  { name: "accent text", fg: "accent-foreground", bg: "accent", kind: "text" },
+  { name: "focus ring", fg: "ring", bg: "background", kind: "ui" },
+  { name: "focus ring on card", fg: "ring", bg: "card", kind: "ui" },
 ];
 
 // Fumadocs paints a code block on bg-fd-card, or bg-fd-secondary inside a tab group.
@@ -71,12 +75,20 @@ export function parseThemeTokens(css) {
   return { light: blockTokens(css, ":root"), dark: blockTokens(css, ".dark") };
 }
 
+function verdicts(ratio, kind) {
+  const { aa, aaa } = MINIMUMS[kind];
+  return { ratio, min: aa, pass: ratio >= aa, aaaMin: aaa, aaaPass: ratio >= aaa };
+}
+
 export function checkPairs(tokens, pairs) {
   return Object.entries(tokens).flatMap(([mode, values]) =>
-    pairs.map(({ name, fg, bg, min }) => {
-      const ratio = contrastRatio(parseColor(values[fg]), parseColor(values[bg]));
-      return { mode, name, fg: values[fg], bg: values[bg], ratio, min, pass: ratio >= min };
-    }),
+    pairs.map(({ name, fg, bg, kind }) => ({
+      mode,
+      name,
+      fg: values[fg],
+      bg: values[bg],
+      ...verdicts(contrastRatio(parseColor(values[fg]), parseColor(values[bg])), kind),
+    })),
   );
 }
 
@@ -100,19 +112,14 @@ export function checkCodeTokens(tokens, shikiThemes) {
   return Object.entries(shikiThemes).flatMap(([mode, theme]) => {
     const surfaces = [...new Set(CODE_SURFACES.map((name) => tokens[mode][name]))];
     return surfaces.flatMap((surface) =>
-      themeTokenColors(theme).map(({ color, scopes }) => {
-        const ratio = contrastRatio(parseColor(color), parseColor(surface));
-        return {
-          mode,
-          name: `code ${color} on ${surface}`,
-          scopes,
-          fg: color,
-          bg: surface,
-          ratio,
-          min: AA_TEXT,
-          pass: ratio >= AA_TEXT,
-        };
-      }),
+      themeTokenColors(theme).map(({ color, scopes }) => ({
+        mode,
+        name: `code ${color} on ${surface}`,
+        scopes,
+        fg: color,
+        bg: surface,
+        ...verdicts(contrastRatio(parseColor(color), parseColor(surface)), "text"),
+      })),
     );
   });
 }
@@ -161,23 +168,52 @@ export async function runContrastCheck() {
   return [...checkPairs(tokens, PAIRS), ...checkCodeTokens(tokens, shiki)];
 }
 
+export function parseArgs(argv) {
+  const options = { level: "aa", enforce: undefined };
+  for (let i = 0; i < argv.length; i++) {
+    const [flag, inline] = argv[i].split("=", 2);
+    if (flag === "--enforce") options.enforce = true;
+    else if (flag === "--level") {
+      const level = (inline ?? argv[++i] ?? "").toLowerCase();
+      if (level !== "aa" && level !== "aaa") throw new Error("--level must be aa or aaa");
+      options.level = level;
+    } else throw new Error(`Unknown argument: ${argv[i]}`);
+  }
+  return { level: options.level, enforce: options.enforce ?? options.level === "aa" };
+}
+
+export function formatResult(r, { level, known }) {
+  const aa = r.pass ? "pass" : known ? "known" : "fail";
+  const aaa = r.aaaPass ? "pass" : "fail";
+  const ok = level === "aaa" ? r.aaaPass : r.pass;
+  const mark = ok ? "ok   " : level === "aa" && known ? "known" : "FAIL ";
+  const detail = r.scopes ? ` (${r.scopes.slice(0, 3).join(", ")})` : ` [${r.fg} on ${r.bg}]`;
+  return `${mark} ${r.mode.padEnd(5)} ${r.ratio.toFixed(2).padStart(5)}:1  AA ${aa} (${r.min})  AAA ${aaa} (${r.aaaMin})  ${r.name}${detail}`;
+}
+
+export function exitCode({ newAa, results }, { level, enforce }) {
+  if (!enforce) return 0;
+  if (level === "aaa") return results.some((r) => !r.aaaPass) ? 1 : 0;
+  return newAa > 0 ? 1 : 0;
+}
+
 async function main() {
+  const options = parseArgs(process.argv.slice(2));
   const results = await runContrastCheck();
   const { failures, allowed, stale } = applyAllowlist(results, await loadAllowlist());
   const allowedIds = new Set(allowed.map(resultId));
-  for (const r of results) {
-    const mark = r.pass ? "ok   " : allowedIds.has(resultId(r)) ? "known" : "FAIL ";
-    const detail = r.scopes ? ` (${r.scopes.slice(0, 3).join(", ")})` : ` [${r.fg} on ${r.bg}]`;
-    console.log(
-      `${mark} ${r.mode.padEnd(5)} ${r.ratio.toFixed(2).padStart(5)}:1 (min ${r.min}) ${r.name}${detail}`,
-    );
-  }
+  for (const r of results)
+    console.log(formatResult(r, { level: options.level, known: allowedIds.has(resultId(r)) }));
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
-  const passing = results.filter((r) => r.pass).length;
+  const aa = results.filter((r) => r.pass).length;
+  const aaa = results.filter((r) => r.aaaPass).length;
   console.log(
-    `\n${passing}/${results.length} pairs meet WCAG AA; ${allowed.length} known failures allowlisted, ${failures.length} new.`,
+    `\n${aa}/${results.length} pairs meet WCAG AA; ${allowed.length} known failures allowlisted, ${failures.length} new.`,
   );
-  if (failures.length > 0) process.exitCode = 1;
+  console.log(
+    `${aaa}/${results.length} pairs meet WCAG AAA${options.level === "aaa" && !options.enforce ? " (report only; add --enforce to fail on it)" : ""}.`,
+  );
+  process.exitCode = exitCode({ newAa: failures.length, results }, options);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

@@ -7,7 +7,10 @@ import {
   checkCodeTokens,
   checkPairs,
   contrastRatio,
+  exitCode,
+  formatResult,
   loadAllowlist,
+  parseArgs,
   parseColor,
   parseThemeTokens,
   resultId,
@@ -58,8 +61,8 @@ test("checkPairs flags a pair under its minimum", () => {
     dark: { foreground: "#fff", background: "#000", ring: "#888" },
   };
   const pairs = [
-    { name: "body text", fg: "foreground", bg: "background", min: 4.5 },
-    { name: "focus ring", fg: "ring", bg: "background", min: 3 },
+    { name: "body text", fg: "foreground", bg: "background", kind: "text" },
+    { name: "focus ring", fg: "ring", bg: "background", kind: "ui" },
   ];
   const failures = checkPairs(tokens, pairs).filter((r) => !r.pass);
   assert.deepEqual(
@@ -122,5 +125,87 @@ test("the shipped theme meets WCAG AA on every critical pair not yet allowlisted
   assert.deepEqual(
     failures.map((r) => `${resultId(r)} ${r.ratio.toFixed(2)} < ${r.min}`),
     [],
+  );
+});
+
+test("checkPairs gives every pair an AA and an AAA verdict", () => {
+  const tokens = { light: { a: "#000", b: "#fff", muted: "#767676", ring: "#949494" } };
+  const pairs = [
+    { name: "strong text", fg: "a", bg: "b", kind: "text" },
+    { name: "muted text", fg: "muted", bg: "b", kind: "text" },
+    { name: "muted heading", fg: "muted", bg: "b", kind: "large" },
+    { name: "focus ring", fg: "ring", bg: "b", kind: "ui" },
+  ];
+  const verdicts = checkPairs(tokens, pairs).map((r) => [
+    r.name,
+    r.min,
+    r.pass,
+    r.aaaMin,
+    r.aaaPass,
+  ]);
+  assert.deepEqual(verdicts, [
+    ["strong text", 4.5, true, 7, true],
+    ["muted text", 4.5, true, 7, false],
+    ["muted heading", 3, true, 4.5, true],
+    ["focus ring", 3, true, 3, true],
+  ]);
+});
+
+test("checkCodeTokens holds code to the AAA normal-text minimum too", () => {
+  const [r] = checkCodeTokens(
+    { light: { card: "#fff", secondary: "#fff" } },
+    { light: { colors: {}, tokenColors: [{ scope: "c", settings: { foreground: "#767676" } }] } },
+  );
+  assert.deepEqual([r.min, r.pass, r.aaaMin, r.aaaPass], [4.5, true, 7, false]);
+});
+
+test("parseArgs defaults to an enforced AA check and accepts an AAA report", () => {
+  assert.deepEqual(parseArgs([]), { level: "aa", enforce: true });
+  assert.deepEqual(parseArgs(["--level", "aaa"]), { level: "aaa", enforce: false });
+  assert.deepEqual(parseArgs(["--level=aaa", "--enforce"]), { level: "aaa", enforce: true });
+  assert.deepEqual(parseArgs(["--level", "AA"]), { level: "aa", enforce: true });
+  assert.throws(() => parseArgs(["--level", "a"]), /--level must be aa or aaa/);
+  assert.throws(() => parseArgs(["--strict"]), /Unknown argument/);
+});
+
+test("formatResult prints both ratios' verdicts on one line", () => {
+  const r = {
+    mode: "light",
+    name: "muted text",
+    fg: "#767676",
+    bg: "#fff",
+    ratio: 4.54,
+    min: 4.5,
+    pass: true,
+    aaaMin: 7,
+    aaaPass: false,
+  };
+  assert.equal(
+    formatResult(r, { level: "aa", known: false }),
+    "ok    light  4.54:1  AA pass (4.5)  AAA fail (7)  muted text [#767676 on #fff]",
+  );
+  assert.equal(
+    formatResult(r, { level: "aaa", known: false }),
+    "FAIL  light  4.54:1  AA pass (4.5)  AAA fail (7)  muted text [#767676 on #fff]",
+  );
+  assert.match(
+    formatResult({ ...r, pass: false }, { level: "aa", known: true }),
+    /^known .* AA known/,
+  );
+});
+
+test("exitCode fails AA by default and AAA only when enforced", () => {
+  const aaaOnly = [{ pass: true, aaaPass: false }];
+  assert.equal(exitCode({ newAa: 1, results: aaaOnly }, { level: "aa", enforce: true }), 1);
+  assert.equal(exitCode({ newAa: 0, results: aaaOnly }, { level: "aa", enforce: true }), 0);
+  assert.equal(exitCode({ newAa: 0, results: aaaOnly }, { level: "aaa", enforce: false }), 0);
+  assert.equal(exitCode({ newAa: 1, results: aaaOnly }, { level: "aaa", enforce: false }), 0);
+  assert.equal(exitCode({ newAa: 0, results: aaaOnly }, { level: "aaa", enforce: true }), 1);
+  assert.equal(
+    exitCode(
+      { newAa: 0, results: [{ pass: true, aaaPass: true }] },
+      { level: "aaa", enforce: true },
+    ),
+    0,
   );
 });
