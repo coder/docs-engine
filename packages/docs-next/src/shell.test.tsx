@@ -4,7 +4,9 @@ import { renderToFragment } from "../test/dom.js";
 import { docsSource, pageFile, renderInShell } from "../test/source.js";
 import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
+import { SidebarFocus } from "./sidebar-focus.js";
 import { SidebarFolder } from "./sidebar-folder.js";
+import type { DocsSource } from "./types.js";
 
 // `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
 // `next/navigation` hooks that suspend outside a Next request;
@@ -68,6 +70,15 @@ test("DocsShell places a topBanner in an unstyled slot just before the layout", 
   // The slot carries no layout of its own: the banner inside it floats.
   assert.equal(slot.getAttribute("class"), null);
   assert.equal(slot.nextElementSibling?.id, "nd-docs-layout");
+});
+
+test("DocsShell mounts the sidebar focus keeper after the layout", () => {
+  const element = DocsShell({
+    source: { pageTree: { name: "root", children: [] } } as never,
+    children: null,
+  }) as unknown as { props: { children: { type?: unknown }[] } };
+  const children = element.props.children;
+  assert.equal(children[children.length - 1]?.type, SidebarFocus);
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and
