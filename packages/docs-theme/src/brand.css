@@ -160,8 +160,7 @@ samp {
   margin-block: 1.5rem;
   border-radius: 8px;
   border: 1px solid var(--color-fd-border);
-  background-image:
-    var(--docs-screenshot-backdrop, url("/brand/screenshot-bg-light.webp")),
+  background-image: var(--docs-screenshot-backdrop, url("/brand/screenshot-bg-light.webp")),
     linear-gradient(135deg, #d2b8f3, #d9d2fc 30%, #f0daf0 55%, #facfd7 80%, #ffd5db);
   background-size: cover;
   background-position: center;
@@ -169,8 +168,7 @@ samp {
 }
 
 .dark .doc-image-frame {
-  background-image:
-    var(--docs-screenshot-backdrop-dark, url("/brand/screenshot-bg-dark.webp")),
+  background-image: var(--docs-screenshot-backdrop-dark, url("/brand/screenshot-bg-dark.webp")),
     linear-gradient(135deg, #352e43, #222752 30%, #26182d 55%, #31181a 80%, #4a1513);
 }
 
@@ -267,63 +265,22 @@ samp {
   text-decoration-color: var(--color-fd-foreground);
 }
 
-/*
- * The breadcrumb's nearest-parent crumb above the page title (Fumadocs gives
- * it the primary color). Rendered in the muted (grey) color rather than the
- * accent/blue, with no underline, so it reads as part of the trail. The crumb
- * is a link when the parent folder has an index page and a plain span when it
- * does not (the "About" section, for one), and Fumadocs colors both the same
- * way, so both are matched; a span in the accent color would otherwise
- * promise a page that is not there. Scoped to the breadcrumb container, the
- * article child that sits right before the title, so accent-colored text in
- * the body is untouched. It once also carried a leading left arrow, from when
- * the crumb was shown on its own as a single "back up" link; the full trail
- * with its chevron separators (Administration > Infrastructure > ...) made
- * that arrow a second, contradictory direction marker, so it is gone.
- */
 #nd-page > div:has(+ h1) :is(a, span).text-fd-primary {
   color: var(--color-fd-muted-foreground);
   text-decoration: none;
   transition-property: color;
 }
 
-/*
- * Hovering the linked crumb brightens it to the foreground color (white on
- * dark) at full opacity. Fumadocs fades it instead (`hover:opacity-80`), which
- * on a dark surface makes grey text darker still: less contrast, when the
- * hover is meant to say "this is a link".
- */
 #nd-page > div:has(+ h1) a.text-fd-primary:hover {
   color: var(--color-fd-foreground);
   opacity: 1;
 }
 
-/*
- * The row under the title (the description and the page actions, closed by a
- * divider) is part of the title block, so it sits close under the title and
- * the body starts a clear but modest distance below its divider. The article
- * lays its children out with a 16px gap, and the row's own bottom margin
- * (`mb-8`) added 32px to that, so the description floated with 16px above it
- * and 48px between the divider and the first paragraph. The negative top
- * margin eats half of the gap above the row; the smaller bottom margin puts
- * the body 32px below the divider.
- */
 #nd-page > h1 + div {
   margin-top: -0.5rem;
   margin-bottom: 1rem;
 }
 
-/*
- * Stacked accordions touch: the corpus writes each `<details>` block as its
- * own group, so two in a row render as two adjacent Fumadocs `Accordions`
- * roots, each with its own 1px border and rounded corners. Where they meet,
- * the two borders draw a 2px seam, heavier than every other divider on the
- * page, and the rounded corners leave notches at its ends. Drop the top
- * border of a root that follows another and square the corners on both sides
- * of the join, so the stack reads as one panel with 1px rules between the
- * rows. A root is recognised by its shape (an item whose header carries
- * `data-accordion-value`), which no other Fumadocs component renders.
- */
 #nd-page
   div:has(> [data-orientation] > [data-accordion-value]):has(
     + div > [data-orientation] > [data-accordion-value]
