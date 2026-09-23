@@ -12,6 +12,7 @@ This is the presentation layer the renderer mounts around synced content: no bui
 - `os-tab` is the OS-aware tab switcher (`OSTab`) plus its pure `detectOS` helper.
   It syncs every OS tab set through Fumadocs' shared `os` group and, on a first visit, seeds the tab matching the reader's operating system while clamping the shared value to the operating systems each set actually offers.
 - `coder-mark` is the Coder brand mark (`CoderMark`), an inline SVG that inherits `currentColor` so it adapts to light and dark themes.
+- `social-links` is `CODER_SOCIAL_LINKS`, Coder's profiles in coder.com's footer order (GitHub, X, LinkedIn, Discord, YouTube), each with an inline Phosphor brand glyph.
 - `copyright` is the legal footer notice (`Copyright`), which renders "© {year} Coder Technologies. All Rights Reserved."
   The host injects the `year` (the build-time year for a live site, or a pinned year for a frozen offline export) so the component stays pure.
 - `not-found-page` is the shared 404 body (`NotFoundPage`): coder.com's 404 backdrop (`NOT_FOUND_ARTWORK_PATH`, shipped by `@coder/docs-theme` under `assets/brand/`) with the status code over it, the "Page not found" heading, one sentence, and a link to the docs home beside a `SearchButton`.

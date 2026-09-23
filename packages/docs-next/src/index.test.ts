@@ -36,13 +36,15 @@ test("createDocsPage.generateStaticParams delegates to source.generateParams", (
 test("createBaseOptions returns the Coder nav defaults", () => {
   const opts = createBaseOptions();
   assert.ok(opts.nav, "expected a nav config");
-  assert.equal(typeof opts.githubUrl, "string");
-  assert.ok(opts.githubUrl?.includes("coder/coder"));
+  assert.equal(opts.githubUrl, undefined, "GitHub is one of the social links, not fumadocs' own");
+  const github = opts.links?.[0];
+  assert.equal(github?.type, "icon");
+  assert.ok(github?.type === "icon" && github.url?.includes("coder/coder"));
 });
 
 test("createBaseOptions lets overrides win", () => {
-  const opts = createBaseOptions({ githubUrl: "https://example.test" });
-  assert.equal(opts.githubUrl, "https://example.test");
+  const opts = createBaseOptions({ links: [] });
+  assert.deepEqual(opts.links, []);
 });
 
 test("createDocsSearchRoute returns a static GET handler", () => {

@@ -27,6 +27,7 @@ export {
 } from "./annotations.js";
 export { OSTab, detectOS } from "./os-tab.js";
 export { CoderMark } from "./coder-mark.js";
+export { CODER_SOCIAL_LINKS, type SocialLink } from "./social-links.js";
 export { ErrorPage } from "./error-page.js";
 export { NOT_FOUND_ARTWORK_PATH, NotFoundPage } from "./not-found-page.js";
 export { SearchButton } from "./search-button.js";

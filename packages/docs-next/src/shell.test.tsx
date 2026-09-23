@@ -167,3 +167,50 @@ test("DocsShell renders no link to the main site without homeUrl", () => {
   assert.doesNotMatch(out, /coder\.com/);
   assert.doesNotMatch(out, /opens the main site/);
 });
+
+function iconLinks(out: string): string[] {
+  return [...out.matchAll(/<a[^>]*aria-label="[^"]*"[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]);
+}
+
+test("DocsShell's icon bar carries every social link, each opening a new tab", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource}>
+      <p>page content</p>
+    </DocsShell>,
+  );
+  const links = iconLinks(out);
+  for (const [name, href] of [
+    ["GitHub", "https://github.com/coder/coder"],
+    ["X", "https://twitter.com/coderhq"],
+    ["LinkedIn", "https://www.linkedin.com/company/coderhq/"],
+    ["Discord", "https://cdr.co/discord-t4v3GFQdEF"],
+    ["YouTube", "https://www.youtube.com/channel/UCWexK_ECcUU3vEIdb-VYkfw"],
+  ]) {
+    const link = links.find((l) => l.includes(`aria-label="${name} (opens in a new tab)"`));
+    assert.ok(link, `${name} is in the icon bar`);
+    assert.ok(link.includes(`href="${href}"`), link);
+    assert.match(link, /target="_blank"/);
+    assert.match(link, /rel="noreferrer noopener"/);
+    assert.match(link, /<svg[^>]*aria-hidden="true"/, "the glyph is decorative");
+    assert.doesNotMatch(link, /<img|style="/);
+  }
+  assert.doesNotMatch(out, /aria-label="Coder home"/, "no home mark without homeUrl");
+});
+
+test("DocsShell leads the icon bar with Coder's mark to homeUrl, in this tab", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource} homeUrl="https://coder.com/">
+      <p>page content</p>
+    </DocsShell>,
+  );
+  const links = iconLinks(out);
+  const home = links.find((l) => l.includes('aria-label="Coder home"'));
+  assert.ok(home, "the icon bar carries the home mark");
+  assert.match(home, /href="https:\/\/coder\.com\/"/);
+  assert.doesNotMatch(home, /target=/);
+  assert.match(home, /<svg[^>]*fill="currentColor"[^>]*aria-hidden="true"/);
+  assert.ok(
+    links.indexOf(home) < links.findIndex((l) => l.includes('aria-label="GitHub')),
+    "the home mark comes before GitHub",
+  );
+});
