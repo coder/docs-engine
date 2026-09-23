@@ -32,7 +32,7 @@ test("a page with state gets the sidebar pills after its name", () => {
     },
     "admin/users.md",
   );
-  const html = renderToStaticMarkup(<>{node.name}</>);
+  const html = renderToStaticMarkup(node.name);
   assert.match(html, /^users<span class="docs-state-pill" data-state="premium"/);
   assert.match(html, /data-state="beta"[^>]*data-variant="sidebar"/);
   assert.doesNotMatch(html, /<a /, "no link inside the sidebar item's own anchor");
