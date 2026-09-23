@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Smoke-test a deployed router: /versions.json, the root, one versioned path,
-// and an unknown version. Usage:
+// an unknown version, and a missing page (both the docs site's not-found
+// page). Usage:
 //   ROUTER_URL=https://coder-docs-router-....vercel.app \
 //   ROUTER_BYPASS_SECRET=... \
 //   ARCHIVE_PROTECTION_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs
@@ -106,8 +107,29 @@ if (other) {
   console.log("skip versioned path (only the mainline is published)");
 }
 
+// A miss is the docs site's own not-found page, served from the mainline's
+// archive with status 404: the docs-shell markup, not the router's plain
+// "Version not found" page, which appears only when no mainline is published.
 const unknown = await fetch(`${base}/@0.0/`, { headers });
 check("unknown version is 404", unknown.status === 404, String(unknown.status));
+const unknownBody = await unknown.text();
+check(
+  "unknown version carries the docs-shell not-found page",
+  unknownBody.includes("Page not found") && unknownBody.includes("data-not-found"),
+  unknownBody.includes("Version not found") ? "router's plain 404" : "no not-found markup",
+);
+check(
+  "unknown version 404 keeps the page cache rule",
+  (unknown.headers.get("cdn-cache-control") ?? "").includes("s-maxage="),
+  String(unknown.headers.get("cdn-cache-control")),
+);
+checkNoLeakedSecret("unknown version", unknown);
+const missingPage = await fetch(`${base}/this-page-does-not-exist/`, { headers });
+check("a missing mainline page is 404", missingPage.status === 404, String(missingPage.status));
+check(
+  "a missing mainline page carries the docs-shell not-found page",
+  (await missingPage.text()).includes("data-not-found"),
+);
 
 if (failures > 0) {
   console.error(`${failures} check(s) failed`);

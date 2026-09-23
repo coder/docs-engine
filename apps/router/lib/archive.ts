@@ -133,9 +133,46 @@ export function responseHeadersFor(key: string, contentType: string, prefix = ""
 }
 
 /**
+ * The docs site's own not-found page, as the archive under `deployment`
+ * carries it: every version's export writes `_not-found/index.html` beside
+ * its pages (under the base path, never under the `@<id>` segment), rendered
+ * inside that version's docs shell. Served with status 404 and the headers a
+ * page gets, the short-lived cache rule included, so a probe for a missing
+ * page is answered from the edge like the plain 404 was; a page published
+ * after that appears within the same minute the manifest cache imposes.
+ * Returns null when the archive has no such object (a publish that predates
+ * it), so the caller can try another version's or fall back to plain HTML.
+ *
+ * No conditional read and no `ETag`: the object is fetched as the body of a
+ * 404, and a validator on it would let a client's `If-None-Match` for the
+ * missing URL turn into a 304 that says nothing about the page it asked for.
+ */
+export async function serveNotFoundPage(
+  deployment: string,
+  basePath: string,
+  request: Request,
+  deps: { get: Getter },
+): Promise<Response | null> {
+  const target: RouteTarget = { deployment, path: `${basePath}/_not-found/`, versionId: "" };
+  const mapped = archiveKey(target);
+  const result = await deps.get(mapped.key, { access: "private" });
+  if (!result?.stream) return null;
+  const headers = responseHeadersFor(
+    mapped.key,
+    result.blob.contentType ?? "text/html; charset=utf-8",
+    prefixFor(target),
+  );
+  if (request.method === "HEAD") {
+    void result.stream.cancel().catch(() => {});
+    return new Response(null, { status: 404, headers });
+  }
+  return new Response(result.stream, { status: 404, headers });
+}
+
+/**
  * Serve a request from the private archive. Returns null on a miss, or on a
  * request whose path this router will not resolve against the store at all,
- * so the proxy falls through to the router's 404 page.
+ * so the handler falls through to the not-found page.
  */
 export async function serveArchive(
   target: RouteTarget,

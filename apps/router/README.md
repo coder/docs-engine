@@ -3,14 +3,14 @@
 The router is the one production deployment readers will reach once the reverse proxy targets it.
 It reads the version manifest from Global Config and answers every request from the version the manifest names; `/versions.json` publishes the manifest without deployment URLs.
 `/versions.json` also carries a `banner` field, the beta banner switch, read by the docs builds at runtime.
-It has no pages of its own beyond a 404 and a placeholder root shown only when no mainline is published, both plain HTML from `lib/pages.ts`.
+A miss is answered with the docs site's own not-found page from the archive; the router's own pages are a plain-HTML 404, shown only when no archive carries that page, and a placeholder root shown only when no mainline is published, both from `lib/pages.ts`.
 
 The work is split between two pieces, by what Vercel's CDN will cache:
 
 - `proxy.ts`, the middleware, does only what must happen before routing: rewrites.
   Under a configured base path it rewrites the router's own routes back to their root-mounted handlers, and a version whose manifest deployment is still a Vercel deployment URL is rewritten to that deployment with the bypass header.
   Everything else — every archive-backed version and every unknown id — passes through untouched.
-- `app/[[...path]]/route.ts`, the catch-all route handler, serves archive-backed versions from the Blob store and the router's own 404 and placeholder pages.
+- `app/[[...path]]/route.ts`, the catch-all route handler, serves archive-backed versions from the Blob store, the archive's not-found page on a miss, and the router's own plain 404 and placeholder pages.
   It resolves the request on its own with the same `resolveRoute`, `stripRouterBasePath`, and `routerOwnRoute` the middleware uses, so the two cannot disagree and the handler stays correct if the middleware is ever retired.
 
 Vercel's CDN never caches a response produced by middleware, whatever its `Cache-Control`, so while the archive was served from `proxy.ts` the `s-maxage` on pages and payloads only ever produced a HIT at coder.com's edge, and every request that edge forwarded ran the function and read the store.
@@ -23,7 +23,7 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
 - `/@<id>/...` goes to that line, tag, or `main`, path unchanged.
 - `/@<mainline id>/...` goes to the mainline deployment with the prefix stripped, because that deployment is built at the root.
 - Any other path, including `/_next/*` and images, goes to the mainline deployment.
-- Unknown ids fall through to the 404 page.
+- Unknown ids are a miss, answered with the mainline's not-found page (below).
 - `ROUTER_BASE_PATH` (for example `/beta-docs`) is stripped before matching and kept in the forwarded path.
 - A path containing `//` or a backslash is rejected outright, since either could resolve against a different origin once joined with a deployment URL.
 - Under a configured `ROUTER_BASE_PATH`, the router's own routes move under it too: `<basePath>/versions.json` (and `<basePath>/versions.json/`) and `<basePath>/favicon.ico` (any case) are rewritten internally back to the root-mounted `/versions.json` and `/favicon.ico` handlers before anything is proxied upstream.
@@ -37,11 +37,17 @@ The router recognises it by that host suffix and serves the request directly fro
 The object key is the deployment's own path prefix (its pathname, without the origin) joined with the request path mapped the same way a version's build output is published: a directory path serves its `index.html`, a page path without a trailing slash serves that same `index.html`, and files map to themselves.
 A bare page path is never redirected to the slash form: coder.com strips trailing slashes in front of this router, so a 308 adding one back would bounce every page between the two, and Next's proxy runtime rejects a relative `Location` outright (the failure that took the site down on the first archive-backed publish).
 Only `GET` and `HEAD` are served this way; any other method gets a 405 with `Allow: GET, HEAD`, and a `HEAD` gets the same headers as a `GET` with no body.
-A miss falls through to the router's own 404 page, the same as an unknown version id, and a path with an unsafe segment (`.`, `..`, or a percent-encoded slash, dot, or backslash) is rejected the same way before the store is ever asked.
+A path with an unsafe segment (`.`, `..`, or a percent-encoded slash, dot, or backslash) is rejected before the store is ever asked and answered like a miss.
+Every miss — an object the store does not have, an unknown version id, an unsafe segment, or a path outside the base path — is answered with status 404 and the docs site's own not-found page, which every version's export writes as `_not-found/index.html` under the base path (never under the `@<id>` segment) and which renders inside the docs shell with the sidebar.
+A miss inside a known version serves that version's own not-found page, so the sidebar is the version the reader was in; an unknown version, a miss on the mainline, or a version whose archive has no such object serves the mainline's.
+The router's plain-HTML 404 (`lib/pages.ts`) remains only when no archive carries the object: no mainline is published, or the archive was laid out without it.
+An archive published before the docs site shipped its own not-found page still carries the object, as Next's default not-found page outside the docs shell, and serves that until the version is republished.
+A store failure while reading the not-found page also degrades to the plain 404, never to a 500 or a 503: the reader asked for a page that does not exist, and a 404 is still the answer.
+The not-found page is never redirected to, and it carries the same security headers and the same short-lived cache rule a page does, so a probe for a missing page is answered from the edge; it carries no `ETag`, since a validator on a 404 body would let a client's `If-None-Match` for the missing URL turn into a 304 that says nothing about the page it asked for.
 Every 200 and 304 response carries the same security header set `apps/docs/vercel.json` applies to its own output — `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy` (a stricter sandboxing policy for `.svg` files) — plus a cache rule: `public, max-age=31536000, immutable` for a `_next/static/` asset that is the version's own build output (immediately under its prefix, or under at most two more segments — a base path and the `@<id>` segment) and `public, max-age=0, s-maxage=60, stale-while-revalidate=300` for everything else: browsers revalidate on every use, while the edges in front of the router keep a copy for a minute and serve it while refreshing, so a reader is answered from the nearest edge rather than by a function call and a store read.
 `Content-Type` and `ETag` come straight from the blob on a 200; a 304 (a client's `If-None-Match` matched the blob's ETag) carries no `Content-Type` at all, since the value it would otherwise reuse cannot be trusted to still be right and some caches would adopt it.
 An empty `ETag` from the store is omitted rather than echoed.
-The 404 page carries the same short-lived cache rule as a page, so a probe for a version that is not published is answered from the edge too; a version published after that is visible within the minute the manifest cache already imposes.
+Both the archive's not-found page and the plain 404 carry the same short-lived cache rule as a page, so a probe for a version that is not published is answered from the edge too; a version published after that is visible within the minute the manifest cache already imposes.
 The 503 is never cached.
 Reads go through the Blob store's own CDN cache (the SDK's default, rather than `useCache: false`, which would fetch from origin storage on every miss at the router's edge): the publisher uploads every archive object with a one-year TTL, since a key under `versions/<id>/<sha>/` never changes content, and the one in-place rewrite (an emergency tag republish) is covered by the store's overwrite propagation, which Vercel documents at up to 60 seconds regardless of the object's TTL.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
