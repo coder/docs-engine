@@ -1,14 +1,16 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
-  IMAGE_EXTENSIONS,
-  parseExperiments,
-  parseManifest,
-  VIDEO_EXTENSIONS,
   type DocFile,
   type DocImage,
   type DocSource,
   type Experiment,
+  IMAGE_EXTENSIONS,
+  type ManifestIssue,
+  type ManifestMode,
+  VIDEO_EXTENSIONS,
+  parseExperiments,
+  parseManifest,
 } from "@coder/docs-config";
 
 /** File extensions read as documentation content when none are configured. */
@@ -38,6 +40,11 @@ export const DEFAULT_MAX_FILES = 50_000;
 export interface ReadDocTreeOptions {
   /** Manifest filename relative to the docs root. Defaults to `manifest.json`. */
   manifestFile?: string;
+  /**
+   * `parseManifest` mode. Defaults to `strict`; `lenient` skips defective
+   * route nodes and returns them as `DocSource.manifestIssues`.
+   */
+  manifestMode?: ManifestMode;
   /** Extensions counted as doc files, lowercase and dot-prefixed. */
   docExtensions?: readonly string[];
   /** Extensions counted as images, lowercase and dot-prefixed. */
@@ -164,7 +171,11 @@ export async function readDocTree(
     );
   }
   const manifestRaw = await readFile(manifestPath, "utf8");
-  const manifest = parseManifest(JSON.parse(manifestRaw));
+  const manifestIssues: ManifestIssue[] = [];
+  const manifest = parseManifest(JSON.parse(manifestRaw), {
+    mode: options.manifestMode ?? "strict",
+    onIssue: (issue) => manifestIssues.push(issue),
+  });
 
   // The generated experiments list is optional: refs that predate it have no
   // file, and the sync then skips flag validation with a warning. When it is
@@ -195,7 +206,10 @@ export async function readDocTree(
     }
   }
 
-  return experiments ? { files, manifest, images, experiments } : { files, manifest, images };
+  const source: DocSource = { files, manifest, images };
+  if (experiments) source.experiments = experiments;
+  if (manifestIssues.length > 0) source.manifestIssues = manifestIssues;
+  return source;
 }
 
 async function walk(root: string, includeDotfiles: boolean): Promise<TreeEntry[]> {

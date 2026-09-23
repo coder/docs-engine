@@ -1,7 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DOC_STATE_IDS, experimentDisplayName, isCodeTitle, isDocState } from "@coder/docs-config";
-import type { DocImage, DocSource } from "@coder/docs-config";
+import type { DocImage, DocSource, ManifestIssue } from "@coder/docs-config";
 import {
   FrontmatterError,
   type RewriteContext,
@@ -185,6 +185,13 @@ export interface SyncIssues {
    */
   imageCollisions: { path: string; source: string }[];
   /**
+   * Manifest route nodes a lenient `parseManifest` skipped, from
+   * `DocSource.manifestIssues`. Advisory only, like `imageCollisions`: lenient
+   * manifest parsing is an explicit per-version choice, so its skips never
+   * fail a strict sync.
+   */
+  invalidManifestNodes: ManifestIssue[];
+  /**
    * Conditional-content markers the MDX pipeline will not rewrite. Left alone
    * they are hidden from every reader by the theme's fail-closed rule, so the
    * page silently loses a section. Strict (fatal) on every version including
@@ -280,6 +287,7 @@ function emptyIssues(): SyncIssues {
     outputCollisions: [],
     missingManifestRoutes: [],
     imageCollisions: [],
+    invalidManifestNodes: [],
     conditionalMarkers: [],
     unknownExperiments: [],
     invalidPremiumCallout: [],
@@ -288,8 +296,8 @@ function emptyIssues(): SyncIssues {
   };
 }
 
-// imageCollisions is deliberately absent: it is advisory only (see SyncIssues)
-// and is collected during the write phase, after this strict-mode check ran.
+// imageCollisions and invalidManifestNodes are deliberately absent: both are
+// advisory only (see SyncIssues).
 function hasIssues(i: SyncIssues): boolean {
   return (
     i.unmappedLinks.length > 0 ||
@@ -503,6 +511,7 @@ export async function syncDocSource(
   };
 
   const issues = emptyIssues();
+  issues.invalidManifestNodes = [...(source.manifestIssues ?? [])];
 
   // pass 1: map every markdown file to its output path + route.
   const contentByRel = new Map(source.files.map((file) => [file.path, file.content]));

@@ -7,6 +7,7 @@
  */
 
 import type { Experiment } from "./experiments.js";
+import type { ManifestIssue } from "./manifest.js";
 
 /**
  * One node in coder/coder's `manifest.json` route tree. `title` is always
@@ -109,4 +110,9 @@ export interface DocSource {
    * the generated file; the sync then skips flag validation with a warning.
    */
   experiments?: Experiment[];
+  /**
+   * Manifest defects skipped by a lenient `parseManifest`. Absent when the
+   * manifest parsed cleanly.
+   */
+  manifestIssues?: ManifestIssue[];
 }
