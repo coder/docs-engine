@@ -676,7 +676,7 @@ test("overwriting a shared publicDir image with different bytes is recorded, not
   // Two versions share one publicDir today (main syncs last), so a same-path
   // copy with different bytes silently changes what the earlier-synced version
   // serves. That is recorded as an advisory issue — never a strict failure —
-  // until DOCS-771 decides per-version image paths.
+  // until per-version image paths are decided.
   await syncDocSource(source(), { contentDir, publicDir });
   const otherSrc = path.join(dir, "src-images", "logo-v2.svg");
   await writeFile(otherSrc, "<svg><title>changed</title></svg>");

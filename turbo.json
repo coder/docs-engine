@@ -25,7 +25,7 @@
     // hash — on a fresh clone (Vercel) the hash is identical every deploy and
     // a warm cache would silently replay a stale corpus. Every task that
     // depends on sync — build and typecheck alike — must therefore never be
-    // cached (DOCS-805). Outputs stay declared (DOCS-797) to document the
+    // cached. Outputs stay declared to document the
     // real artifacts should caching ever become safe.
     // DOCS_OG_IMAGE_ENDPOINT and DOCS_SITE_URL are the public site's
     // social-card wiring, read by the page route; strict envMode would strip

@@ -9,7 +9,7 @@ const fourVersions = [
   { id: "main", label: "main", ref: "main", channel: "development" },
 ];
 
-// DOCS-856: a preview is for reviewing the app, not for publishing every
+// A preview is for reviewing the app, not for publishing every
 // historical release, so it should build only the latest version and main.
 test("scopeVersionsForEnv keeps only the latest and development versions on preview", () => {
   const scoped = scopeVersionsForEnv(fourVersions, { VERCEL_ENV: "preview" });

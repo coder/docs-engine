@@ -17,7 +17,7 @@ When the version has no `experiments` list at all (a ref that predates `docs/exp
 The pure logic (routing, string transforms, meta ordering) lives in `@coder/docs-transforms`; this package is the I/O orchestration around it.
 One call materializes one version, so multi-version routing builds one Fumadocs source per synced directory.
 
-Offline exports keep external links as-is by decision: dead in the air gap but honest about where the content lives (refer to DOCS-777).
+Offline exports keep external links as-is by decision: dead in the air gap but honest about where the content lives.
 
 Validation runs before anything is written: in strict mode (the default) a dead link, a broken image, a route collision, or a stale manifest entry throws `DocSyncError` and leaves the previous output untouched.
 With `strict: false` the same defects are reported on the returned `SyncResult.issues` instead.

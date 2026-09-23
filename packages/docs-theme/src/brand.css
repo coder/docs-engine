@@ -154,7 +154,7 @@ samp {
  * top and a gradient sampled from that same art beneath, so a host that does
  * not serve the images still renders a brand-true frame, not a 404 hole. A
  * host can
- * swap the art (refer to DOCS-811) by overriding
+ * swap the art by overriding
  * `--docs-screenshot-backdrop` / `--docs-screenshot-backdrop-dark` with a
  * `url(...)` it serves itself.
  */
