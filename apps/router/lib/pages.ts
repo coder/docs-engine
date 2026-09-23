@@ -8,7 +8,7 @@ import { SHORT_LIVED, setCacheRule } from "./archive";
  * pages are unindexable and deliberately unstyled beyond the layout the React
  * pages had.
  */
-function document(body: string): string {
+function htmlDocument(body: string): string {
   return [
     "<!doctype html>",
     '<html lang="en">',
@@ -26,10 +26,12 @@ function document(body: string): string {
   ].join("\n");
 }
 
-const NOT_FOUND = document(
+const NOT_FOUND = htmlDocument(
   "<h1>Version not found</h1>\n<p>This version of the documentation is not published. The list of versions is at /versions.json.</p>",
 );
-const PLACEHOLDER = document("<h1>Coder docs</h1>\n<p>No mainline version is published yet.</p>");
+const PLACEHOLDER = htmlDocument(
+  "<h1>Coder docs</h1>\n<p>No mainline version is published yet.</p>",
+);
 
 function htmlHeaders(cacheControl: string): Headers {
   const headers = new Headers({

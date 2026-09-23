@@ -168,6 +168,7 @@ export async function serveArchive(
   // frozen tags), is covered by the store's overwrite propagation, which
   // Vercel documents at up to 60 seconds regardless of the object's TTL: the
   // same minute the client-facing `s-maxage=60` below already tolerates.
+  // https://vercel.com/docs/vercel-blob/private-storage#consistent-reads
   const result = await deps.get(mapped.key, {
     access: "private",
     ...(ifNoneMatch ? { ifNoneMatch } : {}),
