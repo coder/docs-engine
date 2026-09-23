@@ -92,20 +92,20 @@ This is the mode the per-version publisher uses to fill the private Blob archive
 
 ### Environment contract
 
-| Variable                 | Example                            | Meaning                                                                |
-| ------------------------ | ---------------------------------- | ---------------------------------------------------------------------- |
-| `DOCS_VERSION_ID`        | `2.36`, `2.36.4`, `main`           | The version id; presence selects single-version mode.                  |
-| `DOCS_VERSION_LABEL`     | `v2.36`                            | Picker label; defaults to `v<id>` for lines and tags, `main` for main. |
-| `DOCS_VERSION_REF`       | `release/2.36`                     | The coder/coder ref, recorded for source links.                        |
-| `DOCS_VERSION_CHANNEL`   | `stable`                           | Optional; one of the `DocVersion` channels.                            |
-| `DOCS_VERSION_ROOT`      | `1`                                | Set only for the mainline line: built at the root (`latest: true`).    |
-| `DOCS_BASE_PATH`         | `/beta-docs`                       | Optional Next `basePath`; empty means none.                            |
-| `DOCS_ROOT`              | `/work/content/docs`               | The docs tree to sync.                                                 |
-| `DOCS_SOURCE_REPO`       | `https://github.com/coder/coder`   | Repository for "edit this page" source links.                          |
-| `DOCS_ENGINE_SHA`        | 40-hex                             | The docs-engine commit doing the build.                                |
-| `DOCS_PUBLISH`           | `1`                                | Set only by the publisher; see "The corpus guard" below.               |
-| `DOCS_OG_IMAGE_ENDPOINT` | `https://coder.com/api/dynamic-og` | Optional; the social-card image generator; see "Social cards" below.   |
-| `DOCS_SITE_URL`          | `https://coder.com/beta-docs`      | Optional; the public origin plus base path, for `og:url`.              |
+| Variable                 | Example                            | Meaning                                                                          |
+| ------------------------ | ---------------------------------- | -------------------------------------------------------------------------------- |
+| `DOCS_VERSION_ID`        | `2.36`, `2.36.4`, `main`           | The version id; presence selects single-version mode.                            |
+| `DOCS_VERSION_LABEL`     | `v2.36`                            | Picker label; defaults to `v<id>` for lines and tags, `main` for main.           |
+| `DOCS_VERSION_REF`       | `release/2.36`                     | The coder/coder ref, recorded for source links.                                  |
+| `DOCS_VERSION_CHANNEL`   | `stable`                           | Optional; one of the `DocVersion` channels.                                      |
+| `DOCS_VERSION_ROOT`      | `1`                                | Set only for the mainline line: built at the root (`latest: true`).              |
+| `DOCS_BASE_PATH`         | `/beta-docs`                       | Optional Next `basePath`; empty means none.                                      |
+| `DOCS_ROOT`              | `/work/content/docs`               | The docs tree to sync.                                                           |
+| `DOCS_SOURCE_REPO`       | `https://github.com/coder/coder`   | Repository for "edit this page" source links.                                    |
+| `DOCS_ENGINE_SHA`        | 40-hex                             | The docs-engine commit doing the build.                                          |
+| `DOCS_PUBLISH`           | `1`                                | Set only by the publisher; see "The corpus guard" below.                         |
+| `DOCS_OG_IMAGE_ENDPOINT` | `https://coder.com/api/dynamic-og` | Optional; the social-card image generator; see "Social cards" below.             |
+| `DOCS_SITE_URL`          | `https://coder.com/beta-docs`      | Optional; the public origin plus base path, for `og:url` and the canonical link. |
 
 A local single-version build, against a real coder/coder clone:
 
@@ -292,6 +292,14 @@ Generating the images at build time was the alternative and is the wrong shape f
 `DOCS_SITE_URL` is the public origin plus base path, `https://coder.com/beta-docs`, and it is the only thing that can tell a static export where its pages are actually served; `og:url` is omitted without it.
 A Vercel preview builds the same export at its own deployment URL, so it names that instead (`scripts/site-url.mjs`), and `og:url` on a preview page points at the preview.
 A build with no endpoint emits no card tags at all.
+
+### Canonical links and indexing
+
+Every version serves the same page at the same slug, so a crawler sees `/@2.36/admin/users/` and `/@main/admin/users/` as copies of `/admin/users/`.
+Each page therefore carries `<link rel="canonical">` naming the mainline, unprefixed URL for its slug, `${DOCS_SITE_URL}/<slug>/`, on every version including `main`, which is the rule the classic docs site follows.
+Every version that is not the root also carries `<meta name="robots" content="noindex, follow">`, so only the mainline enters the index while the links on every copy are still crawled.
+Unlike `og:url`, the canonical always names `DOCS_SITE_URL` itself, never a Vercel preview's own URL: a preview is a copy of the public site, and its canonical says so.
+Without `DOCS_SITE_URL` a page carries neither tag (`packages/docs-next/src/seo.ts`).
 That is what the offline export does: an air-gapped reader cannot reach coder.com, and a card pointing at an image they cannot load is worse than no card.
 
 ### The beta banner

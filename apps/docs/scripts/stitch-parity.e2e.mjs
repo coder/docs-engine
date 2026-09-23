@@ -271,12 +271,16 @@ test(
     const archivedUsersHtmlRel = path.join("@0.1", "admin", "users", "index.html");
     const adminHtmlRel = path.join("admin", "index.html");
     const archivedAdminHtmlRel = path.join("@0.1", "admin", "index.html");
+    const homeHtmlRel = "index.html";
+    const archivedHomeHtmlRel = path.join("@0.1", "index.html");
     const captured = new Map();
     const capture = new Set([
       usersHtmlRel,
       archivedUsersHtmlRel,
       adminHtmlRel,
       archivedAdminHtmlRel,
+      homeHtmlRel,
+      archivedHomeHtmlRel,
     ]);
     const missing = [];
     let referenceCount = 0;
@@ -392,6 +396,28 @@ test(
       usersHtml,
       /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/admin\/users\/"/,
     );
+
+    // Canonical and indexing: every version serves the same page at the same
+    // slug, so both copies name the mainline URL as canonical (`og:url` above
+    // keeps naming the page's own URL), and only the archived copy is
+    // `noindex, follow`, so the root pass alone enters the index.
+    const canonicalUsers =
+      /<link rel="canonical" href="https:\/\/example\.test\/beta-docs\/admin\/users\/"\/?>/;
+    assert.match(usersHtml, canonicalUsers);
+    assert.match(archivedUsersHtml, canonicalUsers);
+    assert.doesNotMatch(usersHtml, /<link rel="canonical" href="[^"]*@0\.1/);
+    assert.doesNotMatch(archivedUsersHtml, /<link rel="canonical" href="[^"]*@0\.1/);
+    assert.match(archivedUsersHtml, /<meta name="robots" content="noindex, follow"\/?>/);
+    assert.doesNotMatch(usersHtml, /<meta name="robots"/);
+    // The home page of each version is canonical to the site home.
+    const canonicalHome = /<link rel="canonical" href="https:\/\/example\.test\/beta-docs\/"\/?>/;
+    assert.match(captured.get(homeHtmlRel), canonicalHome);
+    assert.match(captured.get(archivedHomeHtmlRel), canonicalHome);
+    assert.match(
+      captured.get(archivedHomeHtmlRel),
+      /<meta name="robots" content="noindex, follow"\/?>/,
+    );
+    assert.doesNotMatch(captured.get(homeHtmlRel), /<meta name="robots"/);
 
     // The banner is runtime-fed: the built page carries its mount and none of
     // its text, so a page opened without /versions.json shows nothing. Both
