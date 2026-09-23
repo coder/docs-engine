@@ -33,3 +33,11 @@ test("HomeLink is a same-tab anchor with the host as its visible label", () => {
   );
   assert.equal(link.querySelector("svg"), null);
 });
+
+test("HomeLink keeps a target at least 24 px tall around its small label", () => {
+  const out = renderToStaticMarkup(<HomeLink href="https://coder.com/" className="text-xs" />);
+  const cls = out.match(/class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+  for (const c of ["inline-flex", "min-h-6", "items-center"]) {
+    assert.ok(cls.includes(c), `expected class ${c} in ${cls.join(" ")}`);
+  }
+});
