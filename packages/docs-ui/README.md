@@ -14,6 +14,9 @@ This is the presentation layer the renderer mounts around synced content: no bui
 - `coder-mark` is the Coder brand mark (`CoderMark`), an inline SVG that inherits `currentColor` so it adapts to light and dark themes.
 - `copyright` is the legal footer notice (`Copyright`), which renders "© {year} Coder Technologies. All Rights Reserved."
   The host injects the `year` (the build-time year for a live site, or a pinned year for a frozen offline export) so the component stays pure.
+- `not-found-page` is the shared 404 body (`NotFoundPage`): coder.com's 404 backdrop (`NOT_FOUND_ARTWORK_PATH`, shipped by `@coder/docs-theme` under `assets/brand/`) with the status code over it, the "Page not found" heading, one sentence, and a link to the docs home beside a `SearchButton`.
+  It is the body only; `NotFoundDocsPage` in `@coder/docs-next` frames it in fumadocs' page container, and each app's `app/not-found.tsx` renders that inside its docs shell, passing the finished `homeHref` and `imageSrc` (base path and version prefix applied), since this package never imports `next/*`.
+- `search-button` is `SearchButton`, a client button that opens the Fumadocs search dialog and shows its hotkey; it renders nothing when the provider disabled search.
 - `version-switcher` is the docs `VersionSwitcher`: a disclosure dropdown styled like the Fumadocs sidebar product switcher but without item icons, flagging each version's support-line `channel` badge.
   It is presentational (the host resolves each option's `href` and `current` flag) and opens without JavaScript (a native `<details>`).
 - `runtime-version-switcher` is `RuntimeVersionSwitcher`, the same switcher fed at runtime from the router's `/versions.json` (one fetch, shared with the beta banner).

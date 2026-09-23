@@ -28,6 +28,8 @@ export {
 export { OSTab, detectOS } from "./os-tab.js";
 export { CoderMark } from "./coder-mark.js";
 export { ErrorPage } from "./error-page.js";
+export { NOT_FOUND_ARTWORK_PATH, NotFoundPage } from "./not-found-page.js";
+export { SearchButton } from "./search-button.js";
 export { Copyright } from "./copyright.js";
 export { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";
 export {

@@ -24,6 +24,7 @@ The theme references host-owned resources it deliberately does not ship:
 - **Screenshot backdrops.** `.doc-image-frame` loads `/brand/screenshot-bg-light.webp` and `/brand/screenshot-bg-dark.webp` — the brand supergraphic's partial crops, which ship in this package under `assets/brand/`.
   Copy them to the site root's `public/brand/` (the app sync scripts copy them beside the favicons); a host that skips the copy still renders a token-derived gradient fallback beneath the missing layer.
   Swap the art by overriding `--docs-screenshot-backdrop` and `--docs-screenshot-backdrop-dark` with `url(...)` values the host serves itself.
+- **404 artwork.** `assets/brand/404-bg.webp` is coder.com's 404 backdrop (its `src/assets/images/404-bg.png`, re-encoded as WebP at half its 4320 px width, since the 1.2 MB PNG is a plain gradient), which `NotFoundPage` in `@coder/docs-ui` shows at `/brand/404-bg.webp`; the same `public/brand/` copy serves it.
 - **Fonts.** The stack is `Geist Variable` / `Geist Mono Variable` with a system fallback.
   The theme ships no font files, so the app must load the faces or the fallback applies.
   `apps/docs` and `apps/offlinedocs` import `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` in their `global.css`.

@@ -21,6 +21,8 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
 - `baseOptions()` is `createBaseOptions()` with no overrides.
 - `createDocsPage(source)` returns the catch-all route module: `{ Page, generateStaticParams, generateMetadata, dynamicParams }`.
   `Page` is an async server component; `dynamicParams` is `false` for a static export.
+- `NotFoundDocsPage({ homeHref, imageSrc })` is the not-found page framed like a docs page: fumadocs' `DocsPage` container with no breadcrumb, table of contents, or footer around the `@coder/docs-ui` `NotFoundPage` body.
+  Each app's `app/not-found.tsx` renders it inside its docs shell, so the exported `_not-found/index.html` and `404.html` keep the sidebar and the nav.
 - `createDocsSearchRoute(source)` returns `{ GET, revalidate }` for the search route.
   `GET` is the static Orama index writer; `revalidate` is `false`.
 - `DocsShell({ source, children, options?, sidebarBanner?, topBanner?, copyrightYear?, homeUrl?, context?, providerOptions? })` composes `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the `@coder/docs-ui` `Copyright` notice in the sidebar footer.
