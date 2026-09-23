@@ -14,6 +14,7 @@ import { readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
 import { relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -418,46 +419,59 @@ test(
     // and the version prefix both apply; v0.1 must stay inside /@0.1). A page
     // without state, admin/index.md, shows no pills of its own, in the
     // sidebar or under its title.
-    const sidebarItem = (html, href) =>
-      new RegExp(`<a [^>]*href="${href}/?"[^>]*>((?!</a>)[\\s\\S])*?</a>`).exec(html)?.[0] ?? "";
-    const usersItem = sidebarItem(usersHtml, "/admin/users");
-    assert.ok(usersItem, "the sidebar lists admin/users");
-    assert.match(
-      usersItem,
-      /<span class="docs-state-pill" data-state="premium" data-tone="purple" data-variant="sidebar" aria-label="Premium">Premium<\/span><\/a>$/,
-      "the sidebar item ends with the Premium pill",
+    const dom = (html) => new JSDOM(html).window.document;
+    const [usersDoc, archivedUsersDoc, adminDoc] = [usersHtml, archivedUsersHtml, adminHtml].map(
+      dom,
     );
-    assert.doesNotMatch(usersItem, /<a [^>]*docs-state-pill/, "the sidebar pill is not a link");
-    const titlePills = (html) =>
-      /<div class="docs-state-pills" data-state-pills="title">((?!<\/div>)[\s\S])*<\/div>/.exec(
-        html,
-      )?.[0] ?? "";
-    const usersPills = titlePills(usersHtml);
+    const sameHref = (el, href) => el.getAttribute("href")?.replace(/\/$/, "") === href;
+    const sidebarItem = (doc, href) =>
+      [...doc.querySelectorAll("#nd-sidebar a")].find((a) => sameHref(a, href));
+    const usersItem = sidebarItem(usersDoc, "/admin/users");
+    assert.ok(usersItem, "the sidebar lists admin/users");
+    const sidebarPill = usersItem.lastChild;
+    assert.equal(sidebarPill?.nodeName, "SPAN", "the sidebar item ends with a plain span pill");
+    assert.equal(sidebarPill.className, "docs-state-pill");
+    assert.equal(sidebarPill.dataset.state, "premium");
+    assert.equal(sidebarPill.dataset.tone, "purple");
+    assert.equal(sidebarPill.dataset.variant, "sidebar");
+    assert.equal(sidebarPill.getAttribute("aria-label"), "Premium");
+    assert.equal(sidebarPill.textContent, "Premium");
+    assert.equal(usersItem.querySelector("a"), null, "the sidebar pill is not a link");
+    const titlePills = (doc) => doc.querySelector('[data-state-pills="title"]');
+    const usersPills = titlePills(usersDoc);
     assert.ok(usersPills, "the premium page shows pills under its title");
-    assert.match(
-      usersHtml,
-      /<\/h1><div class="docs-state-pills" data-state-pills="title">/,
+    assert.equal(usersPills.className, "docs-state-pills");
+    assert.equal(
+      usersPills.previousElementSibling?.tagName,
+      "H1",
       "the pills follow the title directly",
     );
-    const usersPill = /<a [^>]*>Premium<\/a>/.exec(usersPills)?.[0] ?? "";
-    assert.ok(usersPill, "the Premium pill under the title is a link");
-    assert.match(usersPill, /href="\/admin\/licensing\/?"/, "it links to the licensing page");
-    assert.match(usersPill, /class="docs-state-pill"/);
-    assert.match(usersPill, /data-state="premium" data-tone="purple" data-variant="title"/);
-    assert.doesNotMatch(usersPill, /target=/, "the pill stays in this tab");
-    const archivedPill = /<a [^>]*>Premium<\/a>/.exec(titlePills(archivedUsersHtml))?.[0] ?? "";
-    assert.match(
-      archivedPill,
-      /href="\/@0\.1\/admin\/licensing\/?"/,
+    const usersPill = usersPills.querySelector('[data-state="premium"]');
+    assert.equal(usersPill?.tagName, "A", "the Premium pill under the title is a link");
+    assert.ok(sameHref(usersPill, "/admin/licensing"), "it links to the licensing page");
+    assert.equal(usersPill.className, "docs-state-pill");
+    assert.equal(usersPill.dataset.tone, "purple");
+    assert.equal(usersPill.dataset.variant, "title");
+    assert.equal(usersPill.textContent, "Premium");
+    assert.equal(usersPill.hasAttribute("target"), false, "the pill stays in this tab");
+    const archivedPill = titlePills(archivedUsersDoc)?.querySelector('[data-state="premium"]');
+    assert.equal(archivedPill?.tagName, "A");
+    assert.ok(
+      sameHref(archivedPill, "/@0.1/admin/licensing"),
       "an archived page's pill links inside its own version",
     );
-    assert.doesNotMatch(adminHtml, /data-state-pills/, "a page without state shows no title pills");
-    const adminItem = sidebarItem(adminHtml, "/admin");
+    assert.equal(titlePills(adminDoc), null, "a page without state shows no title pills");
+    const adminItem = sidebarItem(adminDoc, "/admin");
     assert.ok(adminItem, "the sidebar lists admin");
-    assert.doesNotMatch(adminItem, /docs-state-pill/, "a page without state has no sidebar pill");
-    assert.match(
-      sidebarItem(adminHtml, "/admin/users"),
-      /data-state="premium"/,
+    assert.equal(
+      adminItem.querySelector(".docs-state-pill"),
+      null,
+      "a page without state has no sidebar pill",
+    );
+    assert.ok(
+      sidebarItem(adminDoc, "/admin/users")?.querySelector(
+        '.docs-state-pill[data-state="premium"]',
+      ),
       "the pill on another page's sidebar item still shows",
     );
 
