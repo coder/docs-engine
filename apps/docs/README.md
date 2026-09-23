@@ -368,7 +368,9 @@ The emergency tag republish (`republish-lines.yml` with `tags: true`) rewrites a
 ### Client-side navigation on a static host
 
 Both apps unset `NEXT_DEPLOYMENT_ID` in `next.config.mjs` before Next reads its config.
-Vercel's build image sets it, and with it present Next 16 leaves the build id out of every navigation payload and expects a Next server to send the deployment id in a response header, which the static deployment, the router, and the archive never do; the client then rejects every payload and reloads the page on each click.
+Vercel's build image sets it, and with it present Next 16 leaves the build id out of every navigation payload and expects a Next server to send the deployment id in a response header, which the static deployment and the archive never do; the client then rejects every payload and reloads the page on each click.
+The router unsets it too, in `next.config.ts`, for the opposite reason: it is a Next server, so with the variable present it stamps its own deployment id on every payload it serves, the client finds that id instead of the build id it expects, and the page reloads.
+That reload also drops a URL's `#fragment`, so a search result for a heading opened the page at its top.
 The stitch e2e builds with the variable set and asserts every payload names its build id.
 Navigation is client-side within one version's build; the version switcher is a document load, because each version is its own build.
 The switcher's list also comes from outside the build: a per-version build knows only its own version, so `RuntimeVersionSwitcher` renders that one entry and then replaces the list with the router's `/versions.json` (the same fetch the banner uses) once it answers.

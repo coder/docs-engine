@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
-import { createProcessor } from "@mdx-js/mdx";
+import { createProcessor, run } from "@mdx-js/mdx";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { applyMdxPreset } from "fumadocs-mdx/config";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as runtime from "react/jsx-runtime";
 import { createDocsSearchRoute, toSearchText } from "./search.js";
 import type { DocsSource } from "./types.js";
 
@@ -56,6 +59,53 @@ function collectStrings(value: unknown, out: string[] = []): string[] {
   }
   return out;
 }
+
+async function renderHeadingIds(md: string): Promise<string[]> {
+  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+  const processor = createProcessor({ ...resolved, format: "md", outputFormat: "function-body" });
+  const file = await processor.process({ value: md, path: "e2e.md" });
+  const { default: Content } = await run(String(file), { ...runtime, baseUrl: import.meta.url });
+  const html = renderToStaticMarkup(createElement(Content));
+  return [...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map((match) => match[1] as string);
+}
+
+type IndexedDoc = { type: string; url: string; content: string };
+
+function indexedDocs(index: unknown): IndexedDoc[] {
+  return Object.values((index as { docs: { docs: Record<string, IndexedDoc> } }).docs.docs);
+}
+
+test("e2e: a heading result links to the anchor the rendered page gives that heading", async () => {
+  const md = [
+    "# Guide",
+    "",
+    "Intro.",
+    "",
+    "## Access URL",
+    "",
+    "Where the server is reached.",
+    "",
+    "## The `--experiments` flag",
+    "",
+    "Turns experiments on.",
+    "",
+    "### Access URL",
+    "",
+    "A repeated heading text.",
+    "",
+  ].join("\n");
+  const renderedIds = await renderHeadingIds(md);
+  assert.deepEqual(renderedIds, ["guide", "access-url", "the---experiments-flag", "access-url-1"]);
+
+  const docs = indexedDocs(await exportIndex(await compileToStructuredData(md)));
+  const headingUrls = docs.filter((doc) => doc.type === "heading").map((doc) => doc.url);
+  assert.deepEqual(
+    headingUrls,
+    renderedIds.map((id) => `/guide#${id}`),
+  );
+  const underRepeat = docs.find((doc) => doc.content === "A repeated heading text.");
+  assert.equal(underRepeat?.url, "/guide#access-url-1");
+});
 
 // The security invariant: no indexed string may contain a RAW '<' — entities
 // (`&lt;`) are allowed and inert, because the dialog's remark pass decodes a
