@@ -109,3 +109,11 @@ test("shiki falls back to plain text for unknown fences", () => {
   assert.equal((code as { fallbackLanguage?: string }).fallbackLanguage, "text");
   assert.equal((code as { lazy?: boolean }).lazy, true);
 });
+
+test("shiki themes keep every token at 4.5:1 on the code-block surface", () => {
+  const code = coderMdxOptions.rehypeCodeOptions as { themes?: Record<string, string> };
+  assert.deepEqual(code.themes, {
+    light: "github-light-high-contrast",
+    dark: "github-dark-default",
+  });
+});

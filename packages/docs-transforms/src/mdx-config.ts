@@ -237,7 +237,7 @@ export function createCoderMdxOptions({
     rehypeCodeOptions: {
       lazy: true,
       fallbackLanguage: "text",
-      themes: { light: "github-light", dark: "github-dark" },
+      themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
     },
   };
 }
