@@ -257,6 +257,36 @@ async function assertRoundTrip(out, { id, root }) {
     [],
     "every archive object has a real content type",
   );
+  const cssPaths = files.filter(
+    (f) => f.startsWith("beta-docs/@0.1/_next/static/") && f.endsWith(".css"),
+  );
+  const css = (await Promise.all(cssPaths.map((f) => readFile(path.join(out, f), "utf8")))).join(
+    "\n",
+  );
+  for (const family of ["Geist Variable", "Geist Mono Variable"]) {
+    assert.match(
+      css,
+      new RegExp(`@font-face\\{[^}]*font-family:["']?${family}["']?[;}]`),
+      `the built CSS declares @font-face for ${family}`,
+    );
+  }
+  const fontFiles = files.filter((f) => f.endsWith(".woff2"));
+  assert.ok(fontFiles.length > 0, "at least one .woff2 lands in the archive");
+  for (const cssPath of cssPaths) {
+    const body = await readFile(path.join(out, cssPath), "utf8");
+    for (const ref of body.matchAll(/url\(([^)]*\.woff2)\)/g)) {
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(cssPath), ref[1]));
+      assert.ok(files.includes(resolved), `${ref[1]} in ${cssPath} names an archived file`);
+    }
+  }
+  for (const f of fontFiles) {
+    assert.ok(f.startsWith("beta-docs/@0.1/_next/static/"), `${f} lives under the asset prefix`);
+    assert.equal(
+      index.files.find((entry) => entry.path === f)?.contentType,
+      "font/woff2",
+      `${f} is typed as a font`,
+    );
+  }
   await assertRoundTrip(out, { id: "0.1", root: false });
 }
 

@@ -3,6 +3,9 @@
 @import "fumadocs-ui/css/preset.css";
 @import "@coder/docs-theme";
 
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
 /* The engine's React components carry Tailwind classes in their compiled
  * dists, which live outside Tailwind's default scan scope (node_modules), so
  * their utilities are never generated without explicit sources. The popover

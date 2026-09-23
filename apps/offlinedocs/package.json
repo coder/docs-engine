@@ -27,6 +27,8 @@
     "@coder/docs-theme": "workspace:*",
     "@coder/docs-transforms": "workspace:*",
     "@coder/docs-ui": "workspace:*",
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
     "fumadocs-core": "catalog:",
     "fumadocs-mdx": "catalog:",
     "fumadocs-ui": "catalog:",
