@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { StateBadgeLinks } from "@coder/docs-ui";
-import { DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
+import { DocsPage } from "fumadocs-ui/layouts/docs/page";
+import { renderToStaticMarkup } from "react-dom/server";
 import { DocsArticle } from "./article.js";
 import { InlineToc } from "./inline-toc.js";
+import { DocsShell } from "./shell.js";
 import { docsPageSlots, tableOfContent } from "./toc-options.js";
+import type { DocsPageData, DocsSource } from "./types.js";
 
-// The article's element tree is inspected without rendering it: `DocsPage`
-// itself needs the layout contexts `DocsShell` provides, and `shell.test.tsx`
-// covers the rendered markup.
+// These first tests inspect the article's element tree without rendering it;
+// `shell.test.tsx` covers the TOC in the rendered markup. The state pill tests
+// further down render the article.
 type PageElement = {
   type: unknown;
   props: {
@@ -57,39 +60,51 @@ test("the page's toc_depth raises the cap for both lists at once", () => {
   assert.equal(inline?.props?.items, element.props.toc);
 });
 
+// The pills are asserted on the rendered page: `DocsPage` reads the layout
+// contexts `DocsShell` provides, so the article renders inside the shell, and
+// its markup is parsed by the jsdom test/jsdom-setup.mjs installs.
+const noFiles: VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[] = [];
+const shellSource: DocsSource = loader({ baseUrl: "/", source: { files: noFiles } });
+
+function renderArticle(props: Omit<Parameters<typeof DocsArticle>[0], "children">) {
+  const html = renderToStaticMarkup(
+    <DocsShell source={shellSource}>
+      <DocsArticle {...props}>{null}</DocsArticle>
+    </DocsShell>,
+  );
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  return template.content;
+}
+
 test("a page's states render as title pills directly under the h1, with the version's links", () => {
-  const hasRoute = (route: string) => route === "admin/licensing";
-  const element = DocsArticle({
+  const root = renderArticle({
     page: { title: "Users", toc, state: ["premium", "beta"] },
     markdownUrl: "/admin/users.md",
     versionBase: "/@2.36",
-    hasRoute,
-    children: null,
-  }) as unknown as PageElement;
-  const children = element.props.children ?? [];
-  const title = children.findIndex((child) => child?.type === DocsTitle);
-  const pills = children.findIndex((child) => child?.type === StateBadgeLinks);
-  assert.ok(title >= 0, "the title is a child of DocsPage");
-  assert.equal(pills, title + 1, "the pills follow the title directly");
-  const props = children[pills]?.props as
-    | { states?: unknown; versionBase?: unknown; hasRoute?: unknown }
-    | undefined;
-  assert.deepEqual(props?.states, ["premium", "beta"]);
-  assert.equal(props?.versionBase, "/@2.36");
-  assert.equal(props?.hasRoute, hasRoute);
+    hasRoute: (route) => route === "admin/licensing",
+  });
+  const title = root.querySelector("h1");
+  assert.equal(title?.textContent, "Users");
+  const pills = title?.nextElementSibling;
+  assert.equal(pills?.getAttribute("data-state-pills"), "title", "the pills follow the title");
+  const premium = pills?.querySelector('[data-state="premium"]');
+  assert.equal(premium?.tagName, "A");
+  assert.equal(premium?.getAttribute("href"), "/@2.36/admin/licensing");
+  assert.equal(premium?.textContent, "Premium");
+  const beta = pills?.querySelector('[data-state="beta"]');
+  assert.equal(beta?.tagName, "SPAN", "the version holds no feature-stages page");
+  assert.equal(beta?.textContent, "Beta");
 });
 
 test("a page without state renders no pills element at all", () => {
   for (const state of [undefined, []]) {
-    const element = DocsArticle({
+    const root = renderArticle({
       page: { title: "Users", toc, state },
       markdownUrl: "/admin/users.md",
-      children: null,
-    }) as unknown as PageElement;
-    assert.equal(
-      element.props.children?.some((child) => child?.type === StateBadgeLinks),
-      false,
-      JSON.stringify(state),
-    );
+    });
+    assert.ok(root.querySelector("h1"), "the article rendered");
+    assert.equal(root.querySelector("[data-state-pills]"), null, JSON.stringify(state));
+    assert.equal(root.querySelector(".docs-state-pill"), null, JSON.stringify(state));
   }
 });

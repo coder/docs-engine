@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DocVersion } from "@coder/docs-config";
+import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
+import { renderToStaticMarkup } from "react-dom/server";
 import { DocsArticle } from "./article.js";
-import type { DocsSource } from "./types.js";
+import { DocsShell } from "./shell.js";
+import type { DocsPageData, DocsSource } from "./types.js";
 import { createVersionedDocs } from "./versioned.js";
 
 const versions: DocVersion[] = [
@@ -132,29 +135,55 @@ test("a page carries no card tags when no image endpoint is configured", async (
   assert.ok(!("twitter" in metadata), "expected no twitter key");
 });
 
-test("a versioned page tells the article its version prefix and which routes the version holds", async () => {
-  const page = { slugs: ["guide"], data: { title: "Guide", toc: [], state: ["beta"] } };
-  const withPage = (id: string) =>
-    ({
-      ...sources[id],
-      getPage: (slug?: string[]) => ((slug ?? []).join("/") === "guide" ? page : undefined),
-    }) as unknown as DocsSource;
-  const route = createVersionedDocs({ versions, source: withPage });
-  const archived = (await route.Page({
-    params: Promise.resolve({ slug: ["@2.19", "guide"] }),
-  })) as {
-    props: {
-      versionBase?: string;
-      hasRoute?: (route: string) => boolean;
-      page?: { state?: unknown };
-    };
-  };
-  assert.equal(archived.props.versionBase, "/@2.19");
-  assert.deepEqual(archived.props.page?.state, ["beta"]);
-  assert.equal(archived.props.hasRoute?.("guide"), true);
-  assert.equal(archived.props.hasRoute?.("admin/licensing"), false);
-  const latest = (await route.Page({ params: Promise.resolve({ slug: ["guide"] }) })) as {
-    props: { versionBase?: string };
-  };
-  assert.equal(latest.props.versionBase, "/");
+// One real loader per version, each with its own base URL the way the apps
+// build them. The rendered page (inside the shell, whose layout contexts
+// `DocsPage` needs) is parsed by the jsdom test/jsdom-setup.mjs installs.
+type Files = VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[];
+const body = () => <p>page content</p>;
+const pageFile = (path: string, state?: string[]): Files[number] => ({
+  type: "page",
+  path,
+  data: { title: path, body, toc: [], state },
+});
+const stateSources: Record<string, DocsSource> = {
+  "2.20": loader({
+    baseUrl: "/",
+    source: { files: [pageFile("guide.md", ["premium"]), pageFile("admin/licensing.md")] },
+  }),
+  "2.19": loader({
+    baseUrl: "/@2.19",
+    source: {
+      files: [
+        pageFile("guide.md", ["premium", "beta"]),
+        pageFile("install/releases/feature-stages.md"),
+      ],
+    },
+  }),
+};
+
+async function titlePills(slug: string[]) {
+  const route = createVersionedDocs({ versions, source: (id) => stateSources[id] });
+  const page = await route.Page({ params: Promise.resolve({ slug }) });
+  const source = stateSources[slug[0] === "@2.19" ? "2.19" : "2.20"];
+  assert.ok(source);
+  const template = document.createElement("template");
+  template.innerHTML = renderToStaticMarkup(<DocsShell source={source}>{page}</DocsShell>);
+  const pills = template.content.querySelector("h1")?.nextElementSibling;
+  assert.equal(pills?.getAttribute("data-state-pills"), "title");
+  return pills;
+}
+
+test("a versioned page links its state pills inside its own version, to pages that version holds", async () => {
+  const archived = await titlePills(["@2.19", "guide"]);
+  const beta = archived?.querySelector('[data-state="beta"]');
+  assert.equal(beta?.tagName, "A");
+  assert.equal(beta?.getAttribute("href"), "/@2.19/install/releases/feature-stages");
+  const premium = archived?.querySelector('[data-state="premium"]');
+  assert.equal(premium?.tagName, "SPAN", "v2.19 holds no licensing page");
+
+  const latest = await titlePills(["guide"]);
+  const latestPremium = latest?.querySelector('[data-state="premium"]');
+  assert.equal(latestPremium?.tagName, "A");
+  assert.equal(latestPremium?.getAttribute("href"), "/admin/licensing");
+  assert.equal(latest?.querySelector('[data-state="beta"]'), null);
 });
