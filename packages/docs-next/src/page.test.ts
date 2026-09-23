@@ -54,3 +54,13 @@ test("the twin of the home page is index.md, and the base path is optional", asy
     "/admin/users.md",
   );
 });
+
+test("a root-served page tells the article it has no version prefix and which routes exist", async () => {
+  const { Page } = createDocsPage(mockSource(["admin", "licensing"]));
+  const element = (await Page({ params: Promise.resolve({ slug: ["admin", "licensing"] }) })) as {
+    props: { versionBase?: string; hasRoute?: (route: string) => boolean };
+  };
+  assert.equal(element.props.versionBase, "");
+  assert.equal(element.props.hasRoute?.("admin/licensing"), true);
+  assert.equal(element.props.hasRoute?.("install/releases/feature-stages"), false);
+});

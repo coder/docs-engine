@@ -131,3 +131,30 @@ test("a page carries no card tags when no image endpoint is configured", async (
   assert.ok(!("openGraph" in metadata), "expected no openGraph key");
   assert.ok(!("twitter" in metadata), "expected no twitter key");
 });
+
+test("a versioned page tells the article its version prefix and which routes the version holds", async () => {
+  const page = { slugs: ["guide"], data: { title: "Guide", toc: [], state: ["beta"] } };
+  const withPage = (id: string) =>
+    ({
+      ...sources[id],
+      getPage: (slug?: string[]) => ((slug ?? []).join("/") === "guide" ? page : undefined),
+    }) as unknown as DocsSource;
+  const route = createVersionedDocs({ versions, source: withPage });
+  const archived = (await route.Page({
+    params: Promise.resolve({ slug: ["@2.19", "guide"] }),
+  })) as {
+    props: {
+      versionBase?: string;
+      hasRoute?: (route: string) => boolean;
+      page?: { state?: unknown };
+    };
+  };
+  assert.equal(archived.props.versionBase, "/@2.19");
+  assert.deepEqual(archived.props.page?.state, ["beta"]);
+  assert.equal(archived.props.hasRoute?.("guide"), true);
+  assert.equal(archived.props.hasRoute?.("admin/licensing"), false);
+  const latest = (await route.Page({ params: Promise.resolve({ slug: ["guide"] }) })) as {
+    props: { versionBase?: string };
+  };
+  assert.equal(latest.props.versionBase, "/");
+});

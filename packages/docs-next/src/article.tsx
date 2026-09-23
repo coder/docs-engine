@@ -1,3 +1,4 @@
+import { StateBadges } from "@coder/docs-ui";
 import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import type { ReactElement, ReactNode } from "react";
 import { InlineToc } from "./inline-toc.js";
@@ -17,17 +18,31 @@ import type { DocsPageData } from "./types.js";
  * off here; `InlineToc` takes its place under the title (its docstring has the
  * reasoning). The sidebar TOC on wide screens is untouched. Both lists read
  * one table of contents, filtered once by `pageToc` to the page's `toc_depth`.
+ *
+ * A page with manifest states (`["premium"]`, ...) shows them as pills right
+ * under the title, each linking to the page that explains the term within the
+ * version being read: `versionBase` is the version's URL prefix and `hasRoute`
+ * says whether that version holds the target page (refer to `StateBadges`).
  */
 export function DocsArticle({
   page,
   markdownUrl,
   pageActions,
+  versionBase,
+  hasRoute,
   children,
 }: {
-  page: Pick<DocsPageData, "title" | "description" | "toc" | "toc_depth" | "full" | "source_url">;
+  page: Pick<
+    DocsPageData,
+    "title" | "description" | "toc" | "toc_depth" | "full" | "source_url" | "state"
+  >;
   /** The page's markdown twin, root-relative and carrying the base path. */
   markdownUrl: string;
   pageActions?: PageActionsOption;
+  /** The version's URL prefix, as the loader's `baseUrl` has it (`""`, `"/"`, or `/@2.36`). */
+  versionBase?: string;
+  /** Whether the version holds a page at this unprefixed route. */
+  hasRoute?: (route: string) => boolean;
   /** The rendered MDX body. */
   children: ReactNode;
 }): ReactElement {
@@ -41,6 +56,14 @@ export function DocsArticle({
       slots={docsPageSlots}
     >
       <DocsTitle>{page.title}</DocsTitle>
+      {page.state && page.state.length > 0 ? (
+        <StateBadges
+          states={page.state}
+          variant="title"
+          versionBase={versionBase}
+          hasRoute={hasRoute}
+        />
+      ) : null}
       <PageHeader
         description={page.description}
         markdownUrl={markdownUrl}
