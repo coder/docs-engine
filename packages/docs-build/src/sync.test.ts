@@ -893,10 +893,14 @@ for (const [label, value] of [
 // The manifest is the only source of a page's state: the fixture puts it on
 // the manifest node, and the sync writes it as a JSON array (a valid YAML flow
 // sequence) so the page schema reads back exactly the manifest's list.
-function statefulSource(state: unknown, path = "gated.md"): DocSource {
+function statefulSource(
+  state: unknown,
+  path = "gated.md",
+  content = "# Gated\n\nBody\n",
+): DocSource {
   return {
     files: [
-      { path, content: "# Gated\n\nBody\n" },
+      { path, content },
       { path: "plain.md", content: "# Plain\n\nBody\n" },
     ],
     manifest: {
@@ -912,9 +916,11 @@ function statefulSource(state: unknown, path = "gated.md"): DocSource {
 }
 
 test("sync writes a page's manifest state after premium_callout, and nothing for a page without it", async () => {
-  const src = statefulSource(["premium", "beta"]);
-  (src.files[0] as { content: string }).content =
-    "---\npremium_callout: Needs **Premium**.\n---\n\n# Gated\n\nBody\n";
+  const src = statefulSource(
+    ["premium", "beta"],
+    "gated.md",
+    "---\npremium_callout: Needs **Premium**.\n---\n\n# Gated\n\nBody\n",
+  );
   await syncDocSource(src, { contentDir, publicDir });
   const gated = await read("gated.md");
   assert.match(gated, /^state: \["premium","beta"\]$/m);
