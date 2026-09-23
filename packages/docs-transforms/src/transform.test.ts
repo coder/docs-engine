@@ -89,6 +89,20 @@ test("normalizeFences keeps a trailing carriage return on the opening fence", ()
   assert.equal(normalizeFences("```JS\r\nx\r\n```\r"), "```js\r\nx\r\n```\r");
 });
 
+test("normalizeFences keeps the indent and the text after the info word", () => {
+  assert.equal(normalizeFences("  ```  JS {1-3}\nx\n  ```"), "  ```js {1-3}\nx\n  ```");
+  assert.equal(normalizeFences('````Go title="a`b"\n````'), '````go title="a`b"\n````');
+  // An info string cut by a line terminator is not a fence, as before.
+  assert.equal(normalizeFences("```JS x\u2028\nENV\n"), "```JS x\u2028\nENV\n");
+});
+
+test("normalizeFences stays linear on a fence line padded with whitespace", () => {
+  const line = `\`\`\`${" ".repeat(100_000)}x\u2028`;
+  const start = performance.now();
+  assert.equal(normalizeFences(line), line);
+  assert.ok(performance.now() - start < 1000);
+});
+
 test("normalizeStepHeadings rewrites 'Step N:' headings and skips fences", () => {
   assert.equal(normalizeStepHeadings("## Step 1: Install"), "## Install [step]");
   assert.equal(normalizeStepHeadings("### step 2: Do it"), "### Do it [step]");

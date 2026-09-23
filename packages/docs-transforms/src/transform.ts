@@ -55,8 +55,16 @@ interface FenceState {
   markerLen: number;
 }
 
+interface FenceMatch {
+  indent: string;
+  marker: string;
+  space: string;
+  info: string;
+  rest: string;
+}
+
 interface FenceScan {
-  match: RegExpExecArray | null;
+  match: FenceMatch | null;
   opening: boolean;
   next: FenceState;
 }
@@ -68,7 +76,7 @@ interface StepResult {
   delim: boolean;
   opening: boolean;
   quotedDelim: boolean;
-  match: RegExpExecArray | null;
+  match: FenceMatch | null;
 }
 
 interface LineInfo {
@@ -78,15 +86,32 @@ interface LineInfo {
   delim: boolean;
   opening: boolean;
   quoted: boolean;
-  match: RegExpExecArray | null;
+  match: FenceMatch | null;
 }
 
 // Track fenced-code state one line at a time; stepFence adds blockquote awareness.
+// Split a fence line into indent, marker, space, info word and rest, one
+// unambiguous run at a time so the scan stays linear.
+function matchFence(line: string): FenceMatch | null {
+  const open = /^(\s*)(```+|~~~+)/.exec(line);
+  if (!open) return null;
+  const afterMarker = line.slice(open[0].length);
+  const space = (/^\s*/.exec(afterMarker) as RegExpExecArray)[0];
+  const afterSpace = afterMarker.slice(space.length);
+  const info = (/^[^\s`]*/.exec(afterSpace) as RegExpExecArray)[0];
+  const rest = afterSpace.slice(info.length);
+  // A trailing \r (a line split on \n alone still carries it) is not a cut;
+  // any other line terminator inside rest means the info word isn't real.
+  const restBeforeCr = rest.endsWith("\r") ? rest.slice(0, -1) : rest;
+  if (/[\n\r\u2028\u2029]/.test(restBeforeCr)) return null;
+  return { indent: open[1] as string, marker: open[2] as string, space, info, rest };
+}
+
 function fenceScan(line: string, state: FenceState): FenceScan {
-  const match = /^(\s*)(```+|~~~+)(\s*)([^\s`]*)([\s\S]*)$/.exec(line);
+  const match = matchFence(line);
   if (!match) return { match: null, opening: false, next: state };
   if (!state.inFence) {
-    const marker = match[2] as string;
+    const marker = match.marker;
     return {
       match,
       opening: true,
@@ -94,8 +119,8 @@ function fenceScan(line: string, state: FenceState): FenceScan {
     };
   }
   // CommonMark close: same marker char, run at least as long as the opener, no info string.
-  const marker = match[2] as string;
-  if (marker[0] === state.marker && marker.length >= state.markerLen && !match[4]) {
+  const marker = match.marker;
+  if (marker[0] === state.marker && marker.length >= state.markerLen && !match.info) {
     return {
       match,
       opening: false,
@@ -253,10 +278,10 @@ function mapProseLinesOutsideHtml(content: string, cb: (line: string) => string)
 // Lowercase and alias opening code-fence language labels for a strict highlighter.
 export function normalizeFences(content: string): string {
   return mapLines(content, (line, info) => {
-    if (info.delim && info.opening && !info.quoted && info.match && info.match[4]) {
+    if (info.delim && info.opening && !info.quoted && info.match?.info) {
       const m = info.match;
-      const lower = (m[4] as string).toLowerCase();
-      return `${m[1] as string}${m[2] as string}${LANG_ALIAS[lower] || lower}${m[5] as string}`;
+      const lower = m.info.toLowerCase();
+      return `${m.indent}${m.marker}${LANG_ALIAS[lower] || lower}${m.rest}`;
     }
     return line;
   });
