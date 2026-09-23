@@ -35,6 +35,20 @@ test("resolveStaticFile maps export URLs to files and refuses to leave the root"
   assert.equal(await resolveStaticFile(root, "/../etc/passwd"), undefined);
 });
 
+test("resolveStaticFile refuses encoded, sibling and malformed escapes", async () => {
+  const parent = await mkdtemp(path.join(tmpdir(), "a11y-"));
+  const root = path.join(parent, "out");
+  await mkdir(root);
+  await writeFile(path.join(parent, "secret.html"), "");
+  await writeFile(path.join(parent, "out-evil.html"), "");
+  assert.equal(await resolveStaticFile(root, "/%2e%2e/secret"), undefined);
+  assert.equal(await resolveStaticFile(root, "/..%2fsecret"), undefined);
+  assert.equal(await resolveStaticFile(root, "/..%5csecret"), undefined);
+  assert.equal(await resolveStaticFile(root, "/../out-evil"), undefined);
+  assert.equal(await resolveStaticFile(`${root}${path.sep}`, "/..%2fout-evil"), undefined);
+  assert.equal(await resolveStaticFile(root, "/%E0%A4%A"), undefined);
+});
+
 test("applyAllowlist passes only named rule and page pairs and reports stale ones", () => {
   const violations = [
     { mode: "light", page: "/", rule: "target-size" },

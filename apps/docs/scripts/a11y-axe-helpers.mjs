@@ -24,10 +24,16 @@ export function parseArgs(argv) {
 }
 
 export async function resolveStaticFile(root, urlPath) {
-  const decoded = decodeURIComponent(urlPath.split("?")[0]);
-  const target = path.resolve(root, `.${decoded}`);
-  if (target !== root && !target.startsWith(root + path.sep)) return undefined;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(new URL(urlPath, "http://localhost").pathname);
+  } catch {
+    return undefined;
+  }
+  const base = path.resolve(root) + path.sep;
+  const target = path.resolve(base, `.${decoded}`);
   for (const candidate of [target, path.join(target, "index.html"), `${target}.html`]) {
+    if (!candidate.startsWith(base)) continue;
     try {
       if ((await stat(candidate)).isFile()) return candidate;
     } catch {}
