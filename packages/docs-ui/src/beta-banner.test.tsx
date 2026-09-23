@@ -4,6 +4,7 @@ import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  BETA_BANNER_HEIGHT_VAR,
   BetaBanner,
   DEFAULT_MESSAGE,
   betaBannerHref,
@@ -521,4 +522,110 @@ test("the banner floats over the content and hides nothing at any width", async 
   assert.doesNotMatch(message?.getAttribute("class") ?? "", /\bhidden\b/, "never hidden");
   const link = container.querySelector('[role="region"] a');
   assert.doesNotMatch(link?.getAttribute("class") ?? "", /\b(hidden|truncate)\b/, "never clipped");
+});
+
+async function renderShownBanner(storage = memoryStorage()) {
+  await act(async () => {
+    root.render(
+      <BetaBanner
+        versionsUrl="/escape.json"
+        version={{ id: "2.36", root: false }}
+        title={null}
+        slug={[]}
+        fetchImpl={fakeFetch(doc)}
+        storage={storage}
+      />,
+    );
+  });
+  await settle();
+  return storage;
+}
+
+function pressEscape(init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", {
+    key: "Escape",
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  act(() => {
+    document.body.dispatchEvent(event);
+  });
+  return event;
+}
+
+test("Escape anywhere on the page dismisses the banner and remembers it", async () => {
+  const storage = await renderShownBanner();
+  assert.ok(container.querySelector('[role="region"]'));
+  pressEscape();
+  assert.equal(container.querySelector('[role="region"]'), null);
+  assert.equal(storage.map.get(betaBannerStorageKey(null)), "1");
+});
+
+test("Escape leaves the banner alone while a dialog is open or the key was already handled", async () => {
+  await renderShownBanner();
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  document.body.appendChild(dialog);
+  try {
+    pressEscape();
+    assert.ok(container.querySelector('[role="region"]'), "an open dialog owns Escape");
+  } finally {
+    dialog.remove();
+  }
+  document.addEventListener("keydown", (event) => event.preventDefault(), {
+    once: true,
+    capture: true,
+  });
+  pressEscape();
+  assert.ok(container.querySelector('[role="region"]'), "a handled Escape is not reused");
+  pressEscape();
+  assert.equal(container.querySelector('[role="region"]'), null);
+});
+
+test("the shown banner reserves its height as scroll padding and releases it on dismissal", async () => {
+  const observers: ResizeObserverCallback[] = [];
+  const RealResizeObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) {
+      observers.push(callback);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  let height = 110;
+  const realRect = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    return this.getAttribute("role") === "region" ? ({ height } as DOMRect) : realRect.call(this);
+  };
+  const html = document.documentElement;
+  try {
+    await renderShownBanner();
+    assert.equal(html.style.getPropertyValue(BETA_BANNER_HEIGHT_VAR), "110px");
+    assert.match(
+      html.style.getPropertyValue("scroll-padding-bottom"),
+      /var\(--beta-banner-height\)/,
+    );
+    assert.match(
+      document.body.style.getPropertyValue("margin-bottom"),
+      /var\(--beta-banner-height\)/,
+    );
+
+    height = 46;
+    act(() => {
+      for (const callback of observers) callback([], {} as ResizeObserver);
+    });
+    assert.equal(html.style.getPropertyValue(BETA_BANNER_HEIGHT_VAR), "46px");
+
+    await act(async () => {
+      (container.querySelector('[role="region"] button') as HTMLButtonElement).click();
+    });
+    assert.equal(html.style.getPropertyValue(BETA_BANNER_HEIGHT_VAR), "");
+    assert.equal(html.style.getPropertyValue("scroll-padding-bottom"), "");
+    assert.equal(document.body.style.getPropertyValue("margin-bottom"), "");
+  } finally {
+    globalThis.ResizeObserver = RealResizeObserver;
+    HTMLElement.prototype.getBoundingClientRect = realRect;
+  }
 });

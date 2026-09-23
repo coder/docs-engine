@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "@phosphor-icons/react/ssr";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { type VersionsDocumentBanner, useVersionsDocument } from "./versions-document-client.js";
 
 /** What a build knows about the version it is rendering. */
@@ -12,6 +12,31 @@ export interface BetaBannerVersion {
 }
 
 const STORAGE_PREFIX = "coder-docs-beta-banner:";
+
+export const BETA_BANNER_HEIGHT_VAR = "--beta-banner-height";
+const RESERVED_SPACE = `calc(var(${BETA_BANNER_HEIGHT_VAR}) + 2rem)`;
+
+function reserveSpaceFor(card: HTMLElement): () => void {
+  const root = card.ownerDocument.documentElement;
+  const body = card.ownerDocument.body;
+  const measure = () => {
+    root.style.setProperty(BETA_BANNER_HEIGHT_VAR, `${card.getBoundingClientRect().height}px`);
+  };
+  measure();
+  root.style.setProperty("scroll-padding-bottom", RESERVED_SPACE);
+  body.style.setProperty("margin-bottom", RESERVED_SPACE);
+  const observer = new ResizeObserver(measure);
+  observer.observe(card);
+  return () => {
+    observer.disconnect();
+    root.style.removeProperty(BETA_BANNER_HEIGHT_VAR);
+    root.style.removeProperty("scroll-padding-bottom");
+    body.style.removeProperty("margin-bottom");
+  };
+}
+
+const OPEN_OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
 /**
  * The lead sentence when the manifest sets no `message`. Exported so the
  * dismissal key's meaning can be asserted against the text readers actually
@@ -222,6 +247,26 @@ export function BetaBanner({
     setDismissedKey(null);
   }
   const dismissed = dismissedKey === key || (banner !== null && readDismissed(store, key));
+  const dismiss = useCallback(() => {
+    writeDismissed(store, key);
+    setDismissedKey(key);
+  }, [store, key]);
+
+  const [card, setCard] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!card) return;
+    const release = reserveSpaceFor(card);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (card.ownerDocument.querySelector(OPEN_OVERLAY)) return;
+      dismiss();
+    };
+    card.ownerDocument.addEventListener("keydown", onKeyDown);
+    return () => {
+      card.ownerDocument.removeEventListener("keydown", onKeyDown);
+      release();
+    };
+  }, [card, dismiss]);
 
   // The `banner === null || version === null` half is redundant with
   // shouldShowBetaBanner above (it already returns false for either) and
@@ -237,6 +282,7 @@ export function BetaBanner({
     // biome-ignore lint/a11y/useSemanticElements: the test suite and this component's accessibility contract target the literal role="region" attribute, not a computed role; a <section aria-label> would compute the same role but silently match neither.
     <div
       role="region"
+      ref={setCard}
       aria-label="Beta documentation notice"
       // Floats over the content at the bottom of the viewport, inside the
       // content column's width, rather than sitting in the flow above the
@@ -244,7 +290,8 @@ export function BetaBanner({
       // anything that takes layout space moves the whole page once per first
       // load and adds its height to a layout that already fills the viewport,
       // which gave short pages a scrollbar. A fixed element takes no space,
-      // so its arrival moves nothing and reserves nothing.
+      // so its arrival moves nothing; what it reserves is scroll padding and a
+      // margin past the end of the page, neither of which moves painted content.
       className="fixed inset-x-4 bottom-4 z-40 mx-auto flex w-fit max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 rounded border border-fd-border bg-fd-accent py-3 pr-12 pl-4 text-sm text-fd-accent-foreground shadow-lg"
     >
       {/*
@@ -272,10 +319,7 @@ export function BetaBanner({
         type="button"
         aria-label="Dismiss the beta documentation notice"
         className="absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
-        onClick={() => {
-          writeDismissed(store, key);
-          setDismissedKey(key);
-        }}
+        onClick={dismiss}
       >
         <X className="size-4" aria-hidden />
       </button>
