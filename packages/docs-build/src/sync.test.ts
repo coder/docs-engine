@@ -889,3 +889,72 @@ for (const [label, value] of [
     );
   });
 }
+
+// The manifest is the only source of a page's state: the fixture puts it on
+// the manifest node, and the sync writes it as a JSON array (a valid YAML flow
+// sequence) so the page schema reads back exactly the manifest's list.
+function statefulSource(state: unknown, path = "gated.md"): DocSource {
+  return {
+    files: [
+      { path, content: "# Gated\n\nBody\n" },
+      { path: "plain.md", content: "# Plain\n\nBody\n" },
+    ],
+    manifest: {
+      versions: ["main"],
+      routes: [
+        { title: "Gated", path: `./${path}`, state: state as string[] },
+        { title: "Plain", path: "./plain.md" },
+      ],
+    },
+    images: [],
+    experiments: [],
+  };
+}
+
+test("sync writes a page's manifest state after premium_callout, and nothing for a page without it", async () => {
+  const src = statefulSource(["premium", "beta"]);
+  (src.files[0] as { content: string }).content =
+    "---\npremium_callout: Needs **Premium**.\n---\n\n# Gated\n\nBody\n";
+  await syncDocSource(src, { contentDir, publicDir });
+  const gated = await read("gated.md");
+  assert.match(gated, /^state: \["premium","beta"\]$/m);
+  assert.ok(
+    gated.indexOf("premium_callout:") < gated.indexOf("state:"),
+    "state follows premium_callout",
+  );
+  assert.doesNotMatch(await read("plain.md"), /^state:/m);
+});
+
+test("sync dedupes a repeated state and keeps the manifest's order", async () => {
+  await syncDocSource(statefulSource(["beta", "premium", "beta"]), { contentDir, publicDir });
+  assert.match(await read("gated.md"), /^state: \["beta","premium"\]$/m);
+});
+
+test("sync writes no state for an empty manifest list", async () => {
+  await syncDocSource(statefulSource([]), { contentDir, publicDir });
+  assert.doesNotMatch(await read("gated.md"), /^state:/m);
+});
+
+test("sync rejects an unknown state, naming the file, the value, and the allowed values", async () => {
+  await assert.rejects(
+    () => syncDocSource(statefulSource(["premium", "gold"]), { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.invalidState, [{ source: "gated.md", value: "gold" }]);
+      assert.match(err.message, /gated\.md.*gold|gold.*gated\.md/s);
+      assert.match(err.message, /premium/);
+      assert.match(err.message, /early access/);
+      return true;
+    },
+  );
+});
+
+test("a lenient sync records an unknown state and writes only the known ones", async () => {
+  const result = await syncDocSource(statefulSource(["gold", "beta"]), {
+    contentDir,
+    publicDir,
+    strict: false,
+  });
+  assert.deepEqual(result.issues.invalidState, [{ source: "gated.md", value: "gold" }]);
+  assert.match(await read("gated.md"), /^state: \["beta"\]$/m);
+});

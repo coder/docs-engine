@@ -276,3 +276,19 @@ test("buildMeta keeps a section in place when an earlier section links into it",
   assert(root);
   assert.deepEqual(root.pages, ["index", "guides", "extras", "reference"]);
 });
+
+test("buildManifestModel carries a node's state into manifestMeta and leaves it absent otherwise", () => {
+  const allMd = ["gated.md", "plain.md"];
+  const dirRoutes = buildDirRoutes(allMd);
+  const manifest = {
+    versions: [],
+    routes: [
+      { title: "Gated", path: "gated.md", state: ["premium", "beta"] },
+      { title: "Plain", path: "plain.md" },
+    ],
+  };
+  const { manifestMeta } = buildManifestModel(manifest, dirRoutes);
+  assert.deepEqual(manifestMeta.get("gated")?.state, ["premium", "beta"]);
+  assert.equal(manifestMeta.get("plain")?.state, undefined);
+  assert.equal("state" in (manifestMeta.get("plain") ?? {}), false);
+});
