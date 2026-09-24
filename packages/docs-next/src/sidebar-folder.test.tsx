@@ -105,6 +105,20 @@ test("the name link still navigates", async () => {
   assert.equal(prevented, false);
 });
 
+test("clicking the name reopens a section the reader collapsed, and never closes it", async () => {
+  const mount_ = await mount(withPage);
+  const link = mount_.querySelector("[data-folder-row] a") as HTMLAnchorElement;
+  const toggle = mount_.querySelector("[data-folder-row] button") as HTMLButtonElement;
+  link.addEventListener("click", (e) => e.preventDefault());
+  await click(toggle);
+  await click(toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  await click(link);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  await click(link);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+});
+
 test("a split row has two tab stops, the link then the toggle", async () => {
   const mount_ = await mount(withPage);
   const stops = tabStops(mount_.querySelector("[data-folder-row]") as HTMLElement);

@@ -47,7 +47,8 @@ function Chevron({ open }: { open: boolean }) {
 
 function SplitRow({ item }: { item: PageTree.Folder & { index: PageTree.Item } }) {
   const ref = useRef<HTMLAnchorElement>(null);
-  const { open, depth, collapsible } = useFolder() ?? { open: false, depth: 1, collapsible: true };
+  const folder = useFolder();
+  const { open, depth, collapsible } = folder ?? { open: false, depth: 1, collapsible: true };
   const { prefetch } = useSidebar();
   const active = isActive(item.index.url, usePathname());
   useAutoScroll(active, ref);
@@ -60,6 +61,8 @@ function SplitRow({ item }: { item: PageTree.Folder & { index: PageTree.Item } }
         prefetch={prefetch}
         data-active={active}
         data-folder-link=""
+        // The page may already be open, so navigating alone would not reopen a collapsed section.
+        onClick={() => folder?.setOpen(true)}
         className={`${itemClass} ${depth > 1 ? highlightClass : ""} min-w-0 flex-1 ${collapsible ? "rounded-s-lg" : "rounded-lg"} data-[active=true]:bg-fd-primary/10 data-[active=true]:text-fd-primary`}
         style={{ paddingInlineStart: itemOffset(depth - 1) }}
       >
