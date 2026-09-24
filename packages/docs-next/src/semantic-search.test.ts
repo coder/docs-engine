@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { SortedResult } from "fumadocs-core/search";
+import golden from "./semantic-search.golden.json" with { type: "json" };
 import {
   createEmbeddingModel,
   embed,
@@ -18,6 +19,19 @@ const ids = new Map(VOCAB.map((token, id) => [token, id]));
 test("tokenize lowercases, strips accents, splits punctuation, and continues with ## pieces", () => {
   assert.deepEqual(tokenize("Workspace AGENT, Café", ids), [1, 2, 3, 6, 5]);
   assert.deepEqual(tokenize("ssh-config", ids), [8, 7, 9]);
+});
+
+test("tokenize matches the Hugging Face tokenizer's WordPiece pieces on the golden fixture", () => {
+  // Greedy longest match over any vocabulary holding the reference pieces segments the same way.
+  const vocab = [...new Set(golden.cases.flatMap((entry) => entry.tokens))];
+  const pieceIds = new Map(vocab.map((token, id) => [token, id]));
+  for (const { text, tokens } of golden.cases) {
+    assert.deepEqual(
+      tokenize(text, pieceIds).map((id) => vocab[id]),
+      tokens,
+      JSON.stringify(text),
+    );
+  }
 });
 
 test("tokenize drops a word it cannot segment completely", () => {
@@ -138,20 +152,23 @@ test("vectorSearch returns each page's best section, best pages first", () => {
   );
 });
 
-test("fuseResults orders pages by vector rank, links each page row to the page with its best section below, keeps keyword highlights (two per page), and appends keyword-only pages", () => {
+test("fuseResults leads with the top vector page then the top keyword page, orders the rest by weighted reciprocal rank, links each page row to the page with its best section below, keeps keyword highlights (two per page), and appends keyword-only pages", () => {
   const keyword: SortedResult[] = [
     { id: "/k", type: "page", url: "/k", content: "Keyword only" },
     { id: "k1", type: "text", url: "/k#x", content: "<mark>match</mark>" },
     { id: "k2", type: "text", url: "/k#y", content: "<mark>match</mark> 2" },
     { id: "k3", type: "text", url: "/k#z", content: "<mark>match</mark> 3" },
     { id: "/both", type: "page", url: "/both", content: "Both" },
+    { id: "/kw2", type: "page", url: "/kw2", content: "Keyword second" },
   ];
   const pages = [
     { url: "/both", title: "Both" },
     { url: "/v", title: "Vector only", breadcrumbs: ["Docs"] },
+    { url: "/mid", title: "Vector second" },
   ];
   const vector = [
     { page: 1, url: "/v#h", heading: "Heading" },
+    { page: 2, url: "/mid" },
     { page: 0, url: "/both#y", heading: "Why" },
   ];
   assert.deepEqual(
@@ -159,11 +176,13 @@ test("fuseResults orders pages by vector rank, links each page row to the page w
     [
       ["page", "/v", "Vector only"],
       ["heading", "/v#h", "Heading"],
-      ["page", "/both", "Both"],
-      ["heading", "/both#y", "Why"],
       ["page", "/k", "Keyword only"],
       ["text", "/k#x", "<mark>match</mark>"],
       ["text", "/k#y", "<mark>match</mark> 2"],
+      ["page", "/both", "Both"],
+      ["heading", "/both#y", "Why"],
+      ["page", "/mid", "Vector second"],
+      ["page", "/kw2", "Keyword second"],
     ],
   );
 });

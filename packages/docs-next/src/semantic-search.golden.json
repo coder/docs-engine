@@ -1,0 +1,120 @@
+{
+  "tokenizer": "minishlab/potion-base-8M@bf8b056651a2c21b8d2565580b8569da283cab23 tokenizer.json via tokenizers 0.21.1, [UNK] dropped",
+  "cases": [
+    {
+      "text": "Workspace agents connect to coderd over the DERP relay.",
+      "tokens": [
+        "works",
+        "##pace",
+        "agents",
+        "connect",
+        "to",
+        "code",
+        "##rd",
+        "over",
+        "the",
+        "der",
+        "##p",
+        "relay",
+        "."
+      ]
+    },
+    {
+      "text": "CODER_OIDC_CLIENT_ID=my-client",
+      "tokens": [
+        "code",
+        "##r",
+        "_",
+        "o",
+        "##id",
+        "##c",
+        "_",
+        "client",
+        "_",
+        "id",
+        "=",
+        "my",
+        "-",
+        "client"
+      ]
+    },
+    {
+      "text": "coder port-forward --tcp 8080:80",
+      "tokens": [
+        "code",
+        "##r",
+        "port",
+        "-",
+        "forward",
+        "-",
+        "-",
+        "tc",
+        "##p",
+        "80",
+        "##80",
+        ":",
+        "80"
+      ]
+    },
+    {
+      "text": "Café naïve RÉSUMÉ",
+      "tokens": ["cafe", "naive", "resume"]
+    },
+    {
+      "text": "日本語のドキュメント",
+      "tokens": ["日", "本", "語", "の", "##ト", "##キ", "##ュ", "##メ", "##ン", "##ト"]
+    },
+    {
+      "text": "中文文档 test",
+      "tokens": ["中", "文", "文", "test"]
+    },
+    {
+      "text": "tab\there\u0000null​zwsp�",
+      "tokens": ["tab", "here", "##nu", "##ll", "##z", "##ws", "##p"]
+    },
+    {
+      "text": "emoji 🚀 rocket",
+      "tokens": ["em", "##oj", "##i", "rocket"]
+    },
+    {
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok",
+      "tokens": ["ok"]
+    },
+    {
+      "text": "Ünïcödé ﬁle",
+      "tokens": ["unicode", "ﬁ", "##le"]
+    },
+    {
+      "text": "don't stop — it's “quoted”",
+      "tokens": ["don", "'", "t", "stop", "—", "it", "'", "s", "“", "quoted", "”"]
+    },
+    {
+      "text": "terraform { required_providers { coder = { source = \"coder/coder\" } } }",
+      "tokens": [
+        "terra",
+        "##form",
+        "{",
+        "required",
+        "_",
+        "providers",
+        "{",
+        "code",
+        "##r",
+        "=",
+        "{",
+        "source",
+        "=",
+        "\"",
+        "code",
+        "##r",
+        "/",
+        "code",
+        "##r",
+        "\"",
+        "}",
+        "}",
+        "}"
+      ]
+    }
+  ]
+}

@@ -229,6 +229,8 @@ const TYPES = new Map([
   [".woff", "font/woff"],
   [".xml", "application/xml"],
   [".webmanifest", "application/manifest+json"],
+  // The semantic search's int8 tables (semantic-index.mjs), read with fetch().arrayBuffer().
+  [".i8", "application/octet-stream"],
 ]);
 
 /** The content type an object is uploaded and served with. */

@@ -97,6 +97,10 @@ test("content types follow the extension, with the search index as JSON", () => 
   assert.equal(contentTypeFor("images/templates/open-in-coder.mp4"), "video/mp4");
   assert.equal(contentTypeFor("images/x.webm"), "video/webm");
   assert.equal(contentTypeFor("images/x.MOV"), "video/quicktime");
+  assert.equal(
+    contentTypeFor("_next/static/semantic-search/vectors.0123.i8"),
+    "application/octet-stream",
+  );
   assert.equal(contentTypeFor("weird.bin"), "application/octet-stream");
 });
 

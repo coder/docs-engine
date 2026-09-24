@@ -1,7 +1,7 @@
-import { source } from "@/lib/source";
-import { DocsShell, coderFaviconIcons } from "@coder/docs-next";
+import { coderFaviconIcons, DocsShell } from "@coder/docs-next";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { source } from "@/lib/source";
 import "./global.css";
 
 export const metadata: Metadata = {

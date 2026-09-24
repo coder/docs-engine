@@ -1,19 +1,4 @@
-// Build the semantic half of the hybrid search beside a static export's
-// keyword index: embed every section of `<out>/api/search` with a pinned
-// Model2Vec static model and write `<out>/api/search-semantic/`:
-//
-//   meta.json          vocabulary, pages, sections, and the two file names
-//   tokens.<hash>.i8   int8 token embedding table (the query-time "model")
-//   vectors.<hash>.i8  int8 section vectors, in meta.sections order
-//
-// It reads the final export, so it runs after the stitch and twin relocation
-// (apps/docs calls `buildSemanticIndex` from build-versions.mjs; apps/offlinedocs
-// runs this file after `next build`, the same way it runs relocate-twins.mjs).
-// Both are gated on DOCS_SEMANTIC_SEARCH=1.
-//
-// The model files come from DOCS_SEARCH_MODEL_DIR when set (air-gapped
-// builds), else a download cache under apps/docs/.cache; either way their
-// bytes must match the pinned checksums.
+// Writes <out>/api/search-semantic/ from <out>/api/search when DOCS_SEMANTIC_SEARCH=1; see ARCHITECTURE.md.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -37,9 +22,7 @@ const cacheDir = path.join(
   "../.cache/semantic-search",
   REVISION,
 );
-// The generated REST API reference is thousands of tiny schema and enum
-// sections; its exact names are keyword territory, and as vectors they crowd
-// out the prose pages. Keyword search still finds them.
+// The REST API reference's thousands of schema sections crowd out prose; keyword search covers them.
 const isEmbedded = (section) => !section.url.startsWith("/reference/api/");
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -74,10 +57,13 @@ function embeddingTable(bytes) {
   return { table, dims: embeddings.shape[1] };
 }
 
-async function writeHashed(dir, name, ext, bytes) {
-  const file = `${name}.${sha256(bytes).slice(0, 16)}.${ext}`;
-  await writeFile(path.join(dir, file), bytes);
-  return file;
+// The tables go under _next/static/ so the existing immutable-cache rules and asset prefix apply.
+const TABLES = "_next/static/semantic-search";
+
+async function writeHashed(outDir, name, bytes) {
+  const file = `${TABLES}/${name}.${sha256(bytes).slice(0, 16)}.i8`;
+  await writeFile(path.join(outDir, file), bytes);
+  return `../../${file}`;
 }
 
 export async function buildSemanticIndex(outDir) {
@@ -95,14 +81,16 @@ export async function buildSemanticIndex(outDir) {
   const vectors = quantize(embedSections(sections, model));
 
   const dir = path.join(outDir, "api/search-semantic");
-  await rm(dir, { recursive: true, force: true });
-  await mkdir(dir, { recursive: true });
+  for (const stale of [dir, path.join(outDir, TABLES)]) {
+    await rm(stale, { recursive: true, force: true });
+    await mkdir(stale, { recursive: true });
+  }
   const meta = {
     format: 1,
     model: `${MODEL}@${REVISION}`,
     dims,
-    tokens: await writeHashed(dir, "tokens", "i8", tokens),
-    vectors: await writeHashed(dir, "vectors", "i8", vectors),
+    tokens: await writeHashed(outDir, "tokens", tokens),
+    vectors: await writeHashed(outDir, "vectors", vectors),
     vocab,
     pages,
     sections: sections.map(({ text, ...section }) => section),

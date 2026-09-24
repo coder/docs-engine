@@ -1,23 +1,17 @@
 import type { SortedResult } from "fumadocs-core/search";
 
-/**
- * Semantic half of the hybrid docs search. The model is a Model2Vec static
- * embedding table (one vector per WordPiece token), so embedding a text is a
- * tokenize, a row lookup, and a mean: no transformer, worker, or WebAssembly,
- * and the build and the browser run this same code on the same bytes, so the
- * document vectors and the query vectors cannot drift apart.
- *
- * Everything here is pure (no DOM, no Node APIs), so the build script
- * (`apps/docs/scripts/semantic-index.mjs`) and the browser client share it.
- */
+// Pure Model2Vec embedding and ranking, shared by the index build and the browser so their vectors match.
 
 /** Tokens per embedded section: the title and heading lead, so truncation drops only the tail. */
 export const MAX_TOKENS = 256;
 
 /** Pages the vector search returns, best first. */
 const VECTOR_CANDIDATES = 30;
-/** Highlighted matches kept under each keyword page, so one page's many hits can't push the next pages off screen. */
+/** Highlighted matches kept under each keyword page. */
 const KEYWORD_MATCHES = 2;
+/** Reciprocal rank fusion constant and the vector side's share. */
+const RRF_K = 60;
+const VECTOR_WEIGHT = 0.75;
 
 export interface SemanticPage {
   url: string;
@@ -32,7 +26,7 @@ export interface SemanticSection {
   heading?: string;
 }
 
-/** `api/search-semantic/meta.json`: the model's vocabulary, the section table, and the binary file names. */
+/** `api/search-semantic/meta.json`: vocabulary, sections, and the int8 table URLs relative to it. */
 export interface SemanticIndexMeta {
   format: 1;
   model: string;
@@ -64,19 +58,20 @@ export function createEmbeddingModel(
 
 // BERT's punctuation class: every ASCII non-alphanumeric printable, plus Unicode P*.
 const PUNCTUATION = /[!-/:-@[-`{-~]|\p{P}/gu;
+// BertNormalizer's clean_text (control characters other than whitespace) and handle_chinese_chars.
+const CONTROL = /[^\P{C}\t\n\r]|\ufffd/gu;
+const CJK =
+  /[\u{4e00}-\u{9fff}\u{3400}-\u{4dbf}\u{20000}-\u{2a6df}\u{2a700}-\u{2b73f}\u{2b740}-\u{2b81f}\u{2b820}-\u{2ceaf}\u{f900}-\u{faff}\u{2f800}-\u{2fa1f}]/gu;
 
-/**
- * BERT-uncased WordPiece (the tokenizer the Model2Vec table was distilled
- * with): lowercase, strip accents, split on whitespace and punctuation, then
- * greedy longest-match `##` continuation pieces. A word with no complete
- * segmentation is dropped, as Model2Vec drops `[UNK]`.
- */
+/** BERT-uncased WordPiece; a word with no full segmentation is dropped, as Model2Vec drops `[UNK]`. */
 export function tokenize(text: string, vocab: Map<string, number>): number[] {
   const ids: number[] = [];
   const words = text
-    .toLowerCase()
+    .replace(CONTROL, "")
+    .replace(CJK, " $& ")
     .normalize("NFD")
     .replace(/\p{Mn}/gu, "")
+    .toLowerCase()
     .replace(PUNCTUATION, " $& ")
     .split(/\s+/);
   for (const word of words) {
@@ -147,12 +142,7 @@ interface ExportRecord {
   breadcrumbs?: string[];
 }
 
-/**
- * Group fumadocs' advanced static search export (`api/search`) into one
- * section per page heading, with the text the build embeds for each: the page
- * title and heading lead, so a one-to-three-word query still meets them
- * inside the token budget.
- */
+/** One section per page heading from the advanced `api/search` export, led by title and heading. */
 export function sectionsFromExport(raw: unknown): {
   pages: SemanticPage[];
   sections: (SemanticSection & { text: string })[];
@@ -194,12 +184,7 @@ export function sectionsFromExport(raw: unknown): {
   };
 }
 
-/**
- * One vector per section: the section's own embedding plus its page's mean
- * section embedding, so a small section scores on what its page is about and
- * not only on its few words (a list of enum values that happens to name
- * "idle" should not outrank the page about idle shutdown).
- */
+/** Each section's embedding plus its page's mean, so a small section also scores on its page's topic. */
 export function embedSections(
   sections: (SemanticSection & { text: string })[],
   model: EmbeddingModel,
@@ -249,14 +234,7 @@ export function vectorSearch(query: string, index: SemanticIndex): SemanticSecti
 
 const pageKey = (url: string) => url.split("#")[0] ?? url;
 
-/**
- * Vector rank alone orders the pages. Each page row links to the page, and its
- * best section follows as a heading row linking to that anchor. A page the
- * keyword search also found keeps fumadocs' own highlighted matches under it; a
- * page only the vector search found is synthesized from the index. Pages only
- * the keyword search found follow, so an exact term the vectors miss is still
- * listed.
- */
+// Vector #1, then keyword #1 (an exact term the vectors miss), then weighted reciprocal rank over both.
 export function fuseResults(
   keyword: SortedResult[],
   vector: SemanticSection[],
@@ -272,12 +250,12 @@ export function fuseResults(
       current.push(item);
     }
   }
-  const ranked = vector.flatMap((section): SortedResult[] => {
+  const semantic = new Map<string, SortedResult[]>();
+  for (const section of vector) {
     const page = pages[section.page];
-    if (!page) return [];
+    if (!page) continue;
     const key = pageKey(page.url);
     const [head, ...matches] = groups.get(key) ?? [];
-    groups.delete(key);
     const best: SortedResult[] =
       section.heading && !matches.some((match) => match.url === section.url)
         ? [
@@ -289,7 +267,7 @@ export function fuseResults(
             },
           ]
         : [];
-    return [
+    semantic.set(key, [
       head ?? {
         id: `semantic:${key}`,
         type: "page",
@@ -299,7 +277,18 @@ export function fuseResults(
       },
       ...best,
       ...matches,
-    ];
-  });
-  return [...ranked, ...[...groups.values()].flat()];
+    ]);
+  }
+  const scores = new Map<string, number>();
+  const score = (keys: Iterable<string>, weight: number) =>
+    [...keys].forEach((key, rank) => {
+      scores.set(key, (scores.get(key) ?? 0) + weight / (RRF_K + rank + 1));
+    });
+  score(semantic.keys(), VECTOR_WEIGHT);
+  score(groups.keys(), 1 - VECTOR_WEIGHT);
+  const [first] = semantic.keys();
+  const [topKeyword] = groups.keys();
+  const ranked = [...scores.keys()].sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0));
+  const order = new Set([first, topKeyword, ...ranked]);
+  return [...order].flatMap((key) => (key ? (semantic.get(key) ?? groups.get(key) ?? []) : []));
 }

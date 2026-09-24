@@ -19,7 +19,7 @@
 // so no id can collide with `.hold` or nest inside another stage (a version
 // id may itself contain a slash).
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, readFile, readdir, rename, rm, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { versionPrefix } from "@coder/docs-next/version-routing";
@@ -258,7 +258,6 @@ if (latestId !== undefined) {
 const relocated = await relocateMarkdownTwins(outDir);
 console.log(`[build] relocated ${relocated} markdown twin(s) to their page URLs`);
 
-// Embed the stitched keyword index the site actually publishes (the latest
-// pass's api/search), before archive-layout moves it under the asset prefix.
+// Embeds the stitched api/search, before archive-layout moves it under the asset prefix.
 if (process.env.DOCS_SEMANTIC_SEARCH === "1") await buildSemanticIndex(outDir);
 console.log(`[build] stitched ${order.length} passes into out/`);
