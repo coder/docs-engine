@@ -66,6 +66,8 @@ export type { DocsShellProviderOptions } from "./shell.js";
 export { DEFAULT_TOC_DEPTH, pageToc } from "./toc.js";
 export type { PageTocOptions } from "./toc.js";
 export { coderFaviconIcons, coderFaviconIconsFor } from "./favicons.js";
+export { screenshotBackdropStyle } from "./screenshot-backdrop.js";
+export type { ScreenshotBackdropStyle } from "./screenshot-backdrop.js";
 export type { DocsSource } from "./types.js";
 export { createVersionedDocs } from "./versioned.js";
 export type { DocsRenderMode, VersionedDocsOptions } from "./versioned.js";
