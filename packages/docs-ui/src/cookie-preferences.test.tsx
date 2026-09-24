@@ -23,12 +23,17 @@ afterEach(async () => {
   Reflect.deleteProperty(window, "Osano");
 });
 
-test("the button names what it opens and claims no control it cannot point at", () => {
-  const html = renderToStaticMarkup(<CookiePreferencesButton className="text-xs" />);
-  assert.match(html, /^<button type="button"[^>]*>Cookie preferences<\/button>$/);
-  assert.match(html, /aria-haspopup="dialog"/);
-  assert.match(html, /class="[^"]*text-xs/);
-  assert.doesNotMatch(html, /aria-controls/);
+test("the button names what it opens and claims no control it cannot point at", async () => {
+  await act(async () => root.render(<CookiePreferencesButton className="text-xs" />));
+  const button = container.querySelector("button");
+  assert.ok(button);
+  assert.equal(container.children.length, 1);
+  assert.equal(button?.tagName, "BUTTON");
+  assert.equal(button?.textContent, "Cookie preferences");
+  assert.equal(button?.getAttribute("type"), "button");
+  assert.equal(button?.getAttribute("aria-haspopup"), "dialog");
+  assert.ok(button?.classList.contains("text-xs"));
+  assert.equal(button?.hasAttribute("aria-controls"), false);
 });
 
 test("the button opens Osano's drawer", async () => {

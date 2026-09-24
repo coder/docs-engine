@@ -392,7 +392,7 @@ test("the sidebar footer carries the display settings button in place of fumadoc
 });
 
 test("DocsShell puts sidebarFooter above the home link and the copyright notice", () => {
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsShell
       source={mockSource}
       homeUrl="https://coder.com/"
@@ -405,17 +405,29 @@ test("DocsShell puts sidebarFooter above the home link and the copyright notice"
       <p>page content</p>
     </DocsShell>,
   );
-  const extra = out.indexOf("data-footer-extra");
-  assert.ok(extra !== -1, "the footer carries the extra content");
-  assert.ok(extra < out.indexOf("data-home-link"));
-  assert.ok(extra < out.indexOf("All Rights Reserved"));
+  const extra = out.querySelector("[data-footer-extra]");
+  const homeLink = out.querySelector("[data-home-link]");
+  const copyright = Array.from(out.querySelectorAll("p")).find((p) =>
+    p.textContent?.includes("All Rights Reserved"),
+  );
+  assert.ok(extra, "the footer carries the extra content");
+  assert.ok(homeLink, "the footer carries the home link");
+  assert.ok(copyright, "the footer carries the copyright notice");
+  assert.ok(
+    isBefore(extra as Node, homeLink as Node),
+    "the footer extra content comes before the home link",
+  );
+  assert.ok(
+    isBefore(extra as Node, copyright as Node),
+    "the footer extra content comes before the copyright notice",
+  );
 });
 
 test("DocsShell renders no extra footer content without sidebarFooter", () => {
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsShell source={mockSource}>
       <p>page content</p>
     </DocsShell>,
   );
-  assert.doesNotMatch(out, /Cookie preferences/);
+  assert.ok(!out.textContent?.includes("Cookie preferences"));
 });
