@@ -159,6 +159,64 @@ samp {
   background-color: var(--color-fd-foreground);
 }
 
+/* Split folder rows (docs-next sidebar-folder.tsx); hover tints skip touch so a tap leaves none. */
+@media (hover: hover) {
+  :is([data-folder-row], [data-folder-trigger]):hover {
+    background-color: color-mix(in oklab, var(--color-fd-accent) 50%, transparent);
+  }
+
+  :is([data-folder-row]:hover > *, [data-folder-trigger]:hover):not([data-active="true"]) {
+    color: var(--color-fd-foreground);
+  }
+
+  [data-folder-row] > :hover:not([data-active="true"]) {
+    background-color: var(--color-fd-accent);
+  }
+
+  [data-folder-row]:hover > [data-folder-toggle] {
+    border-inline-start-color: var(--color-fd-border);
+  }
+}
+
+[data-folder-toggle] {
+  border-inline-start: 1px solid transparent;
+}
+
+[data-folder-row]:has(:focus-visible) > [data-folder-toggle] {
+  border-inline-start-color: var(--color-fd-border);
+}
+
+[data-folder-row] > :focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+[data-folder-link]:focus-visible {
+  border-start-start-radius: 0.5rem;
+  border-end-start-radius: 0.5rem;
+}
+
+[data-folder-toggle]:focus-visible {
+  border-start-end-radius: 0.5rem;
+  border-end-end-radius: 0.5rem;
+}
+
+[data-folder-link]:only-child:focus-visible {
+  border-radius: 0.5rem;
+}
+
+/* Touch targets of at least 44px where the pointer is a finger. */
+@media (pointer: coarse) {
+  [data-folder-row],
+  [data-folder-trigger] {
+    min-height: 44px;
+  }
+
+  [data-folder-toggle] {
+    min-width: 44px;
+  }
+}
+
 /*
  * The left navigation shares the page background instead of the tinted
  * card surface Fumadocs applies (`bg-fd-card`). Only the trailing border
