@@ -1,0 +1,30 @@
+[
+  { "source": "/pricing-old", "destination": "/pricing", "permanent": true },
+  { "source": "/admins", "destination": "/docs/admin", "permanent": true },
+  {
+    "source": "/docs/admin/user-management",
+    "destination": "/docs/admin/users",
+    "permanent": true
+  },
+  { "source": "/docs/users", "destination": "/docs/admin/user-management", "permanent": true },
+  {
+    "source": "/docs/settings",
+    "destination": "/docs/admin/reference#server-settings",
+    "permanent": true
+  },
+  {
+    "source": "/docs/administration/:path*",
+    "destination": "/docs/admin/:path*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/@:version(v0\\.1\\..+)/admin/people",
+    "destination": "/docs/@:version/admin/users",
+    "permanent": true
+  },
+  {
+    "source": "/docs/security/advisory",
+    "destination": "https://github.com/coder/coder/security",
+    "permanent": true
+  }
+]
