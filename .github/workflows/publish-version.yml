@@ -2,8 +2,12 @@
 # Blob archive under versions/<id>/<sha>/ and point the manifest at it.
 #
 # Two jobs, split so the job that compiles untrusted content never holds a
-# write-scoped secret:
+# write-scoped secret, behind a secret-free gate:
 #
+#   check   — reads the site's public /versions.json and skips the whole run
+#             when a tag is already listed there and `force` is off, before
+#             anything is built. Fails open; `publish`'s own manifest check
+#             stays the authoritative guard.
 #   build   — no secrets but the optional engine read token. Compiles the
 #             engine's workspace packages from the engine-only checkout and
 #             uploads their dist/ as one artifact, with a digest of it
@@ -106,7 +110,7 @@ on:
       sha:
         value: ${{ jobs.publish.outputs.sha }}
       skipped:
-        value: ${{ jobs.publish.outputs.skipped }}
+        value: ${{ jobs.check.outputs.skipped == 'true' && 'true' || jobs.publish.outputs.skipped }}
   workflow_dispatch:
     inputs:
       ref:
@@ -134,8 +138,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check:
+    name: check ${{ inputs.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      skipped: ${{ steps.published.outputs.skipped }}
+    steps:
+      - name: Check out the publish scripts at the pinned workflow commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: coder/docs-engine
+          ref: ${{ github.workflow_sha }}
+          path: engine
+          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          persist-credentials: false
+          sparse-checkout: apps/docs/scripts/publish
+          sparse-checkout-cone-mode: true
+
+      - name: Stop before building if this tag is already published
+        id: published
+        working-directory: engine/apps/docs
+        env:
+          REF: ${{ inputs.ref }}
+          FORCE: ${{ inputs.force }}
+          DOCS_SITE_URL: https://coder.com/beta-docs
+        run: node scripts/publish/published.mjs
+
   build:
     name: build ${{ inputs.ref }}
+    needs: check
+    if: needs.check.outputs.skipped != 'true'
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     permissions:
