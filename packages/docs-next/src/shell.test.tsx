@@ -188,6 +188,9 @@ test("DocsShell renders no link to the main site without homeUrl", () => {
     </DocsShell>,
   );
   assert.equal(out.querySelector("[data-home-link]"), null);
-  assert.ok(!out.textContent?.includes("coder.com"));
+  const hosts = [...out.querySelectorAll("a[href]")].map(
+    (a) => new URL(a.getAttribute("href") ?? "", "https://docs.invalid").hostname,
+  );
+  assert.ok(!hosts.includes("coder.com"));
   assert.ok(!out.textContent?.includes("opens the main site"));
 });
