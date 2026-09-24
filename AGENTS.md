@@ -72,6 +72,7 @@ Nick merges after checking each PR in his own browser, so QA must work there:
 - At most one before-and-after screenshot, for visible changes. Host it on an orphan branch `pr-assets/<pr-number>-<topic>` that is never merged, and embed it with `https://github.com/coder/docs-engine/blob/<branch>/<file>?raw=true`.
 - For CI, publish, or test-only changes, say there is nothing to see on the site and point to the GitHub or Vercel pages that show the change working.
 - Never put a Vercel share link or protection-bypass token in a PR body.
+- When editing a PR body, fetch it with `gh pr view <n> --json body` immediately before writing and apply only your change, so you never overwrite someone else's newer edit from a stale copy. Only one agent edits a given PR's body at a time.
 
 ## Review feedback
 
