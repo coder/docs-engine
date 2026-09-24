@@ -414,6 +414,23 @@ The first cutover serves the stitched deployment through the router, so the only
 
 Later, once `main`, the mainline line, every supported line, and the backfilled tags serve from the archive, the manifest flips each version from the stitched deployment to its prefix with no change on coder.com.
 
+## Accessibility pass
+
+`scripts/a11y-axe.mjs` serves a built `out/` on a local port and runs axe-core with the WCAG 2.2 A and AA tags over a few fixture pages (`/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`), once with the browser in light mode and once in dark.
+It fails on any violation not listed in `.github/a11y-allowlist.json`, where each entry is `pr-<number> axe <mode> <page> <rule>` and the number is the open pull request that fixes it.
+
+Playwright and axe-core are optional and not declared dependencies, so CI does not run this pass yet.
+Install both once per machine, build the fixture, then run it:
+
+```sh
+pnpm add -D playwright axe-core && pnpm exec playwright install chromium
+pnpm --filter @coder/docs-site test:e2e:stitch
+pnpm --filter @coder/docs-site a11y:axe
+```
+
+`--pages </a,/b>` picks other pages, `--out <dir>` another export, `--chromium <path>` (or `A11Y_CHROMIUM`) a specific browser, and `--axe <path to axe.min.js>` (or `AXE_CORE_PATH`) an axe build outside `node_modules`.
+`A11Y_PLAYWRIGHT` names a Playwright module to import when it is installed somewhere other than this workspace.
+
 ## Performance probe
 
 `scripts/perf-probe.mjs` is a repeatable Playwright probe for a fixed page set against a base URL.

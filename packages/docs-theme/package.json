@@ -6,7 +6,10 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "lint": "biome lint ."
+    "lint": "biome lint .",
+    "test": "node --test \"scripts/*.test.mjs\"",
+    "contrast:check": "node scripts/contrast.mjs",
+    "contrast:aaa": "node scripts/contrast.mjs --level aaa"
   },
   "exports": {
     ".": "./src/index.css",
