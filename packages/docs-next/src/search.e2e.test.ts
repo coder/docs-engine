@@ -66,7 +66,11 @@ async function renderHeadingIds(md: string): Promise<string[]> {
   const file = await processor.process({ value: md, path: "e2e.md" });
   const { default: Content } = await run(String(file), { ...runtime, baseUrl: import.meta.url });
   const html = renderToStaticMarkup(createElement(Content));
-  return [...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map((match) => match[1] as string);
+  const container = document.createElement("div");
+  container.innerHTML = html;
+  return [...container.querySelectorAll("h1, h2, h3, h4, h5, h6")].map(
+    (heading) => heading.getAttribute("id") as string,
+  );
 }
 
 type IndexedDoc = { type: string; url: string; content: string };
