@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { HomeLink, homeLinkLabel } from "./home-link.js";
 
 test("homeLinkLabel names the URL's host", () => {
@@ -15,13 +15,21 @@ test("homeLinkLabel falls back to the value when it is not a URL", () => {
 });
 
 test("HomeLink is a same-tab anchor with the host as its visible label", () => {
-  const out = renderToStaticMarkup(<HomeLink href="https://coder.com/" className="text-xs" />);
-  assert.match(
-    out,
-    /^<a href="https:\/\/coder\.com\/" rel="noreferrer noopener" data-home-link=""/,
+  const out = renderToFragment(<HomeLink href="https://coder.com/" className="text-xs" />);
+  assert.equal(out.childElementCount, 1, "renders as a single anchor, with no wrapper");
+  const link = out.firstElementChild;
+  assert.equal(link?.tagName, "A");
+  assert.equal(link.getAttribute("href"), "https://coder.com/");
+  assert.equal(link.getAttribute("rel"), "noreferrer noopener");
+  assert.equal(link.getAttribute("data-home-link"), "");
+  assert.equal(link.getAttribute("target"), null);
+  assert.ok(link.classList.contains("text-xs"));
+  assert.equal(link.firstChild?.textContent, "coder.com");
+  assert.equal(link.querySelector("span.sr-only")?.textContent, " (opens the main site)");
+  assert.equal(
+    link.lastChild,
+    link.querySelector("span.sr-only"),
+    "the sr-only span is the last child",
   );
-  assert.doesNotMatch(out, /target=/);
-  assert.match(out, /class="[^"]*text-xs[^"]*"/);
-  assert.match(out, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span><\/a>$/);
-  assert.doesNotMatch(out, /<svg/);
+  assert.equal(link.querySelector("svg"), null);
 });

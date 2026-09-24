@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderToString } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import {
   ExperimentalNote,
   FEATURE_STAGES_HREF,
@@ -9,7 +9,7 @@ import {
 } from "./annotations.js";
 
 test("PremiumNote renders the label, the callout, and the body", () => {
-  const html = renderToString(
+  const root = renderToFragment(
     <PremiumNote>
       <PremiumCallout>
         <p>Needs a license.</p>
@@ -17,29 +17,29 @@ test("PremiumNote renders the label, the callout, and the body", () => {
       <p>Body.</p>
     </PremiumNote>,
   );
-  assert.match(html, /data-annotation="premium"/);
-  assert.match(html, /Premium</);
-  assert.match(html, /Needs a license\./);
-  assert.match(html, /Body\./);
+  assert.ok(root.querySelector('[data-annotation="premium"]'));
+  assert.ok(root.textContent?.includes("Premium"));
+  assert.ok(root.textContent?.includes("Needs a license."));
+  assert.ok(root.textContent?.includes("Body."));
 });
 
 test("ExperimentalNote names the flag and links to the feature-stages page", () => {
-  const html = renderToString(
+  const root = renderToFragment(
     <ExperimentalNote flag="mcp-server-http" displayName="MCP HTTP Server">
       <p>Body.</p>
     </ExperimentalNote>,
   );
-  assert.match(html, /data-annotation="experimental"/);
-  assert.match(html, /Experimental: MCP HTTP Server/);
-  assert.match(html, /<code[^>]*>mcp-server-http<\/code>/);
+  assert.ok(root.querySelector('[data-annotation="experimental"]'));
+  assert.ok(root.textContent?.includes("Experimental: MCP HTTP Server"));
+  assert.equal(root.querySelector("code")?.textContent, "mcp-server-http");
   // The default, for direct React use: a surface served at the site root.
-  assert.match(html, new RegExp(`href="${FEATURE_STAGES_HREF}"`));
+  assert.equal(root.querySelector("a")?.getAttribute("href"), FEATURE_STAGES_HREF);
 });
 
 test("ExperimentalNote takes its feature-stages href from the prop the compiler sets", () => {
   // The compile step passes the version being read (`/@0.1/…`), so an archived
   // version's block must not link into the mainline docs.
-  const html = renderToString(
+  const root = renderToFragment(
     <ExperimentalNote
       flag="mcp-server-http"
       displayName="MCP HTTP Server"
@@ -48,6 +48,7 @@ test("ExperimentalNote takes its feature-stages href from the prop the compiler 
       <p>Body.</p>
     </ExperimentalNote>,
   );
-  assert.match(html, /href="\/@0\.1\/install\/releases\/feature-stages"/);
-  assert.doesNotMatch(html, /href="\/install\/releases\/feature-stages"/);
+  const href = root.querySelector("a")?.getAttribute("href");
+  assert.equal(href, "/@0.1/install/releases/feature-stages");
+  assert.notEqual(href, "/install/releases/feature-stages");
 });

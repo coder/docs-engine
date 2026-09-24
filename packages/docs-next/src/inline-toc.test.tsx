@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { INLINE_TOC_OPEN_LIMIT, InlineToc } from "./inline-toc.js";
 
 const heading = (title: string, depth = 2) => ({
@@ -10,27 +11,50 @@ const heading = (title: string, depth = 2) => ({
 });
 
 test("a short list is an open, non-sticky details block under the title, hidden from xl up", () => {
-  const html = renderToStaticMarkup(
+  const root = renderToFragment(
     <InlineToc items={[heading("Roles"), heading("Groups", 3), heading("Next steps")]} />,
   );
-  assert.match(html, /^<details data-inline-toc="" open="" class="[^"]*\bxl:hidden\b/);
-  assert.doesNotMatch(html, /\bsticky\b|\bfixed\b/, "the list scrolls with the page");
-  assert.match(html, /<summary[^>]*>On this page/, "labelled like the desktop TOC");
+  assert.equal(root.childElementCount, 1);
+  const details = root.firstElementChild;
+  assert.equal(details?.tagName, "DETAILS");
+  assert.equal(details.getAttribute("data-inline-toc"), "");
+  assert.equal(details.getAttribute("open"), "");
+  assert.ok(details.classList.contains("xl:hidden"));
+  const allClasses = [...details.querySelectorAll("[class]"), details].flatMap((el) => [
+    ...el.classList,
+  ]);
+  assert.ok(
+    !allClasses.includes("sticky") && !allClasses.includes("fixed"),
+    "the list scrolls with the page",
+  );
+  assert.ok(
+    details.querySelector("summary")?.textContent?.includes("On this page"),
+    "labelled like the desktop TOC",
+  );
   // One entry per heading, in order, linking to the heading's anchor.
-  const hrefs = [...html.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(hrefs, ["#roles", "#groups", "#next-steps"]);
+  const links = [...details.querySelectorAll("a")];
+  assert.deepEqual(
+    links.map((link) => link.getAttribute("href")),
+    ["#roles", "#groups", "#next-steps"],
+  );
   // A deeper heading steps its text in past the shallowest level's padding;
   // the border every entry carries stays put.
-  assert.match(html, /<a href="#roles" class="[^"]*\bborder-s\b[^"]*\bps-3\b/);
-  assert.match(html, /<a href="#groups" class="[^"]*\bborder-s\b[^"]*\bps-6\b/);
-  assert.doesNotMatch(html, /style=|<script/);
+  const [roles, groups] = links;
+  assert.ok(roles?.classList.contains("border-s"));
+  assert.ok(roles?.classList.contains("ps-3"));
+  assert.ok(groups?.classList.contains("border-s"));
+  assert.ok(groups?.classList.contains("ps-6"));
+  assert.equal(details.querySelector("[style]"), null);
+  assert.equal(details.querySelector("script"), null);
 });
 
 test("a long list starts collapsed", () => {
   const long = Array.from({ length: INLINE_TOC_OPEN_LIMIT + 1 }, (_, i) => heading(`Step ${i}`));
-  assert.doesNotMatch(renderToStaticMarkup(<InlineToc items={long} />), /<details[^>]*\bopen=""/);
+  const collapsed = renderToFragment(<InlineToc items={long} />);
+  assert.equal(collapsed.querySelector("details")?.getAttribute("open"), null);
   const atLimit = long.slice(0, INLINE_TOC_OPEN_LIMIT);
-  assert.match(renderToStaticMarkup(<InlineToc items={atLimit} />), /<details[^>]*\bopen=""/);
+  const open = renderToFragment(<InlineToc items={atLimit} />);
+  assert.equal(open.querySelector("details")?.getAttribute("open"), "");
 });
 
 test("a page without headings gets no list at all", () => {
@@ -38,10 +62,11 @@ test("a page without headings gets no list at all", () => {
 });
 
 test("indentation is relative to the shallowest heading, so h3-only pages start flush", () => {
-  const html = renderToStaticMarkup(
+  const root = renderToFragment(
     <InlineToc items={[heading("Only", 3), heading("Deeper", 4), heading("Deepest", 6)]} />,
   );
-  assert.match(html, /<a href="#only" class="[^"]*\bps-3\b/);
-  assert.match(html, /<a href="#deeper" class="[^"]*\bps-6\b/);
-  assert.match(html, /<a href="#deepest" class="[^"]*\bps-12\b/);
+  const byHref = (href: string) => root.querySelector(`a[href="${href}"]`);
+  assert.ok(byHref("#only")?.classList.contains("ps-3"));
+  assert.ok(byHref("#deeper")?.classList.contains("ps-6"));
+  assert.ok(byHref("#deepest")?.classList.contains("ps-12"));
 });

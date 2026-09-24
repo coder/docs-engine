@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import type { DocsRenderContext } from "@coder/docs-config";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { renderToString } from "react-dom/server";
+import { type Root, createRoot } from "react-dom/client";
+import { renderToFragment } from "../test/dom.js";
 import { PremiumCallout } from "./annotations.js";
 import {
   DocsContextProvider,
+  type DocsContextSource,
   Experimental,
   Premium,
   Var,
-  type DocsContextSource,
 } from "./docs-context.js";
 
 // Rendered against a real jsdom DOM (test/jsdom-setup.mjs preload) so the
@@ -67,13 +67,13 @@ test("Premium shows the callout for an unresolved or oss context and hides it fo
     </Premium>
   );
   await render(undefined, block);
-  assert.match(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
   await render({ license: "oss", features: {}, vars: {} }, block);
-  assert.match(container.innerHTML, /Callout\./);
+  assert.ok(container.textContent?.includes("Callout."));
   await render(premium, block);
-  assert.doesNotMatch(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(!container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
 });
 
 test("Premium with no callout child renders the body under premium and oss", async () => {
@@ -83,10 +83,10 @@ test("Premium with no callout child renders the body under premium and oss", asy
     </Premium>
   );
   await render(premium, bodyOnly);
-  assert.match(container.innerHTML, /Only body\./);
+  assert.ok(container.textContent?.includes("Only body."));
   await render({ license: "oss", features: {}, vars: {} }, bodyOnly);
-  assert.match(container.innerHTML, /Only body\./);
-  assert.match(container.innerHTML, /Premium</, "the label still shows with no callout");
+  assert.ok(container.textContent?.includes("Only body."));
+  assert.ok(container.textContent?.includes("Premium"), "the label still shows with no callout");
 });
 
 test("Premium recognises its callout by type wherever it appears, not by position", async () => {
@@ -100,13 +100,13 @@ test("Premium recognises its callout by type wherever it appears, not by positio
     </Premium>
   );
   await render(premium, calloutNotFirst);
-  assert.doesNotMatch(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body before\./);
-  assert.match(container.innerHTML, /Body after\./);
+  assert.ok(!container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body before."));
+  assert.ok(container.textContent?.includes("Body after."));
   await render({ license: "oss", features: {}, vars: {} }, calloutNotFirst);
-  assert.match(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body before\./);
-  assert.match(container.innerHTML, /Body after\./);
+  assert.ok(container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body before."));
+  assert.ok(container.textContent?.includes("Body after."));
 });
 
 test("Experimental renders labelled when the flag is on and nothing when off or unresolved", async () => {
@@ -116,17 +116,17 @@ test("Experimental renders labelled when the flag is on and nothing when off or 
     </Experimental>
   );
   await render(premium, on);
-  assert.match(container.innerHTML, /Experimental: Workspace Proxies/);
-  assert.match(container.innerHTML, /Flag body\./);
+  assert.ok(container.textContent?.includes("Experimental: Workspace Proxies"));
+  assert.ok(container.textContent?.includes("Flag body."));
   await render(
     premium,
     <Experimental flag="off" displayName="Off">
       <p>Hidden.</p>
     </Experimental>,
   );
-  assert.doesNotMatch(container.innerHTML, /Hidden\./);
+  assert.ok(!container.textContent?.includes("Hidden."));
   await render(undefined, on);
-  assert.doesNotMatch(container.innerHTML, /Flag body\./);
+  assert.ok(!container.textContent?.includes("Flag body."));
 });
 
 test("Experimental never reads prototype-chain flags", async () => {
@@ -136,7 +136,7 @@ test("Experimental never reads prototype-chain flags", async () => {
       <p>Never.</p>
     </Experimental>,
   );
-  assert.doesNotMatch(container.innerHTML, /Never\./);
+  assert.ok(!container.textContent?.includes("Never."));
 });
 
 test("Var renders the deployment value, and nothing for an unknown name", async () => {
@@ -162,7 +162,7 @@ test("Var renders nothing for prototype-chain names and does not throw in render
   // as a child, which throws in renderToString and fails the static-export
   // build of every page carrying the doc.
   for (const name of ["__proto__", "constructor"]) {
-    const html = renderToString(
+    const root = renderToFragment(
       <DocsContextProvider source={premium}>
         <p>
           before
@@ -171,9 +171,11 @@ test("Var renders nothing for prototype-chain names and does not throw in render
         </p>
       </DocsContextProvider>,
     );
-    assert.match(html, /before/);
-    assert.match(html, /after/);
-    assert.doesNotMatch(html, /object Object|function Object/i);
+    const text = root.textContent ?? "";
+    assert.ok(text.includes("before"));
+    assert.ok(text.includes("after"));
+    const lowered = text.toLowerCase();
+    assert.ok(!lowered.includes("object object") && !lowered.includes("function object"));
   }
 });
 
@@ -186,13 +188,16 @@ test("a fetched premium context resolves and the callout disappears; the body re
       }),
   };
   await render(source, premiumBlock());
-  assert.match(container.innerHTML, /Callout\./, "the callout is present while the fetch is pending");
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(
+    container.textContent?.includes("Callout."),
+    "the callout is present while the fetch is pending",
+  );
+  assert.ok(container.textContent?.includes("Body."));
   await act(async () => {
     release(premium);
   });
-  assert.doesNotMatch(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(!container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
 });
 
 test("a fetched context resolves and the Experimental body appears; nothing renders before then", async () => {
@@ -209,24 +214,27 @@ test("a fetched context resolves and the Experimental body appears; nothing rend
     </Experimental>
   );
   await render(source, block);
-  assert.doesNotMatch(container.innerHTML, /Flag body\./, "nothing renders while the fetch is pending");
+  assert.ok(
+    !container.textContent?.includes("Flag body."),
+    "nothing renders while the fetch is pending",
+  );
   await act(async () => {
     release({ license: "oss", features: { "workspace-proxies": true }, vars: {} });
   });
-  assert.match(container.innerHTML, /Experimental: Workspace Proxies/);
-  assert.match(container.innerHTML, /Flag body\./);
+  assert.ok(container.textContent?.includes("Experimental: Workspace Proxies"));
+  assert.ok(container.textContent?.includes("Flag body."));
 });
 
 test("a rejected or malformed fetch leaves the callout in place", async () => {
   await render({ fetch: () => Promise.reject(new Error("down")) }, premiumBlock());
-  assert.match(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
   await render(
     { fetch: () => Promise.resolve({ license: "enterprise" } as unknown as DocsRenderContext) },
     premiumBlock(),
   );
-  assert.match(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
 });
 
 test("a malformed payload fails closed immediately without spending the retry budget", async () => {
@@ -245,8 +253,8 @@ test("a malformed payload fails closed immediately without spending the retry bu
     await new Promise((resolve) => setTimeout(resolve, 900));
   });
   assert.equal(calls, 1, "a parse failure is not retried");
-  assert.match(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
 });
 
 test("a rejected fetch retries and gates open when the retry succeeds", async () => {
@@ -258,14 +266,17 @@ test("a rejected fetch retries and gates open when the retry succeeds", async ()
     },
   };
   await render(source, premiumBlock());
-  assert.match(container.innerHTML, /Callout\./, "the callout is present until the retry lands");
+  assert.ok(
+    container.textContent?.includes("Callout."),
+    "the callout is present until the retry lands",
+  );
   // The first retry fires after one backoff interval (250ms); wait it out.
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
   });
   assert.equal(calls, 2);
-  assert.doesNotMatch(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(!container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
 });
 
 test("a fetch that keeps failing stops after bounded retries and stays fail-closed", async () => {
@@ -282,8 +293,8 @@ test("a fetch that keeps failing stops after bounded retries and stays fail-clos
     await new Promise((resolve) => setTimeout(resolve, 1000));
   });
   assert.equal(calls, 3, "one initial attempt plus two retries, then it stops");
-  assert.match(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
 });
 
 test("remounting with the identical source object does not refetch", async () => {
@@ -298,14 +309,14 @@ test("remounting with the identical source object does not refetch", async () =>
     },
   };
   await render(source, premiumBlock());
-  assert.doesNotMatch(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(!container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
   await act(async () => {
     root.unmount();
   });
   root = createRoot(container);
   await render(source, premiumBlock());
   assert.equal(calls, 1, "the remount reuses the fetch cached for this source object");
-  assert.doesNotMatch(container.innerHTML, /Callout\./);
-  assert.match(container.innerHTML, /Body\./);
+  assert.ok(!container.textContent?.includes("Callout."));
+  assert.ok(container.textContent?.includes("Body."));
 });
