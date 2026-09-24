@@ -76,11 +76,18 @@
   --color-fd-error: #ff8a9a; /* Caution: crimson, light */
 }
 
-/* The type color on the edge, border, icon and title, over the page background: a tint would drop titles below 7:1. */
+/* The type color on the edge, border, icon and title, over a tint of it. */
 .docs-callout {
-  background-color: var(--color-fd-background);
+  background-color: color-mix(in srgb, var(--callout-color) 9%, var(--color-fd-background));
   border-color: color-mix(in srgb, var(--callout-color) 40%, var(--color-fd-background));
   box-shadow: none;
+}
+
+/* The tint holds titles at AA; readers who ask for more contrast get the page background, where every title is 7:1. */
+@media (prefers-contrast: more) {
+  .docs-callout {
+    background-color: var(--color-fd-background);
+  }
 }
 
 .docs-callout > [role="none"] {
