@@ -67,6 +67,13 @@ test("a folder with a page renders a link and a separate toggle button", async (
   assert.match(toggle.textContent ?? "", /Expand Admin/);
 });
 
+test("the chevron sits in its own inset square inside the toggle", async () => {
+  const mount_ = await mount(withPage);
+  const toggle = mount_.querySelector("[data-folder-row] button") as HTMLButtonElement;
+  const square = toggle.querySelector("[data-folder-chevron]");
+  assert.equal(square?.querySelector("svg")?.getAttribute("aria-hidden"), "true");
+});
+
 test("the toggle expands and collapses without navigating", async () => {
   const mount_ = await mount(withPage);
   const link = mount_.querySelector("[data-folder-row] a") as HTMLAnchorElement;

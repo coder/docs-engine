@@ -69,9 +69,14 @@ function SplitRow({ item }: { item: PageTree.Folder & { index: PageTree.Item } }
       {collapsible ? (
         <CollapsibleTrigger
           data-folder-toggle=""
-          className="flex w-8 shrink-0 items-center justify-center rounded-e-lg text-fd-muted-foreground [&_svg]:size-4"
+          className="relative flex w-8 shrink-0 items-center justify-center text-fd-muted-foreground [&_svg]:size-4"
         >
-          <Chevron open={open} />
+          <span
+            data-folder-chevron=""
+            className="flex size-6 items-center justify-center rounded-md"
+          >
+            <Chevron open={open} />
+          </span>
           <span className="sr-only">
             {open ? "Collapse" : "Expand"} {item.name}
           </span>

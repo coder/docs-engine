@@ -159,61 +159,60 @@ samp {
   background-color: var(--color-fd-foreground);
 }
 
-/* Split folder rows (docs-next sidebar-folder.tsx); hover tints skip touch so a tap leaves none. */
+/* Split folder rows (docs-next sidebar-folder.tsx); hover styles skip touch so a tap leaves none. */
 @media (hover: hover) {
-  :is([data-folder-row], [data-folder-trigger]):hover {
+  :is([data-folder-row]:has(> [data-folder-link]:hover), [data-folder-trigger]:hover) {
     background-color: color-mix(in oklab, var(--color-fd-accent) 50%, transparent);
   }
 
-  :is([data-folder-row]:hover > *, [data-folder-trigger]:hover):not([data-active="true"]) {
-    color: var(--color-fd-foreground);
-  }
-
-  [data-folder-row] > :hover:not([data-active="true"]) {
+  [data-folder-row]:has(> [data-folder-link][data-active="true"]:hover) {
     background-color: var(--color-fd-accent);
   }
 
-  [data-folder-row]:hover > [data-folder-toggle] {
-    border-inline-start-color: var(--color-fd-border);
+  :is([data-folder-link], [data-folder-trigger]):hover:not([data-active="true"]) {
+    color: color-mix(in oklab, var(--color-fd-accent-foreground) 80%, transparent);
+  }
+
+  [data-folder-toggle]:hover {
+    color: var(--color-fd-foreground);
+  }
+
+  [data-folder-toggle]:hover > [data-folder-chevron] {
+    background-color: var(--color-fd-accent);
   }
 }
 
-[data-folder-toggle] {
-  border-inline-start: 1px solid transparent;
-}
-
-[data-folder-row]:has(:focus-visible) > [data-folder-toggle] {
-  border-inline-start-color: var(--color-fd-border);
-}
-
-[data-folder-row] > :focus-visible {
+[data-folder-link]:focus-visible {
   outline-offset: -2px;
   border-radius: 0;
-}
-
-[data-folder-link]:focus-visible {
   border-start-start-radius: 0.5rem;
   border-end-start-radius: 0.5rem;
-}
-
-[data-folder-toggle]:focus-visible {
-  border-start-end-radius: 0.5rem;
-  border-end-end-radius: 0.5rem;
 }
 
 [data-folder-link]:only-child:focus-visible {
   border-radius: 0.5rem;
 }
 
-/* Touch targets of at least 44px where the pointer is a finger. */
-@media (pointer: coarse) {
-  [data-folder-row],
-  [data-folder-trigger] {
-    min-height: 44px;
-  }
+[data-folder-toggle]:focus-visible {
+  outline: none;
+}
 
+[data-folder-toggle]:focus-visible > [data-folder-chevron] {
+  outline: 2px solid var(--color-fd-ring);
+}
+
+/* 44px touch targets without taller rows: the hit area overhangs the gaps between rows. */
+@media (pointer: coarse) {
   [data-folder-toggle] {
     min-width: 44px;
+  }
+
+  :is([data-folder-toggle], [data-folder-trigger])::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: calc(50% - 22px);
+    height: 44px;
   }
 }
 
