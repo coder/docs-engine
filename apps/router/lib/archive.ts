@@ -1,3 +1,4 @@
+import { analyticsEnabled, docsContentSecurityPolicy } from "@coder/docs-config";
 import {
   type ObjectPath,
   type RouteTarget,
@@ -101,8 +102,6 @@ export function archiveKey(target: RouteTarget): ObjectPath {
 const SECURITY: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
-  "content-security-policy":
-    "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
 };
 const SANDBOX_CSP = "sandbox; frame-ancestors 'self'";
 
@@ -113,11 +112,19 @@ const SANDBOX_CSP = "sandbox; frame-ancestors 'self'";
  * its own, where `sandbox` stops any script inside it from running on this
  * origin. The key is lower-cased as `contentTypeFor` lower-cases it on upload,
  * so `x.SVG` (stored as `image/svg+xml`) is sandboxed too; deciding from the
- * key rather than the stored type covers the 304, which has no type.
+ * key rather than the stored type covers the 304, which has no type. The page
+ * policy is the docs app's own (`@coder/docs-config`), widened for coder.com's
+ * consent manager and tag manager only while this deployment's
+ * `DOCS_ANALYTICS` is on.
  */
 function securityHeadersFor(key: string): Headers {
   const headers = new Headers(SECURITY);
-  if (!key.toLowerCase().endsWith(".html")) headers.set("content-security-policy", SANDBOX_CSP);
+  headers.set(
+    "content-security-policy",
+    key.toLowerCase().endsWith(".html")
+      ? docsContentSecurityPolicy({ analytics: analyticsEnabled(process.env) })
+      : SANDBOX_CSP,
+  );
   return headers;
 }
 

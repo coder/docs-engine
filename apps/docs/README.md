@@ -120,6 +120,7 @@ This is the mode the public site is built in: the per-version publisher uses it 
 | `DOCS_OG_IMAGE_ENDPOINT` | `https://coder.com/api/dynamic-og` | Optional; the social-card image generator; see "Social cards" below.             |
 | `DOCS_SITE_URL`          | `https://coder.com/beta-docs`      | Optional; the public origin plus base path, for `og:url` and the canonical link. |
 | `DOCS_HOME_URL`          | `https://coder.com/`               | Optional; the main site the sidebar footer links back to.                        |
+| `DOCS_ANALYTICS`         | `1`                                | Optional; loads coder.com's consent manager and tag manager; see "Analytics".    |
 
 A local single-version build, against a real coder/coder clone:
 
@@ -133,6 +134,7 @@ Turborepo's default strict env mode strips any variable a task does not declare 
 Every task the publisher's `pnpm turbo run build --filter=@coder/docs-site` touches (`sync`, `@coder/docs-site#build`) must declare all nine `DOCS_VERSION_*`/`DOCS_BASE_PATH`/`DOCS_SOURCE_REPO`/`DOCS_ENGINE_SHA`/`DOCS_PUBLISH` variables, or the publisher silently builds the wrong corpus with no failing step.
 The build task declares the two social-card variables for the same reason: stripped, they take the preview image off every published page with nothing failing.
 `DOCS_HOME_URL` is declared there too; stripped, the published pages would lose their link back to the main site the same silent way.
+`DOCS_ANALYTICS` is declared for the same reason.
 
 ### The corpus guard
 
@@ -349,6 +351,27 @@ That is what the offline export does: an air-gapped reader cannot reach coder.co
 The classic docs sit inside coder.com's header, so a reader there is never more than a click from the main site; the beta docs have no such header, and Fumadocs' header mark links to the docs home, as its convention has it.
 `DOCS_HOME_URL`, `https://coder.com/`, adds a "coder.com" link to the sidebar footer, under the GitHub and theme controls on a desktop and at the bottom of the drawer on a phone, opening in the same tab.
 The publisher's workflow is the only place that sets it: a preview and the offline export render no link, since neither has a public site to send a reader to.
+
+### Analytics
+
+`DOCS_ANALYTICS=1` (or `true`) loads coder.com's consent manager (Osano) and Google Tag Manager (`GTM-NLLNT3K`) on every page, and adds a "Cookie preferences" control to the sidebar footer that reopens Osano's drawer.
+Unset, which is every preview, local build, and the offline export (a separate app that never renders these tags), the pages carry none of it.
+The publisher's workflow reads it from the `DOCS_ANALYTICS` repository variable; the stitched deployment reads it from the `coder-docs` project's production environment; the router reads its own `DOCS_ANALYTICS` at runtime for the archive's `Content-Security-Policy`.
+
+The order matches coder.com's, with one deliberate difference:
+
+1. An inline script in the head sets coder.com's Consent Mode defaults (everything but `functionality_storage` and `security_storage` denied, `wait_for_update: 500`, `ads_data_redaction`).
+2. Osano's script is added once React has hydrated the page, which keeps its `Node.prototype` patches out of the first commit.
+3. GTM is added only once Osano reports analytics or marketing consent, on arrival for a returning reader or when a reader accepts.
+   coder.com loads GTM on every page before any choice and relies on Consent Mode to hold Google's own tags back; the docs load nothing from Google, and none of the vendors GTM injects, until a reader accepts.
+
+The scripts, origins, and bootstrap live in `@coder/docs-config` (`analytics.ts`), shared with the router.
+A reader who never chooses, or who denies, sends one request to `cmp.osano.com` for the script and, on a choice, one to `consent.api.osano.com` to record it.
+
+With the flag on, `script-src` needs Osano, GTM, and every vendor GTM-NLLNT3K's tags inject, listed in `ANALYTICS_SCRIPT_ORIGINS`.
+The router's archive responses switch to that policy while its own `DOCS_ANALYTICS` is on.
+`vercel.json` cannot vary by environment, so the stitched deployment always ships the policy for the flag off, and a test pins it to `DOCS_CONTENT_SECURITY_POLICY`; turning the tags on there means shipping `docsContentSecurityPolicy({ analytics: true })` in `vercel.json` (or moving the project to a programmatic `vercel.ts`) once security has signed off on the origins.
+coder.com's `next.config.js` restates the `/beta-docs` policy (step 5 of the cutover checklist) and must carry the same origins.
 
 ### The beta banner
 

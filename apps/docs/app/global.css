@@ -14,3 +14,13 @@
 @source "../node_modules/@coder/docs-ui/dist/*.js";
 @source "../node_modules/@coder/docs-next/dist/*.js";
 @source "../node_modules/fumadocs-ui/dist/components/ui/popover.js";
+
+/* coder.com's consent manager, present only when DOCS_ANALYTICS is on. The
+ * footer's "Cookie preferences" control replaces Osano's floating widget, as
+ * on coder.com, and the banner uses the docs' own typeface. */
+.osano-cm-widget {
+  display: none;
+}
+.osano-cm-dialog {
+  font-family: var(--font-sans);
+}

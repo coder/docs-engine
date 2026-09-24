@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import { DOCS_CONTENT_SECURITY_POLICY, docsContentSecurityPolicy } from "@coder/docs-config";
 import { type ManifestReader, lineKey, parseManifestItems } from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
 
@@ -129,6 +130,45 @@ test("GET serves an archived page with the archive's headers and cache rule", as
   assert.equal(response.headers.has("set-cookie"), false);
   assert.equal(response.headers.has("vary"), false);
   assert.equal(await response.text(), "<html>archived</html>");
+});
+
+function setAnalyticsEnv(value: string | undefined): void {
+  // biome-ignore lint/performance/noDelete: assigning undefined to process.env stores the string "undefined"
+  if (value === undefined) delete process.env.DOCS_ANALYTICS;
+  else process.env.DOCS_ANALYTICS = value;
+}
+
+async function withAnalyticsEnv(value: string | undefined, run: () => Promise<void>) {
+  const saved = process.env.DOCS_ANALYTICS;
+  setAnalyticsEnv(value);
+  try {
+    await run();
+  } finally {
+    setAnalyticsEnv(saved);
+  }
+}
+
+test("archive responses keep the reviewed policy while DOCS_ANALYTICS is off", async () => {
+  const { handler } = handlerWith();
+  for (const value of [undefined, "", "0"]) {
+    await withAnalyticsEnv(value, async () => {
+      const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+      assert.equal(response.headers.get("content-security-policy"), DOCS_CONTENT_SECURITY_POLICY);
+    });
+  }
+});
+
+test("archive pages allow the consent manager and tag manager while DOCS_ANALYTICS is on", async () => {
+  const { handler } = handlerWith();
+  await withAnalyticsEnv("1", async () => {
+    const page = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(
+      page.headers.get("content-security-policy"),
+      docsContentSecurityPolicy({ analytics: true }),
+    );
+    const svg = await handler(new Request("https://docs.example/@2.36/images/logo.svg"));
+    assert.equal(svg.headers.get("content-security-policy"), "sandbox; frame-ancestors 'self'");
+  });
 });
 
 test("a bare page path is served, never redirected to the slash form", async () => {

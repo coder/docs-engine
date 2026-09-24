@@ -1,8 +1,8 @@
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
-import { stripCodeTitle } from "@coder/docs-config";
+import { analyticsEnabled, stripCodeTitle } from "@coder/docs-config";
 import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
-import { BetaBanner, RuntimeVersionSwitcher } from "@coder/docs-ui";
+import { BetaBanner, CookiePreferencesButton, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import {
   normalizeBasePath,
@@ -22,6 +22,7 @@ const searchFrom = `${(single && versionAssetPrefix(single, basePath)) ?? basePa
 // DOCS_SITE_URL); a preview or a local build leaves it unset and renders no
 // link, since it has no public site to send a reader to.
 const homeUrl = process.env.DOCS_HOME_URL || undefined;
+const analytics = analyticsEnabled(process.env);
 
 /**
  * The docs shell for a versioned URL: the sidebar tree follows the version the
@@ -92,6 +93,11 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
         />
       }
       homeUrl={homeUrl}
+      sidebarFooter={
+        analytics ? (
+          <CookiePreferencesButton className="mb-2 text-xs text-fd-muted-foreground" />
+        ) : undefined
+      }
       providerOptions={{
         search: { from: searchFrom, hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1" },
       }}

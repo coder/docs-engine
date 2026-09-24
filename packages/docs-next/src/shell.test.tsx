@@ -390,3 +390,32 @@ test("the sidebar footer carries the display settings button in place of fumadoc
   assert.equal(buttons[0]?.getAttribute("aria-expanded"), "false");
   assert.equal(fragment.querySelector('[aria-label="Toggle Theme"]'), null);
 });
+
+test("DocsShell puts sidebarFooter above the home link and the copyright notice", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell
+      source={mockSource}
+      homeUrl="https://coder.com/"
+      sidebarFooter={
+        <button type="button" data-footer-extra="">
+          Cookie preferences
+        </button>
+      }
+    >
+      <p>page content</p>
+    </DocsShell>,
+  );
+  const extra = out.indexOf("data-footer-extra");
+  assert.ok(extra !== -1, "the footer carries the extra content");
+  assert.ok(extra < out.indexOf("data-home-link"));
+  assert.ok(extra < out.indexOf("All Rights Reserved"));
+});
+
+test("DocsShell renders no extra footer content without sidebarFooter", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource}>
+      <p>page content</p>
+    </DocsShell>,
+  );
+  assert.doesNotMatch(out, /Cookie preferences/);
+});
