@@ -8,9 +8,9 @@ import { TabsContent, TabsList, TabsTrigger } from "fumadocs-ui/components/tabs"
 import { Tabs } from "fumadocs-ui/components/tabs.unstyled";
 import {
   Children,
-  isValidElement,
   type ReactElement,
   type ReactNode,
+  isValidElement,
   useRef,
   useState,
 } from "react";
@@ -84,8 +84,9 @@ export function detectOS(items: string[], ua: string): string | undefined {
  * layout effect, so seeding `sessionStorage` during the first client render
  * (never on the server) sets the initial tab without changing the hydrated
  * markup, so there is no hydration mismatch. A persisted explicit choice
- * (`localStorage`, written by Tabs on click) is left untouched, and if the OS
- * cannot be detected or is not one of the tabs, Tabs keeps its default.
+ * (`localStorage`, written by Tabs on click) is left untouched. If the OS
+ * cannot be detected, or isn't Windows/macOS/Linux, this falls back to the
+ * Linux tab when this set offers one; otherwise Tabs keeps its default.
  *
  * OS tab sets offer different subsets of operating systems (some show all
  * three, some only macOS/Windows). The `os` group value is shared across every
@@ -113,7 +114,11 @@ export function OSTab({
     try {
       const stored = sessionStorage.getItem(OS_GROUP) ?? localStorage.getItem(OS_GROUP);
       if (!stored) {
-        const os = detectOS(items, currentUserAgent());
+        // Fall back to Linux when the visitor's OS can't be determined, or
+        // isn't one of Windows/macOS/Linux, and this set offers a Linux tab.
+        const os =
+          detectOS(items, currentUserAgent()) ??
+          items.find((item) => item.toLowerCase() === "linux");
         if (os) sessionStorage.setItem(OS_GROUP, escapeValue(os));
       }
     } catch {
