@@ -44,6 +44,13 @@ async function render(source: DocsContextSource | undefined, children: React.Rea
   });
 }
 
+// The fixtures below each render a single `<p>` per piece of text, so an
+// exact-text match on the rendered paragraphs stands in for the old
+// `container.innerHTML` regex without weakening what's asserted.
+function hasParagraph(text: string): boolean {
+  return [...container.querySelectorAll("p")].some((p) => p.textContent === text);
+}
+
 // The shape the compiler always emits: a `PremiumCallout` first child, then
 // the body. A fresh element per call, so nothing is shared across renders.
 // A payload off the wire is untyped until the schema parses it; this one lacks
@@ -90,7 +97,11 @@ test("Premium with no callout child renders the body under premium and oss", asy
   assert.ok(container.textContent?.includes("Only body."));
   await render({ license: "oss", features: {}, vars: {} }, bodyOnly);
   assert.ok(container.textContent?.includes("Only body."));
-  assert.ok(container.textContent?.includes("Premium"), "the label still shows with no callout");
+  assert.equal(
+    container.querySelector(".docs-annotation-label")?.textContent,
+    "Premium",
+    "the label still shows with no callout",
+  );
 });
 
 test("Premium recognises its callout by type wherever it appears, not by position", async () => {
