@@ -12,12 +12,12 @@ The `latest` (mainline) release serves at the site root and every other version 
 2. `scripts/build-versions.mjs` runs `next build` once per version with every other version's `content/<id>` and `public/` moved aside, so each pass compiles one version's content and exports only its pages (the root for `latest`, `@<id>/…` otherwise).
    One version at a time peaks near 6 GB; the monolithic build of all versions needs more than 8 GB and is OOM-killed on a standard Vercel machine.
 3. The first pass (in latest-last order) is renamed directly into `out/` and the remaining passes are overlaid onto it, so the root files every pass emits (`404.html`, the search index) ship from the latest version, and `public/` is copied in once.
-   `404.html` and `_not-found/index.html` are `app/not-found.tsx`: the shared `NotFoundPage` inside the docs shell of the version that pass serves (`lib/versioned-shell.tsx`, the same shell the catch-all layout renders), so the stitched site's 404 carries the mainline's sidebar and an archived build's carries its own.
+   `404.html` and `_not-found/index.html` are `app/not-found.tsx`: the shared `NotFoundPage` inside the docs shell of the version that pass serves (`lib/versioned-shell.tsx`, the same shell the catch-all layout renders), so the multi-version build's 404 carries the mainline's sidebar and an archived build's carries its own.
    Next renders the root `not-found.tsx` into the root boundary of every page, so each page's HTML and navigation payload also carry the not-found tree (about 2.5 KB per page on the fixture; the sidebar tree itself is shared by reference within a payload) and the root segment ships as its own `__next._index.txt` prefetch file instead of being inlined into its child.
 
 `pnpm test:e2e` builds the offline fixture both ways and asserts the stitched site matches the monolithic export.
 
-Vercel skips a build via `ignoreCommand` in `vercel.json` when nothing under `apps/docs`, `packages`, or the root workspace files changed.
+The public site is not this build: every version is published to the Blob archive on its own ("Single-version builds and the publisher" below), and the router serves it.
 
 ## Choosing the corpus
 
@@ -66,7 +66,7 @@ Nothing published anywhere keeps the `llms.mdx/` directory, which both e2e check
 
 Both are plain text, never HTML, always with `X-Content-Type-Options: nosniff`: they are compiled from the untrusted corpus, so the threat model allows only the sanitized HTML pipeline or plain text (`packages/docs-transforms/README.md`, "Security: the corpus is untrusted").
 That section also records what these outputs do **not** do: the snapshot predates the sanitize stage, so a twin carries the corpus's raw HTML as authored.
-`vercel.json` pins the pair for the stitched deployment (every `.md` path, since a twin is the only one either export holds) and `scripts/archive-layout-helpers.mjs` pins it for the published archive.
+`scripts/archive-layout-helpers.mjs` pins the pair for the published archive, and `vercel.json` pins it for a Vercel deployment of the export (every `.md` path, since a twin is the only one either export holds).
 
 Every URL inside a twin carries the site's base path, which the docs collection passes to `processedMarkdownOptions` in `source.config.ts`.
 Next applies its own `basePath` to the links a page renders; this snapshot never passes through that, so without it every link in every twin would point outside the deployment.
@@ -77,7 +77,7 @@ Each page also carries `<link rel="alternate" type="text/markdown">` to its twin
 The button fetches the URL and the dropdown links to it, so a root-relative URL is enough and no hostname is ever baked into the build; the dropdown's "Open in <assistant>" links carry the page's own URL, which `ViewOptions` reads from `window.location` in the browser (fumadocs' own popover derives it from the router pathname, which omits a Next `basePath`).
 
 A build emits only the versions it compiled, so the routes are safe under the per-version build: the exceptions are the root version's files, which every pass emits (`latest` is stitched last, the ordering the search index already relies on) and the root version's `@<id>` alias, which the router accepts as a second address for the site root.
-The alias copies are dropped from both outputs — by `layoutPlan` in the publisher's archive layout and by the stitch itself — so neither deployment serves a duplicate of the root files under a prefix whose page URLs 404.
+The alias copies are dropped from both outputs — by `layoutPlan` in the publisher's archive layout and by the stitch itself — so neither output serves a duplicate of the root files under a prefix whose page URLs 404.
 
 ## Known preview limitations
 
@@ -96,7 +96,7 @@ The static export contains no `eval`, and `pnpm --filter @coder/docs-site csp:ch
 ## Single-version builds and the publisher
 
 Besides the multi-version stitched build above, `apps/docs` can also build exactly one coder/coder ref per run.
-This is the mode the per-version publisher uses to fill the private Blob archive described in `ARCHITECTURE.md`, under "Public docs site".
+This is the mode the public site is built in: the per-version publisher uses it to fill the private Blob archive described in `ARCHITECTURE.md`, under "Public docs site".
 
 ### Environment contract
 
@@ -313,8 +313,8 @@ To stand them up:
 
 Both build modes honor `DOCS_BASE_PATH`.
 Next applies it to routes and `_next/` assets, the MDX component map applies it to root-relative image URLs, and the layout applies it to the favicon links, so a page built with `DOCS_BASE_PATH=/beta-docs` asks the host only for paths under `/beta-docs/`.
-The static export is still written as if at the root, so the stitched `coder-docs` deployment carries a rewrite in `apps/docs/vercel.json` that maps `/beta-docs/:path` back to `/:path`; the router keeps the base path in the paths it forwards, and that rewrite is what makes the stitched deployment answer them.
-The archive needs no such rewrite because the layout step places files under the base path itself.
+The static export is still written as if at the root; the publisher's layout step places the files under the base path, so the archive keys carry it and the router looks them up with the base path intact.
+`apps/docs/vercel.json` keeps a rewrite that maps `/beta-docs/:path` back to `/:path` for a Vercel deployment of the export built with that base path.
 
 ### Social cards
 
@@ -369,11 +369,12 @@ A page opened by its raw deployment URL has no `/versions.json` and shows no ban
 
 ### Edge caching
 
-Every request for a page or a navigation payload reaches this deployment through two proxies, coder.com's rewrite and the router, and a response that no edge may keep costs all three hops each time.
-`vercel.json` therefore marks HTML, payloads, and everything else that is not a fingerprinted asset `public, max-age=0, s-maxage=60, stale-while-revalidate=300`: browsers revalidate on every use, while Vercel's edges, including coder.com's in front of the rewrite, keep a copy for a minute and serve it while fetching a fresh one.
+Every request for a page or a navigation payload reaches the archive through coder.com's rewrite and the router, and a response that no edge may keep costs every hop each time.
+The router therefore marks HTML, payloads, and everything else that is not a fingerprinted asset `public, max-age=0, s-maxage=60, stale-while-revalidate=300`: browsers revalidate on every use, while Vercel's edges, including coder.com's in front of the rewrite, keep a copy for a minute and serve it while fetching a fresh one.
 `_next/static/` files carry content hashes in their names and are immutable for a year.
-A deploy is visible everywhere within a minute; inside that window a navigation payload from the old build makes the client fall back to a page load, which is the behaviour without caching.
-The router applies the same two rules to archive objects, and serves them from a route handler rather than its middleware so that its own edge keeps the copy: Vercel's CDN never caches a middleware response.
+A publish is visible everywhere within a minute; inside that window a navigation payload from the old build makes the client fall back to a page load, which is the behaviour without caching.
+The router serves archive objects from a route handler rather than middleware so that its own edge keeps the copy: Vercel's CDN never caches a middleware response.
+`vercel.json` carries the same two rules for a Vercel deployment of the export.
 The archive objects themselves are uploaded with a one-year store TTL, pages and payloads included, because every key lives under `versions/<id>/<sha>/` and a publish never changes the bytes behind one; the router reads through the store's CDN and sets the client-facing `Cache-Control` above itself, so the TTL only decides whether a miss at the router's edge is answered by the store's CDN or by origin storage.
 Only `_publish.json` and `_objects.json` keep a 60-second TTL: both are rewritten with new content when the previous mainline is republished under its `@<id>` layout, and only the publisher reads them.
 The emergency tag republish (`republish-lines.yml` with `tags: true`) rewrites archive keys in place; Vercel propagates an overwrite through the store's cache within 60 seconds whatever the object's TTL, the same minute the edge rule already tolerates.
@@ -389,14 +390,15 @@ Navigation is client-side within one version's build; the version switcher is a 
 The switcher's list also comes from outside the build: a per-version build knows only its own version, so `RuntimeVersionSwitcher` renders that one entry and then replaces the list with the router's `/versions.json` (the same fetch the banner uses) once it answers.
 A page opened by its raw deployment URL, or a preview with no router, keeps the build-time list.
 
-### Cutover checklist
+### Serving through coder.com
 
-The first cutover serves the stitched deployment through the router, so the only new code path is the rewrite on coder.com.
+coder.com serves the docs at `/beta-docs` by rewriting to the router, which serves every version from the archive.
+This is how that path is wired, and what to recheck if it is ever rebuilt.
 
-1. Set `DOCS_BASE_PATH=/beta-docs` on the `coder-docs` Vercel project (production) and redeploy, so the stitched site's pages reference `/beta-docs/...` assets.
-2. Set `ROUTER_BASE_PATH=/beta-docs` on the `coder-docs-router` project and redeploy; confirm `https://coder-docs-router.coderite.app/beta-docs/versions.json` and a versioned page answer through the router with the bypass secret still in place upstream.
-3. Switch the router project's Vercel Authentication from "All deployments" to "Standard protection", so its production custom domain is public while every preview and `.vercel.app` URL stays behind login; the stitched deployment keeps full protection.
-4. Add the rewrite to coder.com's `next.config.js`, following Vercel's guidance for rewrites: a literal destination host and an allowlisted path pattern.
+1. Set `ROUTER_BASE_PATH=/beta-docs` on the `coder-docs-router` project and redeploy; confirm `https://coder-docs-router.coderite.app/beta-docs/versions.json` and a versioned page answer through the router.
+   The publisher builds every version with the repository variable `DOCS_BASE_PATH` set to `/beta-docs`, so its pages reference `/beta-docs/...` assets.
+2. Switch the router project's Vercel Authentication from "All deployments" to "Standard protection", so its production custom domain is public while every preview and `.vercel.app` URL stays behind login.
+3. Add the rewrite to coder.com's `next.config.js`, following Vercel's guidance for rewrites: a literal destination host and an allowlisted path pattern.
 
    ```js
    rewrites() {
@@ -410,16 +412,15 @@ The first cutover serves the stitched deployment through the router, so the only
    }
    ```
 
-   Confirm on a coder.com preview deployment that its `trailingSlash` setting agrees with the router (the router redirects bare page paths to the slash form) and that the pattern matches a nested page, a `/@2.36/` path, a `_next/static/` asset, and `/beta-docs/versions.json`.
-5. Add the header rules beside that rewrite, in the same `next.config.js`.
-   Vercel applies the consuming project's header rules to the proxied response and replaces every upstream header of the same name, so coder.com's own catch-all rule drops the docs deployment's `Content-Security-Policy` unless the policy is restated for this path.
+   Confirm on a coder.com preview deployment that its `trailingSlash` setting agrees with the router (the router serves a bare page path and its slash form alike, and never redirects between them) and that the pattern matches a nested page, a `/@2.36/` path, a `_next/static/` asset, and `/beta-docs/versions.json`.
+4. Add the header rules beside that rewrite, in the same `next.config.js`.
+   Vercel applies the consuming project's header rules to the proxied response and replaces every upstream header of the same name, so coder.com's own catch-all rule drops the router's `Content-Security-Policy` unless the policy is restated for this path.
    Restate it for `/beta-docs` and `/beta-docs/:path*`, keeping coder.com's own `frame-ancestors` list, and restate the sandbox policy for `/beta-docs/:path(.*\.svg)`.
    The policy itself is recorded in `ARCHITECTURE.md` under "Content Security Policy for the public docs host"; that section, `apps/docs/vercel.json`, the router's `SECURITY` map in `apps/router/lib/archive.ts`, and these rules all have to change together.
    Verify with `curl -sI https://coder.com/beta-docs/` that the policy on the proxied response is the one in `ARCHITECTURE.md`, not coder.com's catch-all.
-6. Watch the router's logs for the first hour after the switch.
-7. Rollback is removing the coder.com rewrite; nothing about the router, the manifest, or the archive needs to change to roll back.
+5. Watch the router's logs for the first hour after any change to the rewrite.
 
-Later, once `main`, the mainline line, every supported line, and the backfilled tags serve from the archive, the manifest flips each version from the stitched deployment to its prefix with no change on coder.com.
+The stitched `coder-docs` deployment that first served this path is retired and its Vercel project paused; every manifest item names an archive prefix.
 
 ## Accessibility pass
 
