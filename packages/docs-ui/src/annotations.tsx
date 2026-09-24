@@ -1,5 +1,5 @@
-import { Callout } from "fumadocs-ui/components/callout";
 import type { ReactNode } from "react";
+import { Callout } from "./callout.js";
 
 /**
  * Presentational wrappers for conditional content. They carry no context and
@@ -47,7 +47,10 @@ export function ExperimentalNote({
   children?: ReactNode;
 }) {
   return (
-    <section data-annotation="experimental" className="docs-annotation docs-annotation-experimental">
+    <section
+      data-annotation="experimental"
+      className="docs-annotation docs-annotation-experimental"
+    >
       <Callout type="warn" title={`Experimental: ${displayName}`}>
         This feature is behind the <code>{flag}</code> experiment flag and is not enabled by
         default. See <a href={href}>feature stages</a> for how to enable it.

@@ -9,6 +9,7 @@
  */
 
 export { DropdownCaret, ExternalLinkMark } from "./icons.js";
+export { Callout } from "./callout.js";
 export { getMDXComponents, prefixAssetPath } from "./mdx.js";
 export {
   DocsContextProvider,

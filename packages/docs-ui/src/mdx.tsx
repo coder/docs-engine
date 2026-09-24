@@ -1,11 +1,7 @@
-import defaultMdxComponents from "fumadocs-ui/mdx";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
-import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
-import { Experimental, Premium, Var } from "./docs-context.js";
-import { ExternalLinkMark } from "./icons.js";
-import { OSTab } from "./os-tab.js";
+import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
 import type {
   AnchorHTMLAttributes,
@@ -16,6 +12,11 @@ import type {
   TrackHTMLAttributes,
   VideoHTMLAttributes,
 } from "react";
+import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
+import { Callout } from "./callout.js";
+import { Experimental, Premium, Var } from "./docs-context.js";
+import { ExternalLinkMark } from "./icons.js";
+import { OSTab } from "./os-tab.js";
 
 /**
  * Render children inline and ignore unknown attributes. Used as a stub for
@@ -326,6 +327,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
   return {
     ...defaultMdxComponents,
     ...stubComponents,
+    Callout,
     Accordions,
     Accordion,
     Tabs,

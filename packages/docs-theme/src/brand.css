@@ -41,6 +41,13 @@
   --color-fd-accent: hsl(240 6% 90%); /* surface-tertiary (hover) */
   --color-fd-accent-foreground: hsl(240 10% 4%); /* content-primary */
   --color-fd-ring: hsl(221 83% 53%); /* content-link */
+
+  /* Callout colors from the brand palette (brand.coder.com/brand), each 7:1 or more on the page. */
+  --color-fd-info: #1d4d7d; /* Note: Marine */
+  --color-fd-success: #005c6a; /* Tip: Jade */
+  --color-fd-idea: #7511e2; /* Important: Violet */
+  --color-fd-warning: #a13000; /* Warning: Sunset */
+  --color-fd-error: #a8102c; /* Caution: crimson, off-palette; the brand has no red */
 }
 
 .dark {
@@ -61,6 +68,29 @@
   --color-fd-accent: hsl(240 4% 16%); /* surface-tertiary (hover) */
   --color-fd-accent-foreground: hsl(0 0% 100%); /* content-primary */
   --color-fd-ring: hsl(213 94% 68%); /* content-link */
+
+  --color-fd-info: #b8d7f5; /* Note: Glacier */
+  --color-fd-success: #a4e8f2; /* Tip: Sky */
+  --color-fd-idea: #bc7cff; /* Important: Violet, light */
+  --color-fd-warning: #ff8067; /* Warning: Ember */
+  --color-fd-error: #ff8a9a; /* Caution: crimson, light */
+}
+
+/* The type color on the edge, border, icon and title, over the page background: a tint would drop titles below 7:1. */
+.docs-callout {
+  background-color: var(--color-fd-background);
+  border-color: color-mix(in srgb, var(--callout-color) 40%, var(--color-fd-background));
+  box-shadow: none;
+}
+
+.docs-callout > [role="none"] {
+  width: 0.25rem;
+  background-color: var(--callout-color);
+}
+
+.docs-callout > div:last-child > p:first-child {
+  color: var(--callout-color);
+  font-weight: 600;
 }
 
 body {
