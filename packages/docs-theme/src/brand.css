@@ -356,6 +356,37 @@ samp {
 }
 
 /*
+ * Icons swapped in at render time for ✅/✔️/✔ and ❌/✖️ (rehypeEmojiIcons,
+ * @coder/docs-transforms). The x means "not supported", not an error, so it
+ * is muted foreground rather than the error/red token.
+ */
+.docs-emoji-check {
+  color: var(--color-fd-success);
+}
+
+.docs-emoji-x {
+  color: var(--color-fd-muted-foreground);
+}
+
+/*
+ * Visually hidden but available to screen readers (the "Yes"/"No"/"Check
+ * mark"/"Cross mark" label beside each emoji icon above). Tailwind's
+ * `sr-only` utility is not guaranteed to be generated for classes emitted
+ * from this package, so this theme ships its own.
+ */
+.docs-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
  * Body links keep Fumadocs' default styling (accent-colored text with an
  * underline); only the underline color is overridden from the accent to the
  * foreground (white on dark). The `:not([data-card])` selector matches
