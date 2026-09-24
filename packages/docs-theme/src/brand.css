@@ -44,9 +44,9 @@
 
   /* Callout colors from the brand palette (brand.coder.com/brand), each 7:1 or more on the page. */
   --color-fd-info: #1d4d7d; /* Note: Marine */
-  --color-fd-success: #005c6a; /* Tip: Jade */
+  --color-fd-success: #14642b; /* Tip: green, off-palette so it reads apart from Note */
   --color-fd-idea: #7511e2; /* Important: Violet */
-  --color-fd-warning: #a13000; /* Warning: Sunset */
+  --color-fd-warning: #775000; /* Warning: amber, off-palette so it reads apart from Caution */
   --color-fd-error: #a8102c; /* Caution: crimson, off-palette; the brand has no red */
 }
 
@@ -70,9 +70,9 @@
   --color-fd-ring: hsl(213 94% 68%); /* content-link */
 
   --color-fd-info: #b8d7f5; /* Note: Glacier */
-  --color-fd-success: #a4e8f2; /* Tip: Sky */
+  --color-fd-success: #3fb950; /* Tip: green */
   --color-fd-idea: #bc7cff; /* Important: Violet, light */
-  --color-fd-warning: #ff8067; /* Warning: Ember */
+  --color-fd-warning: #d29922; /* Warning: amber */
   --color-fd-error: #ff8a9a; /* Caution: crimson, light */
 }
 
