@@ -3,6 +3,8 @@ import path from "node:path";
 import { experimentDisplayName } from "@coder/docs-config";
 import type { DocImage, DocSource } from "@coder/docs-config";
 import {
+  FrontmatterError,
+  type RewriteContext,
   buildDirModel,
   buildDirRoutes,
   buildFileMap,
@@ -12,11 +14,9 @@ import {
   findConditionalMarkerDefects,
   findFeatureFlags,
   findUnbackedManifestRoutes,
-  FrontmatterError,
   normalizeFences,
   normalizeStepHeadings,
   rewriteContent,
-  type RewriteContext,
   scanHtmlContent,
   selfCloseVoidElements,
   stripHtmlComments,
@@ -95,7 +95,7 @@ export interface SyncDocSourceOptions {
    * `../../coderd` source-tree link) to an absolute URL, typically a GitHub
    * `blob`/`tree` link at the version's ref. Omitted, such links are left
    * unchanged. Offline exports keep external links as-is by decision, dead in
-   * the air gap but honest about where the content lives; refer to DOCS-777.
+   * the air gap but honest about where the content lives.
    */
   sourceLink?: (repoRel: string) => string | null;
   /**
@@ -158,7 +158,7 @@ export interface SyncIssues {
    * Images copied over an existing `publicDir` file with different bytes, with
    * the incoming source path (the prior writer is unknown). Advisory only,
    * never a strict failure: the multi-version apps intentionally share one
-   * `publicDir` until DOCS-771 decides per-version image paths, so every sync
+   * `publicDir` until per-version image paths are decided, so every sync
    * after the first would otherwise fail on a legitimately changed image.
    */
   imageCollisions: { path: string; source: string }[];

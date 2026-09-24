@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Repeatable Playwright performance probe (DOCS-991).
+// Repeatable Playwright performance probe.
 //
 // Measures, for a fixed page set against a base URL: cold load (TTFB, DCL,
 // load, LCP, request count, bytes by type, largest resources, the document's

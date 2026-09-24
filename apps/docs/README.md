@@ -87,6 +87,12 @@ Each of these is an open decision.
 - Images share one `public/` root, so the last-synced version wins a path collision.
 - No cross-version redirect fallback when a page moves between versions.
 
+## Previewing through a proxy or on mobile
+
+Previewing this app through the Coder workspace-app proxy, or on a mobile device, must use the static export (`pnpm build`, then serve the `out/` directory) rather than `pnpm dev`.
+Next's Turbopack dev server evaluates every module with `eval()` as part of loading it (confirmed against the pinned Next 16.3.4 by inspecting a served dev chunk), and the proxy's Content-Security-Policy has no `'unsafe-eval'` in `script-src`, so the browser blocks that call and the page never hydrates.
+The static export contains no `eval`, and `pnpm --filter @coder/docs-site csp:check` already verifies the export renders correctly under that same CSP.
+
 ## Single-version builds and the publisher
 
 Besides the multi-version stitched build above, `apps/docs` can also build exactly one coder/coder ref per run.

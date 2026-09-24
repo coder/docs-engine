@@ -8,7 +8,7 @@
 //   3. fixtures/docs   — the committed fixture corpus, so CI and a fresh clone
 //                        build without network or a coder/coder checkout.
 //
-// TODO(DOCS-773 content side): switch the DOCS_REPO path to
+// TODO: switch the DOCS_REPO path to
 // `createGitRefsProviderFromContent` once coder/coder ships docs/versions.json;
 // until then the ref is named explicitly.
 import { cp } from "node:fs/promises";

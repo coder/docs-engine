@@ -15,8 +15,8 @@ export const LICENSE_TIERS = ["oss", "premium"] as const;
 export type LicenseTier = (typeof LICENSE_TIERS)[number];
 
 /**
- * Zod schema for the per-deployment render context the engine gates content on
- * (decision: DOCS-770). The shape is deliberately small:
+ * Zod schema for the per-deployment render context the engine gates content on.
+ * The shape is deliberately small:
  *
  *   - `license`: the deployment's tier; gate blocks name the tier they require.
  *   - `features`: enabled feature flags by name; anything absent is off.

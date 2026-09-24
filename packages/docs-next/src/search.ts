@@ -160,7 +160,7 @@ export function createDocsSearchRoute(source: DocsSource) {
   // The custom `buildIndex` mirrors fumadocs' default (title/description/url
   // from the page, `structuredData` from the compiled data) but passes every
   // indexed string through `toSearchText`, so raw corpus HTML never reaches
-  // the index the search dialog re-renders (DOCS-792).
+  // the index the search dialog re-renders.
   const { staticGET: GET } = createFromSource(source, {
     // Fumadocs' search ranks by relevance and never sorts results, so the
     // sort index Orama builds by default (content/page_id/type/url) is dead
