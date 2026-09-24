@@ -59,4 +59,7 @@ test("OsanoScript adds Osano to the head once the page has hydrated, and only on
   const scripts = document.head.querySelectorAll("script[data-osano]");
   assert.equal(scripts.length, 1);
   assert.equal((scripts[0] as HTMLScriptElement).src, SRC);
+  // Loaded the same way the bootstrap loads GTM, and matching coder.com's
+  // `afterInteractive` timing.
+  assert.equal((scripts[0] as HTMLScriptElement).async, true);
 });

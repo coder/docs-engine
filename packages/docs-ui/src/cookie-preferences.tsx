@@ -35,6 +35,7 @@ export function OsanoScript({ src }: { src: string }) {
   useEffect(() => {
     if (document.querySelector("script[data-osano]")) return;
     const script = document.createElement("script");
+    script.async = true;
     script.src = src;
     script.dataset.osano = "";
     document.head.appendChild(script);

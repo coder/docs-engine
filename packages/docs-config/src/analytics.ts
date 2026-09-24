@@ -23,6 +23,20 @@ export function analyticsEnabled(env: Record<string, string | undefined>): boole
  * the page loads, and the vendors GTM-NLLNT3K's tags inject once a reader
  * accepts, as measured on coder.com. The policy has no `default-src`, so the
  * tags' beacons (`connect-src`, `img-src`) need no entry.
+ *
+ * The list is a measurement of one GTM container at one point in time, so it
+ * drifts as Marketing adds or removes tags in GTM-NLLNT3K. To re-derive it,
+ * build the docs with `DOCS_ANALYTICS=1`, serve the export with this policy,
+ * and drive it with a headless browser that accepts consent and logs every
+ * request and CSP violation: the refused origins are the ones to add. Dropping
+ * an origin needs the same capture to show nothing requests it.
+ *
+ * `https://cdn.jsdelivr.net` is the widest entry here by a wide margin. It is a
+ * public multi-tenant CDN that serves arbitrary npm and GitHub packages, so
+ * allowing it in `script-src` allows most of the JavaScript on the internet,
+ * which materially weakens what the rest of this allowlist buys. It is here
+ * because a GTM tag loads a vendor SDK from it; security review should weigh
+ * that entry on its own.
  */
 export const ANALYTICS_SCRIPT_ORIGINS: readonly string[] = [
   "https://cmp.osano.com",
