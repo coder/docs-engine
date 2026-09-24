@@ -168,8 +168,13 @@ test("DocsShell renders no link to the main site without homeUrl", () => {
   assert.doesNotMatch(out, /opens the main site/);
 });
 
-function iconLinks(out: string): string[] {
-  return [...out.matchAll(/<a[^>]*aria-label="[^"]*"[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]);
+// `out` is fumadocs' server-rendered markup (see the file header on why this
+// suite renders with `renderToStaticMarkup` rather than mounting into jsdom);
+// parsing it with the real DOMParser gives a live DOM to query rather than
+// pattern-matching the markup as text.
+function iconLinks(out: string): HTMLAnchorElement[] {
+  const doc = new DOMParser().parseFromString(out, "text/html");
+  return [...doc.querySelectorAll<HTMLAnchorElement>("a[aria-label]")];
 }
 
 test("DocsShell's icon bar carries every social link, each opening a new tab", () => {
@@ -186,15 +191,20 @@ test("DocsShell's icon bar carries every social link, each opening a new tab", (
     ["Discord", "https://cdr.co/discord-t4v3GFQdEF"],
     ["YouTube", "https://www.youtube.com/channel/UCWexK_ECcUU3vEIdb-VYkfw"],
   ]) {
-    const link = links.find((l) => l.includes(`aria-label="${name} (opens in a new tab)"`));
+    const link = links.find((l) => l.getAttribute("aria-label") === `${name} (opens in a new tab)`);
     assert.ok(link, `${name} is in the icon bar`);
-    assert.ok(link.includes(`href="${href}"`), link);
-    assert.match(link, /target="_blank"/);
-    assert.match(link, /rel="noreferrer noopener"/);
-    assert.match(link, /<svg[^>]*aria-hidden="true"/, "the glyph is decorative");
-    assert.doesNotMatch(link, /<img|style="/);
+    assert.equal(link.getAttribute("href"), href);
+    assert.equal(link.getAttribute("target"), "_blank");
+    assert.equal(link.getAttribute("rel"), "noreferrer noopener");
+    const svg = link.querySelector("svg");
+    assert.equal(svg?.getAttribute("aria-hidden"), "true", "the glyph is decorative");
+    assert.equal(link.querySelector("img"), null);
+    assert.equal(link.getAttribute("style"), null);
   }
-  assert.doesNotMatch(out, /aria-label="Coder home"/, "no home mark without homeUrl");
+  assert.ok(
+    !links.some((l) => l.getAttribute("aria-label") === "Coder home"),
+    "no home mark without homeUrl",
+  );
 });
 
 test("DocsShell leads the icon bar with Coder's mark to homeUrl, in this tab", () => {
@@ -204,13 +214,16 @@ test("DocsShell leads the icon bar with Coder's mark to homeUrl, in this tab", (
     </DocsShell>,
   );
   const links = iconLinks(out);
-  const home = links.find((l) => l.includes('aria-label="Coder home"'));
+  const home = links.find((l) => l.getAttribute("aria-label") === "Coder home");
   assert.ok(home, "the icon bar carries the home mark");
-  assert.match(home, /href="https:\/\/coder\.com\/"/);
-  assert.doesNotMatch(home, /target=/);
-  assert.match(home, /<svg[^>]*fill="currentColor"[^>]*aria-hidden="true"/);
+  assert.equal(home.getAttribute("href"), "https://coder.com/");
+  assert.equal(home.getAttribute("target"), null);
+  const svg = home.querySelector("svg");
+  assert.equal(svg?.getAttribute("fill"), "currentColor");
+  assert.equal(svg?.getAttribute("aria-hidden"), "true");
   assert.ok(
-    links.indexOf(home) < links.findIndex((l) => l.includes('aria-label="GitHub')),
+    links.indexOf(home) <
+      links.findIndex((l) => l.getAttribute("aria-label")?.startsWith("GitHub")),
     "the home mark comes before GitHub",
   );
 });
