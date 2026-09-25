@@ -103,11 +103,17 @@ html > body[data-scroll-locked] {
   color: var(--docs-state-fg);
 }
 
+/* The sidebar item is a flex row with a gap, so the first pill's auto margin
+   pushes the pills to the row's end while a long name wraps beside them. */
 .docs-state-pill[data-variant="sidebar"] {
-  margin-inline-start: 0.5rem;
+  flex-shrink: 0;
   padding: 0 0.5rem;
   font-size: 0.6875rem;
   line-height: 1.125rem;
+}
+
+.docs-state-pill[data-variant="sidebar"]:not(.docs-state-pill + .docs-state-pill) {
+  margin-inline-start: auto;
 }
 
 a.docs-state-pill:hover,
