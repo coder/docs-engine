@@ -1,3 +1,4 @@
+import { stripCodeTitle } from "@coder/docs-config";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { createFromSource } from "fumadocs-core/search/server";
 import { withPagesInUrlOrder } from "./page-order.js";
@@ -171,7 +172,7 @@ export function createDocsSearchRoute(source: DocsSource) {
       const structuredData = await loadStructuredData(page.data as IndexablePageData);
       const fallbackTitle = (page.path.split("/").pop() ?? page.path).replace(/\.[^.]+$/, "");
       return {
-        title: toSearchText(page.data.title ?? fallbackTitle),
+        title: toSearchText(stripCodeTitle(page.data.title ?? fallbackTitle)),
         description: page.data.description ? toSearchText(page.data.description) : undefined,
         url: page.url,
         id: page.url,

@@ -54,6 +54,9 @@ export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
  * the known values here as well as in the sync, for the same reason as
  * `toc_depth`: an unknown value has no label or colour to fall back to.
  *
+ * `nav_title` is a page's tree label when it differs from `title`; refer to
+ * `DocsPageData.nav_title` in `@coder/docs-next` for when the sync writes it.
+ *
  * The other fields are declared looser than the sync's own contract
  * (non-empty, at most 1000 characters for `premium_callout`; known flag ids
  * for `experiments`, both validated in `@coder/docs-build`'s sync): validation
@@ -70,6 +73,7 @@ export const coderPageSchema = pageSchema.extend({
   source_url: z.string().optional(),
   toc_depth: z.number().int().min(2).max(6).optional(),
   state: z.array(z.enum(DOC_STATE_IDS)).optional(),
+  nav_title: z.string().optional(),
 });
 
 export interface CoderMdxOptionsInput {

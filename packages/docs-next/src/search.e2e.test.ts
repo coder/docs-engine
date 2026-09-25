@@ -348,3 +348,23 @@ test("e2e: the exported index does not depend on the order the loader returns pa
   };
   assert.equal(await indexOf(["/b", "/a", "/c"]), await indexOf(["/a", "/b", "/c"]));
 });
+
+test("e2e: a code title's wrapping backticks are stripped from the exported index", async () => {
+  const structuredData = await compileToStructuredData("# Guide\n\nSome text.\n");
+  const source = {
+    getPages: () => [
+      {
+        path: "disable.md",
+        url: "/disable",
+        locale: undefined,
+        data: { title: "`coder oauth2-provider dcr disable`", structuredData },
+      },
+    ],
+    getPageTree: () => ({ name: "", children: [] }),
+  } as unknown as DocsSource;
+  const response = await createDocsSearchRoute(source).GET();
+  const index = await response.json();
+  const strings = collectStrings(index);
+  assert.ok(strings.includes("coder oauth2-provider dcr disable"));
+  assert.ok(!strings.some((s) => s.includes("`")), "the exported index carries no raw backtick");
+});

@@ -62,6 +62,7 @@ export { createDocsSearchRoute } from "./search.js";
 export { canonicalUrl, seoMetadata, withSeoMetadata } from "./seo.js";
 export type { SeoMetadata } from "./seo.js";
 export { DocsShell } from "./shell.js";
+export { navTitlePlugin } from "./nav-title-plugin.js";
 export { stateBadgesPlugin } from "./state-badges-plugin.js";
 export type { DocsShellProviderOptions } from "./shell.js";
 export { DEFAULT_TOC_DEPTH, pageToc } from "./toc.js";

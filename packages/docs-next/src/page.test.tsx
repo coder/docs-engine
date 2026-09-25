@@ -58,6 +58,25 @@ test("the twin of the home page is index.md, and the base path is optional", asy
   );
 });
 
+test("a code title's <title>/OG metadata has its backticks stripped, while the H1 keeps the raw title", async () => {
+  const slugs = ["reference", "cli", "oauth2-provider", "dcr", "disable"];
+  const source = {
+    getPage: (slug?: string[]) =>
+      (slug ?? []).join("/") === slugs.join("/")
+        ? { slugs, data: { title: "`coder oauth2-provider dcr disable`", toc: [] } }
+        : undefined,
+    generateParams: () => [{ slug: slugs }],
+    pageTree: { name: "", children: [] },
+  } as unknown as DocsSource;
+  const { Page, generateMetadata } = createDocsPage(source);
+  const metadata = await generateMetadata({ params: Promise.resolve({ slug: slugs }) });
+  assert.equal(metadata.title, "coder oauth2-provider dcr disable");
+  const element = (await Page({ params: Promise.resolve({ slug: slugs }) })) as {
+    props: { page?: { title?: string } };
+  };
+  assert.equal(element.props.page?.title, "`coder oauth2-provider dcr disable`");
+});
+
 // A real loader over two pages, rendered inside the shell (`DocsPage` needs
 // its layout contexts) and parsed by the jsdom test/jsdom-setup.mjs installs.
 const body = () => <p>page content</p>;

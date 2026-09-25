@@ -964,3 +964,81 @@ test("a lenient sync records an unknown state and writes only the known ones", a
   assert.deepEqual(result.issues.invalidState, [{ source: "gated.md", value: "gold" }]);
   assert.match(await read("gated.md"), /^state: \["beta"\]$/m);
 });
+
+// The CLI reference hierarchy: a command with visible subcommands
+// gets its own index.md, whose route is the directory itself, so the
+// manifest node's title doubles as that directory's meta.json title; a leaf
+// command page's manifest node names only its own segment, not the full
+// command. The generator writes every title in this hierarchy as a single
+// code span wrapped in one pair of backticks.
+function cliSource(): DocSource {
+  return {
+    files: [
+      {
+        path: "reference/cli/oauth2-provider/dcr/index.md",
+        content: ["---", 'title: "`coder oauth2-provider dcr`"', "---", "", "Body.", ""].join("\n"),
+      },
+      {
+        path: "reference/cli/oauth2-provider/dcr/disable.md",
+        content: [
+          "---",
+          'title: "`coder oauth2-provider dcr disable`"',
+          "---",
+          "",
+          "Body.",
+          "",
+        ].join("\n"),
+      },
+    ],
+    manifest: {
+      versions: ["main"],
+      routes: [
+        {
+          title: "`dcr`",
+          path: "./reference/cli/oauth2-provider/dcr/index.md",
+          children: [
+            { title: "`disable`", path: "./reference/cli/oauth2-provider/dcr/disable.md" },
+          ],
+        },
+      ],
+    },
+    images: [],
+    experiments: [],
+  };
+}
+
+test("sync writes nav_title for a CLI leaf whose manifest title is a code title that differs from its own", async () => {
+  await syncDocSource(cliSource(), { contentDir, publicDir });
+  const disable = await read("reference/cli/oauth2-provider/dcr/disable.md");
+  assert.match(disable, /^title: "`coder oauth2-provider dcr disable`"$/m);
+  assert.match(disable, /^nav_title: "`disable`"$/m);
+});
+
+test("sync writes nav_title for a command's own index page the same way", async () => {
+  await syncDocSource(cliSource(), { contentDir, publicDir });
+  const dcrIndex = await read("reference/cli/oauth2-provider/dcr/index.md");
+  assert.match(dcrIndex, /^title: "`coder oauth2-provider dcr`"$/m);
+  assert.match(dcrIndex, /^nav_title: "`dcr`"$/m);
+});
+
+test("the dcr folder's meta.json title is the manifest node's own code title", async () => {
+  await syncDocSource(cliSource(), { contentDir, publicDir });
+  const meta = await readMeta("reference/cli/oauth2-provider/dcr");
+  assert.equal(meta.title, "`dcr`");
+});
+
+test("sync writes no nav_title when the manifest title differs from the page's but is not itself a code title", async () => {
+  const src: DocSource = {
+    files: [{ path: "workspaces.md", content: "# Manage workspaces\n\nBody.\n" }],
+    manifest: {
+      versions: ["main"],
+      routes: [{ title: "Workspace Management", path: "./workspaces.md" }],
+    },
+    images: [],
+    experiments: [],
+  };
+  await syncDocSource(src, { contentDir, publicDir });
+  const page = await read("workspaces.md");
+  assert.match(page, /^title: "Manage workspaces"$/m);
+  assert.doesNotMatch(page, /^nav_title:/m);
+});

@@ -1,4 +1,4 @@
-import { StateBadgeLinks } from "@coder/docs-ui";
+import { StateBadgeLinks, TitleText } from "@coder/docs-ui";
 import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import type { ReactElement, ReactNode } from "react";
 import { InlineToc } from "./inline-toc.js";
@@ -55,7 +55,9 @@ export function DocsArticle({
       tableOfContentPopover={{ enabled: false }}
       slots={docsPageSlots}
     >
-      <DocsTitle>{page.title}</DocsTitle>
+      <DocsTitle>
+        <TitleText title={page.title} />
+      </DocsTitle>
       {page.state && page.state.length > 0 ? (
         <StateBadgeLinks states={page.state} versionBase={versionBase} hasRoute={hasRoute} />
       ) : null}

@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DOC_STATE_IDS, experimentDisplayName, isDocState } from "@coder/docs-config";
+import { DOC_STATE_IDS, experimentDisplayName, isCodeTitle, isDocState } from "@coder/docs-config";
 import type { DocImage, DocSource } from "@coder/docs-config";
 import {
   FrontmatterError,
@@ -413,8 +413,10 @@ function yamlString(s: string): string {
  * provider returns, this writes:
  *
  * - `contentDir/**\/*.md`: each manifest page as Markdown with an injected
- *   frontmatter `title` (and `description`, and the manifest node's `state`
- *   list when it has one), the leading H1 stripped, inter-doc
+ *   frontmatter `title` (and `description`, the manifest node's `state`
+ *   list when it has one, and `nav_title` when the manifest node's own
+ *   title is a code title that differs from the page's), the leading H1
+ *   stripped, inter-doc
  *   links rewritten to their routes (prefixed by `baseUrl`), image links pointed
  *   at their served path, and the string-level transforms the MDX pipeline
  *   relies on (fence, step-heading, and comment normalization, plus void-tag
@@ -709,6 +711,19 @@ export async function syncDocSource(
     body = selfCloseVoidElements(body);
 
     const description = fmDescription || manifestMeta.get(route)?.description;
+    // A page's tree label (sidebar, breadcrumbs, prev/next footer) differs
+    // from `title` only for the CLI reference hierarchy: a leaf's `title` is
+    // its full command, but its manifest node names only its own leaf
+    // (`` `disable` `` under `` `coder oauth2-provider dcr disable` ``).
+    // Scoped to a manifest title that is itself a code title so this never
+    // relabels the many pages elsewhere in the corpus whose manifest and page
+    // titles already differ in wording without meaning to say two different
+    // things (refer to `navTitlePlugin` in `@coder/docs-next`).
+    const manifestTitle = manifestMeta.get(route)?.title;
+    const navTitle =
+      manifestTitle !== undefined && manifestTitle !== title && isCodeTitle(manifestTitle)
+        ? manifestTitle
+        : undefined;
     const fm = [`title: ${yamlString(title)}`];
     if (description) fm.push(`description: ${yamlString(description)}`);
     // The page's own source file upstream, for the reader who wants to fix a
@@ -719,6 +734,7 @@ export async function syncDocSource(
     if (sourceUrl) fm.push(`source_url: ${yamlString(sourceUrl)}`);
     if (premiumCallout !== null) fm.push(`premium_callout: ${yamlString(premiumCallout)}`);
     if (states.length > 0) fm.push(`state: ${JSON.stringify(states)}`);
+    if (navTitle !== undefined) fm.push(`nav_title: ${yamlString(navTitle)}`);
     if (tocDepth !== null) fm.push(`toc_depth: ${tocDepth}`);
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);

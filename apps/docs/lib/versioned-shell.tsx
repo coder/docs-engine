@@ -1,8 +1,9 @@
+import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
+import { versions } from "@/lib/versions";
+import { stripCodeTitle } from "@coder/docs-config";
 import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
 import { BetaBanner, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
-import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
-import { versions } from "@/lib/versions";
 import {
   normalizeBasePath,
   singleVersionFromEnv,
@@ -62,7 +63,8 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
   // `resolved` rather than asking the wrong version for the slug; a layout
   // rendered above a 404, or a page with no title, gives null and the link
   // names the version alone.
-  const bannerTitle = (resolved && source.getPage(resolved.slug)?.data.title) || null;
+  const rawBannerTitle = (resolved && source.getPage(resolved.slug)?.data.title) || null;
+  const bannerTitle = rawBannerTitle !== null ? stripCodeTitle(rawBannerTitle) : null;
   // Both the switcher and the banner read the router's /versions.json at
   // runtime: a per-version build knows only itself, so its build-time options
   // are one entry, and the document supplies the rest once it answers (the
