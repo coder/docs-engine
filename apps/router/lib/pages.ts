@@ -33,10 +33,14 @@ const PLACEHOLDER = htmlDocument(
   "<h1>Coder docs</h1>\n<p>No mainline version is published yet.</p>",
 );
 
+/** The pages run no script and load nothing; the one style is an inline attribute. */
+export const FALLBACK_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'";
+
 function htmlHeaders(cacheControl: string): Headers {
   const headers = new Headers({
     "content-type": "text/html; charset=utf-8",
     "x-content-type-options": "nosniff",
+    "content-security-policy": FALLBACK_CSP,
   });
   return setCacheRule(headers, cacheControl);
 }
