@@ -752,8 +752,8 @@ export async function syncDocSource(
   }
 
   let metaFilesWritten = 0;
-  for (const { dir, title, pages } of metas) {
-    const metaObj = title ? { title, pages } : { pages };
+  for (const { dir, title, pages: metaPages } of metas) {
+    const metaObj = title ? { title, pages: metaPages } : { pages: metaPages };
     const dest = path.join(contentDir, dir, "meta.json");
     await mkdir(path.dirname(dest), { recursive: true });
     await writeFile(dest, `${JSON.stringify(metaObj, null, 2)}\n`);

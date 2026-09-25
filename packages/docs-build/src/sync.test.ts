@@ -80,7 +80,7 @@ function fixtureSource(
   options: { experiments?: Experiment[] } = {},
 ): DocSource {
   const paths = Object.keys(files);
-  const source: DocSource = {
+  const fixture: DocSource = {
     files: paths.map((p) => ({ path: p, content: files[p] as string })),
     manifest: {
       versions: ["main"],
@@ -88,8 +88,8 @@ function fixtureSource(
     },
     images: [],
   };
-  if (options.experiments) source.experiments = options.experiments;
-  return source;
+  if (options.experiments) fixture.experiments = options.experiments;
+  return fixture;
 }
 
 const read = (rel: string) => readFile(path.join(contentDir, rel), "utf8");
@@ -895,18 +895,18 @@ for (const [label, value] of [
 // sequence) so the page schema reads back exactly the manifest's list.
 function statefulSource(
   state: unknown,
-  path = "gated.md",
+  pagePath = "gated.md",
   content = "# Gated\n\nBody\n",
 ): DocSource {
   return {
     files: [
-      { path, content },
+      { path: pagePath, content },
       { path: "plain.md", content: "# Plain\n\nBody\n" },
     ],
     manifest: {
       versions: ["main"],
       routes: [
-        { title: "Gated", path: `./${path}`, state: state as string[] },
+        { title: "Gated", path: `./${pagePath}`, state: state as string[] },
         { title: "Plain", path: "./plain.md" },
       ],
     },

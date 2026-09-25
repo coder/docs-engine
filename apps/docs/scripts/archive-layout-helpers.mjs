@@ -232,12 +232,12 @@ const TYPES = new Map([
 ]);
 
 /** The content type an object is uploaded and served with. */
-export function contentTypeFor(path) {
-  if (path === "api/search" || path.endsWith("/api/search"))
+export function contentTypeFor(objectPath) {
+  if (objectPath === "api/search" || objectPath.endsWith("/api/search"))
     return "application/json; charset=utf-8";
-  const dot = path.lastIndexOf(".");
-  const slash = path.lastIndexOf("/");
-  const ext = dot > slash ? path.slice(dot).toLowerCase() : "";
+  const dot = objectPath.lastIndexOf(".");
+  const slash = objectPath.lastIndexOf("/");
+  const ext = dot > slash ? objectPath.slice(dot).toLowerCase() : "";
   return TYPES.get(ext) ?? "application/octet-stream";
 }
 
@@ -273,11 +273,11 @@ export function buildPublishIndex({ engine, entries }) {
     // that compiles untrusted coder/coder content. It stays in the index as a
     // description of what was laid out; treating it as authoritative anywhere
     // would hand that job the response header again.
-    files: entries.map(({ path, sha256, bytes }) => ({
-      path,
+    files: entries.map(({ path: objectPath, sha256, bytes }) => ({
+      path: objectPath,
       sha256,
       bytes,
-      contentType: contentTypeFor(path),
+      contentType: contentTypeFor(objectPath),
     })),
   };
 }

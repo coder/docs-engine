@@ -1,6 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "react", "import", "jsx-a11y"],
+  // Only correctness is on. react/react-in-jsx-scope, from the suspicious category,
+  // stays off: the repo compiles JSX with the automatic runtime (jsx: react-jsx).
   "categories": {
     "correctness": "error"
   },
@@ -17,6 +19,8 @@
     "typescript/no-inferrable-types": "error",
     "unicorn/no-useless-spread": "error",
     "react/no-array-index-key": "error",
+    // A local named like an import (`path`) or an outer binding hides it for the whole block.
+    "no-shadow": "error",
 
     // Import order is load-bearing in apps/docs/lib/sources.ts; never sort or hoist imports.
     "sort-imports": "off",
