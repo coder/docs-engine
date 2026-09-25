@@ -8,26 +8,34 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The branch ruleset requires one check, `build & check`, which is the
+# aggregator job at the bottom. No other job may take that name.
 jobs:
-  build:
-    name: build & check
+  lint:
+    name: lint & typecheck
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Install pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Lint
         run: pnpm lint
       - name: Contrast check (packages/docs-theme)
         run: pnpm --filter @coder/docs-theme contrast:check
       - name: Typecheck
         run: pnpm typecheck
+
+  build:
+    name: build & export checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+        with:
+          save-turbo-cache: "true"
       - name: Build
         run: pnpm build
       - name: CSP check (apps/offlinedocs)
@@ -38,11 +46,92 @@ jobs:
         run: pnpm --filter @coder/docs-site csp:check
       - name: URL and anchor parity (apps/docs)
         run: pnpm --filter @coder/docs-site parity:urls
+
+  e2e-stitch:
+    name: stitch parity e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      # The e2e runs its own app builds but imports the packages' dist/.
+      - name: Build packages
+        run: pnpm turbo run build --filter=@coder/docs-site^...
       - name: Stitch parity e2e (apps/docs)
         run: pnpm --filter @coder/docs-site test:e2e:stitch
+
+  e2e-single:
+    name: single-version e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      # The e2e runs its own app builds but imports the packages' dist/.
+      - name: Build packages
+        run: pnpm turbo run build --filter=@coder/docs-site^...
       - name: Single-version e2e (apps/docs)
         run: pnpm --filter @coder/docs-site test:e2e:single
-      # Tests run serially (--concurrency=1): parallel tsx-loaded suites
-      # starve under CPU contention and fail whole-file (see the Linear ticket on Vitest CPU starvation).
+
+  # One runner per package. Running the tsx-loaded suites side by side on one
+  # machine starves them of CPU and they fail whole-file, which is why the
+  # root `pnpm test` keeps --concurrency=1; separate runners don't contend.
+  # test-matrix-guard fails if a package with a `test` script is missing here.
+  test:
+    name: test (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - "@coder/docs-build"
+          - "@coder/docs-config"
+          - "@coder/docs-manifest"
+          - "@coder/docs-next"
+          - "@coder/docs-router"
+          - "@coder/docs-site"
+          - "@coder/docs-sources"
+          - "@coder/docs-theme"
+          - "@coder/docs-transforms"
+          - "@coder/docs-ui"
+          - "@coder/offlinedocs"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
       - name: Test
-        run: pnpm test
+        run: pnpm turbo run test --filter=${{ matrix.package }}
+
+  test-matrix-guard:
+    name: test matrix covers every package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - name: Compare the matrix with the workspace
+        run: |
+          # The root package.json's own `test` runs every package, so skip it.
+          pnpm ls -r --depth -1 --json | jq -r --arg root "$PWD" '.[].path | select(. != $root)' | while read -r dir; do
+            jq -r 'select(.scripts.test) | .name' "$dir/package.json"
+          done | LC_ALL=C sort > with-tests.txt
+          yq '.jobs.test.strategy.matrix.package[]' .github/workflows/ci.yml | LC_ALL=C sort > in-matrix.txt
+          if ! diff -u with-tests.txt in-matrix.txt; then
+            echo "::error file=.github/workflows/ci.yml::The test matrix doesn't match the packages that have a test script (- missing from the matrix, + no longer has tests)."
+            exit 1
+          fi
+
+  check:
+    name: build & check
+    if: always()
+    needs: [lint, build, e2e-stitch, e2e-single, test, test-matrix-guard]
+    runs-on: ubuntu-latest
+    steps:
+      # A skipped job passes, so a job can later skip itself when its paths
+      # didn't change; a failed or cancelled job fails the check.
+      - name: Require no job to fail or be cancelled
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if ! echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null; then
+            echo "::error::A job this check needs failed or was cancelled."
+            exit 1
+          fi

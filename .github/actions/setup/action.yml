@@ -1,0 +1,44 @@
+name: Set up workspace
+description: Install pnpm, Node, and the workspace dependencies, and restore Turbo's local cache.
+
+inputs:
+  save-turbo-cache:
+    description: >-
+      "true" saves .turbo/cache at the end of the job. Only one job per run
+      should save, so the parallel jobs don't race to write the same key; the
+      rest restore what the last run saved.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+    - name: Set up Node
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 22
+        cache: pnpm
+    # turbo.json turns caching off for the docs-site and offlinedocs builds
+    # and typechecks, so this only saves the packages' builds.
+    - name: Restore and save Turbo cache
+      if: inputs.save-turbo-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          turbo-${{ runner.os }}-
+    - name: Restore Turbo cache
+      if: inputs.save-turbo-cache != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          turbo-${{ runner.os }}-
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
