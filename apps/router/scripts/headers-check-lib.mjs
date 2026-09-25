@@ -1,28 +1,7 @@
-// Pure helpers for headers-check.mjs; nothing here touches the network.
-
-/**
- * The router's `SECURITY` map and `SVG_CSP`, read from archive.ts's source so the check needs no install.
- *
- * @param {string} source - the text of apps/router/lib/archive.ts
- * @returns {{ security: Record<string, string>, svgCsp: string }}
- */
-export function expectedFromArchiveSource(source) {
-  const map = source.match(/const SECURITY\b[^=]*=\s*\{([\s\S]*?)\};/);
-  if (!map) throw new Error("archive.ts: no `const SECURITY = { ... };` map found");
-  /** @type {Record<string, string>} */
-  const security = {};
-  // A value may be several string literals joined with `+`.
-  const entry = /"([a-z-]+)"\s*:\s*((?:"[^"]*"\s*\+?\s*)+),?/g;
-  for (const [, name, literals] of map[1].matchAll(entry)) {
-    security[name] = [...literals.matchAll(/"([^"]*)"/g)].map(([, part]) => part).join("");
-  }
-  const svg = source.match(/const SVG_CSP\s*=\s*"([^"]*)"/);
-  if (!svg) throw new Error('archive.ts: no `const SVG_CSP = "..."` literal found');
-  for (const name of ["content-security-policy", "x-content-type-options"]) {
-    if (!security[name]) throw new Error(`archive.ts: the SECURITY map has no ${name}`);
-  }
-  return { security, svgCsp: svg[1] };
-}
+// Helpers for headers-check.mjs; nothing here touches the network.
+import { objectPath } from "@coder/docs-manifest";
+import { contentTypeFor } from "../../docs/scripts/archive-layout-helpers.mjs";
+import { responseHeadersFor } from "../lib/archive.js";
 
 /**
  * A CSP header as directive name (lowercased) → set of source expressions.
@@ -87,80 +66,65 @@ function normalizeContentType(value) {
     .join("; ");
 }
 
+/** Cache rules are rewritten by each edge in front of the router, so they are not compared. */
+const NOT_COMPARED = new Set(["cache-control", "cdn-cache-control"]);
+
 /**
- * @typedef {{ label: string, path: string, kind: "page" | "svg" | "text", contentType?: string }} Target
+ * @typedef {{ label: string, path: string }} Target
  * @typedef {{ status: number, headers: { get(name: string): string | null } }} Observed
  */
 
+/** @type {Target[]} The URLs the check fetches, relative to the docs base. */
+export const TARGETS = [
+  { label: "home page", path: "/" },
+  { label: "deeper page", path: "/install" },
+  // A corpus image from coder/coder's docs/images/, not an engine asset.
+  { label: "corpus SVG", path: "/images/ide-icons.svg" },
+  { label: "Markdown twin", path: "/install.md" },
+  { label: "llms.txt", path: "/llms.txt" },
+];
+
 /**
- * The URLs the check fetches, relative to the docs base.
+ * The headers the router sends for a request path, from its own `responseHeadersFor`.
  *
- * @param {(path: string) => string} contentTypeFor - the publish step's type map
- * @returns {Target[]}
+ * @param {string} pathname - the request path, including the docs base path
+ * @returns {Record<string, string>}
  */
-export function headerTargets(contentTypeFor) {
-  return [
-    { label: "home page", path: "/", kind: "page" },
-    { label: "deeper page", path: "/install", kind: "page" },
-    // A corpus image from coder/coder's docs/images/, not an engine asset.
-    { label: "corpus SVG", path: "/images/ide-icons.svg", kind: "svg" },
-    {
-      label: "Markdown twin",
-      path: "/install.md",
-      kind: "text",
-      contentType: contentTypeFor("install.md"),
-    },
-    { label: "llms.txt", path: "/llms.txt", kind: "text", contentType: contentTypeFor("llms.txt") },
-  ];
+export function expectedHeadersFor(pathname) {
+  const { key } = objectPath(pathname);
+  const headers = responseHeadersFor(key, contentTypeFor(key));
+  return Object.fromEntries([...headers].filter(([name]) => !NOT_COMPARED.has(name)));
 }
 
 /**
- * Every way one response differs from what the router sends.
+ * Every way one response differs from the headers the router sends for it.
  *
- * @param {Target} target
  * @param {Observed} response
- * @param {{ security: Record<string, string>, svgCsp: string }} expected
+ * @param {Record<string, string>} expected
  * @returns {string[]}
  */
-export function checkResponse(target, response, expected) {
+export function checkResponse(response, expected) {
   const problems = [];
   if (response.status !== 200) problems.push(`status ${response.status}, expected 200`);
-
-  const csp =
-    target.kind === "svg" ? expected.svgCsp : expected.security["content-security-policy"];
-  const cspDiff = diffCsp(csp, response.headers.get("content-security-policy"), {
-    widenable: target.kind === "svg" ? new Set() : WIDENABLE,
-  });
-  if (cspDiff.length) {
-    problems.push(
-      "Content-Security-Policy differs from the router's",
-      `  expected: ${csp}`,
-      `  served:   ${response.headers.get("content-security-policy") ?? "(none)"}`,
-      ...cspDiff.map((line) => `  ${line}`),
-    );
-  }
-  if (
-    target.kind === "svg" &&
-    !parseCsp(response.headers.get("content-security-policy") ?? "").has("sandbox")
-  ) {
-    problems.push("SVG is served without the CSP `sandbox` directive");
-  }
-
-  for (const [name, value] of Object.entries(expected.security)) {
-    if (name === "content-security-policy") continue;
+  for (const [name, value] of Object.entries(expected)) {
     const served = response.headers.get(name);
-    if ((served ?? "").trim().toLowerCase() !== value.toLowerCase()) {
-      problems.push(`${name}: expected "${value}", served "${served ?? "(none)"}"`);
+    if (name === "content-security-policy") {
+      const diff = diffCsp(value, served, { widenable: WIDENABLE });
+      if (diff.length) {
+        problems.push(
+          "Content-Security-Policy differs from the router's",
+          `  expected: ${value}`,
+          `  served:   ${served ?? "(none)"}`,
+          ...diff.map((line) => `  ${line}`),
+        );
+      }
+      continue;
     }
-  }
-
-  if (target.contentType) {
-    const served = response.headers.get("content-type");
-    if (normalizeContentType(served) !== normalizeContentType(target.contentType)) {
-      problems.push(
-        `content-type: expected "${target.contentType}", served "${served ?? "(none)"}"`,
-      );
-    }
+    const same =
+      name === "content-type"
+        ? normalizeContentType(served) === normalizeContentType(value)
+        : (served ?? "").trim().toLowerCase() === value.toLowerCase();
+    if (!same) problems.push(`${name}: expected "${value}", served "${served ?? "(none)"}"`);
   }
   return problems;
 }

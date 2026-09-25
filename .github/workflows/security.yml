@@ -184,7 +184,7 @@ jobs:
     name: Production security headers (coder.com/beta-docs)
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: write
@@ -199,16 +199,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
+      - uses: ./.github/actions/setup
 
-      # Dependency-free on purpose: it reads the expected values from the
-      # router's source, so no install is needed.
+      # The expected headers come from the router's own responseHeadersFor, which imports the manifest package's build.
+      - name: Build the manifest package
+        run: pnpm turbo run build --filter=@coder/docs-manifest
+
       - name: Check production headers against the router's
         id: check
-        run: node apps/router/scripts/headers-check.mjs
+        run: pnpm --filter @coder/docs-router headers:check
 
       - name: Report drift on the tracking issue
         if: ${{ failure() && github.event_name == 'schedule' }}

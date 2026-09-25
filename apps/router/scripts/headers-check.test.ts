@@ -1,72 +1,51 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { contentTypeFor } from "../../docs/scripts/archive-layout-helpers.mjs";
-import { responseHeadersFor } from "../lib/archive.js";
 import {
+  TARGETS,
   WIDENABLE,
   checkResponse,
   diffCsp,
-  expectedFromArchiveSource,
+  expectedHeadersFor,
   formatReport,
-  headerTargets,
   parseCsp,
 } from "./headers-check-lib.mjs";
 
-const archiveSource = await readFile(new URL("../lib/archive.ts", import.meta.url), "utf8");
-const expected = expectedFromArchiveSource(archiveSource);
 const PAGE_CSP =
   "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
-// What coder.com served on 2026-09-25: the router's policy plus its own
-// frame-ancestors origins.
-const CODER_COM_CSP = `${PAGE_CSP} https://help.coder.com https://coder.zendesk.com`;
+// The frame-ancestors origins coder.com appended on 2026-09-25.
+const CODER_COM_ORIGINS = "https://help.coder.com https://coder.zendesk.com";
+
+const page = expectedHeadersFor("/beta-docs/install");
+const svg = expectedHeadersFor("/beta-docs/images/ide-icons.svg");
+const markdown = expectedHeadersFor("/beta-docs/install.md");
+const llms = expectedHeadersFor("/beta-docs/llms.txt");
 
 function observed(status: number, headers: Record<string, string>) {
   return { status, headers: new Headers(headers) };
 }
 
-function productionLike(csp: string, extra: Record<string, string> = {}) {
-  return observed(200, {
-    "content-security-policy": csp,
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "strict-origin-when-cross-origin",
-    ...extra,
-  });
+/** What production serves when it matches the router: its headers, with coder.com's frame-ancestors. */
+function servedAsRouter(expected: Record<string, string>, override: Record<string, string> = {}) {
+  const csp = expected["content-security-policy"] ?? "";
+  const widened = csp.replace(
+    "frame-ancestors 'self'",
+    `frame-ancestors 'self' ${CODER_COM_ORIGINS}`,
+  );
+  return observed(200, { ...expected, "content-security-policy": widened, ...override });
 }
 
-const [page, , svg, markdown, llms] = headerTargets(contentTypeFor);
-
-test("the expectations read from archive.ts are the headers the router sends", () => {
-  const pageHeaders = responseHeadersFor("beta-docs/install/index.html", "text/html");
-  const svgHeaders = responseHeadersFor("beta-docs/images/ide-icons.svg", "image/svg+xml");
-  for (const [name, value] of Object.entries(expected.security)) {
-    assert.equal(pageHeaders.get(name), value, name);
-  }
-  assert.equal(expected.security["content-security-policy"], PAGE_CSP);
-  assert.equal(svgHeaders.get("content-security-policy"), expected.svgCsp);
-  assert.equal(svgHeaders.get("x-content-type-options"), "nosniff");
-});
-
-test("expectedFromArchiveSource joins split string literals and refuses a missing map", () => {
-  const source = `
-const SECURITY: Record<string, string> = {
-  "x-content-type-options": "nosniff",
-  "content-security-policy":
-    "script-src 'self'; " +
-    "object-src 'none'",
-};
-const SVG_CSP = "sandbox";`;
-  assert.deepEqual(expectedFromArchiveSource(source), {
-    security: {
-      "x-content-type-options": "nosniff",
-      "content-security-policy": "script-src 'self'; object-src 'none'",
-    },
-    svgCsp: "sandbox",
-  });
-  assert.throws(() => expectedFromArchiveSource("const SVG_CSP = 'sandbox';"), /SECURITY/);
-  assert.throws(
-    () => expectedFromArchiveSource(`const SECURITY = { "x-content-type-options": "nosniff" };`),
-    /SVG_CSP/,
+test("expectedHeadersFor asks the router, and leaves out the cache rules", () => {
+  assert.equal(page["content-security-policy"], PAGE_CSP);
+  assert.equal(page["x-content-type-options"], "nosniff");
+  assert.equal(page["content-type"], "text/html; charset=utf-8");
+  assert.equal(page["cache-control"], undefined);
+  assert.equal(page["cdn-cache-control"], undefined);
+  assert.ok(parseCsp(svg["content-security-policy"] ?? "").has("sandbox"));
+  assert.equal(markdown["content-type"], "text/markdown; charset=utf-8");
+  assert.equal(llms["content-type"], "text/plain; charset=utf-8");
+  assert.deepEqual(
+    TARGETS.map((target) => target.path),
+    ["/", "/install", "/images/ide-icons.svg", "/install.md", "/llms.txt"],
   );
 });
 
@@ -94,10 +73,9 @@ test("diffCsp reports a dropped directive, a missing source, and an extra direct
 });
 
 test("diffCsp lets coder.com widen frame-ancestors but not drop 'self' from it", () => {
-  assert.deepEqual(diffCsp(PAGE_CSP, CODER_COM_CSP, { widenable: WIDENABLE }), []);
-  assert.deepEqual(diffCsp(PAGE_CSP, CODER_COM_CSP), [
-    "+ frame-ancestors: extra https://help.coder.com https://coder.zendesk.com",
-  ]);
+  const widened = `${PAGE_CSP} ${CODER_COM_ORIGINS}`;
+  assert.deepEqual(diffCsp(PAGE_CSP, widened, { widenable: WIDENABLE }), []);
+  assert.deepEqual(diffCsp(PAGE_CSP, widened), [`+ frame-ancestors: extra ${CODER_COM_ORIGINS}`]);
   const withoutSelf = PAGE_CSP.replace(
     "frame-ancestors 'self'",
     "frame-ancestors https://a.example",
@@ -107,83 +85,67 @@ test("diffCsp lets coder.com widen frame-ancestors but not drop 'self' from it",
   ]);
 });
 
-test("headerTargets takes the Markdown and llms.txt types from the publish step", () => {
-  assert.equal(markdown.contentType, "text/markdown; charset=utf-8");
-  assert.equal(llms.contentType, "text/plain; charset=utf-8");
-  assert.deepEqual(
-    headerTargets(contentTypeFor).map((target) => target.kind),
-    ["page", "page", "svg", "text", "text"],
-  );
-});
-
 test("checkResponse passes what production serves today", () => {
-  assert.deepEqual(checkResponse(page, productionLike(CODER_COM_CSP), expected), []);
-  assert.deepEqual(
-    checkResponse(svg, productionLike("sandbox; frame-ancestors 'self'"), expected),
-    [],
-  );
-  const md = productionLike(CODER_COM_CSP, { "content-type": "text/markdown;charset=UTF-8" });
-  assert.deepEqual(checkResponse(markdown, md, expected), []);
+  for (const expected of [page, svg, markdown, llms]) {
+    assert.deepEqual(checkResponse(servedAsRouter(expected), expected), []);
+  }
+  const md = servedAsRouter(markdown, { "content-type": "text/markdown;charset=UTF-8" });
+  assert.deepEqual(checkResponse(md, markdown), []);
 });
 
 test("checkResponse fails a page whose CSP drifted, and shows both policies", () => {
   const drifted = "script-src 'self' 'unsafe-inline'; frame-ancestors 'self'";
-  const problems = checkResponse(page, productionLike(drifted), expected);
+  const problems = checkResponse(
+    servedAsRouter(page, { "content-security-policy": drifted }),
+    page,
+  );
   assert.equal(problems[0], "Content-Security-Policy differs from the router's");
   assert.equal(problems[1], `  expected: ${PAGE_CSP}`);
   assert.equal(problems[2], `  served:   ${drifted}`);
   assert.ok(problems.includes("  - object-src 'none'   (directive missing)"));
 });
 
-test("checkResponse fails an SVG without sandbox and a response without nosniff", () => {
-  const unsandboxed = productionLike(CODER_COM_CSP);
-  const problems = checkResponse(svg, unsandboxed, expected);
-  assert.ok(problems.includes("SVG is served without the CSP `sandbox` directive"));
-  // The SVG policy is not widenable: coder.com's page policy is wrong there.
-  assert.ok(problems.includes("Content-Security-Policy differs from the router's"));
-
-  const sniffable = observed(200, {
-    "content-security-policy": PAGE_CSP,
-    "referrer-policy": "strict-origin-when-cross-origin",
+test("checkResponse fails an SVG served with the page policy, which has no sandbox", () => {
+  const unsandboxed = servedAsRouter(svg, {
+    "content-security-policy": `${PAGE_CSP} ${CODER_COM_ORIGINS}`,
   });
-  assert.deepEqual(checkResponse(page, sniffable, expected), [
+  const problems = checkResponse(unsandboxed, svg);
+  assert.ok(problems.includes("  - sandbox   (directive missing)"));
+});
+
+test("checkResponse fails a response without nosniff", () => {
+  const { "x-content-type-options": _, ...sniffable } = page;
+  assert.deepEqual(checkResponse(observed(200, sniffable), page), [
     'x-content-type-options: expected "nosniff", served "(none)"',
   ]);
 });
 
 test("checkResponse fails a wrong text content type and a redirect", () => {
-  const html = productionLike(CODER_COM_CSP, { "content-type": "text/html; charset=utf-8" });
-  assert.deepEqual(checkResponse(llms, html, expected), [
+  const html = servedAsRouter(llms, { "content-type": "text/html; charset=utf-8" });
+  assert.deepEqual(checkResponse(html, llms), [
     'content-type: expected "text/plain; charset=utf-8", served "text/html; charset=utf-8"',
   ]);
-  const redirect = observed(308, {
-    "content-security-policy": CODER_COM_CSP,
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "strict-origin-when-cross-origin",
-  });
-  assert.deepEqual(checkResponse(page, redirect, expected), ["status 308, expected 200"]);
+  const redirect = { ...servedAsRouter(page), status: 308 };
+  assert.deepEqual(checkResponse(redirect, page), ["status 308, expected 200"]);
 });
 
 test("formatReport marks each URL and ends with a verdict", () => {
+  const [home, , image] = TARGETS;
   const report = formatReport([
-    { url: "https://x/", target: page, problems: [] },
-    {
-      url: "https://x/a.svg",
-      target: svg,
-      problems: ["SVG is served without the CSP `sandbox` directive"],
-    },
+    { url: "https://x/", target: home, problems: [] },
+    { url: "https://x/a.svg", target: image, problems: ["status 404, expected 200"] },
   ]);
   assert.equal(
     report,
     [
       "ok   home page https://x/",
       "FAIL corpus SVG https://x/a.svg",
-      "       SVG is served without the CSP `sandbox` directive",
+      "       status 404, expected 200",
       "1 of 2 URLs drifted from the router's headers.",
     ].join("\n"),
   );
   assert.equal(
-    formatReport([{ url: "https://x/", target: page, problems: [] }])
+    formatReport([{ url: "https://x/", target: home, problems: [] }])
       .split("\n")
       .at(-1),
     "All 1 URLs carry the router's headers.",
