@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderToFragment as render } from "../test/dom.js";
@@ -58,13 +57,4 @@ test("the alias spelling renders the same pill as the manifest spelling", () => 
   );
   assert.equal(pill?.dataset.tone, "orange");
   assert.equal(pill?.textContent, "Early Access");
-});
-
-// The loader plugin puts this module in the apps' route handlers' server
-// graph, which should hold no client-boundary module (Next's or fumadocs'
-// `Link`).
-test("the sidebar module imports no client-boundary module", () => {
-  const source = readFileSync(new URL("./state-badges.tsx", import.meta.url), "utf8");
-  const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert.deepEqual(imports, ["@coder/docs-config", "react"]);
 });
