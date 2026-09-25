@@ -175,6 +175,12 @@ Naming a `default-src` is the cheaper half of the hardening path below and does 
 The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
 coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and the cutover checklist in `apps/docs/README.md` names both.
 The same replacement applies to the router's other headers: coder.com's catch-all rule sets its own `Permissions-Policy` (camera, microphone, and geolocation only) and `X-Frame-Options: SAMEORIGIN`, so readers on `/beta-docs` get coder.com's values, while `Cross-Origin-Opener-Policy`, which coder.com does not set, passes through from the router.
+The two copies have drifted apart before, so `apps/router/scripts/headers-check.mjs` checks production weekly from the `security` workflow, and on demand from its Run workflow button.
+It fetches the home page, a deeper page, a corpus SVG, a Markdown twin, and `llms.txt` from `https://coder.com/beta-docs`, and compares their headers with the `SECURITY` map and `SVG_CSP` in `apps/router/lib/archive.ts` and the publish step's content types.
+Policies are compared as directive sets rather than strings, and coder.com may add origins to `frame-ancestors` but may not drop any the router names.
+A scheduled failure opens or updates an issue labelled `security-header-drift`, and the next passing run closes it.
+The check is kept out of the publish smoke tests on purpose, because a failure there rolls back a good publish for what is a coder.com problem.
+Run it locally with `node apps/router/scripts/headers-check.mjs`; `HEADERS_CHECK_BASE_URL` points it at another host.
 
 Hardening path, not yet taken: the inline scripts in a static export are fixed at build time, so `csp:check` could emit their SHA-256 hashes and the policy could name them in place of `'unsafe-inline'`.
 That makes the policy a real barrier to injected inline scripts at the cost of regenerating the header on every build and keeping the router's archive headers in step per version.
