@@ -33,9 +33,11 @@ export const MAX_MANIFEST_DEPTH = 20;
  */
 function findTooDeepNode(routes: unknown): PropertyKey[] | null {
   if (!Array.isArray(routes)) return null;
-  const stack: { node: unknown; path: PropertyKey[]; depth: number }[] = routes.map(
-    (node, i) => ({ node, path: ["routes", i], depth: 1 }),
-  );
+  const stack: { node: unknown; path: PropertyKey[]; depth: number }[] = routes.map((node, i) => ({
+    node,
+    path: ["routes", i],
+    depth: 1,
+  }));
   while (stack.length > 0) {
     const item = stack.pop();
     if (!item) break;

@@ -53,7 +53,9 @@ const usersHtml = await readFile(usersHtmlPath, "utf8").catch((error) => {
 function assertCount(pattern, label, expected = 1) {
   const count = (usersHtml.match(pattern) ?? []).length;
   if (count !== expected) {
-    violations.push(`${usersHtmlRel}: expected ${expected} occurrence(s) of ${label}, found ${count}`);
+    violations.push(
+      `${usersHtmlRel}: expected ${expected} occurrence(s) of ${label}, found ${count}`,
+    );
   }
 }
 

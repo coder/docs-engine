@@ -51,7 +51,8 @@ test("routes prunes the skip list only at the out/ root, not at depth", async ()
 });
 
 test("pageDeltas reports h1 and title drift and matches identical pages", () => {
-  const html = (title, h1) => `<html><head><title>${title}</title></head><body><h1>${h1}</h1></body></html>`;
+  const html = (title, h1) =>
+    `<html><head><title>${title}</title></head><body><h1>${h1}</h1></body></html>`;
   assert.deepEqual(pageDeltas("r", html("T", "H"), html("T", "H")), []);
   assert.deepEqual(pageDeltas("r", html("T", "Local"), html("T", "Prod")), [
     { route: "r", kind: "h1", local: "Local", prod: "Prod" },
@@ -66,14 +67,11 @@ test("pageDeltas reports h1 and title drift and matches identical pages", () => 
 
 test("the crawl exits nonzero when zero routes would be compared", async () => {
   const empty = await mkdtemp(path.join(os.tmpdir(), "parity-crawl-empty-"));
-  await assert.rejects(
-    run(process.execPath, [scriptPath, "--out-dir", empty]),
-    (error) => {
-      assert.notEqual(error.code, 0);
-      assert.match(String(error.stderr), /no routes to compare/);
-      return true;
-    },
-  );
+  await assert.rejects(run(process.execPath, [scriptPath, "--out-dir", empty]), (error) => {
+    assert.notEqual(error.code, 0);
+    assert.match(String(error.stderr), /no routes to compare/);
+    return true;
+  });
 });
 
 test("the crawl exits nonzero on an invalid --limit", async () => {

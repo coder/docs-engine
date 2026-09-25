@@ -186,7 +186,11 @@ test("a fetched premium context resolves and the callout disappears; the body re
       }),
   };
   await render(source, premiumBlock());
-  assert.match(container.innerHTML, /Callout\./, "the callout is present while the fetch is pending");
+  assert.match(
+    container.innerHTML,
+    /Callout\./,
+    "the callout is present while the fetch is pending",
+  );
   assert.match(container.innerHTML, /Body\./);
   await act(async () => {
     release(premium);
@@ -209,7 +213,11 @@ test("a fetched context resolves and the Experimental body appears; nothing rend
     </Experimental>
   );
   await render(source, block);
-  assert.doesNotMatch(container.innerHTML, /Flag body\./, "nothing renders while the fetch is pending");
+  assert.doesNotMatch(
+    container.innerHTML,
+    /Flag body\./,
+    "nothing renders while the fetch is pending",
+  );
   await act(async () => {
     release({ license: "oss", features: { "workspace-proxies": true }, vars: {} });
   });

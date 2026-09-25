@@ -44,9 +44,15 @@ test("normalizeConfiguredBasePath accepts empty and plain paths, trimming one tr
 });
 
 test("normalizeConfiguredBasePath names the fault it found, using the caller's label", () => {
-  assert.throws(() => normalizeConfiguredBasePath("beta-docs", "DOCS_BASE_PATH"), /DOCS_BASE_PATH needs a leading slash/);
+  assert.throws(
+    () => normalizeConfiguredBasePath("beta-docs", "DOCS_BASE_PATH"),
+    /DOCS_BASE_PATH needs a leading slash/,
+  );
   assert.throws(() => normalizeConfiguredBasePath("/a//b", "DOCS_BASE_PATH"), /empty segment/);
-  assert.throws(() => normalizeConfiguredBasePath("/a?x", "router base path"), /router base path cannot carry a query/);
+  assert.throws(
+    () => normalizeConfiguredBasePath("/a?x", "router base path"),
+    /router base path cannot carry a query/,
+  );
   assert.throws(() => normalizeConfiguredBasePath("/a#x", "X"), /query or fragment/);
   assert.throws(() => normalizeConfiguredBasePath("/a/../b", "X"), /traversal segment/);
   assert.throws(() => normalizeConfiguredBasePath("/%2e%2e", "X"), /traversal segment/);
@@ -57,13 +63,21 @@ test("a configured base path rejects every percent sign, so re-encoding cannot b
   // forms: `%252e` decodes to `%2e` and then to `.`. Nothing legitimate puts
   // a percent sign in a base path, so the allowlist removes the whole family.
   for (const value of ["/%252e%252e", "/a/%252e/b", "/%c0%ae%c0%ae", "/a/%2541/b"]) {
-    assert.throws(() => normalizeConfiguredBasePath(value, "X"), /X has a segment outside|traversal segment/, `accepted ${value}`);
+    assert.throws(
+      () => normalizeConfiguredBasePath(value, "X"),
+      /X has a segment outside|traversal segment/,
+      `accepted ${value}`,
+    );
   }
 });
 
 test("a configured base path rejects characters a URL would have to escape", () => {
   for (const value of ["/beta docs", "/a\tb", "/beta+docs", "/\u0000", "/a:b", "/caf\u00e9"]) {
-    assert.throws(() => normalizeConfiguredBasePath(value, "X"), /outside \[A-Za-z0-9\._-\]/, `accepted ${value}`);
+    assert.throws(
+      () => normalizeConfiguredBasePath(value, "X"),
+      /outside \[A-Za-z0-9\._-\]/,
+      `accepted ${value}`,
+    );
   }
 });
 

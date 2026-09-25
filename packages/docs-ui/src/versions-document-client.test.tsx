@@ -101,7 +101,11 @@ function Probe({
   url,
   fetchImpl,
   onState,
-}: { url: string; fetchImpl: typeof fetch; onState: (s: VersionsDocumentState) => void }) {
+}: {
+  url: string;
+  fetchImpl: typeof fetch;
+  onState: (s: VersionsDocumentState) => void;
+}) {
   const state = useVersionsDocument(url, { fetchImpl });
   onState(state);
   return <span data-status={state.status} />;

@@ -38,7 +38,10 @@ test("versionHref and versionBaseUrl build root-absolute paths", () => {
 });
 
 test("resolveSlug: no prefix resolves to mainline, keeping the whole slug", () => {
-  assert.deepEqual(resolveSlug(versions, ["admin", "x"]), { version: mainline, slug: ["admin", "x"] });
+  assert.deepEqual(resolveSlug(versions, ["admin", "x"]), {
+    version: mainline,
+    slug: ["admin", "x"],
+  });
   assert.deepEqual(resolveSlug(versions, []), { version: mainline, slug: [] });
 });
 
@@ -142,18 +145,12 @@ test("versionHref, switchHref, versionSwitcherOptions prefix hrefs with basePath
     switchHref(tag, ["admin"], () => false, "/embed"),
     "/embed/@2.19",
   );
-  const options = versionSwitcherOptions(
-    versions,
-    "2.20",
-    ["admin"],
-    () => true,
-    "/embed",
-  );
+  const options = versionSwitcherOptions(versions, "2.20", ["admin"], () => true, "/embed");
   assert.equal(options.find((o) => o.id === "2.20")?.href, "/embed/admin");
   assert.equal(options.find((o) => o.id === "2.19")?.href, "/embed/@2.19/admin");
 });
 
-test("normalizeBasePath: empty and undefined collapse to \"\"", () => {
+test('normalizeBasePath: empty and undefined collapse to ""', () => {
   assert.equal(normalizeBasePath(""), "");
   assert.equal(normalizeBasePath(undefined), "");
 });
@@ -163,11 +160,11 @@ test("normalizeBasePath: strips one trailing slash", () => {
   assert.equal(normalizeBasePath("/docs/"), "/docs");
 });
 
-test("normalizeBasePath: throws on a value that doesn't start with \"/\"", () => {
+test('normalizeBasePath: throws on a value that doesn\'t start with "/"', () => {
   assert.throws(() => normalizeBasePath("docs"), /basePath must be empty or start with "\/"/);
 });
 
-test("normalizeBasePath: throws on \"//\", \"?\", or \"#\"", () => {
+test('normalizeBasePath: throws on "//", "?", or "#"', () => {
   assert.throws(() => normalizeBasePath("/docs//admin"));
   assert.throws(() => normalizeBasePath("/docs?x=1"));
   assert.throws(() => normalizeBasePath("/docs#frag"));

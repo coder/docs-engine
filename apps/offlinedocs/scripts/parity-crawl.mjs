@@ -71,7 +71,12 @@ export async function routes(dir, prefix = "") {
 
 const pick = (html, re) => {
   const m = re.exec(html);
-  return m ? m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() : null;
+  return m
+    ? m[1]
+        .replace(/<[^>]+>/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    : null;
 };
 export const h1Of = (html) => pick(html, /<h1[^>]*>(.*?)<\/h1>/s);
 export const titleOf = (html) => pick(html, /<title[^>]*>(.*?)<\/title>/s);

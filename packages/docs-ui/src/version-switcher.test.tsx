@@ -37,7 +37,7 @@ async function openPopover() {
   await act(async () => {
     trigger.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   });
-  return [...document.body.querySelectorAll('[data-radix-popper-content-wrapper] a')];
+  return [...document.body.querySelectorAll("[data-radix-popper-content-wrapper] a")];
 }
 
 const options: VersionSwitcherOption[] = [

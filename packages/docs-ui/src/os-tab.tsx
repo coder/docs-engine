@@ -98,13 +98,7 @@ export function detectOS(items: string[], ua: string): string | undefined {
  * ignored (this set keeps its default) while the shared choice stays intact for
  * the sets that can honor it.
  */
-export function OSTab({
-  items,
-  children,
-}: {
-  items: string[];
-  children: ReactNode;
-}) {
+export function OSTab({ items, children }: { items: string[]; children: ReactNode }) {
   const values = items.map(escapeValue);
   const [value, setValue] = useState(() => values[0]);
 

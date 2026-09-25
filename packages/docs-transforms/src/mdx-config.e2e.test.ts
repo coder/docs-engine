@@ -175,7 +175,7 @@ test("e2e: a link to an id absent from the document is left untouched", async ()
 // fragment that would otherwise dangle.
 
 test("e2e: a raw id colliding with a heading id does not hijack the heading's link", async () => {
-  const out = await compileMd("## Usage\n\n[jump](#usage)\n\n<div id=\"usage\">evil</div>\n");
+  const out = await compileMd('## Usage\n\n[jump](#usage)\n\n<div id="usage">evil</div>\n');
   // The heading keeps its bare id and the link still targets it.
   assert.match(out, /"usage"/);
   assert.match(out, /"#usage"/);
@@ -186,7 +186,9 @@ test("e2e: a raw id colliding with a heading id does not hijack the heading's li
 });
 
 test("e2e: a raw id colliding with a footnote's own id does not hijack the footnote jump", async () => {
-  const out = await compileMd('text[^1]\n\n[^1]: a note\n\n<div id="user-content-fn-1">evil</div>\n');
+  const out = await compileMd(
+    'text[^1]\n\n[^1]: a note\n\n<div id="user-content-fn-1">evil</div>\n',
+  );
   // The footnote reference still jumps at the real footnote.
   assert.match(out, /"#user-content-fn-1"/);
   // The colliding raw div is further-prefixed to a distinct id that nothing
@@ -196,7 +198,9 @@ test("e2e: a raw id colliding with a footnote's own id does not hijack the footn
 });
 
 test("e2e: a raw id colliding with a footnote's backref id does not hijack the return arrow", async () => {
-  const out = await compileMd('text[^1]\n\n[^1]: a note\n\n<div id="user-content-fnref-1">evil</div>\n');
+  const out = await compileMd(
+    'text[^1]\n\n[^1]: a note\n\n<div id="user-content-fnref-1">evil</div>\n',
+  );
   // The footnote's "back to reference" arrow still targets the real ref.
   assert.match(out, /"#user-content-fnref-1"/);
   assert.match(out, /"user-content-user-content-fnref-1"/);
@@ -268,16 +272,25 @@ test("e2e: 50 raw duplicates of the same bare id all share one final id, and out
   const out = await compileMd(`${many}\n`);
   const ids = compiledIds(out).filter((id) => id.startsWith("user-content-"));
   assert.equal(ids.length, 50, "every duplicate div kept an id");
-  assert.deepEqual([...new Set(ids)], ["user-content-d"], "every duplicate shares the SAME final id");
+  assert.deepEqual(
+    [...new Set(ids)],
+    ["user-content-d"],
+    "every duplicate shares the SAME final id",
+  );
   for (const id of ids) {
     // Bounded by the single-prefix length, not by (prefix length * count):
     // the regression this guards against grows this without bound as N grows.
-    assert.ok(id.length <= "user-content-".length + 1, `id "${id}" must not grow with duplicate count`);
+    assert.ok(
+      id.length <= "user-content-".length + 1,
+      `id "${id}" must not grow with duplicate count`,
+    );
   }
 });
 
 test("e2e: three raw duplicates of the same bare id share it, and a dangling link resolves to that one shared id", async () => {
-  const out = await compileMd('<div id="d">1</div>\n\n<div id="d">2</div>\n\n<div id="d">3</div>\n\n[jump](#d)\n');
+  const out = await compileMd(
+    '<div id="d">1</div>\n\n<div id="d">2</div>\n\n<div id="d">3</div>\n\n[jump](#d)\n',
+  );
   const ids = compiledIds(out).filter((id) => id.startsWith("user-content-"));
   assert.deepEqual(ids, ["user-content-d", "user-content-d", "user-content-d"]);
   assert.match(out, /"#user-content-d"/);
@@ -307,7 +320,7 @@ test("e2e: an empty raw id (clobbers to exactly the bare prefix) is deduped agai
   assert.match(out, /id:\s*"user-content-user-content-"/);
 });
 
-test("e2e: an empty raw id does not retarget a back-to-top `href=\"#\"` link", async () => {
+test('e2e: an empty raw id does not retarget a back-to-top `href="#"` link', async () => {
   // Collecting the empty bare value put `""` into the fragment-rewrite map,
   // and `""` never resolves as a live target, so `href="#"` looked dangling
   // and was rewritten to `#user-content-` (round 4 review, N1). A bare `#`
@@ -845,7 +858,9 @@ test("the runtime compile emits Experimental with the page's display name and ex
 test("a static premium context splices the premium body in place with no label", async () => {
   const context: StaticDocsRenderContext = { license: "premium", features: "all", vars: {} };
   const md = '<div data-cond="premium">\n\nPremium body.\n\n</div>\n\nPublic body.\n';
-  const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: context }) });
+  const rendered = await renderMd(md, {
+    options: createCoderMdxOptions({ renderContext: context }),
+  });
   assert.equal(findAll(rendered, "PremiumNote").length, 0);
   assert.equal(findAll(rendered, "PremiumCallout").length, 0);
   assert.equal(findAll(rendered, "Premium").length, 0);
@@ -860,7 +875,9 @@ test("no static context can strip an experimental block from the export", async 
   // LABEL and still keeps every experimental block, labelled.
   const context: StaticDocsRenderContext = { license: "premium", features: "all", vars: {} };
   const md = '<div data-feature="mcp-server-http">\n\nFlag body.\n\n</div>\n\nPublic body.\n';
-  const rendered = await renderMd(md, { options: createCoderMdxOptions({ renderContext: context }) });
+  const rendered = await renderMd(md, {
+    options: createCoderMdxOptions({ renderContext: context }),
+  });
   assert.equal(findAll(rendered, "ExperimentalNote").length, 1);
   assert.equal(findAll(rendered, "Experimental").length, 0);
   assert.match(collectText(rendered), /Flag body/);
