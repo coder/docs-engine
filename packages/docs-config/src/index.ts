@@ -46,3 +46,6 @@ export {
   parseExperiments,
 } from "./experiments.js";
 export type { Experiment } from "./experiments.js";
+
+export { DOC_STATE_IDS, DOC_STATE_ROUTES, DOC_STATES, isDocState } from "./doc-states.js";
+export type { DocState, DocStateId, DocStateLink, DocStateTone } from "./doc-states.js";

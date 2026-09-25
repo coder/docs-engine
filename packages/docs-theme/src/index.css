@@ -61,3 +61,90 @@ html > body[data-scroll-locked] {
   color: var(--color-fd-accent-foreground);
 }
 
+:root {
+  --docs-state-purple-bg: #f3e8ff;
+  --docs-state-purple-fg: #6b21a8;
+  --docs-state-sky-bg: #e0f2fe;
+  --docs-state-sky-fg: #075985;
+  --docs-state-orange-bg: #ffedd5;
+  --docs-state-orange-fg: #9a3412;
+  --docs-state-red-bg: #fee2e2;
+  --docs-state-red-fg: #991b1b;
+  --docs-state-teal-bg: #ccfbf1;
+  --docs-state-teal-fg: #115e59;
+}
+
+.dark {
+  --docs-state-purple-bg: #581c87;
+  --docs-state-purple-fg: #e9d5ff;
+  --docs-state-sky-bg: #0c4a6e;
+  --docs-state-sky-fg: #bae6fd;
+  --docs-state-orange-bg: #7c2d12;
+  --docs-state-orange-fg: #fed7aa;
+  --docs-state-red-bg: #7f1d1d;
+  --docs-state-red-fg: #fecaca;
+  --docs-state-teal-bg: #134e4a;
+  --docs-state-teal-fg: #99f6e4;
+}
+
+.docs-state-pill {
+  display: inline-block;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  vertical-align: middle;
+  text-decoration: none;
+  background: var(--docs-state-bg);
+  color: var(--docs-state-fg);
+}
+
+.docs-state-pill[data-variant="sidebar"] {
+  margin-inline-start: 0.5rem;
+  padding: 0 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
+}
+
+a.docs-state-pill:hover,
+a.docs-state-pill:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.docs-state-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: -0.25rem;
+  margin-bottom: 1rem;
+}
+
+.docs-state-pill[data-tone="purple"] {
+  --docs-state-bg: var(--docs-state-purple-bg);
+  --docs-state-fg: var(--docs-state-purple-fg);
+}
+
+.docs-state-pill[data-tone="sky"] {
+  --docs-state-bg: var(--docs-state-sky-bg);
+  --docs-state-fg: var(--docs-state-sky-fg);
+}
+
+.docs-state-pill[data-tone="orange"] {
+  --docs-state-bg: var(--docs-state-orange-bg);
+  --docs-state-fg: var(--docs-state-orange-fg);
+}
+
+.docs-state-pill[data-tone="red"] {
+  --docs-state-bg: var(--docs-state-red-bg);
+  --docs-state-fg: var(--docs-state-red-fg);
+}
+
+.docs-state-pill[data-tone="teal"] {
+  --docs-state-bg: var(--docs-state-teal-bg);
+  --docs-state-fg: var(--docs-state-teal-fg);
+}

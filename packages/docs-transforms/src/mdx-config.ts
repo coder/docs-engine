@@ -1,4 +1,4 @@
-import type { StaticDocsRenderContext } from "@coder/docs-config";
+import { DOC_STATE_IDS, type StaticDocsRenderContext } from "@coder/docs-config";
 import { remarkSteps, remarkStructureDefaultOptions } from "fumadocs-core/mdx-plugins";
 import { pageSchema } from "fumadocs-core/source/schema";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
@@ -13,8 +13,8 @@ import {
 import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
-  assertLinkPrefix,
   DEFAULT_PREMIUM_CALLOUT,
+  assertLinkPrefix,
   remarkConditionalContent,
 } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
@@ -49,6 +49,11 @@ export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
  * of its own; a bad one fails the page's frontmatter validation the way a
  * wrong `title` type does, instead of emptying the list.
  *
+ * `state` is the page's manifest `state` list (`["premium"]`, `["beta"]`,
+ * ...), which the sidebar plugin and the article render as pills. Held to
+ * the known values here as well as in the sync, for the same reason as
+ * `toc_depth`: an unknown value has no label or colour to fall back to.
+ *
  * The other fields are declared looser than the sync's own contract
  * (non-empty, at most 1000 characters for `premium_callout`; known flag ids
  * for `experiments`, both validated in `@coder/docs-build`'s sync): validation
@@ -64,6 +69,7 @@ export const coderPageSchema = pageSchema.extend({
   experiments: z.record(z.string(), z.string()).optional(),
   source_url: z.string().optional(),
   toc_depth: z.number().int().min(2).max(6).optional(),
+  state: z.array(z.enum(DOC_STATE_IDS)).optional(),
 });
 
 export interface CoderMdxOptionsInput {

@@ -5,7 +5,7 @@ import { createLlmsRoutes, createVersionedLlmsRoutes } from "./llms-routes.js";
 import type { DocsSource } from "./types.js";
 
 // Minimal Fumadocs loader stand-ins: only the members the routes touch
-// (`getPages`, `getPage`), cast to `DocsSource`, as in versioned.test.ts.
+// (`getPages`, `getPage`), cast to `DocsSource`, as in versioned.test.tsx.
 function mockSource(
   baseUrl: string,
   pages: { slugs: string[]; title: string; description?: string; body: string }[],

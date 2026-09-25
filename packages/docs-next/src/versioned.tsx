@@ -1,5 +1,5 @@
-import { getMDXComponents } from "@coder/docs-ui";
 import type { DocVersion } from "@coder/docs-config";
+import { getMDXComponents } from "@coder/docs-ui";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -8,7 +8,12 @@ import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import type { DocsSource } from "./types.js";
-import { resolveSlug, versionPrefix, versionStaticParams } from "./version-routing.js";
+import {
+  resolveSlug,
+  versionBaseUrl,
+  versionPrefix,
+  versionStaticParams,
+} from "./version-routing.js";
 
 type DocsRouteProps = {
   params: Promise<{ slug?: string[] }>;
@@ -81,6 +86,8 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
         page={found.page.data}
         markdownUrl={markdownTwinUrl(versionPrefix(found.version), found.page.slugs, assetBasePath)}
         pageActions={pageActions}
+        versionBase={versionBaseUrl(found.version)}
+        hasRoute={(route) => found.source.getPage(route.split("/")) !== undefined}
       >
         <MDX
           components={getMDXComponents(
