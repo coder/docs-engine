@@ -15,6 +15,7 @@
   "sortImports": false,
   "sortPackageJson": false,
   "sortTailwindcss": false,
-  // Same scope as Biome had: JS, TS, JSON, and CSS.
-  "ignorePatterns": ["**/*.md", "**/*.mdx", "**/*.yml", "**/*.yaml"]
+  // JS, TS, JSON, CSS, and YAML. Markdown keeps one sentence per line by hand,
+  // and pnpm rewrites its own lockfile.
+  "ignorePatterns": ["**/*.md", "**/*.mdx", "pnpm-lock.yaml"]
 }
