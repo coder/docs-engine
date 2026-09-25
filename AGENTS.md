@@ -25,6 +25,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - Never commit on `main`. Use one git worktree per branch, under `.worktrees/<branch-name>`, with branches named `vigilante/<topic>`.
 - Set up with `pnpm install --frozen-lockfile`, then `pnpm turbo run build --filter='./packages/*'`. Apps consume the packages' built `dist/`, so rebuild a package after changing it before testing it in an app.
 - Format changed files with `./node_modules/.bin/oxfmt <files>` and lint them with `./node_modules/.bin/oxlint <files>`; `pnpm lint` runs both over the whole repository.
+- Stylelint checks the CSS in `packages/docs-theme` as part of that package's `lint` script, with `stylelint-config-recommended` only; formatting stays with Oxfmt, so add no Stylelint style rules.
 - For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.
 - Stop a dev server by its port (`kill $(lsof -ti tcp:<port>)`). Never use `pkill -f 'next dev'`, because other sessions run dev servers on the same machine.
 - Previews are behind Vercel SSO. Each branch has a stable alias, `https://coder-docs-git-<branch-slug>.coderite.app/` (the branch name with `/` replaced by `-`); router changes deploy to the `coder-docs-router` project's alias.

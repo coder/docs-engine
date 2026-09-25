@@ -39,7 +39,7 @@ One set of brand resources ships in this package rather than being host-owned: t
 ## Develop
 
 ```sh
-pnpm lint             # oxfmt checks this CSS is formatted (oxlint has no CSS rules)
+pnpm lint             # oxfmt checks this CSS is formatted; stylelint checks it for errors
 pnpm contrast:check   # WCAG AA contrast over the critical token pairs
 pnpm contrast:aaa     # the same pairs judged against WCAG AAA, report only
 pnpm test             # the contrast checker's own tests
