@@ -1,4 +1,7 @@
+import { normalizeRouterBasePath } from "@coder/docs-manifest";
 import type { NextConfig } from "next";
+import { docsRedirects } from "./lib/redirects";
+import rules from "./redirects.json" with { type: "json" };
 
 // With a deployment id, Next stamps it on RSC responses and the docs client, built without one, rejects every payload it proxies.
 // biome-ignore lint/performance/noDelete: assigning to process.env stringifies the value ("undefined" is still set); only delete unsets it.
@@ -11,6 +14,8 @@ const config: NextConfig = {
   // adding one back would loop; the archive handler serves both forms.
   skipTrailingSlashRedirect: true,
   poweredByHeader: false,
+  redirects: async () =>
+    docsRedirects(rules, normalizeRouterBasePath(process.env.ROUTER_BASE_PATH)),
 };
 
 export default config;

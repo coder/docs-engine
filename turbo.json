@@ -50,6 +50,7 @@
     },
     "@coder/docs-router#build": {
       "dependsOn": ["^build"],
+      "env": ["ROUTER_BASE_PATH"],
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "@coder/docs-site#typecheck": {
