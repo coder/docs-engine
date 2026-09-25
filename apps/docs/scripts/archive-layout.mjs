@@ -39,7 +39,7 @@ const exported = (await readdir(outDir, { recursive: true, withFileTypes: true }
   .map((entry) =>
     path.relative(outDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
   )
-  .sort();
+  .toSorted();
 if (exported.length === 0)
   throw new Error(`archive-layout: ${outDir} is empty; run the build first`);
 

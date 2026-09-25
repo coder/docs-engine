@@ -4,6 +4,8 @@ import { test } from "node:test";
 import ts from "typescript";
 
 // Why the order matters is in the comment in lib/sources.ts.
+const isPackage = (s) => !s.startsWith(".") && !s.startsWith("@/");
+
 test("lib/sources.ts imports the generated collections after every package", () => {
   const file = new URL("../lib/sources.ts", import.meta.url);
   const sourceFile = ts.createSourceFile(
@@ -21,7 +23,6 @@ test("lib/sources.ts imports the generated collections after every package", () 
     (s) => s.startsWith("@/.source/") || s.startsWith("@/.generated/"),
   );
   assert.notEqual(generated, -1, `no generated collection import in ${specifiers.join(", ")}`);
-  const isPackage = (s) => !s.startsWith(".") && !s.startsWith("@/");
   assert.ok(specifiers.some(isPackage), "no package import to order against");
   const late = specifiers.slice(generated).filter(isPackage);
   assert.deepEqual(late, [], `package imports after ${specifiers[generated]}`);

@@ -88,15 +88,19 @@ test("resolveSlug: an unknown version or an @-aliased mainline is unresolved", (
   assert.equal(resolveSlug(versions, ["@2.20"]), undefined);
 });
 
+const mainlineAdminSlugs = (version: DocVersion): string[][] =>
+  version.id === "2.20" ? [[], ["admin"]] : [[], ["guide"]];
+
 test("versionStaticParams prefixes each version's page slugs", () => {
-  const pageSlugs = (version: DocVersion): string[][] =>
-    version.id === "2.20" ? [[], ["admin"]] : [[], ["guide"]];
-  const params = versionStaticParams(versions, pageSlugs).map((p) => p.slug.join("/"));
+  const params = versionStaticParams(versions, mainlineAdminSlugs).map((p) => p.slug.join("/"));
   assert.ok(params.includes("")); // mainline home, unprefixed
   assert.ok(params.includes("admin")); // mainline page, unprefixed
   assert.ok(params.includes("@2.19/guide")); // tag, prefixed
   assert.ok(params.includes("@nick/preview/guide")); // branch, prefixed across segments
 });
+
+const overlappingSlugs = (version: DocVersion): string[][] =>
+  version.id === "nick" ? [["my-branch", "guide"]] : [["guide"]];
 
 test("versionStaticParams rejects colliding routes from overlapping version ids", () => {
   const overlapping: DocVersion[] = [
@@ -106,9 +110,10 @@ test("versionStaticParams rejects colliding routes from overlapping version ids"
   ];
   // "nick" page my-branch/guide and "nick/my-branch" page guide both emit
   // /@nick/my-branch/guide; longest-first matching would serve only one.
-  const pageSlugs = (version: DocVersion): string[][] =>
-    version.id === "nick" ? [["my-branch", "guide"]] : [["guide"]];
-  assert.throws(() => versionStaticParams(overlapping, pageSlugs), /@nick\/my-branch\/guide/);
+  assert.throws(
+    () => versionStaticParams(overlapping, overlappingSlugs),
+    /@nick\/my-branch\/guide/,
+  );
 });
 
 test("switchHref keeps the same slug when the target has it, else the home", () => {

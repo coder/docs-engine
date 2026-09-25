@@ -144,14 +144,15 @@ test("verifyPrefix proves the prefix shape before it reads anything from the sto
   }
 });
 
+const missingBlobGet = async () => null;
+
 test("a prefix with no _publish.json fails as an incomplete upload", async () => {
-  const blobGet = async () => null;
   const { checks } = await verifyPrefix({
     prefix,
     plan,
     basePath: "/beta-docs",
     token: "t",
-    blobGet,
+    blobGet: missingBlobGet,
   });
   assert.equal(checks.length, 1);
   assert.equal(checks[0].ok, false);

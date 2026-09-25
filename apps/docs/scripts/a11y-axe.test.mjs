@@ -49,6 +49,8 @@ test("resolveStaticFile refuses encoded, sibling and malformed escapes", async (
   assert.equal(await resolveStaticFile(root, "/%E0%A4%A"), undefined);
 });
 
+const idOf = (v) => violationId(v.mode, v.page, v.rule);
+
 test("applyAllowlist passes only named rule and page pairs and reports stale ones", () => {
   const violations = [
     { mode: "light", page: "/", rule: "target-size" },
@@ -64,8 +66,7 @@ test("applyAllowlist passes only named rule and page pairs and reports stale one
     ],
     ["/"],
   );
-  const id = (v) => violationId(v.mode, v.page, v.rule);
-  assert.deepEqual(failures.map(id), ["axe dark / color-contrast"]);
-  assert.deepEqual(allowed.map(id), ["axe light / target-size"]);
+  assert.deepEqual(failures.map(idOf), ["axe dark / color-contrast"]);
+  assert.deepEqual(allowed.map(idOf), ["axe light / target-size"]);
   assert.deepEqual(stale, ["pr-2 axe dark / region"]);
 });

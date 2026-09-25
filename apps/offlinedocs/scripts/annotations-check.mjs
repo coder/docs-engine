@@ -25,7 +25,7 @@ const outEntries = await readdir(outDir, { recursive: true, withFileTypes: true 
 const htmlFiles = outEntries
   .filter((entry) => entry.isFile() && entry.name.endsWith(".html"))
   .map((entry) => path.join(entry.parentPath, entry.name))
-  .sort();
+  .toSorted();
 
 const violations = [];
 

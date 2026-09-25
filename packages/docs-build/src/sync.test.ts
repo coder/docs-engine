@@ -544,7 +544,7 @@ test("strict mode reports an output collision between manifest pages", async () 
       assert.ok(err instanceof DocSyncError);
       assert.equal(err.issues.outputCollisions.length, 1);
       assert.equal(err.issues.outputCollisions[0]?.outRel, "admin/index.md");
-      assert.deepEqual(err.issues.outputCollisions[0]?.sources.sort(), [
+      assert.deepEqual(err.issues.outputCollisions[0]?.sources.toSorted(), [
         "admin.md",
         "admin/index.md",
       ]);
@@ -709,7 +709,7 @@ test("non-strict mode reports issues in the result instead of throwing", async (
 
 test("lists the route of every written page for cross-version slug lookups", async () => {
   const result = await syncDocSource(source(), { contentDir, publicDir });
-  assert.deepEqual([...result.pages].sort(), ["", "admin", "admin/users"]);
+  assert.deepEqual(result.pages.toSorted(), ["", "admin", "admin/users"]);
   assert.equal(result.pages.length, result.pagesWritten);
 });
 

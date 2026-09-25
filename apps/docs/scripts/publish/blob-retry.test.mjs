@@ -52,23 +52,31 @@ test("retryAfterMsOf reads the SDK's seconds and treats absence as unknown", () 
   assert.equal(retryAfterMsOf(new Error("x")), 0);
 });
 
+const scheduledDelay = (attempt, jitter) =>
+  backoffDelayMs({ attempt, retryAfterMs: 0, baseMs: 1_000, maxMs: 8_000, jitter: () => jitter });
+
+const told = (jitter) =>
+  backoffDelayMs({
+    attempt: 7,
+    retryAfterMs: 60_000,
+    baseMs: 1_000,
+    maxMs: 8_000,
+    jitter: () => jitter,
+  });
+
 test("the backoff doubles from baseMs, caps at maxMs, and stays in the upper half of the ceiling", () => {
-  const at = (attempt, jitter) =>
-    backoffDelayMs({ attempt, retryAfterMs: 0, baseMs: 1_000, maxMs: 8_000, jitter: () => jitter });
   assert.deepEqual(
-    [at(1, 0), at(2, 0), at(3, 0), at(4, 0), at(5, 0)],
+    [
+      scheduledDelay(1, 0),
+      scheduledDelay(2, 0),
+      scheduledDelay(3, 0),
+      scheduledDelay(4, 0),
+      scheduledDelay(5, 0),
+    ],
     [500, 1_000, 2_000, 4_000, 4_000],
   );
-  assert.deepEqual([at(1, 0.999), at(4, 0.999)], [999, 7_996]);
+  assert.deepEqual([scheduledDelay(1, 0.999), scheduledDelay(4, 0.999)], [999, 7_996]);
   // The store's own number wins over the schedule, with at most baseMs of spread.
-  const told = (jitter) =>
-    backoffDelayMs({
-      attempt: 7,
-      retryAfterMs: 60_000,
-      baseMs: 1_000,
-      maxMs: 8_000,
-      jitter: () => jitter,
-    });
   assert.equal(told(0), 60_000);
   assert.equal(told(0.5), 60_500);
 });

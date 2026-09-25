@@ -58,7 +58,7 @@ test("buildFileMap flags distinct sources that slugify to one output path", () =
   const [collision] = collisions;
   assert(collision);
   assert.equal(collision.outRel, "foo-bar.md");
-  assert.deepEqual([...collision.sources].sort(), ["foo bar.md", "foo-bar.md"]);
+  assert.deepEqual(collision.sources.toSorted(), ["foo bar.md", "foo-bar.md"]);
 });
 
 test("buildFileMap reports no collision for distinct routes", () => {

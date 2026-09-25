@@ -26,7 +26,7 @@ test("referenced prefixes come from every item's deployment", () => {
     },
     mainline: "2.36",
   });
-  assert.deepEqual([...refs].sort(), [
+  assert.deepEqual([...refs].toSorted(), [
     `versions/2.36.4/${"b".repeat(40)}`,
     `versions/2.36/${"a".repeat(40)}`,
   ]);

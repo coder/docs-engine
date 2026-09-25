@@ -177,8 +177,10 @@ test("Var renders nothing for prototype-chain names and does not throw in render
   }
 });
 
+const noop = () => {};
+
 test("a fetched premium context resolves and the callout disappears; the body renders throughout", async () => {
-  let release: (ctx: DocsRenderContext) => void = () => {};
+  let release: (ctx: DocsRenderContext) => void = noop;
   const source: DocsContextSource = {
     fetch: () =>
       new Promise<DocsRenderContext>((resolve) => {
@@ -200,7 +202,7 @@ test("a fetched premium context resolves and the callout disappears; the body re
 });
 
 test("a fetched context resolves and the Experimental body appears; nothing renders before then", async () => {
-  let release: (ctx: DocsRenderContext) => void = () => {};
+  let release: (ctx: DocsRenderContext) => void = noop;
   const source: DocsContextSource = {
     fetch: () =>
       new Promise<DocsRenderContext>((resolve) => {

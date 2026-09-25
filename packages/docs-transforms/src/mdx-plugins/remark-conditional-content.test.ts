@@ -88,19 +88,20 @@ test("the display name falls back to the flag id when the page lists no experime
   assert.equal(attr(node as MdastNode, "displayName"), "x-y");
 });
 
+const experimentalBlock = () => [
+  html('<div data-feature="on">'),
+  para([text("F.")]),
+  html("</div>"),
+  para([text("After.")]),
+];
+
 test("every static context labels an experimental block and deletes none", () => {
   // `StaticDocsRenderContext.features` is the literal "all", so "the flag is
   // off" is not expressible at compile time: a static compile can never strip
   // an experimental block out of the exported HTML. Both the OSS and the
   // premium context must keep the block AND its trailing sibling.
-  const block = () => [
-    html('<div data-feature="on">'),
-    para([text("F.")]),
-    html("</div>"),
-    para([text("After.")]),
-  ];
   for (const context of [oss, premium]) {
-    const [note, after] = run(block(), { context });
+    const [note, after] = run(experimentalBlock(), { context });
     assert.equal(note?.name, "ExperimentalNote");
     assert.equal(attr(note as MdastNode, "flag"), "on");
     assert.match(JSON.stringify(after), /After\./);

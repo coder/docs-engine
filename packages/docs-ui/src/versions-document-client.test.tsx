@@ -216,11 +216,13 @@ test("fetchVersionsDocument forwards an AbortSignal that the timeout aborts", as
   assert.equal(observedSignal?.aborted, true);
 });
 
+const noop = () => {};
+
 test("unmounting mid-flight does not throw or update state after unmount", async () => {
   const localContainer = document.createElement("div");
   document.body.appendChild(localContainer);
   const localRoot = createRoot(localContainer);
-  let resolveFetch: (response: Response) => void = () => {};
+  let resolveFetch: (response: Response) => void = noop;
   const fetchImpl = (() =>
     new Promise<Response>((resolve) => {
       resolveFetch = resolve;

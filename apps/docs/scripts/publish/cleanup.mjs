@@ -97,12 +97,13 @@ async function listPrefixes(token) {
   return prefixes;
 }
 
+function need(name) {
+  const v = process.env[name];
+  if (!v) throw new Error(`${name} must be set`);
+  return v;
+}
+
 if (process.argv[1]?.endsWith("cleanup.mjs")) {
-  const need = (name) => {
-    const v = process.env[name];
-    if (!v) throw new Error(`${name} must be set`);
-    return v;
-  };
   const dryRun = process.argv.includes("--dry-run");
   const token = need("BLOB_READ_WRITE_TOKEN");
   const items = await readManifestItems({

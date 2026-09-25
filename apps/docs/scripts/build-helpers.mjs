@@ -50,7 +50,7 @@ export async function holdPaths(holdDir, paths) {
  * @param {ReadonlyArray<{ from: string; to: string }>} moves
  */
 export async function restorePaths(moves) {
-  for (const { from, to } of [...moves].reverse()) {
+  for (const { from, to } of moves.toReversed()) {
     await mkdir(path.dirname(from), { recursive: true });
     await rename(to, from);
   }

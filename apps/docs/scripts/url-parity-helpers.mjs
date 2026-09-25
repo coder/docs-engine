@@ -424,5 +424,5 @@ export function groupByKind(mismatches) {
     list.push(mismatch);
     groups.set(mismatch.kind, list);
   }
-  return [...groups].sort((a, b) => b[1].length - a[1].length);
+  return [...groups].toSorted((a, b) => b[1].length - a[1].length);
 }

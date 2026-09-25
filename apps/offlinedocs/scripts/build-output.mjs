@@ -30,7 +30,7 @@ const staticFiles = (await readdir(staticDir, { recursive: true, withFileTypes: 
   .map((entry) =>
     path.relative(staticDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
   )
-  .sort();
+  .toSorted();
 
 const vercelJson = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
 const config = buildOutputConfig({ headers: vercelJson.headers ?? [], staticFiles });

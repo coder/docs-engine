@@ -87,7 +87,7 @@ export function assembleVersionsDocument(manifest: Manifest, generatedAt: Date):
   for (const list of tagsByLine.values()) list.sort(compareVersionIdsDesc);
 
   const lines: LineEntry[] = [...manifest.lines.values()]
-    .sort((a, b) => compareVersionIdsDesc(a.id, b.id))
+    .toSorted((a, b) => compareVersionIdsDesc(a.id, b.id))
     .map((line) => {
       const tags = tagsByLine.get(line.id) ?? [];
       const channel = manifest.support[line.id];
@@ -110,7 +110,7 @@ export function assembleVersionsDocument(manifest: Manifest, generatedAt: Date):
     });
 
   const tags: TagEntry[] = [...manifest.tags.values()]
-    .sort((a, b) => compareVersionIdsDesc(a.id, b.id))
+    .toSorted((a, b) => compareVersionIdsDesc(a.id, b.id))
     .map((tag) => {
       const entry: TagEntry = {
         id: tag.id,

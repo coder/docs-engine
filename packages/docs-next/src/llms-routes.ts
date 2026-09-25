@@ -286,6 +286,8 @@ export function createLlmsRoutes(source: DocsSource, options: LlmsRoutesOptions 
   };
 }
 
+const versionParam = (version: DocVersion): string => versionPrefix(version)[0] as string;
+
 /**
  * The six route modules for a multi-version site: the three at the site root,
  * serving the `latest` version, and the three under a `[version]` segment,
@@ -343,8 +345,6 @@ export function createVersionedLlmsRoutes(
     const match = prefixed().find((version) => versionPrefix(version)[0] === segment);
     return match ? scopeFor(match) : undefined;
   };
-
-  const versionParam = (version: DocVersion): string => versionPrefix(version)[0] as string;
 
   /**
    * Whether the prefixed routes need the alias at all: only when no version

@@ -743,6 +743,8 @@ interface ManifestMeta {
   description?: string;
 }
 
+const pick = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : null);
+
 // Parse a leading YAML frontmatter block (mapping bodies only, so a "---" thematic
 // break stays content). Returns { title, description, endLine }: string values or
 // null, and endLine, the first body line (0 when there is no frontmatter).
@@ -784,7 +786,6 @@ export function parseFrontmatter(content: string): {
     return none;
   }
   const obj = data as Record<string, unknown>;
-  const pick = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : null);
   // The parser accepts a closing delimiter with trailing text on the same line
   // ("---# Heading"), but endLine counts whole lines, so that text would be
   // silently deleted from the body. Reject such a close: the block stays content.

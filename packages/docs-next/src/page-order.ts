@@ -8,7 +8,7 @@ type SourcePage = ReturnType<DocsSource["getPages"]>[number];
  * file built from the whole list would change with it.
  */
 export function pagesInUrlOrder(source: DocsSource): SourcePage[] {
-  return [...source.getPages()].sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
+  return source.getPages().toSorted((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
 }
 
 /** The same source, with `getPages` in URL order. */

@@ -17,7 +17,7 @@ function manifestWith(extra: Record<string, unknown> = {}) {
 }
 
 test("orders version ids newest first, numerically", () => {
-  const ids = ["2.9", "2.37", "2.36.4", "2.36", "10.0", "2.36.10"].sort(compareVersionIdsDesc);
+  const ids = ["2.9", "2.37", "2.36.4", "2.36", "10.0", "2.36.10"].toSorted(compareVersionIdsDesc);
   assert.deepEqual(ids, ["10.0", "2.37", "2.36.10", "2.36.4", "2.36", "2.9"]);
 });
 

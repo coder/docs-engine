@@ -46,23 +46,24 @@ test("routes prunes the skip list only at the out/ root, not at depth", async ()
   await page(dir, path.join("_next", "static")); // root skip dir
   await page(dir, path.join("reference", "api")); // corpus section, must survive
   await page(dir, "404"); // build artifact
-  const found = (await routes(dir)).sort();
+  const found = (await routes(dir)).toSorted();
   assert.deepEqual(found, ["", "reference/api"]);
 });
 
+const pageHtml = (title, h1) =>
+  `<html><head><title>${title}</title></head><body><h1>${h1}</h1></body></html>`;
+
 test("pageDeltas reports h1 and title drift and matches identical pages", () => {
-  const html = (title, h1) =>
-    `<html><head><title>${title}</title></head><body><h1>${h1}</h1></body></html>`;
-  assert.deepEqual(pageDeltas("r", html("T", "H"), html("T", "H")), []);
-  assert.deepEqual(pageDeltas("r", html("T", "Local"), html("T", "Prod")), [
+  assert.deepEqual(pageDeltas("r", pageHtml("T", "H"), pageHtml("T", "H")), []);
+  assert.deepEqual(pageDeltas("r", pageHtml("T", "Local"), pageHtml("T", "Prod")), [
     { route: "r", kind: "h1", local: "Local", prod: "Prod" },
   ]);
   // Title-only drift used to pass silently: titleOf existed but was never called.
-  assert.deepEqual(pageDeltas("r", html("Local title", "H"), html("Prod title", "H")), [
+  assert.deepEqual(pageDeltas("r", pageHtml("Local title", "H"), pageHtml("Prod title", "H")), [
     { route: "r", kind: "title", local: "Local title", prod: "Prod title" },
   ]);
   // A side with no title (or h1) is not a delta.
-  assert.deepEqual(pageDeltas("r", "<h1>H</h1>", html("T", "H")), []);
+  assert.deepEqual(pageDeltas("r", "<h1>H</h1>", pageHtml("T", "H")), []);
 });
 
 test("the crawl exits nonzero when zero routes would be compared", async () => {

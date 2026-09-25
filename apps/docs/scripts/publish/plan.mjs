@@ -6,15 +6,16 @@ import { realVersions } from "../../lib/versions.ts";
 const LINE = /^release\/(\d+\.\d+)$/;
 const TAG = /^v(\d+\.\d+\.\d+)$/;
 
+// A channel-less line must not carry a `channel` key at all, so it is
+// spread in only when defined rather than assigned and later deleted.
+const withChannel = (channel) => (channel === undefined ? {} : { channel });
+
 export function planPublish(ref, versions = realVersions) {
   const mainlineVersion = versions.find((version) => version.latest);
   if (!mainlineVersion) throw new Error("the version config has no latest version");
   const mainline = mainlineVersion.id;
   const support = deriveSupportMatrix(versions);
   const channelOf = (id) => versions.find((version) => version.id === id)?.channel;
-  // A channel-less line must not carry a `channel` key at all, so it is
-  // spread in only when defined rather than assigned and later deleted.
-  const withChannel = (channel) => (channel === undefined ? {} : { channel });
   let plan;
   if (ref === "main") {
     plan = { kind: "dev", id: "main", label: "main", ref, root: false, channel: "development" };
@@ -89,7 +90,7 @@ export function previousMainline(items, newMainline, versions = realVersions) {
   const support = deriveSupportMatrix(versions);
   return [...manifest.lines.keys()]
     .filter((id) => id !== newMainline && id in support)
-    .sort(desc)[0];
+    .toSorted(desc)[0];
 }
 
 function flag(args, name) {
@@ -97,15 +98,16 @@ function flag(args, name) {
   return i === -1 ? undefined : args[i + 1];
 }
 
+function need(name) {
+  const v = process.env[name];
+  if (!v) throw new Error(`${name} must be set`);
+  return v;
+}
+
 if (process.argv[1]?.endsWith("plan.mjs")) {
   const args = process.argv.slice(2);
   const previousOf = flag(args, "--previous-mainline");
   if (previousOf) {
-    const need = (name) => {
-      const v = process.env[name];
-      if (!v) throw new Error(`${name} must be set`);
-      return v;
-    };
     const items = await readManifestItems({
       token: process.env.DOCS_VERSIONS_WRITE_TOKEN ?? need("VERCEL_TOKEN"),
       teamId: need("VERCEL_TEAM_ID"),

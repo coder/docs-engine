@@ -116,20 +116,37 @@ test("a tampered contentType in the publish index never reaches the uploaded obj
   ]);
 });
 
+const refusingBlobPut = async () => assert.fail("uploaded under an unvalidated prefix");
+
 test("uploadDir refuses a prefix it has not proven the shape of, before any upload", async () => {
   const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
-  const blobPut = async () => assert.fail("uploaded under an unvalidated prefix");
   await assert.rejects(
-    () => uploadDir({ dir, prefix: `versions/2.36/${sha}/../main/${sha}`, token: "t", blobPut }),
+    () =>
+      uploadDir({
+        dir,
+        prefix: `versions/2.36/${sha}/../main/${sha}`,
+        token: "t",
+        blobPut: refusingBlobPut,
+      }),
     /versions\/<id>\/<sha>/,
   );
 });
 
+const acceptingBlobPut = async (key) => ({
+  url: `https://store.private.blob.vercel-storage.com/${key}`,
+});
+
 test("a file missing from the publish index stops the upload", async () => {
   const dir = await archiveFixture([entry("index.html")]);
-  const blobPut = async (key) => ({ url: `https://store.private.blob.vercel-storage.com/${key}` });
   await assert.rejects(
-    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", concurrency: 1, blobPut }),
+    () =>
+      uploadDir({
+        dir,
+        prefix: `versions/main/${sha}`,
+        token: "t",
+        concurrency: 1,
+        blobPut: acceptingBlobPut,
+      }),
     /_next\/static\/chunks\/a\.js is not in _publish\.json/,
   );
 });
@@ -238,12 +255,12 @@ test("a rate-limited put is retried, logged with its key, and the file lands exa
     [[refused, 2]],
   );
   assert.deepEqual(
-    [...store.succeeded].sort(),
+    store.succeeded.toSorted(),
     [
       ...files.map((f) => `${prefix}/${f}`),
       `${prefix}/_objects.json`,
       `${prefix}/_publish.json`,
-    ].sort(),
+    ].toSorted(),
   );
   assert.equal(store.succeeded.at(-1), `${prefix}/_publish.json`);
   assert.equal(retries.length, 1);
@@ -297,8 +314,8 @@ test("uploadDir sheds concurrency after a 429, down to the floor, and still uplo
   // Once at the floor, only SHED_FLOOR workers may claim new files; a shed
   // worker still finishes the file it already holds, so only files claimed
   // after the floor count.
-  const sorted = files.map((f) => `${prefix}/${f}`).sort();
-  assert.deepEqual([...claimed.keys()].sort(), sorted);
+  const sorted = files.map((f) => `${prefix}/${f}`).toSorted();
+  assert.deepEqual([...claimed.keys()].toSorted(), sorted);
   const claimedAtFloor = sorted.filter((key) => claimed.get(key) > floorAt);
   assert.ok(
     claimedAtFloor.length >= 8,
@@ -310,8 +327,8 @@ test("uploadDir sheds concurrency after a 429, down to the floor, and still uplo
     `${overlap} new files were in flight together after the run reached the floor`,
   );
   // Every key once, each refused key exactly twice, the index last.
-  const expected = [...sorted, `${prefix}/_objects.json`, `${prefix}/_publish.json`].sort();
-  assert.deepEqual([...store.succeeded].sort(), expected);
+  const expected = [...sorted, `${prefix}/_objects.json`, `${prefix}/_publish.json`].toSorted();
+  assert.deepEqual(store.succeeded.toSorted(), expected);
   assert.ok([...store.attempts.values()].every((n) => n === 2));
   assert.equal(store.succeeded.at(-1), `${prefix}/_publish.json`);
   assert.equal(store.inFlight(), 0);
@@ -491,7 +508,10 @@ test("with reuseFrom, an object whose recorded hash matches is copied instead of
   assert.equal(result.copiedBytes, 15);
   // A copied object is recorded too, so reuse carries forward publish after publish.
   const objects = JSON.parse(store.puts.find((p) => p.key === `${prefix}/_objects.json`).body);
-  assert.deepEqual(Object.keys(objects.files).sort(), ["_next/static/chunks/a.js", "index.html"]);
+  assert.deepEqual(Object.keys(objects.files).toSorted(), [
+    "_next/static/chunks/a.js",
+    "index.html",
+  ]);
 });
 
 test("a source prefix without a readable _objects.json means a full upload, not a failure", async () => {

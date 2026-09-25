@@ -492,7 +492,7 @@ test("corpus raw HTML cannot become any node type the sanitizer waves through", 
       `rehype-raw produced a ${passthrough} node from corpus HTML, so the passthrough allowlist no longer describes only engine output`,
     );
   }
-  assert.deepEqual([...produced].sort(), ["element", "root", "text"]);
+  assert.deepEqual([...produced].toSorted(), ["element", "root", "text"]);
 
   // And the payloads themselves are gone or inert after the pass.
   rehypeSanitizeCoderDocs()(reparsed);

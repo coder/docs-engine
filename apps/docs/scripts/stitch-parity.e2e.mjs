@@ -61,7 +61,16 @@ async function listFiles(root, rel = "") {
 }
 
 // Build ids and chunk hashes are per build, so _next/ is excluded from parity.
-const comparable = (files) => files.filter((file) => !file.startsWith("_next/")).sort();
+const comparable = (files) => files.filter((file) => !file.startsWith("_next/")).toSorted();
+
+const documentOf = (html) => new JSDOM(html).window.document;
+
+const sameHref = (el, href) => el.getAttribute("href")?.replace(/\/$/, "") === href;
+
+const titlePills = (doc) => doc.querySelector('[data-state-pills="title"]');
+
+const sidebarItem = (doc, href) =>
+  [...doc.querySelectorAll("#nd-sidebar a")].find((a) => sameHref(a, href));
 
 test(
   "the stitched per-version build matches the monolithic export",
@@ -419,13 +428,9 @@ test(
     // and the version prefix both apply; v0.1 must stay inside /@0.1). A page
     // without state, admin/index.md, shows no pills of its own, in the
     // sidebar or under its title.
-    const dom = (html) => new JSDOM(html).window.document;
     const [usersDoc, archivedUsersDoc, adminDoc] = [usersHtml, archivedUsersHtml, adminHtml].map(
-      dom,
+      documentOf,
     );
-    const sameHref = (el, href) => el.getAttribute("href")?.replace(/\/$/, "") === href;
-    const sidebarItem = (doc, href) =>
-      [...doc.querySelectorAll("#nd-sidebar a")].find((a) => sameHref(a, href));
     const usersItem = sidebarItem(usersDoc, "/admin/users");
     assert.ok(usersItem, "the sidebar lists admin/users");
     const sidebarPill = usersItem.lastChild;
@@ -437,7 +442,6 @@ test(
     assert.equal(sidebarPill.getAttribute("aria-label"), "Premium");
     assert.equal(sidebarPill.textContent, "Premium");
     assert.equal(usersItem.querySelector("a"), null, "the sidebar pill is not a link");
-    const titlePills = (doc) => doc.querySelector('[data-state-pills="title"]');
     const usersPills = titlePills(usersDoc);
     assert.ok(usersPills, "the premium page shows pills under its title");
     assert.equal(usersPills.className, "docs-state-pills");

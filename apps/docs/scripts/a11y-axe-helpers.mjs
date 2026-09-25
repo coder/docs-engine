@@ -43,13 +43,14 @@ export async function resolveStaticFile(root, urlPath) {
 
 export const violationId = (mode, page, rule) => `axe ${mode} ${page} ${rule}`;
 
+const idOf = (v) => violationId(v.mode, v.page, v.rule);
+
 export function applyAllowlist(violations, entries, pages) {
   const allowed = new Set(entries.map((entry) => entry.replace(/^pr-\d+ /, "")));
-  const id = (v) => violationId(v.mode, v.page, v.rule);
-  const seen = new Set(violations.map(id));
+  const seen = new Set(violations.map(idOf));
   return {
-    failures: violations.filter((v) => !allowed.has(id(v))),
-    allowed: violations.filter((v) => allowed.has(id(v))),
+    failures: violations.filter((v) => !allowed.has(idOf(v))),
+    allowed: violations.filter((v) => allowed.has(idOf(v))),
     stale: entries.filter((entry) => {
       const match = entry.match(/^pr-\d+ (axe \S+ (\S+) \S+)$/);
       return match && pages.includes(match[2]) && !seen.has(match[1]);

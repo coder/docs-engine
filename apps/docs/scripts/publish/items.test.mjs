@@ -23,7 +23,7 @@ test("a line writes its item with the prefixed deployment, engine, and the suppo
   const plan = planPublish("release/2.36", versions);
   const deployment = `${store}/${archivePrefix({ id: plan.id, sha })}`;
   const items = buildPublishItems({ plan, sha, engine, deployment, publishedAt });
-  assert.deepEqual(Object.keys(items).sort(), ["line_2-36", "support"]);
+  assert.deepEqual(Object.keys(items).toSorted(), ["line_2-36", "support"]);
   assert.deepEqual(items["line_2-36"], {
     id: "2.36",
     label: "v2.36",

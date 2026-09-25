@@ -94,7 +94,7 @@ export async function relocateMarkdownTwins(dir) {
   const staging = entries
     .filter((entry) => entry.isDirectory() && entry.name === MARKDOWN_STAGING_DIR)
     .map(relativeOf)
-    .sort((a, b) => b.split("/").length - a.split("/").length);
+    .toSorted((a, b) => b.split("/").length - a.split("/").length);
   const moves = markdownTwinRelocations(files);
   for (const { from, to } of moves) {
     const target = path.join(dir, ...to.split("/"));
@@ -150,6 +150,8 @@ export function aliasPlainTextPaths(files, latestId) {
   );
 }
 
+const joinRelative = (dir, file) => (dir ? `${dir}/${file}` : file);
+
 /**
  * @param {{ basePath: string; assetPrefix: string | undefined; files: string[] }} input
  *   `files` are export-relative paths with forward slashes.
@@ -162,7 +164,6 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
   // Where this build's own pages sit in the export: `@<id>` for an ordinary
   // version, the export root ("") for the one served at the site root.
   const pageSegment = prefixed ? stripLeadingSlash(assetDir.slice(baseDir.length)) : "";
-  const join = (dir, file) => (dir ? `${dir}/${file}` : file);
   const dropped = [];
   const moves = [];
   for (const file of files) {
@@ -183,7 +184,10 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
     // A twin the build has not relocated yet is laid out at its published
     // URL, so `_publish.json` records the key the router reads.
     const destination = relocatedTwinPath(file) ?? file;
-    moves.push({ from: file, to: join(prefixed && isAsset ? assetDir : baseDir, destination) });
+    moves.push({
+      from: file,
+      to: joinRelative(prefixed && isAsset ? assetDir : baseDir, destination),
+    });
   }
   const seen = new Set();
   for (const move of moves) {
