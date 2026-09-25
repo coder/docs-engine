@@ -191,6 +191,6 @@ test("DocsShell renders no link to the main site without homeUrl", () => {
   const hosts = [...out.querySelectorAll("a[href]")].map(
     (a) => new URL(a.getAttribute("href") ?? "", "https://docs.invalid").hostname,
   );
-  assert.ok(!hosts.includes("coder.com"));
+  assert.ok(hosts.every((host) => host !== "coder.com"));
   assert.ok(!out.textContent?.includes("opens the main site"));
 });
