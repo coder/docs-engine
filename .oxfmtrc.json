@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "useTabs": false,
+  "tabWidth": 2,
+  "printWidth": 100,
+  "singleQuote": false,
+  "jsxSingleQuote": false,
+  "quoteProps": "as-needed",
+  "trailingComma": "all",
+  "semi": true,
+  "arrowParens": "always",
+  "bracketSameLine": false,
+  "bracketSpacing": true,
+  // Import order is load-bearing in apps/docs/lib/sources.ts; never sort imports.
+  "sortImports": false,
+  "sortPackageJson": false,
+  "sortTailwindcss": false,
+  // Same scope as Biome had: JS, TS, JSON, and CSS.
+  "ignorePatterns": ["**/*.md", "**/*.mdx", "**/*.yml", "**/*.yaml"]
+}

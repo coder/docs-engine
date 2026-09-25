@@ -17,13 +17,14 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - No layout shift. Any change to the page chrome must keep cumulative layout shift at 0 through load, hydration, hover, and toggling.
 - The site is served under a base path in production (`/beta-docs`, and `/beta-docs/@vX.Y` for archived versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
 - Never import a client component into `apps/docs/lib/sources.ts`, and keep the generated-collection imports after the package imports there. Doing otherwise once doubled a 60 MB server chunk.
+  `apps/docs/scripts/source-import-order.test.mjs` pins the order, so keep Oxfmt's `sortImports` off and add no import-sorting lint rule.
 - Public docs use the Coder brand palette (brand.coder.com/brand). In-product docs may use Coder Kit tokens instead.
 
 ## Working in the repository
 
 - Never commit on `main`. Use one git worktree per branch, under `.worktrees/<branch-name>`, with branches named `vigilante/<topic>`.
 - Set up with `pnpm install --frozen-lockfile`, then `pnpm turbo run build --filter='./packages/*'`. Apps consume the packages' built `dist/`, so rebuild a package after changing it before testing it in an app.
-- Format and lint changed files with `./node_modules/.bin/biome check --write <files>`.
+- Format changed files with `./node_modules/.bin/oxfmt <files>` and lint them with `./node_modules/.bin/oxlint <files>`; `pnpm lint` runs both over the whole repository.
 - For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.
 - Stop a dev server by its port (`kill $(lsof -ti tcp:<port>)`). Never use `pkill -f 'next dev'`, because other sessions run dev servers on the same machine.
 - Previews are behind Vercel SSO. Each branch has a stable alias, `https://coder-docs-git-<branch-slug>.coderite.app/` (the branch name with `/` replaced by `-`); router changes deploy to the `coder-docs-router` project's alias.

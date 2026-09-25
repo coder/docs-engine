@@ -17,7 +17,7 @@
     "pretypecheck": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"scripts/**/*.test.mjs\"",
-    "lint": "biome lint ."
+    "lint": "oxlint . && oxfmt --check ."
   },
   "dependencies": {
     "@coder/docs-build": "workspace:*",

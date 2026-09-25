@@ -10,7 +10,7 @@
     "start": "next start",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test \"lib/**/*.test.ts\"",
-    "lint": "biome lint ."
+    "lint": "oxlint . && oxfmt --check ."
   },
   "dependencies": {
     "@coder/docs-manifest": "workspace:*",

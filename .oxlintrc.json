@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "import", "jsx-a11y"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    // Biome recommended rules outside Oxlint's correctness category.
+    "eqeqeq": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "no-useless-catch": "error",
+    "no-useless-rename": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-inferrable-types": "error",
+    "unicorn/no-useless-spread": "error",
+    "react/no-array-index-key": "error",
+
+    // Import order is load-bearing in apps/docs/lib/sources.ts; never sort or hoist imports.
+    "sort-imports": "off",
+    "import/first": "off",
+
+    // React Compiler rules; nothing here uses React Compiler, and every hit is deliberate.
+    "react/refs": "off",
+    "react/globals": "off",
+    "react/immutability": "off",
+    "react/set-state-in-effect": "off"
+  },
+  "ignorePatterns": [
+    "**/.next/**",
+    "**/.source/**",
+    "**/.generated/**",
+    "**/.stage/**",
+    "**/.archive/**",
+    "**/.cache/**",
+    "**/out/**",
+    "apps/*/content/**",
+    "apps/*/public/**",
+    "**/next-env.d.ts"
+  ]
+}
