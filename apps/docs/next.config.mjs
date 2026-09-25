@@ -16,7 +16,7 @@ import {
 // before Next reads its config puts the build id back into the payloads and
 // restores client-side navigation within a build; the skew-protection query
 // on asset URLs goes with it, which changes nothing for a fully static site.
-// biome-ignore lint/performance/noDelete: assigning to process.env stringifies the value ("undefined" is still set); only delete unsets it.
+// Assigning undefined to process.env stores the string "undefined"; only delete unsets it.
 delete process.env.NEXT_DEPLOYMENT_ID;
 
 const withMDX = createMDX();

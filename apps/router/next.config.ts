@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 // With a deployment id, Next stamps it on RSC responses and the docs client, built without one, rejects every payload it proxies.
-// biome-ignore lint/performance/noDelete: assigning to process.env stringifies the value ("undefined" is still set); only delete unsets it.
+// Assigning undefined to process.env stores the string "undefined"; only delete unsets it.
 delete process.env.NEXT_DEPLOYMENT_ID;
 
 const config: NextConfig = {

@@ -234,8 +234,8 @@ export function BetaBanner({
   const href = betaBannerHref(banner.legacyBase, version, slug);
   const message = banner.message ?? DEFAULT_MESSAGE;
   return (
-    // biome-ignore lint/a11y/useSemanticElements: the test suite and this component's accessibility contract target the literal role="region" attribute, not a computed role; a <section aria-label> would compute the same role but silently match neither.
     <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the tests and this component's accessibility contract target the literal role="region" attribute; a <section aria-label> computes the same role but matches neither.
       role="region"
       aria-label="Beta documentation notice"
       // Floats over the content at the bottom of the viewport, inside the

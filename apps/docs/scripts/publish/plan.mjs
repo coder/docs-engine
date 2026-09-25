@@ -13,8 +13,7 @@ export function planPublish(ref, versions = realVersions) {
   const support = deriveSupportMatrix(versions);
   const channelOf = (id) => versions.find((version) => version.id === id)?.channel;
   // A channel-less line must not carry a `channel` key at all, so it is
-  // spread in only when defined rather than assigned and later deleted
-  // (Biome's noDelete forbids `delete`).
+  // spread in only when defined rather than assigned and later deleted.
   const withChannel = (channel) => (channel === undefined ? {} : { channel });
   let plan;
   if (ref === "main") {

@@ -133,7 +133,9 @@ test("openGraphMetadata omits the url when no site url is configured", () => {
   assert.equal(metadata.openGraph?.url, undefined);
   // The image is still absolute: a crawler fetches it with no document to
   // resolve it against.
-  const [twitterImage] = metadata.twitter?.images as [{ url: string }];
+  const twitterImages = metadata.twitter?.images as [{ url: string }] | undefined;
+  assert.ok(twitterImages);
+  const [twitterImage] = twitterImages;
   assert.match(twitterImage.url, /^https:\/\//);
 });
 

@@ -350,7 +350,7 @@ test("preserves an MDX node nested inside a plain hast element", () => {
 
   rehypeSanitizeCoderDocs()(tree);
 
-  const li = (tree.children?.[0] as HastNode).children?.[0] as HastNode;
+  const li = (tree.children?.[0] as HastNode | undefined)?.children?.[0] as HastNode;
   const callout = li.children?.find((n) => n.type === "mdxJsxFlowElement") as HastNode;
   assert.ok(callout, "Callout survives inside the list item");
   assert.equal(callout.name, "Callout");

@@ -6,7 +6,7 @@ export function buildPublishItems({ plan, sha, engine, deployment, publishedAt, 
   const base = { ref: plan.ref, sha, engine, deployment, publishedAt };
   const items = {};
   if (plan.kind === "line") items[lineKey(plan.id)] = { id: plan.id, label: plan.label, ...base };
-  else if (plan.kind === "tag") items[tagKey(plan.id)] = { id: plan.id, line: plan.line, ...base, ...(release ?? {}) };
+  else if (plan.kind === "tag") items[tagKey(plan.id)] = { id: plan.id, line: plan.line, ...base, ...release };
   else items[DEV_KEY] = { id: "main", ...base };
   items[SUPPORT_KEY] = plan.support;
   if (plan.root) items[MAINLINE_KEY] = plan.id;

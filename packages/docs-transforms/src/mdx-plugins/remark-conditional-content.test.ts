@@ -386,5 +386,5 @@ test("gates transform inside containers (list items, blockquotes)", () => {
     },
   ]);
   const li = out[0] as MdastNode;
-  assert.equal((li.children?.[0] as MdastNode).name, "Premium");
+  assert.equal((li.children?.[0] as MdastNode | undefined)?.name, "Premium");
 });

@@ -930,7 +930,7 @@ export function rewriteTarget(
 // The lookahead excludes footnote definitions ("[^1]: prose"), whose body is prose,
 // and the strict optional-title tail keeps prose like "[a]: b then c" untouched.
 const REF_DEF =
-  /^( {0,3}\[(?!\^)(?:\\.|[^\\\[\]])+\]:[ \t]*)(<[^<>]*>|[^\s<]\S*)([ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
+  /^( {0,3}\[(?!\^)(?:\\.|[^\\[\]])+\]:[ \t]*)(<[^<>]*>|[^\s<]\S*)([ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
 
 function rewriteLine(line: string, currentRel: string, ctx: RewriteContext): string {
   // A reference definition owns the whole line, so handle it before the inline

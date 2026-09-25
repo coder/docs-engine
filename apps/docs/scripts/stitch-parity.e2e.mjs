@@ -21,8 +21,8 @@ const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outDir = path.join(appDir, "out");
 
 // DOCS_REPO unset selects the three-ref fixture list in lib/versions.ts. The
-// keys are filtered out rather than deleted: Biome's noDelete rule, and no
-// undefined values reach the child environment.
+// keys are filtered out rather than deleted, so no undefined values reach the
+// child environment.
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => key !== "DOCS_REPO" && key !== "DOCS_ROOT"),
 );
