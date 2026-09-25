@@ -13,7 +13,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test --concurrency=1",
     "lint": "turbo run lint && oxfmt --check . '!apps/**' '!packages/**'",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "lint:actions": "actionlint"
   },
   "devDependencies": {
     "oxfmt": "0.70.0",

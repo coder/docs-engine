@@ -121,6 +121,10 @@ The number after each rule is the PR where it was raised.
 - The branch ruleset requires one check, `build & check`, which is the aggregator job at the end of `ci.yml`. Add new CI work as its own job in that job's `needs:` list, and never give another job that name.
 - `build & check` passes when every job it needs succeeded or was skipped, and fails when any failed or was cancelled, as coder/coder's `required` job does.
 - A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
+- Oxfmt formats the YAML too: the workflows, `.github/actions/setup/action.yml` and `pnpm-workspace.yaml`, but not `pnpm-lock.yaml`, which pnpm writes.
+- The `actionlint` job lints every workflow, with ShellCheck over the `run:` scripts.
+  Run it locally with `pnpm lint:actions`, which needs `actionlint` and `shellcheck` on your PATH (`brew install actionlint shellcheck`).
+- Fix what actionlint reports; for a ShellCheck false positive, put `# shellcheck disable=SCnnnn # <reason>` on the line before the command.
 - Pin `LC_ALL=C` for any `sort` whose output must match byte for byte across jobs. (#125)
 - Normalise a shared config value, such as the base path, with the same function in every script that reads it. (#107)
 - Give every fetch in a polling or health-check script a per-request timeout (`AbortSignal.timeout`). (#107)

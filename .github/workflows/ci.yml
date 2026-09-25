@@ -118,10 +118,41 @@ jobs:
             exit 1
           fi
 
+  # A pinned release binary rather than a marketplace action or the Docker
+  # image: the tarball's sha256 is hard-coded here, so a re-pushed tag can't
+  # change what runs, and actionlint picks up the runner's own shellcheck for
+  # the run: scripts. Bump the version and the hash together.
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install actionlint
+        run: |
+          set -euo pipefail
+          base="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$tarball"
+          curl -fsSLO "$base/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          grep -qx "$ACTIONLINT_SHA256  $tarball" "actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          echo "$ACTIONLINT_SHA256  $tarball" | sha256sum -c -
+          tar -xzf "$tarball" actionlint
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Lint the workflows
+        run: |
+          set -euo pipefail
+          # Without shellcheck on PATH, actionlint silently skips the run: scripts.
+          shellcheck --version
+          actionlint -color
+
   check:
     name: build & check
     if: always()
-    needs: [lint, build, e2e-stitch, e2e-single, test, test-matrix-guard]
+    needs: [lint, build, e2e-stitch, e2e-single, test, test-matrix-guard, actionlint]
     runs-on: ubuntu-latest
     steps:
       # A skipped job passes, so a job can later skip itself when its paths
