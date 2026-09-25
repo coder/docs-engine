@@ -6,12 +6,16 @@
     "permanent": false
   },
   {
-    "source": "/docs/coder-oss/:version(latest|main)/:slug*",
+    "source": "/docs/coder-oss/:version(latest|main)/:slug([A-Za-z0-9._-]+)*",
     "destination": "/docs/:slug*",
     "permanent": true
   },
-  { "source": "/docs/coder-oss/:slug(.*)", "destination": "/docs/:slug", "permanent": true },
-  { "source": "/docs/coder/:slug(.*)", "destination": "/docs", "permanent": true },
+  {
+    "source": "/docs/coder-oss/:slug([A-Za-z0-9._-]+)+",
+    "destination": "/docs/:slug+",
+    "permanent": true
+  },
+  { "source": "/docs/coder/:slug([A-Za-z0-9._-]+)+", "destination": "/docs", "permanent": true },
   {
     "source": "/docs/:page(enterprise|licensing)",
     "destination": "/docs/admin/licensing",
@@ -23,7 +27,7 @@
     "permanent": true
   },
   { "source": "/docs/install.sh", "destination": "/docs/install", "permanent": true },
-  { "source": "/docs/v1/:slug*", "destination": "/docs", "permanent": true },
+  { "source": "/docs/v1/:slug([A-Za-z0-9._-]+)*", "destination": "/docs", "permanent": true },
   {
     "source": "/docs/v2/latest/admin/git-providers",
     "destination": "/docs/admin/external-auth",
@@ -40,11 +44,15 @@
     "permanent": true
   },
   {
-    "source": "/docs/v2/:version(latest|main)/:slug*",
+    "source": "/docs/v2/:version(latest|main)/:slug([A-Za-z0-9._-]+)*",
     "destination": "/docs/:slug*",
     "permanent": true
   },
-  { "source": "/docs/v2/:slug*", "destination": "/docs/:slug*", "permanent": true },
+  {
+    "source": "/docs/v2/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/:slug*",
+    "permanent": true
+  },
   {
     "source": "/docs/workspaces/personalization",
     "destination": "/docs/user-guides/workspace-dotfiles",
@@ -61,8 +69,8 @@
     "permanent": true
   },
   {
-    "source": "/docs/contributing/:slug(.*)",
-    "destination": "/docs/about/contributing/:slug",
+    "source": "/docs/contributing/:slug([A-Za-z0-9._-]+)+",
+    "destination": "/docs/about/contributing/:slug+",
     "statusCode": 301
   },
   {
@@ -86,7 +94,11 @@
     "permanent": true
   },
   { "source": "/docs/install/1-click", "destination": "/docs/install/other", "permanent": true },
-  { "source": "/docs/platforms/:slug*", "destination": "/docs/install/cloud", "permanent": true },
+  {
+    "source": "/docs/platforms/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/install/cloud",
+    "permanent": true
+  },
   { "source": "/docs/templates", "destination": "/docs/admin/templates", "permanent": true },
   {
     "source": "/docs/templates/creating",
@@ -96,7 +108,7 @@
   { "source": "/docs/start/coder-tour", "destination": "/docs/get-started", "statusCode": 301 },
   { "source": "/docs/tutorials/quickstart", "destination": "/docs/get-started", "permanent": true },
   {
-    "source": "/docs/tutorials/ai-agents/:path*",
+    "source": "/docs/tutorials/ai-agents/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/ai-coder/:path*",
     "permanent": true
   },
@@ -206,7 +218,7 @@
     "permanent": true
   },
   {
-    "source": "/docs/networking/:path*",
+    "source": "/docs/networking/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/admin/networking/:path*",
     "permanent": true
   },
@@ -291,7 +303,7 @@
     "permanent": true
   },
   {
-    "source": "/docs/admin/notifications/:path*",
+    "source": "/docs/admin/notifications/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/admin/monitoring/notifications/:path*",
     "permanent": true
   },
@@ -352,7 +364,7 @@
     "permanent": true
   },
   {
-    "source": "/docs/ai-coder/:section(boundary|agent-boundaries)/:path*",
+    "source": "/docs/ai-coder/:section(boundary|agent-boundaries)/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/ai-coder/agent-firewall/:path*",
     "permanent": true
   },
@@ -362,22 +374,22 @@
     "permanent": true
   },
   {
-    "source": "/docs/ai-coder/ai-bridge/ai-bridge-proxy/:path*",
+    "source": "/docs/ai-coder/ai-bridge/ai-bridge-proxy/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/ai-coder/ai-gateway/ai-gateway-proxy/:path*",
     "permanent": true
   },
   {
-    "source": "/docs/ai-coder/ai-bridge/:path*",
+    "source": "/docs/ai-coder/ai-bridge/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/ai-coder/ai-gateway/:path*",
     "permanent": true
   },
   {
-    "source": "/docs/@:version(v2\\.33\\.[0-9]+|v2\\.3[4-9]\\..+|v2\\.[4-9]\\d\\..+|v[3-9]\\..+)/ai-coder/ai-bridge/ai-bridge-proxy/:path*",
+    "source": "/docs/@:version(v2\\.33\\.[0-9]+|v2\\.3[4-9]\\.[0-9]+|v2\\.[4-9][0-9]\\.[0-9]+|v[3-9]\\.[0-9]+\\.[0-9]+)/ai-coder/ai-bridge/ai-bridge-proxy/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/@:version/ai-coder/ai-gateway/ai-gateway-proxy/:path*",
     "permanent": true
   },
   {
-    "source": "/docs/@:version(v2\\.33\\.[0-9]+|v2\\.3[4-9]\\..+|v2\\.[4-9]\\d\\..+|v[3-9]\\..+)/ai-coder/ai-bridge/:path*",
+    "source": "/docs/@:version(v2\\.33\\.[0-9]+|v2\\.3[4-9]\\.[0-9]+|v2\\.[4-9][0-9]\\.[0-9]+|v[3-9]\\.[0-9]+\\.[0-9]+)/ai-coder/ai-bridge/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/@:version/ai-coder/ai-gateway/:path*",
     "permanent": true
   },

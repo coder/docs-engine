@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { modifyRouteRegex } from "next/dist/lib/redirect-status";
+import { tryToParsePath } from "next/dist/lib/try-to-parse-path";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { prepareDestination } from "next/dist/shared/lib/router/utils/prepare-destination";
 import rules from "../redirects.json" with { type: "json" };
@@ -95,4 +96,52 @@ test("every rule is rooted at /docs, and on-site destinations stay on the docs",
     () => docsRedirects([{ source: "/docs/a", destination: "/pricing", permanent: true }], ""),
     /destination/,
   );
+});
+
+test("every source parameter has an explicit allowlist pattern, never a match-anything one", () => {
+  for (const rule of rules) {
+    const { tokens, error } = tryToParsePath(rule.source);
+    assert.equal(error, undefined, rule.source);
+    for (const token of tokens ?? []) {
+      if (typeof token === "string") continue;
+      const pattern = token.pattern.replace(/\\./g, "").replace(/\[(?!\^)[^\]]*\]/g, "");
+      assert.ok(!pattern.includes(".") && !pattern.includes("[^"), `${rule.source} :${token.name}`);
+    }
+  }
+});
+
+test("absolute destinations name a fixed host, with parameters only in the path", () => {
+  for (const rule of rules) {
+    if (!/^https?:\/\//.test(rule.destination)) continue;
+    const url = new URL(rule.destination);
+    assert.equal(url.host, "github.com", rule.destination);
+    assert.ok(!/[:(]/.test(url.origin.slice(url.protocol.length)), rule.destination);
+  }
+});
+
+test("crafted paths cannot turn a redirect into a redirect off the docs", () => {
+  const crafted = [
+    "/coder-oss//evil.example",
+    "/coder-oss/%2F%2Fevil.example",
+    "/coder-oss/%5Cevil.example",
+    "/coder-oss/\\evil.example",
+    "/coder-oss/user@evil.example",
+    "/contributing//evil.example",
+    "/contributing/a%2F..%2F..%2Fevil",
+    "/v2//evil.example",
+    "/v2/latest//evil.example",
+    "/networking//evil.example",
+    "/networking/%2F%2Fevil.example",
+    "/ai-coder/ai-bridge/user@evil.example",
+    "/about/contributing/SECURITY@evil.example",
+    "/@v2.34.1/evil/ai-coder/ai-bridge",
+  ];
+  for (const [compiled, basePath] of [
+    [atRoot, ""],
+    [underBetaDocs, "/beta-docs"],
+  ] as const) {
+    for (const path of crafted) {
+      assert.equal(redirectOnce(compiled, `${basePath}${path}`), null, `${basePath}${path}`);
+    }
+  }
 });

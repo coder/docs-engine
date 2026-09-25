@@ -38,11 +38,17 @@ Prefer one pattern rule over several literal ones:
 - Siblings with one destination: `/docs/templates/:page(tutorial|tour)` to `/docs/tutorials/template-from-scratch`.
 - Siblings that keep their slug under a new parent: `/docs/cli/:command(port-forward|server|ssh)` to `/docs/reference/cli/:command`.
   A captured parameter also works inside an absolute destination, such as `https://github.com/coder/coder/blob/main/:page.md`.
-- A section that moved as a whole: `/docs/networking/:path*` to `/docs/admin/networking/:path*`, which also covers the section's own index.
+- A section that moved as a whole: `/docs/networking/:path([A-Za-z0-9._-]+)*` to `/docs/admin/networking/:path*`, which also covers the section's own index.
 - An optional segment: `/docs/:version(@main)?/about/contributing` matches with and without `@main`.
 
+Every parameter in a source has an allowlist pattern, following Vercel's guidance on [securing redirects](https://vercel.com/kb/guide/enhancing-security-for-redirects-and-rewrites): an alternation of literal slugs, a version pattern, or the segment pattern `[A-Za-z0-9._-]+`.
+Never use `(.*)`, `.+`, or a bare `:name` or `:name*`, whose default pattern accepts `@`, `%`, and backslashes.
+A wildcard repeats the segment pattern (`:path([A-Za-z0-9._-]+)*`) rather than allowing `/` inside it, so it cannot capture an empty segment: with a match-anything pattern, `/coder-oss//evil.example` redirected to `//evil.example` under an empty base path, a link to another site.
+A parameter never goes into the host of an absolute destination, only into its path.
+`lib/redirects.test.ts` enforces all three.
+
 A parameter's pattern cannot contain a capturing group, so write `(?:...)` inside it, and double every backslash in JSON.
-An optional parameter cannot be used in a destination (Next fails to compile it when it is absent); use a `:path*` wildcard instead.
+An optional parameter cannot be used in a destination (Next fails to compile it when it is absent); use a `*` wildcard instead.
 
 `lib/redirects.cases.json` lists every URL the rules must handle and where it must end up; `lib/redirects.test.ts` follows each one, with and without a trailing slash, through Next's own matcher and fails on a loop.
 Add a case for every new rule.
