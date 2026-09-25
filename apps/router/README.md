@@ -46,6 +46,8 @@ Every 200 and 304 response carries the same security header set `apps/docs/verce
 An empty `ETag` from the store is omitted rather than echoed.
 Both the archive's not-found page and the plain 404 carry the same short-lived cache rule as a page, so a probe for a version that is not published is answered from the edge too; a version published after that is visible within the minute the manifest cache already imposes.
 The 503 is never cached.
+A store read that has not answered with its status and headers within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; the limit never applies to the body, so a large object such as the search index streams for as long as it takes.
+A client that disconnects cancels the store read, body included, and is not logged as a store failure.
 Reads go through the Blob store's own CDN cache (the SDK's default, rather than `useCache: false`, which would fetch from origin storage on every miss at the router's edge): the publisher uploads every archive object with a one-year TTL, since a key under `versions/<id>/<sha>/` never changes content, and the one in-place rewrite (an emergency tag republish) is covered by the store's overwrite propagation, which Vercel documents at up to 60 seconds regardless of the object's TTL.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
 Connecting a store to a project is what supplies both `BLOB_STORE_ID` and the OIDC credential the SDK reads on its own; nothing under `apps/router` names either one.
