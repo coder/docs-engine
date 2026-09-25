@@ -66,6 +66,11 @@ const store = {
     contentType: "image/svg+xml",
     etag: '"s1"',
   },
+  [`${PREFIX}/@2.36/images/upper.SVG`]: {
+    body: "<svg/>",
+    contentType: "image/svg+xml",
+    etag: '"s2"',
+  },
   [`${PREFIX}/@2.36/_next/static/chunks/a.js`]: {
     body: "export {};",
     contentType: "text/javascript; charset=utf-8",
@@ -168,6 +173,9 @@ test("a fingerprinted asset is immutable and an SVG gets the sandboxing policy",
   assert.equal(svg.status, 200);
   assert.equal(svg.headers.get("content-type"), "image/svg+xml");
   assert.equal(svg.headers.get("content-security-policy"), "sandbox; frame-ancestors 'self'");
+  const upper = await handler(new Request("https://docs.example/@2.36/images/upper.SVG"));
+  assert.equal(upper.status, 200);
+  assert.equal(upper.headers.get("content-security-policy"), "sandbox; frame-ancestors 'self'");
 });
 
 test("If-None-Match matching the blob's ETag yields a 304 with no Content-Type", async () => {

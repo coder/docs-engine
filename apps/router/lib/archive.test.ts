@@ -65,7 +65,6 @@ test("response headers carry the security set and the cache rule", () => {
   // router instead of consuming, so that edge can cache on it too.
   assert.equal(asset.get("cdn-cache-control"), "public, max-age=31536000, immutable");
   assert.equal(asset.get("x-content-type-options"), "nosniff");
-  assert.match(asset.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
   const page = responseHeadersFor(
     "versions/x/beta-docs/admin/index.html",
     "text/html; charset=utf-8",
@@ -75,8 +74,53 @@ test("response headers carry the security set and the cache rule", () => {
     "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
   );
   assert.equal(page.get("cdn-cache-control"), page.get("cache-control"));
-  const svg = responseHeadersFor("versions/x/beta-docs/images/logo.svg", "image/svg+xml");
-  assert.match(svg.get("content-security-policy") ?? "", /^sandbox; frame-ancestors 'self'$/);
+  assert.match(page.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
+});
+
+const SANDBOX = "sandbox; frame-ancestors 'self'";
+
+test("only an HTML page gets the page policy; every other object is sandboxed, whatever its case", () => {
+  // The publisher lower-cases the extension to pick the stored type, so
+  // `x.SVG` is `image/svg+xml` and must not run script on this origin.
+  for (const name of ["logo.svg", "logo.SVG", "logo.Svg"]) {
+    const svg = responseHeadersFor(`versions/x/beta-docs/images/${name}`, "image/svg+xml");
+    assert.equal(svg.get("content-security-policy"), SANDBOX, name);
+  }
+  for (const [name, type] of [
+    ["sitemap.xml", "application/xml"],
+    ["api/search", "application/json; charset=utf-8"],
+    ["llms.txt", "text/plain; charset=utf-8"],
+    ["images/admin/secret-metadata.PNG", "image/png"],
+    ["_next/static/chunks/a.js", "text/javascript; charset=utf-8"],
+  ] as const) {
+    const headers = responseHeadersFor(`versions/x/beta-docs/${name}`, type);
+    assert.equal(headers.get("content-security-policy"), SANDBOX, name);
+  }
+  for (const name of ["admin/index.html", "admin/INDEX.HTML"]) {
+    const headers = responseHeadersFor(`versions/x/beta-docs/${name}`, "text/html; charset=utf-8");
+    assert.match(
+      headers.get("content-security-policy") ?? "",
+      /^script-src 'self' 'unsafe-inline'/,
+    );
+  }
+});
+
+test("a 304 for an upper-case SVG is sandboxed like its 200, though it carries no type", async () => {
+  const key = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce/beta-docs/@2.36/images/x.SVG";
+  const { get } = fakeGet({
+    [key]: { body: "<svg/>", contentType: "image/svg+xml", etag: '"s1"' },
+  });
+  const target = { deployment, path: "/beta-docs/@2.36/images/x.SVG", versionId: "2.36" };
+  const ok = await serveArchive(target, new Request("https://docs.example/x"), { get });
+  assert.equal(ok?.status, 200);
+  assert.equal(ok?.headers.get("content-security-policy"), SANDBOX);
+  const notModified = await serveArchive(
+    target,
+    new Request("https://docs.example/x", { headers: { "if-none-match": '"s1"' } }),
+    { get },
+  );
+  assert.equal(notModified?.status, 304);
+  assert.equal(notModified?.headers.get("content-security-policy"), SANDBOX);
 });
 
 type FakeOptions = { ifNoneMatch?: string; useCache?: boolean };
@@ -168,6 +212,10 @@ test("a 304 carries no Content-Type, only the ETag, cache rule, and security hea
     "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
   );
   assert.equal(notModified?.headers.get("x-content-type-options"), "nosniff");
+  assert.match(
+    notModified?.headers.get("content-security-policy") ?? "",
+    /^script-src 'self' 'unsafe-inline'/,
+  );
 });
 
 test("the containment guard rejects unsafe path segments before ever calling get()", async () => {

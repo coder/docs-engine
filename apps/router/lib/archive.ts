@@ -57,11 +57,20 @@ const SECURITY: Record<string, string> = {
   "content-security-policy":
     "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
 };
-const SVG_CSP = "sandbox; frame-ancestors 'self'";
+const SANDBOX_CSP = "sandbox; frame-ancestors 'self'";
 
+/**
+ * Only an HTML page runs the docs site's scripts, so only a page gets the page
+ * policy. Everything else (SVG, XML, JSON, text, media, scripts, styles) is
+ * either loaded by a page, which ignores a subresource's policy, or opened on
+ * its own, where `sandbox` stops any script inside it from running on this
+ * origin. The key is lower-cased as `contentTypeFor` lower-cases it on upload,
+ * so `x.SVG` (stored as `image/svg+xml`) is sandboxed too; deciding from the
+ * key rather than the stored type covers the 304, which has no type.
+ */
 function securityHeadersFor(key: string): Headers {
   const headers = new Headers(SECURITY);
-  if (key.endsWith(".svg")) headers.set("content-security-policy", SVG_CSP);
+  if (!key.toLowerCase().endsWith(".html")) headers.set("content-security-policy", SANDBOX_CSP);
   return headers;
 }
 
