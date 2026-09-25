@@ -124,9 +124,14 @@ jobs:
     needs: [lint, build, e2e-stitch, e2e-single, test, test-matrix-guard]
     runs-on: ubuntu-latest
     steps:
-      - name: Require every job to succeed
+      # A skipped job passes, so a job can later skip itself when its paths
+      # didn't change; a failed or cancelled job fails the check.
+      - name: Require no job to fail or be cancelled
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
+          if ! echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null; then
+            echo "::error::A job this check needs failed or was cancelled."
+            exit 1
+          fi
