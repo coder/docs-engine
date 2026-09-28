@@ -160,6 +160,9 @@ script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-acti
 ```
 
 `.svg` files, which are corpus images, get `sandbox; frame-ancestors 'self'` instead, and every response carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
+The router's `vercel.json` also sets `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`, `X-Frame-Options: SAMEORIGIN`, and `Cross-Origin-Opener-Policy: same-origin` on every response from its own domain.
+`SAMEORIGIN` says the same thing as `frame-ancestors 'self'` for browsers that ignore the CSP directive, and the pages open no cross-origin window that needs `window.opener`: every `target="_blank"` link carries `rel="noopener"`.
+The router's plain 404 and placeholder pages get `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'`, since they run no script and load nothing.
 
 `script-src` allows `'unsafe-inline'` because a Next static export boots each page from inline scripts and a static host cannot mint per-request nonces.
 The consequence is stated plainly: this policy does not stop an inline script that reaches a page, so the build-time sanitizer in `@coder/docs-transforms` is the primary defense for the public site as well as for the in-product target, and the CSP is the second line.
@@ -171,6 +174,7 @@ Naming a `default-src` is the cheaper half of the hardening path below and does 
 
 The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
 coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and the cutover checklist in `apps/docs/README.md` names both.
+The same replacement applies to the router's other headers: coder.com's catch-all rule sets its own `Permissions-Policy` (camera, microphone, and geolocation only) and `X-Frame-Options: SAMEORIGIN`, so readers on `/beta-docs` get coder.com's values, while `Cross-Origin-Opener-Policy`, which coder.com does not set, passes through from the router.
 
 Hardening path, not yet taken: the inline scripts in a static export are fixed at build time, so `csp:check` could emit their SHA-256 hashes and the policy could name them in place of `'unsafe-inline'`.
 That makes the policy a real barrier to injected inline scripts at the cost of regenerating the header on every build and keeping the router's archive headers in step per version.
