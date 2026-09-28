@@ -4,6 +4,7 @@ import { pageSchema } from "fumadocs-core/source/schema";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
 import { z } from "zod";
+import { type ImageSizes, rehypeImageSize } from "./mdx-plugins/rehype-image-size.js";
 import {
   MDX_PASSTHROUGH_TYPES,
   rehypeProtectTrustedIds,
@@ -20,6 +21,7 @@ import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.j
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
+export type { ImageDimensions, ImageSizes } from "./mdx-plugins/rehype-image-size.js";
 
 // The docs collections' `postprocess.includeProcessedMarkdown` value, which
 // carries a Next `basePath` into the Markdown twins' own links.
@@ -96,6 +98,14 @@ export interface CoderMdxOptionsInput {
    * than shipping a build of broken links.
    */
   linkPrefix?: string;
+  /**
+   * Intrinsic size of each local image, keyed by served path
+   * (`/images/x.png`), as the sync reports it in `SyncResult.imageSizes`.
+   * Every `<img>` whose source is listed gets the `width`/`height` it lacks,
+   * so the page reserves the image's box before it loads. Unlisted images
+   * render as before.
+   */
+  imageSizes?: ImageSizes;
 }
 
 /**
@@ -116,6 +126,7 @@ export interface CoderMdxOptionsInput {
 export function createCoderMdxOptions({
   renderContext,
   linkPrefix = "",
+  imageSizes,
 }: CoderMdxOptionsInput = {}): DefaultMDXOptions {
   // Validate eagerly, at config-load time: `remarkPlugins` is a callback the
   // bundler invokes later, so a bad value would otherwise surface as a stack
@@ -233,6 +244,8 @@ export function createCoderMdxOptions({
       // id with no `user-content-` prefix at all — out of scope here since
       // deduping a trusted id would change the anchor content already links to.
       rehypeRestoreTrustedIds,
+      // After the sanitizer, which admits width/height on img.
+      [rehypeImageSize, { sizes: imageSizes }],
       ...v,
     ],
     // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,

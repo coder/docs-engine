@@ -11,7 +11,7 @@
 // TODO: switch the DOCS_REPO path to
 // `createGitRefsProviderFromContent` once coder/coder ships docs/versions.json;
 // until then the ref is named explicitly.
-import { cp } from "node:fs/promises";
+import { cp, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { syncDocSource } from "@coder/docs-build";
@@ -58,6 +58,12 @@ const result = await syncDocSource(source, {
   rootTitle: "Home",
   sourceLink,
 });
+// source.config.ts imports this as ./.generated/image-sizes.json.
+await mkdir(path.join(appDir, ".generated"), { recursive: true });
+await writeFile(
+  path.join(appDir, ".generated", "image-sizes.json"),
+  `${JSON.stringify(result.imageSizes)}\n`,
+);
 console.log(
   `[sync] ${result.pagesWritten} pages, ${result.metaFilesWritten} meta files, ${result.imagesCopied} images (${result.skippedNonManifest} non-manifest files skipped)`,
 );

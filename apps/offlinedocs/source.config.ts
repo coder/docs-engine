@@ -1,6 +1,7 @@
 import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
 import { coderPageSchema, createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
 import { defineConfig, defineDocs } from "fumadocs-mdx/config";
+import imageSizes from "./.generated/image-sizes.json" with { type: "json" };
 
 // `docs.schema` is `coderPageSchema` (not fumadocs' default `pageSchema`) so a
 // page's `premium_callout`/`experiments` frontmatter survives fumadocs-mdx's
@@ -16,5 +17,5 @@ export const docs = defineDocs({
 // A static export has no deployment to ask, so premium and experimental
 // blocks are resolved here: every block renders, labelled for an OSS reader.
 export default defineConfig({
-  mdxOptions: createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT }),
+  mdxOptions: createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT, imageSizes }),
 });

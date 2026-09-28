@@ -131,6 +131,43 @@ test("copies every image and video to its served path under publicDir", async ()
   assert.ok(video.isFile());
 });
 
+test("reports each copied image's intrinsic size by served path, and skips non-images", async () => {
+  await writeFile(imageSrc, '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"/>');
+  const pngSrc = path.join(dir, "src-images", "hero.png");
+  const png = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0);
+  png.writeUInt32BE(13, 8);
+  png.write("IHDR", 12, "ascii");
+  png.writeUInt32BE(1600, 16);
+  png.writeUInt32BE(900, 20);
+  await writeFile(pngSrc, png);
+  const src = source();
+  src.images.push({ path: "/images/hero.png", sourcePath: pngSrc });
+  const result = await syncDocSource(src, { contentDir, publicDir });
+  assert.deepEqual(result.imageSizes, {
+    "/images/logo.svg": { width: 120, height: 40 },
+    "/images/hero.png": { width: 1600, height: 900 },
+  });
+});
+
+test("rounds a fractional SVG size to a whole pixel", async () => {
+  await writeFile(imageSrc, '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="5mm"/>');
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  const size = result.imageSizes["/images/logo.svg"];
+  assert.ok(size);
+  assert.equal(Number.isInteger(size.width), true);
+  assert.equal(Number.isInteger(size.height), true);
+});
+
+test("imageRemote reports no image sizes", async () => {
+  const result = await syncDocSource(source(), {
+    contentDir,
+    publicDir,
+    imageRemote: "https://cdn.example",
+  });
+  assert.deepEqual(result.imageSizes, {});
+});
+
 test("generates per-directory meta.json in manifest order", async () => {
   await syncDocSource(source(), { contentDir, publicDir });
   assert.deepEqual(await readMeta(""), { pages: ["index", "admin"] });

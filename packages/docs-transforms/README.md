@@ -43,6 +43,8 @@ Fumadocs validates every page's frontmatter against that schema before any remar
 Every corpus link is prefixed at sync time; these two are added afterwards, so a multi-version site has to pass the same prefix here or an archived version's annotations send the reader to the mainline docs.
 It defaults to `""` — correct for a surface served at the origin root — and must otherwise start with `"/"` with no trailing slash (anything else throws at config load).
 A multi-version host sets it per version, which means per collection: `defineDocs({ docs: { mdxOptions: applyMdxPreset(createCoderMdxOptions({ renderContext, linkPrefix })) } })`, since `defineConfig`'s `mdxOptions` is global.
+`imageSizes` maps a local image's served path (`/images/x.png`) to its intrinsic `{ width, height }`, as `syncDocSource` reports it in `SyncResult.imageSizes`.
+Each listed `<img>` gets the `width` and `height` it lacks, so the page reserves the image's box before it loads instead of shifting the text below it.
 `coderMdxOptions` is the same pipeline pre-built with no `renderContext` and no `linkPrefix`, exported for a consumer that only ever needs the runtime pipeline.
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
