@@ -1,8 +1,9 @@
 "use client";
 
+import { useSidebar } from "fumadocs-ui/components/sidebar/base";
 import { useEffect } from "react";
 
-const VIEWPORT = "#nd-sidebar [data-radix-scroll-area-viewport]";
+const VIEWPORT = ":is(#nd-sidebar, #nd-sidebar-mobile) [data-radix-scroll-area-viewport]";
 
 /**
  * Mounts the sidebar's overlay scrollbar when the nav tree overflows, without
@@ -38,9 +39,17 @@ export function revealSidebarScrollbar(viewport: HTMLElement): boolean {
 /**
  * Keeps the sidebar's overlay scrollbar on screen whenever the nav tree
  * overflows: at load, and again when expanding a folder makes a short tree
- * overflow. Renders nothing.
+ * overflow. Rendered inside `DocsLayout`'s sidebar slots (`shell.tsx`'s
+ * footer) rather than beside it, so a fresh instance mounts with each of
+ * Fumadocs' desktop (`#nd-sidebar`) and mobile drawer (`#nd-sidebar-mobile`)
+ * trees instead of one instance stuck on whichever existed at first mount.
+ * `mode` and `open` (from `useSidebar`) are dependencies so the drawer's
+ * instance, which Fumadocs keeps mounted across opens and closes, re-checks
+ * the tree every time it opens rather than only once. Renders nothing.
  */
 export function SidebarScrollbar(): null {
+  const { mode, open } = useSidebar();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mode and open force a re-check on drawer open/close and mode switches; the effect body only reads the DOM.
   useEffect(() => {
     const viewport = document.querySelector<HTMLElement>(VIEWPORT);
     if (!viewport) return;
@@ -56,6 +65,6 @@ export function SidebarScrollbar(): null {
       clearTimeout(timer);
       observer.disconnect();
     };
-  }, []);
+  }, [mode, open]);
   return null;
 }

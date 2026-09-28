@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { revealSidebarScrollbar } from "./sidebar-scrollbar.js";
+import { FrameworkProvider } from "fumadocs-core/framework";
+import { SidebarProvider } from "fumadocs-ui/components/sidebar/base";
+import { act } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { SidebarScrollbar, revealSidebarScrollbar } from "./sidebar-scrollbar.js";
 
 function scrollArea({
   scrollHeight,
@@ -60,4 +64,59 @@ test("revealSidebarScrollbar leaves a scroll area whose scrollbar is already mou
   const { viewport, moves } = scrollArea({ scrollHeight: 900, clientHeight: 400, scrollbar: true });
   assert.equal(revealSidebarScrollbar(viewport), false);
   assert.deepEqual(moves, []);
+});
+
+test("SidebarScrollbar observes the mobile drawer's viewport, not only the desktop sidebar's", async () => {
+  document.body.innerHTML =
+    '<div id="mount"></div><aside id="nd-sidebar-mobile"><div data-radix-scroll-area-viewport></div></aside>';
+  const observed: Element[] = [];
+  class ObservingStub {
+    observe(element: Element) {
+      observed.push(element);
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  const previousResizeObserver = globalThis.ResizeObserver;
+  const previousMatchMedia = window.matchMedia;
+  globalThis.ResizeObserver = ObservingStub as unknown as typeof ResizeObserver;
+  window.matchMedia = ((query: string) => ({
+    matches: query === "(width < 768px)",
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  let root: Root | undefined;
+  try {
+    root = createRoot(document.getElementById("mount") as HTMLElement);
+    await act(async () =>
+      root?.render(
+        <FrameworkProvider
+          usePathname={() => "/"}
+          useRouter={() => ({ push() {}, refresh() {} })}
+          useParams={() => ({})}
+        >
+          <SidebarProvider>
+            <SidebarScrollbar />
+          </SidebarProvider>
+        </FrameworkProvider>,
+      ),
+    );
+    const mobileViewport = document.querySelector(
+      "#nd-sidebar-mobile [data-radix-scroll-area-viewport]",
+    );
+    assert.ok(mobileViewport, "expected the mobile viewport to exist in the test DOM");
+    assert.ok(
+      observed.includes(mobileViewport),
+      "expected the mobile viewport to have been observed",
+    );
+  } finally {
+    await act(async () => root?.unmount());
+    globalThis.ResizeObserver = previousResizeObserver;
+    window.matchMedia = previousMatchMedia;
+  }
 });

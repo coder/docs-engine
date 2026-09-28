@@ -116,6 +116,7 @@ export function DocsShell({
                 <HomeLink href={homeUrl} className="mb-2 text-xs text-fd-muted-foreground" />
               ) : null}
               <Copyright year={year} className="text-xs text-fd-muted-foreground" />
+              <SidebarScrollbar />
             </>
           ),
         }}
@@ -123,7 +124,6 @@ export function DocsShell({
       >
         {children}
       </DocsLayout>
-      <SidebarScrollbar />
     </DocsProvider>
   );
 }

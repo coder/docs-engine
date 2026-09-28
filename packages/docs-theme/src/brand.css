@@ -181,6 +181,7 @@ samp {
 :is(#nd-sidebar, #nd-sidebar-mobile)
   [data-radix-scroll-area-viewport]
   ~ [data-orientation="vertical"][data-state="hidden"] {
+  /* Paused so Radix Presence never unmounts the hidden scrollbar. */
   animation: docs-sidebar-scrollbar-hold 1s infinite paused;
 }
 
