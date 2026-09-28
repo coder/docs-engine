@@ -101,10 +101,11 @@ test("splitBestPractice keeps any rule with a WCAG tag as a failure candidate", 
   );
 });
 
-test("applyAllowlist accepts tracked entries and checks mobile entries against the mobile pages", () => {
+test("applyAllowlist accepts tracked entries, rejects ownerless ones, and checks mobile entries against the mobile pages", () => {
   const violations = [
     { mode: "light", page: "/tabs", rule: "aria-valid-attr-value" },
     { mode: "mobile-light", page: "/", rule: "scrollable-region-focusable" },
+    { mode: "dark", page: "/tabs", rule: "aria-valid-attr-value" },
   ];
   const { failures, allowed, stale } = applyAllowlist(
     violations,
@@ -119,7 +120,8 @@ test("applyAllowlist accepts tracked entries and checks mobile entries against t
     ["/", "/tabs"],
     ["/"],
   );
-  assert.deepEqual(failures, []);
+  const id = (v) => violationId(v.mode, v.page, v.rule);
+  assert.deepEqual(failures.map(id), ["axe dark /tabs aria-valid-attr-value"]);
   assert.equal(allowed.length, 2);
   assert.deepEqual(stale, ["pr-6 axe mobile-dark / region", "tracked-gone axe dark /tabs region"]);
 });

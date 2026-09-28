@@ -436,7 +436,7 @@ Each entry is `<owner> axe <mode> <page> <rule>`, where the owner is `pr-<number
 It prints an entry that no longer matches as stale, so it can be removed.
 axe's best-practice rules are reported on their own `best-practice` lines and never fail the run.
 
-CI runs the pass on every pull request in the `axe accessibility pass` job, so new UI must pass it, or its failure must be allowlisted under the pull request that fixes it.
+CI runs the pass on every pull request in the `axe accessibility pass` job, so new UI must pass it, or its failure must be allowlisted under an owner as above.
 To run it locally, install Chromium once per machine, build the fixture, then run the pass:
 
 ```sh

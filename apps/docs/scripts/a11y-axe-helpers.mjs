@@ -73,15 +73,17 @@ export function splitBestPractice(violations) {
 const OWNER = /^(?:pr-\d+|tracked-[a-z0-9-]+) /;
 
 export function applyAllowlist(violations, entries, pages, mobilePages = []) {
-  const allowed = new Set(entries.map((entry) => entry.replace(OWNER, "")));
+  // An entry without an owner allows nothing, so every exception has someone to remove it.
+  const owned = entries.filter((entry) => OWNER.test(entry));
+  const allowed = new Set(owned.map((entry) => entry.replace(OWNER, "")));
   const id = (v) => violationId(v.mode, v.page, v.rule);
   const seen = new Set(violations.map(id));
   return {
     failures: violations.filter((v) => !allowed.has(id(v))),
     allowed: violations.filter((v) => allowed.has(id(v))),
-    stale: entries.filter((entry) => {
+    stale: owned.filter((entry) => {
       const match = entry.replace(OWNER, "").match(/^(axe (\S+) (\S+) \S+)$/);
-      if (!match || !OWNER.test(entry) || seen.has(match[1])) return false;
+      if (!match || seen.has(match[1])) return false;
       return (MOBILE_MODES.includes(match[2]) ? mobilePages : pages).includes(match[3]);
     }),
   };
