@@ -3,7 +3,6 @@ import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { ReactNode } from "react";
 import { createBaseOptions, homeLinkItem } from "./base-options.js";
-import { CopyAnnouncer } from "./copy-announcer.js";
 import { MobileDrawerKeyboard } from "./drawer-keyboard.js";
 import { HomeLink } from "./home-link.js";
 import { DocsProvider, type DocsProviderOptions } from "./provider.js";
@@ -135,7 +134,6 @@ export function DocsShell({
         <MobileDrawerKeyboard />
         {children}
       </DocsLayout>
-      <CopyAnnouncer />
     </DocsProvider>
   );
 }

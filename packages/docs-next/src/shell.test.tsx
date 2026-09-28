@@ -3,7 +3,6 @@ import test from "node:test";
 import { renderToFragment } from "../test/dom.js";
 import { docsSource, pageFile, renderInShell } from "../test/source.js";
 import { DocsArticle } from "./article.js";
-import { CopyAnnouncer } from "./copy-announcer.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 
@@ -69,16 +68,6 @@ test("DocsShell places a topBanner in an unstyled slot just before the layout", 
   // The slot carries no layout of its own: the banner inside it floats.
   assert.equal(slot.getAttribute("class"), null);
   assert.equal(slot.nextElementSibling?.id, "nd-docs-layout");
-});
-
-test("DocsShell renders one polite status region for copy confirmations", () => {
-  const element = DocsShell({
-    source: { pageTree: { name: "root", children: [] } } as never,
-    children: null,
-  }) as unknown as { props: { children: { type?: unknown }[] } };
-  assert.equal(element.props.children.filter((c) => c?.type === CopyAnnouncer).length, 1);
-  const root = renderInShell(content);
-  assert.equal(root.querySelectorAll('[role="status"]').length, 1);
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and
