@@ -30,3 +30,11 @@ export function DisplayPreferencesScript(): ReactElement {
   // biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed string built from the constants above
   return <script dangerouslySetInnerHTML={{ __html: DISPLAY_PREFERENCES_SCRIPT }} />;
 }
+
+/** Whether motion should be treated as reduced right now: a stored preference wins, else the system setting. */
+export function prefersReducedMotion(): boolean {
+  const stored = document.documentElement.getAttribute(DISPLAY_PREFERENCES.motion.attribute);
+  if (stored === "reduced") return true;
+  if (stored === "full") return false;
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+}

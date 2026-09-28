@@ -5,6 +5,7 @@ import { TOCScrollArea, useTOCItems } from "fumadocs-ui/components/toc";
 import { TOCEmpty } from "fumadocs-ui/components/toc/default";
 import type { TOCProps } from "fumadocs-ui/layouts/docs/page/slots/toc";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "./display-preferences.js";
 
 /**
  * The desktop "On this page" list, drawn like Fumadocs' own but with one entry
@@ -293,7 +294,7 @@ function Entries({
   }, [measure]);
 
   // Keep the current entry in view inside the list's own scroll area, centered
-  // like Fumadocs does; instantly on first paint, smoothly after.
+  // like Fumadocs does; instantly on first paint or under reduced motion, smoothly after.
   const initialRef = useRef(true);
   useEffect(() => {
     const scrollArea = scrollRef.current;
@@ -307,7 +308,7 @@ function Entries({
       scrollArea.scrollTop;
     scrollArea.scrollTo({
       top: offset - (scrollArea.clientHeight - anchor.offsetHeight) / 2,
-      behavior: initial ? "instant" : "smooth",
+      behavior: initial || prefersReducedMotion() ? "instant" : "smooth",
     });
   }, [activeIndex, scrollRef]);
 

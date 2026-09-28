@@ -183,3 +183,26 @@ test("a click on an entry that lands at the bottom highlights that entry, not th
   assert.deepEqual(list.active(), ["#flags"]);
   await list.unmount();
 });
+
+test("under reduced motion, the list scrolls instantly instead of smoothly", async () => {
+  const calls: ScrollToOptions[] = [];
+  const originalScrollTo = window.Element.prototype.scrollTo;
+  function stubScrollTo(options?: ScrollToOptions): void;
+  function stubScrollTo(x: number, y: number): void;
+  function stubScrollTo(x?: number | ScrollToOptions): void {
+    if (x && typeof x === "object") calls.push(x);
+  }
+  window.Element.prototype.scrollTo = stubScrollTo;
+  document.documentElement.setAttribute("data-motion", "reduced");
+  try {
+    const list = await mountList();
+    calls.length = 0; // drop the initial, always-instant call
+    await list.scrollTo(1500);
+    assert.ok(calls.length > 0, "the active entry change scrolled the list");
+    assert.equal(calls.at(-1)?.behavior, "instant");
+    await list.unmount();
+  } finally {
+    document.documentElement.removeAttribute("data-motion");
+    window.Element.prototype.scrollTo = originalScrollTo;
+  }
+});
