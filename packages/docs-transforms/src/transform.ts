@@ -4,8 +4,8 @@ import { posix } from "node:path";
 import { IMAGE_EXTENSIONS } from "@coder/docs-config";
 import { frontmatter as parseYamlFrontmatter } from "fumadocs-core/content/md/frontmatter";
 import {
-  PLAINTEXT_ELEMENT,
   isRawTextElement,
+  PLAINTEXT_ELEMENT,
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
 

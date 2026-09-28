@@ -26,6 +26,16 @@ test("stripTags stays linear on a run of unclosed tags", () => {
   assert.ok(performance.now() - start < 500);
 });
 
+// The fixed-point loop removes one nesting level per pass, so nested tags stay
+// quadratic (unlike the run above). Build-time input this deep is unrealistic,
+// so this pins the current bound rather than forcing a linear rewrite.
+test("stripTags stays within bounds on nested tags", () => {
+  const k = 20_000;
+  const start = performance.now();
+  stripTags(`${"<".repeat(k)}a${">b".repeat(k)}`);
+  assert.ok(performance.now() - start < 500);
+});
+
 test("stripTags decodes character references after stripping tags", () => {
   // Decoded after stripping, so `&lt;code&gt;` yields the literal text (as
   // GitHub renders it) instead of shipping the entity into the title verbatim.
