@@ -47,3 +47,25 @@ test("every icon is an inline, decorative SVG that follows the text color", asyn
     }
   }
 });
+
+test("every icon is coder.com's own mark on its own grid, not an icon set's", async () => {
+  const viewBoxes: Record<string, string> = {
+    GitHub: "0 0 16 17",
+    X: "0 0 14 15",
+    LinkedIn: "0 0 14 15",
+    Discord: "0 0 16 13",
+    YouTube: "0 0 16 12",
+  };
+  for (const link of CODER_SOCIAL_LINKS) {
+    await act(async () => {
+      root.render(link.icon);
+    });
+    const svg = container.querySelector("svg");
+    assert.ok(svg, link.name);
+    assert.equal(svg.getAttribute("viewBox"), viewBoxes[link.name], link.name);
+    assert.ok(svg.classList.contains("docs-social-icon"), link.name);
+    assert.equal(svg.getAttribute("focusable"), "false", link.name);
+    assert.equal(svg.querySelector("clipPath, mask, defs, [fill='white']"), null, link.name);
+    assert.ok(svg.querySelectorAll("path").length > 0, link.name);
+  }
+});

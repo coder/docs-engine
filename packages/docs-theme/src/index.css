@@ -154,3 +154,35 @@ a.docs-state-pill:focus-visible {
   --docs-state-bg: var(--docs-state-teal-bg);
   --docs-state-fg: var(--docs-state-teal-fg);
 }
+
+/* The social links (@coder/docs-ui `social-links`) as coder.com's footer draws them: round, inverting on hover. */
+:is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .docs-social-icon) {
+  flex-shrink: 0;
+  width: 1.625rem;
+  height: 1.625rem;
+  padding: 0;
+  border-radius: 9999px;
+  background-color: var(--color-fd-muted);
+  color: var(--color-fd-foreground);
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile) * + a:has(> .docs-social-icon) {
+  margin-inline-start: 0.125rem;
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .docs-social-icon):hover {
+  background-color: var(--color-fd-foreground);
+  color: var(--color-fd-background);
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile) a > .docs-social-icon {
+  width: auto;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .docs-social-icon) {
+    transition-property: background-color, color;
+    transition-duration: 200ms;
+  }
+}

@@ -1,11 +1,5 @@
-import {
-  DiscordLogo,
-  GithubLogo,
-  LinkedinLogo,
-  XLogo,
-  YoutubeLogo,
-} from "@phosphor-icons/react/ssr";
 import type { ReactElement } from "react";
+import { DiscordIcon, GitHubIcon, LinkedInIcon, XIcon, YouTubeIcon } from "./social-icons.js";
 
 /** One of Coder's community or social profiles. */
 export interface SocialLink {
@@ -25,26 +19,26 @@ export const CODER_SOCIAL_LINKS: readonly SocialLink[] = [
   {
     name: "GitHub",
     href: "https://github.com/coder/coder",
-    icon: <GithubLogo weight="fill" aria-hidden />,
+    icon: <GitHubIcon />,
   },
   {
     name: "X",
     href: "https://twitter.com/coderhq",
-    icon: <XLogo weight="fill" aria-hidden />,
+    icon: <XIcon />,
   },
   {
     name: "LinkedIn",
     href: "https://www.linkedin.com/company/coderhq/",
-    icon: <LinkedinLogo weight="fill" aria-hidden />,
+    icon: <LinkedInIcon />,
   },
   {
     name: "Discord",
     href: "https://cdr.co/discord-t4v3GFQdEF",
-    icon: <DiscordLogo weight="fill" aria-hidden />,
+    icon: <DiscordIcon />,
   },
   {
     name: "YouTube",
     href: "https://www.youtube.com/channel/UCWexK_ECcUU3vEIdb-VYkfw",
-    icon: <YoutubeLogo weight="fill" aria-hidden />,
+    icon: <YouTubeIcon />,
   },
 ];
