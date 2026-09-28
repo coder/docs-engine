@@ -9,10 +9,17 @@ import { ComboboxSearchDialog } from "./search-dialog.js";
 const ITEMS: SearchItemType[] = [
   { id: "a", type: "page", content: "Workspace proxies", url: "/admin/workspace-proxies" },
   { id: "b", type: "heading", content: "Deploy a proxy", url: "/admin/workspace-proxies#deploy" },
-  { id: "c", type: "text", content: "Proxies relay traffic", url: "/admin/workspace-proxies#relay" },
+  {
+    id: "c",
+    type: "text",
+    content: "Proxies relay traffic",
+    url: "/admin/workspace-proxies#relay",
+  },
 ];
 
-async function mount(t: TestContext, items: SearchItemType[] | null) {
+type DialogProps = Partial<Parameters<typeof ComboboxSearchDialog>[0]>;
+
+async function mount(t: TestContext, items: SearchItemType[] | null, props: DialogProps = {}) {
   const pushed: string[] = [];
   const container = document.createElement("div");
   document.body.append(container);
@@ -21,33 +28,54 @@ async function mount(t: TestContext, items: SearchItemType[] | null) {
     await act(async () => root.unmount());
     container.remove();
   });
-  await act(async () => {
-    root.render(
-      <FrameworkProvider
-        usePathname={() => "/"}
-        useRouter={() =>
-          ({
-            push: (url: string) => pushed.push(url),
-            replace() {},
-            refresh() {},
-            prefetch() {},
-          }) as never
-        }
-        useParams={() => ({})}
-      >
-        <ComboboxSearchDialog
-          open
-          onOpenChange={() => {}}
-          search="proxy"
-          onSearchChange={() => {}}
-          items={items}
-        />
-      </FrameworkProvider>,
-    );
-  });
+  const render = async (next: DialogProps = {}) => {
+    await act(async () => {
+      root.render(
+        <FrameworkProvider
+          usePathname={() => "/"}
+          useRouter={() =>
+            ({
+              push: (url: string) => pushed.push(url),
+              replace() {},
+              refresh() {},
+              prefetch() {},
+            }) as never
+          }
+          useParams={() => ({})}
+        >
+          <ComboboxSearchDialog
+            open
+            onOpenChange={() => {}}
+            search="proxy"
+            onSearchChange={() => {}}
+            items={items}
+            {...props}
+            {...next}
+          />
+        </FrameworkProvider>,
+      );
+    });
+  };
+  await render();
   const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
-  assert.ok(input, "expected the search input to render");
-  return { input, pushed };
+  if (props.open !== false) assert.ok(input, "expected the search input to render");
+  return { input: input as HTMLInputElement, pushed, render };
+}
+
+async function wait(ms: number) {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
+function status() {
+  const regions = document.querySelectorAll(
+    '[role="dialog"] output, [role="dialog"] [role="status"]',
+  );
+  assert.equal(regions.length, 1, "expected exactly one status region inside the dialog");
+  const region = regions[0] as HTMLElement;
+  assert.equal(region.getAttribute("aria-live"), "polite");
+  return region.textContent;
 }
 
 async function press(key: string) {
@@ -99,4 +127,133 @@ test("with no results the combobox is collapsed and the message is not an empty 
   const list = document.getElementById(input.getAttribute("aria-controls") ?? "");
   assert.equal(list?.hasAttribute("role"), false);
   assert.match(list?.textContent ?? "", /No results found/);
+});
+
+test("announces the result count once the results settle", async (t) => {
+  await mount(t, ITEMS, { announceDelayMs: 200 });
+  assert.equal(status(), "");
+  await wait(250);
+  assert.equal(status(), "3 results");
+});
+
+test("announces a single result in the singular", async (t) => {
+  await mount(t, ITEMS.slice(0, 1), { announceDelayMs: 0 });
+  await wait(10);
+  assert.equal(status(), "1 result");
+});
+
+test("announces No results found for an empty result set", async (t) => {
+  await mount(t, [], { announceDelayMs: 0 });
+  await wait(10);
+  assert.equal(status(), "No results found");
+});
+
+test("announces Searching while the index is loading", async (t) => {
+  await mount(t, null, { isLoading: true, announceDelayMs: 0 });
+  await wait(10);
+  assert.equal(status(), "Searching");
+});
+
+test("announces nothing before a query is typed, even with suggested links", async (t) => {
+  await mount(t, ITEMS, { search: "", announceDelayMs: 0 });
+  await wait(10);
+  assert.equal(status(), "");
+});
+
+test("typing quickly announces only the settled result", async (t) => {
+  const { render } = await mount(t, null, { isLoading: true, announceDelayMs: 200 });
+  await wait(50);
+  await render({ items: [], isLoading: false, search: "pr" });
+  await wait(50);
+  await render({ items: ITEMS, isLoading: false, search: "proxy" });
+  await wait(50);
+  assert.equal(status(), "");
+  await wait(250);
+  assert.equal(status(), "3 results");
+});
+
+test("closing returns focus to the element that had it when the dialog opened", async (t) => {
+  const trigger = document.createElement("button");
+  trigger.textContent = "Search";
+  document.body.append(trigger);
+  t.after(() => trigger.remove());
+  trigger.focus();
+  const { render } = await mount(t, ITEMS, { open: false });
+  await render({ open: true });
+  assert.notEqual(document.activeElement, trigger, "focus should move into the dialog");
+  await render({ open: false });
+  await wait(10);
+  assert.equal(document.activeElement, trigger);
+});
+
+test("closing returns focus to a clicked trigger that did not take focus", async (t) => {
+  const trigger = document.createElement("button");
+  trigger.textContent = "Search";
+  document.body.append(trigger);
+  t.after(() => trigger.remove());
+  (document.activeElement as HTMLElement | null)?.blur();
+  const { render } = await mount(t, ITEMS, { open: false });
+  trigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  await render({ open: true });
+  await render({ open: false });
+  await wait(10);
+  assert.equal(document.activeElement, trigger);
+});
+
+test("selecting a heading result focuses the destination heading, not the opener", async (t) => {
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  t.after(() => trigger.remove());
+  trigger.focus();
+  const heading = document.createElement("h2");
+  heading.id = "deploy";
+  document.body.append(heading);
+  t.after(() => heading.remove());
+  const { render } = await mount(t, ITEMS, { open: false });
+  await render({ open: true });
+  await press("ArrowDown");
+  await press("Enter");
+  await render({ open: false });
+  await wait(10);
+  assert.notEqual(document.activeElement, trigger, "focus should not return to the opener");
+  assert.equal(document.activeElement, heading);
+  assert.equal(heading.getAttribute("tabindex"), "-1");
+});
+
+test("selecting a non-heading result focuses the page's h1, not the opener", async (t) => {
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  t.after(() => trigger.remove());
+  trigger.focus();
+  const ndPage = document.createElement("div");
+  ndPage.id = "nd-page";
+  const h1 = document.createElement("h1");
+  h1.textContent = "Workspace proxies";
+  ndPage.append(h1);
+  document.body.append(ndPage);
+  t.after(() => ndPage.remove());
+  const { render } = await mount(t, ITEMS, { open: false });
+  await render({ open: true });
+  await press("Enter");
+  await render({ open: false });
+  await wait(10);
+  assert.notEqual(document.activeElement, trigger, "focus should not return to the opener");
+  assert.equal(document.activeElement, h1);
+});
+
+test("an unchanged result count is announced again", async (t) => {
+  const { render } = await mount(t, ITEMS, { announceDelayMs: 200 });
+  await wait(250);
+  assert.equal(status(), "3 results");
+  const region = document.querySelector('[role="dialog"] output') as HTMLElement;
+  const changes: string[] = [];
+  const observer = new MutationObserver(() => changes.push(region.textContent ?? ""));
+  observer.observe(region, { childList: true, characterData: true, subtree: true });
+  // A different query that resolves to the same count: a real reader typing
+  // on would settle at the same message twice in a row.
+  await render({ items: ITEMS, search: "proxies" });
+  await wait(250);
+  observer.disconnect();
+  assert.ok(changes.includes(""), "the region is cleared before the repeated message is written");
+  assert.equal(status(), "3 results");
 });
