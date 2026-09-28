@@ -8,6 +8,9 @@ import { docsPageSlots, tableOfContent } from "./toc-options.js";
 import { pageToc } from "./toc.js";
 import type { DocsPageData } from "./types.js";
 
+/** Class `brand.css` styles the previous/next footer by; Fumadocs gives it no hook. */
+export const PAGE_FOOTER_CLASS = "coder-page-footer";
+
 /**
  * The page as both route factories render it: Fumadocs' `DocsPage` around the
  * title, the header row (description and actions), the small-screen table of
@@ -53,6 +56,7 @@ export function DocsArticle({
       full={page.full}
       tableOfContent={tableOfContent}
       tableOfContentPopover={{ enabled: false }}
+      footer={{ className: PAGE_FOOTER_CLASS }}
       slots={docsPageSlots}
     >
       <DocsTitle>

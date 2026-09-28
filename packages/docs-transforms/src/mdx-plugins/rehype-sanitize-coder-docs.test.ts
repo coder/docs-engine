@@ -9,8 +9,8 @@ import {
   rehypeProtectTrustedIds,
   rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
+  type HastNode,
 } from "./rehype-sanitize-coder-docs.js";
-import type { HastNode } from "./rehype-step-toc-numbers.js";
 
 // The dangerous input in production is the raw HTML that `rehype-raw` reparses
 // out of the `.md` corpus. `hast-util-raw`'s `raw()` is exactly what `rehype-raw`

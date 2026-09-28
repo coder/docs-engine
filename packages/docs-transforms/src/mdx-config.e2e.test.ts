@@ -866,3 +866,24 @@ test("no static context can strip an experimental block from the export", async 
   assert.match(collectText(rendered), /Flag body/);
   assert.match(collectText(rendered), /Public body\./);
 });
+
+test("e2e: step headings keep their numbers in the exported TOC after rehype-raw", async () => {
+  // rehype-raw turns `remarkSteps`' numeric `data-fd-step` into a `dataFdStep` string.
+  const md = "## Install [step]\n\n<p>Raw HTML.</p>\n\n## Configure [step]\n\n## Next steps\n";
+  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+  const processor = createProcessor({ ...resolved, format: "md", outputFormat: "function-body" });
+  const code = String(
+    await processor.process({ value: md, path: "e2e.md", data: { frontmatter: {} } }),
+  );
+  const jsx = (type: unknown, props: Record<string, unknown>): Rendered => ({ type, props });
+  const mod = await run(code, { Fragment: "Fragment", jsx, jsxs: jsx, baseUrl: import.meta.url });
+  const toc = (mod as unknown as { toc: { url: string; _step?: number }[] }).toc;
+  assert.deepEqual(
+    toc.map(({ url, _step }) => ({ url, _step })),
+    [
+      { url: "#install", _step: 1 },
+      { url: "#configure", _step: 2 },
+      { url: "#next-steps", _step: undefined },
+    ],
+  );
+});
