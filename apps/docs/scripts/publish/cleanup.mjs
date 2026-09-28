@@ -4,6 +4,7 @@
 import { del, list } from "@vercel/blob";
 import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
 import { withBlobRetry } from "./blob-retry.mjs";
+import { need } from "./env.mjs";
 import { assertArchivePrefix, isArchivePrefix } from "./upload.mjs";
 
 const TAG_PREFIX = /^versions\/\d+\.\d+\.\d+\//;
@@ -95,12 +96,6 @@ async function listPrefixes(token) {
     }
   }
   return prefixes;
-}
-
-function need(name) {
-  const v = process.env[name];
-  if (!v) throw new Error(`${name} must be set`);
-  return v;
 }
 
 if (process.argv[1]?.endsWith("cleanup.mjs")) {

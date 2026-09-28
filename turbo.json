@@ -111,6 +111,7 @@
       "dependsOn": ["^build"]
     },
     "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/.oxfmtrc.json"],
       "outputs": []
     }
   }

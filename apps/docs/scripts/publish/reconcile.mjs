@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
+import { need } from "./env.mjs";
 
 export function parseLsRemote(text) {
   const heads = {};
@@ -218,12 +219,6 @@ export function engineRepublishes({
 function flag(args, name) {
   const i = args.indexOf(name);
   return i === -1 ? undefined : args[i + 1];
-}
-
-function need(name) {
-  const v = process.env[name];
-  if (!v) throw new Error(`${name} must be set`);
-  return v;
 }
 
 if (process.argv[1]?.endsWith("reconcile.mjs")) {

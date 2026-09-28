@@ -9,16 +9,11 @@ import {
   readManifestItems,
 } from "@coder/docs-manifest";
 import { withBlobRetry } from "./blob-retry.mjs";
+import { need } from "./env.mjs";
 
 export function mirrorVersions({ items, now }) {
   const document = assembleVersionsDocument(parseManifestItems(items), now);
   return { body: JSON.stringify(document), document };
-}
-
-function need(name) {
-  const v = process.env[name];
-  if (!v) throw new Error(`${name} must be set`);
-  return v;
 }
 
 if (process.argv[1]?.endsWith("mirror.mjs")) {

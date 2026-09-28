@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // From a coder/coder ref to what the publisher must build and write.
 import { deriveSupportMatrix, parseManifestItems, readManifestItems } from "@coder/docs-manifest";
+import { need } from "./env.mjs";
 import { realVersions } from "../../lib/versions.ts";
 
 const LINE = /^release\/(\d+\.\d+)$/;
@@ -96,12 +97,6 @@ export function previousMainline(items, newMainline, versions = realVersions) {
 function flag(args, name) {
   const i = args.indexOf(name);
   return i === -1 ? undefined : args[i + 1];
-}
-
-function need(name) {
-  const v = process.env[name];
-  if (!v) throw new Error(`${name} must be set`);
-  return v;
 }
 
 if (process.argv[1]?.endsWith("plan.mjs")) {

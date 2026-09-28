@@ -130,7 +130,14 @@ jobs:
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Cache actionlint
+        id: cache-actionlint
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/actionlint-bin
+          key: actionlint-${{ runner.os }}-${{ env.ACTIONLINT_VERSION }}
       - name: Install actionlint
+        if: steps.cache-actionlint.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           base="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
@@ -140,8 +147,10 @@ jobs:
           curl -fsSLO "$base/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
           grep -qx "$ACTIONLINT_SHA256  $tarball" "actionlint_${ACTIONLINT_VERSION}_checksums.txt"
           echo "$ACTIONLINT_SHA256  $tarball" | sha256sum -c -
-          tar -xzf "$tarball" actionlint
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          mkdir -p actionlint-bin
+          tar -xzf "$tarball" -C actionlint-bin actionlint
+      - name: Add actionlint to PATH
+        run: echo "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
       - name: Lint the workflows
         run: |
           set -euo pipefail

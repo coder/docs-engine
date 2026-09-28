@@ -17,5 +17,5 @@
   "sortTailwindcss": false,
   // JS, TS, JSON, CSS, and YAML. Markdown keeps one sentence per line by hand,
   // and pnpm rewrites its own lockfile.
-  "ignorePatterns": ["**/*.md", "**/*.mdx", "pnpm-lock.yaml"]
+  "ignorePatterns": ["**/*.md", "**/*.mdx", "pnpm-lock.yaml", "**/dist/**"]
 }

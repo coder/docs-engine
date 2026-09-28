@@ -43,7 +43,7 @@ export async function resolveStaticFile(root, urlPath) {
 
 export const violationId = (mode, page, rule) => `axe ${mode} ${page} ${rule}`;
 
-const idOf = (v) => violationId(v.mode, v.page, v.rule);
+export const idOf = (v) => violationId(v.mode, v.page, v.rule);
 
 export function applyAllowlist(violations, entries, pages) {
   const allowed = new Set(entries.map((entry) => entry.replace(/^pr-\d+ /, "")));

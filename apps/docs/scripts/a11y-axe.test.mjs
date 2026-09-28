@@ -6,9 +6,9 @@ import { test } from "node:test";
 import {
   DEFAULT_PAGES,
   applyAllowlist,
+  idOf,
   parseArgs,
   resolveStaticFile,
-  violationId,
 } from "./a11y-axe-helpers.mjs";
 
 test("parseArgs reads the flags and defaults the page list", () => {
@@ -48,8 +48,6 @@ test("resolveStaticFile refuses encoded, sibling and malformed escapes", async (
   assert.equal(await resolveStaticFile(`${root}${path.sep}`, "/..%2fout-evil"), undefined);
   assert.equal(await resolveStaticFile(root, "/%E0%A4%A"), undefined);
 });
-
-const idOf = (v) => violationId(v.mode, v.page, v.rule);
 
 test("applyAllowlist passes only named rule and page pairs and reports stale ones", () => {
   const violations = [

@@ -19,6 +19,8 @@
     "typescript/no-inferrable-types": "error",
     "unicorn/no-useless-spread": "error",
     "react/no-array-index-key": "error",
+    "react/no-danger": "error",
+    "react/button-has-type": "error",
     // A local named like an import (`path`) or an outer binding hides it for the whole block.
     "no-shadow": "error",
 
@@ -40,6 +42,7 @@
     "**/.archive/**",
     "**/.cache/**",
     "**/out/**",
+    "**/dist/**",
     "apps/*/content/**",
     "apps/*/public/**",
     "**/next-env.d.ts"
