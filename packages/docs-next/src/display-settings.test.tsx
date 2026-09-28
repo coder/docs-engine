@@ -213,3 +213,14 @@ test("Escape closes the panel and returns focus to the trigger", async (t) => {
   assert.equal(trigger.getAttribute("aria-expanded"), "false");
   assert.ok(document.activeElement === trigger, "focus is back on the trigger");
 });
+
+test("with a non-default theme stored, opening the panel focuses the checked radio, not System", async (t) => {
+  localStorage.setItem("theme", "dark");
+  const { dialog } = await open(t);
+  assert.equal(checkedLabel(dialog, "Theme"), "Dark");
+  assert.equal(
+    document.activeElement,
+    radio(dialog, "Theme", "Dark"),
+    "focus lands on the checked radio, not the first tabbable one",
+  );
+});

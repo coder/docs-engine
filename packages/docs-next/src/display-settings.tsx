@@ -146,6 +146,12 @@ export function DisplaySettings({ className }: ThemeSwitchProps): ReactElement {
           align="end"
           aria-labelledby={titleId}
           className="flex w-64 flex-col gap-3 p-3"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement)
+              .querySelector<HTMLInputElement>("input:checked")
+              ?.focus();
+          }}
         >
           <h2 id={titleId} className="text-sm font-semibold">
             Display settings
