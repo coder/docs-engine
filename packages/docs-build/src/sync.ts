@@ -186,9 +186,11 @@ export interface SyncIssues {
   imageCollisions: { path: string; source: string }[];
   /**
    * Manifest route nodes a lenient `parseManifest` skipped, from
-   * `DocSource.manifestIssues`. Advisory only, like `imageCollisions`: lenient
-   * manifest parsing is an explicit per-version choice, so its skips never
-   * fail a strict sync.
+   * `DocSource.manifestIssues`. Advisory only, like `imageCollisions`: the
+   * manifest mode follows the version's own pipeline policy
+   * (`resolveVersionPipeline`), not this sync's `strict` option, so its skips
+   * never fail a strict sync even for a caller that sets `strict` without
+   * also deriving it from the version's pipeline.
    */
   invalidManifestNodes: ManifestIssue[];
   /**

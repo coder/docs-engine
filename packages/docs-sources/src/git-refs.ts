@@ -54,7 +54,8 @@ export interface GitRefsProviderOptions extends Omit<ReadDocTreeOptions, "manife
    * The versions to serve. Each `version.ref` is a git ref in `repo`: a
    * branch (a preview), a tag (a release), or a full 40-hex commit SHA.
    * Branches and tags are both just refs, so one provider covers both.
-   * Each version's pipeline (`resolveVersionPipeline`) picks its manifest mode.
+   * Each version's pipeline (`resolveVersionPipeline`) picks its manifest mode,
+   * independently of whatever `strict` value a caller passes to `syncDocSource`.
    */
   versions: DocVersion[];
   /** Local directory the repo is cloned into and reused across loads. */

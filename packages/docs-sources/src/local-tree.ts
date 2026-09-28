@@ -12,7 +12,8 @@ export interface LocalTreeProviderOptions extends Omit<ReadDocTreeOptions, "mani
   /**
    * The single version this tree represents. A bundled build (offline export or
    * in-product docs) ships exactly one version, so `ref` is informational. Its
-   * pipeline (`resolveVersionPipeline`) picks the manifest mode.
+   * pipeline (`resolveVersionPipeline`) picks the manifest mode, independently
+   * of whatever `strict` value a caller passes to `syncDocSource`.
    */
   version: DocVersion;
 }
