@@ -10,7 +10,7 @@
     "postsync": "fumadocs-mdx",
     "dev": "pnpm sync && next dev",
     "prebuild": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
-    "build": "next build && node ../docs/scripts/relocate-twins.mjs out",
+    "build": "next build && node ../docs/scripts/relocate-twins.mjs out && node ../docs/scripts/semantic-index.mjs out",
     "build:output": "node scripts/build-output.mjs",
     "csp:check": "node scripts/csp-check.mjs",
     "annotations:check": "node scripts/annotations-check.mjs",

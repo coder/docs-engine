@@ -264,7 +264,9 @@ async function assertRoundTrip(out, { id, root }) {
     "video/mp4",
   );
   assert.deepEqual(
-    index.files.filter((f) => f.contentType === "application/octet-stream").map((f) => f.path),
+    index.files
+      .filter((f) => f.contentType === "application/octet-stream" && !f.path.endsWith(".i8"))
+      .map((f) => f.path),
     [],
     "every archive object has a real content type",
   );

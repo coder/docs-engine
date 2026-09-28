@@ -13,7 +13,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="flex min-h-screen flex-col">
-        <DocsShell source={source}>{children}</DocsShell>
+        <DocsShell
+          source={source}
+          providerOptions={{ search: { hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1" } }}
+        >
+          {children}
+        </DocsShell>
       </body>
     </html>
   );

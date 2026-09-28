@@ -40,16 +40,23 @@ test("root version under a base path: everything moves under it", () => {
   );
 });
 
-test("a non-root version puts _next and the search index under its own prefix", () => {
+test("a non-root version puts _next and the search indexes under its own prefix", () => {
   const plan = layoutPlan({
     basePath: "/beta-docs",
     assetPrefix: "/beta-docs/@2.36",
-    files: ["@2.36/admin/index.html", "_next/static/chunks/a.js", "api/search", "images/logo.svg"],
+    files: [
+      "@2.36/admin/index.html",
+      "_next/static/chunks/a.js",
+      "api/search",
+      "api/search-semantic/meta.json",
+      "images/logo.svg",
+    ],
   });
   assert.deepEqual(plan.moves, [
     { from: "@2.36/admin/index.html", to: "beta-docs/@2.36/admin/index.html" },
     { from: "_next/static/chunks/a.js", to: "beta-docs/@2.36/_next/static/chunks/a.js" },
     { from: "api/search", to: "beta-docs/@2.36/api/search" },
+    { from: "api/search-semantic/meta.json", to: "beta-docs/@2.36/api/search-semantic/meta.json" },
     { from: "images/logo.svg", to: "beta-docs/images/logo.svg" },
   ]);
 });
@@ -90,6 +97,10 @@ test("content types follow the extension, with the search index as JSON", () => 
   assert.equal(contentTypeFor("images/templates/open-in-coder.mp4"), "video/mp4");
   assert.equal(contentTypeFor("images/x.webm"), "video/webm");
   assert.equal(contentTypeFor("images/x.MOV"), "video/quicktime");
+  assert.equal(
+    contentTypeFor("_next/static/semantic-search/vectors.0123.i8"),
+    "application/octet-stream",
+  );
   assert.equal(contentTypeFor("weird.bin"), "application/octet-stream");
 });
 
