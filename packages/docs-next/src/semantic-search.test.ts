@@ -7,7 +7,7 @@ import {
   embed,
   embedSections,
   fuseResults,
-  looksExact,
+  hasExactMatch,
   quantize,
   sectionsFromExport,
   tokenize,
@@ -173,7 +173,7 @@ test("fuseResults leads with the top vector page then the top keyword page, orde
     { page: 0, url: "/both#y", heading: "Why" },
   ];
   assert.deepEqual(
-    fuseResults("match", keyword, vector, pages).map((item) => [item.type, item.url, item.content]),
+    fuseResults("unquoted query", keyword, vector, pages).map((item) => [item.type, item.url, item.content]),
     [
       ["page", "/v", "Vector only"],
       ["heading", "/v#h", "Heading"],
@@ -188,39 +188,45 @@ test("fuseResults leads with the top vector page then the top keyword page, orde
   );
 });
 
-test("looksExact flags CLI flags, identifiers, file names, and numbers, not prose", () => {
-  for (const query of [
-    "--tcp",
-    "CODER_OIDC_IGNORE_USERINFO",
-    "coder_workspace_preset",
-    "code-server",
-    "coder.yaml",
-    "port 8080",
-  ])
-    assert.ok(looksExact(query), query);
-  for (const query of [
-    "port forwarding",
-    "OpenID Connect",
-    "Why does my workspace hang?",
-    "It's slow. Help",
-  ])
-    assert.ok(!looksExact(query), query);
+test("hasExactMatch finds the whole query in a keyword hit, ignoring case and highlights", () => {
+  const keyword: SortedResult[] = [
+    { id: "/a", type: "page", url: "/a", content: "Networking" },
+    {
+      id: "a1",
+      type: "text",
+      url: "/a#x",
+      content: "Set <mark>--wildcard-access-url</mark> first",
+    },
+    {
+      id: "a2",
+      type: "text",
+      url: "/a#y",
+      content: "<mark>Port</mark> <mark>forwarding</mark> works",
+    },
+  ];
+  for (const query of ["--wildcard-access-url", "port forwarding", " Port Forwarding "])
+    assert.ok(hasExactMatch(query, keyword), query);
+  for (const query of ["wildcard access url", "forwarding port", ""])
+    assert.ok(!hasExactMatch(query, keyword), query);
 });
 
-test("fuseResults ranks every keyword hit for an exact term above a full list of vector-only pages", () => {
+test("fuseResults ranks every keyword hit for an exact match above a full list of vector-only pages", () => {
   const pages = Array.from({ length: 30 }, (_, i) => ({ url: `/v${i}`, title: `Vector ${i}` }));
   const vector = pages.map((page, i) => ({ page: i, url: page.url }));
-  const keyword: SortedResult[] = ["/k1", "/k2", "/k3"].map((url) => ({
-    id: url,
-    type: "page",
-    url,
-    content: url,
-  }));
+  const keyword: SortedResult[] = ["/k1", "/k2", "/k3"].flatMap((url): SortedResult[] => [
+    { id: url, type: "page", url, content: url },
+    {
+      id: `${url}#flag`,
+      type: "text",
+      url: `${url}#flag`,
+      content: "<mark>--wildcard-access-url</mark>",
+    },
+  ]);
   const order = (query: string) =>
     fuseResults(query, keyword, vector, pages)
       .filter((item) => item.type === "page")
       .map((item) => item.url);
   assert.deepEqual(order("--wildcard-access-url").slice(0, 5), ["/v0", "/k1", "/k2", "/k3", "/v1"]);
-  // Prose keeps the vector lead: keyword #2 and #3 follow the vector list.
+  // No hit quotes the query, so the vectors keep the lead: keyword #2 and #3 follow the vector list.
   assert.deepEqual(order("wildcard access url").slice(0, 3), ["/v0", "/k1", "/v1"]);
 });

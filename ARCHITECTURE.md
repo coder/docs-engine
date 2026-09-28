@@ -95,7 +95,7 @@ On the public site each build pass indexes only its own version and the stitch k
 With `DOCS_SEMANTIC_SEARCH=1`, `apps/docs/scripts/semantic-index.mjs` runs after the stitch (and after `next build` in `apps/offlinedocs`) and embeds each section of that `api/search` file with the Model2Vec static model `minishlab/potion-base-8M` (MIT), vendored as an int8 table in `apps/docs/semantic-model/`, so no build downloads a model.
 It writes `api/search-semantic/meta.json` (vocabulary, pages, sections) and two content-hashed int8 tables under `_next/static/semantic-search/`, so they share the immutable caching and asset prefix of the other build assets.
 With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from the keyword index at once and fuses in vector results once the semantic index has loaded: vector #1 first, keyword #1 second, then weighted reciprocal rank over both lists.
-Vector rank carries 0.75 of the weight, except when a query token looks like an exact term (a leading `-`, an inner `-`, `_` or `.`, or a digit), where keyword rank carries 0.75 so the keyword hits for a CLI flag or identifier come before the vector-only pages.
+Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75 so the keyword hits for an exact term such as a CLI flag or error message come before the vector-only pages.
 Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
 
 ## The content pipeline

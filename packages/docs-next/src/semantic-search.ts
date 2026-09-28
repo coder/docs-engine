@@ -12,12 +12,22 @@ const KEYWORD_MATCHES = 2;
 /** Reciprocal rank fusion constant and the vector side's share. */
 const RRF_K = 60;
 const VECTOR_WEIGHT = 0.75;
-/** The vector side's share when the query names an exact term, so keyword hits lead and vector-only pages follow. */
+/** The vector side's share when a keyword hit quotes the query, so keyword hits lead and vector-only pages follow. */
 const EXACT_VECTOR_WEIGHT = 0.25;
 
-/** A CLI flag, identifier, file name, version or number: `--tcp`, `CODER_URL`, `code-server`, `coder.yaml`, `8080`. */
-export const looksExact = (query: string) =>
-  query.split(/\s+/).some((token) => /^-|\w[-_.]\w|\d/.test(token));
+/** Whether a keyword hit contains the whole query, ignoring case and `<mark>` highlights. */
+export function hasExactMatch(query: string, keyword: SortedResult[]): boolean {
+  const needle = query.trim().toLowerCase();
+  return (
+    needle !== "" &&
+    keyword.some((item) =>
+      item.content
+        .replace(/<\/?mark>/g, "")
+        .toLowerCase()
+        .includes(needle),
+    )
+  );
+}
 
 export interface SemanticPage {
   url: string;
@@ -291,7 +301,7 @@ export function fuseResults(
     [...keys].forEach((key, rank) => {
       scores.set(key, (scores.get(key) ?? 0) + weight / (RRF_K + rank + 1));
     });
-  const vectorWeight = looksExact(query) ? EXACT_VECTOR_WEIGHT : VECTOR_WEIGHT;
+  const vectorWeight = hasExactMatch(query, keyword) ? EXACT_VECTOR_WEIGHT : VECTOR_WEIGHT;
   score(semantic.keys(), vectorWeight);
   score(groups.keys(), 1 - vectorWeight);
   const [first] = semantic.keys();
