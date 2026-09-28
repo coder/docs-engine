@@ -16,13 +16,17 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   `options.theme` is forwarded verbatim to the underlying provider's `theme` prop (fumadocs supports at least `enabled`, `storageKey`, and `nonce`), letting a host disable the theme layer, namespace its `localStorage` key, or add a CSP nonce.
   `options.provider` replaces the fumadocs Next.js `RootProvider` with another component (for example `fumadocs-ui/provider/base`), for a non-Next host.
   This field is honoured by `DocsProvider` only (refer to the "Non-Next host" example below); `DocsShell`'s `providerOptions` rejects it, both as a type error and at runtime.
-- `createBaseOptions(overrides?)` returns the Fumadocs `BaseLayoutProps` for the nav: the Coder brand mark, the "Coder Docs" title, and the icon bar's social links (`socialLinkItems()`: the `coder/coder` GitHub repository, then X, LinkedIn, Discord, and YouTube as coder.com's footer lists them), each opening in a new tab with an accessible name that says so.
+- `createBaseOptions(overrides?)` returns the Fumadocs `BaseLayoutProps` for the nav: the Coder brand mark, the "Coder Docs" title, the icon bar's social links (`socialLinkItems()`: the `coder/coder` GitHub repository, then X, LinkedIn, Discord, and YouTube as coder.com's footer lists them), each opening in a new tab with an accessible name that says so, and `DisplaySettings` as the layout's `slots.themeSwitch`.
   Any top-level key in `overrides` wins over the defaults.
 - `baseOptions()` is `createBaseOptions()` with no overrides.
 - `DisplayPreferencesScript` is a tiny inline script for each root layout's `<head>`.
   It copies the reader's stored contrast and motion choices (`localStorage` keys `docs-contrast` and `docs-motion`) onto `<html>` as `data-contrast` and `data-motion` before first paint, which the `@coder/docs-theme` preference rules read.
   A missing, unknown, or unreadable value leaves the attribute off, meaning "follow the system".
   `DISPLAY_PREFERENCES` names the keys, attributes, and values in one place; the theme itself stays with next-themes' own script.
+- `DisplaySettings` is the "Display settings" button that replaces fumadocs' theme switch in the sidebar footer and the mobile drawer.
+  Marked `"use client"`.
+  It opens a popover with three radio groups drawn as segmented controls: Theme (System, Light, Dark, through next-themes), Contrast (System, Standard, More), and Motion (System, Full, Reduced).
+  Contrast and motion apply to `<html>` at once and are stored with `writeDisplayPreference`; System removes both the attribute and the stored value.
 - `createDocsPage(source)` returns the catch-all route module: `{ Page, generateStaticParams, generateMetadata, dynamicParams }`.
   `Page` is an async server component; `dynamicParams` is `false` for a static export.
 - `NotFoundDocsPage({ homeHref, imageSrc })` is the not-found page framed like a docs page: fumadocs' `DocsPage` container with no breadcrumb, table of contents, or footer around the `@coder/docs-ui` `NotFoundPage` body.

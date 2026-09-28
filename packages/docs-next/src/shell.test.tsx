@@ -290,3 +290,18 @@ test("DocsShell leads the icon bar with Coder's mark to homeUrl, in this tab", (
     "the home mark comes before GitHub",
   );
 });
+
+test("the sidebar footer carries the display settings button in place of fumadocs' theme switch", () => {
+  const fragment = renderToFragment(
+    <DocsShell source={mockSource}>
+      <p>page content</p>
+    </DocsShell>,
+  );
+  const toggles = fragment.querySelectorAll("#nd-sidebar [data-theme-toggle]");
+  assert.equal(toggles.length, 1);
+  const buttons = toggles[0]?.querySelectorAll("button") ?? [];
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0]?.getAttribute("aria-label"), "Display settings");
+  assert.equal(buttons[0]?.getAttribute("aria-expanded"), "false");
+  assert.equal(fragment.querySelector('[aria-label="Toggle Theme"]'), null);
+});

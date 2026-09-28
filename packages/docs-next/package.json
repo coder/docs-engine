@@ -32,7 +32,8 @@
     "@coder/docs-config": "workspace:*",
     "@coder/docs-ui": "workspace:*",
     "fumadocs-core": "catalog:",
-    "fumadocs-ui": "catalog:"
+    "fumadocs-ui": "catalog:",
+    "lucide-react": "1.46.0"
   },
   "peerDependencies": {
     "next": ">=16",
