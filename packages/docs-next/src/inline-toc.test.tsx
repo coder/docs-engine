@@ -24,7 +24,7 @@ test("a short list is an open, non-sticky details block under the title, hidden 
     ...el.classList,
   ]);
   assert.ok(
-    !allClasses.includes("sticky") && !allClasses.includes("fixed"),
+    !allClasses.some((c) => /(^|:)(sticky|fixed)$/.test(c)),
     "the list scrolls with the page",
   );
   assert.ok(

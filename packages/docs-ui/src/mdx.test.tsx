@@ -86,6 +86,7 @@ test("a: javascript: href is neutralized (no live destination)", () => {
   assert.equal(el.textContent, "link");
   assert.equal(el.getAttribute("href"), null);
   assert.equal(el.getAttribute("data-internal"), null);
+  assert.equal(el.querySelector("[href], [data-internal]"), null);
   assert.ok(!anyAttributeIncludes(el, "alert") && !el.textContent?.toLowerCase().includes("alert"));
 });
 
@@ -93,21 +94,24 @@ test("a: data: href is neutralized", () => {
   const el = renderLink("data:text/html,<script>alert(1)</script>");
   assert.equal(el.getAttribute("href"), null);
   assert.equal(el.getAttribute("data-internal"), null);
+  assert.equal(el.querySelector("[href], [data-internal]"), null);
 });
 
 test("a: control-character obfuscated javascript: href is neutralized", () => {
   const el = renderLink("java\tscript:alert(1)");
   assert.equal(el.getAttribute("href"), null);
+  assert.equal(el.querySelector("[href], [data-internal]"), null);
   assert.ok(!anyAttributeIncludes(el, "alert") && !el.textContent?.toLowerCase().includes("alert"));
 });
 
 test("a: C0-control-prefixed javascript: href is neutralized", () => {
   // Browsers strip leading C0 controls exactly as they strip tabs/newlines, so
-  // "javascript:..." parses to a javascript: URL. The guard must fail
+  // "\x01javascript:..." parses to a javascript: URL. The guard must fail
   // closed on it rather than classifying it as internal.
-  const el = renderLink("javascript:alert(1)");
+  const el = renderLink("\x01javascript:alert(1)");
   assert.equal(el.getAttribute("href"), null);
   assert.equal(el.getAttribute("data-internal"), null);
+  assert.equal(el.querySelector("[href], [data-internal]"), null);
   assert.ok(!anyAttributeIncludes(el, "alert") && !el.textContent?.toLowerCase().includes("alert"));
 });
 
@@ -116,6 +120,7 @@ test("a: a neutralized link renders as a <span>, not an href-less <a>", () => {
   // about what shipped.
   const el = renderLink("javascript:alert(1)");
   assert.equal(el.tagName, "SPAN");
+  assert.equal(el.querySelector("a"), null);
 });
 
 test("a: protocol-relative hrefs get the external treatment", () => {

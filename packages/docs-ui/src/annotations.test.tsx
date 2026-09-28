@@ -50,5 +50,5 @@ test("ExperimentalNote takes its feature-stages href from the prop the compiler 
   );
   const href = root.querySelector("a")?.getAttribute("href");
   assert.equal(href, "/@0.1/install/releases/feature-stages");
-  assert.notEqual(href, "/install/releases/feature-stages");
+  assert.equal(root.querySelector('a[href="/install/releases/feature-stages"]'), null);
 });
