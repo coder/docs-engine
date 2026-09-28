@@ -26,14 +26,24 @@ test("stripTags stays linear on a run of unclosed tags", () => {
   assert.ok(performance.now() - start < 500);
 });
 
-// The fixed-point loop removes one nesting level per pass, so nested tags stay
-// quadratic (unlike the run above). Build-time input this deep is unrealistic,
-// so this pins the current bound rather than forcing a linear rewrite.
-test("stripTags stays within bounds on nested tags", () => {
-  const k = 20_000;
-  const start = performance.now();
-  stripTags(`${"<".repeat(k)}a${">b".repeat(k)}`);
-  assert.ok(performance.now() - start < 500);
+// Nested tags used to remove one level per pass (quadratic); the scan removes
+// them in one pass, so growth from k to 4k stays close to 4x, not the ~16x a
+// quadratic implementation would show, and even a large k finishes quickly.
+test("stripTags stays linear on nested tags", () => {
+  const nested = (k: number) => `${"<".repeat(k)}a${">b".repeat(k)}`;
+  const time = (k: number) => {
+    const start = performance.now();
+    stripTags(nested(k));
+    return performance.now() - start;
+  };
+  const k = 50_000;
+  const small = time(k);
+  const large = time(4 * k);
+  assert.ok(large < 500, `expected 4k to finish well under 500ms, took ${large}ms`);
+  assert.ok(
+    large < small * 8 + 50,
+    `expected roughly linear growth (4x), got ${small}ms -> ${large}ms`,
+  );
 });
 
 test("stripTags decodes character references after stripping tags", () => {

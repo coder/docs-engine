@@ -16,13 +16,34 @@ const SUMMARY = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
 // let `&lt;code&gt;` be stripped as a tag; not decoding renders the entity
 // text literally, diverging from GitHub).
 export function stripTags(html: string): string {
-  let text = html;
-  let previous: string;
-  do {
-    previous = text;
-    text = text.replace(/<[^<>]+>/g, "");
-  } while (text !== previous);
-  return parseEntities(text.replace(/\s+/g, " ").trim());
+  // A single left-to-right scan, tracking each open "<" on a stack. ">" closes
+  // the innermost pending "<", dropping that span when non-empty and clean, or
+  // keeping both delimiters literally otherwise, matching the same fixed point
+  // as repeatedly matching /<[^<>]+>/ without its quadratic passes.
+  const out: string[] = [];
+  const stack: { start: number; dirty: boolean }[] = [];
+  for (const c of html) {
+    if (c === "<") {
+      stack.push({ start: out.length, dirty: false });
+      out.push(c);
+    } else if (c === ">") {
+      const frame = stack.pop();
+      if (!frame) {
+        out.push(c);
+        continue;
+      }
+      if (out.length - (frame.start + 1) >= 1 && !frame.dirty) {
+        out.length = frame.start;
+      } else {
+        out.push(c);
+        const parent = stack[stack.length - 1];
+        if (parent) parent.dirty = true;
+      }
+    } else {
+      out.push(c);
+    }
+  }
+  return parseEntities(out.join("").replace(/\s+/g, " ").trim());
 }
 
 type Built = { node: MdastNode; endIndex: number };
