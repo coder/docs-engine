@@ -64,7 +64,8 @@ test("a folder with a page renders a link and a separate toggle button", async (
   assert.equal(link.getAttribute("href"), "/admin");
   assert.equal(link.contains(toggle), false);
   assert.equal(toggle.type, "button");
-  assert.match(toggle.textContent ?? "", /Expand Admin/);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.match(toggle.textContent ?? "", /Admin section/);
 });
 
 test("the chevron sits in its own inset square inside the toggle", async () => {
@@ -81,9 +82,14 @@ test("the toggle expands and collapses without navigating", async () => {
   let linkClicks = 0;
   link.addEventListener("click", () => linkClicks++);
   assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  const label = toggle.textContent;
   await click(toggle);
   assert.equal(toggle.getAttribute("aria-expanded"), "true");
-  assert.match(toggle.textContent ?? "", /Collapse Admin/);
+  assert.equal(
+    toggle.textContent,
+    label,
+    "the name says what the control is; only aria-expanded says whether it's open",
+  );
   const controls = toggle.getAttribute("aria-controls");
   assert.ok(controls);
   const panel = document.getElementById(controls);

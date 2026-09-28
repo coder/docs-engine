@@ -80,9 +80,7 @@ function SplitRow({ item }: { item: PageTree.Folder & { index: PageTree.Item } }
           >
             <Chevron open={open} />
           </span>
-          <span className="sr-only">
-            {open ? "Collapse" : "Expand"} {item.name}
-          </span>
+          <span className="sr-only">{item.name} section</span>
         </CollapsibleTrigger>
       ) : null}
     </div>
