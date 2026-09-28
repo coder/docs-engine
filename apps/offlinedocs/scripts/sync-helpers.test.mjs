@@ -75,7 +75,16 @@ test("vercel.json serves synced SVGs sandboxed and sets global security headers"
   assert.equal(globalHeaders["Referrer-Policy"], "strict-origin-when-cross-origin");
   assert.match(globalHeaders["Content-Security-Policy"], /frame-ancestors 'self'/);
 
-  const svgRule = config.headers.find((rule) => rule.source.endsWith(".svg"));
+  // Match by what each source actually matches, not how it's spelled, so an
+  // upper-case extension such as the corpus's own `.SVG` files is covered.
+  // Exclude the catch-all rule, which also matches every sample.
+  const matchesEveryCase = (rule) =>
+    rule.source !== "/(.*)" &&
+    ["/foo.svg", "/foo.SVG", "/foo.Svg"].every((sample) =>
+      new RegExp(`^${rule.source}$`).test(sample),
+    );
+  const svgRule = config.headers.find(matchesEveryCase);
+  assert.ok(svgRule, "no header rule sandboxes every case of the .svg extension");
   const svgHeaders = byKey(svgRule);
   assert.match(svgHeaders["Content-Security-Policy"], /^sandbox/);
   assert.equal(svgHeaders["X-Content-Type-Options"], "nosniff");
