@@ -19,6 +19,9 @@ async function listFiles(dir) {
 }
 
 // Every workspace package's dist/ plus the lockfile (fumadocs, Shiki, remark/rehype plugins).
+// Deliberately broad: a UI-only package change also recompiles every page, which a
+// publish does anyway, and working out which packages feed the MDX pipeline would be
+// fragile.
 export async function mdxPipelineDigest(repoRoot) {
   const packagesDir = path.join(repoRoot, "packages");
   const packages = (await readdir(packagesDir, { withFileTypes: true }))
@@ -42,15 +45,22 @@ export async function mdxPipelineDigest(repoRoot) {
   return hash.digest("hex");
 }
 
+// Turbopack rules only: Next 16 builds and serves with Turbopack. A webpack fallback
+// would need its MDX loader keyed the same way, or it would go stale again.
 export function keyMdxLoaders(nextConfig, digest) {
   const rules = nextConfig.turbopack?.rules ?? {};
   let keyed = 0;
   for (const rule of Object.values(rules)) {
-    for (const loader of rule?.loaders ?? []) {
-      if (typeof loader !== "object" || !loader.loader?.startsWith(LOADER_PREFIX)) continue;
-      loader.options = { ...loader.options, pipelineDigest: digest };
+    // A rule is either `{ loaders, as }` or the shorthand array of loaders.
+    const loaders = Array.isArray(rule) ? rule : rule?.loaders;
+    if (!Array.isArray(loaders)) continue;
+    loaders.forEach((entry, index) => {
+      // A loader is either `{ loader, options }` or a bare module name.
+      const loader = typeof entry === "string" ? { loader: entry } : entry;
+      if (!loader?.loader?.startsWith(LOADER_PREFIX)) return;
+      loaders[index] = { ...loader, options: { ...loader.options, pipelineDigest: digest } };
       keyed++;
-    }
+    });
   }
   // None found means fumadocs-mdx changed how it registers loaders.
   if (keyed === 0)

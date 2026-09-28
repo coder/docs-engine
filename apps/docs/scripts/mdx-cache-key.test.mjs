@@ -82,6 +82,29 @@ test("a config with no fumadocs-mdx loader is an error, not a silent no-op", () 
   assert.throws(() => keyMdxLoaders({ turbopack: { rules: {} } }, "abc"), /no fumadocs-mdx loader/);
 });
 
+test("the shorthand rule form and bare-name loaders are keyed too", () => {
+  const config = keyMdxLoaders(
+    {
+      turbopack: {
+        rules: {
+          "*.mdx": ["fumadocs-mdx/loader-mdx", { loader: "other-loader", options: { x: 1 } }],
+          "*.json": { loaders: [{ loader: "fumadocs-mdx/loader-meta", options: { y: 2 } }] },
+        },
+      },
+    },
+    "abc",
+  );
+  const [mdx, other] = config.turbopack.rules["*.mdx"];
+  assert.deepEqual(mdx, { loader: "fumadocs-mdx/loader-mdx", options: { pipelineDigest: "abc" } });
+  assert.deepEqual(other, { loader: "other-loader", options: { x: 1 } });
+  assert.deepEqual(config.turbopack.rules["*.json"].loaders[0].options, {
+    y: 2,
+    pipelineDigest: "abc",
+  });
+});
+
+// This checks the wiring, not the digest's content: the digest is 64 hex characters
+// even when no package is built, since the lockfile alone still hashes.
 test("the site's Next config keys its MDX loaders to the pipeline", async () => {
   const { default: config } = await import("../next.config.mjs");
   const loaders = fumadocsLoaders(config);

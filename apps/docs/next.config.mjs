@@ -33,6 +33,7 @@ const assetPrefix = single ? versionAssetPrefix(single, basePath) : basePath || 
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
+// Keys the Turbopack MDX loaders only; see mdx-cache-key.mjs for why webpack isn't covered.
 export default keyMdxLoaders(
   withMDX({
     // A static, serverless bundle: no live search route, no ISR. `next build`
