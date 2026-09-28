@@ -12,6 +12,12 @@ const KEYWORD_MATCHES = 2;
 /** Reciprocal rank fusion constant and the vector side's share. */
 const RRF_K = 60;
 const VECTOR_WEIGHT = 0.75;
+/** The vector side's share when the query names an exact term, so keyword hits lead and vector-only pages follow. */
+const EXACT_VECTOR_WEIGHT = 0.25;
+
+/** A CLI flag, identifier, file name, version or number: `--tcp`, `CODER_URL`, `code-server`, `coder.yaml`, `8080`. */
+export const looksExact = (query: string) =>
+  query.split(/\s+/).some((token) => /^-|\w[-_.]\w|\d/.test(token));
 
 export interface SemanticPage {
   url: string;
@@ -236,6 +242,7 @@ const pageKey = (url: string) => url.split("#")[0] ?? url;
 
 // Vector #1, then keyword #1 (an exact term the vectors miss), then weighted reciprocal rank over both.
 export function fuseResults(
+  query: string,
   keyword: SortedResult[],
   vector: SemanticSection[],
   pages: SemanticPage[],
@@ -284,8 +291,9 @@ export function fuseResults(
     [...keys].forEach((key, rank) => {
       scores.set(key, (scores.get(key) ?? 0) + weight / (RRF_K + rank + 1));
     });
-  score(semantic.keys(), VECTOR_WEIGHT);
-  score(groups.keys(), 1 - VECTOR_WEIGHT);
+  const vectorWeight = looksExact(query) ? EXACT_VECTOR_WEIGHT : VECTOR_WEIGHT;
+  score(semantic.keys(), vectorWeight);
+  score(groups.keys(), 1 - vectorWeight);
   const [first] = semantic.keys();
   const [topKeyword] = groups.keys();
   const ranked = [...scores.keys()].sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0));

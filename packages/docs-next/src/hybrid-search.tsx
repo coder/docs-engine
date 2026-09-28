@@ -77,7 +77,7 @@ export function hybridSearchClient(
       const results = await keyword.search(query);
       const semantic = ready.get(from);
       if (!semantic) return results;
-      return fuseResults(results, vectorSearch(query, semantic), semantic.meta.pages);
+      return fuseResults(query, results, vectorSearch(query, semantic), semantic.meta.pages);
     },
   };
 }
