@@ -3,6 +3,7 @@ import test from "node:test";
 import { Experimental, Premium, PremiumCallout } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { DocsProvider } from "./provider.js";
 
 // A stand-in for the fumadocs RootProvider that records the props it receives
@@ -39,7 +40,7 @@ function getCaptured(): Omit<StubProviderProps, "children"> | undefined {
 // through to the annotation components, and the default is fail-closed.
 
 test("DocsProvider with a static premium context hides the Premium callout", () => {
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsProvider context={{ license: "premium", features: {}, vars: {} }}>
       <Premium>
         <PremiumCallout>callout</PremiumCallout>
@@ -47,12 +48,12 @@ test("DocsProvider with a static premium context hides the Premium callout", () 
       </Premium>
     </DocsProvider>,
   );
-  assert.doesNotMatch(out, /callout/);
-  assert.match(out, /body/);
+  assert.ok(!out.textContent?.includes("callout"));
+  assert.ok(out.textContent?.includes("body"));
 });
 
 test("DocsProvider defaults to the fail-closed context", () => {
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsProvider>
       <Premium>
         <PremiumCallout>callout</PremiumCallout>
@@ -63,15 +64,15 @@ test("DocsProvider defaults to the fail-closed context", () => {
       </Experimental>
     </DocsProvider>,
   );
-  assert.match(out, /callout/);
-  assert.match(out, /body/);
-  assert.doesNotMatch(out, /experimentbody/);
+  assert.ok(out.textContent?.includes("callout"));
+  assert.ok(out.textContent?.includes("body"));
+  assert.ok(!out.textContent?.includes("experimentbody"));
 });
 
 test("DocsProvider with a fetcher renders the Premium callout in static output", () => {
   // The fetch resolves only in the browser; the prerendered HTML must carry the
   // closed (unresolved) state.
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsProvider context={{ fetch: () => Promise.reject(new Error("not in SSR")) }}>
       <Premium>
         <PremiumCallout>callout</PremiumCallout>
@@ -79,8 +80,8 @@ test("DocsProvider with a fetcher renders the Premium callout in static output",
       </Premium>
     </DocsProvider>,
   );
-  assert.match(out, /callout/);
-  assert.match(out, /body/);
+  assert.ok(out.textContent?.includes("callout"));
+  assert.ok(out.textContent?.includes("body"));
 });
 
 // Embed seam (`options`): defaults unchanged, and each field reaches the
@@ -146,13 +147,13 @@ test("options.theme reaches the provider's theme prop verbatim", () => {
 
 test("options.provider replaces the default fumadocs RootProvider", () => {
   captured.props = undefined;
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsProvider options={{ provider: StubProvider }}>
       <span>content</span>
     </DocsProvider>,
   );
   assert.ok(getCaptured(), "expected the stub provider to render instead of RootProvider");
-  assert.match(out, /data-stub-provider="true"/);
+  assert.equal(out.querySelector("[data-stub-provider='true']")?.textContent, "content");
 });
 
 test("options.search.hybrid swaps in the hybrid search dialog", () => {

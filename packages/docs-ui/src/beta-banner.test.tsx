@@ -225,8 +225,8 @@ test(
     assert.ok(region, "banner region rendered");
     assert.equal(region?.getAttribute("aria-label"), "Beta documentation notice");
     assert.equal(container.querySelector("a")?.getAttribute("href"), `${legacy}/v2.36/admin/users`);
-    assert.equal(container.innerHTML.includes("<script"), false);
-    assert.equal(container.innerHTML.includes("style="), false);
+    assert.equal(container.querySelector("script"), null);
+    assert.equal(container.querySelector("[style]"), null);
 
     await act(async () => {
       root.render(

@@ -3,9 +3,9 @@ import test, { type TestContext } from "node:test";
 import { DropdownCaret, ExternalLinkMark } from "@coder/docs-ui";
 import { FrameworkProvider } from "fumadocs-core/framework";
 import { MarkdownCopyButton } from "fumadocs-ui/layouts/docs/page";
-import { act, type ReactElement } from "react";
+import { type ReactElement, act } from "react";
 import { createRoot } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { PageActions } from "./page-actions.js";
 import { ViewOptions } from "./view-options.js";
 
@@ -18,16 +18,15 @@ const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
 // framework context, which a real page gets from the Next `RootProvider` in
 // `DocsProvider`. This test renders the row on its own, so it supplies the
 // context itself rather than standing up the whole shell.
-const withFramework = (children: ReactElement) =>
-  renderToStaticMarkup(
-    <FrameworkProvider
-      usePathname={() => "/@2.36/admin/users"}
-      useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
-      useParams={() => ({})}
-    >
-      {children}
-    </FrameworkProvider>,
-  );
+const withFrameworkElement = (children: ReactElement) => (
+  <FrameworkProvider
+    usePathname={() => "/@2.36/admin/users"}
+    useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
+    useParams={() => ({})}
+  >
+    {children}
+  </FrameworkProvider>
+);
 
 test("the row renders both actions with the page's markdown URL", () => {
   const row = PageActions({ markdownUrl: MARKDOWN_URL }) as Row;
@@ -66,39 +65,50 @@ test("pageActions: false renders no row at all", () => {
 });
 
 test("the rendered row carries both buttons and no inline script or style", () => {
-  const html = withFramework(PageActions({ markdownUrl: MARKDOWN_URL }) as ReactElement);
-  assert.match(html, /Copy Markdown/);
-  assert.match(html, /Open/);
-  assert.doesNotMatch(html, /<script/);
-  assert.doesNotMatch(html, /style="/);
+  const root = renderToFragment(
+    withFrameworkElement(PageActions({ markdownUrl: MARKDOWN_URL }) as ReactElement),
+  );
+  const buttons = [...root.querySelectorAll("button")].map((button) => button.textContent);
+  assert.deepEqual(buttons, ["Copy Markdown", "Open"]);
+  assert.equal(root.querySelector("script"), null);
+  assert.equal(root.querySelector("[style]"), null);
 });
 
 test("the server render emits no assistant link, so nothing depends on an origin", () => {
   // The URLs come from `window.location` in an effect; a server render has no
   // location and must not guess one.
-  const html = withFramework(PageActions({ markdownUrl: MARKDOWN_URL }) as ReactElement);
-  assert.doesNotMatch(html, /chatgpt\.com|claude\.ai|cursor\.com|scira\.ai/);
+  const root = renderToFragment(
+    withFrameworkElement(PageActions({ markdownUrl: MARKDOWN_URL }) as ReactElement),
+  );
+  assert.equal(
+    root.querySelector("a"),
+    null,
+    "no link renders without JS resolving window.location",
+  );
 });
 
-function pathDataOf(html: string): string[] {
-  return [...html.matchAll(/<path[^>]*\sd="([^"]+)"/g)].map((match) => match[1] as string);
+function pathsOf(root: ParentNode): (string | null)[] {
+  return [...root.querySelectorAll("path")].map((path) => path.getAttribute("d"));
 }
 
 test("the Open trigger carries the shared dropdown caret, so it reads as a dropdown", () => {
-  const html = renderToStaticMarkup(<ViewOptions markdownUrl="/beta-docs/admin/users.md" />);
-  const trigger = html.match(/<button[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
-  assert.match(trigger, /Open/);
+  const root = renderToFragment(<ViewOptions markdownUrl="/beta-docs/admin/users.md" />);
+  const trigger = root.querySelector("button");
+  assert.ok(trigger, "the trigger renders");
+  assert.equal(trigger.textContent, "Open");
   // Radix supplies the semantics (`aria-haspopup`, `aria-expanded`); the caret
   // is the visual half of the same statement and stays out of the a11y tree.
-  assert.match(trigger, /aria-haspopup="dialog"/);
-  assert.match(trigger, /aria-expanded="false"/);
-  assert.match(trigger, /<svg[^>]*aria-hidden="true"/, "the caret is decorative");
-  assert.equal(trigger.match(/<svg/g)?.length, 1, "exactly one glyph on the trigger");
+  assert.equal(trigger.getAttribute("aria-haspopup"), "dialog");
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  const svgs = trigger.querySelectorAll("svg");
+  assert.equal(svgs.length, 1, "exactly one glyph on the trigger");
+  assert.equal(svgs[0]?.getAttribute("aria-hidden"), "true", "the caret is decorative");
   // The shared caret, not a second one drawn here. Not the version
   // switcher's glyph either: that control opens in two directions and draws
   // a two-direction caret from the same family.
-  assert.deepEqual(pathDataOf(trigger), pathDataOf(renderToStaticMarkup(<DropdownCaret />)));
-  assert.doesNotMatch(html, /style=|<script/);
+  assert.deepEqual(pathsOf(trigger), pathsOf(renderToFragment(<DropdownCaret />)));
+  assert.equal(root.querySelector("[style]"), null);
+  assert.equal(root.querySelector("script"), null);
 });
 
 // The dropdown's items render into a Radix portal, which emits nothing under
@@ -167,7 +177,7 @@ test("only the five items that leave the docs carry the shared external mark", a
   // else does, and the mark says "leaves the docs" rather than "new tab" -
   // every item opens a new tab.
   assert.equal(marked[0], null, "the markdown twin carries no mark");
-  const expected = pathDataOf(renderToStaticMarkup(<ExternalLinkMark />));
+  const expected = pathsOf(renderToFragment(<ExternalLinkMark />));
   for (const mark of marked.slice(1)) {
     assert.ok(mark, "an item that leaves the docs carries a mark");
     assert.deepEqual(
