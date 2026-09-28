@@ -26,6 +26,34 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
 
 Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's archive, so every non-mainline version build sets `assetPrefix` to `/@<id>`.
 
+## Redirects
+
+`redirects.json` holds the redirects for retired docs URLs, in the same shape as coder.com's `redirects.json` and rooted at `/docs`.
+`next.config.ts` swaps `/docs` for `ROUTER_BASE_PATH` in every source and every on-site destination, so the same file serves `/beta-docs` today and `/docs` after the cutover; absolute destinations are left alone.
+Next answers these before any route handler, and lets every source match its trailing-slash form, so a rule never needs a slash variant.
+Rules are evaluated in order and the first match wins: keep a specific rule above any wildcard rule that would also match it.
+
+Prefer one pattern rule over several literal ones:
+
+- Siblings with one destination: `/docs/templates/:page(tutorial|tour)` to `/docs/tutorials/template-from-scratch`.
+- Siblings that keep their slug under a new parent: `/docs/cli/:command(port-forward|server|ssh)` to `/docs/reference/cli/:command`.
+  A captured parameter also works inside an absolute destination, such as `https://github.com/coder/coder/blob/main/:page.md`.
+- A section that moved as a whole: `/docs/networking/:path([A-Za-z0-9._-]+)*` to `/docs/admin/networking/:path*`, which also covers the section's own index.
+- An optional segment: `/docs/:version(@main)?/about/contributing` matches with and without `@main`.
+
+Every parameter in a source has an allowlist pattern, following Vercel's guidance on [securing redirects](https://vercel.com/kb/guide/enhancing-security-for-redirects-and-rewrites): an alternation of literal slugs, a version pattern, or the segment pattern `[A-Za-z0-9._-]+`.
+Never use `(.*)`, `.+`, or a bare `:name` or `:name*`, whose default pattern accepts `@`, `%`, and backslashes.
+A wildcard repeats the segment pattern (`:path([A-Za-z0-9._-]+)*`) rather than allowing `/` inside it, so it cannot capture an empty segment: with a match-anything pattern, `/coder-oss//evil.example` redirected to `//evil.example` under an empty base path, a link to another site.
+A parameter never goes into the host of an absolute destination, only into its path.
+`lib/redirects.test.ts` enforces all three.
+
+A parameter's pattern cannot contain a capturing group, so write `(?:...)` inside it, and double every backslash in JSON.
+An optional parameter cannot be used in a destination (Next fails to compile it when it is absent); use a `*` wildcard instead.
+
+`lib/redirects.cases.json` lists every URL the rules must handle and where it must end up; `lib/redirects.test.ts` follows each one, with and without a trailing slash, through Next's own matcher and fails on a loop.
+Add a case for every new rule.
+`ROUTER_BASE_PATH` is read at build time for the redirects, so it is declared in `turbo.json` for the router build.
+
 ## Serving the Blob archive
 
 Every manifest deployment is a private Blob archive prefix: its host ends in `.blob.vercel-storage.com`.

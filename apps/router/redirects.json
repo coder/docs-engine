@@ -1,0 +1,456 @@
+[
+  { "source": "/docs/about/architecture", "destination": "/docs/about", "permanent": true },
+  {
+    "source": "/docs/@main/tutorials/quickstart",
+    "destination": "/docs/@main/get-started",
+    "permanent": false
+  },
+  {
+    "source": "/docs/coder-oss/:version(latest|main)/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/:slug*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/coder-oss/:slug([A-Za-z0-9._-]+)+",
+    "destination": "/docs/:slug+",
+    "permanent": true
+  },
+  { "source": "/docs/coder/:slug([A-Za-z0-9._-]+)+", "destination": "/docs", "permanent": true },
+  {
+    "source": "/docs/:page(enterprise|licensing)",
+    "destination": "/docs/admin/licensing",
+    "permanent": true
+  },
+  {
+    "source": "/docs/guides/using-organizations",
+    "destination": "/docs/admin/users/organizations",
+    "permanent": true
+  },
+  { "source": "/docs/install.sh", "destination": "/docs/install", "permanent": true },
+  { "source": "/docs/v1/:slug([A-Za-z0-9._-]+)*", "destination": "/docs", "permanent": true },
+  {
+    "source": "/docs/v2/latest/admin/git-providers",
+    "destination": "/docs/admin/external-auth",
+    "permanent": true
+  },
+  {
+    "source": "/docs/v2/latest/platforms/jfrog",
+    "destination": "/docs/admin/integrations/jfrog-artifactory",
+    "permanent": true
+  },
+  {
+    "source": "/docs/v2/latest/templates/devcontainers",
+    "destination": "/docs/admin/integrations/devcontainers",
+    "permanent": true
+  },
+  {
+    "source": "/docs/v2/:version(latest|main)/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/:slug*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/v2/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/:slug*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/workspaces/personalization",
+    "destination": "/docs/user-guides/workspace-dotfiles",
+    "permanent": true
+  },
+  {
+    "source": "/docs/contributing",
+    "destination": "https://github.com/coder/coder/blob/main/CONTRIBUTING.md",
+    "permanent": true
+  },
+  {
+    "source": "/docs/:section(contributing|about)/feature-stages",
+    "destination": "/docs/install/releases/feature-stages",
+    "permanent": true
+  },
+  {
+    "source": "/docs/contributing/:slug([A-Za-z0-9._-]+)+",
+    "destination": "/docs/about/contributing/:slug+",
+    "statusCode": 301
+  },
+  {
+    "source": "/docs/architecture/architecture",
+    "destination": "/docs/admin/infrastructure/architecture",
+    "permanent": true
+  },
+  {
+    "source": "/docs/architecture/validated-arch",
+    "destination": "/docs/admin/infrastructure/validated-architectures",
+    "permanent": true
+  },
+  {
+    "source": "/docs/architecture/:size(1k-users|2k-users|3k-users)",
+    "destination": "/docs/admin/infrastructure/validated-architectures/:size",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/database",
+    "destination": "/docs/tutorials/external-database",
+    "permanent": true
+  },
+  { "source": "/docs/install/1-click", "destination": "/docs/install/other", "permanent": true },
+  {
+    "source": "/docs/platforms/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/install/cloud",
+    "permanent": true
+  },
+  { "source": "/docs/templates", "destination": "/docs/admin/templates", "permanent": true },
+  {
+    "source": "/docs/templates/creating",
+    "destination": "/docs/admin/templates/creating-templates",
+    "permanent": true
+  },
+  { "source": "/docs/start/coder-tour", "destination": "/docs/get-started", "statusCode": 301 },
+  { "source": "/docs/tutorials/quickstart", "destination": "/docs/get-started", "permanent": true },
+  {
+    "source": "/docs/tutorials/ai-agents/:path([A-Za-z0-9._-]+)*",
+    "destination": "/docs/ai-coder/:path*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/:page(tasks|tasks-core-principles|tasks-lifecycle|tasks-migration|github-to-tasks|custom-agents|agent-compatibility|security|securing|cli)",
+    "destination": "/docs/ai-coder/agents",
+    "permanent": true
+  },
+  {
+    "source": "/docs/reference/api/tasks",
+    "destination": "/docs/ai-coder/agents",
+    "permanent": true
+  },
+  {
+    "source": "/docs/reference/cli/:command(task|task_create|task_delete|task_list|task_logs|task_pause|task_resume|task_send|task_status)",
+    "destination": "/docs/ai-coder/agents",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/ai-bridge/client-config",
+    "destination": "/docs/ai-coder/ai-gateway/clients",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/:page(tutorial|tour)",
+    "destination": "/docs/tutorials/template-from-scratch",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/:page(best-practices|configuration|general-settings)",
+    "destination": "/docs/admin/templates/managing-templates",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/:page(dependencies|change-management|schedule)",
+    "destination": "/docs/admin/templates/managing-templates/:page",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/authentication",
+    "destination": "/docs/admin/templates/extending-templates/provider-authentication",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/:page(resource-persistence|customizing)",
+    "destination": "/docs/admin/templates/extending-templates",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/:page(modules|agent-metadata|resource-metadata|resource-ordering|parameters|variables|workspace-tags|docker-in-workspaces|process-logging|icons)",
+    "destination": "/docs/admin/templates/extending-templates/:page",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/docker-in-docker",
+    "destination": "/docs/admin/templates/extending-templates/docker-in-workspaces",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/permissions",
+    "destination": "/docs/admin/templates/template-permissions",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/:page(open-in-coder|troubleshooting)",
+    "destination": "/docs/admin/templates/:page",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates/dev-containers",
+    "destination": "/docs/admin/integrations/devcontainers",
+    "permanent": true
+  },
+  {
+    "source": "/docs/workspaces",
+    "destination": "/docs/user-guides/workspace-management",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ides",
+    "destination": "/docs/user-guides/workspace-access",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ides/web-ides",
+    "destination": "/docs/user-guides/workspace-access#other-web-ides",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ides/fleet",
+    "destination": "/docs/user-guides/workspace-access/jetbrains",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ides/gateway",
+    "destination": "/docs/user-guides/workspace-access/jetbrains#jetbrains-gateway",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ides/:page(emacs-tramp|remote-desktops)",
+    "destination": "/docs/user-guides/workspace-access/:page",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ides/vscode-extensions",
+    "destination": "/docs/user-guides/workspace-access/vscode#vs-code-extensions",
+    "permanent": true
+  },
+  {
+    "source": "/docs/networking/:path([A-Za-z0-9._-]+)*",
+    "destination": "/docs/admin/networking/:path*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/dotfiles",
+    "destination": "/docs/user-guides/workspace-dotfiles",
+    "permanent": true
+  },
+  { "source": "/docs/secrets", "destination": "/docs/admin/security/secrets", "permanent": true },
+  { "source": "/docs/admin/auth", "destination": "/docs/admin/users", "permanent": true },
+  {
+    "source": "/docs/admin/groups",
+    "destination": "/docs/admin/users/groups-roles",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/:page(organizations|quotas)",
+    "destination": "/docs/admin/users/:page",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/rbac",
+    "destination": "/docs/admin/templates/template-permissions",
+    "permanent": true
+  },
+  { "source": "/docs/admin/configure", "destination": "/docs/admin/setup", "permanent": true },
+  { "source": "/docs/admin/upgrade", "destination": "/docs/install/upgrade", "permanent": true },
+  { "source": "/docs/admin/automation", "destination": "/docs/reference", "permanent": true },
+  {
+    "source": "/docs/scaling/scale-testing",
+    "destination": "/docs/admin/infrastructure/scale-testing",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/:path(scaling/scale-utility|scale)",
+    "destination": "/docs/admin/infrastructure/scale-utility",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/:page(workspace-proxies|high-availability)",
+    "destination": "/docs/admin/networking/:page",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/architectures",
+    "destination": "/docs/admin/infrastructure/architecture",
+    "permanent": true
+  },
+  {
+    "source": "/docs/cli/:command(port-forward|server|ssh)",
+    "destination": "/docs/reference/cli/:command",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/app-logs",
+    "destination": "/docs/admin/monitoring/logs",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/audit-logs",
+    "destination": "/docs/admin/security/audit-logs",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/prometheus",
+    "destination": "/docs/admin/integrations/prometheus",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/:page(appearance|telemetry)",
+    "destination": "/docs/admin/setup/:page",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/encryption",
+    "destination": "/docs/admin/security/database-encryption",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/healthcheck",
+    "destination": "/docs/admin/monitoring/health-check",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/notifications/:path([A-Za-z0-9._-]+)*",
+    "destination": "/docs/admin/monitoring/notifications/:path*",
+    "permanent": true
+  },
+  { "source": "/docs/security", "destination": "/docs/admin/security", "permanent": true },
+  {
+    "source": "/docs/security/0001_user_apikeys_invalidation",
+    "destination": "https://github.com/coder/coder/blob/main/docs/admin/security/0001_user_apikeys_invalidation.md",
+    "permanent": true
+  },
+  { "source": "/docs/faqs", "destination": "/docs/tutorials/faqs", "permanent": true },
+  { "source": "/docs/guides", "destination": "/docs/tutorials", "permanent": true },
+  {
+    "source": "/docs/guides/support-bundle",
+    "destination": "/docs/support/support-bundle",
+    "permanent": true
+  },
+  {
+    "source": "/docs/tutorials/support-bundle",
+    "destination": "/docs/support/support-bundle",
+    "statusCode": 301
+  },
+  {
+    "source": "/docs/guides/:page(configuring-okta|gcp-to-aws|image-pull-secret|postgres-ssl|azure-federation|cloning-git-repositories)",
+    "destination": "/docs/tutorials/:page",
+    "permanent": true
+  },
+  {
+    "source": "/docs/guides/artifactory-integration",
+    "destination": "/docs/admin/integrations/jfrog-artifactory",
+    "permanent": true
+  },
+  {
+    "source": "/docs/guides/island-integration",
+    "destination": "/docs/admin/integrations/island",
+    "permanent": true
+  },
+  { "source": "/docs/xray-integration", "destination": "/docs/", "permanent": true },
+  { "source": "/docs/admin/integrations/jfrog-xray", "destination": "/docs/", "permanent": true },
+  { "source": "/docs/install/offline", "destination": "/docs/install/airgap", "permanent": true },
+  {
+    "source": "/docs/admin/templates/managing-templates/devcontainers",
+    "destination": "/docs/admin/integrations/devcontainers",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/templates/managing-templates/devcontainers/add-devcontainer",
+    "destination": "/docs/admin/integrations/devcontainers/envbuilder/add-envbuilder",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/templates/managing-templates/devcontainers/devcontainer-:topic(security-caching|releases-known-issues)",
+    "destination": "/docs/admin/integrations/devcontainers/envbuilder/envbuilder-:topic",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/:path(agent-boundary|boundary/agent-boundary)",
+    "destination": "/docs/ai-coder/agent-firewall",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/:section(boundary|agent-boundaries)/:path([A-Za-z0-9._-]+)*",
+    "destination": "/docs/ai-coder/agent-firewall/:path*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/agents/chat-retention",
+    "destination": "/docs/ai-coder/agents/platform-controls/chat-retention",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/ai-bridge/ai-bridge-proxy/:path([A-Za-z0-9._-]+)*",
+    "destination": "/docs/ai-coder/ai-gateway/ai-gateway-proxy/:path*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/ai-bridge/:path([A-Za-z0-9._-]+)*",
+    "destination": "/docs/ai-coder/ai-gateway/:path*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/@:version(v2\\.33\\.[0-9]+|v2\\.3[4-9]\\.[0-9]+|v2\\.[4-9][0-9]\\.[0-9]+|v[3-9]\\.[0-9]+\\.[0-9]+)/ai-coder/ai-bridge/ai-bridge-proxy/:path([A-Za-z0-9._-]+)*",
+    "destination": "/docs/@:version/ai-coder/ai-gateway/ai-gateway-proxy/:path*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/@:version(v2\\.33\\.[0-9]+|v2\\.3[4-9]\\.[0-9]+|v2\\.[4-9][0-9]\\.[0-9]+|v[3-9]\\.[0-9]+\\.[0-9]+)/ai-coder/ai-bridge/:path([A-Za-z0-9._-]+)*",
+    "destination": "/docs/@:version/ai-coder/ai-gateway/:path*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/agents/chats-api",
+    "destination": "/docs/reference/api/chats",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/agents/early-access",
+    "destination": "/docs/ai-coder/agents/getting-started",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/cloud/ec2",
+    "destination": "/docs/install/cloud/aws-marketplace",
+    "permanent": false
+  },
+  {
+    "source": "/docs/ai-coder/agents/platform-controls/usage-insights",
+    "destination": "/docs/ai-coder/agents/platform-controls/spend-management",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/usage-data-reporting",
+    "destination": "/docs/ai-coder/agents/licensing-usage",
+    "permanent": true
+  },
+  {
+    "source": "/docs/reference/api/experimental",
+    "destination": "/docs/reference/api",
+    "permanent": true
+  },
+  {
+    "source": "/docs/user-guides/workspace-access/windsurf",
+    "destination": "/docs/user-guides/workspace-access/devin-desktop",
+    "permanent": true
+  },
+  {
+    "source": "/docs/user-guides/workspace-access/jetbrains/fleet",
+    "destination": "/docs/user-guides/workspace-access/jetbrains",
+    "permanent": true
+  },
+  {
+    "source": "/docs/@main/ai-coder/ai-gateway/clients/mux",
+    "destination": "/docs/@main/ai-coder/ai-gateway/clients/xum",
+    "permanent": true
+  },
+  {
+    "source": "/docs/:version(@main)?/about/contributing{/CONTRIBUTING}?",
+    "destination": "https://github.com/coder/coder/blob/main/CONTRIBUTING.md",
+    "permanent": true
+  },
+  {
+    "source": "/docs/:version(@main)?/about/contributing/:page(CODE_OF_CONDUCT|SECURITY)",
+    "destination": "https://github.com/coder/coder/blob/main/:page.md",
+    "permanent": true
+  },
+  {
+    "source": "/docs/:version(@main)?/about/contributing/:page(AI_CONTRIBUTING|backend|frontend|modules|templates|documentation)",
+    "destination": "https://github.com/coder/coder/blob/main/contributing/:page.md",
+    "permanent": true
+  }
+]
