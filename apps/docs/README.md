@@ -234,7 +234,7 @@ With the variable set to `true`, the publish job reads the manifest before uploa
 The storage layout does not change: every prefix still holds a full copy of its version, so the router, cleanup, and rollback are untouched.
 A missing record, a failed manifest read, or a failed copy falls back to a plain upload, and the "Upload to the archive" step's log line reports how many objects were copied and how many megabytes were sent.
 
-Two settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
+Three settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
 
 - `vars.DOCS_BASE_PATH` (`/beta-docs`), a repository variable.
   Scoping it to the environment by mistake makes the two jobs disagree — `build` lays the archive out under `""` while `publish` reads back under `/beta-docs` — and `publish:verify` fails loudly against the wrong prefix, so there is no bad publish, just a confusing one.
@@ -243,6 +243,10 @@ Two settings must instead be **repository**-level, never environment-scoped, bec
   What is enforced is only the unset case: `publish-version.yml` refuses to run with an empty `DOCS_BASE_PATH`.
   A non-empty value that disagrees with the router is caught by step 1 of the cutover checklist below and nowhere else, so keep the two in step whenever either changes.
 - `secrets.DOCS_ENGINE_READ_TOKEN`, a repository secret, needed only once this repository is private.
+- `vars.DOCS_SEMANTIC_SEARCH`, a repository variable, optional.
+  Set to `1`, the `build` job builds the semantic search index and turns on the hybrid search dialog; unset, published versions keep keyword search only.
+  It takes effect on each version's next publish.
+  PR previews on the `coder-docs` project set it in `apps/docs/vercel.json` instead.
   It is optional today: both jobs fall back to `github.token` when it is unset.
 
 ### First publish
