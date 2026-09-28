@@ -164,6 +164,8 @@ a.docs-state-pill:focus-visible {
   border-radius: 9999px;
   background-color: var(--color-fd-muted);
   color: var(--color-fd-foreground);
+  transition-property: background-color, color;
+  transition-duration: 200ms;
 }
 
 :is(#nd-sidebar, #nd-sidebar-mobile) * + a:has(> .docs-social-icon) {
@@ -184,11 +186,4 @@ a.docs-state-pill:focus-visible {
 :is(#nd-sidebar, #nd-sidebar-mobile) a > .docs-social-icon.docs-coder-mark {
   width: 1.125rem;
   height: 1.125rem;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .docs-social-icon) {
-    transition-property: background-color, color;
-    transition-duration: 200ms;
-  }
 }
