@@ -73,13 +73,17 @@ let provider;
 if (single) {
   const docsRoot = process.env.DOCS_ROOT;
   if (!docsRoot) {
-    throw new Error("single-version mode (DOCS_VERSION_ID) needs DOCS_ROOT, the docs/ tree to sync");
+    throw new Error(
+      "single-version mode (DOCS_VERSION_ID) needs DOCS_ROOT, the docs/ tree to sync",
+    );
   }
   provider = createLocalTreeProvider({ docsRoot, version: single });
   console.log(`[sync] corpus: local tree at ${docsRoot} as version ${single.id} (${single.ref})`);
 } else {
   const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
-  console.log(`[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`);
+  console.log(
+    `[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`,
+  );
   provider = createGitRefsProvider({ repo, versions, cacheDir });
 }
 
@@ -97,7 +101,7 @@ for (const version of latestLastSyncOrder(versions)) {
   const source = await provider.loadVersion(version);
   // Historical releases cannot be patched, so only the living refs (the
   // latest release and the development branch) build strict; older versions
-  // sync leniently with every defect printed, per the DOCS-776 direction.
+  // sync leniently with every defect printed instead of failing the build.
   const strict = Boolean(version.latest) || version.channel === "development";
   const result = await syncDocSource(source, {
     contentDir: path.join(appDir, "content", version.id),
@@ -105,7 +109,10 @@ for (const version of latestLastSyncOrder(versions)) {
     baseUrl: versionBaseUrl(version),
     rootTitle: "Home",
     strict,
-    sourceLink: githubBlobSourceLink(process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO, version.ref),
+    sourceLink: githubBlobSourceLink(
+      process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO,
+      version.ref,
+    ),
   });
   slugEntries.push({ id: version.id, pages: result.pages });
   console.log(

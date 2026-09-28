@@ -42,6 +42,7 @@ import {
   renderLlmsIndex,
   renderPageMarkdown,
 } from "./llms.js";
+import { pagesInUrlOrder } from "./page-order.js";
 import type { DocsSource } from "./types.js";
 import { versionPrefix } from "./version-routing.js";
 
@@ -125,7 +126,7 @@ function notFound(): Response {
 }
 
 function pagesOf(scope: Scope | undefined): SourcePage[] {
-  return scope?.source ? scope.source.getPages() : [];
+  return scope?.source ? pagesInUrlOrder(scope.source) : [];
 }
 
 function titleOf(scope: Scope, siteTitle: string): string {

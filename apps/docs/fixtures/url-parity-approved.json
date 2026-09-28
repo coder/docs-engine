@@ -1,0 +1,38 @@
+[
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/admin",
+    "anchor": "ui",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/admin",
+    "anchor": "cli",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/v0.1/admin",
+    "anchor": "ui",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/v0.1/admin",
+    "anchor": "cli",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/admin",
+    "anchor": "ui",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/admin",
+    "anchor": "cli",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  }
+]

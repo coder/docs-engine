@@ -1,8 +1,8 @@
 "use client";
 import {
   DocsContextProvider,
-  FAIL_CLOSED_DOCS_RENDER_CONTEXT,
   type DocsContextSource,
+  FAIL_CLOSED_DOCS_RENDER_CONTEXT,
 } from "@coder/docs-ui";
 import type { SearchProviderProps } from "fumadocs-ui/contexts/search";
 import { RootProvider } from "fumadocs-ui/provider/next";
@@ -75,8 +75,8 @@ export function DocsProvider({
 }: {
   children: ReactNode;
   /**
-   * Where conditional docs content gets its deployment context (decision:
-   * DOCS-770). The public site and the offline export omit this (or pass a
+   * Where conditional docs content gets its deployment context.
+   * The public site and the offline export omit this (or pass a
    * static context) and render fail-closed; the in-product embed passes
    * `{ fetch }` over the deployment's existing authenticated API. Prerendered
    * HTML always carries the fail-closed state; a fetched context resolves in

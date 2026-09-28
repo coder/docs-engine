@@ -1,7 +1,7 @@
 import { type ManifestReader, normalizeRouterBasePath, resolveRoute } from "@coder/docs-manifest";
 import { type Getter, isArchiveDeployment, serveArchive, serveNotFoundPage } from "./archive";
 import { notFoundResponse, placeholderResponse, unavailableResponse } from "./pages";
-import { routerOwnRoute, stripRouterBasePath } from "./rewrite";
+import { routerOwnRoute, stripRouterBasePath } from "./paths";
 import { createVersionsHandler } from "./versions-handler";
 
 export interface ArchiveHandlerDeps {
@@ -13,18 +13,12 @@ export interface ArchiveHandlerDeps {
 }
 
 /**
- * The catch-all route handler behind `proxy.ts`: every path the proxy does not
- * rewrite arrives here, and an archive-backed version is served from the Blob
- * store with the headers `serveArchive` computes. It is a route handler rather
- * than middleware because Vercel's CDN never caches a response produced by
- * middleware, while a route handler's response is cached per its own
- * `Cache-Control`, so the `s-maxage` on pages and payloads only ever produced a
- * HIT at coder.com's edge, never at the router's own.
- *
- * The handler resolves the request on its own rather than trusting anything
- * the proxy computed: the two share `resolveRoute`, `stripRouterBasePath`, and
- * `routerOwnRoute`, so they agree by construction, and the handler stays
- * correct if the proxy is ever retired.
+ * The catch-all route handler: every request that is not the static
+ * `/versions.json` route arrives here, the router's own routes under a base
+ * path included, and a version is served from the Blob store with the headers
+ * `serveArchive` computes. It is a route handler rather than middleware
+ * because Vercel's CDN never caches a response produced by middleware, while a
+ * route handler's response is cached per its own `Cache-Control`.
  */
 export function createArchiveHandler(
   deps: ArchiveHandlerDeps,
@@ -39,10 +33,6 @@ export function createArchiveHandler(
     }
     const { pathname } = new URL(request.url);
     const relative = stripRouterBasePath(pathname, basePath);
-    // The proxy normally rewrites these to the root-mounted routes before
-    // routing; `/favicon.ico` at the root is excluded from its matcher and
-    // lands here directly, and the rest is what keeps this handler complete on
-    // its own.
     const own = routerOwnRoute(relative);
     if (own === "versions") return versions(request);
     if (own === "favicon") return notFoundResponse();
@@ -90,9 +80,9 @@ export function createArchiveHandler(
     // a base path that puts the site elsewhere) keeps its placeholder; any
     // other unresolved path is an unknown version.
     if (!target) return pathname === "/" ? placeholderResponse() : notFound();
-    // A version still on a Vercel deployment is rewritten upstream by the
-    // proxy and never reaches this handler; one that does has no origin the
-    // router will fetch from here, so it is treated as unpublished.
+    // An item written before every version moved to the archive may still name
+    // a Vercel deployment; the router fetches from no such origin, so it is
+    // treated as unpublished.
     if (!isArchiveDeployment(target.deployment)) return notFound();
 
     try {

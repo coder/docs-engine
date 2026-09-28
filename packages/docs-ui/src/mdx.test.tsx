@@ -20,6 +20,11 @@ register(
 );
 
 const { getMDXComponents, prefixAssetPath } = await import("./mdx");
+const { Callout } = await import("./callout");
+
+test("the MDX map resolves Callout, which GitHub alerts compile to, to the branded one", () => {
+  assert.equal(getMDXComponents().Callout, Callout);
+});
 
 // These render the real `a` and `img` components from the MDX map to static
 // HTML and assert on what ships. `a` is exercised through the public

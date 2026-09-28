@@ -1,8 +1,10 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { experimentDisplayName } from "@coder/docs-config";
+import { DOC_STATE_IDS, experimentDisplayName, isDocState } from "@coder/docs-config";
 import type { DocImage, DocSource } from "@coder/docs-config";
 import {
+  FrontmatterError,
+  type RewriteContext,
   buildDirModel,
   buildDirRoutes,
   buildFileMap,
@@ -12,11 +14,9 @@ import {
   findConditionalMarkerDefects,
   findFeatureFlags,
   findUnbackedManifestRoutes,
-  FrontmatterError,
   normalizeFences,
   normalizeStepHeadings,
   rewriteContent,
-  type RewriteContext,
   scanHtmlContent,
   selfCloseVoidElements,
   stripHtmlComments,
@@ -95,7 +95,7 @@ export interface SyncDocSourceOptions {
    * `../../coderd` source-tree link) to an absolute URL, typically a GitHub
    * `blob`/`tree` link at the version's ref. Omitted, such links are left
    * unchanged. Offline exports keep external links as-is by decision, dead in
-   * the air gap but honest about where the content lives; refer to DOCS-777.
+   * the air gap but honest about where the content lives.
    */
   sourceLink?: (repoRel: string) => string | null;
   /**
@@ -158,7 +158,7 @@ export interface SyncIssues {
    * Images copied over an existing `publicDir` file with different bytes, with
    * the incoming source path (the prior writer is unknown). Advisory only,
    * never a strict failure: the multi-version apps intentionally share one
-   * `publicDir` until DOCS-771 decides per-version image paths, so every sync
+   * `publicDir` until per-version image paths are decided, so every sync
    * after the first would otherwise fail on a legitimately changed image.
    */
   imageCollisions: { path: string; source: string }[];
@@ -192,6 +192,13 @@ export interface SyncIssues {
    * cannot name the source file; this report can.
    */
   invalidTocDepth: { source: string; reason: string }[];
+  /**
+   * Manifest `state` values (`["premium"]`, `["beta"]`, ...) that
+   * `DOC_STATES` does not know. Strict (fatal): the page schema would reject
+   * the value at the Next build anyway, and an unknown state has no label or
+   * colour to render as a pill.
+   */
+  invalidState: { source: string; value: string }[];
 }
 
 /** Summary returned by a successful `syncDocSource`. */
@@ -249,6 +256,7 @@ function emptyIssues(): SyncIssues {
     unknownExperiments: [],
     invalidPremiumCallout: [],
     invalidTocDepth: [],
+    invalidState: [],
   };
 }
 
@@ -269,7 +277,8 @@ function hasIssues(i: SyncIssues): boolean {
     i.conditionalMarkers.length > 0 ||
     i.unknownExperiments.length > 0 ||
     i.invalidPremiumCallout.length > 0 ||
-    i.invalidTocDepth.length > 0
+    i.invalidTocDepth.length > 0 ||
+    i.invalidState.length > 0
   );
 }
 
@@ -383,6 +392,13 @@ function formatIssues(i: SyncIssues): string {
         .join("\n")}`,
     );
   }
+  if (i.invalidState.length > 0) {
+    parts.push(
+      `${i.invalidState.length} page(s) whose manifest state is not one of ${DOC_STATE_IDS.map((id) => JSON.stringify(id)).join(", ")}:\n${i.invalidState
+        .map((u) => `  ${u.source}: ${JSON.stringify(u.value)}`)
+        .join("\n")}`,
+    );
+  }
   return `docs sync found ${parts.length} blocking issue group(s):\n${parts.join("\n\n")}`;
 }
 
@@ -397,7 +413,8 @@ function yamlString(s: string): string {
  * provider returns, this writes:
  *
  * - `contentDir/**\/*.md`: each manifest page as Markdown with an injected
- *   frontmatter `title` (and `description`), the leading H1 stripped, inter-doc
+ *   frontmatter `title` (and `description`, and the manifest node's `state`
+ *   list when it has one), the leading H1 stripped, inter-doc
  *   links rewritten to their routes (prefixed by `baseUrl`), image links pointed
  *   at their served path, and the string-level transforms the MDX pipeline
  *   relies on (fence, step-heading, and comment normalization, plus void-tag
@@ -648,6 +665,18 @@ export async function syncDocSource(
       }
     }
 
+    // The manifest's state list, deduped in manifest order; an unknown value
+    // is reported and (in lenient mode) dropped, so the page schema never
+    // sees a value it cannot render.
+    const states: string[] = [];
+    for (const value of manifestMeta.get(route)?.state ?? []) {
+      if (!isDocState(value)) {
+        issues.invalidState.push({ source: rel, value });
+      } else if (!states.includes(value)) {
+        states.push(value);
+      }
+    }
+
     // Strip the leading frontmatter block and the body H1 in one pass so neither
     // survives beneath the injected frontmatter. The scanned content (with any
     // <include> elements removed) carries forward; in strict mode an include
@@ -690,6 +719,7 @@ export async function syncDocSource(
     const sourceUrl = options.sourceLink?.(path.posix.join("docs", rel));
     if (sourceUrl) fm.push(`source_url: ${yamlString(sourceUrl)}`);
     if (premiumCallout !== null) fm.push(`premium_callout: ${yamlString(premiumCallout)}`);
+    if (states.length > 0) fm.push(`state: ${JSON.stringify(states)}`);
     if (tocDepth !== null) fm.push(`toc_depth: ${tocDepth}`);
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);

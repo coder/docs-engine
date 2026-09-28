@@ -25,7 +25,7 @@
     // hash — on a fresh clone (Vercel) the hash is identical every deploy and
     // a warm cache would silently replay a stale corpus. Every task that
     // depends on sync — build and typecheck alike — must therefore never be
-    // cached (DOCS-805). Outputs stay declared (DOCS-797) to document the
+    // cached. Outputs stay declared to document the
     // real artifacts should caching ever become safe.
     // DOCS_OG_IMAGE_ENDPOINT and DOCS_SITE_URL are the public site's
     // social-card wiring, read by the page route; strict envMode would strip
@@ -34,10 +34,12 @@
     // its own URL, and og:url should name it rather than production.
     // DOCS_HOME_URL is the sidebar footer's link back to the main site, read
     // by the layout; stripped, the public site would ship without it.
+    // DOCS_BUILD_ID_SALT is publish-version's fresh_build_id, read by
+    // next.config.mjs; stripped, that input would silently do nothing.
     "@coder/docs-site#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH", "DOCS_OG_IMAGE_ENDPOINT", "DOCS_SITE_URL", "DOCS_HOME_URL", "VERCEL_ENV", "VERCEL_URL"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_BUILD_ID_SALT", "DOCS_PUBLISH", "DOCS_OG_IMAGE_ENDPOINT", "DOCS_SITE_URL", "DOCS_HOME_URL", "VERCEL_ENV", "VERCEL_URL"],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "@coder/offlinedocs#build": {
