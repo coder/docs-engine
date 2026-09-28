@@ -85,6 +85,26 @@ window.requestAnimationFrame = globalThis.requestAnimationFrame;
 window.cancelAnimationFrame = globalThis.cancelAnimationFrame;
 
 window.Element.prototype.scrollIntoView ||= () => {};
+window.Element.prototype.scrollTo ||= () => {};
+
+// Fumadocs' TOC provider observes the headings; mounted tests never assert on it.
+class IntersectionObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+window.IntersectionObserver ||= IntersectionObserverStub;
+globalThis.IntersectionObserver ||= IntersectionObserverStub;
+
+// Next's link prefetching and Fumadocs' sidebar scrolling read these as bare globals.
+for (const key of ["self", "innerWidth", "innerHeight"]) {
+  if (!(key in globalThis)) {
+    Object.defineProperty(globalThis, key, {
+      get: () => (key === "self" ? window : window[key]),
+      configurable: true,
+    });
+  }
+}
 
 // React's test helpers expect this flag when act() is used to flush effects.
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

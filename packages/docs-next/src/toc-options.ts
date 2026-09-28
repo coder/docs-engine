@@ -1,5 +1,6 @@
 import type { DocsPageProps } from "fumadocs-ui/layouts/docs/page";
 import { TOCPopover, TOCProvider } from "fumadocs-ui/layouts/docs/page/slots/toc";
+import { PageFooter } from "./page-footer.js";
 import { TableOfContents } from "./table-of-contents.js";
 
 /**
@@ -15,9 +16,11 @@ export const tableOfContent = { single: true } satisfies DocsPageProps["tableOfC
 
 /**
  * The docs page's slots: Fumadocs' own TOC provider and mobile popover around
- * the desktop `TableOfContents`. Slot components are client references, so a
- * server component can hand this object to `DocsPage`.
+ * the desktop `TableOfContents`, and the previous and next cards in a
+ * `<footer>`. Slot components are client references, so a server component
+ * can hand this object to `DocsPage`.
  */
 export const docsPageSlots = {
   toc: { provider: TOCProvider, main: TableOfContents, popover: TOCPopover },
+  footer: PageFooter,
 } satisfies DocsPageProps["slots"];

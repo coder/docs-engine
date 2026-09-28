@@ -6,6 +6,7 @@ import { TOCEmpty } from "fumadocs-ui/components/toc/default";
 import type { TOCProps } from "fumadocs-ui/layouts/docs/page/slots/toc";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "./display-preferences.js";
+import { TOC_NAV_LABEL } from "./toc.js";
 
 /**
  * The desktop "On this page" list, drawn like Fumadocs' own but with one entry
@@ -201,7 +202,12 @@ export function TableOfContents({ container, header, footer }: TOCProps): ReactE
   }
 
   return (
-    <div id="nd-toc" {...container} className={cx(CONTAINER_CLASS, container?.className)}>
+    <nav
+      id="nd-toc"
+      aria-label={TOC_NAV_LABEL}
+      {...container}
+      className={cx(CONTAINER_CLASS, container?.className)}
+    >
       {header}
       <h3
         id="toc-title"
@@ -232,7 +238,7 @@ export function TableOfContents({ container, header, footer }: TOCProps): ReactE
         )}
       </TOCScrollArea>
       {footer}
-    </div>
+    </nav>
   );
 }
 
@@ -406,6 +412,7 @@ function Entry({
   return (
     <a
       data-active={active}
+      aria-current={active ? "true" : undefined}
       href={item.url}
       className={cx(ENTRY_CLASS, isFirst && "pt-0", isLast && "pb-0")}
       style={{ paddingInlineStart: textOffset(item.depth) }}

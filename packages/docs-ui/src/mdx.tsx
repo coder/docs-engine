@@ -1,10 +1,12 @@
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
 import type {
   AnchorHTMLAttributes,
+  ComponentProps,
   ElementType,
   ImgHTMLAttributes,
   ReactNode,
@@ -312,6 +314,23 @@ function createLocalTrack(assetBasePath: string) {
   };
 }
 
+// Fumadocs' `pre`, naming each block's unnamed scroll region; numbered per `getMDXComponents` call, one per page.
+function createCodeBlock() {
+  let count = 0;
+  return function CodeBlockPre({ children, ...props }: ComponentProps<typeof CodeBlock>) {
+    count += 1;
+    const label =
+      typeof props.title === "string" && props.title
+        ? `Code block ${count}: ${props.title}`
+        : `Code block ${count}`;
+    return (
+      <CodeBlock {...props} viewportProps={{ ...props.viewportProps, "aria-label": label }}>
+        <Pre>{children}</Pre>
+      </CodeBlock>
+    );
+  };
+}
+
 export interface MdxComponentOptions {
   /** Base path the site is served under (`""` for the root); refer to `prefixAssetPath`. */
   assetBasePath?: string;
@@ -339,6 +358,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
     Experimental,
     ExperimentalNote,
     Var,
+    pre: createCodeBlock(),
     img: createLocalImg(assetBasePath),
     video: createLocalVideo(assetBasePath),
     source: createLocalSource(assetBasePath),
