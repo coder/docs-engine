@@ -4,12 +4,13 @@ import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
 import { TitleText } from "@coder/docs-ui";
 import { createProcessor, run } from "@mdx-js/mdx";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
+import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as runtime from "react/jsx-runtime";
 import { createDocsSearchRoute, toSearchText } from "./search.js";
-import type { DocsSource } from "./types.js";
+import type { DocsPageData, DocsSource } from "./types.js";
 
 // End-to-end pins for the search index: compile real .md through the exact
 // plugin chain `fumadocs-mdx` builds from `coderMdxOptions` (the same
@@ -26,20 +27,20 @@ async function compileToStructuredData(md: string): Promise<StructuredData> {
   return data;
 }
 
-// A minimal loader output carrying one compiled page: just the members
-// `createFromSource` touches when building the static index.
+// A real loader carrying one compiled page, with the `structuredData` field
+// `fumadocs-mdx` adds to every page.
 function sourceFor(structuredData: StructuredData): DocsSource {
-  return {
-    getPages: () => [
-      {
-        path: "guide.md",
-        url: "/guide",
-        locale: undefined,
-        data: { title: "Guide", structuredData },
-      },
-    ],
-    getPageTree: () => ({ name: "", children: [] }),
-  } as unknown as DocsSource;
+  const files: VirtualFile<{
+    pageData: DocsPageData & { structuredData: StructuredData };
+    metaData: MetaData;
+  }>[] = [
+    {
+      type: "page",
+      path: "guide.md",
+      data: { title: "Guide", body: () => createElement("p"), toc: [], structuredData },
+    },
+  ];
+  return loader({ baseUrl: "/", source: { files } });
 }
 
 async function exportIndex(structuredData: StructuredData): Promise<unknown> {

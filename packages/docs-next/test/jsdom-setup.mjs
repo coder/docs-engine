@@ -65,6 +65,18 @@ class ResizeObserverStub {
 window.ResizeObserver = ResizeObserverStub;
 globalThis.ResizeObserver = ResizeObserverStub;
 
+// Fumadocs' TOC provider observes the headings; nothing here asserts on what it sees.
+class IntersectionObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+}
+window.IntersectionObserver = IntersectionObserverStub;
+globalThis.IntersectionObserver = IntersectionObserverStub;
+
 window.matchMedia ||= () => ({
   matches: false,
   media: "",
@@ -86,15 +98,6 @@ window.cancelAnimationFrame = globalThis.cancelAnimationFrame;
 
 window.Element.prototype.scrollIntoView ||= () => {};
 window.Element.prototype.scrollTo ||= () => {};
-
-// Fumadocs' TOC provider observes the headings; mounted tests never assert on it.
-class IntersectionObserverStub {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-window.IntersectionObserver ||= IntersectionObserverStub;
-globalThis.IntersectionObserver ||= IntersectionObserverStub;
 
 // Next's link prefetching and Fumadocs' sidebar scrolling read these as bare globals.
 for (const key of ["self", "innerWidth", "innerHeight"]) {

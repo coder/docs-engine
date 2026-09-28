@@ -2,74 +2,101 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { DropdownCaret, ExternalLinkMark } from "@coder/docs-ui";
 import { FrameworkProvider } from "fumadocs-core/framework";
-import { MarkdownCopyButton } from "fumadocs-ui/layouts/docs/page";
-import { type ReactElement, act } from "react";
+import { type ReactNode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToFragment } from "../test/dom.js";
 import { PageActions } from "./page-actions.js";
 import { ViewOptions } from "./view-options.js";
 
-type ActionProps = { markdownUrl?: string; githubUrl?: string };
-type Row = ReactElement<{ className?: string; children: ReactElement<ActionProps>[] }>;
-
 const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
+const PAGE_PATH = "/beta-docs/@2.36/admin/users/";
+const PAGE_URL = `https://coder.com${PAGE_PATH}`;
+const GITHUB_URL = "https://github.com/coder/coder/blob/v2.36.4/docs/admin/users.md";
 
 // fumadocs' copy button reads the current pathname through `fumadocs-core`'s
 // framework context, which a real page gets from the Next `RootProvider` in
-// `DocsProvider`. This test renders the row on its own, so it supplies the
-// context itself rather than standing up the whole shell.
-const withFrameworkElement = (children: ReactElement) => (
+// `DocsProvider`. These tests render the row on its own, so they supply the
+// context themselves rather than standing up the whole shell.
+const withFramework = (children: ReactNode) => (
   <FrameworkProvider
     usePathname={() => "/@2.36/admin/users"}
-    useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
+    useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} })}
     useParams={() => ({})}
   >
     {children}
   </FrameworkProvider>
 );
 
-test("the row renders both actions with the page's markdown URL", () => {
-  const row = PageActions({ markdownUrl: MARKDOWN_URL }) as Row;
-  assert.equal(row.type, "div");
-  const [copy, view] = row.props.children;
-  assert.equal(copy?.type, MarkdownCopyButton);
-  assert.equal(copy?.props.markdownUrl, MARKDOWN_URL);
-  assert.equal(view?.type, ViewOptions);
-  assert.equal(view?.props.markdownUrl, MARKDOWN_URL);
+const renderRow = (props: Parameters<typeof PageActions>[0]) =>
+  renderToFragment(withFramework(<PageActions {...props} />));
+
+const buttonLabels = (root: ParentNode) =>
+  [...root.querySelectorAll("button")].map((button) => button.textContent?.trim());
+
+test("the row renders Copy Markdown and the Open dropdown trigger", () => {
+  const root = renderRow({ markdownUrl: MARKDOWN_URL });
+  assert.deepEqual(buttonLabels(root), ["Copy Markdown", "Open"]);
 });
 
-test("githubUrl is omitted when the page has no source link and forwarded when it does", () => {
-  const without = PageActions({ markdownUrl: MARKDOWN_URL }) as Row;
-  assert.equal(without.props.children[1]?.props.githubUrl, undefined);
-  const withLink = PageActions({
-    markdownUrl: MARKDOWN_URL,
-    githubUrl: "https://github.com/coder/coder/blob/v2.36.4/docs/admin/users.md",
-  }) as Row;
-  assert.equal(
-    withLink.props.children[1]?.props.githubUrl,
-    "https://github.com/coder/coder/blob/v2.36.4/docs/admin/users.md",
+test("Copy Markdown copies the page's markdown twin", async (t) => {
+  const fetched: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    fetched.push(input);
+    return new Response("# Users");
+  });
+  class ClipboardItemStub {
+    constructor(readonly items: Record<string, Promise<string>>) {}
+  }
+  const copied: ClipboardItemStub[] = [];
+  Object.defineProperty(globalThis, "ClipboardItem", {
+    value: ClipboardItemStub,
+    configurable: true,
+  });
+  Object.defineProperty(navigator, "clipboard", {
+    value: { write: async (items: ClipboardItemStub[]) => void copied.push(...items) },
+    configurable: true,
+  });
+  const container = await mount(t, <PageActions markdownUrl={MARKDOWN_URL} />);
+  const copy = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Copy Markdown",
   );
+  assert.ok(copy, "the copy button renders");
+  await act(async () => {
+    copy.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  });
+  assert.deepEqual(fetched, [MARKDOWN_URL]);
+  assert.equal(copied.length, 1);
+  assert.equal(await copied[0]?.items["text/plain"], "# Users");
+});
+
+test("the Open dropdown links the page's markdown twin, and GitHub only when the page has a source link", async (t) => {
+  const without = await openDropdown(t, <PageActions markdownUrl={MARKDOWN_URL} />);
+  assert.equal(without[0]?.getAttribute("href"), new URL(MARKDOWN_URL, PAGE_URL).href);
+  assert.ok(!without.some((item) => item.getAttribute("href")?.startsWith("https://github.com/")));
+  await cleanup();
+  const withLink = await openDropdown(
+    t,
+    <PageActions markdownUrl={MARKDOWN_URL} githubUrl={GITHUB_URL} />,
+  );
+  assert.equal(withLink.at(-1)?.getAttribute("href"), GITHUB_URL);
 });
 
 test("viewOptions: false keeps Copy Markdown and drops the Open dropdown", () => {
-  const row = PageActions({ markdownUrl: MARKDOWN_URL, options: { viewOptions: false } }) as Row;
-  const [copy, view] = row.props.children;
-  assert.equal(copy?.type, MarkdownCopyButton);
+  const root = renderRow({ markdownUrl: MARKDOWN_URL, options: { viewOptions: false } });
   // Air-gapped installs keep the copy button; "Open in <assistant>" links to
   // the public internet are useless there.
-  assert.equal(view, undefined);
+  assert.deepEqual(buttonLabels(root), ["Copy Markdown"]);
+  assert.equal(root.querySelector("[aria-haspopup]"), null);
 });
 
 test("pageActions: false renders no row at all", () => {
-  assert.equal(PageActions({ markdownUrl: MARKDOWN_URL, options: false }), null);
+  const root = renderRow({ markdownUrl: MARKDOWN_URL, options: false });
+  assert.equal(root.childNodes.length, 0);
 });
 
 test("the rendered row carries both buttons and no inline script or style", () => {
-  const root = renderToFragment(
-    withFrameworkElement(PageActions({ markdownUrl: MARKDOWN_URL }) as ReactElement),
-  );
-  const buttons = [...root.querySelectorAll("button")].map((button) => button.textContent);
-  assert.deepEqual(buttons, ["Copy Markdown", "Open"]);
+  const root = renderRow({ markdownUrl: MARKDOWN_URL });
+  assert.equal(root.querySelectorAll("button").length, 2);
   assert.equal(root.querySelector("script"), null);
   assert.equal(root.querySelector("[style]"), null);
 });
@@ -77,14 +104,8 @@ test("the rendered row carries both buttons and no inline script or style", () =
 test("the server render emits no assistant link, so nothing depends on an origin", () => {
   // The URLs come from `window.location` in an effect; a server render has no
   // location and must not guess one.
-  const root = renderToFragment(
-    withFrameworkElement(PageActions({ markdownUrl: MARKDOWN_URL }) as ReactElement),
-  );
-  assert.equal(
-    root.querySelector("a"),
-    null,
-    "no link renders without JS resolving window.location",
-  );
+  const root = renderRow({ markdownUrl: MARKDOWN_URL });
+  assert.equal(root.querySelector("a"), null);
 });
 
 function pathsOf(root: ParentNode): (string | null)[] {
@@ -117,27 +138,34 @@ test("the Open trigger carries the shared dropdown caret, so it reads as a dropd
 // page URL the component reads from `window.location`, the links built from
 // it, and the mark on the ones that leave the docs.
 
-const PAGE_PATH = "/beta-docs/@2.36/admin/users/";
-const PAGE_URL = `https://coder.com${PAGE_PATH}`;
-const GITHUB_URL = "https://github.com/coder/coder/blob/v2.36.4/docs/admin/users.md";
+const mounted: (() => Promise<void>)[] = [];
 
-async function openDropdown(t: TestContext): Promise<HTMLAnchorElement[]> {
+async function cleanup() {
+  for (const unmount of mounted.splice(0).reverse()) await unmount();
+}
+
+async function mount(t: TestContext, node: ReactNode): Promise<HTMLElement> {
   // The jsdom origin is coder.com; this puts the "reader" on a real docs page
   // under the base path, which is what the prompts have to name.
   window.history.replaceState(null, "", PAGE_PATH);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  t.after(async () => {
-    await act(async () => {
-      root.unmount();
-    });
+  mounted.push(async () => {
+    await act(async () => root.unmount());
     container.remove();
   });
-  await act(async () => {
-    root.render(<ViewOptions markdownUrl={MARKDOWN_URL} githubUrl={GITHUB_URL} />);
-  });
-  const trigger = container.querySelector("button");
+  t.after(cleanup);
+  await act(async () => root.render(withFramework(node)));
+  return container;
+}
+
+async function openDropdown(
+  t: TestContext,
+  node: ReactNode = <ViewOptions markdownUrl={MARKDOWN_URL} githubUrl={GITHUB_URL} />,
+): Promise<HTMLAnchorElement[]> {
+  const container = await mount(t, node);
+  const trigger = container.querySelector("button[aria-haspopup]");
   assert.ok(trigger, "the trigger is always in the DOM");
   await act(async () => {
     trigger.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));

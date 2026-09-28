@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Experimental, Premium, PremiumCallout } from "@coder/docs-ui";
-import type { ReactNode } from "react";
+import type { RootProvider } from "fumadocs-ui/provider/next";
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderToFragment } from "../test/dom.js";
 import { DocsProvider } from "./provider.js";
@@ -10,16 +11,9 @@ import { DocsProvider } from "./provider.js";
 // instead of wiring up real search/theme context, so the embed-seam tests
 // below assert on what `DocsProvider` forwards rather than on fumadocs
 // internals. Rendered in place of the default provider via `options.provider`.
-// Typed with just the fields `DocsProvider` forwards (not `Record<string,
-// unknown>`): a real `RootProviderProps` has no index signature, so it isn't
-// assignable to a `Record`-shaped parameter, only to a type naming its fields.
-interface StubProviderProps {
-  children?: ReactNode;
-  search?: unknown;
-  theme?: unknown;
-}
-const captured: { props?: Omit<StubProviderProps, "children"> } = {};
-function StubProvider({ children, ...props }: StubProviderProps) {
+type RootProviderProps = ComponentProps<typeof RootProvider>;
+const captured: { props?: Omit<RootProviderProps, "children"> } = {};
+function StubProvider({ children, ...props }: RootProviderProps) {
   captured.props = props;
   return <div data-stub-provider="true">{children}</div>;
 }
@@ -31,7 +25,7 @@ function StubProvider({ children, ...props }: StubProviderProps) {
 // through a function with an explicit return type sidesteps that: the
 // function's own flow analysis starts fresh, unaffected by the caller's
 // narrowing.
-function getCaptured(): Omit<StubProviderProps, "children"> | undefined {
+function getCaptured(): Omit<RootProviderProps, "children"> | undefined {
   return captured.props;
 }
 
@@ -111,10 +105,10 @@ test("options.search.enabled and hotKey reach the provider's search prop", () =>
       <span>content</span>
     </DocsProvider>,
   );
-  assert.equal((getCaptured()?.search as { enabled?: boolean })?.enabled, false);
-  assert.deepEqual((getCaptured()?.search as { hotKey?: unknown })?.hotKey, hotKey);
+  assert.equal(getCaptured()?.search?.enabled, false);
+  assert.deepEqual(getCaptured()?.search?.hotKey, hotKey);
   // `options.type` stays `"static"` regardless of the other search fields.
-  assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, {
+  assert.deepEqual(getCaptured()?.search?.options, {
     type: "static",
   });
 });
@@ -130,7 +124,7 @@ test("options.search.from reaches the static search client's index URL", () => {
       <span>content</span>
     </DocsProvider>,
   );
-  assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, {
+  assert.deepEqual(getCaptured()?.search?.options, {
     type: "static",
     api: "/embed/api/search",
   });
