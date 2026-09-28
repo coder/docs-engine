@@ -35,7 +35,14 @@ function reserveSpaceFor(card: HTMLElement): () => void {
   };
 }
 
-const OPEN_OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+// Radix and other overlay libraries leave a closed dialog in the DOM (for
+// example react-medium-image-zoom's portal for every zoomable image), so this
+// matches only an overlay that is actually open: Radix sets data-state="open",
+// native <dialog> exposes [open], and the mobile sidebar drawer (#150) is
+// neither role="dialog" nor guaranteed to call preventDefault(), so it is
+// named here as a second guard.
+const OPEN_OVERLAY =
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"], dialog[open], #nd-sidebar-mobile[data-state="open"]';
 
 /**
  * The lead sentence when the manifest sets no `message`. Exported so the
@@ -175,6 +182,25 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
+/**
+ * Moves focus to stable content before the card unmounts, for a dismissal
+ * that started with focus inside it (the notice link, or the dismiss
+ * button): without this, focus falls to `<body>` and the next Tab starts
+ * over from the top of the document. `#nd-page` is given a temporary
+ * `tabindex` when it has none, removed again on blur, so it never becomes a
+ * permanent extra stop in the page's tab order.
+ */
+function focusMainContent(doc: Document): void {
+  const main = doc.getElementById("nd-page");
+  const target = main instanceof HTMLElement ? main : doc.body;
+  const hadTabIndex = target.hasAttribute("tabindex");
+  if (!hadTabIndex) target.setAttribute("tabindex", "-1");
+  target.focus();
+  if (!hadTabIndex) {
+    target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true });
+  }
+}
+
 function readDismissed(storage: StorageLike | null, key: string): boolean {
   try {
     return storage?.getItem(key) === "1";
@@ -247,12 +273,15 @@ export function BetaBanner({
     setDismissedKey(null);
   }
   const dismissed = dismissedKey === key || (banner !== null && readDismissed(store, key));
+  const [card, setCard] = useState<HTMLDivElement | null>(null);
   const dismiss = useCallback(() => {
+    if (card?.contains(card.ownerDocument.activeElement)) {
+      focusMainContent(card.ownerDocument);
+    }
     writeDismissed(store, key);
     setDismissedKey(key);
-  }, [store, key]);
+  }, [store, key, card]);
 
-  const [card, setCard] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!card) return;
     const release = reserveSpaceFor(card);

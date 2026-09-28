@@ -566,6 +566,7 @@ test("Escape leaves the banner alone while a dialog is open or the key was alrea
   await renderShownBanner();
   const dialog = document.createElement("div");
   dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("data-state", "open");
   document.body.appendChild(dialog);
   try {
     pressEscape();
@@ -581,6 +582,47 @@ test("Escape leaves the banner alone while a dialog is open or the key was alrea
   assert.ok(container.querySelector('[role="region"]'), "a handled Escape is not reused");
   pressEscape();
   assert.equal(container.querySelector('[role="region"]'), null);
+});
+
+test("Escape still dismisses the banner when a closed dialog is left in the DOM", async () => {
+  // react-medium-image-zoom (rendered by every MDX image) portals a
+  // <dialog role="dialog"> once an image has loaded and leaves it there
+  // whether or not it is zoomed, so OPEN_OVERLAY must not match it while closed.
+  await renderShownBanner();
+  const closedDialog = document.createElement("dialog");
+  closedDialog.setAttribute("role", "dialog");
+  closedDialog.setAttribute("aria-modal", "true");
+  document.body.appendChild(closedDialog);
+  try {
+    pressEscape();
+    assert.equal(
+      container.querySelector('[role="region"]'),
+      null,
+      "a closed dialog left in the DOM must not block Escape",
+    );
+  } finally {
+    closedDialog.remove();
+  }
+});
+
+test("dismissing while focus is inside the card moves focus to stable content, then drops the temporary tabindex", async () => {
+  const ndPage = document.createElement("article");
+  ndPage.id = "nd-page";
+  document.body.appendChild(ndPage);
+  try {
+    await renderShownBanner();
+    const button = container.querySelector('[role="region"] button') as HTMLButtonElement;
+    button.focus();
+    await act(async () => {
+      button.click();
+    });
+    assert.equal(document.activeElement, ndPage, "focus moves to stable content, not <body>");
+    assert.equal(ndPage.getAttribute("tabindex"), "-1");
+    ndPage.blur();
+    assert.equal(ndPage.hasAttribute("tabindex"), false, "the temporary tabindex does not linger");
+  } finally {
+    ndPage.remove();
+  }
 });
 
 test("the shown banner reserves its height as scroll padding and releases it on dismissal", async () => {
