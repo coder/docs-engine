@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { Tab } from "fumadocs-ui/components/tabs";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root, createRoot } from "react-dom/client";
 import { OSTab, detectOS } from "./os-tab.js";
 
 // These tests render OSTab against the real fumadocs-ui Tabs in a jsdom DOM
@@ -132,4 +132,62 @@ test("OSTab seeds the detected OS on a first visit with empty storage", async ()
     "Linux panel",
     `expected the seeded OS panel to be active, got: ${JSON.stringify(panelStates())}`,
   );
+});
+
+test("OSTab falls back to Linux when the visitor's OS can't be determined", async () => {
+  // Neither Windows, macOS, nor Linux match this UA, so detectOS returns
+  // undefined. Windows is listed first (and offered), so a plain "keep the
+  // default" would land on Windows; the explicit Linux fallback must win
+  // instead.
+  const platform = Object.getOwnPropertyDescriptor(window.navigator, "platform");
+  const userAgent = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+  Object.defineProperty(window.navigator, "platform", {
+    value: "FreeBSD amd64",
+    configurable: true,
+  });
+  Object.defineProperty(window.navigator, "userAgent", {
+    value: "Mozilla/5.0 (Fictional; FreeBSD amd64) SomeBrowser/1.0",
+    configurable: true,
+  });
+  try {
+    await renderOSTab(["Windows", "macOS", "Linux"]);
+    assert.equal(
+      window.sessionStorage.getItem("os"),
+      "linux",
+      "expected the undetectable OS to seed the Linux fallback",
+    );
+    assert.equal(
+      activePanelText(),
+      "Linux panel",
+      `expected the Linux fallback panel to be active, got: ${JSON.stringify(panelStates())}`,
+    );
+  } finally {
+    if (platform) Object.defineProperty(window.navigator, "platform", platform);
+    if (userAgent) Object.defineProperty(window.navigator, "userAgent", userAgent);
+  }
+});
+
+test("OSTab keeps its default when the OS can't be determined and Linux isn't offered", async () => {
+  const platform = Object.getOwnPropertyDescriptor(window.navigator, "platform");
+  const userAgent = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+  Object.defineProperty(window.navigator, "platform", {
+    value: "FreeBSD amd64",
+    configurable: true,
+  });
+  Object.defineProperty(window.navigator, "userAgent", {
+    value: "Mozilla/5.0 (Fictional; FreeBSD amd64) SomeBrowser/1.0",
+    configurable: true,
+  });
+  try {
+    await renderOSTab(["macOS", "Windows"]);
+    assert.equal(
+      window.sessionStorage.getItem("os"),
+      null,
+      "expected no seed when this set offers no Linux fallback",
+    );
+    assert.equal(activePanelText(), "macOS panel");
+  } finally {
+    if (platform) Object.defineProperty(window.navigator, "platform", platform);
+    if (userAgent) Object.defineProperty(window.navigator, "userAgent", userAgent);
+  }
 });

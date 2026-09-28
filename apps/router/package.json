@@ -2,14 +2,14 @@
   "name": "@coder/docs-router",
   "version": "0.0.0",
   "private": true,
-  "description": "The docs router: proxies each request to the version deployment the manifest names and serves /versions.json.",
+  "description": "The docs router: serves each version from the Blob archive the manifest names, and /versions.json.",
   "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test \"lib/**/*.test.ts\" \"*.test.ts\"",
+    "test": "node --import tsx --test \"lib/**/*.test.ts\"",
     "lint": "biome lint ."
   },
   "dependencies": {

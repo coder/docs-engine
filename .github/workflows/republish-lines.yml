@@ -24,6 +24,10 @@ on:
         description: Also republish every frozen tag (emergency only)
         type: boolean
         default: false
+      fresh_build_id:
+        description: New Next build id and a full upload for every ref republished
+        type: boolean
+        default: false
       max_parallel:
         description: Concurrent builds
         type: number
@@ -91,4 +95,5 @@ jobs:
     with:
       ref: ${{ matrix.ref }}
       force: ${{ inputs.tags }}
+      fresh_build_id: ${{ inputs.fresh_build_id }}
     secrets: inherit

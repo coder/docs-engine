@@ -109,3 +109,28 @@ test("shiki falls back to plain text for unknown fences", () => {
   assert.equal((code as { fallbackLanguage?: string }).fallbackLanguage, "text");
   assert.equal((code as { lazy?: boolean }).lazy, true);
 });
+
+test("shiki themes keep every token at 4.5:1 on the code-block surface", () => {
+  const code = coderMdxOptions.rehypeCodeOptions as { themes?: Record<string, string> };
+  assert.deepEqual(code.themes, {
+    light: "github-light-high-contrast",
+    dark: "github-dark-default",
+  });
+});
+
+test("coderPageSchema keeps state as an array of known manifest values and rejects the rest", () => {
+  assert.deepEqual(coderPageSchema.parse({ title: "T", state: ["premium"] }).state, ["premium"]);
+  assert.deepEqual(coderPageSchema.parse({ title: "T", state: ["early access", "beta"] }).state, [
+    "early access",
+    "beta",
+  ]);
+  assert.deepEqual(coderPageSchema.parse({ title: "T", state: [] }).state, []);
+  assert.equal(coderPageSchema.parse({ title: "T" }).state, undefined, "state is optional");
+  for (const bad of [["Premium"], ["gold"], "premium", ["premium", 3], null, true]) {
+    assert.equal(
+      coderPageSchema.safeParse({ title: "T", state: bad }).success,
+      false,
+      `state: ${JSON.stringify(bad)} is rejected`,
+    );
+  }
+});

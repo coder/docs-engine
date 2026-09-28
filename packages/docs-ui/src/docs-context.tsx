@@ -1,15 +1,22 @@
 "use client";
 
 import {
+  type DocsRenderContext,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
   parseDocsRenderContext,
-  type DocsRenderContext,
 } from "@coder/docs-config";
-import { createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  type ReactNode,
+  createContext,
+  isValidElement,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
 
 /**
- * Where the per-deployment render context comes from (decision: DOCS-770).
+ * Where the per-deployment render context comes from.
  * A static value serves the public site and the offline export (typically
  * `FAIL_CLOSED_DOCS_RENDER_CONTEXT`); the in-product embed passes a fetcher
  * over the deployment's existing authenticated API surface.
@@ -143,12 +150,8 @@ export function useDocsRenderContext(): DocsRenderContext | null {
 export function Premium({ children }: { children?: ReactNode }) {
   const ctx = useDocsRenderContext();
   const items = Array.isArray(children) ? children : [children];
-  const callouts = items.filter(
-    (child) => isValidElement(child) && child.type === PremiumCallout,
-  );
-  const body = items.filter(
-    (child) => !(isValidElement(child) && child.type === PremiumCallout),
-  );
+  const callouts = items.filter((child) => isValidElement(child) && child.type === PremiumCallout);
+  const body = items.filter((child) => !(isValidElement(child) && child.type === PremiumCallout));
   if (ctx?.license === "premium") return <>{body}</>;
   return (
     <PremiumNote>

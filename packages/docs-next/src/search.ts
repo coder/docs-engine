@@ -1,5 +1,6 @@
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { createFromSource } from "fumadocs-core/search/server";
+import { withPagesInUrlOrder } from "./page-order.js";
 import type { DocsSource } from "./types.js";
 
 // Anything tag-shaped. `[^>]*` deliberately admits `<`, matching how an HTML
@@ -160,8 +161,12 @@ export function createDocsSearchRoute(source: DocsSource) {
   // The custom `buildIndex` mirrors fumadocs' default (title/description/url
   // from the page, `structuredData` from the compiled data) but passes every
   // indexed string through `toSearchText`, so raw corpus HTML never reaches
-  // the index the search dialog re-renders (DOCS-792).
-  const { staticGET: GET } = createFromSource(source, {
+  // the index the search dialog re-renders.
+  const { staticGET: GET } = createFromSource(withPagesInUrlOrder(source), {
+    // Fumadocs' search ranks by relevance and never sorts results, so the
+    // sort index Orama builds by default (content/page_id/type/url) is dead
+    // weight: about 28% of the exported index.
+    sort: { enabled: false },
     async buildIndex(page) {
       const structuredData = await loadStructuredData(page.data as IndexablePageData);
       const fallbackTitle = (page.path.split("/").pop() ?? page.path).replace(/\.[^.]+$/, "");

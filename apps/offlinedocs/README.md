@@ -1,6 +1,6 @@
 # @coder/offlinedocs
 
-The offline docs app: a Next.js app that consumes the `@coder/*` engine packages end to end and builds a static export (DOCS-788).
+The offline docs app: a Next.js app that consumes the `@coder/*` engine packages end to end and builds a static export.
 It renders exactly one version from a local tree or a single ref, which is the offline-export target's shape; the multi-version public site is its own app.
 
 ## How it builds
@@ -25,7 +25,7 @@ DOCS_ROOT=~/git/coder/coder/docs pnpm build   # the real corpus
 pnpm build                                    # the fixture (offline, what CI runs)
 ```
 
-The `DOCS_REPO` path uses an explicit `main` ref for now; it switches to `createGitRefsProviderFromContent` once coder/coder ships `docs/versions.json` (refer to DOCS-773).
+The `DOCS_REPO` path uses an explicit `main` ref for now; it switches to `createGitRefsProviderFromContent` once coder/coder ships `docs/versions.json`.
 
 ## Markdown twins and llms.txt
 
@@ -57,6 +57,10 @@ The policy has no `default-src`, so `script-src` alone does not restrict other r
 `pnpm --filter @coder/offlinedocs csp:check` (wired into CI after the build) parses every `out/**/*.html`, extracts each `<script>`, and asserts it is covered by the configured `script-src` — an `'unsafe-inline'` grant, a matching `'sha256-...'` hash, or a same-origin `src` — so a future Next.js or fumadocs upgrade that adds a new inline or off-origin script fails the check instead of silently changing what the CSP protects.
 apps/docs ships the same CSP shape and runs the same check: `pnpm --filter @coder/docs-site csp:check` calls this app's `scripts/csp-check.mjs` against its own `out/` and `vercel.json` (`node scripts/csp-check.mjs [appDir]` takes the target app directory as an optional argument, defaulting to this app), so both apps stay covered without duplicating the checker.
 If Next.js ever exposes a way to move the flight payload out of inline scripts, or the export starts emitting a small, stable set of inline scripts, tighten the policy to `'self'` plus their `'sha256-...'` hashes (the check already accepts a hash-based `script-src`, no code change needed) and drop `'unsafe-inline'`.
+
+Previewing this app through the Coder workspace-app proxy, or on a mobile device, must use the static export (`pnpm build`, then serve the `out/` directory) rather than `pnpm dev`.
+Next's Turbopack dev server evaluates every module with `eval()` as part of loading it (confirmed against the pinned Next 16.3.4 by inspecting a served dev chunk), and the proxy's CSP has no `'unsafe-eval'` in `script-src`, so the browser blocks that call and the page never hydrates.
+The static export contains no `eval`, and `csp:check` (above) already verifies the export renders correctly under that same CSP.
 
 ## Pull request previews
 
