@@ -167,3 +167,63 @@ test("DocsShell renders no link to the main site without homeUrl", () => {
   assert.doesNotMatch(out, /coder\.com/);
   assert.doesNotMatch(out, /opens the main site/);
 });
+
+// `out` is fumadocs' server-rendered markup (see the file header on why this
+// suite renders with `renderToStaticMarkup` rather than mounting into jsdom);
+// parsing it with the real DOMParser gives a live DOM to query rather than
+// pattern-matching the markup as text.
+function iconLinks(out: string): HTMLAnchorElement[] {
+  const doc = new DOMParser().parseFromString(out, "text/html");
+  return [...doc.querySelectorAll<HTMLAnchorElement>("a[aria-label]")];
+}
+
+test("DocsShell's icon bar carries every social link, each opening a new tab", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource}>
+      <p>page content</p>
+    </DocsShell>,
+  );
+  const links = iconLinks(out);
+  for (const [name, href] of [
+    ["GitHub", "https://github.com/coder/coder"],
+    ["X", "https://twitter.com/coderhq"],
+    ["LinkedIn", "https://www.linkedin.com/company/coderhq/"],
+    ["Discord", "https://cdr.co/discord-t4v3GFQdEF"],
+    ["YouTube", "https://www.youtube.com/channel/UCWexK_ECcUU3vEIdb-VYkfw"],
+  ]) {
+    const link = links.find((l) => l.getAttribute("aria-label") === `${name} (opens in a new tab)`);
+    assert.ok(link, `${name} is in the icon bar`);
+    assert.equal(link.getAttribute("href"), href);
+    assert.equal(link.getAttribute("target"), "_blank");
+    assert.equal(link.getAttribute("rel"), "noreferrer noopener");
+    const svg = link.querySelector("svg");
+    assert.equal(svg?.getAttribute("aria-hidden"), "true", "the glyph is decorative");
+    assert.equal(link.querySelector("img"), null);
+    assert.equal(link.getAttribute("style"), null);
+  }
+  assert.ok(
+    !links.some((l) => l.getAttribute("aria-label") === "Coder home"),
+    "no home mark without homeUrl",
+  );
+});
+
+test("DocsShell leads the icon bar with Coder's mark to homeUrl, in this tab", () => {
+  const out = renderToStaticMarkup(
+    <DocsShell source={mockSource} homeUrl="https://coder.com/">
+      <p>page content</p>
+    </DocsShell>,
+  );
+  const links = iconLinks(out);
+  const home = links.find((l) => l.getAttribute("aria-label") === "Coder home");
+  assert.ok(home, "the icon bar carries the home mark");
+  assert.equal(home.getAttribute("href"), "https://coder.com/");
+  assert.equal(home.getAttribute("target"), null);
+  const svg = home.querySelector("svg");
+  assert.equal(svg?.getAttribute("fill"), "currentColor");
+  assert.equal(svg?.getAttribute("aria-hidden"), "true");
+  assert.ok(
+    links.indexOf(home) <
+      links.findIndex((l) => l.getAttribute("aria-label")?.startsWith("GitHub")),
+    "the home mark comes before GitHub",
+  );
+});

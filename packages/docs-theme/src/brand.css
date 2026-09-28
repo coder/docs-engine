@@ -352,6 +352,14 @@ samp {
   background-color: transparent;
 }
 
+/* A full-height rule parts the icon links from the theme switch. */
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-theme-toggle] {
+  align-self: stretch;
+  border-inline-start: 1px solid var(--color-fd-border);
+  border-radius: 0;
+  padding-inline-start: 0.25rem;
+}
+
 /*
  * Page footer navigation (the previous/next "next up" cards at the end of a
  * page) is separated from the article with extra top spacing and a divider

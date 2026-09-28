@@ -16,7 +16,7 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   `options.theme` is forwarded verbatim to the underlying provider's `theme` prop (fumadocs supports at least `enabled`, `storageKey`, and `nonce`), letting a host disable the theme layer, namespace its `localStorage` key, or add a CSP nonce.
   `options.provider` replaces the fumadocs Next.js `RootProvider` with another component (for example `fumadocs-ui/provider/base`), for a non-Next host.
   This field is honoured by `DocsProvider` only (refer to the "Non-Next host" example below); `DocsShell`'s `providerOptions` rejects it, both as a type error and at runtime.
-- `createBaseOptions(overrides?)` returns the Fumadocs `BaseLayoutProps` for the nav: the Coder brand mark, the "Coder Docs" title, and the `coder/coder` GitHub link.
+- `createBaseOptions(overrides?)` returns the Fumadocs `BaseLayoutProps` for the nav: the Coder brand mark, the "Coder Docs" title, and the icon bar's social links (`socialLinkItems()`: the `coder/coder` GitHub repository, then X, LinkedIn, Discord, and YouTube as coder.com's footer lists them), each opening in a new tab with an accessible name that says so.
   Any top-level key in `overrides` wins over the defaults.
 - `baseOptions()` is `createBaseOptions()` with no overrides.
 - `DisplayPreferencesScript` is a tiny inline script for each root layout's `<head>`.
@@ -32,6 +32,7 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
 - `DocsShell({ source, children, options?, sidebarBanner?, topBanner?, copyrightYear?, homeUrl?, context?, providerOptions? })` composes `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the `@coder/docs-ui` `Copyright` notice in the sidebar footer.
   `sidebarBanner` fills the top of the sidebar, above the nav tree: the slot the version switcher goes in.
   `homeUrl` (for example `https://coder.com/`) adds a link back to the main site above the copyright notice, labelled with the URL's host and opening in the same tab; the footer slot renders in the desktop sidebar and the mobile drawer alike.
+  It also leads the icon bar with Coder's shorthand mark linking to the same URL in the same tab (`homeLinkItem`), with the accessible name "Coder home".
   Unset, no link renders, which is what the offline export and a preview want; the header mark links to the docs home either way.
   `providerOptions` is forwarded to `DocsProvider`'s `options`; refer to `DocsProvider` above.
   It does NOT render `<html>`/`<body>`.
