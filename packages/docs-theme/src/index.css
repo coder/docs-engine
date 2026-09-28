@@ -180,6 +180,12 @@ a.docs-state-pill:focus-visible {
   height: auto;
 }
 
+/* Coder's mark has no intrinsic size, and its glyph is wide and short, so it gets a width near the social marks'. */
+:is(#nd-sidebar, #nd-sidebar-mobile) a > .docs-social-icon.docs-coder-mark {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .docs-social-icon) {
     transition-property: background-color, color;

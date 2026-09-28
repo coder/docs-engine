@@ -21,7 +21,7 @@ export function socialLinkItems(): LinkItemType[] {
 
 /**
  * The icon bar's way back to the main site: Coder's shorthand mark, in this
- * tab, unlike the social links beside it.
+ * tab, unlike the social links beside it, and drawn in the same round button.
  */
 export function homeLinkItem(href: string): LinkItemType {
   return {
@@ -29,7 +29,7 @@ export function homeLinkItem(href: string): LinkItemType {
     url: href,
     text: "Coder home",
     label: "Coder home",
-    icon: <CoderMark />,
+    icon: <CoderMark className="docs-social-icon docs-coder-mark" />,
     external: false,
   };
 }

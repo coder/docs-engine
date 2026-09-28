@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CODER_SOCIAL_LINKS, CoderMark } from "@coder/docs-ui";
+import { renderToFragment } from "../test/dom.js";
 import { homeLinkItem, socialLinkItems } from "./base-options.js";
 
 test("the social links follow coder.com's footer, GitHub first", () => {
@@ -35,4 +36,12 @@ test("the home item is Coder's mark, in this tab, named for where it goes", () =
   assert.equal(item.external, false);
   assert.equal(item.label, "Coder home");
   assert.equal((item.icon as { type?: unknown }).type, CoderMark);
+});
+
+test("the home mark is drawn in the same round button as the social links", () => {
+  const item = homeLinkItem("https://coder.com/");
+  if (item.type !== "icon") throw new Error("expected an icon item");
+  const svg = renderToFragment(item.icon).querySelector("svg");
+  assert.ok(svg?.classList.contains("docs-social-icon"), "shares the social icons' button styling");
+  assert.equal(svg?.getAttribute("aria-hidden"), "true");
 });
