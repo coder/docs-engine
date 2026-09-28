@@ -450,7 +450,8 @@ export async function syncDocSource(
       `@coder/docs-build: refusing to sync into contentDir ${JSON.stringify(contentDir)}; pass a dedicated content directory`,
     );
   }
-  const baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
+  let baseUrl = options.baseUrl ?? "";
+  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
   const imageRemote = options.imageRemote ?? "";
   const clean = options.clean ?? true;
   const strict = options.strict ?? true;

@@ -78,7 +78,7 @@ export function isJavaScriptScriptType(type) {
  */
 export function extractScripts(html) {
   const scripts = [];
-  const scriptTag = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  const scriptTag = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
   let match = scriptTag.exec(html);
   while (match !== null) {
     const [, attrs, body] = match;

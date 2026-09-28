@@ -28,7 +28,7 @@ export function slugSegment(seg: string): string {
   const s = seg
     .replace(/\.md$/i, "")
     .replace(/[^a-zA-Z0-9_]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-|-$/g, "");
   return s || "page";
 }
 
@@ -83,7 +83,7 @@ interface LineInfo {
 
 // Track fenced-code state one line at a time; stepFence adds blockquote awareness.
 function fenceScan(line: string, state: FenceState): FenceScan {
-  const match = /^(\s*)(```+|~~~+)(\s*)([^\s`]*)(.*)$/.exec(line);
+  const match = /^(\s*)(```+|~~~+)(\s*)([^\s`]*)([\s\S]*)$/.exec(line);
   if (!match) return { match: null, opening: false, next: state };
   if (!state.inFence) {
     const marker = match[2] as string;
@@ -264,11 +264,11 @@ export function normalizeFences(content: string): string {
 
 // Rewrite Coder "## Step N: Title" headings into Fumadocs' "## Title [step]" form.
 export function normalizeStepHeadings(content: string): string {
-  const stepHeading = /^(#{1,6})[ \t]+Step[ \t]+\d+:[ \t]*(.*?)[ \t]*$/i;
+  const stepHeading = /^(#{1,6})[ \t]+Step[ \t]+\d+:(.*)$/i;
   return mapLines(content, (line, info) => {
     if (!info.prose) return line;
     const m = stepHeading.exec(line);
-    return m ? `${m[1]} ${m[2]} [step]` : line;
+    return m ? `${m[1]} ${(m[2] as string).trim()} [step]` : line;
   });
 }
 

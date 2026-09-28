@@ -145,6 +145,11 @@ test("baseUrl prefixes inter-doc links but not root-absolute image paths", async
   assert.match(admin, /\[logo\]\(\/images\/logo\.svg\)/);
 });
 
+test("baseUrl drops every trailing slash", async () => {
+  await syncDocSource(source(), { contentDir, publicDir, baseUrl: "/@2.19//" });
+  assert.match(await read("index.md"), /\[admin\]\(\/@2\.19\/admin\)/);
+});
+
 test("rootTitle overrides the extracted title of the root page", async () => {
   await syncDocSource(source(), { contentDir, publicDir, rootTitle: "Home" });
   const index = await read("index.md");
