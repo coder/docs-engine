@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { type ManifestReader, lineKey, parseManifestItems } from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
 
@@ -100,12 +100,13 @@ const storeWithoutNotFound = Object.fromEntries(
 
 function handlerWith(
   getter = fakeGet(store),
-  overrides: { reader?: ManifestReader; basePath?: string } = {},
+  overrides: { reader?: ManifestReader; basePath?: string; headersTimeoutMs?: number } = {},
 ) {
   const handler = createArchiveHandler({
     getReader: () => overrides.reader ?? reader,
     get: () => getter.get,
     basePath: overrides.basePath,
+    headersTimeoutMs: overrides.headersTimeoutMs,
   });
   return { handler, calls: getter.calls };
 }
@@ -429,4 +430,91 @@ test("a manifest failure degrades to the same 503", async () => {
   const response = await handler(new Request("https://docs.example/@2.36/admin/"));
   assert.equal(response.status, 503);
   assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test("a store that never answers is given up on after the headers timeout, with the same 503", async () => {
+  const signals: AbortSignal[] = [];
+  const hanging = {
+    get: ((_pathname: string, options: { abortSignal: AbortSignal }) => {
+      signals.push(options.abortSignal);
+      return new Promise(() => {});
+    }) as never,
+    calls: [],
+  };
+  const error = mock.method(console, "error", () => {});
+  try {
+    const { handler } = handlerWith(hanging, { headersTimeoutMs: 20 });
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    // The read the router gave up on is cancelled, not left running.
+    assert.equal(signals[0]?.aborted, true);
+    assert.equal(error.mock.callCount(), 1);
+  } finally {
+    error.mock.restore();
+  }
+});
+
+test("the headers timeout never cuts off a body that is still streaming", async () => {
+  const signals: AbortSignal[] = [];
+  let push: ((chunk: string) => void) | undefined;
+  let end: (() => void) | undefined;
+  const slowBody = {
+    get: (async (_pathname: string, options: { abortSignal: AbortSignal }) => {
+      signals.push(options.abortSignal);
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          push = (chunk) => controller.enqueue(new TextEncoder().encode(chunk));
+          end = () => controller.close();
+        },
+      });
+      return { statusCode: 200, stream, blob: { contentType: "text/html", etag: '"e1"' } };
+    }) as never,
+    calls: [],
+  };
+  const { handler } = handlerWith(slowBody, { headersTimeoutMs: 20 });
+  const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+  assert.equal(response.status, 200);
+  push?.("<html>");
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(signals[0]?.aborted, false);
+  push?.("</html>");
+  end?.();
+  assert.equal(await response.text(), "<html></html>");
+});
+
+test("a client that disconnects cancels the store read and gets the 503 without an unhandled error", async () => {
+  const signals: AbortSignal[] = [];
+  const honouring = {
+    get: ((_pathname: string, options: { abortSignal: AbortSignal }) => {
+      signals.push(options.abortSignal);
+      return new Promise((_, reject) => {
+        options.abortSignal.addEventListener("abort", () => reject(options.abortSignal.reason));
+      });
+    }) as never,
+    calls: [],
+  };
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  const error = mock.method(console, "error", () => {});
+  try {
+    const client = new AbortController();
+    const { handler } = handlerWith(honouring, { headersTimeoutMs: 1_000 });
+    const pending = handler(
+      new Request("https://docs.example/@2.36/admin/", { signal: client.signal }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    client.abort();
+    const response = await pending;
+    assert.equal(response.status, 503);
+    assert.equal(signals[0]?.aborted, true);
+    // Not reported as a store failure: the client cancelled the read.
+    assert.equal(error.mock.callCount(), 0);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    error.mock.restore();
+    process.off("unhandledRejection", onUnhandled);
+  }
 });
