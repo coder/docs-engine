@@ -529,3 +529,17 @@ samp {
   font-size: 0.6875rem;
   color: var(--color-fd-muted-foreground);
 }
+
+[data-sidebar-panel].opacity-0 {
+  visibility: hidden;
+  transition-property: opacity, visibility;
+}
+
+.group\/heading > button:focus-visible {
+  opacity: 1;
+}
+
+#nd-sidebar[data-collapsed="true"]:not([data-hovered="true"]) {
+  visibility: hidden;
+  transition-property: width, inset-block, transform, translate, background-color, visibility;
+}
