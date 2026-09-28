@@ -153,21 +153,11 @@ export function VersionSwitcher({
     setOpen(next);
     if (!next) setQuery("");
   };
-  const onQuery = (value: string) => {
-    setQuery(value);
-    if (value.trim() === "") return;
-    const withTags = filterVersionSwitcherOptions(options, value).filter(
-      (option) => option.tags?.length,
-    );
-    if (withTags.length === 0) return;
-    setToggled((previous) => {
-      const next = new Map(previous);
-      for (const option of withTags) next.set(option.id, true);
-      return next;
-    });
-  };
+  const onQuery = (value: string) => setQuery(value);
   const isExpanded = (option: VersionSwitcherOption) =>
-    toggled.get(option.id) ?? holdsCurrent(option);
+    query.trim() !== "" && option.tags?.length
+      ? true
+      : (toggled.get(option.id) ?? holdsCurrent(option));
   const toggle = (option: VersionSwitcherOption) =>
     setToggled((previous) => new Map(previous).set(option.id, !isExpanded(option)));
 

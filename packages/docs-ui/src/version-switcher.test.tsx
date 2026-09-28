@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root, createRoot } from "react-dom/client";
 import { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";
 
 // Rendered against a jsdom DOM (set up by test/jsdom-setup.mjs). VersionSwitcher
@@ -182,15 +182,17 @@ test("VersionSwitcher search filters lines and tags and expands a matching tag's
   assert.deepEqual(visibleHrefs(), []);
   assert.match(content().textContent ?? "", /No matching versions/);
   await type("");
-  assert.deepEqual(visibleHrefs(), [
-    "/",
-    "/@2.36",
-    "/@2.36.4",
-    "/@2.36.3",
-    "/@2.35",
-    "/@2.35.7",
-    "/@main",
-  ]);
+  assert.deepEqual(visibleHrefs(), ["/", "/@2.36", "/@2.36.4", "/@2.36.3", "/@2.35", "/@main"]);
+});
+
+test("VersionSwitcher clears search-driven expansion once the field empties", async () => {
+  await render(grouped);
+  await openPopover();
+  await type("2");
+  await type("");
+  assert.equal(toggle("v2.37 tags").getAttribute("aria-expanded"), "false");
+  assert.equal(toggle("v2.36 tags").getAttribute("aria-expanded"), "true");
+  assert.equal(toggle("v2.35 tags").getAttribute("aria-expanded"), "false");
 });
 
 test("VersionSwitcher arrow keys move focus through the search field and visible entries", async () => {
