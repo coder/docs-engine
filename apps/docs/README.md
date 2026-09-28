@@ -356,7 +356,9 @@ The publisher's workflow is the only place that sets it: a preview and the offli
 
 `DOCS_ANALYTICS=1` (or `true`) loads coder.com's consent manager (Osano) and Google Tag Manager (`GTM-NLLNT3K`) on every page, and adds a "Cookie preferences" control to the sidebar footer that reopens Osano's drawer.
 Unset, which is every preview, local build, and the offline export (a separate app that never renders these tags), the pages carry none of it.
-The publisher's workflow reads it from the `DOCS_ANALYTICS` repository variable; the stitched deployment reads it from the `coder-docs` project's production environment; the router reads its own `DOCS_ANALYTICS` at runtime for the archive's `Content-Security-Policy`.
+The publisher's workflow reads it from the `DOCS_ANALYTICS` repository variable, which controls what each build embeds in its pages.
+The router reads its own `DOCS_ANALYTICS` at runtime for the archive's `Content-Security-Policy`, and coder.com's `next.config.js` restates that policy for `/beta-docs`, replacing the router's header, so it needs the same origins.
+The `coder-docs` Vercel project's own `DOCS_ANALYTICS` only reaches that project's PR previews, since it no longer serves the public site (see "Serving through coder.com").
 
 The order matches coder.com's, with one deliberate difference:
 
@@ -371,7 +373,9 @@ A reader who never chooses, or who denies, sends one request to `cmp.osano.com` 
 With the flag on, `script-src` needs Osano, GTM, and every vendor GTM-NLLNT3K's tags inject, listed in `ANALYTICS_SCRIPT_ORIGINS`.
 That list is a measurement of one container at one point in time, so it drifts as Marketing changes the tags in GTM-NLLNT3K; its docstring describes how to re-derive it, and calls out `cdn.jsdelivr.net` as the entry that weakens the policy most.
 The router's archive responses switch to that policy while its own `DOCS_ANALYTICS` is on.
-`vercel.json` cannot vary by environment, so the stitched deployment always ships the policy for the flag off, and a test pins it to `DOCS_CONTENT_SECURITY_POLICY`; turning the tags on there means shipping `docsContentSecurityPolicy({ analytics: true })` in `vercel.json` (or moving the project to a programmatic `vercel.ts`) once security has signed off on the origins.
+`vercel.json` cannot vary by environment, so the `coder-docs` project, which now builds only PR previews of this export, always ships the policy for the flag off, and a test pins it to `DOCS_CONTENT_SECURITY_POLICY`.
+Turning the tags on for those previews means shipping `docsContentSecurityPolicy({ analytics: true })` in `vercel.json` (or moving the project to a programmatic `vercel.ts`) once security has signed off on the origins.
+This has no effect on the public site, which the router serves and gates separately, above.
 coder.com's `next.config.js` restates the `/beta-docs` policy (step 5 of the cutover checklist) and must carry the same origins.
 
 ### The beta banner
