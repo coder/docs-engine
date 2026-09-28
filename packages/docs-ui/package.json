@@ -7,7 +7,12 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "files": ["dist"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -18,9 +23,13 @@
   "dependencies": {
     "@coder/docs-config": "workspace:*",
     "@phosphor-icons/react": "2.1.10",
+    "fumadocs-core": "catalog:",
     "fumadocs-ui": "catalog:"
   },
-  "peerDependencies": { "react": ">=19", "react-dom": ">=19" },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
   "devDependencies": {
     "@types/mdx": "2.0.14",
     "@types/node": "^22",

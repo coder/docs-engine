@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
+import { renderToFragment } from "../test/dom.js";
 import { DocsArticle } from "./article.js";
 import { createDocsPage } from "./page.js";
-import type { DocsSource } from "./types.js";
+import { DocsShell } from "./shell.js";
+import type { DocsPageData, DocsSource } from "./types.js";
 
 // A minimal Fumadocs loader stand-in: only the members `generateMetadata`
 // reads. The factory is not run against a real Next runtime, so only the
@@ -33,7 +36,7 @@ test("a page renders through DocsArticle with its own data", async () => {
   // The route's element tree is inspected without rendering it (the MDX body
   // is a stand-in): the page must be `DocsArticle`, which is where Fumadocs'
   // `DocsPage` gets the shared TOC options and slots (refer to
-  // `article.test.ts`), fed the page's data.
+  // `article.test.tsx`), fed the page's data.
   const { Page } = createDocsPage(mockSource(["admin", "users"]));
   const element = (await Page({ params: Promise.resolve({ slug: ["admin", "users"] }) })) as {
     type: unknown;
@@ -53,4 +56,30 @@ test("the twin of the home page is index.md, and the base path is optional", asy
     (await metadataFor(["admin", "users"])).alternates?.types?.["text/markdown"],
     "/admin/users.md",
   );
+});
+
+// A real loader over two pages, rendered inside the shell (`DocsPage` needs
+// its layout contexts) and parsed by the jsdom test/jsdom-setup.mjs installs.
+const body = () => <p>page content</p>;
+const files: VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[] = [
+  {
+    type: "page",
+    path: "admin/users.md",
+    data: { title: "Users", body, toc: [], state: ["premium", "beta"] },
+  },
+  { type: "page", path: "admin/licensing.md", data: { title: "Licensing", body, toc: [] } },
+];
+
+test("a root-served page links its state pills without a version prefix, to pages the site holds", async () => {
+  const source: DocsSource = loader({ baseUrl: "/", source: { files } });
+  const { Page } = createDocsPage(source);
+  const page = await Page({ params: Promise.resolve({ slug: ["admin", "users"] }) });
+  const root = renderToFragment(<DocsShell source={source}>{page}</DocsShell>);
+  const pills = root.querySelector("h1")?.nextElementSibling;
+  assert.equal(pills?.getAttribute("data-state-pills"), "title");
+  const premium = pills?.querySelector('[data-state="premium"]');
+  assert.equal(premium?.tagName, "A");
+  assert.equal(premium?.getAttribute("href"), "/admin/licensing");
+  const beta = pills?.querySelector('[data-state="beta"]');
+  assert.equal(beta?.tagName, "SPAN", "the site holds no feature-stages page");
 });
