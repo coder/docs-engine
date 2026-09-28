@@ -542,7 +542,7 @@ samp {
   text-overflow: clip;
 }
 
-:is(#nd-sidebar, #nd-subnav, #nd-page) button.border {
+:is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav, #nd-page) button.border {
   border-color: var(--docs-control-border);
 }
 
