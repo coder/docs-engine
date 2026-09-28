@@ -37,8 +37,9 @@ export function tagKey(id: string): string {
 }
 
 /**
- * Where a version is served from: an https origin (a Vercel deployment) or an
- * origin plus the immutable archive prefix (`https://<store>/versions/2.36/<sha>`).
+ * Where a version is served from: a Blob store origin plus the immutable archive
+ * prefix (`https://<store>/versions/2.36/<sha>`). Any other https origin still
+ * parses, so an old item stays readable; the router treats it as unpublished.
  * No trailing slash, query, fragment, or empty path segment, so the router can
  * append the request path directly.
  */

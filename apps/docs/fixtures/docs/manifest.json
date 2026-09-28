@@ -7,7 +7,8 @@
       "path": "./admin/index.md",
       "children": [
         { "title": "Users", "path": "./admin/users.md", "state": ["premium"] },
-        { "title": "Configuration reference", "path": "./admin/reference.md" }
+        { "title": "Configuration reference", "path": "./admin/reference.md" },
+        { "title": "Licensing", "path": "./admin/licensing.md" }
       ]
     }
   ]

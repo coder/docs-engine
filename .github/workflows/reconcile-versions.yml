@@ -6,6 +6,13 @@
 # its release branches advance on plenty of non-docs commits, so a raw sha
 # comparison would dispatch a rebuild of identical documentation every hour.
 #
+# A line or `main` built by an older engine commit is republished too when
+# the engine diff since then touches built output (see ENGINE_OUTPUT_PATHS in
+# reconcile.mjs), so an engine merge rolls out over the following hours:
+# `main` and the mainline line first, then the other lines, newest first,
+# inside the same per-run cap. Tags are never republished for the engine;
+# republish-lines.yml with `tags: true` is the manual path for that.
+#
 # The first step checks the publishing configuration before anything runs:
 # the manifest read needs the `docs-publish` environment's Vercel token and
 # store ids, and every hourly run of the four days before this check existed
@@ -29,7 +36,7 @@ on:
         type: boolean
         default: true
       max_dispatch:
-        description: Publishes to start this run (main and lines first, then tags, newest first); 0 for no cap
+        description: Publishes to start this run (main and the mainline first, then lines, tags, and engine-only republishes, newest first); 0 for no cap
         type: number
         default: 4
 
@@ -55,6 +62,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          # The engine diff since each version's recorded engine commit needs history.
+          fetch-depth: 0
       - name: Validate the publishing configuration
         id: config
         env:
@@ -221,7 +230,7 @@ jobs:
         if: github.event_name == 'schedule' || inputs.dispatch
         env:
           GH_TOKEN: ${{ github.token }}
-          # The capped, ordered slice of `publish`; the rest is reported on
+          # The capped, ordered slice of `publish` and `republish`; the rest is reported on
           # the tracking issue and picked up by later runs.
           PUBLISH: ${{ steps.drift.outputs.dispatch }}
         run: |

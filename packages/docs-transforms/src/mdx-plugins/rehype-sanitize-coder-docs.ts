@@ -33,7 +33,7 @@
 // deleted.
 
 import { randomUUID } from "node:crypto";
-import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
+import { type Schema, defaultSchema, sanitize } from "hast-util-sanitize";
 import type { HastNode } from "./rehype-step-toc-numbers.js";
 
 // Node types that `rehype-raw` must pass through (see `mdx-config.ts`, which
@@ -148,7 +148,7 @@ export const coderSanitizeSchema: Schema = {
     ],
     source: ["src", "srcSet", "sizes", "media", "type"],
     track: ["src", "srcLang", "kind", "label", "default"],
-    // The var marker (also DOCS-768) stays span-scoped: unlike the gating
+    // The var marker stays span-scoped: unlike the gating
     // attributes it has no fail-closed CSS backstop to feed, and Var renders
     // content rather than hiding it.
     span: [...(defaultSchema.attributes?.span ?? []), "dataVar"],
@@ -318,7 +318,11 @@ const TRUSTED_NAME_PROP = "dataCoderTrustedName";
 const NAME_FRAGMENT_TAGS = new Set(["a"]);
 
 function isNameFragmentTarget(node: HastNode): boolean {
-  return node.type === "element" && typeof node.tagName === "string" && NAME_FRAGMENT_TAGS.has(node.tagName);
+  return (
+    node.type === "element" &&
+    typeof node.tagName === "string" &&
+    NAME_FRAGMENT_TAGS.has(node.tagName)
+  );
 }
 
 // Keyed into `file.data` so the token set by the (pre-`rehype-raw`) protect
@@ -445,7 +449,11 @@ function restoreProperty(
   delete properties[stashKey];
 }
 
-function restoreTrustedProperties(node: HastNode, token: string | undefined, restoredValues: Set<string>): void {
+function restoreTrustedProperties(
+  node: HastNode,
+  token: string | undefined,
+  restoredValues: Set<string>,
+): void {
   if (node.type === "element" && node.properties) {
     const properties = node.properties as Record<string, unknown>;
     restoreProperty(properties, TRUSTED_ID_PROP, "id", token, restoredValues);
@@ -490,7 +498,11 @@ function restoreTrustedProperties(node: HastNode, token: string | undefined, res
 // the `<a>`'s `name` reuses the div's already-claimed `id` value, so a
 // `#fragment` rewrite lands on the same string an id lookup would find first
 // per the HTML standard, rather than inverting that precedence.
-function dedupeRawTargets(rawTargets: RawTarget[], prefix: string, claimed: Set<string>): Map<string, string> {
+function dedupeRawTargets(
+  rawTargets: RawTarget[],
+  prefix: string,
+  claimed: Set<string>,
+): Map<string, string> {
   const rawTargetsByBare = new Map<string, string>();
   for (const target of rawTargets) {
     let finalValue = rawTargetsByBare.get(target.bare);
@@ -561,7 +573,8 @@ function rewriteDanglingFragmentLinks(
     }
   }
   if (Array.isArray(node.children)) {
-    for (const child of node.children) rewriteDanglingFragmentLinks(child, rawTargetsByBare, liveTargets);
+    for (const child of node.children)
+      rewriteDanglingFragmentLinks(child, rawTargetsByBare, liveTargets);
   }
 }
 

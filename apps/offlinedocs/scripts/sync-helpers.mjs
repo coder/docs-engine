@@ -5,7 +5,7 @@
 /**
  * Strip URL userinfo (`user:token@`) from a repo URL before it reaches any
  * console output or error message, so a token-in-URL setup never leaks to
- * build logs (DOCS-832).
+ * build logs.
  *
  * @param {string} repo - a git URL or a local path
  * @returns {string} the same value with any credentials removed
@@ -25,7 +25,7 @@ export function redactRepoUrl(repo) {
 
 /**
  * Derive a `sourceLink` callback from the actual DOCS_REPO value instead of
- * hardcoding github.com/coder/coder (DOCS-841). Only github.com repo URLs
+ * hardcoding github.com/coder/coder. Only github.com repo URLs
  * (https or scp-like ssh) produce blob links; anything else — a fork host, a
  * local clone path, the fixture repo — returns undefined so the sync omits
  * sourceLink, matching the DOCS_ROOT branch.
@@ -47,7 +47,7 @@ export function githubBlobSourceLink(repo, ref) {
 /**
  * Refuse to build the fixture corpus on a deploy: with VERCEL set, a missing
  * DOCS_REPO/DOCS_ROOT must fail the build instead of silently publishing the
- * placeholder site (DOCS-842).
+ * placeholder site.
  *
  * @param {Record<string, string | undefined>} env - process.env
  */
