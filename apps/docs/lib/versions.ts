@@ -3,7 +3,7 @@ import { singleVersionFromEnv } from "../scripts/single-version.mjs";
 import { scopeVersionsForEnv } from "../scripts/version-scope.mjs";
 
 // The deploy-config version list: the sanctioned override path until
-// coder/coder ships docs/versions.json (refer to DOCS-773). The mainline
+// coder/coder ships docs/versions.json. The mainline
 // release is `latest` and serves at the site root; `main` is the development
 // preview under /@main. Adding a version means adding an entry here and a
 // collection slot in source.config.ts. Release TAGS are used rather than release/*

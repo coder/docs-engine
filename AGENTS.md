@@ -1,0 +1,139 @@
+# Agent instructions for docs-engine
+
+This file is for AI coding agents working in this repository, and for the people directing them.
+It records the conventions, constraints, and review feedback that apply to every change, so the same feedback never has to be given twice.
+Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for what the engine is and how it fits together.
+
+## What this repository is
+
+- The rendering engine for Coder's documentation, published as the `@coder/*` packages under `packages/` and deployed by the apps under `apps/`.
+- The documentation content lives in `coder/coder` under `docs/`, not here. Content fixes go to that repository.
+- `apps/docs` is the public docs site (served at `coder.com/beta-docs`), `apps/router` serves the per-version archive, and `apps/offlinedocs` is the offline export.
+
+## Hard constraints
+
+- The repository is private. Never publish a package to the public npm registry.
+- The public site's Content Security Policy is `script-src 'self' 'unsafe-inline'`. Adding any third-party origin (script, frame, or connect) needs sign-off from Security (Lisa or JD). Write such a change behind a flag and mark it "needs security sign-off" in the PR.
+- No layout shift. Any change to the page chrome must keep cumulative layout shift at 0 through load, hydration, hover, and toggling.
+- The site is served under a base path in production (`/beta-docs`, and `/beta-docs/@vX.Y` for archived versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
+- Never import a client component into `apps/docs/lib/sources.ts`, and keep the generated-collection imports after the package imports there. Doing otherwise once doubled a 60 MB server chunk.
+- Public docs use the Coder brand palette (brand.coder.com/brand). In-product docs may use Coder Kit tokens instead.
+
+## Working in the repository
+
+- Never commit on `main`. Use one git worktree per branch, under `.worktrees/<branch-name>`, with branches named `vigilante/<topic>`.
+- Set up with `pnpm install --frozen-lockfile`, then `pnpm turbo run build --filter='./packages/*'`. Apps consume the packages' built `dist/`, so rebuild a package after changing it before testing it in an app.
+- Format and lint changed files with `./node_modules/.bin/biome check --write <files>`.
+- For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.
+- Stop a dev server by its port (`kill $(lsof -ti tcp:<port>)`). Never use `pkill -f 'next dev'`, because other sessions run dev servers on the same machine.
+- Previews are behind Vercel SSO. Each branch has a stable alias, `https://coder-docs-git-<branch-slug>.coderite.app/` (the branch name with `/` replaced by `-`); router changes deploy to the `coder-docs-router` project's alias.
+
+## Code
+
+- Comments: at most one short line, and only where the reason is not obvious from the code. No explanatory comment blocks.
+- No Linear IDs (`DOCS-123`), review-round labels, or other ticket references in code, comments, or commit messages. Linear links belong in the PR body.
+- Write tests first where there is logic.
+- Test rendered output, not implementation details. Render into the jsdom DOM (see `copyright.test.tsx` for the pattern) and assert with DOM queries such as `querySelector`, `classList`, `textContent`, and `style.getPropertyValue`. Never parse HTML with regular expressions.
+- Prefer Fumadocs' own extension points (layout slots, `components` overrides, CSS tokens) over forking its components. When a fork is unavoidable, keep it minimal and note the source file and version in one line.
+
+## Accessibility
+
+- Aim for WCAG 2.2 AAA and never ship below AA. Text contrast is 7:1 where the design allows, 4.5:1 at minimum; non-text contrast (icons, borders that carry meaning) is 3:1.
+- Every interactive element has a visible `:focus-visible` state, a target of at least 24 by 24 CSS pixels (44 by 44 under `pointer: coarse`), and an accessible name.
+- Honour `prefers-contrast: more` and `prefers-reduced-motion`.
+- Colour never carries meaning alone; pair it with an icon or a label.
+
+## Upstream Fumadocs
+
+- Consider every change as a possible upstream contribution to Fumadocs, and say yes or no, with the reason, in the PR's `## Upstream` section.
+- Good candidates are generic bugs, accessibility fixes, and missing options in fumadocs-ui or fumadocs-core. Coder branding, routing, content, and our own CSS are not.
+- File upstream issues or PRs only after Nick approves them. When the Fumadocs maintainer declines an idea, ship it in our own code rather than waiting.
+
+## Commits
+
+- Conventional Commits: `type(scope): imperative subject`, lowercase, no trailing period, with a body that explains why.
+- The last line of every commit message is `Assisted-by: AI`. Never add a `Co-Authored-By` line for an AI, and never name an AI model, vendor, or product.
+
+## Pull requests
+
+- Open PRs as drafts unless told otherwise, with no reviewers. Nick decides per PR who reviews.
+- Request Jess only for TypeScript changes, and Ben only when Nick asks.
+- Agents never merge, never approve, never dismiss reviews, and never run `gh workflow run`. When told not to comment on a PR, post nothing there.
+- Body sections, in order: `## Merge order`, Summary, Design or Fix, `## QA`, `## Pages to compare`, Testing, `## Upstream`, the Linear link, and then a `---` rule followed by `🤖 Built with AI assistance.` as the last line.
+- Write Markdown with one sentence per line. Never wrap a sentence across lines.
+
+### QA sections
+
+Nick merges after checking each PR in his own browser, so QA must work there:
+
+- Browser-only steps, with no terminal. Each step names the page, the exact action, and the expected result in plain words; DevTools values are optional extras.
+- Steps work in both Firefox and Chrome. Where DevTools differ, give both. Mark any Firefox step that could not be verified.
+- A `## Pages to compare` table with the columns What to check, Production, and Preview. Both are full clickable URLs: production at `https://coder.com/beta-docs/<path>/` and the preview on the branch alias. Note that the preview alias always serves the PR's latest deploy and needs a Vercel login.
+- At most one before-and-after screenshot, for visible changes. Host it on an orphan branch `pr-assets/<pr-number>-<topic>` that is never merged, and embed it with `https://github.com/coder/docs-engine/blob/<branch>/<file>?raw=true`.
+- For CI, publish, or test-only changes, say there is nothing to see on the site and point to the GitHub or Vercel pages that show the change working.
+- Never put a Vercel share link or protection-bypass token in a PR body.
+- When editing a PR body, fetch it with `gh pr view <n> --json body` immediately before writing and apply only your change, so you never overwrite someone else's newer edit from a stale copy. Only one agent edits a given PR's body at a time.
+
+## Review feedback
+
+Rules that came out of PR reviews, so reviewers don't have to repeat them.
+The number after each rule is the PR where it was raised.
+
+### Code and naming
+
+- Keep code comments minimal; the PR body carries the reasoning. Don't justify a change in a comment block, especially in CSS. (#114, #115, #116)
+- Put trade-offs, abandoned approaches, and non-obvious invariants in the PR body or ARCHITECTURE.md, with at most one short line in code, so no one re-attempts something already ruled out. (#28, #48, #52 to #55)
+- Don't name a local the same as a global, such as a helper called `document`, even where it's harmless. (#124)
+- When a function's purpose changes, rename it; when an implementation is superseded, move every caller and delete the old one. (#49)
+- Export shared constants and helpers from one place and import them everywhere, instead of keeping private copies. (#28, #44, #52)
+- Keep async behaviour consistent: a function never resolves synchronously for some inputs and asynchronously for others. (#131)
+- Avoid `as unknown as` and other casts that throw away type information, in code and tests. (#131, #161)
+
+### Tests
+
+- Never parse rendered HTML with regular expressions. Render into jsdom, or parse with `DOMParser`, and assert with DOM queries. (#131)
+- Assert on a component's rendered output and behaviour, never on its props or internal state, and don't cast an element to a fake type to inspect it. (#131, #161)
+- When the same jsdom setup repeats across test files, extract a shared helper. (#131)
+- Check that a new test fails against the old code before landing it. (#50)
+- For a security invariant, demonstrate the failure mode itself, such as the leaked content, not just that a code path exists. (#28, #49, #52 to #54)
+- Base corpus-shaped tests on real markup from the docs, not simplified examples. (#13, #28)
+- Back every documented invariant with a test that pins it. (#48, #53, #54)
+- Run any change that widens strict validation against the real corpus in strict mode before merging. (#50)
+
+### Security and content handling
+
+- Fail closed: reject ambiguous or unsafe input, and throw when a size or shape can't be determined, instead of assuming it's safe. (#28, #51)
+- CSS alone never gates or hides content. If gating is incomplete, say so. (#28, #49)
+- Surface authoring defects at sync or build time rather than swallowing errors at runtime. (#28, #44)
+- When scanning HTML, treat raw-text elements (`script`, `style`, `textarea`, `title`) as text, and keep that list the same in every scanner. (#52, #53)
+- Never let one caller's temporary state live in another caller's directory or address space. (#51)
+
+### Accessibility and UI
+
+- Mark the current item (a nav or TOC entry) with `aria-current`, not only with a visual style. (#121)
+- When a status such as "404" is only visual, add visually hidden text so screen readers get it too. (#126)
+- Use an icon that implies behaviour, such as the external-link icon, only when the element behaves that way. (#123)
+
+### CI and scripts
+
+- The branch ruleset requires one check, `build & check`, which is the aggregator job at the end of `ci.yml`. Add new CI work as its own job in that job's `needs:` list, and never give another job that name.
+- `build & check` passes when every job it needs succeeded or was skipped, and fails when any failed or was cancelled, as coder/coder's `required` job does.
+- A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
+- Pin `LC_ALL=C` for any `sort` whose output must match byte for byte across jobs. (#125)
+- Normalise a shared config value, such as the base path, with the same function in every script that reads it. (#107)
+- Give every fetch in a polling or health-check script a per-request timeout (`AbortSignal.timeout`). (#107)
+- Don't write `input || default` in GitHub Actions expressions where `0` or another falsy value is valid. (#105)
+- When partitioning entries with fixed filters, add a catch-all bucket or assert that the parts add up to the whole. (#105)
+
+### Branches and PRs
+
+- Plan large or speculative work as a series of small, focused PRs. (#101)
+- Before rebasing a stale branch, check whether newer work has superseded it, and keep only what's still new. (#44)
+- When two PRs touch the same code, land the fix first and rebase the other onto it, so conflict resolution can't silently undo the fix. (#50, #53)
+- When review feedback is applied, say so in the PR so the thread isn't left ambiguous. (#28)
+
+## Keeping this file current
+
+- When Nick gives a new standing instruction, or a reviewer leaves feedback that generalises beyond one PR, add it here in the same PR or a follow-up, under the right section, with the source PR number for review feedback.
+- Before starting work, read the review comments on any PR you are about to change, and check this file for the rule before asking.
+- Keep entries short and imperative. Remove entries that stop being true, and resolve conflicting entries rather than keeping both.

@@ -296,7 +296,7 @@ test("a store failure while reading the not-found page degrades to the plain 404
   assert.equal(reads, 3);
 });
 
-test("a version still on a Vercel deployment is the proxy's to rewrite; here it is unpublished", async () => {
+test("an item that still names a Vercel deployment is unpublished, never fetched", async () => {
   const { handler, calls } = handlerWith();
   const response = await handler(new Request("https://docs.example/@2.38/admin/"));
   assert.equal(response.status, 404);
@@ -386,6 +386,12 @@ test("under a base path, the site lives beneath it and the literal root is the p
   assert.match(await root.text(), /No mainline version is published yet/);
   const versions = await based(new Request("https://docs.example/beta-docs/versions.json"));
   assert.equal(versions.status, 200);
+  const slashed = await based(new Request("https://docs.example/beta-docs/versions.json/"));
+  assert.equal(slashed.status, 200);
+  assert.equal((await slashed.json()).schemaVersion, 1);
+  const favicon = await based(new Request("https://docs.example/beta-docs/FAVICON.ico"));
+  assert.equal(favicon.status, 404);
+  assert.equal(calls.length, 5);
 });
 
 test("a store failure degrades to a 503 that is never cached", async () => {
