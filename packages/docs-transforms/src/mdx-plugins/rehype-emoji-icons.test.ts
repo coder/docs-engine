@@ -98,6 +98,17 @@ test("a bare check mark without variation selector is recognized", () => {
   assert.equal((findAll(tree, "svg")[0]?.properties?.className as string[])[0], "docs-emoji-check");
 });
 
+test("a trailing variation selector is stripped from the cross mark emoji", () => {
+  const tree = run([element("p", [text("❌️ x")])]);
+  const spans = findAll(tree, "span");
+  assert.equal(textContent(spans[0] as HastNode), "Cross mark");
+  const paragraph = tree.children?.[0] as HastNode;
+  const trailingText = (paragraph.children ?? [])
+    .filter((n) => n.type === "text")
+    .map((n) => n.value);
+  assert.deepEqual(trailingText, [" x"]);
+});
+
 test("a heavy multiplication x is treated as an x mark", () => {
   const tree = run([element("p", [text("✖️ not supported")])]);
   assert.equal((findAll(tree, "svg")[0]?.properties?.className as string[])[0], "docs-emoji-x");

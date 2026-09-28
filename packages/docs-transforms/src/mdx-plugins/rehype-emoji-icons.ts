@@ -18,9 +18,9 @@ const CELL_TAGS = new Set(["td", "th"]);
 
 type IconKind = "check" | "x";
 
-// A trailing U+FE0F (VS16) is optional on ✔/✖ and stripped either way, since
-// the split below never copies it into the surrounding text.
-const EMOJI_SOURCE = "\\u2705|\\u274c|\\u2714\\ufe0f?|\\u2716\\ufe0f?";
+// A trailing U+FE0F (VS16) is optional on all four and stripped either way,
+// since the split below never copies it into the surrounding text.
+const EMOJI_SOURCE = "\\u2705\\ufe0f?|\\u274c\\ufe0f?|\\u2714\\ufe0f?|\\u2716\\ufe0f?";
 
 function kindOf(match: string): IconKind {
   return match.startsWith("✅") || match.startsWith("✔") ? "check" : "x";
