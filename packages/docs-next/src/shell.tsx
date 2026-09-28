@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { createBaseOptions, homeLinkItem } from "./base-options.js";
 import { HomeLink } from "./home-link.js";
 import { DocsProvider, type DocsProviderOptions } from "./provider.js";
+import { SidebarScrollbar } from "./sidebar-scrollbar.js";
 import type { DocsSource } from "./types.js";
 
 /**
@@ -118,6 +119,7 @@ export function DocsShell({
                 <HomeLink href={homeUrl} className="mb-2 text-xs text-fd-muted-foreground" />
               ) : null}
               <Copyright year={year} className="text-xs text-fd-muted-foreground" />
+              <SidebarScrollbar />
             </>
           ),
         }}
