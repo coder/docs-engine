@@ -420,7 +420,10 @@ This is how that path is wired, and what to recheck if it is ever rebuilt.
    Verify with `curl -sI https://coder.com/beta-docs/` that the policy on the proxied response is the one in `ARCHITECTURE.md`, not coder.com's catch-all.
 5. Watch the router's logs for the first hour after any change to the rewrite.
 
-The stitched `coder-docs` deployment that first served this path is retired and its Vercel project paused; every manifest item names an archive prefix.
+The stitched `coder-docs` deployment that first served this path is retired; every manifest item names an archive prefix.
+The `coder-docs` Vercel project now builds PR previews only.
+`git.deploymentEnabled` in `apps/docs/vercel.json` turns off deploys for `main`, so a merge never builds production there.
+Unpause the project only after that setting is on `main`, or the next push to `main` builds production again.
 
 ## Accessibility pass
 

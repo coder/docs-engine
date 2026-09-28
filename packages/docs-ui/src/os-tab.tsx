@@ -1,6 +1,5 @@
 "use client";
 
-import { AppleLogo, LinuxLogo, WindowsLogo } from "@phosphor-icons/react/ssr";
 import { TabsContent, TabsList, TabsTrigger } from "fumadocs-ui/components/tabs";
 // The unstyled Tabs container is the same component the styled `Tabs` wraps, but
 // it accepts a controlled `value`/`onValueChange` (the styled one omits them).
@@ -27,13 +26,10 @@ const OS_GROUP = "os";
 // set of operating systems OSTab knows how to detect.
 const OS_ORDER = ["macOS", "Linux", "Windows"] as const;
 
-// Brand glyphs for the OS switcher triggers, keyed by the escaped tab value
-// (escapeValue("macOS") === "macos", and so on).
-const OS_ICONS: Record<string, ReactNode> = {
-  macos: <AppleLogo />,
-  linux: <LinuxLogo />,
-  windows: <WindowsLogo />,
-};
+// Brand glyphs for the OS switcher triggers are withheld pending Legal
+// clearance to use the macOS/Linux/Windows logos. Triggers render label text
+// only until that clearance lands; do not reintroduce the glyphs here without
+// it.
 
 // Container styling copied from Fumadocs' styled `Tabs`; the unstyled container
 // we build on omits it. The styled `TabsList`/`TabsTrigger`/`TabsContent` below
@@ -156,7 +152,6 @@ export function OSTab({
           const v = escapeValue(os);
           return (
             <TabsTrigger key={v} value={v}>
-              {OS_ICONS[v]}
               {os}
             </TabsTrigger>
           );

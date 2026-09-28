@@ -60,7 +60,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - Request Jess only for TypeScript changes, and Ben only when Nick asks.
 - Agents never merge, never approve, never dismiss reviews, and never run `gh workflow run`. When told not to comment on a PR, post nothing there.
 - Body sections, in order: `## Merge order`, Summary, Design or Fix, `## QA`, `## Pages to compare`, Testing, `## Upstream`, the Linear link, and then a `---` rule followed by `🤖 Built with AI assistance.` as the last line.
-- Write Markdown with one sentence per line. Never wrap a sentence across lines.
+- Write PR bodies, issues, review comments and commit messages as normal paragraphs, not one sentence per line. One sentence per line applies only to Markdown files (`.md`, `.mdx`).
 
 ### QA sections
 
@@ -116,6 +116,9 @@ The number after each rule is the PR where it was raised.
 
 ### CI and scripts
 
+- The branch ruleset requires one check, `build & check`, which is the aggregator job at the end of `ci.yml`. Add new CI work as its own job in that job's `needs:` list, and never give another job that name.
+- `build & check` passes when every job it needs succeeded or was skipped, and fails when any failed or was cancelled, as coder/coder's `required` job does.
+- A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
 - Pin `LC_ALL=C` for any `sort` whose output must match byte for byte across jobs. (#125)
 - Normalise a shared config value, such as the base path, with the same function in every script that reads it. (#107)
 - Give every fetch in a polling or health-check script a per-request timeout (`AbortSignal.timeout`). (#107)

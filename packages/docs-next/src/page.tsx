@@ -1,7 +1,7 @@
-import { createRelativeLink } from "fumadocs-ui/mdx";
 import { getMDXComponents } from "@coder/docs-ui";
-import { notFound } from "next/navigation";
+import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { DocsArticle } from "./article.js";
 import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
@@ -53,6 +53,8 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
         page={page.data}
         markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
         pageActions={options.pageActions}
+        versionBase=""
+        hasRoute={(route) => source.getPage(route.split("/")) !== undefined}
       >
         <MDX
           components={getMDXComponents(
