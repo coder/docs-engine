@@ -6,7 +6,6 @@ import { createBaseOptions, homeLinkItem } from "./base-options.js";
 import { MobileDrawerKeyboard } from "./drawer-keyboard.js";
 import { HomeLink } from "./home-link.js";
 import { DocsProvider, type DocsProviderOptions } from "./provider.js";
-import { SidebarFocus } from "./sidebar-focus.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SidebarLandmarks } from "./sidebar-landmarks.js";
 import { SidebarScrollbar } from "./sidebar-scrollbar.js";
@@ -135,7 +134,6 @@ export function DocsShell({
         <MobileDrawerKeyboard />
         {children}
       </DocsLayout>
-      <SidebarFocus />
     </DocsProvider>
   );
 }
