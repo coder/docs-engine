@@ -98,14 +98,26 @@ test("every rule is rooted at /docs, and on-site destinations stay on the docs",
   );
 });
 
-test("every source parameter has an explicit allowlist pattern, never a match-anything one", () => {
+test("every source parameter's pattern rejects a value that would produce an open redirect", () => {
+  // Test what each pattern actually matches, not how it's spelled: a
+  // blocklist on the pattern's characters misses escapes and classes that
+  // still match "/" or a scheme-like value, such as `(\\S+)` or `([\\s\\S]+)`.
+  const hostile = ["/", "/evil.example", "\\evil.example", "%2F", "a@b", "a%5Cb"];
   for (const rule of rules) {
     const { tokens, error } = tryToParsePath(rule.source);
     assert.equal(error, undefined, rule.source);
     for (const token of tokens ?? []) {
-      if (typeof token === "string") continue;
-      const pattern = token.pattern.replace(/\\./g, "").replace(/\[(?!\^)[^\]]*\]/g, "");
-      assert.ok(!pattern.includes(".") && !pattern.includes("[^"), `${rule.source} :${token.name}`);
+      if (typeof token === "string" || !token.name) continue;
+      const re = new RegExp(`^(?:${token.pattern})$`);
+      // An optional parameter's own pattern legitimately excludes the empty
+      // string; its absence, not a hostile value, is what matches nothing.
+      const values = token.modifier === "?" || token.modifier === "*" ? hostile : ["", ...hostile];
+      for (const value of values) {
+        assert.ok(
+          !re.test(value),
+          `${rule.source} :${token.name} matches ${JSON.stringify(value)}`,
+        );
+      }
     }
   }
 });
