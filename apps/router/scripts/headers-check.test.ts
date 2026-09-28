@@ -45,7 +45,14 @@ test("expectedHeadersFor asks the router, and leaves out the cache rules", () =>
   assert.equal(llms["content-type"], "text/plain; charset=utf-8");
   assert.deepEqual(
     TARGETS.map((target) => target.path),
-    ["/", "/install", "/images/ide-icons.svg", "/install.md", "/llms.txt"],
+    [
+      "/",
+      "/install",
+      "/images/ide-icons.svg",
+      "/images/admin/secret-metadata.PNG",
+      "/install.md",
+      "/llms.txt",
+    ],
   );
 });
 
@@ -83,6 +90,29 @@ test("diffCsp lets coder.com widen frame-ancestors but not drop 'self' from it",
   assert.deepEqual(diffCsp(PAGE_CSP, withoutSelf, { widenable: WIDENABLE }), [
     "- frame-ancestors: missing 'self'",
   ]);
+});
+
+test("diffCsp rejects a wildcard or scheme-only frame-ancestors widening", () => {
+  const wildcard = PAGE_CSP.replace("frame-ancestors 'self'", "frame-ancestors 'self' *");
+  assert.deepEqual(diffCsp(PAGE_CSP, wildcard, { widenable: WIDENABLE }), [
+    "+ frame-ancestors: overly broad *",
+  ]);
+  const scheme = PAGE_CSP.replace("frame-ancestors 'self'", "frame-ancestors 'self' https:");
+  assert.deepEqual(diffCsp(PAGE_CSP, scheme, { widenable: WIDENABLE }), [
+    "+ frame-ancestors: overly broad https:",
+  ]);
+  const subdomainWildcard = PAGE_CSP.replace(
+    "frame-ancestors 'self'",
+    "frame-ancestors 'self' *.example.com",
+  );
+  assert.deepEqual(diffCsp(PAGE_CSP, subdomainWildcard, { widenable: WIDENABLE }), [
+    "+ frame-ancestors: overly broad *.example.com",
+  ]);
+  // A specific origin still widens cleanly.
+  assert.deepEqual(
+    diffCsp(PAGE_CSP, `${PAGE_CSP} ${CODER_COM_ORIGINS}`, { widenable: WIDENABLE }),
+    [],
+  );
 });
 
 test("checkResponse passes what production serves today", () => {

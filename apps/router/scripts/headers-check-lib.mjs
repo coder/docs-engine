@@ -24,6 +24,9 @@ export function parseCsp(value) {
 /** Directives coder.com may add sources to (its own frame-ancestors origins) but not remove any from. */
 export const WIDENABLE = new Set(["frame-ancestors"]);
 
+/** A wildcard or scheme-only source, which would let any origin frame the page. */
+const BROAD_SOURCE = /^(\*|[a-z][a-z0-9+.-]*:)$/i;
+
 /**
  * One line per difference between two policies' directive sets; empty when they match.
  *
@@ -46,7 +49,12 @@ export function diffCsp(expected, actual, { widenable = new Set() } = {}) {
     const missing = [...sources].filter((source) => !served.has(source));
     const extra = [...served].filter((source) => !sources.has(source));
     if (missing.length) problems.push(`- ${name}: missing ${missing.join(" ")}`);
-    if (extra.length && !widenable.has(name)) problems.push(`+ ${name}: extra ${extra.join(" ")}`);
+    if (extra.length && widenable.has(name)) {
+      const broad = extra.filter((source) => BROAD_SOURCE.test(source) || source.startsWith("*."));
+      if (broad.length) problems.push(`+ ${name}: overly broad ${broad.join(" ")}`);
+    } else if (extra.length) {
+      problems.push(`+ ${name}: extra ${extra.join(" ")}`);
+    }
   }
   for (const [name, sources] of got) {
     if (!want.has(name))
@@ -80,6 +88,9 @@ export const TARGETS = [
   { label: "deeper page", path: "/install" },
   // A corpus image from coder/coder's docs/images/, not an engine asset.
   { label: "corpus SVG", path: "/images/ide-icons.svg" },
+  // Every other target has a lower-case extension, so this is the only one
+  // that would catch a case-sensitivity drift in coder.com's own SVG rule.
+  { label: "corpus PNG (upper-case extension)", path: "/images/admin/secret-metadata.PNG" },
   { label: "Markdown twin", path: "/install.md" },
   { label: "llms.txt", path: "/llms.txt" },
 ];
