@@ -19,6 +19,10 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
 - `createBaseOptions(overrides?)` returns the Fumadocs `BaseLayoutProps` for the nav: the Coder brand mark, the "Coder Docs" title, and the `coder/coder` GitHub link.
   Any top-level key in `overrides` wins over the defaults.
 - `baseOptions()` is `createBaseOptions()` with no overrides.
+- `DisplayPreferencesScript` is a tiny inline script for each root layout's `<head>`.
+  It copies the reader's stored contrast and motion choices (`localStorage` keys `docs-contrast` and `docs-motion`) onto `<html>` as `data-contrast` and `data-motion` before first paint, which the `@coder/docs-theme` preference rules read.
+  A missing, unknown, or unreadable value leaves the attribute off, meaning "follow the system".
+  `DISPLAY_PREFERENCES` names the keys, attributes, and values in one place; the theme itself stays with next-themes' own script.
 - `createDocsPage(source)` returns the catch-all route module: `{ Page, generateStaticParams, generateMetadata, dynamicParams }`.
   `Page` is an async server component; `dynamicParams` is `false` for a static export.
 - `NotFoundDocsPage({ homeHref, imageSrc })` is the not-found page framed like a docs page: fumadocs' `DocsPage` container with no breadcrumb, table of contents, or footer around the `@coder/docs-ui` `NotFoundPage` body.

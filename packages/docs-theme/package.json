@@ -16,5 +16,8 @@
     "./brand.css": "./src/brand.css",
     "./assets/*": "./assets/*"
   },
-  "files": ["src", "assets"]
+  "files": ["src", "assets"],
+  "devDependencies": {
+    "postcss": "8.5.23"
+  }
 }
