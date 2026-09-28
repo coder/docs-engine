@@ -7,7 +7,7 @@ import { assertDeployHasCorpus, githubBlobSourceLink, redactRepoUrl } from "./sy
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-// DOCS-832: a token-in-URL DOCS_REPO must never reach build logs verbatim.
+// A token-in-URL DOCS_REPO must never reach build logs verbatim.
 test("redactRepoUrl strips URL userinfo but keeps host and path", () => {
   assert.equal(
     redactRepoUrl("https://x-access-token:ghp_secret123@github.com/coder/coder"),
@@ -25,7 +25,7 @@ test("redactRepoUrl drops the userinfo of scp-like addresses", () => {
   assert.equal(redactRepoUrl("git@github.com:coder/coder.git"), "github.com:coder/coder.git");
 });
 
-// DOCS-841: sourceLink must derive from the actual DOCS_REPO, not a
+// sourceLink must derive from the actual DOCS_REPO, not a
 // hardcoded github.com/coder/coder.
 test("githubBlobSourceLink builds blob URLs from the parsed owner/name", () => {
   const link = githubBlobSourceLink("https://github.com/coder/coder", "v2.37.0");
@@ -51,7 +51,7 @@ test("githubBlobSourceLink omits the link for non-github.com corpora", () => {
   );
 });
 
-// DOCS-842: a Vercel deploy without a corpus env must fail, never publish
+// A Vercel deploy without a corpus env must fail, never publish
 // the fixture site.
 test("assertDeployHasCorpus throws on VERCEL without DOCS_REPO/DOCS_ROOT", () => {
   assert.throws(() => assertDeployHasCorpus({ VERCEL: "1" }), /DOCS_REPO/);
@@ -63,7 +63,7 @@ test("assertDeployHasCorpus allows deploys with a corpus and all local builds", 
   assertDeployHasCorpus({});
 });
 
-// DOCS-806 / DOCS-831: the deploy config must keep the security headers —
+// The deploy config must keep the security headers —
 // sandboxed SVG serving and the global nosniff/referrer/frame-ancestors set.
 test("vercel.json serves synced SVGs sandboxed and sets global security headers", async () => {
   const config = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
@@ -84,7 +84,7 @@ test("vercel.json serves synced SVGs sandboxed and sets global security headers"
   assert.ok(config.headers.indexOf(svgRule) > config.headers.indexOf(globalRule));
 });
 
-// DOCS-805 (review follow-up): turbo hashes a task's inputs before its
+// Turbo hashes a task's inputs before its
 // dependencies run, and the synced corpus is gitignored, so any cacheable
 // task that depends on the uncacheable `sync` has a constant hash per commit
 // and would silently cache-hit past a corpus change. Pin that every
@@ -103,13 +103,13 @@ test("turbo.json marks every sync-dependent task uncacheable", async () => {
   }
 });
 
-// DOCS-794 (review follow-up): remote-cache signing was evaluated and
+// Remote-cache signing was evaluated and
 // rejected. The signature key is an HMAC integrity check shared by every
 // environment using the cache, so a preview build holding the key can sign
 // artifacts production accepts — integrity, not the preview/production
-// authorization boundary DOCS-794 needs. And TURBO_REMOTE_CACHE_SIGNATURE_KEY
+// authorization boundary this needs. And TURBO_REMOTE_CACHE_SIGNATURE_KEY
 // is set in no Vercel environment, so enabling it would fail the next deploy.
-// Pin that signing stays off until DOCS-794 lands per-environment cache scopes.
+// Pin that signing stays off until per-environment cache scopes land.
 test("turbo.json does not enable remote-cache signing", async () => {
   const raw = await readFile(path.join(appDir, "..", "..", "turbo.json"), "utf8");
   const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));

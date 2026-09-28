@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { classifyDrift, dispatchPlan, floorFromSupport, parseLsRemote } from "./reconcile.mjs";
+import {
+  classifyDrift,
+  dispatchPlan,
+  engineRepublishes,
+  engineTouchesOutput,
+  floorFromSupport,
+  parseLsRemote,
+} from "./reconcile.mjs";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -186,4 +197,135 @@ test("a dispatch plan publishes main and lines before tags, newest first, capped
   assert.deepEqual(odd.dispatch, ["main", "release/2.36"]);
   assert.deepEqual(odd.deferred, ["vNext", "hotfix/x"]);
   assert.equal(odd.dispatch.length + odd.deferred.length, 4);
+});
+
+const engineManifest = () => ({
+  "line_2-37": item("2.37", A),
+  "line_2-36": item("2.36", A),
+  "line_2-35": item("2.35", A),
+  "line_2-30": item("2.30", A),
+  "tag_2-36-4": {
+    id: "2.36.4",
+    line: "2.36",
+    ref: "v2.36.4",
+    sha: A,
+    engine: E1,
+    deployment: `${store}/versions/2.36.4/${A}`,
+    publishedAt: "2026-09-05T00:00:00Z",
+  },
+  dev_main: {
+    id: "main",
+    ref: "main",
+    sha: A,
+    engine: E1,
+    deployment: `${store}/versions/main/${A}`,
+    publishedAt: "2026-09-05T00:00:00Z",
+  },
+  mainline: "2.36",
+});
+const engineRefs = {
+  heads: { main: A, "release/2.37": A, "release/2.36": A, "release/2.35": A, "release/2.30": A },
+  tags: { "v2.36.4": A },
+};
+
+test("an engine change republishes main and every supported line, never a tag", () => {
+  const manifest = engineManifest();
+  const republish = engineRepublishes({ refs: engineRefs, manifest, floor: "2.35", engine: E2 });
+  assert.deepEqual(republish.sort(), ["main", "release/2.35", "release/2.36", "release/2.37"]);
+  // Content drift is untouched by it: nothing moved on GitHub.
+  assert.deepEqual(
+    classifyDrift({ refs: engineRefs, manifest, floor: "2.35", engine: E2 }).publish,
+    [],
+  );
+});
+
+test("engine drift is only drift when the engine diff touches built output", () => {
+  const manifest = engineManifest();
+  manifest["line_2-35"] = item("2.35", A, { engine: C });
+  const touches = (from) => from === C;
+  assert.deepEqual(
+    engineRepublishes({
+      refs: engineRefs,
+      manifest,
+      floor: "2.35",
+      engine: E2,
+      engineTouchesOutput: touches,
+    }),
+    ["release/2.35"],
+  );
+  // An engine sha the check cannot resolve counts as changed.
+  assert.deepEqual(
+    engineRepublishes({
+      refs: engineRefs,
+      manifest,
+      floor: "2.35",
+      engine: E2,
+      engineTouchesOutput: () => undefined,
+    }).sort(),
+    ["main", "release/2.35", "release/2.36", "release/2.37"],
+  );
+});
+
+test("engine republishes skip current, content-drifted, orphaned, and unrecorded versions", () => {
+  const manifest = engineManifest();
+  manifest["line_2-37"] = item("2.37", A, { engine: E2 });
+  const { engine: _unrecorded, ...legacy } = item("2.35", A);
+  manifest["line_2-35"] = legacy;
+  const { "release/2.30": _orphan, ...heads } = engineRefs.heads;
+  const refs = { heads, tags: engineRefs.tags };
+  assert.deepEqual(
+    engineRepublishes({ refs, manifest, floor: "2.9", engine: E2, publish: ["main"] }),
+    ["release/2.36"],
+  );
+  assert.deepEqual(engineRepublishes({ refs, manifest, floor: "2.9" }), []);
+});
+
+test("the dispatch plan puts main and the mainline first and engine republishes after content drift", () => {
+  const publish = ["v2.37.1", "release/2.35"];
+  const engine = ["release/2.37", "release/2.36", "release/2.34", "main"];
+  const plan = dispatchPlan(publish, 4, { engine, mainline: "2.36" });
+  assert.deepEqual(plan.dispatch, ["main", "release/2.36", "release/2.35", "v2.37.1"]);
+  assert.deepEqual(plan.deferred, ["release/2.37", "release/2.34"]);
+  // The cap holds however much engine drift there is.
+  assert.deepEqual(dispatchPlan([], 2, { engine, mainline: "2.36" }).dispatch, [
+    "main",
+    "release/2.36",
+  ]);
+  // Content drift on the mainline also goes first.
+  assert.deepEqual(
+    dispatchPlan(["release/2.37", "release/2.36"], 1, { mainline: "2.36" }).dispatch,
+    ["release/2.36"],
+  );
+});
+
+test("engineTouchesOutput ignores docs, workflows, READMEs, and tests", () => {
+  const repo = mkdtempSync(join(tmpdir(), "reconcile-engine-"));
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+  const commit = (path) => {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), `${path}\n`);
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", path);
+    return git("rev-parse", "HEAD");
+  };
+  try {
+    git("init", "-q");
+    const base = commit("README.md");
+    const noise = [
+      "docs/guide.md",
+      ".github/workflows/x.yml",
+      "packages/docs-ui/README.md",
+      "packages/docs-ui/src/a.test.ts",
+      "packages/docs-next/test/setup.mjs",
+      "apps/docs/fixtures/docs/index.md",
+      "apps/docs/scripts/stitch-parity.e2e.mjs",
+    ].reduce((_, path) => commit(path), base);
+    assert.equal(engineTouchesOutput(base, noise, repo), false);
+    const css = commit("packages/docs-theme/src/theme.css");
+    assert.equal(engineTouchesOutput(noise, css, repo), true);
+    assert.equal(engineTouchesOutput(css, commit("pnpm-lock.yaml"), repo), true);
+    assert.equal(engineTouchesOutput("f".repeat(40), css, repo), undefined);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });

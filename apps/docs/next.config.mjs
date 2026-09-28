@@ -2,6 +2,7 @@ import { createMDX } from "fumadocs-mdx/next";
 import {
   normalizeBasePath,
   singleVersionFromEnv,
+  stableBuildId,
   versionAssetPrefix,
 } from "./scripts/single-version.mjs";
 
@@ -35,6 +36,7 @@ export default withMDX({
   output: process.env.NODE_ENV === "production" ? "export" : undefined,
   trailingSlash: true,
   images: { unoptimized: true },
+  generateBuildId: () => stableBuildId(process.env),
   ...(basePath ? { basePath } : {}),
   ...(assetPrefix ? { assetPrefix } : {}),
 });

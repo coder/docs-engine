@@ -2,14 +2,14 @@
 // without importing the app's TypeScript module graph.
 
 /**
- * Narrow the version list a Vercel preview deployment builds (DOCS-856).
+ * Narrow the version list a Vercel preview deployment builds.
  *
  * A preview exists to review the app, not to publish every historical
  * release, and each version is a full `next build` pass: cutting six passes
  * to two saves roughly 2.5-4.5 minutes per preview.
  * Production keeps the full list, and so does every non-Vercel (local, CI)
  * build, since `env.VERCEL_ENV` is only ever set by Vercel.
- * The DOCS-842 guard (`assertDeployHasCorpus`) is unaffected: a preview
+ * The `assertDeployHasCorpus` guard is unaffected: a preview
  * still syncs the real corpus, just fewer versions of it.
  *
  * @template {{ latest?: boolean, channel?: string }} T

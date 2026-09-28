@@ -1,6 +1,7 @@
 // Single-version mode: the publisher builds one coder/coder ref per run and
 // describes it through the environment. Pure helpers, unit tested, shared by
 // lib/versions.ts, next.config.mjs, and the publisher scripts.
+import { createHash } from "node:crypto";
 import { normalizeConfiguredBasePath } from "@coder/docs-manifest/path-safety";
 import { versionPrefix } from "@coder/docs-next/version-routing";
 
@@ -30,6 +31,28 @@ export function singleVersionFromEnv(env) {
   }
   if (env.DOCS_VERSION_ROOT === "1") version.latest = true;
   return version;
+}
+
+/**
+ * Next's build id for a publish: a hash of the engine commit and the version
+ * id, so a content-only rebuild leaves unchanged pages byte-identical while an
+ * engine change still makes open tabs reload on their next navigation.
+ * DOCS_BUILD_ID_SALT, when set, forces a new id. null (Next generates its own)
+ * without an engine commit and a version.
+ * @param {Record<string, string | undefined>} env
+ */
+export function stableBuildId(env) {
+  const engine = env.DOCS_ENGINE_SHA;
+  const id = env.DOCS_VERSION_ID;
+  if (!engine || !id) return null;
+  for (let attempt = 0; ; attempt++) {
+    const buildId = createHash("sha256")
+      .update(`${engine}\n${id}\n${env.DOCS_BUILD_ID_SALT ?? ""}\n${attempt}`)
+      .digest("hex")
+      .slice(0, 20);
+    // Ad blockers match "ad" in asset paths; Next rerolls its own ids for the same reason.
+    if (!/ad/i.test(buildId)) return buildId;
+  }
 }
 
 /**

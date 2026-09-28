@@ -1,0 +1,23 @@
+[
+  "pr-136 axe dark / svg-img-alt",
+  "pr-136 axe dark /@0.1/admin svg-img-alt",
+  "pr-136 axe dark /admin/reference svg-img-alt",
+  "pr-136 axe dark /admin/users svg-img-alt",
+  "pr-136 axe light / svg-img-alt",
+  "pr-136 axe light /@0.1/admin svg-img-alt",
+  "pr-136 axe light /admin/reference svg-img-alt",
+  "pr-136 axe light /admin/users svg-img-alt",
+  "pr-137 axe dark / target-size",
+  "pr-137 axe dark /@0.1/admin target-size",
+  "pr-137 axe dark /admin/reference target-size",
+  "pr-137 axe dark /admin/users target-size",
+  "pr-137 axe light / target-size",
+  "pr-137 axe light /@0.1/admin target-size",
+  "pr-137 axe light /admin/reference target-size",
+  "pr-137 axe light /admin/users target-size",
+  "pr-138 contrast dark code #6a737d on hsl(240 6% 10%)",
+  "pr-138 contrast light code #22863a on hsl(240 5% 96%)",
+  "pr-138 contrast light code #6a737d on hsl(240 5% 96%)",
+  "pr-138 contrast light code #d73a49 on hsl(240 5% 96%)",
+  "pr-138 contrast light code #e36209 on hsl(240 5% 96%)"
+]

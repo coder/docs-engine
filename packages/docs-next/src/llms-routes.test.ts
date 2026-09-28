@@ -5,7 +5,7 @@ import { createLlmsRoutes, createVersionedLlmsRoutes } from "./llms-routes.js";
 import type { DocsSource } from "./types.js";
 
 // Minimal Fumadocs loader stand-ins: only the members the routes touch
-// (`getPages`, `getPage`), cast to `DocsSource`, as in versioned.test.ts.
+// (`getPages`, `getPage`), cast to `DocsSource`, as in versioned.test.tsx.
 function mockSource(
   baseUrl: string,
   pages: { slugs: string[]; title: string; description?: string; body: string }[],
@@ -28,7 +28,11 @@ function mockSource(
   } as unknown as DocsSource;
 }
 
-const fixturePages = [
+type FixturePage = { slugs: string[]; title: string; description?: string; body: string };
+
+// A tuple, not `FixturePage[]`, so indexing it below stays exact under
+// `noUncheckedIndexedAccess` instead of widening to `FixturePage | undefined`.
+const fixturePages: [FixturePage, FixturePage, FixturePage] = [
   { slugs: [], title: "Home", body: "Welcome.\n" },
   { slugs: ["admin"], title: "Admin", description: "Administer it.", body: "Admin body.\n" },
   { slugs: ["admin", "users"], title: "Users", body: "Users body.\n" },
@@ -80,6 +84,15 @@ test("llms.txt lists every page and llms-full.txt inlines every body", async () 
   // The body appears under the heading, and the twin's own H1 is not repeated.
   assert.match(fullBody, /# Admin \(\/embed\/admin\/\)\n\nAdmin body\./);
   assert.doesNotMatch(fullBody, /^# Admin$/m);
+});
+
+test("llms.txt and llms-full.txt list pages in URL order, whatever order the loader returns", async () => {
+  const shuffled = [fixturePages[2], fixturePages[0], fixturePages[1]];
+  const routes = createLlmsRoutes(mockSource("", shuffled));
+  const links = (await (await routes.index.GET()).text()).match(/^- \[[^\]]+]\([^)]+\)/gm);
+  assert.deepEqual(links, ["- [Home](/)", "- [Admin](/admin/)", "- [Users](/admin/users/)"]);
+  const headings = (await (await routes.full.GET()).text()).match(/^# .+$/gm);
+  assert.deepEqual(headings, ["# Home (/)", "# Admin (/admin/)", "# Users (/admin/users/)"]);
 });
 
 const versions: DocVersion[] = [

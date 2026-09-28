@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
-import { createProcessor } from "@mdx-js/mdx";
+import { createProcessor, run } from "@mdx-js/mdx";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { applyMdxPreset } from "fumadocs-mdx/config";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as runtime from "react/jsx-runtime";
 import { createDocsSearchRoute, toSearchText } from "./search.js";
 import type { DocsSource } from "./types.js";
 
@@ -56,6 +59,57 @@ function collectStrings(value: unknown, out: string[] = []): string[] {
   }
   return out;
 }
+
+async function renderHeadingIds(md: string): Promise<string[]> {
+  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+  const processor = createProcessor({ ...resolved, format: "md", outputFormat: "function-body" });
+  const file = await processor.process({ value: md, path: "e2e.md" });
+  const { default: Content } = await run(String(file), { ...runtime, baseUrl: import.meta.url });
+  const html = renderToStaticMarkup(createElement(Content));
+  const container = document.createElement("div");
+  container.innerHTML = html;
+  return [...container.querySelectorAll("h1, h2, h3, h4, h5, h6")].map(
+    (heading) => heading.getAttribute("id") as string,
+  );
+}
+
+type IndexedDoc = { type: string; url: string; content: string };
+
+function indexedDocs(index: unknown): IndexedDoc[] {
+  return Object.values((index as { docs: { docs: Record<string, IndexedDoc> } }).docs.docs);
+}
+
+test("e2e: a heading result links to the anchor the rendered page gives that heading", async () => {
+  const md = [
+    "# Guide",
+    "",
+    "Intro.",
+    "",
+    "## Access URL",
+    "",
+    "Where the server is reached.",
+    "",
+    "## The `--experiments` flag",
+    "",
+    "Turns experiments on.",
+    "",
+    "### Access URL",
+    "",
+    "A repeated heading text.",
+    "",
+  ].join("\n");
+  const renderedIds = await renderHeadingIds(md);
+  assert.deepEqual(renderedIds, ["guide", "access-url", "the---experiments-flag", "access-url-1"]);
+
+  const docs = indexedDocs(await exportIndex(await compileToStructuredData(md)));
+  const headingUrls = docs.filter((doc) => doc.type === "heading").map((doc) => doc.url);
+  assert.deepEqual(
+    headingUrls,
+    renderedIds.map((id) => `/guide#${id}`),
+  );
+  const underRepeat = docs.find((doc) => doc.content === "A repeated heading text.");
+  assert.equal(underRepeat?.url, "/guide#access-url-1");
+});
 
 // The security invariant: no indexed string may contain a RAW '<' — entities
 // (`&lt;`) are allowed and inert, because the dialog's remark pass decodes a
@@ -194,6 +248,18 @@ test("the search index carries premium bodies, not callouts or experimental bodi
   );
 });
 
+test("e2e: the exported index carries no sort data", async () => {
+  // Fumadocs' search ranks by relevance and never sorts, so Orama's sort
+  // index (content/page_id/type/url, duplicated per document) should never
+  // be exported: `sorting.sorts` and `sortableProperties` must be absent,
+  // leaving only the disabled marker.
+  const structuredData = await compileToStructuredData(
+    "# Guide\n\nSome body text about experiments and prometheus.\n",
+  );
+  const index = (await exportIndex(structuredData)) as { sorting?: unknown };
+  assert.deepEqual(index.sorting, { enabled: false });
+});
+
 test("toSearchText strips real tags, split and attribute-embedded ones included", () => {
   // Split openers: the tag-shaped `<scr<b>` has no HTML name, so it is escaped
   // rather than stripped — either way nothing raw survives.
@@ -226,8 +292,14 @@ test("toSearchText classifies markup by shape, not by element name", () => {
     toSearchText("coder create --template <template>"),
     "coder create --template &lt;template&gt;",
   );
-  assert.equal(toSearchText("declare <var> and <select>"), "declare &lt;var&gt; and &lt;select&gt;");
-  assert.equal(toSearchText("pipe <output> into <data> at <time>"), "pipe &lt;output&gt; into &lt;data&gt; at &lt;time&gt;");
+  assert.equal(
+    toSearchText("declare <var> and <select>"),
+    "declare &lt;var&gt; and &lt;select&gt;",
+  );
+  assert.equal(
+    toSearchText("pipe <output> into <data> at <time>"),
+    "pipe &lt;output&gt; into &lt;data&gt; at &lt;time&gt;",
+  );
   // Real markup shapes are still stripped, whatever the name: a close tag...
   assert.equal(toSearchText("a</template>b"), "a b");
   // ...a self-closing tag...
@@ -257,4 +329,22 @@ test("toSearchText decodes entities exactly once and re-strips what they form", 
   assert.equal(doubled, "&amp;lt;script&amp;gt;");
   // NUL and lone-surrogate references are junk, not smuggled characters.
   assert.equal(toSearchText("&#0;x&#xD800;y"), "x y");
+});
+
+test("e2e: the exported index does not depend on the order the loader returns pages in", async () => {
+  const structuredData = await compileToStructuredData("# Guide\n\nSome text.\n");
+  const page = (url: string) => ({
+    path: `${url}.md`,
+    url,
+    locale: undefined,
+    data: { title: url, structuredData },
+  });
+  const indexOf = async (urls: string[]) => {
+    const source = {
+      getPages: () => urls.map(page),
+      getPageTree: () => ({ name: "", children: [] }),
+    } as unknown as DocsSource;
+    return await (await createDocsSearchRoute(source).GET()).text();
+  };
+  assert.equal(await indexOf(["/b", "/a", "/c"]), await indexOf(["/a", "/b", "/c"]));
 });

@@ -7,7 +7,7 @@ import { DocsShell } from "./shell.js";
 import type { DocsSource } from "./types.js";
 
 // A minimal stand-in for a Fumadocs loader output, matching the mocks in
-// index.test.ts / versioned.test.ts: only the members `DocsLayout`/`DocsShell`
+// index.test.ts / versioned.test.tsx: only the members `DocsLayout`/`DocsShell`
 // touch (`pageTree`), cast to `DocsSource`.
 const mockSource = {
   getPage: () => undefined,

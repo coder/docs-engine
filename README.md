@@ -43,8 +43,8 @@ pnpm lint       # biome lint
 
 ## Remote cache
 
-Remote-cache poisoning protection (DOCS-794) is **not** closed by this repo's turbo config.
-Artifact signing (`remoteCache.signature`) was evaluated and rejected: the signature key is an HMAC integrity check shared by every environment that uses the cache, so a preview build holding the key can sign artifacts that production accepts — it defends against tampered or truncated artifacts, not against a legitimate-but-untrusted producer, which is exactly the preview-poisons-production scenario DOCS-794 describes.
+Remote-cache poisoning protection is **not** closed by this repo's turbo config.
+Artifact signing (`remoteCache.signature`) was evaluated and rejected: the signature key is an HMAC integrity check shared by every environment that uses the cache, so a preview build holding the key can sign artifacts that production accepts — it defends against tampered or truncated artifacts, not against a legitimate-but-untrusted producer, which is exactly the preview-poisons-production scenario this needs to guard against.
 Enabling it would also have broken the next Vercel deploy outright, because `TURBO_REMOTE_CACHE_SIGNATURE_KEY` is set in no Vercel environment.
-DOCS-794 stays open with a revised direction: separate remote-cache scopes per environment (e.g. cache disabled or read-only for preview builds), so preview artifacts can never become production inputs.
+This stays open with a revised direction: separate remote-cache scopes per environment (e.g. cache disabled or read-only for preview builds), so preview artifacts can never become production inputs.
 The app `build` and `typecheck` tasks (`@coder/docs-site#build`, `@coder/offlinedocs#build`, and their `#typecheck` counterparts) are deliberately uncacheable (`"cache": false` in `turbo.json`): they consume the docs corpus fetched by the uncacheable `sync` task in the same run, and Turbo hashes inputs before dependencies execute, so a cached run could silently replay (or skip checking) a stale corpus on deploy.

@@ -14,6 +14,7 @@ import { readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
 import { relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -410,6 +411,69 @@ test(
     assert.match(adminHtml, /href="\/admin\/licensing\/?"/);
     assert.match(archivedAdminHtml, /href="\/@0\.1\/admin\/licensing\/?"/);
     assert.doesNotMatch(archivedAdminHtml, /href="\/admin\/licensing\/?"/);
+
+    // Manifest state pills. admin/users.md is `"state": ["premium"]` in the
+    // fixture manifest: its sidebar item carries the pill as a plain span
+    // inside the item's own anchor, and the page shows it under the title as
+    // a link to the version's own licensing page (in-site, so the base path
+    // and the version prefix both apply; v0.1 must stay inside /@0.1). A page
+    // without state, admin/index.md, shows no pills of its own, in the
+    // sidebar or under its title.
+    const dom = (html) => new JSDOM(html).window.document;
+    const [usersDoc, archivedUsersDoc, adminDoc] = [usersHtml, archivedUsersHtml, adminHtml].map(
+      dom,
+    );
+    const sameHref = (el, href) => el.getAttribute("href")?.replace(/\/$/, "") === href;
+    const sidebarItem = (doc, href) =>
+      [...doc.querySelectorAll("#nd-sidebar a")].find((a) => sameHref(a, href));
+    const usersItem = sidebarItem(usersDoc, "/admin/users");
+    assert.ok(usersItem, "the sidebar lists admin/users");
+    const sidebarPill = usersItem.lastChild;
+    assert.equal(sidebarPill?.nodeName, "SPAN", "the sidebar item ends with a plain span pill");
+    assert.equal(sidebarPill.className, "docs-state-pill");
+    assert.equal(sidebarPill.dataset.state, "premium");
+    assert.equal(sidebarPill.dataset.tone, "purple");
+    assert.equal(sidebarPill.dataset.variant, "sidebar");
+    assert.equal(sidebarPill.getAttribute("aria-label"), "Premium");
+    assert.equal(sidebarPill.textContent, "Premium");
+    assert.equal(usersItem.querySelector("a"), null, "the sidebar pill is not a link");
+    const titlePills = (doc) => doc.querySelector('[data-state-pills="title"]');
+    const usersPills = titlePills(usersDoc);
+    assert.ok(usersPills, "the premium page shows pills under its title");
+    assert.equal(usersPills.className, "docs-state-pills");
+    assert.equal(
+      usersPills.previousElementSibling?.tagName,
+      "H1",
+      "the pills follow the title directly",
+    );
+    const usersPill = usersPills.querySelector('[data-state="premium"]');
+    assert.equal(usersPill?.tagName, "A", "the Premium pill under the title is a link");
+    assert.ok(sameHref(usersPill, "/admin/licensing"), "it links to the licensing page");
+    assert.equal(usersPill.className, "docs-state-pill");
+    assert.equal(usersPill.dataset.tone, "purple");
+    assert.equal(usersPill.dataset.variant, "title");
+    assert.equal(usersPill.textContent, "Premium");
+    assert.equal(usersPill.hasAttribute("target"), false, "the pill stays in this tab");
+    const archivedPill = titlePills(archivedUsersDoc)?.querySelector('[data-state="premium"]');
+    assert.equal(archivedPill?.tagName, "A");
+    assert.ok(
+      sameHref(archivedPill, "/@0.1/admin/licensing"),
+      "an archived page's pill links inside its own version",
+    );
+    assert.equal(titlePills(adminDoc), null, "a page without state shows no title pills");
+    const adminItem = sidebarItem(adminDoc, "/admin");
+    assert.ok(adminItem, "the sidebar lists admin");
+    assert.equal(
+      adminItem.querySelector(".docs-state-pill"),
+      null,
+      "a page without state has no sidebar pill",
+    );
+    assert.ok(
+      sidebarItem(adminDoc, "/admin/users")?.querySelector(
+        '.docs-state-pill[data-state="premium"]',
+      ),
+      "the pill on another page's sidebar item still shows",
+    );
 
     // Social cards: the image is the configured generator's URL, with the
     // page's title and its section path, and the page names its own public
