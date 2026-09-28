@@ -393,6 +393,10 @@ jobs:
           # turbo.json env array missing a variable) into a hard failure
           # instead of a silent fixture-corpus build.
           DOCS_PUBLISH: "1"
+          # The semantic half of hybrid search, off until the repository
+          # variable is "1": it builds the semantic index and turns on the
+          # hybrid search dialog.
+          DOCS_SEMANTIC_SEARCH: ${{ vars.DOCS_SEMANTIC_SEARCH }}
         run: |
           set -euo pipefail
           pnpm turbo run build --filter=@coder/docs-site
