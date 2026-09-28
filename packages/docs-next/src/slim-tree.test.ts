@@ -46,6 +46,25 @@ const tree = {
         },
       ],
     },
+    {
+      $id: "admin.tab",
+      type: "folder",
+      name: "Admin",
+      root: true,
+      description: "Manage your deployment.",
+      defaultOpen: undefined,
+      collapsible: undefined,
+      index: undefined,
+      children: [
+        {
+          $id: "admin2/index.md",
+          type: "page",
+          name: "Overview",
+          description: "Overview of admin.",
+          url: "/admin2",
+        },
+      ],
+    },
   ],
 } as unknown as PageTree.Root;
 
@@ -64,6 +83,14 @@ test("slimPageTree keeps only what the sidebar reads", () => {
           { type: "separator", name: "Guides" },
           { type: "page", name: "Users", url: "/admin/users", external: false },
         ],
+      },
+      {
+        $id: "admin.tab",
+        type: "folder",
+        name: "Admin",
+        root: true,
+        description: "Manage your deployment.",
+        children: [{ type: "page", name: "Overview", url: "/admin2" }],
       },
     ],
   });
@@ -84,4 +111,23 @@ test("pageNeighbours carries each neighbour's name, url, and description", () =>
     next: { type: "page", name: "Administration", url: "/admin", description: "Run Coder." },
   });
   assert.deepEqual(pageNeighbours(tree, "/missing"), {});
+});
+
+test("pageNeighbours skips external pages, like the client footer does", () => {
+  // A dedicated fixture: reusing `tree` would mix this scope with the
+  // `admin.tab` root folder's own neighbour scope.
+  const externalTree = {
+    type: "root",
+    name: "Docs",
+    children: [
+      { type: "page", name: "Home", url: "/" },
+      { type: "page", name: "Users", url: "/admin/users", external: false },
+      { type: "page", name: "Status", url: "https://status.example.com", external: true },
+      { type: "page", name: "Licensing", url: "/admin/licensing" },
+    ],
+  } as unknown as PageTree.Root;
+  assert.deepEqual(pageNeighbours(externalTree, "/admin/users"), {
+    previous: { type: "page", name: "Home", url: "/" },
+    next: { type: "page", name: "Licensing", url: "/admin/licensing" },
+  });
 });

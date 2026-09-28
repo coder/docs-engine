@@ -166,3 +166,30 @@ test("a versioned page links its state pills inside its own version, to pages th
   assert.equal(latestPremium?.getAttribute("href"), "/admin/licensing");
   assert.equal(latest?.querySelector('[data-state="beta"]'), null);
 });
+
+test("a versioned page's footer names and describes its neighbours from its own version's full tree", async () => {
+  // Same regression as the unversioned route: dropping `neighbours=` here
+  // falls back to Fumadocs' client path over the slim tree, losing
+  // descriptions.
+  const withNeighbours: Files = [
+    {
+      type: "page",
+      path: "admin/licensing.md",
+      data: { title: "Licensing", body, toc: [], description: "Manage your license." },
+    },
+    { type: "page", path: "admin/tokens.md", data: { title: "Tokens", body, toc: [] } },
+    {
+      type: "page",
+      path: "admin/users.md",
+      data: { title: "Users", body, toc: [], description: "Manage users." },
+    },
+  ];
+  const versionSource: DocsSource = loader({ baseUrl: "/", source: { files: withNeighbours } });
+  const route = createVersionedDocs({ versions, source: () => versionSource });
+  const page = await route.Page({ params: Promise.resolve({ slug: ["admin", "tokens"] }) });
+  const root = renderToFragment(<DocsShell source={versionSource}>{page}</DocsShell>);
+  const previous = root.querySelector('a[href="/admin/licensing"]');
+  const next = root.querySelector('a[href="/admin/users"]');
+  assert.equal(previous?.textContent?.includes("Manage your license."), true);
+  assert.equal(next?.textContent?.includes("Manage users."), true);
+});

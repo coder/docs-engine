@@ -106,3 +106,30 @@ test("a root-served page links its state pills without a version prefix, to page
   const beta = pills?.querySelector('[data-state="beta"]');
   assert.equal(beta?.tagName, "SPAN", "the site holds no feature-stages page");
 });
+
+test("a page's footer names and describes its neighbours from the full tree, not the slim client one", async () => {
+  // The footer reads `neighbours` (`pageNeighbours`, resolved server-side from
+  // the full tree); dropping that wiring falls back to Fumadocs' client path
+  // over the slim tree, which has no descriptions.
+  const withNeighbours: VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[] = [
+    {
+      type: "page",
+      path: "admin/licensing.md",
+      data: { title: "Licensing", body, toc: [], description: "Manage your license." },
+    },
+    { type: "page", path: "admin/tokens.md", data: { title: "Tokens", body, toc: [] } },
+    {
+      type: "page",
+      path: "admin/users.md",
+      data: { title: "Users", body, toc: [], description: "Manage users." },
+    },
+  ];
+  const source: DocsSource = loader({ baseUrl: "/", source: { files: withNeighbours } });
+  const { Page } = createDocsPage(source);
+  const page = await Page({ params: Promise.resolve({ slug: ["admin", "tokens"] }) });
+  const root = renderToFragment(<DocsShell source={source}>{page}</DocsShell>);
+  const previous = root.querySelector('a[href="/admin/licensing"]');
+  const next = root.querySelector('a[href="/admin/users"]');
+  assert.equal(previous?.textContent?.includes("Manage your license."), true);
+  assert.equal(next?.textContent?.includes("Manage users."), true);
+});
