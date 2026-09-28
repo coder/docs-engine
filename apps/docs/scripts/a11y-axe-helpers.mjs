@@ -1,9 +1,24 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 
-export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-export const DEFAULT_PAGES = ["/", "/admin/users", "/admin/reference", "/@0.1/admin"];
+export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+export const BEST_PRACTICE_TAGS = ["best-practice"];
+export const DEFAULT_PAGES = [
+  "/",
+  "/admin/users",
+  "/admin/reference",
+  "/@0.1/admin",
+  "/authoring",
+  "/authoring/tabs",
+  "/authoring/code",
+  "/authoring/tables",
+  "/authoring/callouts",
+  "/authoring/states",
+];
+export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables"];
 export const MODES = ["light", "dark"];
+export const MOBILE_MODES = MODES.map((mode) => `mobile-${mode}`);
+export const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
 export function parseArgs(argv) {
   const options = { out: undefined, pages: DEFAULT_PAGES, chromium: undefined, axe: undefined };
@@ -16,6 +31,7 @@ export function parseArgs(argv) {
     };
     if (flag === "--out") options.out = next();
     else if (flag === "--pages") options.pages = next().split(",").filter(Boolean);
+    else if (flag === "--mobile-pages") options.mobilePages = next().split(",").filter(Boolean);
     else if (flag === "--chromium") options.chromium = next();
     else if (flag === "--axe") options.axe = next();
     else throw new Error(`Unknown flag ${flag}`);
@@ -43,16 +59,32 @@ export async function resolveStaticFile(root, urlPath) {
 
 export const violationId = (mode, page, rule) => `axe ${mode} ${page} ${rule}`;
 
-export function applyAllowlist(violations, entries, pages) {
-  const allowed = new Set(entries.map((entry) => entry.replace(/^pr-\d+ /, "")));
+export const colorSchemeOf = (mode) => mode.replace(/^mobile-/, "");
+
+export function splitBestPractice(violations) {
+  const isWcag = (v) => v.tags.some((tag) => WCAG_TAGS.includes(tag));
+  return {
+    wcag: violations.filter(isWcag),
+    bestPractice: violations.filter((v) => !isWcag(v)),
+  };
+}
+
+// `pr-<n>` names the open PR that fixes the entry; `tracked-<topic>` a fix with no PR yet.
+const OWNER = /^(?:pr-\d+|tracked-[a-z0-9-]+) /;
+
+export function applyAllowlist(violations, entries, pages, mobilePages = []) {
+  // An entry without an owner allows nothing, so every exception has someone to remove it.
+  const owned = entries.filter((entry) => OWNER.test(entry));
+  const allowed = new Set(owned.map((entry) => entry.replace(OWNER, "")));
   const id = (v) => violationId(v.mode, v.page, v.rule);
   const seen = new Set(violations.map(id));
   return {
     failures: violations.filter((v) => !allowed.has(id(v))),
     allowed: violations.filter((v) => allowed.has(id(v))),
-    stale: entries.filter((entry) => {
-      const match = entry.match(/^pr-\d+ (axe \S+ (\S+) \S+)$/);
-      return match && pages.includes(match[2]) && !seen.has(match[1]);
+    stale: owned.filter((entry) => {
+      const match = entry.replace(OWNER, "").match(/^(axe (\S+) (\S+) \S+)$/);
+      if (!match || seen.has(match[1])) return false;
+      return (MOBILE_MODES.includes(match[2]) ? mobilePages : pages).includes(match[3]);
     }),
   };
 }

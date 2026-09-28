@@ -34,5 +34,95 @@
     "url": "/docs/@main/admin",
     "anchor": "cli",
     "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/authoring/tabs",
+    "anchor": "install-coder-via-docker-compose",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/authoring/tabs",
+    "anchor": "install-with-the-helm-chart",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/authoring/tabs",
+    "anchor": "standalone-binary",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/authoring/tabs",
+    "anchor": "linuxmacos",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/authoring/tabs",
+    "anchor": "windows",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/v0.1/authoring/tabs",
+    "anchor": "install-coder-via-docker-compose",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/v0.1/authoring/tabs",
+    "anchor": "install-with-the-helm-chart",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/v0.1/authoring/tabs",
+    "anchor": "standalone-binary",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/v0.1/authoring/tabs",
+    "anchor": "linuxmacos",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/v0.1/authoring/tabs",
+    "anchor": "windows",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/authoring/tabs",
+    "anchor": "install-coder-via-docker-compose",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/authoring/tabs",
+    "anchor": "install-with-the-helm-chart",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/authoring/tabs",
+    "anchor": "standalone-binary",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/authoring/tabs",
+    "anchor": "linuxmacos",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/authoring/tabs",
+    "anchor": "windows",
+    "reason": "Headings inside a tabs block become tab labels, which carry no heading id"
   }
 ]

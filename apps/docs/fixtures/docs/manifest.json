@@ -10,6 +10,21 @@
         { "title": "Configuration reference", "path": "./admin/reference.md" },
         { "title": "Licensing", "path": "./admin/licensing.md" }
       ]
+    },
+    {
+      "title": "Authoring",
+      "path": "./authoring/index.md",
+      "children": [
+        { "title": "Tabs", "path": "./authoring/tabs.md" },
+        { "title": "Code blocks", "path": "./authoring/code.md" },
+        { "title": "Tables", "path": "./authoring/tables.md" },
+        { "title": "Callouts", "path": "./authoring/callouts.md" },
+        {
+          "title": "Feature states",
+          "path": "./authoring/states.md",
+          "state": ["early access", "beta"]
+        }
+      ]
     }
   ]
 }
