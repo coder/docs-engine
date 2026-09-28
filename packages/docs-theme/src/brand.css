@@ -159,6 +159,63 @@ samp {
   background-color: var(--color-fd-foreground);
 }
 
+/* Split folder rows (docs-next sidebar-folder.tsx); hover styles skip touch so a tap leaves none. */
+@media (hover: hover) {
+  :is([data-folder-row]:has(> [data-folder-link]:hover), [data-folder-trigger]:hover) {
+    background-color: color-mix(in oklab, var(--color-fd-accent) 50%, transparent);
+  }
+
+  [data-folder-row]:has(> [data-folder-link][data-active="true"]:hover) {
+    background-color: var(--color-fd-accent);
+  }
+
+  :is([data-folder-link], [data-folder-trigger]):hover:not([data-active="true"]) {
+    color: color-mix(in oklab, var(--color-fd-accent-foreground) 80%, transparent);
+  }
+
+  [data-folder-toggle]:hover {
+    color: var(--color-fd-foreground);
+  }
+
+  [data-folder-toggle]:hover > [data-folder-chevron] {
+    background-color: var(--color-fd-accent);
+  }
+}
+
+[data-folder-link]:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+  border-start-start-radius: 0.5rem;
+  border-end-start-radius: 0.5rem;
+}
+
+[data-folder-link]:only-child:focus-visible {
+  border-radius: 0.5rem;
+}
+
+[data-folder-toggle]:focus-visible {
+  outline: none;
+}
+
+[data-folder-toggle]:focus-visible > [data-folder-chevron] {
+  outline: 2px solid var(--color-fd-ring);
+}
+
+/* 44px touch targets without taller rows: the hit area overhangs the gaps between rows. */
+@media (pointer: coarse) {
+  [data-folder-toggle] {
+    min-width: 44px;
+  }
+
+  :is([data-folder-toggle], [data-folder-trigger])::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: calc(50% - 22px);
+    height: 44px;
+  }
+}
+
 /*
  * The left navigation shares the page background instead of the tinted
  * card surface Fumadocs applies (`bg-fd-card`). Only the trailing border

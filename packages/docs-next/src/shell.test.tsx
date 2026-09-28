@@ -5,6 +5,7 @@ import { renderToFragment } from "../test/dom.js";
 import { DocsArticle } from "./article.js";
 import { DocsProvider } from "./provider.js";
 import { DocsShell } from "./shell.js";
+import { SidebarFolder } from "./sidebar-folder.js";
 import type { DocsSource } from "./types.js";
 
 // Finds the text node whose trimmed content is `text`, so DOM order (not markup
@@ -74,6 +75,17 @@ test("DocsShell renders with search disabled", () => {
     </DocsShell>,
   );
   assert.ok(out.textContent?.includes("page content"));
+});
+
+test("DocsShell renders sidebar folders as split link and toggle rows", () => {
+  const element = DocsShell({
+    source: { pageTree: { name: "root", children: [] } } as never,
+    children: null,
+  }) as unknown as {
+    props: { children: { props?: { sidebar?: { components?: { Folder?: unknown } } } }[] };
+  };
+  const layout = element.props.children[1];
+  assert.equal(layout?.props?.sidebar?.components?.Folder, SidebarFolder);
 });
 
 test("DocsShell accepts a topBanner and places it before the layout", () => {
