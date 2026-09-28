@@ -199,3 +199,61 @@ test("closing returns focus to a clicked trigger that did not take focus", async
   await wait(10);
   assert.equal(document.activeElement, trigger);
 });
+
+test("selecting a heading result focuses the destination heading, not the opener", async (t) => {
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  t.after(() => trigger.remove());
+  trigger.focus();
+  const heading = document.createElement("h2");
+  heading.id = "deploy";
+  document.body.append(heading);
+  t.after(() => heading.remove());
+  const { render } = await mount(t, ITEMS, { open: false });
+  await render({ open: true });
+  await press("ArrowDown");
+  await press("Enter");
+  await render({ open: false });
+  await wait(10);
+  assert.notEqual(document.activeElement, trigger, "focus should not return to the opener");
+  assert.equal(document.activeElement, heading);
+  assert.equal(heading.getAttribute("tabindex"), "-1");
+});
+
+test("selecting a non-heading result focuses the page's h1, not the opener", async (t) => {
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  t.after(() => trigger.remove());
+  trigger.focus();
+  const ndPage = document.createElement("div");
+  ndPage.id = "nd-page";
+  const h1 = document.createElement("h1");
+  h1.textContent = "Workspace proxies";
+  ndPage.append(h1);
+  document.body.append(ndPage);
+  t.after(() => ndPage.remove());
+  const { render } = await mount(t, ITEMS, { open: false });
+  await render({ open: true });
+  await press("Enter");
+  await render({ open: false });
+  await wait(10);
+  assert.notEqual(document.activeElement, trigger, "focus should not return to the opener");
+  assert.equal(document.activeElement, h1);
+});
+
+test("an unchanged result count is announced again", async (t) => {
+  const { render } = await mount(t, ITEMS, { announceDelayMs: 200 });
+  await wait(250);
+  assert.equal(status(), "3 results");
+  const region = document.querySelector('[role="dialog"] output') as HTMLElement;
+  const changes: string[] = [];
+  const observer = new MutationObserver(() => changes.push(region.textContent ?? ""));
+  observer.observe(region, { childList: true, characterData: true, subtree: true });
+  // A different query that resolves to the same count: a real reader typing
+  // on would settle at the same message twice in a row.
+  await render({ items: ITEMS, search: "proxies" });
+  await wait(250);
+  observer.disconnect();
+  assert.ok(changes.includes(""), "the region is cleared before the repeated message is written");
+  assert.equal(status(), "3 results");
+});

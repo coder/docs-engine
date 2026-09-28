@@ -27,7 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { returnFocusTo } from "./return-focus.js";
+import { focusAfterNavigation, returnFocusTo } from "./return-focus.js";
 
 const ActiveOptionContext = createContext<(id: string | null) => void>(() => {});
 
@@ -75,12 +75,31 @@ export function searchStatus(
   return items.length === 1 ? "1 result" : `${items.length} results`;
 }
 
-function SearchStatus({ message, delayMs }: { message: string; delayMs: number }) {
+function SearchStatus({
+  message,
+  search,
+  delayMs,
+}: {
+  message: string;
+  /**
+   * Included in the effect's dependencies so a repeated message (an
+   * unchanged result count after a refined query) still re-announces: React
+   * skips an effect whose dependencies are all reference-equal to last time,
+   * which `message` alone would be for two different queries with the same
+   * count.
+   */
+  search: string;
+  delayMs: number;
+}) {
   const [settled, setSettled] = useState("");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: search is a deliberate extra key, not read in the body (see the prop's doc comment).
   useEffect(() => {
+    // Clear first so a message that repeats verbatim still changes the DOM
+    // text twice and gets announced, matching CopyAnnouncer's pattern.
+    setSettled("");
     const timer = setTimeout(() => setSettled(message), delayMs);
     return () => clearTimeout(timer);
-  }, [message, delayMs]);
+  }, [message, search, delayMs]);
   return (
     <output aria-live="polite" aria-atomic="true" className="sr-only">
       {settled}
@@ -93,6 +112,7 @@ function SearchStatus({ message, delayMs }: { message: string; delayMs: number }
 function useReturnFocus() {
   const lastPressed = useRef<HTMLElement | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  const navigatedItem = useRef<Exclude<SearchItemType, { type: "action" }> | null>(null);
   useEffect(() => {
     const onPointerDown = (event: Event) => {
       const target = event.target instanceof Element ? event.target : null;
@@ -107,9 +127,29 @@ function useReturnFocus() {
       returnTo.current =
         active instanceof HTMLElement && active !== document.body ? active : lastPressed.current;
     },
+    onSelect(item: SearchItemType) {
+      if (item.type !== "action") navigatedItem.current = item;
+    },
     onCloseAutoFocus(event: Event) {
       const target = returnTo.current;
       returnTo.current = null;
+      const item = navigatedItem.current;
+      navigatedItem.current = null;
+      // A result was selected: the reader asked to go to that content, so send
+      // focus there instead of back into the chrome. The APG dialog pattern
+      // returns focus to the invoker unless the workflow makes another target
+      // more logical, and a navigation does.
+      if (item) {
+        event.preventDefault();
+        const hash = item.type === "heading" ? item.url.slice(item.url.indexOf("#") + 1) : null;
+        focusAfterNavigation(
+          () =>
+            (hash ? document.getElementById(hash) : null) ??
+            document.querySelector<HTMLElement>("#nd-page h1") ??
+            document.querySelector<HTMLElement>("#nd-page"),
+        );
+        return;
+      }
       if (!target) return;
       event.preventDefault();
       returnFocusTo(target);
@@ -143,6 +183,7 @@ export function ComboboxSearchDialog({
 }) {
   const listId = useId();
   const returnFocus = useReturnFocus();
+  const { onSelect, ...contentProps } = returnFocus;
   const [activeOption, setActiveOption] = useState<string | null>(null);
   const expanded = items !== null && items.length > 0;
   return (
@@ -152,11 +193,13 @@ export function ComboboxSearchDialog({
       search={search}
       onSearchChange={onSearchChange}
       isLoading={isLoading}
+      onSelect={onSelect}
     >
       <SearchDialogOverlay />
-      <SearchDialogContent {...returnFocus}>
+      <SearchDialogContent {...contentProps}>
         <SearchStatus
           message={searchStatus(search, isLoading ?? false, items)}
+          search={search}
           delayMs={announceDelayMs}
         />
         <SearchDialogHeader>

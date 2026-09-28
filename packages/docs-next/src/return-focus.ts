@@ -37,6 +37,44 @@ function focusIsFree(): boolean {
   return !active || active === document.body;
 }
 
+function focusStably(target: HTMLElement): void {
+  const hadTabIndex = target.hasAttribute("tabindex");
+  if (!hadTabIndex) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+  if (!hadTabIndex) {
+    target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true });
+  }
+}
+
+/**
+ * Focuses whatever `find` returns once it returns non-null, for a
+ * client-side navigation whose destination may not exist yet when this runs.
+ * Waits with a MutationObserver, same as returnFocusTo's replacement search,
+ * instead of that function's identity match, since there is no prior element
+ * to match against; a temporary tabindex is used exactly as it is there.
+ */
+export function focusAfterNavigation(
+  find: () => HTMLElement | null,
+  { timeoutMs = 5000 } = {},
+): void {
+  const attempt = (): boolean => {
+    const target = find();
+    if (!target) return false;
+    focusStably(target);
+    return true;
+  };
+  if (attempt()) return;
+  const observer = new MutationObserver(() => {
+    if (attempt()) stop();
+  });
+  const timer = setTimeout(stop, timeoutMs);
+  function stop() {
+    observer.disconnect();
+    clearTimeout(timer);
+  }
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
 /**
  * Focuses `target`, or, when a client-side navigation re-renders the page and
  * replaces it, the element that took its place.
