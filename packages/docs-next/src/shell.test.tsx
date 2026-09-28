@@ -377,11 +377,7 @@ test("DocsShell leads the icon bar with Coder's mark to homeUrl, in this tab", (
 });
 
 test("the sidebar footer carries the display settings button in place of fumadocs' theme switch", () => {
-  const fragment = renderToFragment(
-    <DocsShell source={source}>
-      {content}
-    </DocsShell>,
-  );
+  const fragment = renderToFragment(<DocsShell source={source}>{content}</DocsShell>);
   const toggles = fragment.querySelectorAll("#nd-sidebar [data-theme-toggle]");
   assert.equal(toggles.length, 1);
   const buttons = toggles[0]?.querySelectorAll("button") ?? [];
@@ -392,9 +388,9 @@ test("the sidebar footer carries the display settings button in place of fumadoc
 });
 
 test("DocsShell puts sidebarFooter above the home link and the copyright notice", () => {
-  const out = renderToFragment(
+  const root = renderToFragment(
     <DocsShell
-      source={mockSource}
+      source={source}
       homeUrl="https://coder.com/"
       sidebarFooter={
         <button type="button" data-footer-extra="">
@@ -402,32 +398,28 @@ test("DocsShell puts sidebarFooter above the home link and the copyright notice"
         </button>
       }
     >
-      <p>page content</p>
+      {content}
     </DocsShell>,
   );
-  const extra = out.querySelector("[data-footer-extra]");
-  const homeLink = out.querySelector("[data-home-link]");
-  const copyright = Array.from(out.querySelectorAll("p")).find((p) =>
+  const extra = root.querySelector("[data-footer-extra]");
+  const homeLink = root.querySelector("[data-home-link]");
+  const copyright = [...root.querySelectorAll("p")].find((p) =>
     p.textContent?.includes("All Rights Reserved"),
   );
   assert.ok(extra, "the footer carries the extra content");
   assert.ok(homeLink, "the footer carries the home link");
   assert.ok(copyright, "the footer carries the copyright notice");
   assert.ok(
-    isBefore(extra as Node, homeLink as Node),
+    extra?.compareDocumentPosition(homeLink as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     "the footer extra content comes before the home link",
   );
   assert.ok(
-    isBefore(extra as Node, copyright as Node),
+    extra?.compareDocumentPosition(copyright as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     "the footer extra content comes before the copyright notice",
   );
 });
 
 test("DocsShell renders no extra footer content without sidebarFooter", () => {
-  const out = renderToFragment(
-    <DocsShell source={mockSource}>
-      <p>page content</p>
-    </DocsShell>,
-  );
-  assert.ok(!out.textContent?.includes("Cookie preferences"));
+  const root = renderInShell(content);
+  assert.ok(!root.textContent?.includes("Cookie preferences"));
 });
