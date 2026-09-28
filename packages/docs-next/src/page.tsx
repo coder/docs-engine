@@ -1,3 +1,4 @@
+import { stripCodeTitle } from "@coder/docs-config";
 import { getMDXComponents } from "@coder/docs-ui";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
@@ -74,11 +75,12 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     const page = source.getPage(params.slug);
     if (!page) notFound();
 
+    const title = page.data.title !== undefined ? stripCodeTitle(page.data.title) : undefined;
     return {
-      title: page.data.title,
+      title,
       description: page.data.description,
       ...openGraphMetadata(options.openGraph, {
-        title: page.data.title,
+        title,
         description: page.data.description,
         badge: sectionBadge(source, page.slugs),
         segments: page.slugs,

@@ -1,5 +1,9 @@
+import { stripCodeTitle } from "@coder/docs-config";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
+import { findPath } from "fumadocs-core/page-tree";
 import { createFromSource } from "fumadocs-core/search/server";
+import { isValidElement } from "react";
+import type { ReactNode } from "react";
 import { withPagesInUrlOrder } from "./page-order.js";
 import type { DocsSource } from "./types.js";
 
@@ -148,6 +152,47 @@ async function loadStructuredData(data: IndexablePageData): Promise<StructuredDa
 }
 
 /**
+ * A page tree node's label as plain text, for a breadcrumb.
+ *
+ * `navTitlePlugin` replaces a code title's label with a `<TitleText>`
+ * element (`<code>`, for the sidebar and prev/next footer), so a folder or
+ * page under the CLI reference hierarchy no longer has a string `name`.
+ * `TitleText`'s own `title` prop still carries the original code title, so
+ * read that back and strip it the same way a plain-text consumer does,
+ * rather than treating the node as unlabelled.
+ */
+function plainNodeName(name: ReactNode): string | undefined {
+  if (typeof name === "string") return name.length > 0 ? name : undefined;
+  if (isValidElement(name) && typeof (name.props as { title?: unknown }).title === "string") {
+    return stripCodeTitle((name.props as { title: string }).title);
+  }
+  return undefined;
+}
+
+/**
+ * A page's ancestor folders' labels, root first, as fumadocs-core's own
+ * `buildBreadcrumbs` would return them for a `string`-only page tree — but
+ * reading each node's label through `plainNodeName` first, so a code-title
+ * folder such as `` `oauth2-provider` `` is not silently dropped. Passing
+ * this through `buildIndex` skips `createFromSource`'s fallback, which
+ * reads `name` directly and drops any node whose label is not a string.
+ */
+function breadcrumbsFor(source: DocsSource, page: { url: string; locale?: string }): string[] {
+  const pageTree = source.getPageTree(page.locale);
+  const path = findPath(pageTree.children, (node) => node.type === "page" && node.url === page.url);
+  if (!path) return [];
+  path.pop();
+  const breadcrumbs: string[] = [];
+  const rootName = plainNodeName(pageTree.name);
+  if (rootName) breadcrumbs.push(toSearchText(rootName));
+  for (const segment of path) {
+    const name = plainNodeName(segment.name);
+    if (name) breadcrumbs.push(toSearchText(name));
+  }
+  return breadcrumbs;
+}
+
+/**
  * Build the search route for a source.
  */
 export function createDocsSearchRoute(source: DocsSource) {
@@ -171,10 +216,11 @@ export function createDocsSearchRoute(source: DocsSource) {
       const structuredData = await loadStructuredData(page.data as IndexablePageData);
       const fallbackTitle = (page.path.split("/").pop() ?? page.path).replace(/\.[^.]+$/, "");
       return {
-        title: toSearchText(page.data.title ?? fallbackTitle),
+        title: toSearchText(stripCodeTitle(page.data.title ?? fallbackTitle)),
         description: page.data.description ? toSearchText(page.data.description) : undefined,
         url: page.url,
         id: page.url,
+        breadcrumbs: breadcrumbsFor(source, page),
         structuredData: sanitizeStructuredData(structuredData),
       };
     },

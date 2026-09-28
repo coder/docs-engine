@@ -1,4 +1,4 @@
-import { stateBadgesPlugin } from "@coder/docs-next";
+import { navTitlePlugin, stateBadgesPlugin } from "@coder/docs-next";
 import { loader } from "fumadocs-core/source";
 
 // The generated collection stays below the package imports, as in
@@ -11,5 +11,5 @@ import { docs } from "@/.source/server";
 export const source = loader({
   baseUrl: "/",
   source: docs.toFumadocsSource(),
-  plugins: [stateBadgesPlugin()],
+  plugins: [navTitlePlugin(), stateBadgesPlugin()],
 });

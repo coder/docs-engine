@@ -12,6 +12,7 @@
  * endpoint (the offline, air-gapped build) gets no tags at all rather than
  * tags pointing at an image its readers cannot reach.
  */
+import { stripCodeTitle } from "@coder/docs-config";
 import type { Metadata } from "next";
 
 /**
@@ -87,7 +88,7 @@ function clampText(text: string): string {
 
 /** The one member of a Fumadocs source `sectionBadge` reads. */
 export interface BadgeSource {
-  getPage: (slugs: string[]) => { data: { title?: string } } | undefined;
+  getPage: (slugs: string[]) => { data: { title?: string; nav_title?: unknown } } | undefined;
 }
 
 /**
@@ -96,9 +97,12 @@ export interface BadgeSource {
  * "Administration" reads `Administration > Users`.
  *
  * Titles come from the source rather than the slug segments, so the badge
- * reads the way the sidebar does. A segment whose own page is missing (a
- * folder with no index page) or untitled is skipped instead of guessed at,
- * and the root page, which has no segments, has no badge.
+ * reads the way the sidebar does: a segment's `nav_title` wins over its
+ * `title` when the sync wrote one, and a code title's wrapping backticks are
+ * stripped (this is a plain-text meta tag, not rich UI). A segment whose own
+ * page is missing (a folder with no index page) or untitled is skipped
+ * instead of guessed at, and the root page, which has no segments, has no
+ * badge.
  *
  * The page's own title ends the trail, repeating the card's title, because the
  * generator draws the badge as a full breadcrumb and the classic docs pages
@@ -108,8 +112,9 @@ export interface BadgeSource {
 export function sectionBadge(source: BadgeSource, slugs: readonly string[]): string | undefined {
   const titles: string[] = [];
   for (let length = 1; length <= slugs.length; length++) {
-    const title = source.getPage(slugs.slice(0, length))?.data.title;
-    if (title) titles.push(title);
+    const data = source.getPage(slugs.slice(0, length))?.data;
+    const title = typeof data?.nav_title === "string" ? data.nav_title : data?.title;
+    if (title) titles.push(stripCodeTitle(title));
   }
   return titles.length > 0 ? titles.join(" > ") : undefined;
 }

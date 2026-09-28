@@ -29,6 +29,7 @@
  * carries a filler path, described at `rootTwinParams` and `aliasParams`.
  */
 import type { DocVersion } from "@coder/docs-config";
+import { stripCodeTitle } from "@coder/docs-config";
 import {
   LLMS_CONTENT_TYPE,
   type LlmsFullEntry,
@@ -141,12 +142,14 @@ function descriptionOf(scope: Scope, siteTitle: string, basePath: string): strin
 
 /**
  * A page's title for these outputs. The sync injects a `title` into every
- * page's frontmatter (falling back to the manifest and then the body's H1), so
- * the fallback here only keeps a page that somehow has none from being
- * published under a bare `#`.
+ * page's frontmatter (falling back to the manifest and then the body's H1),
+ * so the fallback here only keeps a page that somehow has none from being
+ * published under a bare `#`. A code title's wrapping backticks are stripped:
+ * this is a plain-text channel, not rich UI (refer to `isCodeTitle` in
+ * `@coder/docs-config`).
  */
 function titleFor(page: SourcePage): string {
-  return page.data.title ?? page.url;
+  return stripCodeTitle(page.data.title ?? page.url);
 }
 
 /** A page as `renderPageMarkdown` reads it. */
