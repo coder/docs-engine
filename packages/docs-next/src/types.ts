@@ -35,6 +35,12 @@ export interface DocsPageData extends PageData {
    * list at `DEFAULT_TOC_DEPTH` (h2 and h3).
    */
   toc_depth?: number;
+  /**
+   * The page's manifest `state` list (`["premium"]`, `["early access"]`,
+   * `["beta"]`, ...), injected by the sync from the manifest node and held to
+   * the known values by `coderPageSchema`. Optional: most pages have none.
+   */
+  state?: string[];
 }
 
 /**
