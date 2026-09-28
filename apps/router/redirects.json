@@ -452,5 +452,580 @@
     "source": "/docs/:version(@main)?/about/contributing/:page(AI_CONTRIBUTING|backend|frontend|modules|templates|documentation)",
     "destination": "https://github.com/coder/coder/blob/main/contributing/:page.md",
     "permanent": true
+  },
+  {
+    "source": "/docs/@main/reference/cli/ai-gateway_keys",
+    "destination": "/docs/@main/reference/cli/ai-gateway/keys",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/ai-gateway_keys_create",
+    "destination": "/docs/@main/reference/cli/ai-gateway/keys/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/ai-gateway_keys_delete",
+    "destination": "/docs/@main/reference/cli/ai-gateway/keys/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/ai-gateway_keys_list",
+    "destination": "/docs/@main/reference/cli/ai-gateway/keys/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/ai-gateway_start",
+    "destination": "/docs/@main/reference/cli/ai-gateway/start",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/external-auth_access-token",
+    "destination": "/docs/@main/reference/cli/external-auth/access-token",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/external-workspaces_agent-instructions",
+    "destination": "/docs/@main/reference/cli/external-workspaces/agent-instructions",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/external-workspaces_create",
+    "destination": "/docs/@main/reference/cli/external-workspaces/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/external-workspaces_list",
+    "destination": "/docs/@main/reference/cli/external-workspaces/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/features_list",
+    "destination": "/docs/@main/reference/cli/features/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/groups_create",
+    "destination": "/docs/@main/reference/cli/groups/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/groups_delete",
+    "destination": "/docs/@main/reference/cli/groups/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/groups_edit",
+    "destination": "/docs/@main/reference/cli/groups/edit",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/groups_list",
+    "destination": "/docs/@main/reference/cli/groups/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/licenses_add",
+    "destination": "/docs/@main/reference/cli/licenses/add",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/licenses_delete",
+    "destination": "/docs/@main/reference/cli/licenses/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/licenses_list",
+    "destination": "/docs/@main/reference/cli/licenses/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/login_token",
+    "destination": "/docs/@main/reference/cli/login/token",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/notifications_custom",
+    "destination": "/docs/@main/reference/cli/notifications/custom",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/notifications_pause",
+    "destination": "/docs/@main/reference/cli/notifications/pause",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/notifications_resume",
+    "destination": "/docs/@main/reference/cli/notifications/resume",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/notifications_test",
+    "destination": "/docs/@main/reference/cli/notifications/test",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/oauth2-provider_dcr",
+    "destination": "/docs/@main/reference/cli/oauth2-provider/dcr",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/oauth2-provider_dcr_disable",
+    "destination": "/docs/@main/reference/cli/oauth2-provider/dcr/disable",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/oauth2-provider_dcr_enable",
+    "destination": "/docs/@main/reference/cli/oauth2-provider/dcr/enable",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/open_app",
+    "destination": "/docs/@main/reference/cli/open/app",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/open_vscode",
+    "destination": "/docs/@main/reference/cli/open/vscode",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_create",
+    "destination": "/docs/@main/reference/cli/organizations/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_delete",
+    "destination": "/docs/@main/reference/cli/organizations/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_edit",
+    "destination": "/docs/@main/reference/cli/organizations/edit",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_list",
+    "destination": "/docs/@main/reference/cli/organizations/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_members",
+    "destination": "/docs/@main/reference/cli/organizations/members",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_members_add",
+    "destination": "/docs/@main/reference/cli/organizations/members/add",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_members_edit-roles",
+    "destination": "/docs/@main/reference/cli/organizations/members/edit-roles",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_members_list",
+    "destination": "/docs/@main/reference/cli/organizations/members/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_members_remove",
+    "destination": "/docs/@main/reference/cli/organizations/members/remove",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_roles",
+    "destination": "/docs/@main/reference/cli/organizations/roles",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_roles_create",
+    "destination": "/docs/@main/reference/cli/organizations/roles/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_roles_show",
+    "destination": "/docs/@main/reference/cli/organizations/roles/show",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_roles_update",
+    "destination": "/docs/@main/reference/cli/organizations/roles/update",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings",
+    "destination": "/docs/@main/reference/cli/organizations/settings",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_set",
+    "destination": "/docs/@main/reference/cli/organizations/settings/set",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_set_group-sync",
+    "destination": "/docs/@main/reference/cli/organizations/settings/set/group-sync",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_set_organization-sync",
+    "destination": "/docs/@main/reference/cli/organizations/settings/set/organization-sync",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_set_role-sync",
+    "destination": "/docs/@main/reference/cli/organizations/settings/set/role-sync",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_set_workspace-sharing",
+    "destination": "/docs/@main/reference/cli/organizations/settings/set/workspace-sharing",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_show",
+    "destination": "/docs/@main/reference/cli/organizations/settings/show",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_show_group-sync",
+    "destination": "/docs/@main/reference/cli/organizations/settings/show/group-sync",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_show_organization-sync",
+    "destination": "/docs/@main/reference/cli/organizations/settings/show/organization-sync",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_show_role-sync",
+    "destination": "/docs/@main/reference/cli/organizations/settings/show/role-sync",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_settings_show_workspace-sharing",
+    "destination": "/docs/@main/reference/cli/organizations/settings/show/workspace-sharing",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/organizations_show",
+    "destination": "/docs/@main/reference/cli/organizations/show",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/prebuilds_pause",
+    "destination": "/docs/@main/reference/cli/prebuilds/pause",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/prebuilds_resume",
+    "destination": "/docs/@main/reference/cli/prebuilds/resume",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_jobs",
+    "destination": "/docs/@main/reference/cli/provisioner/jobs",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_jobs_cancel",
+    "destination": "/docs/@main/reference/cli/provisioner/jobs/cancel",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_jobs_list",
+    "destination": "/docs/@main/reference/cli/provisioner/jobs/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_keys",
+    "destination": "/docs/@main/reference/cli/provisioner/keys",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_keys_create",
+    "destination": "/docs/@main/reference/cli/provisioner/keys/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_keys_delete",
+    "destination": "/docs/@main/reference/cli/provisioner/keys/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_keys_list",
+    "destination": "/docs/@main/reference/cli/provisioner/keys/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_list",
+    "destination": "/docs/@main/reference/cli/provisioner/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/provisioner_start",
+    "destination": "/docs/@main/reference/cli/provisioner/start",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/schedule_extend",
+    "destination": "/docs/@main/reference/cli/schedule/extend",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/schedule_show",
+    "destination": "/docs/@main/reference/cli/schedule/show",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/schedule_start",
+    "destination": "/docs/@main/reference/cli/schedule/start",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/schedule_stop",
+    "destination": "/docs/@main/reference/cli/schedule/stop",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/secret_create",
+    "destination": "/docs/@main/reference/cli/secret/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/secret_delete",
+    "destination": "/docs/@main/reference/cli/secret/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/secret_disable",
+    "destination": "/docs/@main/reference/cli/secret/disable",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/secret_enable",
+    "destination": "/docs/@main/reference/cli/secret/enable",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/secret_import",
+    "destination": "/docs/@main/reference/cli/secret/import",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/secret_list",
+    "destination": "/docs/@main/reference/cli/secret/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/secret_update",
+    "destination": "/docs/@main/reference/cli/secret/update",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/server_create-admin-user",
+    "destination": "/docs/@main/reference/cli/server/create-admin-user",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/server_dbcrypt",
+    "destination": "/docs/@main/reference/cli/server/dbcrypt",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/server_dbcrypt_decrypt",
+    "destination": "/docs/@main/reference/cli/server/dbcrypt/decrypt",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/server_dbcrypt_delete",
+    "destination": "/docs/@main/reference/cli/server/dbcrypt/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/server_dbcrypt_rotate",
+    "destination": "/docs/@main/reference/cli/server/dbcrypt/rotate",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/server_fix-oidc-links",
+    "destination": "/docs/@main/reference/cli/server/fix-oidc-links",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/server_postgres-builtin-serve",
+    "destination": "/docs/@main/reference/cli/server/postgres-builtin-serve",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/server_postgres-builtin-url",
+    "destination": "/docs/@main/reference/cli/server/postgres-builtin-url",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/stat_cpu",
+    "destination": "/docs/@main/reference/cli/stat/cpu",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/stat_disk",
+    "destination": "/docs/@main/reference/cli/stat/disk",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/stat_mem",
+    "destination": "/docs/@main/reference/cli/stat/mem",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/state_pull",
+    "destination": "/docs/@main/reference/cli/state/pull",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/state_push",
+    "destination": "/docs/@main/reference/cli/state/push",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/support_bundle",
+    "destination": "/docs/@main/reference/cli/support/bundle",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_archive",
+    "destination": "/docs/@main/reference/cli/templates/archive",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_create",
+    "destination": "/docs/@main/reference/cli/templates/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_delete",
+    "destination": "/docs/@main/reference/cli/templates/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_edit",
+    "destination": "/docs/@main/reference/cli/templates/edit",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_init",
+    "destination": "/docs/@main/reference/cli/templates/init",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_list",
+    "destination": "/docs/@main/reference/cli/templates/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_presets",
+    "destination": "/docs/@main/reference/cli/templates/presets",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_presets_list",
+    "destination": "/docs/@main/reference/cli/templates/presets/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_pull",
+    "destination": "/docs/@main/reference/cli/templates/pull",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_push",
+    "destination": "/docs/@main/reference/cli/templates/push",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_versions",
+    "destination": "/docs/@main/reference/cli/templates/versions",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_versions_archive",
+    "destination": "/docs/@main/reference/cli/templates/versions/archive",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_versions_list",
+    "destination": "/docs/@main/reference/cli/templates/versions/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_versions_promote",
+    "destination": "/docs/@main/reference/cli/templates/versions/promote",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/templates_versions_unarchive",
+    "destination": "/docs/@main/reference/cli/templates/versions/unarchive",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/tokens_create",
+    "destination": "/docs/@main/reference/cli/tokens/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/tokens_list",
+    "destination": "/docs/@main/reference/cli/tokens/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/tokens_remove",
+    "destination": "/docs/@main/reference/cli/tokens/remove",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/tokens_view",
+    "destination": "/docs/@main/reference/cli/tokens/view",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/users_activate",
+    "destination": "/docs/@main/reference/cli/users/activate",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/users_create",
+    "destination": "/docs/@main/reference/cli/users/create",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/users_delete",
+    "destination": "/docs/@main/reference/cli/users/delete",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/users_edit-roles",
+    "destination": "/docs/@main/reference/cli/users/edit-roles",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/users_list",
+    "destination": "/docs/@main/reference/cli/users/list",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/users_oidc-claims",
+    "destination": "/docs/@main/reference/cli/users/oidc-claims",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/users_show",
+    "destination": "/docs/@main/reference/cli/users/show",
+    "permanent": false
+  },
+  {
+    "source": "/docs/@main/reference/cli/users_suspend",
+    "destination": "/docs/@main/reference/cli/users/suspend",
+    "permanent": false
   }
 ]
