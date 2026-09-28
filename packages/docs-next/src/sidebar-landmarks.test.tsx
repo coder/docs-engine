@@ -87,12 +87,48 @@ test("the mobile drawer's copy of the tree is marked the same way when it mounts
 });
 
 test("markSidebars leaves links outside the sidebars alone", () => {
+  // marker
   document.body.innerHTML = `
     <aside id="nd-sidebar"><div data-radix-scroll-area-viewport=""><a data-active="true" href="/">Home</a></div></aside>
     <nav id="nd-toc"><a data-active="true" href="#install">Install</a></nav>`;
   markSidebars(document);
   assert.equal(document.querySelector("#nd-toc a")?.hasAttribute("aria-current"), false);
   assert.equal(document.querySelector("#nd-sidebar a")?.getAttribute("aria-current"), "page");
+});
+
+test("the observer only rescans the sidebars for a mutation that could have changed one", async () => {
+  const { mount, unmount } = await mountShell();
+  const toc = document.createElement("nav");
+  toc.id = "nd-toc";
+  const tocLink = document.createElement("a");
+  tocLink.setAttribute("data-active", "true");
+  toc.append(tocLink);
+  document.body.append(toc);
+  let rescans = 0;
+  const originalQuerySelectorAll = document.querySelectorAll.bind(document);
+  document.querySelectorAll = ((selector: string) => {
+    if (selector === "#nd-sidebar, #nd-sidebar-mobile") rescans++;
+    return originalQuerySelectorAll(selector);
+  }) as typeof document.querySelectorAll;
+  try {
+    rescans = 0;
+    const unrelated = document.createElement("div");
+    document.body.append(unrelated);
+    await flush();
+    assert.equal(rescans, 0, "an unrelated node added outside the sidebars should not rescan");
+
+    tocLink.setAttribute("data-active", "false");
+    await flush();
+    assert.equal(rescans, 0, "the TOC's own data-active change should not rescan the sidebars");
+
+    const sidebarLink = mount.querySelector("#nd-sidebar a[data-active]");
+    sidebarLink?.setAttribute("data-active", "false");
+    await flush();
+    assert.ok(rescans > 0, "a data-active change inside the sidebar should still rescan");
+  } finally {
+    document.querySelectorAll = originalQuerySelectorAll;
+    await unmount();
+  }
 });
 
 test("each navigation on a page has its own name, and the two TOCs never show at once", async () => {

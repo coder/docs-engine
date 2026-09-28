@@ -26,7 +26,9 @@ export function markSidebars(root: ParentNode): void {
 export function SidebarLandmarks(): null {
   useEffect(() => {
     markSidebars(document);
-    const observer = new MutationObserver(() => markSidebars(document));
+    const observer = new MutationObserver((records) => {
+      if (records.some(touchesSidebar)) markSidebars(document);
+    });
     observer.observe(document.body, {
       subtree: true,
       childList: true,
@@ -36,4 +38,23 @@ export function SidebarLandmarks(): null {
     return () => observer.disconnect();
   }, []);
   return null;
+}
+
+/**
+ * Whether a mutation record could have changed a sidebar: an attribute change
+ * on a node inside one, or a node added that is or holds one (the drawer's
+ * lazy mount). Filters out the far more common unrelated mutations the
+ * observer's broad `document.body` subtree also sees: search-dialog results,
+ * copy-button icon swaps, and the TOC's own `data-active` highlight, which
+ * would otherwise rescan both sidebar trees on every one of them.
+ */
+function touchesSidebar(record: MutationRecord): boolean {
+  if (record.type === "attributes") {
+    return record.target instanceof Element && record.target.closest(SIDEBARS) !== null;
+  }
+  for (const node of record.addedNodes) {
+    if (!(node instanceof Element)) continue;
+    if (node.matches(SIDEBARS) || node.querySelector(SIDEBARS)) return true;
+  }
+  return false;
 }
