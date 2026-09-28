@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { TitleText } from "@coder/docs-ui";
 import { createProcessor, run } from "@mdx-js/mdx";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { applyMdxPreset } from "fumadocs-mdx/config";
@@ -367,4 +368,46 @@ test("e2e: a code title's wrapping backticks are stripped from the exported inde
   const strings = collectStrings(index);
   assert.ok(strings.includes("coder oauth2-provider dcr disable"));
   assert.ok(!strings.some((s) => s.includes("`")), "the exported index carries no raw backtick");
+});
+
+test("e2e: a code-title folder's breadcrumb keeps its command text, not its backticks", async () => {
+  const structuredData = await compileToStructuredData("# Guide\n\nSome text.\n");
+  // A real nested tree, as `navTitlePlugin` leaves it: the folder's `name` is
+  // a `<TitleText>` element, not a string, since its meta title is a code
+  // title (`isCodeTitle`).
+  const source = {
+    getPages: () => [
+      {
+        path: "disable.md",
+        url: "/oauth2-provider/disable",
+        locale: undefined,
+        data: { title: "`coder oauth2-provider dcr disable`", structuredData },
+      },
+    ],
+    getPageTree: () => ({
+      name: "Docs",
+      children: [
+        {
+          type: "folder",
+          name: createElement(TitleText, { title: "`oauth2-provider`" }),
+          children: [
+            {
+              type: "page",
+              name: createElement(TitleText, { title: "`coder oauth2-provider dcr disable`" }),
+              url: "/oauth2-provider/disable",
+            },
+          ],
+        },
+      ],
+    }),
+  } as unknown as DocsSource;
+  const response = await createDocsSearchRoute(source).GET();
+  const index = (await response.json()) as {
+    docs: { docs: Record<string, { url: string; breadcrumbs?: string[] }> };
+  };
+  const doc = Object.values(index.docs.docs).find((d) => d.url === "/oauth2-provider/disable");
+  assert.ok(
+    doc?.breadcrumbs?.includes("oauth2-provider"),
+    `the code-title folder is missing from the breadcrumbs: ${JSON.stringify(doc?.breadcrumbs)}`,
+  );
 });
