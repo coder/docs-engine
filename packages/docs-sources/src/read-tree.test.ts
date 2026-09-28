@@ -189,3 +189,31 @@ test("readDocTree counts experiments.json toward the aggregate size cap", async 
     /aggregate size limit at experiments\.json/,
   );
 });
+
+const badManifest = JSON.stringify({
+  versions: ["main"],
+  routes: [{ title: "Home", path: "./index.md" }, { path: "./untitled.md" }],
+});
+
+test("readDocTree parses the manifest strictly by default", async () => {
+  await write("manifest.json", badManifest);
+  await write("index.md", "# Home\n");
+  await assert.rejects(() => readDocTree(root), /invalid manifest\.json: routes\[1\]\.title/);
+});
+
+test("readDocTree in lenient manifest mode skips bad nodes and carries the issues", async () => {
+  await write("manifest.json", badManifest);
+  await write("index.md", "# Home\n");
+  const source = await readDocTree(root, { manifestMode: "lenient" });
+  assert.deepEqual(source.manifest.routes, [{ title: "Home", path: "./index.md" }]);
+  assert.deepEqual(
+    source.manifestIssues?.map((issue) => issue.path),
+    ["routes[1].title"],
+  );
+});
+
+test("readDocTree leaves manifestIssues off a clean manifest in lenient mode", async () => {
+  await write("manifest.json", JSON.stringify({ versions: [], routes: [] }));
+  const source = await readDocTree(root, { manifestMode: "lenient" });
+  assert.equal(Object.hasOwn(source, "manifestIssues"), false);
+});

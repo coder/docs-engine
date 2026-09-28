@@ -10,9 +10,13 @@ This package defines the data contract for that seam.
 
 - `DocVersion` describes one version: a stable `id`, a display `label`, the source `ref`, an optional `channel` badge (mainline/stable/security/esr/main), and optional `latest`/`hidden` flags.
   Exactly one version is `latest` (served at the site root, unprefixed); a `hidden` version builds but stays out of the switcher.
+- `DocVersion.pipeline` is an optional per-version options bag: `strict` (content defects fail the sync) and `manifest` (`strict` or `lenient` manifest parsing).
+  `resolveVersionPipeline(version)` fills in the defaults: living refs (`latest` or the `development` channel) are strict, historical releases are lenient, and the manifest mode follows `strict` unless set.
 - `VersionsProvider` is the injected object the engine calls at build time: `listVersions()` enumerates versions and `loadVersion(version)` returns that version's `DocSource`.
 - `DocSource` is one loaded version: its `files` (raw Markdown), the coder/coder `manifest` (sidebar/nav), its resolved `images`, and an optional `redirects` map.
 - `Manifest`/`ManifestNode` mirror coder/coder's `manifest.json`.
+- `parseManifest(input, { mode, onIssue })` validates a manifest.
+  Strict mode (the default) throws on the first defect; lenient mode reports every defective route node to `onIssue` and drops it with its subtree.
 - `parseVersions` validates a content-side version list (a `versions.json`) with zod: it checks required fields, unique ids, and exactly one `latest`.
 
 Provider implementations live in `@coder/docs-sources`; this package only owns the types and the `versions.json` validation.

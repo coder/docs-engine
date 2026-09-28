@@ -37,6 +37,9 @@ export function parseLsRemote(text) {
   return { heads, tags };
 }
 
+/** The floor used when the manifest has no support matrix yet. */
+export const DEFAULT_FLOOR = "2.9";
+
 const atOrAbove = (id, floor) => {
   const [a, b] = id.split(".").map(Number);
   const [fa, fb] = floor.split(".").map(Number);
@@ -237,7 +240,7 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
     ? JSON.parse(await readFile(contentIdsPath, "utf8"))
     : undefined;
   const manifest = parseManifestItems(items);
-  const floor = flag(args, "--floor") ?? floorFromSupport(manifest.support) ?? "2.9";
+  const floor = flag(args, "--floor") ?? floorFromSupport(manifest.support) ?? DEFAULT_FLOOR;
   const engine = flag(args, "--engine");
   const report = classifyDrift({ refs, manifest: items, floor, engine, contentIds });
   const touched = new Map();

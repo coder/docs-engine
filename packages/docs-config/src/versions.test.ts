@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DocSource, DocVersion, VersionsProvider } from "./index.js";
-import { parseVersions } from "./index.js";
+import { parseVersions, resolveVersionPipeline } from "./index.js";
 
 const valid: unknown = [
   { id: "next", label: "Next", ref: "main", hidden: true },
@@ -92,4 +92,63 @@ test("a VersionsProvider implementation satisfies the contract at runtime", asyn
   const loaded = await provider.loadVersion(listed[1] as DocVersion);
   assert.equal(loaded.files[0]?.path, "index.md");
   assert.equal(loaded.manifest.routes[0]?.title, "Home");
+});
+
+test("parseVersions keeps an optional per-version pipeline bag and rejects bad modes", () => {
+  const parsed = parseVersions([
+    {
+      id: "2.20",
+      label: "2.20",
+      ref: "v2.20.1",
+      latest: true,
+      pipeline: { strict: false, manifest: "lenient" },
+    },
+  ]);
+  assert.deepEqual(parsed[0]?.pipeline, { strict: false, manifest: "lenient" });
+  assert.throws(() =>
+    parseVersions([
+      { id: "x", label: "X", ref: "r", latest: true, pipeline: { manifest: "loose" } },
+    ]),
+  );
+});
+
+test("resolveVersionPipeline: living refs are strict, historical refs lenient", () => {
+  const strict = { strict: true, manifest: "strict" };
+  const lenient = { strict: false, manifest: "lenient" };
+  assert.deepEqual(
+    resolveVersionPipeline({ id: "2.37", label: "v2.37", ref: "v2.37.0", latest: true }),
+    strict,
+  );
+  assert.deepEqual(
+    resolveVersionPipeline({ id: "main", label: "main", ref: "main", channel: "development" }),
+    strict,
+  );
+  for (const channel of ["mainline", "stable", "security", "esr", undefined] as const) {
+    assert.deepEqual(
+      resolveVersionPipeline({ id: "2.36", label: "v2.36", ref: "v2.36.4", channel }),
+      lenient,
+    );
+  }
+});
+
+test("resolveVersionPipeline lets the bag override each default independently", () => {
+  const historical: DocVersion = { id: "2.36", label: "v2.36", ref: "v2.36.4", channel: "stable" };
+  assert.deepEqual(resolveVersionPipeline({ ...historical, pipeline: { strict: true } }), {
+    strict: true,
+    manifest: "strict",
+  });
+  assert.deepEqual(resolveVersionPipeline({ ...historical, pipeline: { manifest: "strict" } }), {
+    strict: false,
+    manifest: "strict",
+  });
+  assert.deepEqual(
+    resolveVersionPipeline({
+      id: "main",
+      label: "main",
+      ref: "main",
+      latest: true,
+      pipeline: { manifest: "lenient" },
+    }),
+    { strict: true, manifest: "lenient" },
+  );
 });

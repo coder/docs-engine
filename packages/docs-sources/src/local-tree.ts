@@ -1,12 +1,19 @@
-import type { DocSource, DocVersion, VersionsProvider } from "@coder/docs-config";
+import {
+  type DocSource,
+  type DocVersion,
+  type VersionsProvider,
+  resolveVersionPipeline,
+} from "@coder/docs-config";
 import { type ReadDocTreeOptions, readDocTree } from "./read-tree.js";
 
-export interface LocalTreeProviderOptions extends ReadDocTreeOptions {
+export interface LocalTreeProviderOptions extends Omit<ReadDocTreeOptions, "manifestMode"> {
   /** Absolute path to the version's docs root (the folder holding `manifest.json`). */
   docsRoot: string;
   /**
    * The single version this tree represents. A bundled build (offline export or
-   * in-product docs) ships exactly one version, so `ref` is informational.
+   * in-product docs) ships exactly one version, so `ref` is informational. Its
+   * pipeline (`resolveVersionPipeline`) picks the manifest mode, independently
+   * of whatever `strict` value a caller passes to `syncDocSource`.
    */
   version: DocVersion;
 }
@@ -21,6 +28,10 @@ export function createLocalTreeProvider(options: LocalTreeProviderOptions): Vers
   const { docsRoot, version, ...readOptions } = options;
   return {
     listVersions: async (): Promise<DocVersion[]> => [version],
-    loadVersion: async (): Promise<DocSource> => readDocTree(docsRoot, readOptions),
+    loadVersion: async (): Promise<DocSource> =>
+      readDocTree(docsRoot, {
+        ...readOptions,
+        manifestMode: resolveVersionPipeline(version).manifest,
+      }),
   };
 }

@@ -1059,3 +1059,16 @@ test("sync writes no nav_title when the manifest title differs from the page's b
   assert.match(page, /^title: "Manage workspaces"$/m);
   assert.doesNotMatch(page, /^nav_title:/m);
 });
+
+test("manifest defects skipped by a lenient parse are reported without failing a strict sync", async () => {
+  const skipped = source();
+  skipped.manifestIssues = [{ path: "routes[2].title", message: "Invalid input: expected string" }];
+  const result = await syncDocSource(skipped, { contentDir, publicDir });
+  assert.deepEqual(result.issues.invalidManifestNodes, skipped.manifestIssues);
+  assert.equal(result.pagesWritten, 3);
+});
+
+test("a cleanly parsed manifest reports no manifest defects", async () => {
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  assert.deepEqual(result.issues.invalidManifestNodes, []);
+});

@@ -39,6 +39,11 @@ A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest releas
 
 The living refs (the latest release and the development branch) sync strict: any content defect fails the build.
 Historical releases cannot be patched, so they sync leniently, with every defect printed in the build log (v2.36.4 carries one dead style-guide link, for example).
+A lenient release also parses its `manifest.json` leniently: a malformed sidebar entry is dropped and printed as `invalidManifestNodes` instead of failing the build.
+The policy is `resolveVersionPipeline` in `@coder/docs-config`, and a version's `pipeline` field overrides it.
+
+The `historical-sync` workflow syncs the newest tag on the oldest supported line (the reconciler's support-matrix floor) every day, so an engine change that breaks historical content fails there before a publish does.
+It runs on a schedule or by hand, not on pull requests, because the floor is read from the publishing manifest.
 
 ## Markdown twins and llms.txt
 

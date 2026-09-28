@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { syncDocSource } from "@coder/docs-build";
+import { resolveVersionPipeline } from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
@@ -98,22 +99,27 @@ await rm(slugManifestPath(appDir), { force: true });
 // synced last wins path collisions, and that must be the pinned release.
 const slugEntries = [];
 for (const version of latestLastSyncOrder(versions)) {
-  const source = await provider.loadVersion(version);
-  // Historical releases cannot be patched, so only the living refs (the
-  // latest release and the development branch) build strict; older versions
-  // sync leniently with every defect printed instead of failing the build.
-  const strict = Boolean(version.latest) || version.channel === "development";
-  const result = await syncDocSource(source, {
-    contentDir: path.join(appDir, "content", version.id),
-    publicDir: path.join(appDir, "public"),
-    baseUrl: versionBaseUrl(version),
-    rootTitle: "Home",
-    strict,
-    sourceLink: githubBlobSourceLink(
-      process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO,
-      version.ref,
-    ),
-  });
+  // Living refs build strict; unpatchable historical releases build lenient
+  // with every defect printed. Refer to resolveVersionPipeline.
+  const { strict } = resolveVersionPipeline(version);
+  let result;
+  try {
+    const source = await provider.loadVersion(version);
+    result = await syncDocSource(source, {
+      contentDir: path.join(appDir, "content", version.id),
+      publicDir: path.join(appDir, "public"),
+      baseUrl: versionBaseUrl(version),
+      rootTitle: "Home",
+      strict,
+      sourceLink: githubBlobSourceLink(
+        process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO,
+        version.ref,
+      ),
+    });
+  } catch (error) {
+    console.error(`[sync] ${version.id} (${version.ref}) failed`);
+    throw error;
+  }
   slugEntries.push({ id: version.id, pages: result.pages });
   console.log(
     `[sync] ${version.id}: ${result.pagesWritten} pages, ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,

@@ -8,8 +8,9 @@ import {
   type DocImage,
   type DocSource,
   type DocVersion,
-  parseVersions,
   type VersionsProvider,
+  parseVersions,
+  resolveVersionPipeline,
 } from "@coder/docs-config";
 import {
   DEFAULT_MAX_FILE_BYTES,
@@ -41,7 +42,7 @@ const STATE_DIR = path.join(".git", "docs-sources");
 /** Per-commit image dirs untouched for this long are reaped before a persist. */
 const STALE_IMAGE_DIR_MS = 24 * 60 * 60 * 1000;
 
-export interface GitRefsProviderOptions extends ReadDocTreeOptions {
+export interface GitRefsProviderOptions extends Omit<ReadDocTreeOptions, "manifestMode"> {
   /**
    * The content repository to clone. Allowed forms: an `https` or `ssh` URL
    * (the scp-like `user@host:path` shorthand included) or a local filesystem
@@ -53,6 +54,8 @@ export interface GitRefsProviderOptions extends ReadDocTreeOptions {
    * The versions to serve. Each `version.ref` is a git ref in `repo`: a
    * branch (a preview), a tag (a release), or a full 40-hex commit SHA.
    * Branches and tags are both just refs, so one provider covers both.
+   * Each version's pipeline (`resolveVersionPipeline`) picks its manifest mode,
+   * independently of whatever `strict` value a caller passes to `syncDocSource`.
    */
   versions: DocVersion[];
   /** Local directory the repo is cloned into and reused across loads. */
@@ -190,7 +193,10 @@ function createGitCore(options: Omit<GitRefsProviderOptions, "versions">): GitCo
         const worktree = path.join(worktreeRoot, randomUUID());
         await runGit(["-C", cacheDir, "worktree", "add", "--detach", worktree, commit]);
         try {
-          const source = await readDocTree(path.join(worktree, docsPath), readOptions);
+          const source = await readDocTree(path.join(worktree, docsPath), {
+            ...readOptions,
+            manifestMode: resolveVersionPipeline(version).manifest,
+          });
           // The worktree is disposed in the finally below, but the DocImage
           // contract promises sourcePath is readable at build time — so image
           // bytes are copied to a per-commit dir that outlives this call. The

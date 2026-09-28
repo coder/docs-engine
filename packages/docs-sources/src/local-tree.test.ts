@@ -34,3 +34,51 @@ test("createLocalTreeProvider loads the local tree as a DocSource", async () => 
   assert.equal(source.files[0]?.content, "# Home\n");
   assert.equal(source.manifest.routes[0]?.title, "Home");
 });
+
+test("createLocalTreeProvider applies the version's default manifest policy", async () => {
+  await writeFile(
+    path.join(root, "manifest.json"),
+    JSON.stringify({
+      versions: ["main"],
+      routes: [{ title: "Home", path: "./index.md" }, { path: "./untitled.md" }],
+    }),
+  );
+  const historical: DocVersion = { id: "2.36", label: "v2.36", ref: "v2.36.4", channel: "stable" };
+  const lenient = await createLocalTreeProvider({
+    docsRoot: root,
+    version: historical,
+  }).loadVersion(historical);
+  assert.deepEqual(
+    lenient.manifestIssues?.map((issue) => issue.path),
+    ["routes[1].title"],
+  );
+  await assert.rejects(
+    () => createLocalTreeProvider({ docsRoot: root, version }).loadVersion(version),
+    /invalid manifest\.json/,
+  );
+});
+
+test("createLocalTreeProvider honours a per-version manifest override", async () => {
+  await writeFile(
+    path.join(root, "manifest.json"),
+    JSON.stringify({
+      versions: ["main"],
+      routes: [{ title: "Home", path: "./index.md" }, { path: "./untitled.md" }],
+    }),
+  );
+  const pinned: DocVersion = {
+    id: "2.36",
+    label: "v2.36",
+    ref: "v2.36.4",
+    pipeline: { manifest: "strict" },
+  };
+  await assert.rejects(
+    () => createLocalTreeProvider({ docsRoot: root, version: pinned }).loadVersion(pinned),
+    /invalid manifest\.json/,
+  );
+  const relaxed: DocVersion = { ...version, pipeline: { manifest: "lenient" } };
+  const source = await createLocalTreeProvider({ docsRoot: root, version: relaxed }).loadVersion(
+    relaxed,
+  );
+  assert.equal(source.manifestIssues?.length, 1);
+});

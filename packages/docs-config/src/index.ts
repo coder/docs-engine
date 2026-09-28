@@ -20,11 +20,13 @@ export type {
 export { IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from "./content.js";
 
 export {
+  manifestModes,
   manifestNodeSchema,
   manifestSchema,
   MAX_MANIFEST_DEPTH,
   parseManifest,
 } from "./manifest.js";
+export type { ManifestIssue, ManifestMode, ParseManifestOptions } from "./manifest.js";
 
 export {
   docsRenderContextSchema,
@@ -36,8 +38,21 @@ export {
   staticDocsRenderContextSchema,
 } from "./render-context.js";
 export type { DocsRenderContext, LicenseTier, StaticDocsRenderContext } from "./render-context.js";
-export { docChannels, docVersionSchema, parseVersions, versionsSchema } from "./versions.js";
-export type { DocChannel, DocVersion, VersionsProvider } from "./versions.js";
+export {
+  docChannels,
+  docVersionPipelineSchema,
+  docVersionSchema,
+  parseVersions,
+  resolveVersionPipeline,
+  versionsSchema,
+} from "./versions.js";
+export type {
+  DocChannel,
+  DocVersion,
+  DocVersionPipeline,
+  ResolvedVersionPipeline,
+  VersionsProvider,
+} from "./versions.js";
 
 export {
   experimentDisplayName,

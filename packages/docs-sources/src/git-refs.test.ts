@@ -258,6 +258,28 @@ test("createGitRefsProvider returns image sourcePaths that outlive the load", as
   assert.equal(await readFile(image.sourcePath, "utf8"), "<svg>fixture</svg>");
 });
 
+test("createGitRefsProvider applies each version's manifest policy", async () => {
+  await writeFile(
+    path.join(repo, "docs", "manifest.json"),
+    JSON.stringify({
+      versions: ["main"],
+      routes: [{ title: "Home", path: "./index.md" }, { path: "./untitled.md" }],
+    }),
+  );
+  await git(repo, ["commit", "-am", "broken manifest"]);
+  await git(repo, ["tag", "v0.9.0"]);
+  const historical: DocVersion = { id: "0.9", label: "0.9.0", ref: "v0.9.0" };
+  const living: DocVersion = { id: "0.9-live", label: "0.9.0", ref: "v0.9.0", latest: true };
+  const provider = createGitRefsProvider({ repo, versions: [living, historical], cacheDir });
+  const source = await provider.loadVersion(historical);
+  assert.deepEqual(source.manifest.routes, [{ title: "Home", path: "./index.md" }]);
+  assert.deepEqual(
+    source.manifestIssues?.map((issue) => issue.path),
+    ["routes[1].title"],
+  );
+  await assert.rejects(() => provider.loadVersion(living), /invalid manifest\.json/);
+});
+
 test("createGitRefsProvider rejects an unresolvable ref", async () => {
   const provider = createGitRefsProvider({ repo, versions, cacheDir });
   await assert.rejects(() => provider.loadVersion({ id: "x", label: "X", ref: "does-not-exist" }));
@@ -460,7 +482,11 @@ test("createGitRefsProvider redacts credentials everywhere on a failed clone's e
     () => provider.loadVersion(versions[0] as DocVersion),
     (error: unknown) => {
       assert.ok(error instanceof Error);
-      const printed = inspect(error, { depth: Number.POSITIVE_INFINITY, getters: true, showHidden: true });
+      const printed = inspect(error, {
+        depth: Number.POSITIVE_INFINITY,
+        getters: true,
+        showHidden: true,
+      });
       assert.ok(
         !printed.includes("hunter2token"),
         `credential leaked into the printed error:\n${printed}`,
@@ -665,15 +691,23 @@ test(
     const server = await startDumbHttpsServer(repo);
     try {
       await withGitSslNoVerify(async () => {
-        const credentialedUrl = server.url.replace("https://", "https://x-access-token:sekrit-token@");
+        const credentialedUrl = server.url.replace(
+          "https://",
+          "https://x-access-token:sekrit-token@",
+        );
         const mainVersion: DocVersion = { id: "main", label: "main", ref: "main" };
-        const provider = createGitRefsProvider({ repo: credentialedUrl, versions: [mainVersion], cacheDir });
+        const provider = createGitRefsProvider({
+          repo: credentialedUrl,
+          versions: [mainVersion],
+          cacheDir,
+        });
 
         const source = await provider.loadVersion(mainVersion);
         assert.equal(source.files.find((file) => file.path === "README.md")?.content, "# v1\n");
 
         assert.ok(
-          server.authorizations.length > 0 && server.authorizations.every((value) => value !== undefined),
+          server.authorizations.length > 0 &&
+            server.authorizations.every((value) => value !== undefined),
           "expected the clone to send an Authorization header on every request",
         );
         const expectedHeader = `Basic ${Buffer.from("x-access-token:sekrit-token").toString("base64")}`;
@@ -683,12 +717,18 @@ test(
         );
 
         const config = await readFile(path.join(cacheDir, ".git", "config"), "utf8");
-        assert.ok(!config.includes("sekrit-token"), `expected no credential in .git/config:\n${config}`);
+        assert.ok(
+          !config.includes("sekrit-token"),
+          `expected no credential in .git/config:\n${config}`,
+        );
         assert.ok(
           !config.toLowerCase().includes("authorization"),
           `expected no Authorization header persisted in .git/config:\n${config}`,
         );
-        assert.ok(config.includes(server.url), "expected the credential-free URL stored as the remote");
+        assert.ok(
+          config.includes(server.url),
+          "expected the credential-free URL stored as the remote",
+        );
       });
     } finally {
       await server.close();
@@ -704,10 +744,17 @@ test(
     const server = await startDumbHttpsServer(repo);
     try {
       await withGitSslNoVerify(async () => {
-        const credentialedUrl = server.url.replace("https://", "https://x-access-token:sekrit-token@");
+        const credentialedUrl = server.url.replace(
+          "https://",
+          "https://x-access-token:sekrit-token@",
+        );
         const mainVersion: DocVersion = { id: "main", label: "main", ref: "main" };
 
-        const first = createGitRefsProvider({ repo: credentialedUrl, versions: [mainVersion], cacheDir });
+        const first = createGitRefsProvider({
+          repo: credentialedUrl,
+          versions: [mainVersion],
+          cacheDir,
+        });
         await first.loadVersion(mainVersion);
 
         // `ensureClone` discards and re-clones cacheDir wholesale when it thinks
@@ -721,7 +768,11 @@ test(
         await commitDocs("# v2\n");
         await git(repo, ["update-server-info"]);
 
-        const second = createGitRefsProvider({ repo: server.url, versions: [mainVersion], cacheDir });
+        const second = createGitRefsProvider({
+          repo: server.url,
+          versions: [mainVersion],
+          cacheDir,
+        });
         const after = await second.loadVersion(mainVersion);
 
         assert.equal(after.files.find((file) => file.path === "README.md")?.content, "# v2\n");
@@ -756,7 +807,10 @@ test(
     const server = await startDumbHttpsServer(repo);
     try {
       await withGitSslNoVerify(async () => {
-        const credentialedUrl = server.url.replace("https://", "https://x-access-token:sekrit-token@");
+        const credentialedUrl = server.url.replace(
+          "https://",
+          "https://x-access-token:sekrit-token@",
+        );
         const provider = createGitRefsProviderFromContent({ repo: credentialedUrl, cacheDir });
 
         // Clone first via loadVersion, whose ref resolution never leaves the
@@ -801,7 +855,10 @@ test(
     const server = await startDumbHttpsServer(repo, { unauthorized: true });
     try {
       await withGitSslNoVerify(async () => {
-        const credentialedUrl = server.url.replace("https://", "https://x-access-token:sekrit-token-401@");
+        const credentialedUrl = server.url.replace(
+          "https://",
+          "https://x-access-token:sekrit-token-401@",
+        );
         const provider = createGitRefsProviderFromContent({ repo: credentialedUrl, cacheDir });
 
         await assert.rejects(
@@ -831,59 +888,59 @@ test(
   },
 );
 
-test(
-  "runGitRedactingRepo replaces a leaked header value with [redacted], not just a no-op split",
-  async () => {
-    const binDir = await mkdtemp(path.join(os.tmpdir(), "docs-sources-fakegit-"));
-    const fakeGit = path.join(binDir, "git");
-    // A "git" that misbehaves and echoes the extraHeaderEnv value into stderr
-    // — simulating a verbose/traced failure mode — so the test proves the
-    // header-value branch of the redaction actually replaces matching text.
-    // The existing connection-refused coverage never puts the header value
-    // into git's error text in the first place, so it cannot tell a working
-    // substitution apart from a no-op one.
-    await writeFile(
-      fakeGit,
-      '#!/bin/sh\necho "fake git failure, saw header: $GIT_CONFIG_VALUE_0" 1>&2\nexit 1\n',
-    );
-    await chmod(fakeGit, 0o755);
+test("runGitRedactingRepo replaces a leaked header value with [redacted], not just a no-op split", async () => {
+  const binDir = await mkdtemp(path.join(os.tmpdir(), "docs-sources-fakegit-"));
+  const fakeGit = path.join(binDir, "git");
+  // A "git" that misbehaves and echoes the extraHeaderEnv value into stderr
+  // — simulating a verbose/traced failure mode — so the test proves the
+  // header-value branch of the redaction actually replaces matching text.
+  // The existing connection-refused coverage never puts the header value
+  // into git's error text in the first place, so it cannot tell a working
+  // substitution apart from a no-op one.
+  await writeFile(
+    fakeGit,
+    '#!/bin/sh\necho "fake git failure, saw header: $GIT_CONFIG_VALUE_0" 1>&2\nexit 1\n',
+  );
+  await chmod(fakeGit, 0o755);
 
-    const originalPath = process.env.PATH;
-    process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
-    try {
-      const credentialedUrl = "https://testuser:sekrit-token-minor2@example.invalid/repo.git";
-      const provider = createGitRefsProvider({ repo: credentialedUrl, versions, cacheDir });
-      await assert.rejects(
-        () => provider.loadVersion(versions[0] as DocVersion),
-        (error: unknown) => {
-          assert.ok(error instanceof Error);
-          assert.ok(error.message.includes("[redacted]"), `expected [redacted] in:\n${error.message}`);
-          assert.ok(
-            !error.message.includes("sekrit-token-minor2"),
-            `credential leaked into the message:\n${error.message}`,
-          );
-          const basic = Buffer.from("testuser:sekrit-token-minor2", "utf8").toString("base64");
-          assert.ok(
-            !error.message.includes(basic),
-            `base64 header value leaked into the message:\n${error.message}`,
-          );
-          return true;
-        },
-      );
-    } finally {
-      if (originalPath === undefined) {
-        // Unlike a plain object, assigning `undefined` to process.env stores
-        // the literal string "undefined" rather than unsetting the var, so
-        // `delete` is required here for correctness, not just style.
-        // biome-ignore lint/performance/noDelete: see comment above.
-        delete process.env.PATH;
-      } else {
-        process.env.PATH = originalPath;
-      }
-      await rm(binDir, { recursive: true, force: true });
+  const originalPath = process.env.PATH;
+  process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
+  try {
+    const credentialedUrl = "https://testuser:sekrit-token-minor2@example.invalid/repo.git";
+    const provider = createGitRefsProvider({ repo: credentialedUrl, versions, cacheDir });
+    await assert.rejects(
+      () => provider.loadVersion(versions[0] as DocVersion),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.ok(
+          error.message.includes("[redacted]"),
+          `expected [redacted] in:\n${error.message}`,
+        );
+        assert.ok(
+          !error.message.includes("sekrit-token-minor2"),
+          `credential leaked into the message:\n${error.message}`,
+        );
+        const basic = Buffer.from("testuser:sekrit-token-minor2", "utf8").toString("base64");
+        assert.ok(
+          !error.message.includes(basic),
+          `base64 header value leaked into the message:\n${error.message}`,
+        );
+        return true;
+      },
+    );
+  } finally {
+    if (originalPath === undefined) {
+      // Unlike a plain object, assigning `undefined` to process.env stores
+      // the literal string "undefined" rather than unsetting the var, so
+      // `delete` is required here for correctness, not just style.
+      // biome-ignore lint/performance/noDelete: see comment above.
+      delete process.env.PATH;
+    } else {
+      process.env.PATH = originalPath;
     }
-  },
-);
+    await rm(binDir, { recursive: true, force: true });
+  }
+});
 
 test("splitRepoCredentials normalizes the URL the same way whether or not it carries credentials", () => {
   const plain = splitRepoCredentials("HTTPS://Example.COM/repo.git");
@@ -891,7 +948,10 @@ test("splitRepoCredentials normalizes the URL the same way whether or not it car
   assert.equal(plain.url, "https://example.com/repo.git");
   assert.equal(plain.url, credentialed.url);
   assert.equal(plain.extraHeaderEnv, undefined);
-  assert.ok(credentialed.extraHeaderEnv, "expected the credentialed form to still produce a header");
+  assert.ok(
+    credentialed.extraHeaderEnv,
+    "expected the credentialed form to still produce a header",
+  );
 
   // ssh/scp-like addresses (and local paths, exercised elsewhere) are
   // untouched by this normalization: it applies only to http(s) URLs.
