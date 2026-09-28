@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
+import { MAX_EXPANDED_LINES, MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
 
 const files = (entries: Record<string, string>) => new Map(Object.entries(entries));
 
@@ -53,6 +53,21 @@ test("a fragment's frontmatter is dropped", () => {
   );
   assert.equal(out.content, "Body.\n");
   assert.deepEqual(out.origins[0], { file: "frag.md", line: 4 });
+});
+
+test("a frontmatter-only fragment with no trailing newline emits nothing, and origins stay aligned", () => {
+  const out = expandIncludes(
+    "page.md",
+    "Before.\n<include>frag.md</include>\nAfter.\n",
+    files({ "frag.md": "---\ntitle: x\n---" }),
+  );
+  assert.equal(out.content, "Before.\nAfter.\n");
+  assert.equal(out.origins.length, out.content.split("\n").length);
+  assert.deepEqual(out.origins, [
+    { file: "page.md", line: 1 },
+    { file: "page.md", line: 3 },
+    { file: "page.md", line: 4 },
+  ]);
 });
 
 test("an include inside the page's own frontmatter is not expanded", () => {
@@ -145,4 +160,22 @@ test("nesting deeper than the limit is refused", () => {
   assert.equal(out.problems.length, 1);
   assert.match(out.problems[0]?.reason ?? "", new RegExp(`deeper than ${MAX_INCLUDE_DEPTH}`));
   assert.equal(out.problems[0]?.file, `f${MAX_INCLUDE_DEPTH - 1}.md`);
+});
+
+test("fan-out past the line budget is refused instead of amplifying without bound", () => {
+  // Each file includes the next one 20 times; unbounded, 6 chained files
+  // would grow the page to 20^6 lines and exhaust the call stack.
+  const entries: Record<string, string> = {};
+  const chainLength = 6;
+  const repeats = 20;
+  for (let i = 0; i < chainLength; i++) {
+    entries[`f${i}.md`] = `<include>f${i + 1}.md</include>\n`.repeat(repeats);
+  }
+  entries[`f${chainLength}.md`] = "leaf\n";
+  const start = performance.now();
+  const out = expandIncludes("page.md", "<include>f0.md</include>\n", files(entries));
+  assert.ok(performance.now() - start < 2000);
+  assert.equal(out.origins.length, out.content.split("\n").length);
+  assert.ok(out.content.split("\n").length <= MAX_EXPANDED_LINES + 1);
+  assert.ok(out.problems.some((p) => p.reason.includes("exceeds")));
 });
