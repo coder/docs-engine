@@ -10,7 +10,6 @@ import {
   rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
-import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
   DEFAULT_PREMIUM_CALLOUT,
@@ -210,8 +209,9 @@ export function createCoderMdxOptions({
       // `style`, and `javascript:` URLs while leaving the passed-through MDX nodes
       // (Tabs/Accordions/Callout, plus Fumadocs' ESM/TOC nodes) intact. Placed
       // before Shiki (in the default `...v`) so the highlighter's own inline token
-      // styles are added afterward and survive, and before rehypeStepTocNumbers,
-      // which normalizes the `data-fd-step` this schema deliberately preserves.
+      // styles are added afterward and survive, and before Fumadocs' `rehypeToc`,
+      // which reads the step number from the `data-fd-step` this schema
+      // deliberately preserves.
       rehypeSanitizeCoderDocs,
       // Restores the ids/names rehypeProtectTrustedIds stashed (now that
       // clobber-prefixing has already run and can no longer touch them),
@@ -229,11 +229,6 @@ export function createCoderMdxOptions({
       // id with no `user-content-` prefix at all — out of scope here since
       // deduping a trusted id would change the anchor content already links to.
       rehypeRestoreTrustedIds,
-      // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
-      // `remarkSteps` set into a camelCased string, which makes the default
-      // `rehypeToc` drop step numbers from the TOC. Restore it to a number before
-      // the default plugins (which include `rehypeToc`) run.
-      rehypeStepTocNumbers,
       ...v,
     ],
     // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,

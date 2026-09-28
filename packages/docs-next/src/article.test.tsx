@@ -3,7 +3,7 @@ import test from "node:test";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { DocsPage } from "fumadocs-ui/layouts/docs/page";
 import { renderToFragment } from "../test/dom.js";
-import { DocsArticle } from "./article.js";
+import { DocsArticle, PAGE_FOOTER_CLASS } from "./article.js";
 import { InlineToc } from "./inline-toc.js";
 import { DocsShell } from "./shell.js";
 import { docsPageSlots, tableOfContent } from "./toc-options.js";
@@ -104,4 +104,11 @@ test("a page without state renders no pills element at all", () => {
     assert.equal(root.querySelector("[data-state-pills]"), null, JSON.stringify(state));
     assert.equal(root.querySelector(".docs-state-pill"), null, JSON.stringify(state));
   }
+});
+
+test("the previous/next footer carries the class the theme styles it by", () => {
+  const root = renderArticle({ page: { title: "Users", toc }, markdownUrl: "/admin/users.md" });
+  const footers = root.querySelectorAll(`.${PAGE_FOOTER_CLASS}`);
+  assert.equal(footers.length, 1);
+  assert.equal(root.querySelector("#nd-page")?.contains(footers[0] ?? null), true);
 });

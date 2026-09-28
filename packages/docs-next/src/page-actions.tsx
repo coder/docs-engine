@@ -20,10 +20,10 @@ export type PageActionsOption = false | { viewOptions?: boolean };
  * href, so the browser resolves it against the page's own origin and no
  * hostname is ever baked into the build.
  *
- * The dropdown is ours rather than fumadocs' because fumadocs builds its
- * assistant prompts from the router pathname, which omits a Next `basePath`;
- * `ViewOptions` reads `window.location` instead, so the URL it hands an
- * assistant is the one the reader is on.
+ * The dropdown is ours rather than fumadocs' `ViewOptionsPopover` because its
+ * assistant prompts name the page's Markdown twin rather than the HTML page,
+ * and it marks only the items that leave the docs (refer to
+ * `view-option-links.ts`).
  *
  * `githubUrl` is the page's source link, omitted when there is none: the sync
  * records it only when it is given a source-link resolver, so a corpus synced
