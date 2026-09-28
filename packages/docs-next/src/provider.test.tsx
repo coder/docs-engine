@@ -97,7 +97,9 @@ test("DocsProvider with no search/theme options forwards the same search config 
     </DocsProvider>,
   );
   assert.ok(getCaptured(), "expected the stub provider to render");
-  assert.deepEqual(getCaptured()?.search, { options: { type: "static" } });
+  const search = getCaptured()?.search as { SearchDialog?: unknown; options?: unknown };
+  assert.deepEqual(Object.keys(search).sort(), ["SearchDialog", "options"]);
+  assert.deepEqual(search.options, { type: "static" });
   assert.ok(!("theme" in (getCaptured() ?? {})), "theme should be omitted, not undefined");
 });
 

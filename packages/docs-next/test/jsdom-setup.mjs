@@ -50,6 +50,12 @@ for (const key of ["Event", "CustomEvent", "EventTarget", "MessageEvent"]) {
   Object.defineProperty(globalThis, key, { value: window[key], configurable: true });
 }
 globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+// The search dialog scrolls the highlighted result into view with
+// compute-scroll-into-view, which reads the viewport size and scroll offsets
+// as bare globals.
+for (const key of ["innerWidth", "innerHeight", "scrollX", "scrollY"]) {
+  Object.defineProperty(globalThis, key, { get: () => window[key], configurable: true });
+}
 
 class ResizeObserverStub {
   observe() {}
