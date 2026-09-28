@@ -25,6 +25,10 @@ The theme references host-owned resources it deliberately does not ship:
   Copy them to the site root's `public/brand/` (the app sync scripts copy them beside the favicons); a host that skips the copy still renders a token-derived gradient fallback beneath the missing layer.
   Swap the art by overriding `--docs-screenshot-backdrop` and `--docs-screenshot-backdrop-dark` with `url(...)` values the host serves itself.
 - **404 artwork.** `assets/brand/404-bg.webp` is coder.com's 404 backdrop (its `src/assets/images/404-bg.png`, re-encoded as WebP at half its 4320 px width, since the 1.2 MB PNG is a plain gradient), which `NotFoundPage` in `@coder/docs-ui` shows at `/brand/404-bg.webp`; the same `public/brand/` copy serves it.
+- **Display preferences.** Rules for `prefers-contrast: more` and `prefers-reduced-motion: reduce` follow the media query only while `<html>` has no `data-contrast` or `data-motion` attribute.
+  `data-contrast="more"` or `data-motion="reduced"` forces the rule on, and `data-contrast="standard"` or `data-motion="full"` forces it off.
+  The host sets the attributes before first paint by rendering `DisplayPreferencesScript` from `@coder/docs-next` in its root layout's `<head>`.
+  Write every new preference rule in both forms; `scripts/preference-overrides.test.mjs` fails when one is missing.
 - **Fonts.** The stack is `Geist Variable` / `Geist Mono Variable` with a system fallback.
   The theme ships no font files, so the app must load the faces or the fallback applies.
   `apps/docs` and `apps/offlinedocs` import `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` in their `global.css`.
@@ -43,7 +47,7 @@ pnpm lint             # biome lints this CSS
 pnpm format           # biome format --write
 pnpm contrast:check   # WCAG AA contrast over the critical token pairs
 pnpm contrast:aaa     # the same pairs judged against WCAG AAA, report only
-pnpm test             # the contrast checker's own tests
+pnpm test             # the contrast checker's tests and the preference-rule check
 ```
 
 ## Contrast check

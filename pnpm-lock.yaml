@@ -401,7 +401,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  packages/docs-theme: {}
+  packages/docs-theme:
+    devDependencies:
+      postcss:
+        specifier: 8.5.23
+        version: 8.5.23
 
   packages/docs-transforms:
     dependencies:

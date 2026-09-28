@@ -1,4 +1,8 @@
-import { coderFaviconIconsFor, screenshotBackdropStyle } from "@coder/docs-next";
+import {
+  DisplayPreferencesScript,
+  coderFaviconIconsFor,
+  screenshotBackdropStyle,
+} from "@coder/docs-next";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./global.css";
@@ -15,6 +19,9 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <DisplayPreferencesScript />
+      </head>
       <body className="flex min-h-screen flex-col" style={screenshotBackdropStyle(basePath)}>
         {children}
       </body>

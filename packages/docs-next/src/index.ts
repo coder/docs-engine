@@ -50,6 +50,16 @@ export type {
   OpenGraphPage,
 } from "./open-graph.js";
 export { DocsArticle } from "./article.js";
+export {
+  DISPLAY_PREFERENCES,
+  DISPLAY_PREFERENCES_SCRIPT,
+  DisplayPreferencesScript,
+} from "./display-preferences.js";
+export type {
+  ContrastPreference,
+  DisplayPreference,
+  MotionPreference,
+} from "./display-preferences.js";
 export { INLINE_TOC_OPEN_LIMIT, InlineToc } from "./inline-toc.js";
 export { createDocsPage } from "./page.js";
 export { NotFoundDocsPage } from "./not-found-page.js";
