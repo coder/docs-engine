@@ -355,6 +355,7 @@ samp {
  * grids are unaffected; `:has(> a)` keeps a page with no neighbours from
  * drawing a divider over nothing.
  */
+/* Keep in sync with PAGE_FOOTER_CLASS in packages/docs-next/src/article.tsx. */
 #nd-page .coder-page-footer:has(> a) {
   margin-top: 3rem;
   padding-top: 2rem;
