@@ -35,8 +35,8 @@ test("HomeLink is a same-tab anchor with the host as its visible label", () => {
 });
 
 test("HomeLink keeps a target at least 24 px tall around its small label", () => {
-  const out = renderToStaticMarkup(<HomeLink href="https://coder.com/" className="text-xs" />);
-  const anchor = new DOMParser().parseFromString(out, "text/html").querySelector("a");
+  const out = renderToFragment(<HomeLink href="https://coder.com/" className="text-xs" />);
+  const anchor = out.querySelector("a");
   for (const c of ["inline-flex", "min-h-6", "items-center"]) {
     assert.ok(anchor?.classList.contains(c), `expected class ${c} in ${anchor?.className}`);
   }
