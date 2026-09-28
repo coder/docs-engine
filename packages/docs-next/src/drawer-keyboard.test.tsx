@@ -112,3 +112,17 @@ test("closing with the toggle inside the drawer moves focus to the header toggle
   assert.equal(drawer(), null);
   assert.equal(document.activeElement, byId("header-toggle"));
 });
+
+test("Escape in the drawer marks the event handled so other document-level Escape listeners skip it", async (t) => {
+  await mount(t);
+  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  await act(async () => {
+    byId("drawer-link").dispatchEvent(event);
+  });
+  assert.equal(drawer(), null);
+  assert.equal(
+    event.defaultPrevented,
+    true,
+    "another document-level Escape listener (for example #139's BetaBanner) must see defaultPrevented",
+  );
+});

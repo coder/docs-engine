@@ -38,6 +38,7 @@ export function DrawerKeyboard({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector(OPEN_OVERLAY)) return;
+      event.preventDefault();
       headerToggle()?.focus();
       setOpen(false);
     };
