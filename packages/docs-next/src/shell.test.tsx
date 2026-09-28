@@ -5,6 +5,7 @@ import { docsSource, pageFile, renderInShell } from "../test/source.js";
 import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
+import { SkipLinkFocus, prepareSkipTarget } from "./skip-link-focus.js";
 
 // `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
 // `next/navigation` hooks that suspend outside a Next request;
@@ -82,8 +83,43 @@ test("the first thing in the shell is a skip link to the article, ahead of the b
   assert.equal(firstLink?.getAttribute("href"), "#nd-page");
   assert.ok(firstLink?.classList.contains("docs-skip-link"));
   assert.equal(firstLink?.textContent, "Skip to content");
-  // The target takes focus when the link is followed, so the next Tab lands inside it.
-  assert.equal(root.querySelector("article#nd-page")?.getAttribute("tabindex"), "-1");
+  // No permanent tabindex: a mouse click elsewhere in the article would
+  // otherwise focus it too (a click focuses the nearest focusable ancestor).
+  // SkipLinkFocus adds it only when the skip link itself is used.
+  const article = root.querySelector("article#nd-page");
+  assert.ok(article, "the article renders");
+  assert.equal(article.hasAttribute("tabindex"), false);
+});
+
+test("prepareSkipTarget gives the article a temporary tabindex, removed again on blur", () => {
+  const doc = new DOMParser().parseFromString(
+    '<html><body><article id="nd-page">content</article></body></html>',
+    "text/html",
+  );
+  const article = doc.getElementById("nd-page") as HTMLElement;
+  prepareSkipTarget(doc);
+  assert.equal(article.getAttribute("tabindex"), "-1");
+  article.dispatchEvent(new Event("blur"));
+  assert.equal(article.hasAttribute("tabindex"), false);
+});
+
+test("prepareSkipTarget leaves an already-focusable target's tabindex alone", () => {
+  const doc = new DOMParser().parseFromString(
+    '<html><body><article id="nd-page" tabindex="0">content</article></body></html>',
+    "text/html",
+  );
+  const article = doc.getElementById("nd-page") as HTMLElement;
+  prepareSkipTarget(doc);
+  assert.equal(article.getAttribute("tabindex"), "0");
+});
+
+test("DocsShell mounts the skip-link focus keeper after the layout", () => {
+  const element = DocsShell({
+    source: { pageTree: { name: "root", children: [] } } as never,
+    children: null,
+  }) as unknown as { props: { children: { type?: unknown }[] } };
+  const children = element.props.children;
+  assert.equal(children[children.length - 1]?.type, SkipLinkFocus);
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and

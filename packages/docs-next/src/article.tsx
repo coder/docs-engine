@@ -58,7 +58,6 @@ export function DocsArticle({
       tableOfContentPopover={{ enabled: false }}
       footer={{ className: PAGE_FOOTER_CLASS }}
       slots={docsPageSlots}
-      tabIndex={-1}
     >
       <DocsTitle>
         <TitleText title={page.title} />
