@@ -883,8 +883,10 @@ export async function syncDocSource(
       await cp(image.sourcePath, dest);
       imagesCopied++;
       const size = imageSize(bytes);
-      if (size && size.width > 0 && size.height > 0) {
-        imageSizes[`/${rel}`] = { width: size.width, height: size.height };
+      const width = size ? Math.round(size.width) : 0;
+      const height = size ? Math.round(size.height) : 0;
+      if (width > 0 && height > 0) {
+        imageSizes[`/${rel}`] = { width, height };
       }
     }
   }

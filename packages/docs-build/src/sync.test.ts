@@ -150,6 +150,15 @@ test("reports each copied image's intrinsic size by served path, and skips non-i
   });
 });
 
+test("rounds a fractional SVG size to a whole pixel", async () => {
+  await writeFile(imageSrc, '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="5mm"/>');
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  const size = result.imageSizes["/images/logo.svg"];
+  assert.ok(size);
+  assert.equal(Number.isInteger(size.width), true);
+  assert.equal(Number.isInteger(size.height), true);
+});
+
 test("imageRemote reports no image sizes", async () => {
   const result = await syncDocSource(source(), {
     contentDir,
