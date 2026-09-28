@@ -1,5 +1,6 @@
 import { CODER_SOCIAL_LINKS, CoderMark } from "@coder/docs-ui";
 import type { BaseLayoutProps, LinkItemType } from "fumadocs-ui/layouts/shared";
+import { DisplaySettings } from "./display-settings.js";
 
 const appName = "Coder Docs";
 
@@ -35,9 +36,10 @@ export function homeLinkItem(href: string): LinkItemType {
 }
 
 /**
- * Base Fumadocs layout options: the Coder brand mark + title in the nav and the
- * social links (GitHub among them) in the icon bar. Shallow-merged with
- * `overrides` so a consumer can retitle the nav or replace the links without
+ * Base Fumadocs layout options: the Coder brand mark + title in the nav, the
+ * social links (GitHub among them) in the icon bar, and the display settings
+ * button in place of the theme switch. Shallow-merged with `overrides` so a
+ * consumer can retitle the nav, replace the links, or add links without
  * restating the defaults; top-level keys in `overrides` win.
  */
 export function createBaseOptions(overrides?: Partial<BaseLayoutProps>): BaseLayoutProps {
@@ -51,6 +53,7 @@ export function createBaseOptions(overrides?: Partial<BaseLayoutProps>): BaseLay
       ),
     },
     links: socialLinkItems(),
+    slots: { themeSwitch: DisplaySettings },
     ...overrides,
   };
 }

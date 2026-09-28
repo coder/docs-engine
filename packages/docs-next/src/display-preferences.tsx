@@ -38,3 +38,38 @@ export function prefersReducedMotion(): boolean {
   if (stored === "full") return false;
   return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
+
+/** A preference's choices as the panel offers them: "system" or one of its stored values. */
+export type DisplayPreferenceChoice<K extends DisplayPreference> =
+  | "system"
+  | (typeof DISPLAY_PREFERENCES)[K]["values"][number];
+
+function isStoredValue<K extends DisplayPreference>(
+  key: K,
+  value: string | null,
+): value is (typeof DISPLAY_PREFERENCES)[K]["values"][number] {
+  return (DISPLAY_PREFERENCES[key].values as readonly (string | null)[]).includes(value);
+}
+
+/** The choice currently applied to `<html>`, which the head script copied from storage. */
+export function readDisplayPreference<K extends DisplayPreference>(
+  key: K,
+): DisplayPreferenceChoice<K> {
+  const value = document.documentElement.getAttribute(DISPLAY_PREFERENCES[key].attribute);
+  return isStoredValue(key, value) ? value : "system";
+}
+
+/** Applies a choice to `<html>` at once and stores it; storage errors only lose persistence. */
+export function writeDisplayPreference<K extends DisplayPreference>(
+  key: K,
+  choice: DisplayPreferenceChoice<K>,
+): void {
+  const { attribute, storageKey } = DISPLAY_PREFERENCES[key];
+  const root = document.documentElement;
+  if (choice === "system") root.removeAttribute(attribute);
+  else root.setAttribute(attribute, choice);
+  try {
+    if (choice === "system") localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey, choice);
+  } catch {}
+}
