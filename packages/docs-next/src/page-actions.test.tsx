@@ -44,15 +44,16 @@ test("Copy Markdown copies the page's markdown twin", async (t) => {
     fetched.push(input);
     return new Response("# Users");
   });
-  const copied: unknown[] = [];
+  class ClipboardItemStub {
+    constructor(readonly items: Record<string, Promise<string>>) {}
+  }
+  const copied: ClipboardItemStub[] = [];
   Object.defineProperty(globalThis, "ClipboardItem", {
-    value: class {
-      constructor(readonly items: Record<string, Promise<string>>) {}
-    },
+    value: ClipboardItemStub,
     configurable: true,
   });
   Object.defineProperty(navigator, "clipboard", {
-    value: { write: async (items: unknown[]) => void copied.push(...items) },
+    value: { write: async (items: ClipboardItemStub[]) => void copied.push(...items) },
     configurable: true,
   });
   const container = await mount(t, <PageActions markdownUrl={MARKDOWN_URL} />);
@@ -65,6 +66,7 @@ test("Copy Markdown copies the page's markdown twin", async (t) => {
   });
   assert.deepEqual(fetched, [MARKDOWN_URL]);
   assert.equal(copied.length, 1);
+  assert.equal(await copied[0]?.items["text/plain"], "# Users");
 });
 
 test("the Open dropdown links the page's markdown twin, and GitHub only when the page has a source link", async (t) => {

@@ -17,6 +17,7 @@ test("createDocsPage returns the route module shape", () => {
 
 test("createDocsPage.generateStaticParams delegates to source.generateParams", () => {
   const route = createDocsPage(source);
+  assert.deepEqual(route.generateStaticParams(), source.generateParams());
   assert.deepEqual(route.generateStaticParams(), [{ slug: ["a"] }, { slug: ["b"] }]);
 });
 
