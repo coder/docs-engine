@@ -8,6 +8,9 @@ import type { TableOfContents } from "fumadocs-core/toc";
  */
 export const DEFAULT_TOC_DEPTH = 3;
 
+/** The accessible name of both tables of contents, the wide-screen list and the inline one. */
+export const TOC_NAV_LABEL = "On this page";
+
 export interface PageTocOptions {
   /**
    * The deepest heading level to keep, as the heading's own level (`3` keeps

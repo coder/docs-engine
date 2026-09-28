@@ -70,3 +70,15 @@ test("indentation is relative to the shallowest heading, so h3-only pages start 
   assert.ok(byHref("#deeper")?.classList.contains("ps-6"));
   assert.ok(byHref("#deepest")?.classList.contains("ps-12"));
 });
+
+test("the list's links sit in an On this page navigation inside the details", () => {
+  const root = renderToFragment(<InlineToc items={[heading("Roles"), heading("Next steps")]} />);
+  const navs = root.querySelectorAll("nav");
+  assert.equal(navs.length, 1);
+  assert.equal(navs[0]?.getAttribute("aria-label"), "On this page");
+  assert.equal(navs[0]?.parentElement?.tagName, "DETAILS");
+  assert.deepEqual(
+    [...(navs[0]?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href")),
+    ["#roles", "#next-steps"],
+  );
+});

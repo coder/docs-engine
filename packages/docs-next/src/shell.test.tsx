@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderToFragment } from "../test/dom.js";
 import { DocsArticle } from "./article.js";
 import { DocsProvider } from "./provider.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
-import type { DocsSource } from "./types.js";
+import type { DocsPageData, DocsSource } from "./types.js";
 
 // Finds the text node whose trimmed content is `text`, so DOM order (not markup
 // order) can be asserted with `compareDocumentPosition`.
@@ -84,7 +85,7 @@ test("DocsShell renders sidebar folders as split link and toggle rows", () => {
   }) as unknown as {
     props: { children: { props?: { sidebar?: { components?: { Folder?: unknown } } } }[] };
   };
-  const layout = element.props.children[1];
+  const layout = element.props.children[2];
   assert.equal(layout?.props?.sidebar?.components?.Folder, SidebarFolder);
 });
 
@@ -152,8 +153,31 @@ test("a page's small-screen TOC is the inline list, and fumadocs' sticky popover
   );
   // The wide-screen sidebar TOC stays, with the same label.
   const sidebarToc = out.querySelector("#nd-toc");
-  assert.equal(sidebarToc?.tagName, "DIV");
+  assert.equal(sidebarToc?.tagName, "NAV");
+  assert.equal(sidebarToc?.getAttribute("aria-label"), "On this page");
   assert.ok(sidebarToc.querySelector("h3#toc-title")?.textContent?.includes("On this page"));
+});
+
+test("the article ends in a footer that holds the previous and next page cards", () => {
+  const body = () => <p>page content</p>;
+  const files: VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[] = [
+    { type: "page", path: "index.md", data: { title: "Home", body, toc: [] } },
+    { type: "page", path: "install.md", data: { title: "Install", body, toc: [] } },
+  ];
+  const source: DocsSource = loader({ baseUrl: "/", source: { files } });
+  // The test loader's `usePathname` is "/", so Home is the page being read.
+  const root = renderToFragment(
+    <DocsShell source={source}>
+      <DocsArticle page={{ title: "Home", toc: [] }} markdownUrl="/index.md">
+        <p>page content</p>
+      </DocsArticle>
+    </DocsShell>,
+  );
+  const article = root.querySelector("main > article#nd-page");
+  const footer = article?.lastElementChild;
+  assert.equal(footer?.tagName, "FOOTER");
+  assert.equal(footer?.querySelector("a")?.getAttribute("href"), "/install");
+  assert.equal(root.querySelectorAll("footer").length, 1);
 });
 
 test("a page without headings renders neither TOC control", () => {

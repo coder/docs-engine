@@ -306,3 +306,41 @@ test("img renders under the configured asset base path", () => {
   const rootFragment = renderToFragment(<RootImg src="/images/logo.svg" alt="logo" />);
   assert.equal(rootFragment.querySelector("img")?.getAttribute("src"), "/images/logo.svg");
 });
+
+test("every code block's scroll area is a keyboard-scrollable region with its own name", () => {
+  // Shaped like the corpus: an untitled shell block, a titled file, and a second untitled block.
+  const Pre = getMDXComponents().pre as ElementType;
+  const root = renderToFragment(
+    <>
+      <Pre>
+        <code>coder server</code>
+      </Pre>
+      <Pre title="coder.yaml">
+        <code>accessURL: https://coder.example.com</code>
+      </Pre>
+      <Pre>
+        <code>coder login</code>
+      </Pre>
+    </>,
+  );
+  const regions = [...root.querySelectorAll("figure > [role='region']")];
+  assert.equal(regions.length, 3);
+  assert.deepEqual(
+    regions.map((region) => region.getAttribute("aria-label")),
+    ["Code block 1", "Code block 2: coder.yaml", "Code block 3"],
+  );
+  for (const region of regions) assert.equal(region.getAttribute("tabindex"), "0");
+  assert.equal(
+    regions[1]?.querySelector("pre code")?.textContent,
+    "accessURL: https://coder.example.com",
+  );
+});
+
+test("the numbering starts over for each page's component map", () => {
+  const first = getMDXComponents().pre as ElementType;
+  const second = getMDXComponents().pre as ElementType;
+  const label = (Pre: ElementType) =>
+    renderToFragment(<Pre>x</Pre>).querySelector("[role='region']")?.getAttribute("aria-label");
+  assert.equal(label(first), "Code block 1");
+  assert.equal(label(second), "Code block 1");
+});

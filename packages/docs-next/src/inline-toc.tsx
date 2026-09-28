@@ -1,6 +1,7 @@
 import { DropdownCaret } from "@coder/docs-ui";
 import type { TOCItemType } from "fumadocs-core/toc";
 import type { ReactElement } from "react";
+import { TOC_NAV_LABEL } from "./toc.js";
 
 /**
  * The longest list that opens by default. A longer one collapses to its
@@ -45,20 +46,22 @@ export function InlineToc({ items }: { items: TOCItemType[] }): ReactElement | n
         On this page
         <DropdownCaret className="size-4 shrink-0 transition-transform group-open:rotate-180" />
       </summary>
-      <ul className="flex flex-col px-4 pb-4 text-sm">
-        {items.map((item) => (
-          <li key={item.url}>
-            <a
-              href={item.url}
-              className={`block border-s py-1.5 text-fd-muted-foreground hover:text-fd-accent-foreground ${
-                INDENT[Math.min(item.depth - shallowest, INDENT.length - 1)]
-              }`}
-            >
-              {item.title}
-            </a>
-          </li>
-        ))}
-      </ul>
+      <nav aria-label={TOC_NAV_LABEL}>
+        <ul className="flex flex-col px-4 pb-4 text-sm">
+          {items.map((item) => (
+            <li key={item.url}>
+              <a
+                href={item.url}
+                className={`block border-s py-1.5 text-fd-muted-foreground hover:text-fd-accent-foreground ${
+                  INDENT[Math.min(item.depth - shallowest, INDENT.length - 1)]
+                }`}
+              >
+                {item.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </details>
   );
 }
