@@ -4,13 +4,23 @@ import { editOnGithubFrom } from "./edit-on-github.js";
 
 const blob = (ref: string, path: string) => `https://github.com/coder/coder/blob/${ref}/${path}`;
 
-test("a tag ref splits into owner, repo, sha and path", () => {
+test("a branch ref splits into owner, repo, sha and path", () => {
   assert.deepEqual(
     editOnGithubFrom({
-      source_url: blob("v2.36.4", "docs/admin/users.md"),
+      source_url: blob("main", "docs/admin/users.md"),
       source_path: "docs/admin/users.md",
     }),
-    { owner: "coder", repo: "coder", sha: "v2.36.4", path: "docs/admin/users.md" },
+    { owner: "coder", repo: "coder", sha: "main", path: "docs/admin/users.md" },
+  );
+});
+
+test("a release tag repoints sha at the development branch, so the link stays editable", () => {
+  assert.deepEqual(
+    editOnGithubFrom({
+      source_url: blob("v1.2.3", "docs/admin/users.md"),
+      source_path: "docs/admin/users.md",
+    }),
+    { owner: "coder", repo: "coder", sha: "main", path: "docs/admin/users.md" },
   );
 });
 
