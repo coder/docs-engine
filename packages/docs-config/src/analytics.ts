@@ -92,12 +92,13 @@ const ALL_DENIED = { ...ANALYTICS_DENIED, ...MARKETING_DENIED };
 /**
  * The inline script that runs first on every page with the tags on. It sets
  * coder.com's Consent Mode defaults, then queues listeners on Osano (which
- * loads after it) that add GTM only once Osano reports analytics or marketing
- * consent, so no Google request leaves the page before a reader accepts.
+ * loads after it) that add GTM only once Osano reports marketing consent: the
+ * container's non-Google tags ignore Consent Mode, so analytics consent alone
+ * never loads it.
  *
- * Once GTM has loaded, a save withdrawing both consents denies Consent Mode
- * and reloads, since injected tags cannot be unloaded; withdrawing only one
- * keeps GTM for the other and denies just that category's storage.
+ * Once GTM has loaded, withdrawing marketing denies Consent Mode and reloads,
+ * since injected tags cannot be unloaded; withdrawing only analytics keeps GTM
+ * and denies analytics storage.
  */
 export function consentBootstrapScript(): string {
   const defaults = {
@@ -117,25 +118,24 @@ export function consentBootstrapScript(): string {
     `gtag("consent","default",${JSON.stringify(defaults)});`,
     'gtag("set","ads_data_redaction",true);',
     "(function(w,d){",
-    "var loaded=false,analytics=false,marketing=false;",
+    "var loaded=false,analytics=false;",
     "function load(){",
     "var c=w.Osano.cm&&w.Osano.cm.getConsent&&w.Osano.cm.getConsent();",
     "if(!c)return;",
     'var a=c.ANALYTICS==="ACCEPT",m=c.MARKETING==="ACCEPT";',
     "if(loaded){",
-    "if(!a&&!m){",
-    `gtag("consent","update",${JSON.stringify(ALL_DENIED)});`,
+    "if(!m){",
+    `gtag("consent","update",a?${JSON.stringify(MARKETING_DENIED)}:${JSON.stringify(ALL_DENIED)});`,
     "loaded=false;",
     "w.location.reload();",
     "return;",
     "}",
     `if(analytics&&!a)gtag("consent","update",${JSON.stringify(ANALYTICS_DENIED)});`,
-    `if(marketing&&!m)gtag("consent","update",${JSON.stringify(MARKETING_DENIED)});`,
-    "analytics=a;marketing=m;",
+    "analytics=a;",
     "return;",
     "}",
-    "if(!a&&!m)return;",
-    "loaded=true;analytics=a;marketing=m;",
+    "if(!m)return;",
+    "loaded=true;analytics=a;",
     'w.dataLayer.push({"gtm.start":new Date().getTime(),event:"gtm.js"});',
     'var s=d.createElement("script");',
     "s.async=true;",

@@ -182,15 +182,16 @@ test("GTM loads on arrival for a reader who accepted earlier", () => {
   assert.deepEqual(appended, [{ src: GTM_SCRIPT_URL, async: true }]);
 });
 
-test("either analytics or marketing consent is enough to load GTM", () => {
-  for (const consent of [
-    { ANALYTICS: "ACCEPT", MARKETING: "DENY" },
-    { ANALYTICS: "DENY", MARKETING: "ACCEPT" },
-  ] as Consent[]) {
-    const { appended, initOsano } = runBootstrap();
-    initOsano(consent).emit("onInitialized");
-    assert.equal(appended.length, 1, JSON.stringify(consent));
-  }
+test("only marketing consent loads GTM, since its non-Google tags ignore Consent Mode", () => {
+  const marketing = runBootstrap();
+  marketing.initOsano({ ANALYTICS: "DENY", MARKETING: "ACCEPT" }).emit("onInitialized");
+  assert.equal(marketing.appended.length, 1);
+  const analyticsOnly = runBootstrap();
+  const osano = analyticsOnly.initOsano(DENIED);
+  osano.emit("onInitialized");
+  osano.emit("onConsentSaved", { ANALYTICS: "ACCEPT", MARKETING: "DENY" });
+  assert.deepEqual(analyticsOnly.appended, [], "analytics alone never loads GTM");
+  assert.equal(analyticsOnly.reloads.length, 0);
 });
 
 /** The Consent Mode updates the bootstrap has pushed, as plain objects. */
@@ -239,24 +240,27 @@ test("a returning reader who withdraws both consents gets the same update and re
   assert.equal(reloads.length, 1);
 });
 
-test("withdrawing one of two consents keeps GTM, denies only that category, and does not reload", () => {
-  const cases: [Consent, Record<string, string>][] = [
-    [{ ANALYTICS: "DENY", MARKETING: "ACCEPT" }, { analytics_storage: "denied" }],
-    [
-      { ANALYTICS: "ACCEPT", MARKETING: "DENY" },
-      { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" },
-    ],
-  ];
-  for (const [partial, update] of cases) {
-    const { window, appended, reloads, initOsano } = runBootstrap();
-    const osano = initOsano(DENIED);
-    osano.emit("onInitialized");
-    osano.emit("onConsentSaved", ACCEPTED);
-    osano.emit("onConsentSaved", partial);
-    assert.deepEqual(consentUpdates(window), [update], JSON.stringify(partial));
-    assert.equal(reloads.length, 0, JSON.stringify(partial));
-    assert.equal(appended.length, 1, JSON.stringify(partial));
-  }
+test("withdrawing analytics while marketing stays keeps GTM, denies analytics storage, and does not reload", () => {
+  const { window, appended, reloads, initOsano } = runBootstrap();
+  const osano = initOsano(DENIED);
+  osano.emit("onInitialized");
+  osano.emit("onConsentSaved", ACCEPTED);
+  osano.emit("onConsentSaved", { ANALYTICS: "DENY", MARKETING: "ACCEPT" });
+  assert.deepEqual(consentUpdates(window), [{ analytics_storage: "denied" }]);
+  assert.equal(reloads.length, 0);
+  assert.equal(appended.length, 1);
+});
+
+test("withdrawing marketing after GTM loaded denies ad storage and reloads, even with analytics kept", () => {
+  const { window, reloads, initOsano } = runBootstrap();
+  const osano = initOsano(DENIED);
+  osano.emit("onInitialized");
+  osano.emit("onConsentSaved", ACCEPTED);
+  osano.emit("onConsentSaved", { ANALYTICS: "ACCEPT", MARKETING: "DENY" });
+  assert.deepEqual(consentUpdates(window), [
+    { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" },
+  ]);
+  assert.equal(reloads.length, 1);
 });
 
 test("withdrawing the second consent after the first reloads", () => {

@@ -370,12 +370,13 @@ The order matches coder.com's, with one deliberate difference:
 
 1. An inline script in the head sets coder.com's Consent Mode defaults (everything but `functionality_storage` and `security_storage` denied, `wait_for_update: 500`, `ads_data_redaction`).
 2. Osano's script is added once React has hydrated the page, which keeps its `Node.prototype` patches out of the first commit.
-3. GTM is added only once Osano reports analytics or marketing consent, on arrival for a returning reader or when a reader accepts.
+3. GTM is added only once Osano reports marketing consent, on arrival for a returning reader or when a reader accepts.
+   Analytics consent alone never loads it, because the non-Google tags GTM injects ignore Consent Mode; Google Analytics for analytics-only readers needs those tags gated by Osano category inside the container first.
    coder.com loads GTM on every page before any choice and relies on Consent Mode to hold Google's own tags back; the docs load nothing from Google, and none of the vendors GTM injects, until a reader accepts.
 
 Withdrawing consent has to undo step 3, and GTM and the tags it injected cannot be unloaded from a page the app keeps routing on the client.
-So when a reader saves a choice that leaves neither analytics nor marketing accepted after GTM has loaded, the bootstrap pushes a Consent Mode update denying `analytics_storage`, `ad_storage`, `ad_user_data`, and `ad_personalization`, then reloads the page; on the reload Osano reports the denial and GTM is never added.
-Withdrawing only one of the two leaves GTM running, because the other consent is still a reason to run it: the bootstrap denies the withdrawn category's storage types (`analytics_storage` for analytics, the three ad types for marketing) and does not reload.
+So when a reader withdraws marketing after GTM has loaded, whether or not analytics stays accepted, the bootstrap pushes a Consent Mode update denying `ad_storage`, `ad_user_data`, and `ad_personalization` (and `analytics_storage` too if analytics is withdrawn as well), then reloads the page; on the reload Osano reports the choice and GTM is not added.
+Withdrawing only analytics leaves GTM running, since marketing consent is still the reason to run it: the bootstrap denies `analytics_storage` and does not reload.
 Nothing reloads on a reader's first choice, for a reader who arrives having denied, or on an accept.
 
 The scripts, origins, and bootstrap live in `@coder/docs-config` (`analytics.ts`), shared with the router.
