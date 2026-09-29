@@ -1,4 +1,4 @@
-import { StateBadgeLinks } from "@coder/docs-ui";
+import { StateBadgeLinks, TitleText } from "@coder/docs-ui";
 import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import type { ReactElement, ReactNode } from "react";
 import { InlineToc } from "./inline-toc.js";
@@ -7,6 +7,9 @@ import { PageHeader } from "./page-header.js";
 import { docsPageSlots, tableOfContent } from "./toc-options.js";
 import { pageToc } from "./toc.js";
 import type { DocsPageData } from "./types.js";
+
+/** Class `brand.css` styles the previous/next footer by; Fumadocs gives it no hook. */
+export const PAGE_FOOTER_CLASS = "coder-page-footer";
 
 /**
  * The page as both route factories render it: Fumadocs' `DocsPage` around the
@@ -53,9 +56,12 @@ export function DocsArticle({
       full={page.full}
       tableOfContent={tableOfContent}
       tableOfContentPopover={{ enabled: false }}
+      footer={{ className: PAGE_FOOTER_CLASS }}
       slots={docsPageSlots}
     >
-      <DocsTitle>{page.title}</DocsTitle>
+      <DocsTitle>
+        <TitleText title={page.title} />
+      </DocsTitle>
       {page.state && page.state.length > 0 ? (
         <StateBadgeLinks states={page.state} versionBase={versionBase} hasRoute={hasRoute} />
       ) : null}

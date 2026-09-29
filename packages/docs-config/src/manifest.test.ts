@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_MANIFEST_DEPTH, parseManifest } from "./manifest.js";
+import { MAX_MANIFEST_DEPTH, type ManifestIssue, parseManifest } from "./manifest.js";
 
 // A routes array nested `depth` levels deep via `children`.
 function nestedRoutes(depth: number): unknown[] {
@@ -85,4 +85,104 @@ test("parseManifest fails a pathologically deep tree attributed, not with a Rang
       return true;
     },
   );
+});
+
+function parseLenient(input: unknown) {
+  const issues: ManifestIssue[] = [];
+  const manifest = parseManifest(input, {
+    mode: "lenient",
+    onIssue: (issue) => issues.push(issue),
+  });
+  return { manifest, issues };
+}
+
+test("lenient parseManifest returns a valid manifest unchanged with no issues", () => {
+  const input = {
+    versions: ["main"],
+    routes: [{ title: "Home", path: "./README.md", children: [{ title: "Child", extra: 1 }] }],
+  };
+  const { manifest, issues } = parseLenient(input);
+  assert.deepEqual(manifest, parseManifest(input));
+  assert.deepEqual(issues, []);
+});
+
+test("lenient parseManifest skips each bad node with its subtree and reports every defect", () => {
+  const { manifest, issues } = parseLenient({
+    versions: ["main"],
+    routes: [
+      { title: "Keep", path: "./keep.md" },
+      { path: "./untitled.md", state: "premium", children: [{ title: "Orphaned" }] },
+      {
+        title: "Parent",
+        children: [
+          { title: "Good child" },
+          { title: 7 },
+          "not a node",
+          { title: "Bad kids", children: "x" },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(manifest, {
+    versions: ["main"],
+    routes: [
+      { title: "Keep", path: "./keep.md" },
+      { title: "Parent", children: [{ title: "Good child" }] },
+    ],
+  });
+  assert.deepEqual(
+    issues.map((issue) => issue.path),
+    [
+      "routes[1].title",
+      "routes[1].state",
+      "routes[2].children[1].title",
+      "routes[2].children[2]",
+      "routes[2].children[3].children",
+    ],
+  );
+  for (const issue of issues) assert.ok(issue.message.length > 0);
+});
+
+test("lenient parseManifest skips nodes past the depth cap instead of throwing", () => {
+  const { manifest, issues } = parseLenient({
+    versions: [],
+    routes: nestedRoutes(MAX_MANIFEST_DEPTH + 1),
+  });
+  let node = manifest.routes[0];
+  let depth = 0;
+  while (node) {
+    depth += 1;
+    node = node.children?.[0];
+  }
+  assert.equal(depth, MAX_MANIFEST_DEPTH);
+  assert.equal(issues.length, 1);
+  assert.match(issues[0]?.message ?? "", new RegExp(`deeper than ${MAX_MANIFEST_DEPTH} levels`));
+});
+
+test("lenient parseManifest survives a pathologically deep tree", () => {
+  const { manifest, issues } = parseLenient({ versions: [], routes: nestedRoutes(5000) });
+  assert.equal(manifest.routes[0]?.title, "level 1");
+  assert.equal(issues.length, 1);
+});
+
+test("lenient parseManifest reports a bad versions list and falls back to none", () => {
+  const { manifest, issues } = parseLenient({ versions: "main", routes: [{ title: "Home" }] });
+  assert.deepEqual(manifest, { versions: [], routes: [{ title: "Home" }] });
+  assert.deepEqual(
+    issues.map((issue) => issue.path),
+    ["versions"],
+  );
+});
+
+test("lenient parseManifest still throws when there is no route tree to salvage", () => {
+  assert.throws(() => parseLenient("nope"), /invalid manifest\.json/);
+  assert.throws(
+    () => parseLenient({ versions: [], routes: "no" }),
+    /invalid manifest\.json: routes/,
+  );
+});
+
+test("strict is the default manifest mode", () => {
+  assert.throws(() => parseManifest({ versions: [], routes: [{ title: 1 }] }, { mode: "strict" }));
+  assert.throws(() => parseManifest({ versions: [], routes: [{ title: 1 }] }, {}));
 });

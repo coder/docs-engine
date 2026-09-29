@@ -131,10 +131,7 @@ test("linkPrefix prefixes both engine-generated annotation links", () => {
 
 test("without a linkPrefix both annotation links are the bare corpus paths", () => {
   const [note] = run(premiumBlock, { context: oss });
-  assert.match(
-    JSON.stringify(note?.children?.[0]?.children),
-    new RegExp(`"${LICENSING_PATH.replace(/\//g, "\\/")}"`),
-  );
+  assert.ok(JSON.stringify(note?.children?.[0]?.children).includes(JSON.stringify(LICENSING_PATH)));
   const [experimental] = run(featureBlock, { context: oss });
   assert.equal(attr(experimental as MdastNode, "href"), FEATURE_STAGES_PATH);
 });

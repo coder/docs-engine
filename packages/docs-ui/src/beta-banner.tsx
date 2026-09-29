@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "@phosphor-icons/react/ssr";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { type VersionsDocumentBanner, useVersionsDocument } from "./versions-document-client.js";
 
 /** What a build knows about the version it is rendering. */
@@ -12,6 +12,38 @@ export interface BetaBannerVersion {
 }
 
 const STORAGE_PREFIX = "coder-docs-beta-banner:";
+
+export const BETA_BANNER_HEIGHT_VAR = "--beta-banner-height";
+const RESERVED_SPACE = `calc(var(${BETA_BANNER_HEIGHT_VAR}) + 2rem)`;
+
+function reserveSpaceFor(card: HTMLElement): () => void {
+  const root = card.ownerDocument.documentElement;
+  const body = card.ownerDocument.body;
+  const measure = () => {
+    root.style.setProperty(BETA_BANNER_HEIGHT_VAR, `${card.getBoundingClientRect().height}px`);
+  };
+  measure();
+  root.style.setProperty("scroll-padding-bottom", RESERVED_SPACE);
+  body.style.setProperty("margin-bottom", RESERVED_SPACE);
+  const observer = new ResizeObserver(measure);
+  observer.observe(card);
+  return () => {
+    observer.disconnect();
+    root.style.removeProperty(BETA_BANNER_HEIGHT_VAR);
+    root.style.removeProperty("scroll-padding-bottom");
+    body.style.removeProperty("margin-bottom");
+  };
+}
+
+// Radix and other overlay libraries leave a closed dialog in the DOM (for
+// example react-medium-image-zoom's portal for every zoomable image), so this
+// matches only an overlay that is actually open: Radix sets data-state="open",
+// native <dialog> exposes [open], and the mobile sidebar drawer (#150) is
+// neither role="dialog" nor guaranteed to call preventDefault(), so it is
+// named here as a second guard.
+const OPEN_OVERLAY =
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"], dialog[open], #nd-sidebar-mobile[data-state="open"]';
+
 /**
  * The lead sentence when the manifest sets no `message`. Exported so the
  * dismissal key's meaning can be asserted against the text readers actually
@@ -150,6 +182,25 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
+/**
+ * Moves focus to stable content before the card unmounts, for a dismissal
+ * that started with focus inside it (the notice link, or the dismiss
+ * button): without this, focus falls to `<body>` and the next Tab starts
+ * over from the top of the document. `#nd-page` is given a temporary
+ * `tabindex` when it has none, removed again on blur, so it never becomes a
+ * permanent extra stop in the page's tab order.
+ */
+function focusMainContent(doc: Document): void {
+  const main = doc.getElementById("nd-page");
+  const target = main instanceof HTMLElement ? main : doc.body;
+  const hadTabIndex = target.hasAttribute("tabindex");
+  if (!hadTabIndex) target.setAttribute("tabindex", "-1");
+  target.focus();
+  if (!hadTabIndex) {
+    target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true });
+  }
+}
+
 function readDismissed(storage: StorageLike | null, key: string): boolean {
   try {
     return storage?.getItem(key) === "1";
@@ -222,6 +273,36 @@ export function BetaBanner({
     setDismissedKey(null);
   }
   const dismissed = dismissedKey === key || (banner !== null && readDismissed(store, key));
+  const [card, setCard] = useState<HTMLDivElement | null>(null);
+  // `persist` remembers the dismissal across page loads. Only a deliberate
+  // dismissal does: the button, or Escape pressed from inside the card. A
+  // page-wide Escape still hides the card, but only until the next page load,
+  // so an Escape meant for something else can't hide it on every page.
+  const dismiss = useCallback(
+    ({ persist }: { persist: boolean }) => {
+      if (card?.contains(card.ownerDocument.activeElement)) {
+        focusMainContent(card.ownerDocument);
+      }
+      if (persist) writeDismissed(store, key);
+      setDismissedKey(key);
+    },
+    [store, key, card],
+  );
+
+  useEffect(() => {
+    if (!card) return;
+    const release = reserveSpaceFor(card);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (card.ownerDocument.querySelector(OPEN_OVERLAY)) return;
+      dismiss({ persist: card.contains(card.ownerDocument.activeElement) });
+    };
+    card.ownerDocument.addEventListener("keydown", onKeyDown);
+    return () => {
+      card.ownerDocument.removeEventListener("keydown", onKeyDown);
+      release();
+    };
+  }, [card, dismiss]);
 
   // The `banner === null || version === null` half is redundant with
   // shouldShowBetaBanner above (it already returns false for either) and
@@ -237,6 +318,7 @@ export function BetaBanner({
     <div
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the tests and this component's accessibility contract target the literal role="region" attribute; a <section aria-label> computes the same role but matches neither.
       role="region"
+      ref={setCard}
       aria-label="Beta documentation notice"
       // Floats over the content at the bottom of the viewport, inside the
       // content column's width, rather than sitting in the flow above the
@@ -244,7 +326,8 @@ export function BetaBanner({
       // anything that takes layout space moves the whole page once per first
       // load and adds its height to a layout that already fills the viewport,
       // which gave short pages a scrollbar. A fixed element takes no space,
-      // so its arrival moves nothing and reserves nothing.
+      // so its arrival moves nothing; what it reserves is scroll padding and a
+      // margin past the end of the page, neither of which moves painted content.
       className="fixed inset-x-4 bottom-4 z-40 mx-auto flex w-fit max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 rounded border border-fd-border bg-fd-accent py-3 pr-12 pl-4 text-sm text-fd-accent-foreground shadow-lg"
     >
       {/*
@@ -272,10 +355,7 @@ export function BetaBanner({
         type="button"
         aria-label="Dismiss the beta documentation notice"
         className="absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
-        onClick={() => {
-          writeDismissed(store, key);
-          setDismissedKey(key);
-        }}
+        onClick={() => dismiss({ persist: true })}
       >
         <X className="size-4" aria-hidden />
       </button>

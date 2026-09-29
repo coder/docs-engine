@@ -1,4 +1,6 @@
+import { fileURLToPath } from "node:url";
 import { createMDX } from "fumadocs-mdx/next";
+import { keyMdxLoaders, mdxPipelineDigest } from "./scripts/mdx-cache-key.mjs";
 import {
   normalizeBasePath,
   singleVersionFromEnv,
@@ -29,14 +31,20 @@ const basePath = normalizeBasePath(process.env.DOCS_BASE_PATH);
 const single = singleVersionFromEnv(process.env);
 const assetPrefix = single ? versionAssetPrefix(single, basePath) : basePath || undefined;
 
-export default withMDX({
-  // A static, serverless bundle: no live search route, no ISR. `next build`
-  // sets NODE_ENV=production, so builds always export; `next dev` stays a
-  // normal dev server.
-  output: process.env.NODE_ENV === "production" ? "export" : undefined,
-  trailingSlash: true,
-  images: { unoptimized: true },
-  generateBuildId: () => stableBuildId(process.env),
-  ...(basePath ? { basePath } : {}),
-  ...(assetPrefix ? { assetPrefix } : {}),
-});
+const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+
+// Keys the Turbopack MDX loaders only; see mdx-cache-key.mjs for why webpack isn't covered.
+export default keyMdxLoaders(
+  withMDX({
+    // A static, serverless bundle: no live search route, no ISR. `next build`
+    // sets NODE_ENV=production, so builds always export; `next dev` stays a
+    // normal dev server.
+    output: process.env.NODE_ENV === "production" ? "export" : undefined,
+    trailingSlash: true,
+    images: { unoptimized: true },
+    generateBuildId: () => stableBuildId(process.env),
+    ...(basePath ? { basePath } : {}),
+    ...(assetPrefix ? { assetPrefix } : {}),
+  }),
+  await mdxPipelineDigest(repoRoot),
+);

@@ -1,4 +1,5 @@
 import type { DocVersion } from "@coder/docs-config";
+import { stripCodeTitle } from "@coder/docs-config";
 import { getMDXComponents } from "@coder/docs-ui";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
@@ -103,11 +104,13 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     const params = await props.params;
     const found = pick(params.slug);
     if (!found) notFound();
+    const title =
+      found.page.data.title !== undefined ? stripCodeTitle(found.page.data.title) : undefined;
     return {
-      title: found.page.data.title,
+      title,
       description: found.page.data.description,
       ...openGraphMetadata(openGraph, {
-        title: found.page.data.title,
+        title,
         description: found.page.data.description,
         badge: sectionBadge(found.source, found.page.slugs),
         // The version prefix is part of the page's public URL; the base path

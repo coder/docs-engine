@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root, createRoot } from "react-dom/client";
 import {
+  type VersionsDocumentState,
   fetchVersionsDocument,
   resetVersionsDocumentCache,
   useVersionsDocument,
-  type VersionsDocumentState,
 } from "./versions-document-client.js";
 
 const good = {
@@ -25,7 +25,7 @@ const good = {
 };
 
 function fakeFetch(handler: () => Promise<Response> | Response): typeof fetch {
-  return (async () => handler()) as unknown as typeof fetch;
+  return async () => handler();
 }
 
 test("fetchVersionsDocument returns the document for a well-formed 200", async () => {
@@ -73,12 +73,12 @@ test("fetchVersionsDocument returns null on a non-200, a network error, a malfor
     }),
     null,
   );
-  const never: typeof fetch = ((_input: unknown, init?: RequestInit) =>
+  const never: typeof fetch = (_input, init) =>
     new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () =>
         reject(new DOMException("aborted", "AbortError")),
       );
-    })) as unknown as typeof fetch;
+    });
   assert.equal(await fetchVersionsDocument("/x", { fetchImpl: never, timeoutMs: 10 }), null);
 });
 
@@ -161,10 +161,10 @@ test(
       const state = useVersionsDocument(url, {
         // A new function identity on every render, on purpose: a hook that
         // depended on it would re-render forever. It is held in a ref instead.
-        fetchImpl: (async () => {
+        fetchImpl: async () => {
           calls += 1;
           return new Response(JSON.stringify(good), { status: 200 });
-        }) as unknown as typeof fetch,
+        },
       });
       return <span data-status={state.status} />;
     }
@@ -202,7 +202,7 @@ test("useVersionsDocument caches a failure: two consumers of a failing url share
 
 test("fetchVersionsDocument forwards an AbortSignal that the timeout aborts", async () => {
   let observedSignal: AbortSignal | undefined;
-  const fetchImpl = ((_url: string, init?: RequestInit) => {
+  const fetchImpl: typeof fetch = (_url, init) => {
     observedSignal = init?.signal ?? undefined;
     assert.ok(observedSignal instanceof AbortSignal);
     return new Promise<Response>((_resolve, reject) => {
@@ -210,7 +210,7 @@ test("fetchVersionsDocument forwards an AbortSignal that the timeout aborts", as
         reject(new DOMException("aborted", "AbortError")),
       );
     });
-  }) as unknown as typeof fetch;
+  };
   const result = await fetchVersionsDocument("/x", { fetchImpl, timeoutMs: 10 });
   assert.equal(result, null);
   assert.equal(observedSignal?.aborted, true);
@@ -223,10 +223,10 @@ test("unmounting mid-flight does not throw or update state after unmount", async
   document.body.appendChild(localContainer);
   const localRoot = createRoot(localContainer);
   let resolveFetch: (response: Response) => void = noop;
-  const fetchImpl = (() =>
+  const fetchImpl: typeof fetch = () =>
     new Promise<Response>((resolve) => {
       resolveFetch = resolve;
-    })) as unknown as typeof fetch;
+    });
   const errors: unknown[] = [];
   const originalConsoleError = console.error;
   console.error = (...args: unknown[]) => {

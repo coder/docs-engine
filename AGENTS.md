@@ -44,6 +44,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - Every interactive element has a visible `:focus-visible` state, a target of at least 24 by 24 CSS pixels (44 by 44 under `pointer: coarse`), and an accessible name.
 - Honour `prefers-contrast: more` and `prefers-reduced-motion`.
 - Colour never carries meaning alone; pair it with an icon or a label.
+- New UI must pass the axe pass (`pnpm --filter @coder/docs-site a11y:axe`), which CI runs on the fixture corpus. When a new component or content type ships, add a fixture page that exercises it and add the page to the pass.
 
 ## Upstream Fumadocs
 
@@ -62,7 +63,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - Request Jess only for TypeScript changes, and Ben only when Nick asks.
 - Agents never merge, never approve, never dismiss reviews, and never run `gh workflow run`. When told not to comment on a PR, post nothing there.
 - Body sections, in order: `## Merge order`, Summary, Design or Fix, `## QA`, `## Pages to compare`, Testing, `## Upstream`, the Linear link, and then a `---` rule followed by `🤖 Built with AI assistance.` as the last line.
-- Write Markdown with one sentence per line. Never wrap a sentence across lines.
+- Write PR bodies, issues, review comments and commit messages as normal paragraphs, not one sentence per line. One sentence per line applies only to Markdown files (`.md`, `.mdx`).
 
 ### QA sections
 
@@ -120,6 +121,8 @@ The number after each rule is the PR where it was raised.
 
 - The branch ruleset requires one check, `build & check`, which is the aggregator job at the end of `ci.yml`. Add new CI work as its own job in that job's `needs:` list, and never give another job that name.
 - `build & check` passes when every job it needs succeeded or was skipped, and fails when any failed or was cancelled, as coder/coder's `required` job does.
+- The `a11y` job runs the axe pass over the fixture build and fails on any WCAG violation not in `.github/a11y-allowlist.json`. Allowlist a failure only under the open PR that fixes it (`pr-<n>`) or, when the fix has no PR yet, a `tracked-<topic>` owner; never under a Linear ID.
+- Adding a fixture page can need updates elsewhere: `fixtures/url-parity-approved.json` for headings that become tab labels, and the axe page list in `scripts/a11y-axe-helpers.mjs`.
 - A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
 - Oxfmt formats the YAML too: the workflows, `.github/actions/setup/action.yml` and `pnpm-workspace.yaml`, but not `pnpm-lock.yaml`, which pnpm writes.
 - The `actionlint` job lints every workflow, with ShellCheck over the `run:` scripts.

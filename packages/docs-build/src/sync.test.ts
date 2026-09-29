@@ -131,6 +131,43 @@ test("copies every image and video to its served path under publicDir", async ()
   assert.ok(video.isFile());
 });
 
+test("reports each copied image's intrinsic size by served path, and skips non-images", async () => {
+  await writeFile(imageSrc, '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"/>');
+  const pngSrc = path.join(dir, "src-images", "hero.png");
+  const png = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0);
+  png.writeUInt32BE(13, 8);
+  png.write("IHDR", 12, "ascii");
+  png.writeUInt32BE(1600, 16);
+  png.writeUInt32BE(900, 20);
+  await writeFile(pngSrc, png);
+  const src = source();
+  src.images.push({ path: "/images/hero.png", sourcePath: pngSrc });
+  const result = await syncDocSource(src, { contentDir, publicDir });
+  assert.deepEqual(result.imageSizes, {
+    "/images/logo.svg": { width: 120, height: 40 },
+    "/images/hero.png": { width: 1600, height: 900 },
+  });
+});
+
+test("rounds a fractional SVG size to a whole pixel", async () => {
+  await writeFile(imageSrc, '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="5mm"/>');
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  const size = result.imageSizes["/images/logo.svg"];
+  assert.ok(size);
+  assert.equal(Number.isInteger(size.width), true);
+  assert.equal(Number.isInteger(size.height), true);
+});
+
+test("imageRemote reports no image sizes", async () => {
+  const result = await syncDocSource(source(), {
+    contentDir,
+    publicDir,
+    imageRemote: "https://cdn.example",
+  });
+  assert.deepEqual(result.imageSizes, {});
+});
+
 test("generates per-directory meta.json in manifest order", async () => {
   await syncDocSource(source(), { contentDir, publicDir });
   assert.deepEqual(await readMeta(""), { pages: ["index", "admin"] });
@@ -143,6 +180,11 @@ test("baseUrl prefixes inter-doc links but not root-absolute image paths", async
   assert.match(index, /\[admin\]\(\/@2\.19\/admin\)/);
   const admin = await read("admin/index.md");
   assert.match(admin, /\[logo\]\(\/images\/logo\.svg\)/);
+});
+
+test("baseUrl drops every trailing slash", async () => {
+  await syncDocSource(source(), { contentDir, publicDir, baseUrl: "/@2.19//" });
+  assert.match(await read("index.md"), /\[admin\]\(\/@2\.19\/admin\)/);
 });
 
 test("rootTitle overrides the extracted title of the root page", async () => {
@@ -277,10 +319,8 @@ test("lenient mode records an unclosed raw-text element and still writes the pag
   assert.equal(result.pagesWritten, 3);
 });
 
-test("strict mode rejects an <include> element", async () => {
+test("strict mode rejects an include that escapes docs/", async () => {
   const bad = source();
-  // fumadocs-mdx's remarkInclude resolves <include> as a build-machine file
-  // read the moment the pipeline emits .mdx, so it must never survive a sync.
   bad.files[2] = {
     path: "admin/users.md",
     content: "# Managing users\n\n<include>../../../../.env</include>\n\nBody.\n",
@@ -289,21 +329,35 @@ test("strict mode rejects an <include> element", async () => {
     () => syncDocSource(bad, { contentDir, publicDir }),
     (err: unknown) => {
       assert.ok(err instanceof DocSyncError);
-      assert.deepEqual(err.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
-      assert.match(err.message, /<include>/);
+      assert.deepEqual(err.issues.unresolvedIncludes, [
+        {
+          source: "admin/users.md",
+          line: 3,
+          target: "../../../../.env",
+          reason: "include path escapes docs/",
+        },
+      ]);
+      assert.deepEqual(err.issues.includeElements, []);
+      assert.match(
+        err.message,
+        /admin\/users\.md:3 <include>\.\.\/\.\.\/\.\.\/\.\.\/\.env<\/include>: include path escapes docs\//,
+      );
       return true;
     },
   );
 });
 
-test("lenient mode strips an <include> element from the output and records it", async () => {
+test("lenient mode strips an include that escapes docs/ and records it", async () => {
   const bad = source();
   bad.files[2] = {
     path: "admin/users.md",
     content: "# Managing users\n\n<include>../../../../.env</include>\n\nBody.\n",
   };
   const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
-  assert.deepEqual(result.issues.includeElements, [{ source: "admin/users.md", line: 3 }]);
+  assert.deepEqual(
+    result.issues.unresolvedIncludes.map((u) => [u.source, u.line]),
+    [["admin/users.md", 3]],
+  );
   const users = await read("admin/users.md");
   assert.doesNotMatch(users, /include|\.env/);
   assert.match(users, /Body\./);
@@ -341,7 +395,7 @@ test("an <include> behind an unclosed raw-text element is still stripped and rec
   const bad = source();
   bad.files[2] = {
     path: "admin/users.md",
-    content: "# Managing users\n\n<script>\nvar x = 1\n<include>../../../../.env</include>\n",
+    content: "# Managing users\n\n<script>\nvar x = 1\n<include cwd>../../../../.env</include>\n",
   };
   const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
   assert.deepEqual(result.issues.unclosedRawText, [
@@ -963,4 +1017,95 @@ test("a lenient sync records an unknown state and writes only the known ones", a
   });
   assert.deepEqual(result.issues.invalidState, [{ source: "gated.md", value: "gold" }]);
   assert.match(await read("gated.md"), /^state: \["beta"\]$/m);
+});
+
+// The CLI reference hierarchy: a command with visible subcommands
+// gets its own index.md, whose route is the directory itself, so the
+// manifest node's title doubles as that directory's meta.json title; a leaf
+// command page's manifest node names only its own segment, not the full
+// command. The generator writes every title in this hierarchy as a single
+// code span wrapped in one pair of backticks.
+function cliSource(): DocSource {
+  return {
+    files: [
+      {
+        path: "reference/cli/oauth2-provider/dcr/index.md",
+        content: ["---", 'title: "`coder oauth2-provider dcr`"', "---", "", "Body.", ""].join("\n"),
+      },
+      {
+        path: "reference/cli/oauth2-provider/dcr/disable.md",
+        content: [
+          "---",
+          'title: "`coder oauth2-provider dcr disable`"',
+          "---",
+          "",
+          "Body.",
+          "",
+        ].join("\n"),
+      },
+    ],
+    manifest: {
+      versions: ["main"],
+      routes: [
+        {
+          title: "`dcr`",
+          path: "./reference/cli/oauth2-provider/dcr/index.md",
+          children: [
+            { title: "`disable`", path: "./reference/cli/oauth2-provider/dcr/disable.md" },
+          ],
+        },
+      ],
+    },
+    images: [],
+    experiments: [],
+  };
+}
+
+test("sync writes nav_title for a CLI leaf whose manifest title is a code title that differs from its own", async () => {
+  await syncDocSource(cliSource(), { contentDir, publicDir });
+  const disable = await read("reference/cli/oauth2-provider/dcr/disable.md");
+  assert.match(disable, /^title: "`coder oauth2-provider dcr disable`"$/m);
+  assert.match(disable, /^nav_title: "`disable`"$/m);
+});
+
+test("sync writes nav_title for a command's own index page the same way", async () => {
+  await syncDocSource(cliSource(), { contentDir, publicDir });
+  const dcrIndex = await read("reference/cli/oauth2-provider/dcr/index.md");
+  assert.match(dcrIndex, /^title: "`coder oauth2-provider dcr`"$/m);
+  assert.match(dcrIndex, /^nav_title: "`dcr`"$/m);
+});
+
+test("the dcr folder's meta.json title is the manifest node's own code title", async () => {
+  await syncDocSource(cliSource(), { contentDir, publicDir });
+  const meta = await readMeta("reference/cli/oauth2-provider/dcr");
+  assert.equal(meta.title, "`dcr`");
+});
+
+test("sync writes no nav_title when the manifest title differs from the page's but is not itself a code title", async () => {
+  const src: DocSource = {
+    files: [{ path: "workspaces.md", content: "# Manage workspaces\n\nBody.\n" }],
+    manifest: {
+      versions: ["main"],
+      routes: [{ title: "Workspace Management", path: "./workspaces.md" }],
+    },
+    images: [],
+    experiments: [],
+  };
+  await syncDocSource(src, { contentDir, publicDir });
+  const page = await read("workspaces.md");
+  assert.match(page, /^title: "Manage workspaces"$/m);
+  assert.doesNotMatch(page, /^nav_title:/m);
+});
+
+test("manifest defects skipped by a lenient parse are reported without failing a strict sync", async () => {
+  const skipped = source();
+  skipped.manifestIssues = [{ path: "routes[2].title", message: "Invalid input: expected string" }];
+  const result = await syncDocSource(skipped, { contentDir, publicDir });
+  assert.deepEqual(result.issues.invalidManifestNodes, skipped.manifestIssues);
+  assert.equal(result.pagesWritten, 3);
+});
+
+test("a cleanly parsed manifest reports no manifest defects", async () => {
+  const result = await syncDocSource(source(), { contentDir, publicDir });
+  assert.deepEqual(result.issues.invalidManifestNodes, []);
 });

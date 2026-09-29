@@ -116,8 +116,9 @@ test("applyAllowlist lets through only the named known failures", () => {
   assert.deepEqual(stale, ["pr-2 contrast dark body text"]);
 });
 
-test("every allowlist entry names the pull request that removes it", async () => {
-  for (const entry of await loadAllowlist()) assert.match(entry, /^pr-\d+ (contrast|axe) /);
+test("every allowlist entry names the pull request or tracked fix that removes it", async () => {
+  for (const entry of await loadAllowlist())
+    assert.match(entry, /^(pr-\d+ (contrast|axe)|tracked-[a-z0-9-]+ axe) /);
 });
 
 test("the shipped theme meets WCAG AA on every critical pair not yet allowlisted", async () => {

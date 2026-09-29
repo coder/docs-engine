@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { FALLBACK_CSP, notFoundResponse, placeholderResponse } from "./pages.js";
+
+test("the plain fallback pages carry a policy that allows only inline styles", async () => {
+  assert.equal(
+    FALLBACK_CSP,
+    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'",
+  );
+  for (const response of [notFoundResponse(), placeholderResponse()]) {
+    assert.equal(response.headers.get("content-security-policy"), FALLBACK_CSP);
+    const body = await response.text();
+    assert.doesNotMatch(body, /<(script|img|link|iframe|object|embed)\b/i);
+  }
+});

@@ -51,7 +51,7 @@ export function canonicalOS(token: string): string | null {
 // Canonical OS names if a label is only OS names joined by `/`, `,`, `&`, or `and`; else null.
 export function splitOSLabel(label: string): string[] | null {
   const tokens = label
-    .split(/\s*(?:\/|,|&|\band\b)\s*/i)
+    .split(/\/|,|&|\band\b/i)
     .map((token) => token.trim())
     .filter(Boolean);
   if (tokens.length === 0) return null;
@@ -141,7 +141,7 @@ export function groupIdFor(labels: string[]): string {
     .toSorted()
     .join("|")
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-|-$/g, "");
   return `coder-docs-tab:${slug}`;
 }
 

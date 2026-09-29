@@ -50,6 +50,12 @@ for (const key of ["Event", "CustomEvent", "EventTarget", "MessageEvent"]) {
   Object.defineProperty(globalThis, key, { value: window[key], configurable: true });
 }
 globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+// The search dialog scrolls the highlighted result into view with
+// compute-scroll-into-view, which reads the viewport size and scroll offsets
+// as bare globals.
+for (const key of ["innerWidth", "innerHeight", "scrollX", "scrollY"]) {
+  Object.defineProperty(globalThis, key, { get: () => window[key], configurable: true });
+}
 
 class ResizeObserverStub {
   observe() {}
@@ -58,6 +64,18 @@ class ResizeObserverStub {
 }
 window.ResizeObserver = ResizeObserverStub;
 globalThis.ResizeObserver = ResizeObserverStub;
+
+// Fumadocs' TOC provider observes the headings; nothing here asserts on what it sees.
+class IntersectionObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+}
+window.IntersectionObserver = IntersectionObserverStub;
+globalThis.IntersectionObserver = IntersectionObserverStub;
 
 window.matchMedia ||= () => ({
   matches: false,
@@ -79,6 +97,17 @@ window.requestAnimationFrame = globalThis.requestAnimationFrame;
 window.cancelAnimationFrame = globalThis.cancelAnimationFrame;
 
 window.Element.prototype.scrollIntoView ||= () => {};
+window.Element.prototype.scrollTo ||= () => {};
+
+// Next's link prefetching and Fumadocs' sidebar scrolling read these as bare globals.
+for (const key of ["self", "innerWidth", "innerHeight"]) {
+  if (!(key in globalThis)) {
+    Object.defineProperty(globalThis, key, {
+      get: () => (key === "self" ? window : window[key]),
+      configurable: true,
+    });
+  }
+}
 
 // React's test helpers expect this flag when act() is used to flush effects.
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

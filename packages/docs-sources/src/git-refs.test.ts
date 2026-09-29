@@ -257,6 +257,28 @@ test("createGitRefsProvider returns image sourcePaths that outlive the load", as
   assert.equal(await readFile(image.sourcePath, "utf8"), "<svg>fixture</svg>");
 });
 
+test("createGitRefsProvider applies each version's manifest policy", async () => {
+  await writeFile(
+    path.join(repo, "docs", "manifest.json"),
+    JSON.stringify({
+      versions: ["main"],
+      routes: [{ title: "Home", path: "./index.md" }, { path: "./untitled.md" }],
+    }),
+  );
+  await git(repo, ["commit", "-am", "broken manifest"]);
+  await git(repo, ["tag", "v0.9.0"]);
+  const historical: DocVersion = { id: "0.9", label: "0.9.0", ref: "v0.9.0" };
+  const living: DocVersion = { id: "0.9-live", label: "0.9.0", ref: "v0.9.0", latest: true };
+  const provider = createGitRefsProvider({ repo, versions: [living, historical], cacheDir });
+  const source = await provider.loadVersion(historical);
+  assert.deepEqual(source.manifest.routes, [{ title: "Home", path: "./index.md" }]);
+  assert.deepEqual(
+    source.manifestIssues?.map((issue) => issue.path),
+    ["routes[1].title"],
+  );
+  await assert.rejects(() => provider.loadVersion(living), /invalid manifest\.json/);
+});
+
 test("createGitRefsProvider rejects an unresolvable ref", async () => {
   const provider = createGitRefsProvider({ repo, versions, cacheDir });
   await assert.rejects(() => provider.loadVersion({ id: "x", label: "X", ref: "does-not-exist" }));

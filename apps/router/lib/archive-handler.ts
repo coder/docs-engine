@@ -10,6 +10,8 @@ export interface ArchiveHandlerDeps {
   get: () => Getter;
   /** `ROUTER_BASE_PATH`, validated by `normalizeRouterBasePath`. */
   basePath?: string;
+  /** Test seam: the store's headers timeout, `STORE_HEADERS_TIMEOUT_MS` by default. */
+  headersTimeoutMs?: number;
 }
 
 /**
@@ -66,10 +68,13 @@ export function createArchiveHandler(
         try {
           const page = await serveNotFoundPage(deployment, basePath, request, {
             get: deps.get(),
+            headersTimeoutMs: deps.headersTimeoutMs,
           });
           if (page) return page;
         } catch (error) {
-          console.error("docs-router: not-found page read failed", error);
+          if (!request.signal.aborted) {
+            console.error("docs-router: not-found page read failed", error);
+          }
         }
       }
       return notFoundResponse();
@@ -86,7 +91,10 @@ export function createArchiveHandler(
     if (!isArchiveDeployment(target.deployment)) return notFound();
 
     try {
-      const served = await serveArchive(target, request, { get: deps.get() });
+      const served = await serveArchive(target, request, {
+        get: deps.get(),
+        headersTimeoutMs: deps.headersTimeoutMs,
+      });
       // A miss, or a path with an unsafe segment, is answered with the
       // not-found page of the version the path named.
       return served ?? notFound(target.deployment);
@@ -94,8 +102,9 @@ export function createArchiveHandler(
       // A store outage or an expired OIDC token must not 500 every archived
       // path; degrade to the same unavailable response a manifest outage
       // gets, but log it distinctly so an operator is not sent chasing the
-      // versions store for what is actually a Blob problem.
-      console.error("docs-router: archive read failed", error);
+      // versions store for what is actually a Blob problem. A client that
+      // disconnected cancelled the read itself; that is not a store failure.
+      if (!request.signal.aborted) console.error("docs-router: archive read failed", error);
       return unavailableResponse();
     }
   };

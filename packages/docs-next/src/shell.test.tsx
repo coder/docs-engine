@@ -1,51 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
+import { docsSource, pageFile, renderInShell } from "../test/source.js";
 import { DocsArticle } from "./article.js";
-import { DocsProvider } from "./provider.js";
 import { DocsShell } from "./shell.js";
-import type { DocsSource } from "./types.js";
+import { SidebarFolder } from "./sidebar-folder.js";
 
-// A minimal stand-in for a Fumadocs loader output, matching the mocks in
-// index.test.ts / versioned.test.tsx: only the members `DocsLayout`/`DocsShell`
-// touch (`pageTree`), cast to `DocsSource`.
-const mockSource = {
-  getPage: () => undefined,
-  generateParams: () => [],
-  pageTree: { name: "Docs", children: [] },
-} as unknown as DocsSource;
+// `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
+// `next/navigation` hooks that suspend outside a Next request;
+// `test/mock-next-navigation.mjs` (registered by `test/setup.mjs`) stubs them.
 
-// `DocsShell` always renders fumadocs' Next `DocsLayout`, whose sidebar (via
-// the Next `RootProvider`) reads `next/navigation`'s `usePathname`/`useRouter`/
-// `useParams`. Outside a real Next request — as in this `node:test` run under
-// `renderToStaticMarkup` — those hooks read a request-scoped store that
-// doesn't exist and suspend indefinitely rather than throwing. `test/setup.mjs`
-// registers `test/mock-next-navigation.mjs`, an ESM loader hook that replaces
-// just those three hooks with no-op stubs (everything else `next/navigation`
-// exports, e.g. `notFound`, passes through to the real module unchanged) so
-// `DocsLayout` can render in this environment at all.
+const source = docsSource();
+const content = <p data-testid="content">page content</p>;
 
-test("DocsShell renders with default options", () => {
-  const out = renderToStaticMarkup(
-    <DocsShell source={mockSource}>
-      <p>page content</p>
-    </DocsShell>,
-  );
-  assert.match(out, /page content/);
+test("DocsShell renders the docs layout around the page, with search on by default", () => {
+  const root = renderInShell(content);
+  const layout = root.querySelector("#nd-docs-layout");
+  assert.equal(layout?.querySelector('[data-testid="content"]')?.textContent, "page content");
+  assert.ok(root.querySelector("button[data-search]"), "the search trigger renders");
 });
 
 test("DocsShell throws when providerOptions carries a provider override", () => {
-  // Not expressible in TypeScript (providerOptions is typed without `provider`
-  // — refer to `DocsShellProviderOptions`); this exercises the runtime guard
-  // that catches a JS caller or a type-assertion past that.
-  const providerOptions = { provider: () => null } as unknown as Parameters<
-    typeof DocsShell
-  >[0]["providerOptions"];
+  // A type error as a literal; a wider object, as a JS caller would pass,
+  // reaches the runtime guard.
+  const providerOptions = { search: { enabled: true }, provider: () => null };
   assert.throws(
     () =>
-      renderToStaticMarkup(
-        <DocsShell source={mockSource} providerOptions={providerOptions}>
-          <p>page content</p>
+      renderToFragment(
+        <DocsShell source={source} providerOptions={providerOptions}>
+          {content}
         </DocsShell>,
       ),
     /DocsShell renders fumadocs' Next\.js DocsLayout.*requires the Next provider/,
@@ -53,36 +36,38 @@ test("DocsShell throws when providerOptions carries a provider override", () => 
 });
 
 test("DocsShell renders with search disabled", () => {
-  const out = renderToStaticMarkup(
-    <DocsShell source={mockSource} providerOptions={{ search: { enabled: false } }}>
-      <p>page content</p>
+  const root = renderToFragment(
+    <DocsShell source={source} providerOptions={{ search: { enabled: false } }}>
+      {content}
     </DocsShell>,
   );
-  assert.match(out, /page content/);
+  assert.ok(root.querySelector('[data-testid="content"]'), "the page renders");
+  assert.equal(root.querySelector("button[data-search]"), null, "no search trigger");
 });
 
-test("DocsShell accepts a topBanner and places it before the layout", () => {
-  // The shell's element tree is inspected without rendering DocsLayout (see the
-  // file header): the returned element must be DocsProvider, and its first
-  // child must be the top-banner wrapper carrying the passed topBanner.
+test("DocsShell renders sidebar folders as split link and toggle rows", () => {
   const element = DocsShell({
     source: { pageTree: { name: "root", children: [] } } as never,
     children: null,
-    topBanner: <span data-testid="banner">beta</span>,
-  }) as unknown as { type: unknown; props: { children: unknown } };
-  assert.equal(element.type, DocsProvider);
-  const children = element.props.children as {
-    props?: {
-      "data-top-banner"?: string;
-      className?: string;
-      children?: { props?: { "data-testid"?: string } };
-    };
-  }[];
-  const first = Array.isArray(children) ? children[0] : children;
-  assert.equal(first?.props?.["data-top-banner"], "");
+  }) as unknown as {
+    props: { children: { props?: { sidebar?: { components?: { Folder?: unknown } } } }[] };
+  };
+  const layout = element.props.children[2];
+  assert.equal(layout?.props?.sidebar?.components?.Folder, SidebarFolder);
+});
+
+test("DocsShell places a topBanner in an unstyled slot just before the layout", () => {
+  const root = renderToFragment(
+    <DocsShell source={source} topBanner={<span data-testid="banner">beta</span>}>
+      {content}
+    </DocsShell>,
+  );
+  const slot = root.querySelector("[data-top-banner]");
+  assert.ok(slot, "the banner slot renders");
+  assert.equal(slot.querySelector('[data-testid="banner"]')?.textContent, "beta");
   // The slot carries no layout of its own: the banner inside it floats.
-  assert.equal(first?.props?.className, undefined);
-  assert.equal(first?.props?.children?.props?.["data-testid"], "banner");
+  assert.equal(slot.getAttribute("class"), null);
+  assert.equal(slot.nextElementSibling?.id, "nd-docs-layout");
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and
@@ -94,76 +79,167 @@ test("a page's small-screen TOC is the inline list, and fumadocs' sticky popover
     { title: "Role precedence", url: "#role-precedence", depth: 4 },
     { title: "Next steps", url: "#next-steps", depth: 2 },
   ];
-  const out = renderToStaticMarkup(
-    <DocsShell source={mockSource}>
-      <DocsArticle
-        page={{ title: "Managing users", description: "Manage users.", toc }}
-        markdownUrl="/admin/users.md"
-      >
-        <p>page content</p>
-      </DocsArticle>
-    </DocsShell>,
+  const root = renderInShell(
+    <DocsArticle
+      page={{ title: "Managing users", description: "Manage users.", toc }}
+      markdownUrl="/admin/users.md"
+    >
+      {content}
+    </DocsArticle>,
   );
+  const page = root.querySelector("#nd-page");
+  assert.ok(page, "the article renders");
   // The order a reader meets on a phone: title, description, the list, the body.
-  const title = out.indexOf("Managing users</h1>");
-  const description = out.indexOf("Manage users.");
-  const inline = out.indexOf('<details data-inline-toc="" open=""');
-  const body = out.indexOf("page content");
-  assert.ok(title > 0 && description > title && inline > description && body > inline, out);
-  assert.match(out, /<summary[^>]*>On this page/);
-  assert.doesNotMatch(out, /data-toc-popover/, "the sticky popover is not rendered");
-  assert.doesNotMatch(
-    out,
-    /href="#role-precedence"/,
+  const title = page.querySelector("h1");
+  const description = [...page.querySelectorAll("p")].find(
+    (p) => p.textContent === "Manage users.",
+  );
+  const inline = page.querySelector("details[data-inline-toc]");
+  const body = page.querySelector('[data-testid="content"]');
+  assert.equal(title?.textContent, "Managing users");
+  const order = [title, description, inline, body];
+  for (const [index, node] of order.entries()) assert.ok(node, `element ${index} renders`);
+  for (let i = 1; i < order.length; i++) {
+    const before = order[i - 1] as Node;
+    const after = order[i] as Node;
+    assert.ok(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING, `${i}`);
+  }
+  assert.equal(inline?.hasAttribute("open"), true);
+  assert.equal(inline?.querySelector("summary")?.textContent, "On this page");
+  assert.equal(root.querySelector("[data-toc-popover]"), null, "the sticky popover is gone");
+  assert.equal(
+    root.querySelector('a[href="#role-precedence"]'),
+    null,
     "the h4 is beyond the default depth in both lists",
   );
   // The wide-screen sidebar TOC stays, with the same label.
-  assert.match(out, /<div id="nd-toc"/);
-  assert.match(out, /<h3 id="toc-title"[^>]*>.*?On this page<\/h3>/);
+  const sidebarToc = root.querySelector("#nd-toc");
+  assert.equal(sidebarToc?.tagName, "NAV");
+  assert.equal(sidebarToc?.getAttribute("aria-label"), "On this page");
+  assert.ok(sidebarToc?.querySelector("h3#toc-title")?.textContent?.includes("On this page"));
+});
+
+test("the article ends in a footer that holds the previous and next page cards", () => {
+  const twoPageSource = docsSource([
+    pageFile("index.md", { title: "Home" }),
+    pageFile("install.md", { title: "Install" }),
+  ]);
+  // The test loader's `usePathname` is "/", so Home is the page being read.
+  const root = renderInShell(
+    <DocsArticle page={{ title: "Home", toc: [] }} markdownUrl="/index.md">
+      {content}
+    </DocsArticle>,
+    twoPageSource,
+  );
+  const article = root.querySelector("main > article#nd-page");
+  const footer = article?.lastElementChild;
+  assert.equal(footer?.tagName, "FOOTER");
+  assert.equal(footer?.querySelector("a")?.getAttribute("href"), "/install");
+  assert.equal(root.querySelectorAll("footer").length, 1);
 });
 
 test("a page without headings renders neither TOC control", () => {
-  const out = renderToStaticMarkup(
-    <DocsShell source={mockSource}>
-      <DocsArticle page={{ title: "Overview", toc: [] }} markdownUrl="/index.md">
-        <p>page content</p>
-      </DocsArticle>
-    </DocsShell>,
+  const root = renderInShell(
+    <DocsArticle page={{ title: "Overview", toc: [] }} markdownUrl="/index.md">
+      {content}
+    </DocsArticle>,
   );
-  assert.doesNotMatch(out, /data-inline-toc|data-toc-popover/);
+  assert.ok(root.querySelector("#nd-page h1"), "the article renders");
+  assert.equal(root.querySelector("[data-inline-toc]"), null);
+  assert.equal(root.querySelector("[data-toc-popover]"), null);
   // Fumadocs leaves its zero-size placeholder in the sidebar TOC's grid area.
-  assert.match(out, /id="nd-toc-placeholder"/);
+  assert.ok(root.querySelector("#nd-toc-placeholder"));
 });
 
 test("DocsShell links back to the main site when homeUrl is set", () => {
-  const out = renderToStaticMarkup(
-    <DocsShell source={mockSource} homeUrl="https://coder.com/">
-      <p>page content</p>
+  const root = renderToFragment(
+    <DocsShell source={source} homeUrl="https://coder.com/">
+      {content}
     </DocsShell>,
   );
-  const link = /<a[^>]*data-home-link=""[^>]*>.*?<\/a>/.exec(out)?.[0];
+  const link = root.querySelector("a[data-home-link]");
   assert.ok(link, "the footer carries the home link");
-  assert.match(link, /href="https:\/\/coder\.com\/"/);
+  assert.equal(link.getAttribute("href"), "https://coder.com/");
   // Ordinary navigation back to the main site: the same tab, with the rel
   // fumadocs puts on its own external links.
-  assert.doesNotMatch(link, /target=/);
-  assert.match(link, /rel="noreferrer noopener"/);
+  assert.equal(link.getAttribute("target"), null);
+  assert.equal(link.getAttribute("rel"), "noreferrer noopener");
   // The visible label is the host; the accessible name adds where it goes,
   // keeping the visible text verbatim inside it.
-  assert.match(link, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span>/);
+  assert.equal(link.textContent, "coder.com (opens the main site)");
+  assert.equal(link.querySelector(".sr-only")?.textContent, " (opens the main site)");
   // Text only: no mark, since one would promise a new tab the link does not open.
-  assert.doesNotMatch(link, /<svg/);
+  assert.equal(link.querySelector("svg"), null);
   // The header mark still links to the docs home, so the two are distinct.
-  assert.match(out, /<a[^>]*href="\/"[^>]*>[^<]*<span[^>]*>[\s\S]*?Coder Docs/);
+  const homeMarks = [...root.querySelectorAll('a[href="/"]')];
+  assert.ok(homeMarks.some((a) => a.textContent?.includes("Coder Docs")));
 });
 
 test("DocsShell renders no link to the main site without homeUrl", () => {
-  const out = renderToStaticMarkup(
-    <DocsShell source={mockSource}>
-      <p>page content</p>
+  const root = renderInShell(content);
+  assert.equal(root.querySelector("[data-home-link]"), null);
+  assert.equal(root.querySelector('a[href*="coder.com"]'), null);
+  assert.doesNotMatch(root.textContent ?? "", /coder\.com|opens the main site/);
+});
+
+test("DocsShell's icon bar carries every social link, each opening a new tab", () => {
+  const root = renderInShell(content);
+  const links = [...root.querySelectorAll<HTMLAnchorElement>("a[aria-label]")];
+  for (const [name, href] of [
+    ["GitHub", "https://github.com/coder/coder"],
+    ["X", "https://twitter.com/coderhq"],
+    ["LinkedIn", "https://www.linkedin.com/company/coderhq/"],
+    ["Discord", "https://cdr.co/discord-t4v3GFQdEF"],
+    ["YouTube", "https://www.youtube.com/channel/UCWexK_ECcUU3vEIdb-VYkfw"],
+  ]) {
+    const link = links.find((l) => l.getAttribute("aria-label") === `${name} (opens in a new tab)`);
+    assert.ok(link, `${name} is in the icon bar`);
+    assert.equal(link.getAttribute("href"), href);
+    assert.equal(link.getAttribute("target"), "_blank");
+    assert.equal(link.getAttribute("rel"), "noreferrer noopener");
+    const svg = link.querySelector("svg");
+    assert.equal(svg?.getAttribute("aria-hidden"), "true", "the glyph is decorative");
+    assert.equal(link.querySelector("img"), null);
+    assert.equal(link.getAttribute("style"), null);
+  }
+  assert.ok(
+    !links.some((l) => l.getAttribute("aria-label") === "Coder home"),
+    "no home mark without homeUrl",
+  );
+});
+
+test("DocsShell leads the icon bar with Coder's mark to homeUrl, in this tab", () => {
+  const root = renderToFragment(
+    <DocsShell source={source} homeUrl="https://coder.com/">
+      {content}
     </DocsShell>,
   );
-  assert.doesNotMatch(out, /data-home-link/);
-  assert.doesNotMatch(out, /coder\.com/);
-  assert.doesNotMatch(out, /opens the main site/);
+  const links = [...root.querySelectorAll<HTMLAnchorElement>("a[aria-label]")];
+  const home = links.find((l) => l.getAttribute("aria-label") === "Coder home");
+  assert.ok(home, "the icon bar carries the home mark");
+  assert.equal(home.getAttribute("href"), "https://coder.com/");
+  assert.equal(home.getAttribute("target"), null);
+  const svg = home.querySelector("svg");
+  assert.equal(svg?.getAttribute("fill"), "currentColor");
+  assert.equal(svg?.getAttribute("aria-hidden"), "true");
+  assert.ok(
+    links.indexOf(home) <
+      links.findIndex((l) => l.getAttribute("aria-label")?.startsWith("GitHub")),
+    "the home mark comes before GitHub",
+  );
+});
+
+test("the sidebar footer carries the display settings button in place of fumadocs' theme switch", () => {
+  const fragment = renderToFragment(
+    <DocsShell source={source}>
+      {content}
+    </DocsShell>,
+  );
+  const toggles = fragment.querySelectorAll("#nd-sidebar [data-theme-toggle]");
+  assert.equal(toggles.length, 1);
+  const buttons = toggles[0]?.querySelectorAll("button") ?? [];
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0]?.getAttribute("aria-label"), "Display settings");
+  assert.equal(buttons[0]?.getAttribute("aria-expanded"), "false");
+  assert.equal(fragment.querySelector('[aria-label="Toggle Theme"]'), null);
 });

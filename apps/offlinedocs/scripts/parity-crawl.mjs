@@ -8,6 +8,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { JSDOM } from "jsdom";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DEFAULT_OUT_DIR = path.join(appDir, "out");
@@ -69,17 +70,15 @@ export async function routes(dir, prefix = "") {
   return found;
 }
 
-const pick = (html, re) => {
-  const m = re.exec(html);
-  return m
-    ? m[1]
-        .replace(/<[^>]+>/g, "")
-        .replace(/\s+/g, " ")
-        .trim()
-    : null;
+// The first matching element's text, whitespace collapsed, parsed as a
+// browser would rather than matched as text, so nested markup, attributes that
+// contain ">", and entities all come out as the reader sees them.
+const pick = (html, selector) => {
+  const text = new JSDOM(html).window.document.querySelector(selector)?.textContent;
+  return text ? text.replace(/\s+/g, " ").trim() || null : null;
 };
-export const h1Of = (html) => pick(html, /<h1[^>]*>(.*?)<\/h1>/s);
-export const titleOf = (html) => pick(html, /<title[^>]*>(.*?)<\/title>/s);
+export const h1Of = (html) => pick(html, "h1");
+export const titleOf = (html) => pick(html, "title");
 
 // The text deltas between a local page and its production counterpart
 // (empty when the h1 and title both match or are absent on either side).

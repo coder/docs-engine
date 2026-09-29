@@ -2,9 +2,13 @@ import { Copyright, type DocsContextSource } from "@coder/docs-ui";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { ReactNode } from "react";
-import { createBaseOptions } from "./base-options.js";
+import { createBaseOptions, homeLinkItem } from "./base-options.js";
+import { MobileDrawerKeyboard } from "./drawer-keyboard.js";
 import { HomeLink } from "./home-link.js";
 import { DocsProvider, type DocsProviderOptions } from "./provider.js";
+import { SidebarFolder } from "./sidebar-folder.js";
+import { SidebarLandmarks } from "./sidebar-landmarks.js";
+import { SidebarScrollbar } from "./sidebar-scrollbar.js";
 import type { DocsSource } from "./types.js";
 
 /**
@@ -23,7 +27,7 @@ export type DocsShellProviderOptions = Omit<DocsProviderOptions, "provider">;
 /**
  * The docs shell: the provider wrapped around the Fumadocs docs layout (sidebar
  * + nav) and the page content, with the legal copyright notice in the sidebar
- * footer and, when `homeUrl` is set, the link back to the main site above it.
+ * footer and, when `homeUrl` is set, the links back to the main site.
  * Does NOT render `<html>`/`<body>`; the consumer app owns those so it
  * can set `lang` and load its own fonts.
  *
@@ -64,10 +68,11 @@ export function DocsShell({
   /**
    * The main site the docs belong to, `https://coder.com/`. Set, the sidebar
    * footer gets a link to it (refer to `HomeLink`), in the desktop sidebar and
-   * the mobile drawer alike, labelled with the URL's host and marked as leaving
-   * the docs. Unset, no such link renders: the offline export and a preview
-   * have no public site to send a reader to. The header mark keeps linking to
-   * the docs home either way, so the two stay distinct.
+   * the mobile drawer alike, labelled with the URL's host, and the icon bar
+   * leads with Coder's mark linking to it (refer to `homeLinkItem`). Unset,
+   * neither renders: the offline export and a preview have no public site to
+   * send a reader to. The header mark keeps linking to the docs home either
+   * way.
    */
   homeUrl?: string;
   /**
@@ -96,6 +101,8 @@ export function DocsShell({
     );
   }
   const year = copyrightYear ?? new Date().getFullYear();
+  const baseOptions = createBaseOptions(options);
+  const links = homeUrl ? [homeLinkItem(homeUrl), ...(baseOptions.links ?? [])] : baseOptions.links;
   return (
     <DocsProvider context={context} options={providerOptions}>
       {/*
@@ -105,21 +112,26 @@ export function DocsShell({
         Fumadocs layout tree and so tests and stylesheets can find it.
       */}
       <div data-top-banner="">{topBanner}</div>
+      <SidebarLandmarks />
       <DocsLayout
         tree={source.pageTree}
         sidebar={{
           banner: sidebarBanner,
+          components: { Folder: SidebarFolder },
           footer: (
             <>
               {homeUrl ? (
-                <HomeLink href={homeUrl} className="mb-2 text-xs text-fd-muted-foreground" />
+                <HomeLink href={homeUrl} className="mb-1 text-xs text-fd-muted-foreground" />
               ) : null}
               <Copyright year={year} className="text-xs text-fd-muted-foreground" />
+              <SidebarScrollbar />
             </>
           ),
         }}
-        {...createBaseOptions(options)}
+        {...baseOptions}
+        links={links}
       >
+        <MobileDrawerKeyboard />
         {children}
       </DocsLayout>
     </DocsProvider>

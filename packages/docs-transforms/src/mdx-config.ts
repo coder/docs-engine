@@ -4,13 +4,13 @@ import { pageSchema } from "fumadocs-core/source/schema";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
 import { z } from "zod";
+import { type ImageSizes, rehypeImageSize } from "./mdx-plugins/rehype-image-size.js";
 import {
   MDX_PASSTHROUGH_TYPES,
   rehypeProtectTrustedIds,
   rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
-import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
   DEFAULT_PREMIUM_CALLOUT,
@@ -21,6 +21,7 @@ import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.j
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
+export type { ImageDimensions, ImageSizes } from "./mdx-plugins/rehype-image-size.js";
 
 // The docs collections' `postprocess.includeProcessedMarkdown` value, which
 // carries a Next `basePath` into the Markdown twins' own links.
@@ -54,6 +55,9 @@ export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
  * the known values here as well as in the sync, for the same reason as
  * `toc_depth`: an unknown value has no label or colour to fall back to.
  *
+ * `nav_title` is a page's tree label when it differs from `title`; refer to
+ * `DocsPageData.nav_title` in `@coder/docs-next` for when the sync writes it.
+ *
  * The other fields are declared looser than the sync's own contract
  * (non-empty, at most 1000 characters for `premium_callout`; known flag ids
  * for `experiments`, both validated in `@coder/docs-build`'s sync): validation
@@ -70,6 +74,7 @@ export const coderPageSchema = pageSchema.extend({
   source_url: z.string().optional(),
   toc_depth: z.number().int().min(2).max(6).optional(),
   state: z.array(z.enum(DOC_STATE_IDS)).optional(),
+  nav_title: z.string().optional(),
 });
 
 export interface CoderMdxOptionsInput {
@@ -93,6 +98,14 @@ export interface CoderMdxOptionsInput {
    * than shipping a build of broken links.
    */
   linkPrefix?: string;
+  /**
+   * Intrinsic size of each local image, keyed by served path
+   * (`/images/x.png`), as the sync reports it in `SyncResult.imageSizes`.
+   * Every `<img>` whose source is listed gets the `width`/`height` it lacks,
+   * so the page reserves the image's box before it loads. Unlisted images
+   * render as before.
+   */
+  imageSizes?: ImageSizes;
 }
 
 /**
@@ -113,6 +126,7 @@ export interface CoderMdxOptionsInput {
 export function createCoderMdxOptions({
   renderContext,
   linkPrefix = "",
+  imageSizes,
 }: CoderMdxOptionsInput = {}): DefaultMDXOptions {
   // Validate eagerly, at config-load time: `remarkPlugins` is a callback the
   // bundler invokes later, so a bad value would otherwise surface as a stack
@@ -210,8 +224,9 @@ export function createCoderMdxOptions({
       // `style`, and `javascript:` URLs while leaving the passed-through MDX nodes
       // (Tabs/Accordions/Callout, plus Fumadocs' ESM/TOC nodes) intact. Placed
       // before Shiki (in the default `...v`) so the highlighter's own inline token
-      // styles are added afterward and survive, and before rehypeStepTocNumbers,
-      // which normalizes the `data-fd-step` this schema deliberately preserves.
+      // styles are added afterward and survive, and before Fumadocs' `rehypeToc`,
+      // which reads the step number from the `data-fd-step` this schema
+      // deliberately preserves.
       rehypeSanitizeCoderDocs,
       // Restores the ids/names rehypeProtectTrustedIds stashed (now that
       // clobber-prefixing has already run and can no longer touch them),
@@ -229,11 +244,8 @@ export function createCoderMdxOptions({
       // id with no `user-content-` prefix at all — out of scope here since
       // deduping a trusted id would change the anchor content already links to.
       rehypeRestoreTrustedIds,
-      // rehype-raw reparses the tree and turns the numeric `data-fd-step` that
-      // `remarkSteps` set into a camelCased string, which makes the default
-      // `rehypeToc` drop step numbers from the TOC. Restore it to a number before
-      // the default plugins (which include `rehypeToc`) run.
-      rehypeStepTocNumbers,
+      // After the sanitizer, which admits width/height on img.
+      [rehypeImageSize, { sizes: imageSizes }],
       ...v,
     ],
     // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,

@@ -7,7 +7,7 @@ The pure logic behind the Coder docs sync: the part that turns the `docs/` corpu
   It also extracts frontmatter and the page title and rewrites inter-doc links and images.
 - `routes` maps docs-relative Markdown paths plus the manifest into output routes, an ordering model, and per-directory `meta.json` page lists.
   It surfaces slug collisions and unbacked manifest routes for the caller to fail on rather than silently dropping or misordering a page.
-- `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, conditional-content gates, and step-heading TOC numbering.
+- `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, and conditional-content gates.
 - `conditional-markers` is the build-time validator for the conditional-content markers.
   It parses a page into the same mdast the rewrite plugin walks and judges every marker with the plugin's own exported grammar and gate-termination walk, so the validator and the rewrite cannot disagree about what is a marker or whether a gate is closed.
   Its sibling `findFeatureFlags` lists the `data-feature` flags a page actually gates on, one entry per flag per line, so the sync can validate them against a version's `docs/experiments.json` and write their display names into the page's `experiments` frontmatter.
@@ -43,9 +43,11 @@ Fumadocs validates every page's frontmatter against that schema before any remar
 Every corpus link is prefixed at sync time; these two are added afterwards, so a multi-version site has to pass the same prefix here or an archived version's annotations send the reader to the mainline docs.
 It defaults to `""` — correct for a surface served at the origin root — and must otherwise start with `"/"` with no trailing slash (anything else throws at config load).
 A multi-version host sets it per version, which means per collection: `defineDocs({ docs: { mdxOptions: applyMdxPreset(createCoderMdxOptions({ renderContext, linkPrefix })) } })`, since `defineConfig`'s `mdxOptions` is global.
+`imageSizes` maps a local image's served path (`/images/x.png`) to its intrinsic `{ width, height }`, as `syncDocSource` reports it in `SyncResult.imageSizes`.
+Each listed `<img>` gets the `width` and `height` it lacks, so the page reserves the image's box before it loads instead of shifting the text below it.
 `coderMdxOptions` is the same pipeline pre-built with no `renderContext` and no `linkPrefix`, exported for a consumer that only ever needs the runtime pipeline.
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
-The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough) and restores step TOC numbers, disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
+The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
 
 It lives on a subpath rather than in the package barrel so the base package stays plugin-only: `fumadocs-mdx` is a peer dependency, pulled in only by consumers that run a Fumadocs MDX build.
 `rehype-raw` is a runtime dependency; the `fumadocs-mdx/config` import is type-only and erased at build.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 import type { AnchorHTMLAttributes, ElementType, ImgHTMLAttributes } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 
 // fumadocs-ui's ImageZoom (pulled in by the MDX map below) imports a .css file,
 // which the Node test runner cannot load. Register a module hook that resolves
@@ -39,100 +39,121 @@ function StubLink({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorE
   );
 }
 
-function renderLink(href: string): string {
+function renderLink(href: string): Element {
   const A = getMDXComponents({ a: StubLink }).a as ElementType;
-  return renderToStaticMarkup(<A href={href}>link</A>);
+  const root = renderToFragment(<A href={href}>link</A>);
+  const element = root.firstElementChild;
+  assert.ok(element, "the link component renders one element");
+  return element;
+}
+
+// Scans every element in the tree, not just the root, so a leaked value in a
+// descendant (or in an unexpected attribute) is still caught.
+function anyAttributeIncludes(root: ParentNode, needle: string): boolean {
+  const lowered = needle.toLowerCase();
+  const elements =
+    root instanceof Element
+      ? [root, ...root.querySelectorAll("*")]
+      : [...root.querySelectorAll("*")];
+  return elements.some((el) =>
+    [...el.attributes].some((attr) => attr.value.toLowerCase().includes(lowered)),
+  );
 }
 
 test("a: external http(s) links open in a new tab with safe rel", () => {
-  const out = renderLink("https://example.com/x");
-  assert.match(out, /href="https:\/\/example\.com\/x"/);
-  assert.match(out, /target="_blank"/);
-  assert.match(out, /rel="noopener noreferrer"/);
-  assert.doesNotMatch(out, /data-internal/);
+  const el = renderLink("https://example.com/x");
+  assert.equal(el.getAttribute("href"), "https://example.com/x");
+  assert.equal(el.getAttribute("target"), "_blank");
+  assert.equal(el.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(el.getAttribute("data-internal"), null);
 });
 
 test("a: relative links go through the internal resolver", () => {
-  const out = renderLink("/docs/workspaces");
-  assert.match(out, /data-internal="true"/);
-  assert.match(out, /href="\/docs\/workspaces"/);
+  const el = renderLink("/docs/workspaces");
+  assert.equal(el.getAttribute("data-internal"), "true");
+  assert.equal(el.getAttribute("href"), "/docs/workspaces");
 });
 
 test("a: mailto links stay live through the internal resolver", () => {
-  const out = renderLink("mailto:hi@coder.com");
-  assert.match(out, /data-internal="true"/);
-  assert.match(out, /href="mailto:hi@coder\.com"/);
+  const el = renderLink("mailto:hi@coder.com");
+  assert.equal(el.getAttribute("data-internal"), "true");
+  assert.equal(el.getAttribute("href"), "mailto:hi@coder.com");
 });
 
 test("a: javascript: href is neutralized (no live destination)", () => {
-  const out = renderLink("javascript:alert(1)");
-  assert.match(out, /<span[^>]*>link<\/span>/);
-  assert.doesNotMatch(out, /href=/i);
-  assert.doesNotMatch(out, /data-internal/);
-  assert.doesNotMatch(out, /alert/i);
+  const el = renderLink("javascript:alert(1)");
+  assert.equal(el.tagName, "SPAN");
+  assert.equal(el.textContent, "link");
+  assert.equal(el.getAttribute("href"), null);
+  assert.equal(el.getAttribute("data-internal"), null);
+  assert.equal(el.querySelector("[href], [data-internal]"), null);
+  assert.ok(!anyAttributeIncludes(el, "alert") && !el.textContent?.toLowerCase().includes("alert"));
 });
 
 test("a: data: href is neutralized", () => {
-  const out = renderLink("data:text/html,<script>alert(1)</script>");
-  assert.doesNotMatch(out, /href=/i);
-  assert.doesNotMatch(out, /data-internal/);
+  const el = renderLink("data:text/html,<script>alert(1)</script>");
+  assert.equal(el.getAttribute("href"), null);
+  assert.equal(el.getAttribute("data-internal"), null);
+  assert.equal(el.querySelector("[href], [data-internal]"), null);
 });
 
 test("a: control-character obfuscated javascript: href is neutralized", () => {
-  const out = renderLink("java\tscript:alert(1)");
-  assert.doesNotMatch(out, /href=/i);
-  assert.doesNotMatch(out, /alert/i);
+  const el = renderLink("java\tscript:alert(1)");
+  assert.equal(el.getAttribute("href"), null);
+  assert.equal(el.querySelector("[href], [data-internal]"), null);
+  assert.ok(!anyAttributeIncludes(el, "alert") && !el.textContent?.toLowerCase().includes("alert"));
 });
 
 test("a: C0-control-prefixed javascript: href is neutralized", () => {
   // Browsers strip leading C0 controls exactly as they strip tabs/newlines, so
-  // "javascript:..." parses to a javascript: URL. The guard must fail
+  // "\x01javascript:..." parses to a javascript: URL. The guard must fail
   // closed on it rather than classifying it as internal.
-  const out = renderLink("javascript:alert(1)");
-  assert.doesNotMatch(out, /href=/i);
-  assert.doesNotMatch(out, /data-internal/);
-  assert.doesNotMatch(out, /alert/i);
+  const el = renderLink("\x01javascript:alert(1)");
+  assert.equal(el.getAttribute("href"), null);
+  assert.equal(el.getAttribute("data-internal"), null);
+  assert.equal(el.querySelector("[href], [data-internal]"), null);
+  assert.ok(!anyAttributeIncludes(el, "alert") && !el.textContent?.toLowerCase().includes("alert"));
 });
 
 test("a: a neutralized link renders as a <span>, not an href-less <a>", () => {
   // An <a> without href is not a link and not focusable; a span is honest
   // about what shipped.
-  const out = renderLink("javascript:alert(1)");
-  assert.match(out, /^<span/);
-  assert.doesNotMatch(out, /<a/);
+  const el = renderLink("javascript:alert(1)");
+  assert.equal(el.tagName, "SPAN");
+  assert.equal(el.querySelector("a"), null);
 });
 
 test("a: protocol-relative hrefs get the external treatment", () => {
   // "//evil.example" is a cross-origin navigation; it must not render through
   // the internal resolver styled as an in-docs link.
-  const out = renderLink("//evil.example/phish");
-  assert.match(out, /target="_blank"/);
-  assert.match(out, /rel="noopener noreferrer"/);
-  assert.doesNotMatch(out, /data-internal/);
+  const el = renderLink("//evil.example/phish");
+  assert.equal(el.getAttribute("target"), "_blank");
+  assert.equal(el.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(el.getAttribute("data-internal"), null);
 });
 
 test("a: whitespace-masked protocol-relative hrefs get the external treatment", () => {
   // Browsers strip leading whitespace before parsing, so " //evil.com/x"
   // navigates cross-origin. Classifying the raw string would call it relative
-  // and ship it with internal-link presentation (no icon, no target/rel) — an
+  // and ship it with internal-link presentation (no icon, no target/rel), an
   // internal-looking phishing link.
-  const out = renderLink(" //evil.com/coder-login");
-  assert.match(out, /target="_blank"/);
-  assert.match(out, /rel="noopener noreferrer"/);
-  assert.doesNotMatch(out, /data-internal/);
+  const el = renderLink(" //evil.com/coder-login");
+  assert.equal(el.getAttribute("target"), "_blank");
+  assert.equal(el.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(el.getAttribute("data-internal"), null);
 });
 
 test("a: backslash-slashed https href gets the external treatment", () => {
   // Browsers normalize "https:\\host" to "https://host".
-  const out = renderLink("https:\\\\evil.example\\x");
-  assert.match(out, /target="_blank"/);
-  assert.doesNotMatch(out, /data-internal/);
+  const el = renderLink("https:\\\\evil.example\\x");
+  assert.equal(el.getAttribute("target"), "_blank");
+  assert.equal(el.getAttribute("data-internal"), null);
 });
 
 test("a: tel links stay live through the internal resolver", () => {
-  const out = renderLink("tel:+18005551234");
-  assert.match(out, /data-internal="true"/);
-  assert.match(out, /href="tel:\+18005551234"/);
+  const el = renderLink("tel:+18005551234");
+  assert.equal(el.getAttribute("data-internal"), "true");
+  assert.equal(el.getAttribute("href"), "tel:+18005551234");
 });
 
 test("video: prefixes src and poster with the base path, keeps flags, and drops handlers", () => {
@@ -140,7 +161,7 @@ test("video: prefixes src and poster with the base path, keeps flags, and drops 
   const Video = components.video as ElementType;
   const Source = components.source as ElementType;
   const Track = components.track as ElementType;
-  const out = renderToStaticMarkup(
+  const root = renderToFragment(
     <Video
       poster="/images/poster.png"
       autoPlay=""
@@ -153,80 +174,94 @@ test("video: prefixes src and poster with the base path, keeps flags, and drops 
       <Track src="/images/demo.vtt" kind="captions" srcLang="en" default="" />
     </Video>,
   );
-  const [video, source, track] = out
-    .split("<")
-    .filter((tag) => /^(video|source|track)\b/.test(tag));
-  assert.match(video ?? "", /poster="\/beta-docs\/images\/poster\.png"/);
+  const video = root.querySelector("video");
+  const source = root.querySelector("source");
+  const track = root.querySelector("track");
+  assert.ok(video && source && track, "video, source, and track all render");
+  assert.equal(video.getAttribute("poster"), "/beta-docs/images/poster.png");
   // Raw-HTML boolean attributes arrive as "" and must still switch the flag on.
-  // React writes these names in their DOM casing; HTML attribute names are
-  // case-insensitive, so match them that way.
-  assert.match(video ?? "", /\bautoplay=""/i);
-  assert.match(video ?? "", /\bplaysinline=""/i);
-  assert.match(video ?? "", /\bloop=""/);
+  assert.ok(video.hasAttribute("autoplay"));
+  assert.ok(video.hasAttribute("playsinline"));
+  assert.ok(video.hasAttribute("loop"));
   // Browsers only autoplay a muted video, so `muted` must reach the markup.
-  assert.match(video ?? "", /\bmuted=""/);
-  assert.doesNotMatch(out, /onError|alert/);
-  assert.equal(source, 'source src="/beta-docs/images/demo.mp4" type="video/mp4"/>');
-  assert.match(track ?? "", /src="\/beta-docs\/images\/demo\.vtt"/);
-  assert.match(track ?? "", /kind="captions"/);
-  assert.match(track ?? "", /\bsrclang="en"/i);
-  assert.match(track ?? "", /\bdefault=""/);
+  assert.ok(video.hasAttribute("muted"));
+  assert.equal(video.getAttribute("onerror"), null);
+  assert.ok(!anyAttributeIncludes(root, "alert"));
+  assert.deepEqual(
+    [...source.attributes].map((attr) => attr.name).sort(),
+    ["src", "type"],
+    "the source carries only the attributes it was given",
+  );
+  assert.equal(source.getAttribute("src"), "/beta-docs/images/demo.mp4");
+  assert.equal(source.getAttribute("type"), "video/mp4");
+  assert.equal(track.getAttribute("src"), "/beta-docs/images/demo.vtt");
+  assert.equal(track.getAttribute("kind"), "captions");
+  assert.equal(track.getAttribute("srclang"), "en");
+  assert.ok(track.hasAttribute("default"));
 });
 
 test("source: prefixes every srcset candidate with the base path", () => {
   const Source = getMDXComponents(undefined, { assetBasePath: "/beta-docs" }).source as ElementType;
-  const out = renderToStaticMarkup(
+  const root = renderToFragment(
     <Source
       srcSet="/images/a-1x.png 1x, /images/a-2x.png 2x, https://cdn.example/a.png 3x"
       type="image/png"
     />,
   );
-  assert.match(
-    out,
-    /srcset="\/beta-docs\/images\/a-1x\.png 1x, \/beta-docs\/images\/a-2x\.png 2x, https:\/\/cdn\.example\/a\.png 3x"/i,
+  assert.equal(
+    root.querySelector("source")?.getAttribute("srcset"),
+    "/beta-docs/images/a-1x.png 1x, /beta-docs/images/a-2x.png 2x, https://cdn.example/a.png 3x",
   );
 });
 
 test("video: leaves absolute and already-prefixed sources alone at the root", () => {
   const Source = getMDXComponents().source as ElementType;
-  const out = renderToStaticMarkup(<Source src="https://cdn.example/demo.mp4" type="video/mp4" />);
-  assert.match(out, /src="https:\/\/cdn\.example\/demo\.mp4"/);
+  const root = renderToFragment(<Source src="https://cdn.example/demo.mp4" type="video/mp4" />);
+  assert.equal(root.querySelector("source")?.getAttribute("src"), "https://cdn.example/demo.mp4");
 });
 
-function renderImg(extra: ImgHTMLAttributes<HTMLImageElement>): string {
+function renderImg(extra: ImgHTMLAttributes<HTMLImageElement>): DocumentFragment {
   const Img = getMDXComponents().img as ElementType;
-  return renderToStaticMarkup(
-    <Img src="/images/a.png" alt="pic" width={64} title="t" {...extra} />,
-  );
+  return renderToFragment(<Img src="/images/a.png" alt="pic" width={64} title="t" {...extra} />);
 }
 
 test("img: forwards the safe allowlist and lazy-loads", () => {
-  const out = renderImg({});
-  assert.match(out, /src="\/images\/a\.png"/);
-  assert.match(out, /alt="pic"/);
-  assert.match(out, /width="64"/);
-  assert.match(out, /title="t"/);
-  assert.match(out, /loading="lazy"/);
+  const root = renderImg({});
+  const img = root.querySelector("img");
+  assert.ok(img, "the img renders");
+  assert.equal(img.getAttribute("src"), "/images/a.png");
+  assert.equal(img.getAttribute("alt"), "pic");
+  assert.equal(img.getAttribute("width"), "64");
+  assert.equal(img.getAttribute("title"), "t");
+  assert.equal(img.getAttribute("loading"), "lazy");
 });
 
 test("img: translates a valid align into a frame class instead of the deprecated attribute", () => {
   // Three published corpus pages use <img align=...>; the sanitizer admits it,
   // so the component must honor it — as layout on the wrapper, not by
   // forwarding the deprecated attribute.
-  const out = renderImg({ align: "right" } as unknown as ImgHTMLAttributes<HTMLImageElement>);
-  assert.match(out, /doc-image-frame doc-image-align-right/);
-  assert.doesNotMatch(out, /align=/);
+  const root = renderImg({ align: "right" } as unknown as ImgHTMLAttributes<HTMLImageElement>);
+  const frame = root.querySelector(".doc-image-frame");
+  assert.ok(frame, "wraps the image in a frame");
+  assert.ok(frame.classList.contains("doc-image-align-right"));
+  assert.equal(root.querySelector("[align]"), null);
 });
 
 test("img: drops an align value outside left/center/right", () => {
-  const out = renderImg({ align: "top" } as unknown as ImgHTMLAttributes<HTMLImageElement>);
-  assert.doesNotMatch(out, /doc-image-align/);
-  assert.doesNotMatch(out, /align=/);
+  const root = renderImg({ align: "top" } as unknown as ImgHTMLAttributes<HTMLImageElement>);
+  const frame = root.querySelector(".doc-image-frame");
+  assert.ok(frame, "still wraps the image in a frame");
+  assert.equal(
+    [...frame.classList].some((c) => c.startsWith("doc-image-align-")),
+    false,
+    "no align class for an unrecognized value",
+  );
+  assert.equal(root.querySelector("[align]"), null);
 });
 
 test("img: forwards aria attributes the sanitizer admits", () => {
-  const out = renderImg({ "aria-label": "architecture diagram" });
-  assert.match(out, /aria-label="architecture diagram"/);
+  const root = renderImg({ "aria-label": "architecture diagram" });
+  assert.equal(root.querySelector("img")?.getAttribute("aria-label"), "architecture diagram");
 });
 
 test("img: drops event handlers and arbitrary attributes", () => {
@@ -237,12 +272,14 @@ test("img: drops event handlers and arbitrary attributes", () => {
     "data-evil": "x",
     className: "y",
   } as unknown as ImgHTMLAttributes<HTMLImageElement>;
-  const out = renderImg(dangerous);
-  assert.match(out, /src="\/images\/a\.png"/);
-  assert.doesNotMatch(out, /onerror/i);
-  assert.doesNotMatch(out, /data-evil/i);
-  assert.doesNotMatch(out, /class="y"/);
-  assert.doesNotMatch(out, /alert/i);
+  const root = renderImg(dangerous);
+  const img = root.querySelector("img");
+  assert.ok(img, "the img renders");
+  assert.equal(img.getAttribute("src"), "/images/a.png");
+  assert.equal(img.getAttribute("onerror"), null);
+  assert.equal(img.getAttribute("data-evil"), null);
+  assert.equal(root.querySelector(".y"), null);
+  assert.ok(!anyAttributeIncludes(root, "alert"));
 });
 
 test("prefixAssetPath prefixes only root-relative paths that lack the base path", () => {
@@ -263,11 +300,47 @@ test("img renders under the configured asset base path", () => {
   const Img = getMDXComponents(undefined, { assetBasePath: "/beta-docs" }).img as ElementType<
     ImgHTMLAttributes<HTMLImageElement>
   >;
-  const html = renderToStaticMarkup(<Img src="/images/logo.svg" alt="logo" />);
-  assert.match(html, /src="\/beta-docs\/images\/logo\.svg"/);
+  const root = renderToFragment(<Img src="/images/logo.svg" alt="logo" />);
+  assert.equal(root.querySelector("img")?.getAttribute("src"), "/beta-docs/images/logo.svg");
   const RootImg = getMDXComponents().img as ElementType<ImgHTMLAttributes<HTMLImageElement>>;
-  assert.match(
-    renderToStaticMarkup(<RootImg src="/images/logo.svg" alt="logo" />),
-    /src="\/images\/logo\.svg"/,
+  const rootFragment = renderToFragment(<RootImg src="/images/logo.svg" alt="logo" />);
+  assert.equal(rootFragment.querySelector("img")?.getAttribute("src"), "/images/logo.svg");
+});
+
+test("every code block's scroll area is a keyboard-scrollable region with its own name", () => {
+  // Shaped like the corpus: an untitled shell block, a titled file, and a second untitled block.
+  const Pre = getMDXComponents().pre as ElementType;
+  const root = renderToFragment(
+    <>
+      <Pre>
+        <code>coder server</code>
+      </Pre>
+      <Pre title="coder.yaml">
+        <code>accessURL: https://coder.example.com</code>
+      </Pre>
+      <Pre>
+        <code>coder login</code>
+      </Pre>
+    </>,
   );
+  const regions = [...root.querySelectorAll("figure > [role='region']")];
+  assert.equal(regions.length, 3);
+  assert.deepEqual(
+    regions.map((region) => region.getAttribute("aria-label")),
+    ["Code block 1", "Code block 2: coder.yaml", "Code block 3"],
+  );
+  for (const region of regions) assert.equal(region.getAttribute("tabindex"), "0");
+  assert.equal(
+    regions[1]?.querySelector("pre code")?.textContent,
+    "accessURL: https://coder.example.com",
+  );
+});
+
+test("the numbering starts over for each page's component map", () => {
+  const first = getMDXComponents().pre as ElementType;
+  const second = getMDXComponents().pre as ElementType;
+  const label = (Pre: ElementType) =>
+    renderToFragment(<Pre>x</Pre>).querySelector("[role='region']")?.getAttribute("aria-label");
+  assert.equal(label(first), "Code block 1");
+  assert.equal(label(second), "Code block 1");
 });

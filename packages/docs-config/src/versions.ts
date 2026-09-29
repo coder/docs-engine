@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { DocSource } from "./content.js";
+import { type ManifestMode, manifestModes } from "./manifest.js";
 
 /**
  * The support line a version belongs to, surfaced as a badge in the version
@@ -9,6 +10,18 @@ import type { DocSource } from "./content.js";
 export const docChannels = ["mainline", "stable", "security", "esr", "development"] as const;
 
 export type DocChannel = (typeof docChannels)[number];
+
+/**
+ * Per-version pipeline switches. Every field is optional and falls back to
+ * the default policy in `resolveVersionPipeline`: `strict` makes content
+ * defects fail the sync, `manifest` picks the `parseManifest` mode.
+ */
+export const docVersionPipelineSchema = z.object({
+  strict: z.boolean().optional(),
+  manifest: z.enum(manifestModes).optional(),
+});
+
+export type DocVersionPipeline = z.infer<typeof docVersionPipelineSchema>;
 
 /**
  * One documentation version. `id` is the stable key used in routes (for example
@@ -25,9 +38,28 @@ export const docVersionSchema = z.object({
   channel: z.enum(docChannels).optional(),
   latest: z.boolean().optional(),
   hidden: z.boolean().optional(),
+  pipeline: docVersionPipelineSchema.optional(),
 });
 
 export type DocVersion = z.infer<typeof docVersionSchema>;
+
+export interface ResolvedVersionPipeline {
+  strict: boolean;
+  manifest: ManifestMode;
+}
+
+/**
+ * The pipeline a version builds with. Living refs (the `latest` release and
+ * the `development` branch) can still be fixed, so they default to strict;
+ * historical releases cannot be patched, so they default to lenient, with
+ * every defect reported instead of failing the build. `version.pipeline`
+ * overrides either field.
+ */
+export function resolveVersionPipeline(version: DocVersion): ResolvedVersionPipeline {
+  const living = version.latest === true || version.channel === "development";
+  const strict = version.pipeline?.strict ?? living;
+  return { strict, manifest: version.pipeline?.manifest ?? (strict ? "strict" : "lenient") };
+}
 
 /**
  * The content-side version list (a `versions.json` authored in the content

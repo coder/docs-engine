@@ -3,6 +3,7 @@
 /public/
 /.cache/
 /.source/
+/.generated/
 /.next/
 /out/
 next-env.d.ts

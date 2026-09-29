@@ -34,6 +34,7 @@ import {
   restorePaths,
   unionInto,
 } from "./build-helpers.mjs";
+import { buildSemanticIndex } from "./semantic-index.mjs";
 import { latestLastSyncOrder, slugManifestPath } from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -256,4 +257,7 @@ if (latestId !== undefined) {
 // alias drop above still sees the paths it knows.
 const relocated = await relocateMarkdownTwins(outDir);
 console.log(`[build] relocated ${relocated} markdown twin(s) to their page URLs`);
+
+// Embeds the stitched api/search, before archive-layout moves it under the asset prefix.
+if (process.env.DOCS_SEMANTIC_SEARCH === "1") await buildSemanticIndex(outDir);
 console.log(`[build] stitched ${order.length} passes into out/`);

@@ -17,6 +17,53 @@ export function archiveGet(): Getter {
 }
 
 /**
+ * How long a read waits for the store to answer with its status and headers
+ * before the router gives up and answers 503. It bounds only that wait, never
+ * the body: once the store has answered, the object streams for as long as it
+ * takes, since the search index alone is about 30 MB and a limit on the whole
+ * response would cut it off mid-stream on a slow connection.
+ */
+export const STORE_HEADERS_TIMEOUT_MS = 10_000;
+
+type GetOptions = Parameters<Getter>[1];
+export type ArchiveDeps = { get: Getter; headersTimeoutMs?: number };
+
+/**
+ * `get`, cancelled when the client disconnects (for the whole read, body
+ * included) or when the store has not answered within the headers timeout.
+ * The race means a getter that ignores its signal still cannot hold the
+ * request open past the timeout.
+ */
+async function readObject(
+  key: string,
+  options: GetOptions,
+  request: Request,
+  deps: ArchiveDeps,
+): ReturnType<Getter> {
+  const timeoutMs = deps.headersTimeoutMs ?? STORE_HEADERS_TIMEOUT_MS;
+  const headersTimeout = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(`the store did not answer within ${timeoutMs} ms`);
+      headersTimeout.abort(error);
+      reject(error);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      deps.get(key, {
+        ...options,
+        abortSignal: AbortSignal.any([request.signal, headersTimeout.signal]),
+      }),
+      timedOut,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * A version's deployment is an archive object-store prefix, not a Vercel
  * deployment, when its origin is a Vercel Blob store host. The store issues
  * one such host per team; only its subdomain varies.
@@ -57,11 +104,20 @@ const SECURITY: Record<string, string> = {
   "content-security-policy":
     "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
 };
-const SVG_CSP = "sandbox; frame-ancestors 'self'";
+const SANDBOX_CSP = "sandbox; frame-ancestors 'self'";
 
+/**
+ * Only an HTML page runs the docs site's scripts, so only a page gets the page
+ * policy. Everything else (SVG, XML, JSON, text, media, scripts, styles) is
+ * either loaded by a page, which ignores a subresource's policy, or opened on
+ * its own, where `sandbox` stops any script inside it from running on this
+ * origin. The key is lower-cased as `contentTypeFor` lower-cases it on upload,
+ * so `x.SVG` (stored as `image/svg+xml`) is sandboxed too; deciding from the
+ * key rather than the stored type covers the 304, which has no type.
+ */
 function securityHeadersFor(key: string): Headers {
   const headers = new Headers(SECURITY);
-  if (key.endsWith(".svg")) headers.set("content-security-policy", SVG_CSP);
+  if (!key.toLowerCase().endsWith(".html")) headers.set("content-security-policy", SANDBOX_CSP);
   return headers;
 }
 
@@ -151,11 +207,11 @@ export async function serveNotFoundPage(
   deployment: string,
   basePath: string,
   request: Request,
-  deps: { get: Getter },
+  deps: ArchiveDeps,
 ): Promise<Response | null> {
   const target: RouteTarget = { deployment, path: `${basePath}/_not-found/`, versionId: "" };
   const mapped = archiveKey(target);
-  const result = await deps.get(mapped.key, { access: "private" });
+  const result = await readObject(mapped.key, { access: "private" }, request, deps);
   if (!result?.stream) return null;
   const headers = responseHeadersFor(
     mapped.key,
@@ -177,7 +233,7 @@ export async function serveNotFoundPage(
 export async function serveArchive(
   target: RouteTarget,
   request: Request,
-  deps: { get: Getter },
+  deps: ArchiveDeps,
 ): Promise<Response | null> {
   // The archive only ever answers reads; anything else gets a plain 405
   // rather than being forwarded to the store.
@@ -206,10 +262,12 @@ export async function serveArchive(
   // Vercel documents at up to 60 seconds regardless of the object's TTL: the
   // same minute the client-facing `s-maxage=60` below already tolerates.
   // https://vercel.com/docs/vercel-blob/private-storage#consistent-reads
-  const result = await deps.get(mapped.key, {
-    access: "private",
-    ...(ifNoneMatch ? { ifNoneMatch } : {}),
-  });
+  const result = await readObject(
+    mapped.key,
+    { access: "private", ...(ifNoneMatch ? { ifNoneMatch } : {}) },
+    request,
+    deps,
+  );
   if (!result) return null;
   // The store defaults `etag` to an empty string when the origin omits one;
   // never echo that as a header, and never let it satisfy a client's

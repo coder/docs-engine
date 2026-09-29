@@ -48,6 +48,8 @@
   --color-fd-idea: #7511e2; /* Important: Violet */
   --color-fd-warning: #775000; /* Warning: amber, off-palette so it reads apart from Caution */
   --color-fd-error: #a8102c; /* Caution: crimson, off-palette; the brand has no red */
+
+  --docs-segment-selected: var(--color-fd-background);
 }
 
 .dark {
@@ -74,6 +76,12 @@
   --color-fd-idea: #bc7cff; /* Important: Violet, light */
   --color-fd-warning: #d29922; /* Warning: amber */
   --color-fd-error: #ff8a9a; /* Caution: crimson, light */
+
+  --docs-segment-selected: color-mix(
+    in srgb,
+    var(--color-fd-foreground) 15%,
+    var(--color-fd-accent)
+  );
 }
 
 /* The type color on the edge, border, icon and title, over a tint of it. */
@@ -85,9 +93,13 @@
 
 /* The tint holds titles at AA; readers who ask for more contrast get the page background, where every title is 7:1. */
 @media (prefers-contrast: more) {
-  .docs-callout {
+  :root:not([data-contrast="standard"]) .docs-callout {
     background-color: var(--color-fd-background);
   }
+}
+
+:root[data-contrast="more"] .docs-callout {
+  background-color: var(--color-fd-background);
 }
 
 .docs-callout > [role="none"] {
@@ -155,6 +167,63 @@ samp {
   background-color: var(--color-fd-foreground);
 }
 
+/* Split folder rows (docs-next sidebar-folder.tsx); hover styles skip touch so a tap leaves none. */
+@media (hover: hover) {
+  :is([data-folder-row]:has(> [data-folder-link]:hover), [data-folder-trigger]:hover) {
+    background-color: color-mix(in oklab, var(--color-fd-accent) 50%, transparent);
+  }
+
+  [data-folder-row]:has(> [data-folder-link][data-active="true"]:hover) {
+    background-color: var(--color-fd-accent);
+  }
+
+  :is([data-folder-link], [data-folder-trigger]):hover:not([data-active="true"]) {
+    color: color-mix(in oklab, var(--color-fd-accent-foreground) 80%, transparent);
+  }
+
+  [data-folder-toggle]:hover {
+    color: var(--color-fd-foreground);
+  }
+
+  [data-folder-toggle]:hover > [data-folder-chevron] {
+    background-color: var(--color-fd-accent);
+  }
+}
+
+[data-folder-link]:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+  border-start-start-radius: 0.5rem;
+  border-end-start-radius: 0.5rem;
+}
+
+[data-folder-link]:only-child:focus-visible {
+  border-radius: 0.5rem;
+}
+
+[data-folder-toggle]:focus-visible {
+  outline: none;
+}
+
+[data-folder-toggle]:focus-visible > [data-folder-chevron] {
+  outline: 2px solid var(--color-fd-ring);
+}
+
+/* 44px touch targets without taller rows: the hit area overhangs the gaps between rows. */
+@media (pointer: coarse) {
+  [data-folder-toggle] {
+    min-width: 44px;
+  }
+
+  :is([data-folder-toggle], [data-folder-trigger])::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: calc(50% - 22px);
+    height: 44px;
+  }
+}
+
 /*
  * The left navigation shares the page background instead of the tinted
  * card surface Fumadocs applies (`bg-fd-card`). Only the trailing border
@@ -165,22 +234,32 @@ samp {
   background-color: var(--color-fd-background);
 }
 
-/*
- * The left navigation's scroll area keeps Fumadocs' own overlay scrollbar
- * (a Radix ScrollArea: the thumb appears while scrolling and fades when
- * idle) and the viewport's top and bottom fade mask as the scroll
- * affordance. An earlier version of this theme forced a native scrollbar
- * here instead (`scrollbar-width: thin`, a styled `::-webkit-scrollbar`)
- * and hid the Radix one. Do not bring that back: Radix renders the viewport
- * with `overflow-y: hidden` in the server HTML and flips it to `scroll`
- * after hydration, so in any browser that draws classic, space-taking
- * scrollbars (Firefox with a mouse attached, Windows, macOS set to always
- * show scrollbars) a native scrollbar appears after first paint, every
- * folder chevron in the tree jumps left by its width, and the tree rows end
- * up narrower than the search box and version switcher above them, which
- * sit outside the viewport. An overlay scrollbar takes no layout space, so
- * nothing moves and the rows stay flush with the header in every browser.
- */
+@keyframes docs-sidebar-scrollbar-hold {
+  to {
+    opacity: 1;
+  }
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile)
+  [data-radix-scroll-area-viewport]
+  ~ [data-orientation="vertical"] {
+  width: 0.5rem;
+  padding: 1px;
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile)
+  [data-radix-scroll-area-viewport]
+  ~ [data-orientation="vertical"][data-state="hidden"] {
+  /* Paused so Radix Presence never unmounts the hidden scrollbar. */
+  animation: docs-sidebar-scrollbar-hold 1s infinite paused;
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile)
+  [data-radix-scroll-area-viewport]
+  ~ [data-orientation="vertical"]
+  > * {
+  background-color: var(--color-fd-muted-foreground);
+}
 
 /*
  * Doc screenshots sit on the Coder supergraphic. The frame adds padding so
@@ -272,26 +351,6 @@ samp {
 }
 
 /*
- * With the sidebar collapsed (tablet widths and up), Fumadocs floats its
- * reopen and search buttons in a fixed pill at the top-left of the page, at
- * `--spacing(4) + var(--fd-docs-row-3)`, and lets the article start at the
- * same row with its usual top padding (32px below `xl`). Whenever the
- * article is not centered with room to spare, which is every width below
- * about 1280px, the pill sits on the page title. Reserve the pill's band:
- * push the article's content down far enough that the pill (36px tall,
- * 16px from the row top) floats above the title with a clear gap. Applies
- * from `md`, where the collapse control exists; below that the sidebar is a
- * drawer and the pill is never shown. Reproduced on fumadocs.dev at 820px
- * and 1024px; fixed upstream by the same rule on the article container, so
- * drop this once the Fumadocs release carrying it is in use.
- */
-@media (min-width: 48rem) {
-  #nd-docs-layout[data-sidebar-collapsed="true"] #nd-page {
-    padding-top: 4rem;
-  }
-}
-
-/*
  * Docs body copy: 16px text on a 28px line. Scoped to the content container
  * so the sidebar/TOC scale is untouched.
  */
@@ -372,14 +431,119 @@ samp {
   background-color: transparent;
 }
 
+/* A full-height rule parts the icon links from the theme switch. */
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-theme-toggle] {
+  align-self: stretch;
+  border-inline-start: 1px solid var(--color-fd-border);
+  border-radius: 0;
+  padding-inline-start: 0.25rem;
+}
+
 /*
  * Page footer navigation (the previous/next "next up" cards at the end of a
  * page) is separated from the article with extra top spacing and a divider
- * line. Matched via the cards' truncated description (`p.truncate`), which
- * is unique to these nav cards, so in-content card grids are unaffected.
+ * line. `DocsArticle` puts the class on Fumadocs' footer, so in-content card
+ * grids are unaffected; `:has(> a)` keeps a page with no neighbours from
+ * drawing a divider over nothing.
  */
-#nd-page div:has(> a p.truncate) {
+/* Keep in sync with PAGE_FOOTER_CLASS in packages/docs-next/src/article.tsx. */
+#nd-page .coder-page-footer:has(> a) {
   margin-top: 3rem;
   padding-top: 2rem;
   border-top: 1px solid var(--color-fd-border);
+}
+
+/* Display settings: each row is a native radio group drawn as a segmented control. */
+.docs-segmented-group {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.docs-segmented-group > legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+}
+
+.docs-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  border-radius: 0.5rem;
+  padding: 2px;
+  background-color: var(--color-fd-accent);
+}
+
+.docs-segment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  border-radius: 0.375rem;
+  padding: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+  cursor: pointer;
+  transition-property: color, background-color;
+  transition-duration: 100ms;
+}
+
+.docs-segment:hover {
+  color: var(--color-fd-foreground);
+}
+
+.docs-segment:has(:checked) {
+  background-color: var(--docs-segment-selected);
+  color: var(--color-fd-foreground);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+}
+
+.docs-segment:has(:focus-visible) {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .docs-segment {
+    min-height: 2.75rem;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) .docs-segment:has(:checked) {
+    box-shadow: inset 0 0 0 1px var(--color-fd-foreground);
+  }
+}
+
+:root[data-contrast="more"] .docs-segment:has(:checked) {
+  box-shadow: inset 0 0 0 1px var(--color-fd-foreground);
+}
+
+.docs-segmented-hint {
+  margin: 0;
+  font-size: 0.6875rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+[data-sidebar-panel].opacity-0 {
+  visibility: hidden;
+  transition-property: opacity, visibility;
+}
+
+.group\/heading > button:focus-visible {
+  opacity: 1;
+}
+
+#nd-sidebar[data-collapsed="true"]:not([data-hovered="true"]) {
+  visibility: hidden;
+  transition-property: width, inset-block, transform, translate, background-color, visibility;
 }

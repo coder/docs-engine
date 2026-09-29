@@ -71,6 +71,27 @@ jobs:
       - name: Single-version e2e (apps/docs)
         run: pnpm --filter @coder/docs-site test:e2e:single
 
+  a11y:
+    name: axe accessibility pass
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - name: Build the docs site on the fixture corpus
+        run: pnpm turbo run build --filter=@coder/docs-site
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @coder/docs-site exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      - name: Install Chromium
+        run: pnpm --filter @coder/docs-site exec playwright install --with-deps chromium
+      - name: axe pass (apps/docs)
+        run: pnpm --filter @coder/docs-site a11y:axe
+
   # One runner per package. Running the tsx-loaded suites side by side on one
   # machine starves them of CPU and they fail whole-file, which is why the
   # root `pnpm test` keeps --concurrency=1; separate runners don't contend.
@@ -161,7 +182,7 @@ jobs:
   check:
     name: build & check
     if: always()
-    needs: [lint, build, e2e-stitch, e2e-single, test, test-matrix-guard, actionlint]
+    needs: [lint, build, e2e-stitch, e2e-single, a11y, test, test-matrix-guard, actionlint]
     runs-on: ubuntu-latest
     steps:
       # A skipped job passes, so a job can later skip itself when its paths

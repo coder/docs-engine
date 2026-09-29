@@ -551,6 +551,30 @@ test(
       assert.match(homeLink, /href="https:\/\/coder\.com\/"/, `${name} links to DOCS_HOME_URL`);
       assert.doesNotMatch(homeLink, /target=/, `${name}: the link opens in the same tab`);
       assert.match(homeLink, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span>/);
+
+      // The icon bar beside the theme switch: Coder's mark back to
+      // DOCS_HOME_URL in this tab, then the social links, each an inline
+      // glyph in a new tab with an accessible name that says so.
+      const iconLinks = [...html.matchAll(/<a[^>]*aria-label="[^"]*"[^>]*>/g)].map((m) => m[0]);
+      const home = iconLinks.find((link) => link.includes('aria-label="Coder home"'));
+      assert.ok(home, `${name} carries the Coder mark in the icon bar`);
+      assert.match(home, /href="https:\/\/coder\.com\/"/);
+      assert.doesNotMatch(home, /target=/, `${name}: the mark opens in the same tab`);
+      for (const [label, href] of [
+        ["GitHub", "https://github.com/coder/coder"],
+        ["X", "https://twitter.com/coderhq"],
+        ["LinkedIn", "https://www.linkedin.com/company/coderhq/"],
+        ["Discord", "https://cdr.co/discord-t4v3GFQdEF"],
+        ["YouTube", "https://www.youtube.com/channel/UCWexK_ECcUU3vEIdb-VYkfw"],
+      ]) {
+        const link = iconLinks.find((l) =>
+          l.includes(`aria-label="${label} (opens in a new tab)"`),
+        );
+        assert.ok(link, `${name} carries the ${label} link with its accessible name`);
+        assert.ok(link.includes(`href="${href}"`), `${name}: ${label} points at ${href}`);
+        assert.match(link, /target="_blank"/);
+        assert.match(link, /rel="noreferrer noopener"/);
+      }
     }
   },
 );

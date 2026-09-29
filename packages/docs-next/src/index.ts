@@ -50,6 +50,20 @@ export type {
   OpenGraphPage,
 } from "./open-graph.js";
 export { DocsArticle } from "./article.js";
+export {
+  DISPLAY_PREFERENCES,
+  DISPLAY_PREFERENCES_SCRIPT,
+  DisplayPreferencesScript,
+  readDisplayPreference,
+  writeDisplayPreference,
+} from "./display-preferences.js";
+export type {
+  ContrastPreference,
+  DisplayPreference,
+  DisplayPreferenceChoice,
+  MotionPreference,
+} from "./display-preferences.js";
+export { DisplaySettings } from "./display-settings.js";
 export { INLINE_TOC_OPEN_LIMIT, InlineToc } from "./inline-toc.js";
 export { createDocsPage } from "./page.js";
 export { NotFoundDocsPage } from "./not-found-page.js";
@@ -62,6 +76,7 @@ export { createDocsSearchRoute } from "./search.js";
 export { canonicalUrl, seoMetadata, withSeoMetadata } from "./seo.js";
 export type { SeoMetadata } from "./seo.js";
 export { DocsShell } from "./shell.js";
+export { navTitlePlugin } from "./nav-title-plugin.js";
 export { stateBadgesPlugin } from "./state-badges-plugin.js";
 export type { DocsShellProviderOptions } from "./shell.js";
 export { DEFAULT_TOC_DEPTH, pageToc } from "./toc.js";

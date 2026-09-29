@@ -21,5 +21,5 @@ test("the mirror body is the assembled document without deployment URLs", () => 
   assert.equal(document.schemaVersion, 1);
   assert.equal(document.mainline, "2.37");
   assert.equal(body, JSON.stringify(document));
-  assert.equal(body.includes("blob.vercel-storage.com"), false);
+  assert.doesNotMatch(body, /blob\.vercel-storage\.com/);
 });

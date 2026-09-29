@@ -92,6 +92,12 @@ Search works the same way in every target and never runs on a server.
 `DocsProvider` configures the Fumadocs client with `type: "static"`, so the browser downloads that file and runs every query locally.
 On the public site each build pass indexes only its own version and the stitch keeps the latest pass's file, so public search covers the latest version only; the other versions have no index (refer to the open decision on the search index shape).
 
+With `DOCS_SEMANTIC_SEARCH=1`, `apps/docs/scripts/semantic-index.mjs` runs after the stitch (and after `next build` in `apps/offlinedocs`) and embeds each section of that `api/search` file with the Model2Vec static model `minishlab/potion-base-8M` (MIT), vendored as an int8 table in `apps/docs/semantic-model/`, so no build downloads a model.
+It writes `api/search-semantic/meta.json` (vocabulary, pages, sections) and two content-hashed int8 tables under `_next/static/semantic-search/`, so they share the immutable caching and asset prefix of the other build assets.
+With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from the keyword index at once and fuses in vector results once the semantic index has loaded: vector #1 first, keyword #1 second, then weighted reciprocal rank over both lists.
+Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75 so the keyword hits for an exact term such as a CLI flag or error message come before the vector-only pages.
+Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
+
 ## The content pipeline
 
 One version of the docs flows through four stages:
@@ -154,6 +160,9 @@ script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-acti
 ```
 
 `.svg` files, which are corpus images, get `sandbox; frame-ancestors 'self'` instead, and every response carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
+The router's `vercel.json` also sets `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`, `X-Frame-Options: SAMEORIGIN`, and `Cross-Origin-Opener-Policy: same-origin` on every response from its own domain.
+`SAMEORIGIN` says the same thing as `frame-ancestors 'self'` for browsers that ignore the CSP directive, and the pages open no cross-origin window that needs `window.opener`: every `target="_blank"` link carries `rel="noopener"`.
+The router's plain 404 and placeholder pages get `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'`, since they run no script and load nothing.
 
 `script-src` allows `'unsafe-inline'` because a Next static export boots each page from inline scripts and a static host cannot mint per-request nonces.
 The consequence is stated plainly: this policy does not stop an inline script that reaches a page, so the build-time sanitizer in `@coder/docs-transforms` is the primary defense for the public site as well as for the in-product target, and the CSP is the second line.
@@ -165,6 +174,7 @@ Naming a `default-src` is the cheaper half of the hardening path below and does 
 
 The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
 coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and the cutover checklist in `apps/docs/README.md` names both.
+The same replacement applies to the router's other headers: coder.com's catch-all rule sets its own `Permissions-Policy` (camera, microphone, and geolocation only) and `X-Frame-Options: SAMEORIGIN`, so readers on `/beta-docs` get coder.com's values, while `Cross-Origin-Opener-Policy`, which coder.com does not set, passes through from the router.
 
 Hardening path, not yet taken: the inline scripts in a static export are fixed at build time, so `csp:check` could emit their SHA-256 hashes and the policy could name them in place of `'unsafe-inline'`.
 That makes the policy a real barrier to injected inline scripts at the cost of regenerating the header on every build and keeping the router's archive headers in step per version.
@@ -175,5 +185,4 @@ It is the next step if the sanitizer ever has to be weakened, and otherwise a la
 - Per-version asset strategy, since `publicDir` images are additive across versions.
   In archive mode this is sharper than in the stitched build: a non-root version's `images/` land under the base path, not its asset prefix, so an image that exists only in an older version is a 404 rather than "last version wins".
 - Search index shape for the multi-version site.
-- How leniently the pipeline should treat defects in historical versions it cannot patch.
 - Cross-version redirects when a page moves between versions.

@@ -90,6 +90,17 @@ export function slugManifestPath(appDir) {
 }
 
 /**
+ * Where the sync writes every image's intrinsic size, which `source.config.ts`
+ * imports as `./.generated/image-sizes.json`; keep the two in step.
+ *
+ * @param {string} appDir
+ * @returns {string}
+ */
+export function imageSizesPath(appDir) {
+  return path.join(appDir, ".generated", "image-sizes.json");
+}
+
+/**
  * Assemble the slug manifest: for each version, the sorted, deduplicated
  * routes its sync wrote (`""` is the root page). The per-version build
  * compiles one version at a time, so the version switcher answers "does

@@ -1,0 +1,1198 @@
+[
+  {
+    "from": "/docs/about/architecture",
+    "to": "/docs/about"
+  },
+  {
+    "from": "/docs/@main/tutorials/quickstart",
+    "to": "/docs/@main/get-started"
+  },
+  {
+    "from": "/docs/coder-oss/latest",
+    "to": "/docs"
+  },
+  {
+    "from": "/docs/coder-oss/latest/some/page",
+    "to": "/docs/some/page"
+  },
+  {
+    "from": "/docs/coder-oss/main",
+    "to": "/docs"
+  },
+  {
+    "from": "/docs/coder-oss/main/some/page",
+    "to": "/docs/some/page"
+  },
+  {
+    "from": "/docs/coder-oss/some/page",
+    "to": "/docs/some/page"
+  },
+  {
+    "from": "/docs/coder/some/page",
+    "to": "/docs"
+  },
+  {
+    "from": "/docs/enterprise",
+    "to": "/docs/admin/licensing"
+  },
+  {
+    "from": "/docs/guides/using-organizations",
+    "to": "/docs/admin/users/organizations"
+  },
+  {
+    "from": "/docs/install.sh",
+    "to": "/docs/install"
+  },
+  {
+    "from": "/docs/v1",
+    "to": "/docs"
+  },
+  {
+    "from": "/docs/v1/some/page",
+    "to": "/docs"
+  },
+  {
+    "from": "/docs/v2",
+    "to": "/docs"
+  },
+  {
+    "from": "/docs/v2/latest/admin/git-providers",
+    "to": "/docs/admin/external-auth"
+  },
+  {
+    "from": "/docs/v2/latest/platforms/jfrog",
+    "to": "/docs/admin/integrations/jfrog-artifactory"
+  },
+  {
+    "from": "/docs/v2/latest/templates/devcontainers",
+    "to": "/docs/admin/integrations/devcontainers"
+  },
+  {
+    "from": "/docs/v2/latest/x/y",
+    "to": "/docs/x/y"
+  },
+  {
+    "from": "/docs/v2/main/x/y",
+    "to": "/docs/x/y"
+  },
+  {
+    "from": "/docs/v2/some/page",
+    "to": "/docs/some/page"
+  },
+  {
+    "from": "/docs/workspaces/personalization",
+    "to": "/docs/user-guides/workspace-dotfiles"
+  },
+  {
+    "from": "/docs/contributing",
+    "to": "https://github.com/coder/coder/blob/main/CONTRIBUTING.md"
+  },
+  {
+    "from": "/docs/contributing/feature-stages",
+    "to": "/docs/install/releases/feature-stages"
+  },
+  {
+    "from": "/docs/contributing/some/page",
+    "to": "/docs/about/contributing/some/page"
+  },
+  {
+    "from": "/docs/about/feature-stages",
+    "to": "/docs/install/releases/feature-stages"
+  },
+  {
+    "from": "/docs/architecture/architecture",
+    "to": "/docs/admin/infrastructure/architecture"
+  },
+  {
+    "from": "/docs/architecture/validated-arch",
+    "to": "/docs/admin/infrastructure/validated-architectures"
+  },
+  {
+    "from": "/docs/architecture/1k-users",
+    "to": "/docs/admin/infrastructure/validated-architectures/1k-users"
+  },
+  {
+    "from": "/docs/architecture/2k-users",
+    "to": "/docs/admin/infrastructure/validated-architectures/2k-users"
+  },
+  {
+    "from": "/docs/architecture/3k-users",
+    "to": "/docs/admin/infrastructure/validated-architectures/3k-users"
+  },
+  {
+    "from": "/docs/install/database",
+    "to": "/docs/tutorials/external-database"
+  },
+  {
+    "from": "/docs/install/1-click",
+    "to": "/docs/install/other"
+  },
+  {
+    "from": "/docs/platforms",
+    "to": "/docs/install/cloud"
+  },
+  {
+    "from": "/docs/platforms/some/page",
+    "to": "/docs/install/cloud"
+  },
+  {
+    "from": "/docs/templates",
+    "to": "/docs/admin/templates"
+  },
+  {
+    "from": "/docs/templates/creating",
+    "to": "/docs/admin/templates/creating-templates"
+  },
+  {
+    "from": "/docs/start/coder-tour",
+    "to": "/docs/get-started"
+  },
+  {
+    "from": "/docs/tutorials/quickstart",
+    "to": "/docs/get-started"
+  },
+  {
+    "from": "/docs/tutorials/ai-agents/x/y",
+    "to": "/docs/ai-coder/x/y"
+  },
+  {
+    "from": "/docs/ai-coder/tasks",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/tasks-core-principles",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/tasks-lifecycle",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/tasks-migration",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/github-to-tasks",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/custom-agents",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/agent-compatibility",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/security",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/securing",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/cli",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/api/tasks",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task_create",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task_delete",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task_list",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task_logs",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task_pause",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task_resume",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task_send",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/reference/cli/task_status",
+    "to": "/docs/ai-coder/agents"
+  },
+  {
+    "from": "/docs/ai-coder/ai-bridge/client-config",
+    "to": "/docs/ai-coder/ai-gateway/clients"
+  },
+  {
+    "from": "/docs/templates/tutorial",
+    "to": "/docs/tutorials/template-from-scratch"
+  },
+  {
+    "from": "/docs/templates/tour",
+    "to": "/docs/tutorials/template-from-scratch"
+  },
+  {
+    "from": "/docs/templates/best-practices",
+    "to": "/docs/admin/templates/managing-templates"
+  },
+  {
+    "from": "/docs/templates/dependencies",
+    "to": "/docs/admin/templates/managing-templates/dependencies"
+  },
+  {
+    "from": "/docs/templates/change-management",
+    "to": "/docs/admin/templates/managing-templates/change-management"
+  },
+  {
+    "from": "/docs/templates/authentication",
+    "to": "/docs/admin/templates/extending-templates/provider-authentication"
+  },
+  {
+    "from": "/docs/templates/resource-persistence",
+    "to": "/docs/admin/templates/extending-templates"
+  },
+  {
+    "from": "/docs/templates/modules",
+    "to": "/docs/admin/templates/extending-templates/modules"
+  },
+  {
+    "from": "/docs/templates/customizing",
+    "to": "/docs/admin/templates/extending-templates"
+  },
+  {
+    "from": "/docs/templates/agent-metadata",
+    "to": "/docs/admin/templates/extending-templates/agent-metadata"
+  },
+  {
+    "from": "/docs/templates/resource-metadata",
+    "to": "/docs/admin/templates/extending-templates/resource-metadata"
+  },
+  {
+    "from": "/docs/templates/resource-ordering",
+    "to": "/docs/admin/templates/extending-templates/resource-ordering"
+  },
+  {
+    "from": "/docs/templates/parameters",
+    "to": "/docs/admin/templates/extending-templates/parameters"
+  },
+  {
+    "from": "/docs/templates/variables",
+    "to": "/docs/admin/templates/extending-templates/variables"
+  },
+  {
+    "from": "/docs/templates/workspace-tags",
+    "to": "/docs/admin/templates/extending-templates/workspace-tags"
+  },
+  {
+    "from": "/docs/templates/configuration",
+    "to": "/docs/admin/templates/managing-templates"
+  },
+  {
+    "from": "/docs/templates/general-settings",
+    "to": "/docs/admin/templates/managing-templates"
+  },
+  {
+    "from": "/docs/templates/permissions",
+    "to": "/docs/admin/templates/template-permissions"
+  },
+  {
+    "from": "/docs/templates/schedule",
+    "to": "/docs/admin/templates/managing-templates/schedule"
+  },
+  {
+    "from": "/docs/templates/open-in-coder",
+    "to": "/docs/admin/templates/open-in-coder"
+  },
+  {
+    "from": "/docs/templates/docker-in-workspaces",
+    "to": "/docs/admin/templates/extending-templates/docker-in-workspaces"
+  },
+  {
+    "from": "/docs/templates/dev-containers",
+    "to": "/docs/admin/integrations/devcontainers"
+  },
+  {
+    "from": "/docs/templates/troubleshooting",
+    "to": "/docs/admin/templates/troubleshooting"
+  },
+  {
+    "from": "/docs/templates/process-logging",
+    "to": "/docs/admin/templates/extending-templates/process-logging"
+  },
+  {
+    "from": "/docs/templates/icons",
+    "to": "/docs/admin/templates/extending-templates/icons"
+  },
+  {
+    "from": "/docs/workspaces",
+    "to": "/docs/user-guides/workspace-management"
+  },
+  {
+    "from": "/docs/ides",
+    "to": "/docs/user-guides/workspace-access"
+  },
+  {
+    "from": "/docs/ides/web-ides",
+    "to": "/docs/user-guides/workspace-access#other-web-ides"
+  },
+  {
+    "from": "/docs/ides/fleet",
+    "to": "/docs/user-guides/workspace-access/jetbrains"
+  },
+  {
+    "from": "/docs/ides/gateway",
+    "to": "/docs/user-guides/workspace-access/jetbrains#jetbrains-gateway"
+  },
+  {
+    "from": "/docs/ides/emacs-tramp",
+    "to": "/docs/user-guides/workspace-access/emacs-tramp"
+  },
+  {
+    "from": "/docs/ides/remote-desktops",
+    "to": "/docs/user-guides/workspace-access/remote-desktops"
+  },
+  {
+    "from": "/docs/ides/vscode-extensions",
+    "to": "/docs/user-guides/workspace-access/vscode#vs-code-extensions"
+  },
+  {
+    "from": "/docs/networking",
+    "to": "/docs/admin/networking"
+  },
+  {
+    "from": "/docs/networking/port-forwarding",
+    "to": "/docs/admin/networking/port-forwarding"
+  },
+  {
+    "from": "/docs/networking/stun",
+    "to": "/docs/admin/networking/stun"
+  },
+  {
+    "from": "/docs/networking/troubleshooting",
+    "to": "/docs/admin/networking/troubleshooting"
+  },
+  {
+    "from": "/docs/dotfiles",
+    "to": "/docs/user-guides/workspace-dotfiles"
+  },
+  {
+    "from": "/docs/secrets",
+    "to": "/docs/admin/security/secrets"
+  },
+  {
+    "from": "/docs/admin/auth",
+    "to": "/docs/admin/users"
+  },
+  {
+    "from": "/docs/admin/groups",
+    "to": "/docs/admin/users/groups-roles"
+  },
+  {
+    "from": "/docs/admin/organizations",
+    "to": "/docs/admin/users/organizations"
+  },
+  {
+    "from": "/docs/admin/rbac",
+    "to": "/docs/admin/templates/template-permissions"
+  },
+  {
+    "from": "/docs/admin/configure",
+    "to": "/docs/admin/setup"
+  },
+  {
+    "from": "/docs/admin/upgrade",
+    "to": "/docs/install/upgrade"
+  },
+  {
+    "from": "/docs/admin/automation",
+    "to": "/docs/reference"
+  },
+  {
+    "from": "/docs/scaling/scale-testing",
+    "to": "/docs/admin/infrastructure/scale-testing"
+  },
+  {
+    "from": "/docs/admin/scaling/scale-utility",
+    "to": "/docs/admin/infrastructure/scale-utility"
+  },
+  {
+    "from": "/docs/admin/workspace-proxies",
+    "to": "/docs/admin/networking/workspace-proxies"
+  },
+  {
+    "from": "/docs/admin/architectures",
+    "to": "/docs/admin/infrastructure/architecture"
+  },
+  {
+    "from": "/docs/admin/scale",
+    "to": "/docs/admin/infrastructure/scale-utility"
+  },
+  {
+    "from": "/docs/cli/port-forward",
+    "to": "/docs/reference/cli/port-forward"
+  },
+  {
+    "from": "/docs/cli/server",
+    "to": "/docs/reference/cli/server"
+  },
+  {
+    "from": "/docs/cli/ssh",
+    "to": "/docs/reference/cli/ssh"
+  },
+  {
+    "from": "/docs/templates/docker-in-docker",
+    "to": "/docs/admin/templates/extending-templates/docker-in-workspaces"
+  },
+  {
+    "from": "/docs/admin/app-logs",
+    "to": "/docs/admin/monitoring/logs"
+  },
+  {
+    "from": "/docs/admin/audit-logs",
+    "to": "/docs/admin/security/audit-logs"
+  },
+  {
+    "from": "/docs/admin/quotas",
+    "to": "/docs/admin/users/quotas"
+  },
+  {
+    "from": "/docs/admin/high-availability",
+    "to": "/docs/admin/networking/high-availability"
+  },
+  {
+    "from": "/docs/admin/prometheus",
+    "to": "/docs/admin/integrations/prometheus"
+  },
+  {
+    "from": "/docs/admin/appearance",
+    "to": "/docs/admin/setup/appearance"
+  },
+  {
+    "from": "/docs/admin/telemetry",
+    "to": "/docs/admin/setup/telemetry"
+  },
+  {
+    "from": "/docs/admin/encryption",
+    "to": "/docs/admin/security/database-encryption"
+  },
+  {
+    "from": "/docs/admin/healthcheck",
+    "to": "/docs/admin/monitoring/health-check"
+  },
+  {
+    "from": "/docs/admin/notifications",
+    "to": "/docs/admin/monitoring/notifications"
+  },
+  {
+    "from": "/docs/admin/notifications/slack",
+    "to": "/docs/admin/monitoring/notifications/slack"
+  },
+  {
+    "from": "/docs/admin/notifications/teams",
+    "to": "/docs/admin/monitoring/notifications/teams"
+  },
+  {
+    "from": "/docs/licensing",
+    "to": "/docs/admin/licensing"
+  },
+  {
+    "from": "/docs/security",
+    "to": "/docs/admin/security"
+  },
+  {
+    "from": "/docs/security/0001_user_apikeys_invalidation",
+    "to": "https://github.com/coder/coder/blob/main/docs/admin/security/0001_user_apikeys_invalidation.md"
+  },
+  {
+    "from": "/docs/faqs",
+    "to": "/docs/tutorials/faqs"
+  },
+  {
+    "from": "/docs/guides",
+    "to": "/docs/tutorials"
+  },
+  {
+    "from": "/docs/guides/support-bundle",
+    "to": "/docs/support/support-bundle"
+  },
+  {
+    "from": "/docs/tutorials/support-bundle",
+    "to": "/docs/support/support-bundle"
+  },
+  {
+    "from": "/docs/guides/configuring-okta",
+    "to": "/docs/tutorials/configuring-okta"
+  },
+  {
+    "from": "/docs/guides/gcp-to-aws",
+    "to": "/docs/tutorials/gcp-to-aws"
+  },
+  {
+    "from": "/docs/guides/artifactory-integration",
+    "to": "/docs/admin/integrations/jfrog-artifactory"
+  },
+  {
+    "from": "/docs/guides/island-integration",
+    "to": "/docs/admin/integrations/island"
+  },
+  {
+    "from": "/docs/guides/image-pull-secret",
+    "to": "/docs/tutorials/image-pull-secret"
+  },
+  {
+    "from": "/docs/guides/postgres-ssl",
+    "to": "/docs/tutorials/postgres-ssl"
+  },
+  {
+    "from": "/docs/guides/azure-federation",
+    "to": "/docs/tutorials/azure-federation"
+  },
+  {
+    "from": "/docs/xray-integration",
+    "to": "/docs/"
+  },
+  {
+    "from": "/docs/admin/integrations/jfrog-xray",
+    "to": "/docs/"
+  },
+  {
+    "from": "/docs/guides/cloning-git-repositories",
+    "to": "/docs/tutorials/cloning-git-repositories"
+  },
+  {
+    "from": "/docs/install/offline",
+    "to": "/docs/install/airgap"
+  },
+  {
+    "from": "/docs/admin/templates/managing-templates/devcontainers",
+    "to": "/docs/admin/integrations/devcontainers"
+  },
+  {
+    "from": "/docs/admin/templates/managing-templates/devcontainers/add-devcontainer",
+    "to": "/docs/admin/integrations/devcontainers/envbuilder/add-envbuilder"
+  },
+  {
+    "from": "/docs/admin/templates/managing-templates/devcontainers/devcontainer-security-caching",
+    "to": "/docs/admin/integrations/devcontainers/envbuilder/envbuilder-security-caching"
+  },
+  {
+    "from": "/docs/admin/templates/managing-templates/devcontainers/devcontainer-releases-known-issues",
+    "to": "/docs/admin/integrations/devcontainers/envbuilder/envbuilder-releases-known-issues"
+  },
+  {
+    "from": "/docs/ai-coder/agent-boundary",
+    "to": "/docs/ai-coder/agent-firewall"
+  },
+  {
+    "from": "/docs/ai-coder/boundary/agent-boundary",
+    "to": "/docs/ai-coder/agent-firewall"
+  },
+  {
+    "from": "/docs/ai-coder/boundary/x/y",
+    "to": "/docs/ai-coder/agent-firewall/x/y"
+  },
+  {
+    "from": "/docs/ai-coder/agents/chat-retention",
+    "to": "/docs/ai-coder/agents/platform-controls/chat-retention"
+  },
+  {
+    "from": "/docs/ai-coder/ai-bridge/ai-bridge-proxy/x/y",
+    "to": "/docs/ai-coder/ai-gateway/ai-gateway-proxy/x/y"
+  },
+  {
+    "from": "/docs/ai-coder/ai-bridge/x/y",
+    "to": "/docs/ai-coder/ai-gateway/x/y"
+  },
+  {
+    "from": "/docs/ai-coder/ai-bridge",
+    "to": "/docs/ai-coder/ai-gateway"
+  },
+  {
+    "from": "/docs/@v2.35.1/ai-coder/ai-bridge/ai-bridge-proxy/x/y",
+    "to": "/docs/@v2.35.1/ai-coder/ai-gateway/ai-gateway-proxy/x/y"
+  },
+  {
+    "from": "/docs/@v2.35.1/ai-coder/ai-bridge/ai-bridge-proxy",
+    "to": "/docs/@v2.35.1/ai-coder/ai-gateway/ai-gateway-proxy"
+  },
+  {
+    "from": "/docs/@v2.35.1/ai-coder/ai-bridge/x/y",
+    "to": "/docs/@v2.35.1/ai-coder/ai-gateway/x/y"
+  },
+  {
+    "from": "/docs/@v2.35.1/ai-coder/ai-bridge",
+    "to": "/docs/@v2.35.1/ai-coder/ai-gateway"
+  },
+  {
+    "from": "/docs/ai-coder/agent-boundaries/x/y",
+    "to": "/docs/ai-coder/agent-firewall/x/y"
+  },
+  {
+    "from": "/docs/ai-coder/agent-boundaries",
+    "to": "/docs/ai-coder/agent-firewall"
+  },
+  {
+    "from": "/docs/ai-coder/agents/chats-api",
+    "to": "/docs/reference/api/chats"
+  },
+  {
+    "from": "/docs/ai-coder/agents/early-access",
+    "to": "/docs/ai-coder/agents/getting-started"
+  },
+  {
+    "from": "/docs/install/cloud/ec2",
+    "to": "/docs/install/cloud/aws-marketplace"
+  },
+  {
+    "from": "/docs/ai-coder/agents/platform-controls/usage-insights",
+    "to": "/docs/ai-coder/agents/platform-controls/spend-management"
+  },
+  {
+    "from": "/docs/ai-coder/usage-data-reporting",
+    "to": "/docs/ai-coder/agents/licensing-usage"
+  },
+  {
+    "from": "/docs/reference/api/experimental",
+    "to": "/docs/reference/api"
+  },
+  {
+    "from": "/docs/user-guides/workspace-access/windsurf",
+    "to": "/docs/user-guides/workspace-access/devin-desktop"
+  },
+  {
+    "from": "/docs/user-guides/workspace-access/jetbrains/fleet",
+    "to": "/docs/user-guides/workspace-access/jetbrains"
+  },
+  {
+    "from": "/docs/@main/ai-coder/ai-gateway/clients/mux",
+    "to": "/docs/@main/ai-coder/ai-gateway/clients/xum"
+  },
+  {
+    "from": "/docs/about/contributing",
+    "to": "https://github.com/coder/coder/blob/main/CONTRIBUTING.md"
+  },
+  {
+    "from": "/docs/about/contributing/CONTRIBUTING",
+    "to": "https://github.com/coder/coder/blob/main/CONTRIBUTING.md"
+  },
+  {
+    "from": "/docs/about/contributing/CODE_OF_CONDUCT",
+    "to": "https://github.com/coder/coder/blob/main/CODE_OF_CONDUCT.md"
+  },
+  {
+    "from": "/docs/about/contributing/SECURITY",
+    "to": "https://github.com/coder/coder/blob/main/SECURITY.md"
+  },
+  {
+    "from": "/docs/about/contributing/AI_CONTRIBUTING",
+    "to": "https://github.com/coder/coder/blob/main/contributing/AI_CONTRIBUTING.md"
+  },
+  {
+    "from": "/docs/about/contributing/backend",
+    "to": "https://github.com/coder/coder/blob/main/contributing/backend.md"
+  },
+  {
+    "from": "/docs/about/contributing/frontend",
+    "to": "https://github.com/coder/coder/blob/main/contributing/frontend.md"
+  },
+  {
+    "from": "/docs/about/contributing/modules",
+    "to": "https://github.com/coder/coder/blob/main/contributing/modules.md"
+  },
+  {
+    "from": "/docs/about/contributing/templates",
+    "to": "https://github.com/coder/coder/blob/main/contributing/templates.md"
+  },
+  {
+    "from": "/docs/about/contributing/documentation",
+    "to": "https://github.com/coder/coder/blob/main/contributing/documentation.md"
+  },
+  {
+    "from": "/docs/@main/about/contributing",
+    "to": "https://github.com/coder/coder/blob/main/CONTRIBUTING.md"
+  },
+  {
+    "from": "/docs/@main/about/contributing/SECURITY",
+    "to": "https://github.com/coder/coder/blob/main/SECURITY.md"
+  },
+  {
+    "from": "/docs/@main/about/contributing/backend",
+    "to": "https://github.com/coder/coder/blob/main/contributing/backend.md"
+  },
+  {
+    "from": "/docs/@main/reference/cli/ai-gateway_keys",
+    "to": "/docs/@main/reference/cli/ai-gateway/keys"
+  },
+  {
+    "from": "/docs/@main/reference/cli/ai-gateway_keys_create",
+    "to": "/docs/@main/reference/cli/ai-gateway/keys/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/ai-gateway_keys_delete",
+    "to": "/docs/@main/reference/cli/ai-gateway/keys/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/ai-gateway_keys_list",
+    "to": "/docs/@main/reference/cli/ai-gateway/keys/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/ai-gateway_start",
+    "to": "/docs/@main/reference/cli/ai-gateway/start"
+  },
+  {
+    "from": "/docs/@main/reference/cli/external-auth_access-token",
+    "to": "/docs/@main/reference/cli/external-auth/access-token"
+  },
+  {
+    "from": "/docs/@main/reference/cli/external-workspaces_agent-instructions",
+    "to": "/docs/@main/reference/cli/external-workspaces/agent-instructions"
+  },
+  {
+    "from": "/docs/@main/reference/cli/external-workspaces_create",
+    "to": "/docs/@main/reference/cli/external-workspaces/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/external-workspaces_list",
+    "to": "/docs/@main/reference/cli/external-workspaces/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/features_list",
+    "to": "/docs/@main/reference/cli/features/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/groups_create",
+    "to": "/docs/@main/reference/cli/groups/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/groups_delete",
+    "to": "/docs/@main/reference/cli/groups/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/groups_edit",
+    "to": "/docs/@main/reference/cli/groups/edit"
+  },
+  {
+    "from": "/docs/@main/reference/cli/groups_list",
+    "to": "/docs/@main/reference/cli/groups/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/licenses_add",
+    "to": "/docs/@main/reference/cli/licenses/add"
+  },
+  {
+    "from": "/docs/@main/reference/cli/licenses_delete",
+    "to": "/docs/@main/reference/cli/licenses/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/licenses_list",
+    "to": "/docs/@main/reference/cli/licenses/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/login_token",
+    "to": "/docs/@main/reference/cli/login/token"
+  },
+  {
+    "from": "/docs/@main/reference/cli/notifications_custom",
+    "to": "/docs/@main/reference/cli/notifications/custom"
+  },
+  {
+    "from": "/docs/@main/reference/cli/notifications_pause",
+    "to": "/docs/@main/reference/cli/notifications/pause"
+  },
+  {
+    "from": "/docs/@main/reference/cli/notifications_resume",
+    "to": "/docs/@main/reference/cli/notifications/resume"
+  },
+  {
+    "from": "/docs/@main/reference/cli/notifications_test",
+    "to": "/docs/@main/reference/cli/notifications/test"
+  },
+  {
+    "from": "/docs/@main/reference/cli/oauth2-provider_dcr",
+    "to": "/docs/@main/reference/cli/oauth2-provider/dcr"
+  },
+  {
+    "from": "/docs/@main/reference/cli/oauth2-provider_dcr_disable",
+    "to": "/docs/@main/reference/cli/oauth2-provider/dcr/disable"
+  },
+  {
+    "from": "/docs/@main/reference/cli/oauth2-provider_dcr_enable",
+    "to": "/docs/@main/reference/cli/oauth2-provider/dcr/enable"
+  },
+  {
+    "from": "/docs/@main/reference/cli/open_app",
+    "to": "/docs/@main/reference/cli/open/app"
+  },
+  {
+    "from": "/docs/@main/reference/cli/open_vscode",
+    "to": "/docs/@main/reference/cli/open/vscode"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_create",
+    "to": "/docs/@main/reference/cli/organizations/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_delete",
+    "to": "/docs/@main/reference/cli/organizations/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_edit",
+    "to": "/docs/@main/reference/cli/organizations/edit"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_list",
+    "to": "/docs/@main/reference/cli/organizations/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_members",
+    "to": "/docs/@main/reference/cli/organizations/members"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_members_add",
+    "to": "/docs/@main/reference/cli/organizations/members/add"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_members_edit-roles",
+    "to": "/docs/@main/reference/cli/organizations/members/edit-roles"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_members_list",
+    "to": "/docs/@main/reference/cli/organizations/members/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_members_remove",
+    "to": "/docs/@main/reference/cli/organizations/members/remove"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_roles",
+    "to": "/docs/@main/reference/cli/organizations/roles"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_roles_create",
+    "to": "/docs/@main/reference/cli/organizations/roles/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_roles_show",
+    "to": "/docs/@main/reference/cli/organizations/roles/show"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_roles_update",
+    "to": "/docs/@main/reference/cli/organizations/roles/update"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings",
+    "to": "/docs/@main/reference/cli/organizations/settings"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_set",
+    "to": "/docs/@main/reference/cli/organizations/settings/set"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_set_group-sync",
+    "to": "/docs/@main/reference/cli/organizations/settings/set/group-sync"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_set_organization-sync",
+    "to": "/docs/@main/reference/cli/organizations/settings/set/organization-sync"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_set_role-sync",
+    "to": "/docs/@main/reference/cli/organizations/settings/set/role-sync"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_set_workspace-sharing",
+    "to": "/docs/@main/reference/cli/organizations/settings/set/workspace-sharing"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_show",
+    "to": "/docs/@main/reference/cli/organizations/settings/show"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_show_group-sync",
+    "to": "/docs/@main/reference/cli/organizations/settings/show/group-sync"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_show_organization-sync",
+    "to": "/docs/@main/reference/cli/organizations/settings/show/organization-sync"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_show_role-sync",
+    "to": "/docs/@main/reference/cli/organizations/settings/show/role-sync"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_settings_show_workspace-sharing",
+    "to": "/docs/@main/reference/cli/organizations/settings/show/workspace-sharing"
+  },
+  {
+    "from": "/docs/@main/reference/cli/organizations_show",
+    "to": "/docs/@main/reference/cli/organizations/show"
+  },
+  {
+    "from": "/docs/@main/reference/cli/prebuilds_pause",
+    "to": "/docs/@main/reference/cli/prebuilds/pause"
+  },
+  {
+    "from": "/docs/@main/reference/cli/prebuilds_resume",
+    "to": "/docs/@main/reference/cli/prebuilds/resume"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_jobs",
+    "to": "/docs/@main/reference/cli/provisioner/jobs"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_jobs_cancel",
+    "to": "/docs/@main/reference/cli/provisioner/jobs/cancel"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_jobs_list",
+    "to": "/docs/@main/reference/cli/provisioner/jobs/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_keys",
+    "to": "/docs/@main/reference/cli/provisioner/keys"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_keys_create",
+    "to": "/docs/@main/reference/cli/provisioner/keys/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_keys_delete",
+    "to": "/docs/@main/reference/cli/provisioner/keys/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_keys_list",
+    "to": "/docs/@main/reference/cli/provisioner/keys/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_list",
+    "to": "/docs/@main/reference/cli/provisioner/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/provisioner_start",
+    "to": "/docs/@main/reference/cli/provisioner/start"
+  },
+  {
+    "from": "/docs/@main/reference/cli/schedule_extend",
+    "to": "/docs/@main/reference/cli/schedule/extend"
+  },
+  {
+    "from": "/docs/@main/reference/cli/schedule_show",
+    "to": "/docs/@main/reference/cli/schedule/show"
+  },
+  {
+    "from": "/docs/@main/reference/cli/schedule_start",
+    "to": "/docs/@main/reference/cli/schedule/start"
+  },
+  {
+    "from": "/docs/@main/reference/cli/schedule_stop",
+    "to": "/docs/@main/reference/cli/schedule/stop"
+  },
+  {
+    "from": "/docs/@main/reference/cli/secret_create",
+    "to": "/docs/@main/reference/cli/secret/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/secret_delete",
+    "to": "/docs/@main/reference/cli/secret/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/secret_disable",
+    "to": "/docs/@main/reference/cli/secret/disable"
+  },
+  {
+    "from": "/docs/@main/reference/cli/secret_enable",
+    "to": "/docs/@main/reference/cli/secret/enable"
+  },
+  {
+    "from": "/docs/@main/reference/cli/secret_import",
+    "to": "/docs/@main/reference/cli/secret/import"
+  },
+  {
+    "from": "/docs/@main/reference/cli/secret_list",
+    "to": "/docs/@main/reference/cli/secret/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/secret_update",
+    "to": "/docs/@main/reference/cli/secret/update"
+  },
+  {
+    "from": "/docs/@main/reference/cli/server_create-admin-user",
+    "to": "/docs/@main/reference/cli/server/create-admin-user"
+  },
+  {
+    "from": "/docs/@main/reference/cli/server_dbcrypt",
+    "to": "/docs/@main/reference/cli/server/dbcrypt"
+  },
+  {
+    "from": "/docs/@main/reference/cli/server_dbcrypt_decrypt",
+    "to": "/docs/@main/reference/cli/server/dbcrypt/decrypt"
+  },
+  {
+    "from": "/docs/@main/reference/cli/server_dbcrypt_delete",
+    "to": "/docs/@main/reference/cli/server/dbcrypt/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/server_dbcrypt_rotate",
+    "to": "/docs/@main/reference/cli/server/dbcrypt/rotate"
+  },
+  {
+    "from": "/docs/@main/reference/cli/server_fix-oidc-links",
+    "to": "/docs/@main/reference/cli/server/fix-oidc-links"
+  },
+  {
+    "from": "/docs/@main/reference/cli/server_postgres-builtin-serve",
+    "to": "/docs/@main/reference/cli/server/postgres-builtin-serve"
+  },
+  {
+    "from": "/docs/@main/reference/cli/server_postgres-builtin-url",
+    "to": "/docs/@main/reference/cli/server/postgres-builtin-url"
+  },
+  {
+    "from": "/docs/@main/reference/cli/stat_cpu",
+    "to": "/docs/@main/reference/cli/stat/cpu"
+  },
+  {
+    "from": "/docs/@main/reference/cli/stat_disk",
+    "to": "/docs/@main/reference/cli/stat/disk"
+  },
+  {
+    "from": "/docs/@main/reference/cli/stat_mem",
+    "to": "/docs/@main/reference/cli/stat/mem"
+  },
+  {
+    "from": "/docs/@main/reference/cli/state_pull",
+    "to": "/docs/@main/reference/cli/state/pull"
+  },
+  {
+    "from": "/docs/@main/reference/cli/state_push",
+    "to": "/docs/@main/reference/cli/state/push"
+  },
+  {
+    "from": "/docs/@main/reference/cli/support_bundle",
+    "to": "/docs/@main/reference/cli/support/bundle"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_archive",
+    "to": "/docs/@main/reference/cli/templates/archive"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_create",
+    "to": "/docs/@main/reference/cli/templates/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_delete",
+    "to": "/docs/@main/reference/cli/templates/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_edit",
+    "to": "/docs/@main/reference/cli/templates/edit"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_init",
+    "to": "/docs/@main/reference/cli/templates/init"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_list",
+    "to": "/docs/@main/reference/cli/templates/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_presets",
+    "to": "/docs/@main/reference/cli/templates/presets"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_presets_list",
+    "to": "/docs/@main/reference/cli/templates/presets/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_pull",
+    "to": "/docs/@main/reference/cli/templates/pull"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_push",
+    "to": "/docs/@main/reference/cli/templates/push"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_versions",
+    "to": "/docs/@main/reference/cli/templates/versions"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_versions_archive",
+    "to": "/docs/@main/reference/cli/templates/versions/archive"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_versions_list",
+    "to": "/docs/@main/reference/cli/templates/versions/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_versions_promote",
+    "to": "/docs/@main/reference/cli/templates/versions/promote"
+  },
+  {
+    "from": "/docs/@main/reference/cli/templates_versions_unarchive",
+    "to": "/docs/@main/reference/cli/templates/versions/unarchive"
+  },
+  {
+    "from": "/docs/@main/reference/cli/tokens_create",
+    "to": "/docs/@main/reference/cli/tokens/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/tokens_list",
+    "to": "/docs/@main/reference/cli/tokens/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/tokens_remove",
+    "to": "/docs/@main/reference/cli/tokens/remove"
+  },
+  {
+    "from": "/docs/@main/reference/cli/tokens_view",
+    "to": "/docs/@main/reference/cli/tokens/view"
+  },
+  {
+    "from": "/docs/@main/reference/cli/users_activate",
+    "to": "/docs/@main/reference/cli/users/activate"
+  },
+  {
+    "from": "/docs/@main/reference/cli/users_create",
+    "to": "/docs/@main/reference/cli/users/create"
+  },
+  {
+    "from": "/docs/@main/reference/cli/users_delete",
+    "to": "/docs/@main/reference/cli/users/delete"
+  },
+  {
+    "from": "/docs/@main/reference/cli/users_edit-roles",
+    "to": "/docs/@main/reference/cli/users/edit-roles"
+  },
+  {
+    "from": "/docs/@main/reference/cli/users_list",
+    "to": "/docs/@main/reference/cli/users/list"
+  },
+  {
+    "from": "/docs/@main/reference/cli/users_oidc-claims",
+    "to": "/docs/@main/reference/cli/users/oidc-claims"
+  },
+  {
+    "from": "/docs/@main/reference/cli/users_show",
+    "to": "/docs/@main/reference/cli/users/show"
+  },
+  {
+    "from": "/docs/@main/reference/cli/users_suspend",
+    "to": "/docs/@main/reference/cli/users/suspend"
+  }
+]

@@ -1,5 +1,5 @@
 import type { DocsSource } from "@coder/docs-next";
-import { stateBadgesPlugin, versionBaseUrl } from "@coder/docs-next";
+import { navTitlePlugin, stateBadgesPlugin, versionBaseUrl } from "@coder/docs-next";
 import { loader } from "fumadocs-core/source";
 
 // The generated content collections stay below the package imports. This
@@ -30,7 +30,7 @@ const byId = new Map<string, DocsSource>(
       loader({
         baseUrl: versionBaseUrl(version),
         source: collection.toFumadocsSource(),
-        plugins: [stateBadgesPlugin()],
+        plugins: [navTitlePlugin(), stateBadgesPlugin()],
       }),
     ];
   }),

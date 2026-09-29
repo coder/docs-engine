@@ -4,6 +4,7 @@ The docs sync: `syncDocSource` materializes one version's `DocSource` (the raw f
 
 Per manifest page it writes Markdown with an injected frontmatter `title`/`description`, the leading H1 stripped, inter-doc `.md` links rewritten to their routes (prefixed by an optional `baseUrl` per version), and image links pointed at their served paths.
 It also writes a per-directory `meta.json` ordering derived from the manifest, and copies every image under `publicDir` (unless `imageRemote` serves them remotely).
+Each copied image's intrinsic size comes back on `SyncResult.imageSizes`, keyed by served path, for the MDX pipeline's `imageSizes` option.
 Only pages named by the manifest are emitted, so the generated sidebar mirrors `manifest.json` exactly.
 
 With a `sourceLink` resolver the page's own repo-relative path is recorded as `source_url` frontmatter, which is what the rendered page links to as "Open in GitHub"; the route mapping renames files, so nothing downstream can reconstruct that path.
@@ -13,6 +14,31 @@ So does its `toc_depth` (an integer from 2 to 6, the deepest heading level the r
 Every `data-feature` flag a page names is also written to the page's frontmatter as `experiments: {"<flag>": "<display name>"}`, resolved against the version's `DocSource.experiments`.
 When the version has an `experiments` list, an unknown `data-feature` flag fails the sync strictly, the same as a dead link.
 When the version has no `experiments` list at all (a ref that predates `docs/experiments.json`), flag validation is skipped for that sync with a single logged warning, and `SyncResult.experimentsValidated` is `false`.
+
+## Shared content with includes
+
+A page pulls in another Markdown file with an include line:
+
+```md
+1. Install the CLI:
+
+   <include>../_includes/install-cli.md</include>
+```
+
+The sync replaces that line with the file's content before anything else runs, so headings, links, images, conditional-content markers, and every later transform treat the included text as part of the page.
+The expanded text is what the page, its Markdown twin, and `llms-full.txt` carry.
+The page's `source_url` still names the including page, since that is the file that holds the include.
+
+- The include is a line on its own holding exactly `<include>path</include>`; leading whitespace is kept on every included line, so an include inside a list item stays in the item.
+- The path is relative to the file the include is written in, like a Markdown link, and must name a `.md` file inside the synced `docs/` tree: no leading `/`, no scheme, no backslash, and no `..` that climbs out of `docs/`.
+- Includes resolve against the files the provider loaded for that version, never the filesystem, and the provider loads regular files only, so a symlink cannot point an include outside the tree.
+- Included files may include others, up to 8 deep; a cycle is an error.
+- An included file's own frontmatter is dropped, and its relative links and images are rebased so they resolve from the including page.
+- A file used only as an include should stay out of `manifest.json` (for example under `docs/_includes/`), since only manifest pages are published.
+
+An include that cannot be expanded fails the sync in strict mode, naming the file, line, and reason; with `strict: false` it is reported in `SyncResult.issues.unresolvedIncludes` and its line is blanked.
+An `<include>` in any other shape (inline in a paragraph, with attributes, split across lines) is never read: it is reported in `issues.includeElements` and stripped.
+A defect found inside included text is reported at the included file's own line, with `via` naming the page that published it.
 
 The pure logic (routing, string transforms, meta ordering) lives in `@coder/docs-transforms`; this package is the I/O orchestration around it.
 One call materializes one version, so multi-version routing builds one Fumadocs source per synced directory.

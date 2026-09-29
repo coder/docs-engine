@@ -21,6 +21,7 @@
     "assets"
   ],
   "devDependencies": {
+    "postcss": "8.5.23",
     "stylelint": "17.15.0",
     "stylelint-config-recommended": "18.0.0"
   }

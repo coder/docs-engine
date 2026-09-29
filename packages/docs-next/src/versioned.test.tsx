@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DocVersion } from "@coder/docs-config";
-import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
-import { renderToFragment } from "../test/dom.js";
-import { DocsArticle } from "./article.js";
-import { DocsShell } from "./shell.js";
-import type { DocsPageData, DocsSource } from "./types.js";
+import { docsSource, pageFile, renderInShell } from "../test/source.js";
+import type { DocsSource } from "./types.js";
 import { createVersionedDocs } from "./versioned.js";
 
 const versions: DocVersion[] = [
@@ -13,25 +10,44 @@ const versions: DocVersion[] = [
   { id: "2.19", label: "2.19", ref: "v2.19.4" },
 ];
 
-// Minimal Fumadocs loader stand-ins: only the members the factory touches
-// (`generateParams`, `getPage`, `pageTree`), cast to `DocsSource`. The factory
-// is not run against a real Next runtime, so `Page`/`generateMetadata` are only
-// asserted to exist.
-function mockSource(params: { slug: string[] }[]): DocsSource {
-  return {
-    getPage: () => undefined,
-    generateParams: () => params,
-    pageTree: { name: "", children: [] },
-  } as unknown as DocsSource;
+// One real loader per version, each with its own base URL the way the apps
+// build them.
+const sources: Record<string, DocsSource> = {
+  "2.20": docsSource([
+    pageFile("index.md"),
+    pageFile("admin/index.md", { title: "Administration" }),
+    pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+    pageFile("admin/licensing.md"),
+    pageFile("guide.md", { title: "Guide", description: "Get started.", state: ["premium"] }),
+  ]),
+  "2.19": docsSource(
+    [
+      pageFile("index.md"),
+      pageFile("admin/index.md", { title: "Administration" }),
+      pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+      pageFile("guide.md", {
+        title: "Guide",
+        description: "Get started.",
+        toc: [{ title: "Install", url: "#install", depth: 2 }],
+        state: ["premium", "beta"],
+      }),
+      pageFile("install/releases/feature-stages.md"),
+    ],
+    "/@2.19",
+  ),
+};
+const source = (id: string) => sources[id];
+
+async function renderPage(slug: string[]) {
+  const route = createVersionedDocs({ versions, source });
+  const page = await route.Page({ params: Promise.resolve({ slug }) });
+  const own = sources[slug[0] === "@2.19" ? "2.19" : "2.20"];
+  assert.ok(own);
+  return renderInShell(page, own);
 }
 
-const sources: Record<string, DocsSource> = {
-  "2.20": mockSource([{ slug: [] }, { slug: ["admin"] }]),
-  "2.19": mockSource([{ slug: [] }, { slug: ["guide"] }]),
-};
-
 test("createVersionedDocs returns the route module shape and is static by default", () => {
-  const route = createVersionedDocs({ versions, source: (id) => sources[id] });
+  const route = createVersionedDocs({ versions, source });
   assert.equal(typeof route.Page, "function");
   assert.equal(typeof route.generateStaticParams, "function");
   assert.equal(typeof route.generateMetadata, "function");
@@ -39,7 +55,7 @@ test("createVersionedDocs returns the route module shape and is static by defaul
 });
 
 test("generateStaticParams leaves mainline at the root and prefixes other versions", () => {
-  const route = createVersionedDocs({ versions, source: (id) => sources[id] });
+  const route = createVersionedDocs({ versions, source });
   const params = route.generateStaticParams().map((param) => param.slug.join("/"));
   assert.ok(params.includes("")); // mainline home, unprefixed
   assert.ok(params.includes("admin")); // mainline page, unprefixed
@@ -48,14 +64,7 @@ test("generateStaticParams leaves mainline at the root and prefixes other versio
 });
 
 test("a page's metadata links its markdown twin under the version's own prefix", async () => {
-  const page = { slugs: ["guide"], data: { title: "Guide", description: "Get started." } };
-  const withPage = (id: string) =>
-    ({ ...sources[id], getPage: () => page }) as unknown as DocsSource;
-  const route = createVersionedDocs({
-    versions,
-    source: withPage,
-    assetBasePath: "/beta-docs",
-  });
+  const route = createVersionedDocs({ versions, source, assetBasePath: "/beta-docs" });
   const archived = await route.generateMetadata({
     params: Promise.resolve({ slug: ["@2.19", "guide"] }),
   });
@@ -65,47 +74,30 @@ test("a page's metadata links its markdown twin under the version's own prefix",
   assert.equal(latest.alternates?.types?.["text/markdown"], "/beta-docs/guide.md");
 });
 
-test("a versioned page renders through the same DocsArticle as an unversioned one", async () => {
-  const page = {
-    slugs: ["guide"],
-    data: { title: "Guide", description: "Get started.", toc: [] },
-  };
-  const withPage = (id: string) =>
-    ({ ...sources[id], getPage: () => page }) as unknown as DocsSource;
-  const route = createVersionedDocs({ versions, source: withPage });
-  const element = (await route.Page({ params: Promise.resolve({ slug: ["@2.19", "guide"] }) })) as {
-    type: unknown;
-    props: { page?: unknown };
-  };
-  assert.equal(element.type, DocsArticle);
-  assert.equal(element.props.page, page.data);
+test("a versioned page renders its own version's title, description, TOC and body", async () => {
+  const root = await renderPage(["@2.19", "guide"]);
+  const article = root.querySelector("#nd-page");
+  assert.ok(article, "the page renders as Fumadocs' docs page");
+  assert.equal(article.querySelector("h1")?.textContent, "Guide");
+  assert.match(article.textContent ?? "", /Get started\./);
+  assert.deepEqual(
+    [...article.querySelectorAll("[data-inline-toc] a")].map((a) => a.getAttribute("href")),
+    ["#install"],
+    "the 2.19 page's TOC, which the 2.20 page does not have",
+  );
+  assert.equal(article.querySelector("[data-toc-popover]"), null);
+  assert.equal(article.querySelector(".prose p")?.textContent, "page content");
 });
 
 test("server mode enables dynamicParams for on-demand refs", () => {
-  const route = createVersionedDocs({ versions, source: (id) => sources[id], mode: "server" });
+  const route = createVersionedDocs({ versions, source, mode: "server" });
   assert.equal(route.dynamicParams, true);
 });
-
-// A two-page tree, so the card's badge has a parent title to read: the
-// factory asks the version's own source for every slug prefix.
-const tree: Record<string, { slugs: string[]; data: { title: string; description?: string } }> = {
-  admin: { slugs: ["admin"], data: { title: "Administration" } },
-  "admin/users": {
-    slugs: ["admin", "users"],
-    data: { title: "Users", description: "Manage users." },
-  },
-};
-
-const treeSource = (id: string) =>
-  ({
-    ...sources[id],
-    getPage: (slug: string[] = []) => tree[slug.join("/")],
-  }) as unknown as DocsSource;
 
 test("a page's metadata carries the card an image endpoint turns on", async () => {
   const route = createVersionedDocs({
     versions,
-    source: treeSource,
+    source,
     assetBasePath: "/beta-docs",
     openGraph: {
       imageEndpoint: "https://example.test/og",
@@ -127,7 +119,7 @@ test("a page's metadata carries the card an image endpoint turns on", async () =
 });
 
 test("a page carries no card tags when no image endpoint is configured", async () => {
-  const route = createVersionedDocs({ versions, source: treeSource });
+  const route = createVersionedDocs({ versions, source });
   const metadata = await route.generateMetadata({
     params: Promise.resolve({ slug: ["admin", "users"] }),
   });
@@ -135,39 +127,8 @@ test("a page carries no card tags when no image endpoint is configured", async (
   assert.ok(!("twitter" in metadata), "expected no twitter key");
 });
 
-// One real loader per version, each with its own base URL the way the apps
-// build them. The rendered page (inside the shell, whose layout contexts
-// `DocsPage` needs) is parsed by the jsdom test/jsdom-setup.mjs installs.
-type Files = VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[];
-const body = () => <p>page content</p>;
-const pageFile = (path: string, state?: string[]): Files[number] => ({
-  type: "page",
-  path,
-  data: { title: path, body, toc: [], state },
-});
-const stateSources: Record<string, DocsSource> = {
-  "2.20": loader({
-    baseUrl: "/",
-    source: { files: [pageFile("guide.md", ["premium"]), pageFile("admin/licensing.md")] },
-  }),
-  "2.19": loader({
-    baseUrl: "/@2.19",
-    source: {
-      files: [
-        pageFile("guide.md", ["premium", "beta"]),
-        pageFile("install/releases/feature-stages.md"),
-      ],
-    },
-  }),
-};
-
 async function titlePills(slug: string[]) {
-  const route = createVersionedDocs({ versions, source: (id) => stateSources[id] });
-  const page = await route.Page({ params: Promise.resolve({ slug }) });
-  const source = stateSources[slug[0] === "@2.19" ? "2.19" : "2.20"];
-  assert.ok(source);
-  const root = renderToFragment(<DocsShell source={source}>{page}</DocsShell>);
-  const pills = root.querySelector("h1")?.nextElementSibling;
+  const pills = (await renderPage(slug)).querySelector("h1")?.nextElementSibling;
   assert.equal(pills?.getAttribute("data-state-pills"), "title");
   return pills;
 }

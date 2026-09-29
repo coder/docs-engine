@@ -39,6 +39,11 @@ A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest releas
 
 The living refs (the latest release and the development branch) sync strict: any content defect fails the build.
 Historical releases cannot be patched, so they sync leniently, with every defect printed in the build log (v2.36.4 carries one dead style-guide link, for example).
+A lenient release also parses its `manifest.json` leniently: a malformed sidebar entry is dropped and printed as `invalidManifestNodes` instead of failing the build.
+The policy is `resolveVersionPipeline` in `@coder/docs-config`, and a version's `pipeline` field overrides it.
+
+The `historical-sync` workflow syncs the newest tag on the oldest supported line (the reconciler's support-matrix floor) every day, so an engine change that breaks historical content fails there before a publish does.
+It runs on a schedule or by hand, not on pull requests, because the floor is read from the publishing manifest.
 
 ## Markdown twins and llms.txt
 
@@ -234,7 +239,7 @@ With the variable set to `true`, the publish job reads the manifest before uploa
 The storage layout does not change: every prefix still holds a full copy of its version, so the router, cleanup, and rollback are untouched.
 A missing record, a failed manifest read, or a failed copy falls back to a plain upload, and the "Upload to the archive" step's log line reports how many objects were copied and how many megabytes were sent.
 
-Two settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
+Three settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
 
 - `vars.DOCS_BASE_PATH` (`/beta-docs`), a repository variable.
   Scoping it to the environment by mistake makes the two jobs disagree — `build` lays the archive out under `""` while `publish` reads back under `/beta-docs` — and `publish:verify` fails loudly against the wrong prefix, so there is no bad publish, just a confusing one.
@@ -243,6 +248,10 @@ Two settings must instead be **repository**-level, never environment-scoped, bec
   What is enforced is only the unset case: `publish-version.yml` refuses to run with an empty `DOCS_BASE_PATH`.
   A non-empty value that disagrees with the router is caught by step 1 of the cutover checklist below and nowhere else, so keep the two in step whenever either changes.
 - `secrets.DOCS_ENGINE_READ_TOKEN`, a repository secret, needed only once this repository is private.
+- `vars.DOCS_SEMANTIC_SEARCH`, a repository variable, optional.
+  Set to `1`, the `build` job builds the semantic search index and turns on the hybrid search dialog; unset, published versions keep keyword search only.
+  It takes effect on each version's next publish.
+  PR previews on the `coder-docs` project set it in `apps/docs/vercel.json` instead.
   It is optional today: both jobs fall back to `github.token` when it is unset.
 
 ### First publish
@@ -427,20 +436,26 @@ Unpause the project only after that setting is on `main`, or the next push to `m
 
 ## Accessibility pass
 
-`scripts/a11y-axe.mjs` serves a built `out/` on a local port and runs axe-core with the WCAG 2.2 A and AA tags over a few fixture pages (`/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`), once with the browser in light mode and once in dark.
-It fails on any violation not listed in `.github/a11y-allowlist.json`, where each entry is `pr-<number> axe <mode> <page> <rule>` and the number is the open pull request that fixes it.
+`scripts/a11y-axe.mjs` serves a built `out/` on a local port and runs axe-core with the WCAG 2.0 to 2.2 A and AA tags over the fixture pages, once with the browser in light mode and once in dark.
+The pages are `/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`, and the `/authoring` section, whose pages carry tabs (with labels of several words), fenced code in several languages with comments, a wide table and a table with an empty header cell, every callout type, feature-state pills, and an image with alt text.
+Two of them, `/` and `/authoring/tables`, are also scanned at a 390px mobile viewport with touch, in both modes, as `mobile-light` and `mobile-dark`.
 
-Playwright and axe-core are optional and not declared dependencies, so CI does not run this pass yet.
-Install both once per machine, build the fixture, then run it:
+It fails on any WCAG violation not listed in `.github/a11y-allowlist.json`.
+Each entry is `<owner> axe <mode> <page> <rule>`, where the owner is `pr-<number>` for the open pull request that fixes it, or `tracked-<topic>` for a known failure whose fix has no pull request yet.
+It prints an entry that no longer matches as stale, so it can be removed.
+axe's best-practice rules are reported on their own `best-practice` lines and never fail the run.
+
+CI runs the pass on every pull request in the `axe accessibility pass` job, so new UI must pass it, or its failure must be allowlisted under an owner as above.
+To run it locally, install Chromium once per machine, build the fixture, then run the pass:
 
 ```sh
-pnpm add -D playwright axe-core && pnpm exec playwright install chromium
-pnpm --filter @coder/docs-site test:e2e:stitch
+pnpm --filter @coder/docs-site exec playwright install chromium
+pnpm turbo run build --filter=@coder/docs-site
 pnpm --filter @coder/docs-site a11y:axe
 ```
 
-`--pages </a,/b>` picks other pages, `--out <dir>` another export, `--chromium <path>` (or `A11Y_CHROMIUM`) a specific browser, and `--axe <path to axe.min.js>` (or `AXE_CORE_PATH`) an axe build outside `node_modules`.
-`A11Y_PLAYWRIGHT` names a Playwright module to import when it is installed somewhere other than this workspace.
+`--pages </a,/b>` picks other pages, `--mobile-pages </a,/b>` other mobile pages (an empty value skips the mobile scans), `--out <dir>` another export, `--chromium <path>` (or `A11Y_CHROMIUM`) a specific browser, and `--axe <path to axe.min.js>` (or `AXE_CORE_PATH`) an axe build outside `node_modules`.
+`A11Y_PLAYWRIGHT` names a Playwright module to import instead of the workspace's own.
 
 ## URL and anchor parity
 

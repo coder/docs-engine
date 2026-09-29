@@ -4,8 +4,8 @@ import { posix } from "node:path";
 import { IMAGE_EXTENSIONS } from "@coder/docs-config";
 import { frontmatter as parseYamlFrontmatter } from "fumadocs-core/content/md/frontmatter";
 import {
-  isRawTextElement,
   PLAINTEXT_ELEMENT,
+  isRawTextElement,
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
 
@@ -28,7 +28,7 @@ export function slugSegment(seg: string): string {
   const s = seg
     .replace(/\.md$/i, "")
     .replace(/[^a-zA-Z0-9_]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-|-$/g, "");
   return s || "page";
 }
 
@@ -55,8 +55,16 @@ interface FenceState {
   markerLen: number;
 }
 
+interface FenceMatch {
+  indent: string;
+  marker: string;
+  space: string;
+  info: string;
+  rest: string;
+}
+
 interface FenceScan {
-  match: RegExpExecArray | null;
+  match: FenceMatch | null;
   opening: boolean;
   next: FenceState;
 }
@@ -68,7 +76,7 @@ interface StepResult {
   delim: boolean;
   opening: boolean;
   quotedDelim: boolean;
-  match: RegExpExecArray | null;
+  match: FenceMatch | null;
 }
 
 interface LineInfo {
@@ -78,15 +86,32 @@ interface LineInfo {
   delim: boolean;
   opening: boolean;
   quoted: boolean;
-  match: RegExpExecArray | null;
+  match: FenceMatch | null;
 }
 
 // Track fenced-code state one line at a time; stepFence adds blockquote awareness.
+// Split a fence line into indent, marker, space, info word and rest, one
+// unambiguous run at a time so the scan stays linear.
+function matchFence(line: string): FenceMatch | null {
+  const open = /^(\s*)(```+|~~~+)/.exec(line);
+  if (!open) return null;
+  const afterMarker = line.slice(open[0].length);
+  const space = (/^\s*/.exec(afterMarker) as RegExpExecArray)[0];
+  const afterSpace = afterMarker.slice(space.length);
+  const info = (/^[^\s`]*/.exec(afterSpace) as RegExpExecArray)[0];
+  const rest = afterSpace.slice(info.length);
+  // A trailing \r (a line split on \n alone still carries it) is not a cut;
+  // any other line terminator inside rest means the info word isn't real.
+  const restBeforeCr = rest.endsWith("\r") ? rest.slice(0, -1) : rest;
+  if (/[\n\r\u2028\u2029]/.test(restBeforeCr)) return null;
+  return { indent: open[1] as string, marker: open[2] as string, space, info, rest };
+}
+
 function fenceScan(line: string, state: FenceState): FenceScan {
-  const match = /^(\s*)(```+|~~~+)(\s*)([^\s`]*)(.*)$/.exec(line);
+  const match = matchFence(line);
   if (!match) return { match: null, opening: false, next: state };
   if (!state.inFence) {
-    const marker = match[2] as string;
+    const marker = match.marker;
     return {
       match,
       opening: true,
@@ -94,8 +119,8 @@ function fenceScan(line: string, state: FenceState): FenceScan {
     };
   }
   // CommonMark close: same marker char, run at least as long as the opener, no info string.
-  const marker = match[2] as string;
-  if (marker[0] === state.marker && marker.length >= state.markerLen && !match[4]) {
+  const marker = match.marker;
+  if (marker[0] === state.marker && marker.length >= state.markerLen && !match.info) {
     return {
       match,
       opening: false,
@@ -253,10 +278,10 @@ function mapProseLinesOutsideHtml(content: string, cb: (line: string) => string)
 // Lowercase and alias opening code-fence language labels for a strict highlighter.
 export function normalizeFences(content: string): string {
   return mapLines(content, (line, info) => {
-    if (info.delim && info.opening && !info.quoted && info.match && info.match[4]) {
+    if (info.delim && info.opening && !info.quoted && info.match?.info) {
       const m = info.match;
-      const lower = (m[4] as string).toLowerCase();
-      return `${m[1] as string}${m[2] as string}${LANG_ALIAS[lower] || lower}${m[5] as string}`;
+      const lower = m.info.toLowerCase();
+      return `${m.indent}${m.marker}${LANG_ALIAS[lower] || lower}${m.rest}`;
     }
     return line;
   });
@@ -264,12 +289,39 @@ export function normalizeFences(content: string): string {
 
 // Rewrite Coder "## Step N: Title" headings into Fumadocs' "## Title [step]" form.
 export function normalizeStepHeadings(content: string): string {
-  const stepHeading = /^(#{1,6})[ \t]+Step[ \t]+\d+:[ \t]*(.*?)[ \t]*$/i;
+  const stepHeading = /^(#{1,6})[ \t]+Step[ \t]+\d+:(.*)$/i;
   return mapLines(content, (line, info) => {
     if (!info.prose) return line;
     const m = stepHeading.exec(line);
-    return m ? `${m[1]} ${m[2]} [step]` : line;
+    return m ? `${m[1]} ${(m[2] as string).trim()} [step]` : line;
   });
+}
+
+/** One `<include>path</include>` line found by `findIncludeDirectives`. */
+export interface IncludeDirective {
+  /** 0-based line index. */
+  index: number;
+  /** Leading whitespace, so an include inside a list item stays in the item. */
+  indent: string;
+  target: string;
+}
+
+const INCLUDE_DIRECTIVE = /^([ \t]*)<include>([^<>]*)<\/include>[ \t]*$/;
+
+// The include lines the docs sync expands: a whole line holding exactly
+// `<include>path</include>`, outside fenced code and HTML comments, at or after
+// line `from`. Anything else shaped like an include is left for scanHtmlContent.
+export function findIncludeDirectives(content: string, from = 0): IncludeDirective[] {
+  const found: IncludeDirective[] = [];
+  mapLines(stripHtmlComments(content).content, (line, info) => {
+    if (info.prose && info.index >= from) {
+      const m = INCLUDE_DIRECTIVE.exec(line);
+      if (m)
+        found.push({ index: info.index, indent: m[1] as string, target: (m[2] as string).trim() });
+    }
+    return line;
+  });
+  return found;
 }
 
 // Strip HTML comments outside fenced and inline code, preserving line count.

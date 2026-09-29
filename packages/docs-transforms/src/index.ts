@@ -19,13 +19,14 @@ export {
   escapeCurlyBraces,
   selfCloseVoidElements,
   scanHtmlContent,
+  findIncludeDirectives,
   parseFrontmatter,
   FrontmatterError,
   extractTitle,
   rewriteTarget,
   rewriteContent,
 } from "./transform.js";
-export type { HtmlScanResult, RewriteContext } from "./transform.js";
+export type { HtmlScanResult, IncludeDirective, RewriteContext } from "./transform.js";
 
 export {
   buildDirRoutes,
@@ -46,8 +47,7 @@ export { divDelta, splitAtClosingDiv } from "./mdx-plugins/html-delimiters.js";
 export { findConditionalMarkerDefects, findFeatureFlags } from "./conditional-markers.js";
 export type { ConditionalMarkerDefect } from "./conditional-markers.js";
 
-export { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
-export type { HastNode } from "./mdx-plugins/rehype-step-toc-numbers.js";
+export type { HastNode } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 
 export {
   rehypeSanitizeCoderDocs,

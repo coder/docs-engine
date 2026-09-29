@@ -35,7 +35,7 @@ export function HomeLink({ href, className }: { href: string; className?: string
       href={href}
       rel="noreferrer noopener"
       data-home-link=""
-      className={`self-start hover:text-fd-accent-foreground ${className ?? ""}`.trim()}
+      className={`inline-flex min-h-6 items-center self-start hover:text-fd-accent-foreground ${className ?? ""}`.trim()}
     >
       {homeLinkLabel(href)}
       <span className="sr-only"> (opens the main site)</span>

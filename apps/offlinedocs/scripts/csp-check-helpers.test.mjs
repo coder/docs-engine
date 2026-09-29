@@ -36,6 +36,14 @@ test("extractScripts finds an inline script body and a src script separately", (
   ]);
 });
 
+test("extractScripts accepts the end-tag spellings a browser accepts", () => {
+  assert.deepEqual(extractScripts("<script>a()</script >"), [{ type: "inline", body: "a()" }]);
+  assert.deepEqual(extractScripts("<script>b()</SCRIPT\n foo>"), [{ type: "inline", body: "b()" }]);
+  assert.deepEqual(extractScripts("<script>c()</scripts></script>"), [
+    { type: "inline", body: "c()</scripts>" },
+  ]);
+});
+
 test("extractScripts captures the exact inline body, including whitespace, for hashing", () => {
   const html = "<script>\n  const x = 1;\n</script>";
   const scripts = extractScripts(html);

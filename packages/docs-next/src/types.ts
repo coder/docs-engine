@@ -41,6 +41,17 @@ export interface DocsPageData extends PageData {
    * the known values by `coderPageSchema`. Optional: most pages have none.
    */
   state?: string[];
+  /**
+   * The page's tree label (sidebar, breadcrumbs, prev/next footer), when it
+   * differs from `title`. The sync writes this only when the manifest node's
+   * own title is itself a code title (`` `disable` ``, see `isCodeTitle` in
+   * `@coder/docs-config`) and differs from the page's title (`` `coder
+   * oauth2-provider dcr disable` ``): the CLI reference hierarchy's leaf
+   * pages, whose title is their full command but whose tree label is only
+   * their own name. `navTitlePlugin` in `@coder/docs-next` reads this.
+   * Optional: most pages have none, and keep `title` as their tree label too.
+   */
+  nav_title?: string;
 }
 
 /**

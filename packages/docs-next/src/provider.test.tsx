@@ -1,24 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Experimental, Premium, PremiumCallout } from "@coder/docs-ui";
-import type { ReactNode } from "react";
+import type { RootProvider } from "fumadocs-ui/provider/next";
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { renderToFragment } from "../test/dom.js";
 import { DocsProvider } from "./provider.js";
 
 // A stand-in for the fumadocs RootProvider that records the props it receives
 // instead of wiring up real search/theme context, so the embed-seam tests
 // below assert on what `DocsProvider` forwards rather than on fumadocs
 // internals. Rendered in place of the default provider via `options.provider`.
-// Typed with just the fields `DocsProvider` forwards (not `Record<string,
-// unknown>`): a real `RootProviderProps` has no index signature, so it isn't
-// assignable to a `Record`-shaped parameter, only to a type naming its fields.
-interface StubProviderProps {
-  children?: ReactNode;
-  search?: unknown;
-  theme?: unknown;
-}
-const captured: { props?: Omit<StubProviderProps, "children"> } = {};
-function StubProvider({ children, ...props }: StubProviderProps) {
+type RootProviderProps = ComponentProps<typeof RootProvider>;
+const captured: { props?: Omit<RootProviderProps, "children"> } = {};
+function StubProvider({ children, ...props }: RootProviderProps) {
   captured.props = props;
   return <div data-stub-provider="true">{children}</div>;
 }
@@ -30,7 +25,7 @@ function StubProvider({ children, ...props }: StubProviderProps) {
 // through a function with an explicit return type sidesteps that: the
 // function's own flow analysis starts fresh, unaffected by the caller's
 // narrowing.
-function getCaptured(): Omit<StubProviderProps, "children"> | undefined {
+function getCaptured(): Omit<RootProviderProps, "children"> | undefined {
   return captured.props;
 }
 
@@ -39,7 +34,7 @@ function getCaptured(): Omit<StubProviderProps, "children"> | undefined {
 // through to the annotation components, and the default is fail-closed.
 
 test("DocsProvider with a static premium context hides the Premium callout", () => {
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsProvider context={{ license: "premium", features: {}, vars: {} }}>
       <Premium>
         <PremiumCallout>callout</PremiumCallout>
@@ -47,12 +42,12 @@ test("DocsProvider with a static premium context hides the Premium callout", () 
       </Premium>
     </DocsProvider>,
   );
-  assert.doesNotMatch(out, /callout/);
-  assert.match(out, /body/);
+  assert.ok(!out.textContent?.includes("callout"));
+  assert.ok(out.textContent?.includes("body"));
 });
 
 test("DocsProvider defaults to the fail-closed context", () => {
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsProvider>
       <Premium>
         <PremiumCallout>callout</PremiumCallout>
@@ -63,15 +58,15 @@ test("DocsProvider defaults to the fail-closed context", () => {
       </Experimental>
     </DocsProvider>,
   );
-  assert.match(out, /callout/);
-  assert.match(out, /body/);
-  assert.doesNotMatch(out, /experimentbody/);
+  assert.ok(out.textContent?.includes("callout"));
+  assert.ok(out.textContent?.includes("body"));
+  assert.ok(!out.textContent?.includes("experimentbody"));
 });
 
 test("DocsProvider with a fetcher renders the Premium callout in static output", () => {
   // The fetch resolves only in the browser; the prerendered HTML must carry the
   // closed (unresolved) state.
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsProvider context={{ fetch: () => Promise.reject(new Error("not in SSR")) }}>
       <Premium>
         <PremiumCallout>callout</PremiumCallout>
@@ -79,8 +74,8 @@ test("DocsProvider with a fetcher renders the Premium callout in static output",
       </Premium>
     </DocsProvider>,
   );
-  assert.match(out, /callout/);
-  assert.match(out, /body/);
+  assert.ok(out.textContent?.includes("callout"));
+  assert.ok(out.textContent?.includes("body"));
 });
 
 // Embed seam (`options`): defaults unchanged, and each field reaches the
@@ -96,7 +91,9 @@ test("DocsProvider with no search/theme options forwards the same search config 
     </DocsProvider>,
   );
   assert.ok(getCaptured(), "expected the stub provider to render");
-  assert.deepEqual(getCaptured()?.search, { options: { type: "static" } });
+  const search = getCaptured()?.search as { SearchDialog?: unknown; options?: unknown };
+  assert.deepEqual(Object.keys(search).sort(), ["SearchDialog", "options"]);
+  assert.deepEqual(search.options, { type: "static" });
   assert.ok(!("theme" in (getCaptured() ?? {})), "theme should be omitted, not undefined");
 });
 
@@ -108,10 +105,10 @@ test("options.search.enabled and hotKey reach the provider's search prop", () =>
       <span>content</span>
     </DocsProvider>,
   );
-  assert.equal((getCaptured()?.search as { enabled?: boolean })?.enabled, false);
-  assert.deepEqual((getCaptured()?.search as { hotKey?: unknown })?.hotKey, hotKey);
+  assert.equal(getCaptured()?.search?.enabled, false);
+  assert.deepEqual(getCaptured()?.search?.hotKey, hotKey);
   // `options.type` stays `"static"` regardless of the other search fields.
-  assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, {
+  assert.deepEqual(getCaptured()?.search?.options, {
     type: "static",
   });
 });
@@ -127,7 +124,7 @@ test("options.search.from reaches the static search client's index URL", () => {
       <span>content</span>
     </DocsProvider>,
   );
-  assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, {
+  assert.deepEqual(getCaptured()?.search?.options, {
     type: "static",
     api: "/embed/api/search",
   });
@@ -146,11 +143,21 @@ test("options.theme reaches the provider's theme prop verbatim", () => {
 
 test("options.provider replaces the default fumadocs RootProvider", () => {
   captured.props = undefined;
-  const out = renderToStaticMarkup(
+  const out = renderToFragment(
     <DocsProvider options={{ provider: StubProvider }}>
       <span>content</span>
     </DocsProvider>,
   );
   assert.ok(getCaptured(), "expected the stub provider to render instead of RootProvider");
-  assert.match(out, /data-stub-provider="true"/);
+  assert.equal(out.querySelector("[data-stub-provider='true']")?.textContent, "content");
+});
+
+test("options.search.hybrid swaps in the hybrid search dialog", () => {
+  renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider, search: { hybrid: true } }}>
+      <span />
+    </DocsProvider>,
+  );
+  assert.ok((getCaptured()?.search as { SearchDialog?: unknown })?.SearchDialog);
+  assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, { type: "static" });
 });

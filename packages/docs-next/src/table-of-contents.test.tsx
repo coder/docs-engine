@@ -66,19 +66,6 @@ const headingTops: Record<string, number> = {
   support: 3950,
 };
 
-// Fumadocs' TOC provider observes the headings with an IntersectionObserver
-// (unused by this list, which follows the scroll position instead); jsdom has
-// neither it nor Element.scrollTo, which the list uses to keep its current
-// entry in view.
-class IntersectionObserverStub {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-globalThis.IntersectionObserver ??=
-  IntersectionObserverStub as unknown as typeof IntersectionObserver;
-window.Element.prototype.scrollTo ??= () => {};
-
 /** Mounts the list over the stand-in page and returns a scroller and a reader. */
 async function mountList() {
   let scrollY = 0;
@@ -126,6 +113,11 @@ async function mountList() {
       [...mount.querySelectorAll<HTMLAnchorElement>("#nd-toc a[data-active='true']")].map((a) =>
         a.getAttribute("href"),
       ),
+    current: () =>
+      [...mount.querySelectorAll<HTMLAnchorElement>("#nd-toc a[aria-current]")].map(
+        (a) => `${a.getAttribute("href")} ${a.getAttribute("aria-current")}`,
+      ),
+    nav: () => mount.querySelector("nav#nd-toc"),
     entries: () =>
       [...mount.querySelectorAll<HTMLAnchorElement>("#nd-toc a[href^='#']")].map((a) =>
         a.getAttribute("href"),
@@ -181,5 +173,52 @@ test("a click on an entry that lands at the bottom highlights that entry, not th
   assert.deepEqual(list.active(), ["#configure"]);
   await list.scrollTo(3200);
   assert.deepEqual(list.active(), ["#flags"]);
+  await list.unmount();
+});
+
+test("under reduced motion, the list scrolls instantly instead of smoothly", async () => {
+  const calls: ScrollToOptions[] = [];
+  const originalScrollTo = window.Element.prototype.scrollTo;
+  function stubScrollTo(options?: ScrollToOptions): void;
+  function stubScrollTo(x: number, y: number): void;
+  function stubScrollTo(x?: number | ScrollToOptions): void {
+    if (x && typeof x === "object") calls.push(x);
+  }
+  window.Element.prototype.scrollTo = stubScrollTo;
+  document.documentElement.setAttribute("data-motion", "reduced");
+  try {
+    const list = await mountList();
+    calls.length = 0; // drop the initial, always-instant call
+    await list.scrollTo(1500);
+    assert.ok(calls.length > 0, "the active entry change scrolled the list");
+    assert.equal(calls.at(-1)?.behavior, "instant");
+    await list.unmount();
+  } finally {
+    document.documentElement.removeAttribute("data-motion");
+    window.Element.prototype.scrollTo = originalScrollTo;
+  }
+});
+
+test("the list is the On this page navigation, with the heading text inside it", async () => {
+  const list = await mountList();
+  const nav = list.nav();
+  assert.equal(nav?.getAttribute("aria-label"), "On this page");
+  assert.equal(nav?.querySelector("#toc-title")?.textContent, "On this page");
+  assert.equal(nav?.querySelectorAll("a[href^='#']").length, toc.length);
+  await list.unmount();
+});
+
+test("aria-current marks the highlighted entry and moves with it", async () => {
+  const list = await mountList();
+  assert.deepEqual(list.current(), [], "nothing is current before the first heading");
+  await list.scrollTo(900);
+  assert.deepEqual(list.current(), ["#install true"]);
+  await list.scrollTo(1500);
+  assert.deepEqual(list.current(), ["#configure true"]);
+  await list.scrollTo(3200);
+  await list.click("flags");
+  assert.deepEqual(list.current(), ["#flags true"]);
+  await list.scrollTo(0);
+  assert.deepEqual(list.current(), []);
   await list.unmount();
 });

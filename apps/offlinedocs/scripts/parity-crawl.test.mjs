@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { pageDeltas, parseLimit, parseOutDir, routes } from "./parity-crawl.mjs";
+import { h1Of, pageDeltas, parseLimit, parseOutDir, routes, titleOf } from "./parity-crawl.mjs";
 
 const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "parity-crawl.mjs");
 const run = promisify(execFile);
@@ -64,6 +64,17 @@ test("pageDeltas reports h1 and title drift and matches identical pages", () => 
   ]);
   // A side with no title (or h1) is not a delta.
   assert.deepEqual(pageDeltas("r", "<h1>H</h1>", pageHtml("T", "H")), []);
+});
+
+test("h1Of and titleOf read the text a browser shows, not the raw markup", () => {
+  assert.equal(h1Of('<h1 class="x">Install <code>coder</code>\n  CLI</h1>'), "Install coder CLI");
+  // An attribute value containing ">" ended the old tag-stripping pattern early.
+  assert.equal(h1Of('<h1 data-note="a > b">Heading</h1>'), "Heading");
+  // A tag split across a comment survived the old single-pass strip.
+  assert.equal(h1Of("<h1><scr<!-- -->ipt>Text</h1>"), "ipt>Text");
+  assert.equal(titleOf("<title>Tips &amp; tricks | Coder</title>"), "Tips & tricks | Coder");
+  assert.equal(h1Of("<p>No heading</p>"), null);
+  assert.equal(h1Of("<h1>  </h1>"), null);
 });
 
 test("the crawl exits nonzero when zero routes would be compared", async () => {

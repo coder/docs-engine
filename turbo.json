@@ -71,18 +71,20 @@
         "DOCS_SITE_URL",
         "DOCS_HOME_URL",
         "VERCEL_ENV",
-        "VERCEL_URL"
+        "VERCEL_URL",
+        "DOCS_SEMANTIC_SEARCH"
       ],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "@coder/offlinedocs#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF"],
+      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_SEMANTIC_SEARCH"],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "@coder/docs-router#build": {
       "dependsOn": ["^build"],
+      "env": ["ROUTER_BASE_PATH"],
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "@coder/docs-site#typecheck": {

@@ -1,0 +1,97 @@
+# Sync the oldest supported coder/coder release (the newest tag on the
+# reconciler's support-matrix floor) through today's engine, so a pipeline
+# change that breaks historical content shows up before a publish does.
+# Scheduled and manual only: the floor lives in the docs-publish manifest,
+# whose credentials pull requests do not get.
+name: historical-sync
+
+on:
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+    inputs:
+      floor:
+        description: Line to check, as X.Y (empty reads the support matrix)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  floor:
+    if: ${{ !inputs.floor }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: docs-publish
+    outputs:
+      floor: ${{ steps.floor.outputs.floor }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install and build the packages
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm turbo run build --filter='./packages/*'
+      - name: Read the support-matrix floor
+        id: floor
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+        run: |
+          set -euo pipefail
+          pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
+          floor=$(cd apps/docs && node --import tsx scripts/historical-ref.mjs floor < "$RUNNER_TEMP/manifest.json")
+          echo "floor=$floor" >> "$GITHUB_OUTPUT"
+
+  sync:
+    needs: floor
+    if: ${{ always() && (needs.floor.result == 'success' || needs.floor.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install and build the packages
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm turbo run build --filter='./packages/*'
+      - name: Resolve the floor's newest release tag
+        id: ref
+        env:
+          FLOOR: ${{ inputs.floor || needs.floor.outputs.floor }}
+        run: |
+          set -euo pipefail
+          [[ "$FLOOR" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "floor must be X.Y, got '$FLOOR'" >&2; exit 1; }
+          git ls-remote --tags https://github.com/coder/coder.git > "$RUNNER_TEMP/refs.txt"
+          tag=$(cd apps/docs && node --import tsx scripts/historical-ref.mjs ref "$RUNNER_TEMP/refs.txt" "$FLOOR")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Checking $tag (floor $FLOOR)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check out the floor's docs
+        env:
+          TAG: ${{ steps.ref.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --branch "$TAG" --filter=blob:none --sparse https://github.com/coder/coder.git "$RUNNER_TEMP/coder"
+          git -C "$RUNNER_TEMP/coder" sparse-checkout set docs
+      - name: Sync it with the default historical pipeline
+        env:
+          TAG: ${{ steps.ref.outputs.tag }}
+        run: |
+          set -euo pipefail
+          export DOCS_VERSION_ID="${TAG#v}" DOCS_VERSION_REF="$TAG"
+          export DOCS_ROOT="$RUNNER_TEMP/coder/docs" DOCS_SOURCE_REPO=https://github.com/coder/coder
+          pnpm --filter @coder/docs-site sync

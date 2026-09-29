@@ -1,25 +1,26 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 
 import { divDelta } from "./mdx-plugins/html-delimiters.js";
 import {
-  slugSegment,
-  isIndexFile,
-  normalizeManifestPath,
-  titleCase,
-  lastSeg,
-  normalizeFences,
-  normalizeStepHeadings,
-  stripHtmlComments,
-  normalizeAngleBrackets,
-  escapeCurlyBraces,
-  selfCloseVoidElements,
-  scanHtmlContent,
-  extractTitle,
   FrontmatterError,
+  escapeCurlyBraces,
+  extractTitle,
+  findIncludeDirectives,
+  isIndexFile,
+  lastSeg,
+  normalizeAngleBrackets,
+  normalizeFences,
+  normalizeManifestPath,
+  normalizeStepHeadings,
   parseFrontmatter,
-  rewriteTarget,
   rewriteContent,
+  rewriteTarget,
+  scanHtmlContent,
+  selfCloseVoidElements,
+  slugSegment,
+  stripHtmlComments,
+  titleCase,
 } from "./transform.js";
 
 test("slugSegment preserves case, strips .md, and dashes separators", () => {
@@ -34,6 +35,7 @@ test("slugSegment preserves case, strips .md, and dashes separators", () => {
   assert.equal(slugSegment("tokens_create.md"), "tokens_create");
   assert.equal(slugSegment("A B/C"), "A-B-C");
   assert.equal(slugSegment("---"), "page");
+  assert.equal(slugSegment("--a b--"), "a-b");
   assert.equal(slugSegment(""), "page");
 });
 
@@ -71,9 +73,40 @@ test("normalizeFences maps language aliases and lowercases the info string", () 
   assert.equal(normalizeFences("~~~Bash\n~~~"), "~~~bash\n~~~");
 });
 
+const elapsedMs = (fn: () => unknown): number => {
+  const start = performance.now();
+  fn();
+  return performance.now() - start;
+};
+
+test("line regexes stay linear on pathological input", () => {
+  assert.ok(elapsedMs(() => slugSegment(`a${"-a".repeat(50_000)}-`)) < 500);
+  assert.ok(elapsedMs(() => normalizeFences(`\`\`\`${" ".repeat(50_000)}x\r`)) < 500);
+  assert.ok(elapsedMs(() => normalizeStepHeadings(`## Step 1:${"\t".repeat(5_000)}\r`)) < 500);
+});
+
+test("normalizeFences keeps a trailing carriage return on the opening fence", () => {
+  assert.equal(normalizeFences("```JS\r\nx\r\n```\r"), "```js\r\nx\r\n```\r");
+});
+
+test("normalizeFences keeps the indent and the text after the info word", () => {
+  assert.equal(normalizeFences("  ```  JS {1-3}\nx\n  ```"), "  ```js {1-3}\nx\n  ```");
+  assert.equal(normalizeFences('````Go title="a`b"\n````'), '````go title="a`b"\n````');
+  // An info string cut by a line terminator is not a fence, as before.
+  assert.equal(normalizeFences("```JS x\u2028\nENV\n"), "```JS x\u2028\nENV\n");
+});
+
+test("normalizeFences stays linear on a fence line padded with whitespace", () => {
+  const line = `\`\`\`${" ".repeat(100_000)}x\u2028`;
+  const start = performance.now();
+  assert.equal(normalizeFences(line), line);
+  assert.ok(performance.now() - start < 1000);
+});
+
 test("normalizeStepHeadings rewrites 'Step N:' headings and skips fences", () => {
   assert.equal(normalizeStepHeadings("## Step 1: Install"), "## Install [step]");
   assert.equal(normalizeStepHeadings("### step 2: Do it"), "### Do it [step]");
+  assert.equal(normalizeStepHeadings("## Step 3:\t Tidy \t"), "## Tidy [step]");
   assert.equal(normalizeStepHeadings("```\n## Step 1: Nope\n```"), "```\n## Step 1: Nope\n```");
 });
 
@@ -903,4 +936,40 @@ test("scanHtmlContent treats <plaintext> as raw text that never closes, like the
   assert.equal(scanHtmlContent("</plaintext>\n").unclosedRawText, null);
   // The div scanner agrees: the enclosing block can never close again.
   assert.equal(divDelta("<plaintext></div>"), Number.POSITIVE_INFINITY);
+});
+
+test("findIncludeDirectives finds a standalone include line and its indentation", () => {
+  const md =
+    "# Page\n\n<include>shared/cli.md</include>\n\n1. Step\n\n   <include> ./steps.md </include>\n";
+  assert.deepEqual(findIncludeDirectives(md), [
+    { index: 2, indent: "", target: "shared/cli.md" },
+    { index: 6, indent: "   ", target: "./steps.md" },
+  ]);
+});
+
+test("findIncludeDirectives skips fenced code, comments, and lines before `from`", () => {
+  const md = [
+    "<include>fm.md</include>",
+    "```md",
+    "<include>fenced.md</include>",
+    "```",
+    "<!-- <include>commented.md</include> -->",
+    "<!--",
+    "<include>in-block-comment.md</include>",
+    "-->",
+    "<include>real.md</include>",
+  ].join("\n");
+  assert.deepEqual(findIncludeDirectives(md, 1), [{ index: 8, indent: "", target: "real.md" }]);
+});
+
+test("findIncludeDirectives leaves any other include shape to the HTML scan", () => {
+  for (const md of [
+    "Text <include>a.md</include>",
+    "<include cwd>a.md</include>",
+    "<Include>a.md</Include>",
+    "<include>a.md</include> trailing",
+    "<include>\na.md\n</include>",
+  ]) {
+    assert.deepEqual(findIncludeDirectives(md), [], md);
+  }
 });

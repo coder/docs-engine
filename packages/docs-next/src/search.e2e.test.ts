@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { TitleText } from "@coder/docs-ui";
 import { createProcessor, run } from "@mdx-js/mdx";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
+import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as runtime from "react/jsx-runtime";
 import { createDocsSearchRoute, toSearchText } from "./search.js";
-import type { DocsSource } from "./types.js";
+import type { DocsPageData, DocsSource } from "./types.js";
 
 // End-to-end pins for the search index: compile real .md through the exact
 // plugin chain `fumadocs-mdx` builds from `coderMdxOptions` (the same
@@ -25,20 +27,20 @@ async function compileToStructuredData(md: string): Promise<StructuredData> {
   return data;
 }
 
-// A minimal loader output carrying one compiled page: just the members
-// `createFromSource` touches when building the static index.
+// A real loader carrying one compiled page, with the `structuredData` field
+// `fumadocs-mdx` adds to every page.
 function sourceFor(structuredData: StructuredData): DocsSource {
-  return {
-    getPages: () => [
-      {
-        path: "guide.md",
-        url: "/guide",
-        locale: undefined,
-        data: { title: "Guide", structuredData },
-      },
-    ],
-    getPageTree: () => ({ name: "", children: [] }),
-  } as unknown as DocsSource;
+  const files: VirtualFile<{
+    pageData: DocsPageData & { structuredData: StructuredData };
+    metaData: MetaData;
+  }>[] = [
+    {
+      type: "page",
+      path: "guide.md",
+      data: { title: "Guide", body: () => createElement("p"), toc: [], structuredData },
+    },
+  ];
+  return loader({ baseUrl: "/", source: { files } });
 }
 
 async function exportIndex(structuredData: StructuredData): Promise<unknown> {
@@ -347,4 +349,66 @@ test("e2e: the exported index does not depend on the order the loader returns pa
     return await (await createDocsSearchRoute(source).GET()).text();
   };
   assert.equal(await indexOf(["/b", "/a", "/c"]), await indexOf(["/a", "/b", "/c"]));
+});
+
+test("e2e: a code title's wrapping backticks are stripped from the exported index", async () => {
+  const structuredData = await compileToStructuredData("# Guide\n\nSome text.\n");
+  const source = {
+    getPages: () => [
+      {
+        path: "disable.md",
+        url: "/disable",
+        locale: undefined,
+        data: { title: "`coder oauth2-provider dcr disable`", structuredData },
+      },
+    ],
+    getPageTree: () => ({ name: "", children: [] }),
+  } as unknown as DocsSource;
+  const response = await createDocsSearchRoute(source).GET();
+  const index = await response.json();
+  const strings = collectStrings(index);
+  assert.ok(strings.includes("coder oauth2-provider dcr disable"));
+  assert.ok(!strings.some((s) => s.includes("`")), "the exported index carries no raw backtick");
+});
+
+test("e2e: a code-title folder's breadcrumb keeps its command text, not its backticks", async () => {
+  const structuredData = await compileToStructuredData("# Guide\n\nSome text.\n");
+  // A real nested tree, as `navTitlePlugin` leaves it: the folder's `name` is
+  // a `<TitleText>` element, not a string, since its meta title is a code
+  // title (`isCodeTitle`).
+  const source = {
+    getPages: () => [
+      {
+        path: "disable.md",
+        url: "/oauth2-provider/disable",
+        locale: undefined,
+        data: { title: "`coder oauth2-provider dcr disable`", structuredData },
+      },
+    ],
+    getPageTree: () => ({
+      name: "Docs",
+      children: [
+        {
+          type: "folder",
+          name: createElement(TitleText, { title: "`oauth2-provider`" }),
+          children: [
+            {
+              type: "page",
+              name: createElement(TitleText, { title: "`coder oauth2-provider dcr disable`" }),
+              url: "/oauth2-provider/disable",
+            },
+          ],
+        },
+      ],
+    }),
+  } as unknown as DocsSource;
+  const response = await createDocsSearchRoute(source).GET();
+  const index = (await response.json()) as {
+    docs: { docs: Record<string, { url: string; breadcrumbs?: string[] }> };
+  };
+  const doc = Object.values(index.docs.docs).find((d) => d.url === "/oauth2-provider/disable");
+  assert.ok(
+    doc?.breadcrumbs?.includes("oauth2-provider"),
+    `the code-title folder is missing from the breadcrumbs: ${JSON.stringify(doc?.breadcrumbs)}`,
+  );
 });

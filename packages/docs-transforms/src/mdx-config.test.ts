@@ -4,12 +4,12 @@ import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
 import { remarkSteps } from "fumadocs-core/mdx-plugins";
 import rehypeRaw from "rehype-raw";
 import { coderMdxOptions, coderPageSchema, createCoderMdxOptions } from "./mdx-config.js";
+import { rehypeImageSize } from "./mdx-plugins/rehype-image-size.js";
 import {
   rehypeProtectTrustedIds,
   rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
-import { rehypeStepTocNumbers } from "./mdx-plugins/rehype-step-toc-numbers.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
@@ -47,7 +47,7 @@ test("createCoderMdxOptions threads the static context into the conditional-cont
   assert.equal(runtime[1]?.context, undefined);
 });
 
-test("rehypePlugins protects trusted ids, then runs rehype-raw (with passthrough), then sanitize, then restores trusted ids, then the step-toc fix, then the caller's", () => {
+test("rehypePlugins protects trusted ids, then runs rehype-raw (with passthrough), then sanitize, then restores trusted ids, then sizes images, then the caller's", () => {
   const out = (coderMdxOptions.rehypePlugins as Resolve)([callerPlugin]);
   assert.equal(
     out[0],
@@ -63,7 +63,11 @@ test("rehypePlugins protects trusted ids, then runs rehype-raw (with passthrough
     rehypeRestoreTrustedIds,
     "trusted ids are restored (and links fixed up) right after sanitize",
   );
-  assert.equal(out[4], rehypeStepTocNumbers, "the step-toc fix runs after that");
+  const fifth = out[4] as [unknown, unknown];
+  assert.ok(
+    Array.isArray(fifth) && fifth[0] === rehypeImageSize,
+    "images are sized after the sanitizer, so their width/height survive",
+  );
   assert.equal(out[out.length - 1], callerPlugin);
 });
 

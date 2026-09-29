@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { syncDocSource } from "@coder/docs-build";
+import { resolveVersionPipeline } from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
@@ -22,6 +23,7 @@ import {
   assertDeployHasCorpus,
   buildSlugManifest,
   githubBlobSourceLink,
+  imageSizesPath,
   latestLastSyncOrder,
   redactRepoUrl,
   slugManifestPath,
@@ -93,28 +95,36 @@ if (single) {
 // one for a later build to trust.
 await rm(path.join(appDir, "content"), { recursive: true, force: true });
 await rm(slugManifestPath(appDir), { force: true });
+await rm(imageSizesPath(appDir), { force: true });
 
 // Latest syncs last: images share one unversioned public/, so the version
 // synced last wins path collisions, and that must be the pinned release.
 const slugEntries = [];
+const imageSizes = {};
 for (const version of latestLastSyncOrder(versions)) {
-  const source = await provider.loadVersion(version);
-  // Historical releases cannot be patched, so only the living refs (the
-  // latest release and the development branch) build strict; older versions
-  // sync leniently with every defect printed instead of failing the build.
-  const strict = Boolean(version.latest) || version.channel === "development";
-  const result = await syncDocSource(source, {
-    contentDir: path.join(appDir, "content", version.id),
-    publicDir: path.join(appDir, "public"),
-    baseUrl: versionBaseUrl(version),
-    rootTitle: "Home",
-    strict,
-    sourceLink: githubBlobSourceLink(
-      process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO,
-      version.ref,
-    ),
-  });
+  // Living refs build strict; unpatchable historical releases build lenient
+  // with every defect printed. Refer to resolveVersionPipeline.
+  const { strict } = resolveVersionPipeline(version);
+  let result;
+  try {
+    const source = await provider.loadVersion(version);
+    result = await syncDocSource(source, {
+      contentDir: path.join(appDir, "content", version.id),
+      publicDir: path.join(appDir, "public"),
+      baseUrl: versionBaseUrl(version),
+      rootTitle: "Home",
+      strict,
+      sourceLink: githubBlobSourceLink(
+        process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO,
+        version.ref,
+      ),
+    });
+  } catch (error) {
+    console.error(`[sync] ${version.id} (${version.ref}) failed`);
+    throw error;
+  }
   slugEntries.push({ id: version.id, pages: result.pages });
+  Object.assign(imageSizes, result.imageSizes);
   console.log(
     `[sync] ${version.id}: ${result.pagesWritten} pages, ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,
   );
@@ -132,6 +142,7 @@ for (const version of latestLastSyncOrder(versions)) {
 const manifestFile = slugManifestPath(appDir);
 await mkdir(path.dirname(manifestFile), { recursive: true });
 await writeFile(manifestFile, `${JSON.stringify(buildSlugManifest(slugEntries), null, 2)}\n`);
+await writeFile(imageSizesPath(appDir), `${JSON.stringify(imageSizes)}\n`);
 
 // The favicon files and the supergraphic screenshot backdrops ship in
 // @coder/docs-theme (the root layout references the favicons via

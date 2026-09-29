@@ -7,7 +7,7 @@ import {
   runtimeVersionHref,
   versionSwitcherOptionsFromDocument,
 } from "./runtime-version-switcher.js";
-import type { VersionSwitcherOption } from "./version-switcher.js";
+import { filterVersionSwitcherOptions, type VersionSwitcherOption } from "./version-switcher.js";
 import {
   resetVersionsDocumentCache,
   type VersionsDocumentShape,
@@ -26,8 +26,12 @@ const document: VersionsDocumentShape = {
   ],
   development: { id: "main", label: "main", ref: "main" },
   tags: [
-    { id: "2.36.4", line: "2.36", ref: "v2.36.4" },
-    { id: "2.37.0", line: "2.37", ref: "v2.37.0" },
+    { id: "2.36.3", line: "2.36", ref: "v2.36.3", publishedAt: "2026-08-01T00:00:00Z" },
+    { id: "2.36.10", line: "2.36", ref: "v2.36.10", publishedAt: "2026-09-10T00:00:00Z" },
+    { id: "2.36.4", line: "2.36", ref: "v2.36.4", publishedAt: "2026-08-20T00:00:00Z" },
+    { id: "2.37.0", line: "2.37", ref: "v2.37.0", publishedAt: "2026-09-01T00:00:00Z" },
+    { id: "2.35.7", line: "2.35", ref: "v2.35.7", publishedAt: "2026-07-01T00:00:00Z" },
+    { line: "2.36" },
   ],
 };
 
@@ -58,39 +62,73 @@ test("versionSwitcherOptionsFromDocument lists every line then main, same slug, 
     own("2.37", "v2.37", "/beta-docs/admin/users", "mainline"),
     base,
   );
-  assert.deepEqual(options, [
-    {
-      id: "2.37",
-      label: "v2.37",
-      href: "/beta-docs/admin/users",
-      channel: "mainline",
-      current: true,
-    },
-    {
-      id: "2.36",
-      label: "v2.36",
-      href: "/beta-docs/@2.36/admin/users",
-      channel: "stable",
-      current: false,
-    },
-    {
-      id: "2.29",
-      label: "v2.29",
-      href: "/beta-docs/@2.29/admin/users",
-      channel: "esr",
-      current: false,
-    },
-    {
-      id: "main",
-      label: "main",
-      href: "/beta-docs/@main/admin/users",
-      channel: "development",
-      current: false,
-    },
-  ]);
+  assert.ok(options);
+  assert.deepEqual(
+    options.map(({ tags: _tags, ...option }) => option),
+    [
+      {
+        id: "2.37",
+        label: "v2.37",
+        href: "/beta-docs/admin/users",
+        channel: "mainline",
+        current: true,
+      },
+      {
+        id: "2.36",
+        label: "v2.36",
+        href: "/beta-docs/@2.36/admin/users",
+        channel: "stable",
+        current: false,
+      },
+      {
+        id: "2.29",
+        label: "v2.29",
+        href: "/beta-docs/@2.29/admin/users",
+        channel: "esr",
+        current: false,
+      },
+      {
+        id: "main",
+        label: "main",
+        href: "/beta-docs/@main/admin/users",
+        channel: "development",
+        current: false,
+      },
+    ],
+  );
 });
 
-test("versionSwitcherOptionsFromDocument keeps a tag build's own entry in its line's slot", () => {
+test("versionSwitcherOptionsFromDocument nests each line's tags under it, newest first, same slug", () => {
+  const options = versionSwitcherOptionsFromDocument(document, "2.37", slug, undefined, base);
+  assert.ok(options);
+  const tagsOf = (id: string) => options.find((option) => option.id === id)?.tags;
+  assert.deepEqual(tagsOf("2.36"), [
+    { id: "2.36.10", label: "v2.36.10", href: "/beta-docs/@2.36.10/admin/users", current: false },
+    { id: "2.36.4", label: "v2.36.4", href: "/beta-docs/@2.36.4/admin/users", current: false },
+    { id: "2.36.3", label: "v2.36.3", href: "/beta-docs/@2.36.3/admin/users", current: false },
+  ]);
+  assert.deepEqual(tagsOf("2.37"), [
+    { id: "2.37.0", label: "v2.37.0", href: "/beta-docs/@2.37.0/admin/users", current: false },
+  ]);
+  assert.equal(tagsOf("2.29"), undefined);
+  assert.equal(tagsOf("main"), undefined);
+});
+
+test("versionSwitcherOptionsFromDocument uses a tag's own label when the document carries one", () => {
+  const options = versionSwitcherOptionsFromDocument(
+    { ...document, tags: [{ id: "2.36.4", line: "2.36", label: "2.36.4 (hotfix)" }] },
+    "2.37",
+    [],
+    undefined,
+    base,
+  );
+  assert.equal(
+    options?.find((option) => option.id === "2.36")?.tags?.[0]?.label,
+    "2.36.4 (hotfix)",
+  );
+});
+
+test("versionSwitcherOptionsFromDocument marks a tag build's own entry current under its line", () => {
   const options = versionSwitcherOptionsFromDocument(
     document,
     "2.36.4",
@@ -100,14 +138,61 @@ test("versionSwitcherOptionsFromDocument keeps a tag build's own entry in its li
   );
   assert.ok(options);
   assert.deepEqual(
-    options.map((option) => [option.id, option.label, option.href, option.current]),
+    options.map((option) => [option.id, option.href, option.current]),
     [
-      ["2.37", "v2.37", "/beta-docs/install", false],
-      ["2.36.4", "v2.36.4", "/beta-docs/@2.36.4/install", true],
-      ["2.29", "v2.29", "/beta-docs/@2.29/install", false],
-      ["main", "main", "/beta-docs/@main/install", false],
+      ["2.37", "/beta-docs/install", false],
+      ["2.36", "/beta-docs/@2.36/install", false],
+      ["2.29", "/beta-docs/@2.29/install", false],
+      ["main", "/beta-docs/@main/install", false],
     ],
   );
+  const current = options[1]?.tags?.find((tag) => tag.current);
+  assert.deepEqual(current, {
+    id: "2.36.4",
+    label: "v2.36.4",
+    href: "/beta-docs/@2.36.4/install",
+    channel: "stable",
+    current: true,
+  });
+});
+
+test("filterVersionSwitcherOptions matches lines and tags by label", () => {
+  const options = versionSwitcherOptionsFromDocument(document, "2.37", [], undefined, base);
+  assert.ok(options);
+  const shape = (filtered: VersionSwitcherOption[]) =>
+    filtered.map((option) => [option.id, (option.tags ?? []).map((tag) => tag.id)]);
+
+  assert.deepEqual(shape(filterVersionSwitcherOptions(options, "")), shape(options));
+  assert.deepEqual(shape(filterVersionSwitcherOptions(options, "2.36")), [
+    ["2.36", ["2.36.10", "2.36.4", "2.36.3"]],
+  ]);
+  assert.deepEqual(shape(filterVersionSwitcherOptions(options, "v2.36.4")), [["2.36", ["2.36.4"]]]);
+  assert.deepEqual(shape(filterVersionSwitcherOptions(options, " 36.1 ")), [["2.36", ["2.36.10"]]]);
+  assert.deepEqual(shape(filterVersionSwitcherOptions(options, "V2.29")), [["2.29", []]]);
+  assert.deepEqual(shape(filterVersionSwitcherOptions(options, "MAIN")), [["main", []]]);
+  assert.deepEqual(filterVersionSwitcherOptions(options, "9.9"), []);
+});
+
+test("filterVersionSwitcherOptions finds 35.7 through its label, 2.35, and v2.35.7", () => {
+  const options = versionSwitcherOptionsFromDocument(
+    {
+      ...document,
+      lines: [...document.lines, { id: "2.35", label: "v2.35", root: false }],
+    },
+    "2.37",
+    [],
+    undefined,
+    base,
+  );
+  assert.ok(options);
+  for (const query of ["2.35", "v2.35.7", "35.7"]) {
+    const filtered = filterVersionSwitcherOptions(options, query);
+    assert.deepEqual(
+      filtered.map((option) => [option.id, (option.tags ?? []).map((tag) => tag.id)]),
+      [["2.35", ["2.35.7"]]],
+      query,
+    );
+  }
 });
 
 test("versionSwitcherOptionsFromDocument marks main current for a main build", () => {
@@ -137,6 +222,7 @@ test("versionSwitcherOptionsFromDocument returns null when the document cannot p
     ),
     null,
   );
+  assert.equal(versionSwitcherOptionsFromDocument(document, "2.35.7", slug, undefined, base), null);
 });
 
 // Component: rendered against a jsdom DOM (set up by test/jsdom-setup.mjs).
@@ -212,6 +298,7 @@ test("RuntimeVersionSwitcher lists the document's versions once /versions.json a
     links.map((link) => link.getAttribute("href")),
     [
       "/beta-docs/admin/users",
+      "/beta-docs/@2.37.0/admin/users",
       "/beta-docs/@2.36/admin/users",
       "/beta-docs/@2.29/admin/users",
       "/beta-docs/@main/admin/users",

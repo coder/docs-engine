@@ -78,6 +78,29 @@ test("sectionBadge leaves the root page without a badge", () => {
   assert.equal(sectionBadge(source, []), undefined);
 });
 
+test("sectionBadge prefers a segment's nav_title over its title, and strips a code title's backticks", () => {
+  const cliSource: BadgeSource = {
+    getPage: (slugs) => {
+      const data: Record<string, { title?: string; nav_title?: unknown }> = {
+        "reference/cli/oauth2-provider/dcr": {
+          title: "`coder oauth2-provider dcr`",
+          nav_title: "`dcr`",
+        },
+        "reference/cli/oauth2-provider/dcr/disable": {
+          title: "`coder oauth2-provider dcr disable`",
+          nav_title: "`disable`",
+        },
+      };
+      const entry = data[slugs.join("/")];
+      return entry ? { data: entry } : undefined;
+    },
+  };
+  assert.equal(
+    sectionBadge(cliSource, ["reference", "cli", "oauth2-provider", "dcr", "disable"]),
+    "dcr > disable",
+  );
+});
+
 test("openGraphMetadata builds the card the generator renders", () => {
   const metadata = openGraphMetadata(
     { imageEndpoint: ENDPOINT, siteUrl: "https://coder.com/beta-docs" },

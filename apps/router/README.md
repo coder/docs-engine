@@ -26,6 +26,34 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
 
 Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's archive, so every non-mainline version build sets `assetPrefix` to `/@<id>`.
 
+## Redirects
+
+`redirects.json` holds the redirects for retired docs URLs, in the same shape as coder.com's `redirects.json` and rooted at `/docs`.
+`next.config.ts` swaps `/docs` for `ROUTER_BASE_PATH` in every source and every on-site destination, so the same file serves `/beta-docs` today and `/docs` after the cutover; absolute destinations are left alone.
+Next answers these before any route handler, and lets every source match its trailing-slash form, so a rule never needs a slash variant.
+Rules are evaluated in order and the first match wins: keep a specific rule above any wildcard rule that would also match it.
+
+Prefer one pattern rule over several literal ones:
+
+- Siblings with one destination: `/docs/templates/:page(tutorial|tour)` to `/docs/tutorials/template-from-scratch`.
+- Siblings that keep their slug under a new parent: `/docs/cli/:command(port-forward|server|ssh)` to `/docs/reference/cli/:command`.
+  A captured parameter also works inside an absolute destination, such as `https://github.com/coder/coder/blob/main/:page.md`.
+- A section that moved as a whole: `/docs/networking/:path([A-Za-z0-9._-]+)*` to `/docs/admin/networking/:path*`, which also covers the section's own index.
+- An optional segment: `/docs/:version(@main)?/about/contributing` matches with and without `@main`.
+
+Every parameter in a source has an allowlist pattern, following Vercel's guidance on [securing redirects](https://vercel.com/kb/guide/enhancing-security-for-redirects-and-rewrites): an alternation of literal slugs, a version pattern, or the segment pattern `[A-Za-z0-9._-]+`.
+Never use `(.*)`, `.+`, or a bare `:name` or `:name*`, whose default pattern accepts `@`, `%`, and backslashes.
+A wildcard repeats the segment pattern (`:path([A-Za-z0-9._-]+)*`) rather than allowing `/` inside it, so it cannot capture an empty segment: with a match-anything pattern, `/coder-oss//evil.example` redirected to `//evil.example` under an empty base path, a link to another site.
+A parameter never goes into the host of an absolute destination, only into its path.
+`lib/redirects.test.ts` enforces all three.
+
+A parameter's pattern cannot contain a capturing group, so write `(?:...)` inside it, and double every backslash in JSON.
+An optional parameter cannot be used in a destination (Next fails to compile it when it is absent); use a `*` wildcard instead.
+
+`lib/redirects.cases.json` lists every URL the rules must handle and where it must end up; `lib/redirects.test.ts` follows each one, with and without a trailing slash, through Next's own matcher and fails on a loop.
+Add a case for every new rule.
+`ROUTER_BASE_PATH` is read at build time for the redirects, so it is declared in `turbo.json` for the router build.
+
 ## Serving the Blob archive
 
 Every manifest deployment is a private Blob archive prefix: its host ends in `.blob.vercel-storage.com`.
@@ -41,11 +69,15 @@ The router's plain-HTML 404 (`lib/pages.ts`) remains only when no archive carrie
 An archive published before the docs site shipped its own not-found page still carries the object, as Next's default not-found page outside the docs shell, and serves that until the version is republished.
 A store failure while reading the not-found page also degrades to the plain 404, never to a 500 or a 503: the reader asked for a page that does not exist, and a 404 is still the answer.
 The not-found page is never redirected to, and it carries the same security headers and the same short-lived cache rule a page does, so a probe for a missing page is answered from the edge; it carries no `ETag`, since a validator on a 404 body would let a client's `If-None-Match` for the missing URL turn into a 304 that says nothing about the page it asked for.
-Every 200 and 304 response carries the same security header set `apps/docs/vercel.json` applies to its own output — `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy` (a stricter sandboxing policy for `.svg` files) — plus a cache rule: `public, max-age=31536000, immutable` for a `_next/static/` asset that is the version's own build output (immediately under its prefix, or under at most two more segments — a base path and the `@<id>` segment) and `public, max-age=0, s-maxage=60, stale-while-revalidate=300` for everything else: browsers revalidate on every use, while the edges in front of the router keep a copy for a minute and serve it while refreshing, so a reader is answered from the nearest edge rather than by a function call and a store read.
+Every 200 and 304 response carries the same security header set `apps/docs/vercel.json` applies to its own output — `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy` (the page policy for `.html` objects only; every other object, `.svg` in any letter case included, gets `sandbox; frame-ancestors 'self'`, so a script inside one never runs on this origin) — plus a cache rule: `public, max-age=31536000, immutable` for a `_next/static/` asset that is the version's own build output (immediately under its prefix, or under at most two more segments — a base path and the `@<id>` segment) and `public, max-age=0, s-maxage=60, stale-while-revalidate=300` for everything else: browsers revalidate on every use, while the edges in front of the router keep a copy for a minute and serve it while refreshing, so a reader is answered from the nearest edge rather than by a function call and a store read.
+The project's `vercel.json` adds `Permissions-Policy` (camera, microphone, geolocation, payment, and USB all denied), `X-Frame-Options: SAMEORIGIN`, and `Cross-Origin-Opener-Policy: same-origin` to every response the router sends, since no handler sets those names, and keeping them in config avoids adding handler code that would duplicate what `vercel.json` already sends.
+The plain 404 and the placeholder page carry their own `Content-Security-Policy`, `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'`, because they run no script and load nothing and their one style is an inline attribute.
 `Content-Type` and `ETag` come straight from the blob on a 200; a 304 (a client's `If-None-Match` matched the blob's ETag) carries no `Content-Type` at all, since the value it would otherwise reuse cannot be trusted to still be right and some caches would adopt it.
 An empty `ETag` from the store is omitted rather than echoed.
 Both the archive's not-found page and the plain 404 carry the same short-lived cache rule as a page, so a probe for a version that is not published is answered from the edge too; a version published after that is visible within the minute the manifest cache already imposes.
 The 503 is never cached.
+A store read that has not answered with its status and headers within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; the limit never applies to the body, so a large object such as the search index streams for as long as it takes.
+A client that disconnects cancels the store read, body included, and is not logged as a store failure.
 Reads go through the Blob store's own CDN cache (the SDK's default, rather than `useCache: false`, which would fetch from origin storage on every miss at the router's edge): the publisher uploads every archive object with a one-year TTL, since a key under `versions/<id>/<sha>/` never changes content, and the one in-place rewrite (an emergency tag republish) is covered by the store's overwrite propagation, which Vercel documents at up to 60 seconds regardless of the object's TTL.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
 Connecting a store to a project is what supplies both `BLOB_STORE_ID` and the OIDC credential the SDK reads on its own; nothing under `apps/router` names either one.

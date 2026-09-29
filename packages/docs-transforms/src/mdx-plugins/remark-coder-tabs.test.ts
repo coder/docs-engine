@@ -25,9 +25,17 @@ test("splitOSLabel splits OS-only labels (and dedupes), else returns null", () =
   assert.equal(splitOSLabel(""), null);
 });
 
+test("splitOSLabel and groupIdFor stay linear on pathological labels", () => {
+  const start = performance.now();
+  splitOSLabel(`Linux${" ".repeat(50_000)}x`);
+  groupIdFor([`a${"-".repeat(50_000)}a`, `${"!".repeat(50_000)}b`]);
+  assert.ok(performance.now() - start < 500);
+});
+
 test("groupIdFor is order-independent, slugified, and namespaced", () => {
   assert.equal(groupIdFor(["UI", "CLI"]), "coder-docs-tab:cli-ui");
   assert.equal(groupIdFor(["CLI", "UI"]), "coder-docs-tab:cli-ui");
+  assert.equal(groupIdFor(["-Web UI-"]), "coder-docs-tab:web-ui");
   assert.equal(groupIdFor(["Docker", "Kubernetes"]), "coder-docs-tab:docker-kubernetes");
   // Content-derived labels choose a localStorage key on the docs origin; the
   // namespace keeps them from clobbering another consumer's key — next-themes'

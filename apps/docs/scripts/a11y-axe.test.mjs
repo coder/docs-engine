@@ -4,11 +4,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  DEFAULT_MOBILE_PAGES,
   DEFAULT_PAGES,
+  WCAG_TAGS,
   applyAllowlist,
+  colorSchemeOf,
   idOf,
   parseArgs,
   resolveStaticFile,
+  splitBestPractice,
 } from "./a11y-axe-helpers.mjs";
 
 test("parseArgs reads the flags and defaults the page list", () => {
@@ -67,4 +71,55 @@ test("applyAllowlist passes only named rule and page pairs and reports stale one
   assert.deepEqual(failures.map(idOf), ["axe dark / color-contrast"]);
   assert.deepEqual(allowed.map(idOf), ["axe light / target-size"]);
   assert.deepEqual(stale, ["pr-2 axe dark / region"]);
+});
+
+test("the default scan covers WCAG 2.2 A and a mobile subset of the default pages", () => {
+  assert.ok(WCAG_TAGS.includes("wcag22a"));
+  assert.ok(DEFAULT_MOBILE_PAGES.length > 0);
+  for (const page of DEFAULT_MOBILE_PAGES) assert.ok(DEFAULT_PAGES.includes(page), page);
+  assert.equal(parseArgs([]).mobilePages, undefined);
+  assert.deepEqual(parseArgs(["--mobile-pages", "/a,/b"]).mobilePages, ["/a", "/b"]);
+  assert.deepEqual(parseArgs(["--mobile-pages", ""]).mobilePages, []);
+  assert.equal(colorSchemeOf("mobile-dark"), "dark");
+  assert.equal(colorSchemeOf("light"), "light");
+});
+
+test("splitBestPractice keeps any rule with a WCAG tag as a failure candidate", () => {
+  const { wcag, bestPractice } = splitBestPractice([
+    { rule: "region", tags: ["cat.keyboard", "best-practice"] },
+    { rule: "color-contrast", tags: ["cat.color", "wcag2aa", "wcag143"] },
+    { rule: "target-size", tags: ["wcag22aa", "best-practice"] },
+  ]);
+  assert.deepEqual(
+    wcag.map((v) => v.rule),
+    ["color-contrast", "target-size"],
+  );
+  assert.deepEqual(
+    bestPractice.map((v) => v.rule),
+    ["region"],
+  );
+});
+
+test("applyAllowlist accepts tracked entries, rejects ownerless ones, and checks mobile entries against the mobile pages", () => {
+  const violations = [
+    { mode: "light", page: "/tabs", rule: "aria-valid-attr-value" },
+    { mode: "mobile-light", page: "/", rule: "scrollable-region-focusable" },
+    { mode: "dark", page: "/tabs", rule: "aria-valid-attr-value" },
+  ];
+  const { failures, allowed, stale } = applyAllowlist(
+    violations,
+    [
+      "tracked-tabs axe light /tabs aria-valid-attr-value",
+      "pr-5 axe mobile-light / scrollable-region-focusable",
+      "pr-6 axe mobile-dark / region",
+      "pr-7 axe mobile-dark /tabs region",
+      "tracked-gone axe dark /tabs region",
+      "axe dark /tabs aria-valid-attr-value",
+    ],
+    ["/", "/tabs"],
+    ["/"],
+  );
+  assert.deepEqual(failures.map(idOf), ["axe dark /tabs aria-valid-attr-value"]);
+  assert.equal(allowed.length, 2);
+  assert.deepEqual(stale, ["pr-6 axe mobile-dark / region", "tracked-gone axe dark /tabs region"]);
 });
