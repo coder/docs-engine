@@ -35,14 +35,20 @@ name: security
 # signal is visible without being a merge gate. A scanner that fails to run,
 # by contrast, does fail the job: "found nothing" and "could not look" must
 # not report the same way.
+#
+# The production-headers job runs only on the schedule and on manual runs. It
+# checks that coder.com/beta-docs still serves the router's security headers
+# (apps/router/scripts/headers-check.mjs; ARCHITECTURE.md's CSP section says
+# why they can drift). A scheduled failure opens or updates one issue labelled
+# `security-header-drift`, and the next passing run closes it.
 
 on:
   push:
     branches: [main]
   pull_request:
   schedule:
-    # Weekly, off the standard push/PR path, so a dependency-only advisory
-    # still gets caught even when nobody touches the repo that week.
+    # Weekly, off the standard push/PR path, so a dependency-only advisory or
+    # a coder.com header change still gets caught when nobody touches the repo.
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
@@ -173,3 +179,68 @@ jobs:
         with:
           sarif_file: osv-results.sarif
           category: "OSV-Scanner"
+
+  production-headers:
+    name: Production security headers (coder.com/beta-docs)
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      # The expected headers come from the router's own responseHeadersFor, which imports the manifest package's build.
+      - name: Build the manifest package
+        run: pnpm turbo run build --filter=@coder/docs-manifest
+
+      - name: Check production headers against the router's
+        id: check
+        run: pnpm --filter @coder/docs-router headers:check
+
+      - name: Report drift on the tracking issue
+        if: ${{ failure() && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CHECK: ${{ steps.check.outcome }}
+        run: |
+          set -euo pipefail
+          label="security-header-drift"
+          if ! gh label list -R "$GITHUB_REPOSITORY" --search "$label" --json name --jq '.[].name' | grep -qx "$label"; then
+            gh label create "$label" -R "$GITHUB_REPOSITORY" --color B60205 --description "coder.com/beta-docs no longer serves the router's security headers"
+          fi
+          if [[ "$CHECK" == "failure" ]]; then
+            note="The weekly check found coder.com/beta-docs serving headers that differ from the router's; the diff is in the job log and summary of $RUN_URL. coder.com's header rules for /beta-docs replace the router's (see ARCHITECTURE.md, \"Content Security Policy for the public docs host\"), so the fix is usually in coder.com's next.config.js."
+          else
+            note="The weekly production header check did not run to completion; see $RUN_URL."
+          fi
+          existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label "$label" --state open --json number --limit 1 --jq '.[0].number // empty')
+          if [[ -n "$existing" ]]; then
+            gh issue comment -R "$GITHUB_REPOSITORY" "$existing" --body "$note"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "Production security headers drifted" --label "$label" --body "$note"
+          fi
+
+      - name: Close the tracking issue
+        if: ${{ success() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label "security-header-drift" --state open --json number --limit 1 --jq '.[0].number // empty')
+          if [[ -n "$existing" ]]; then
+            gh issue close -R "$GITHUB_REPOSITORY" "$existing" --comment "Production serves the router's security headers again ($RUN_URL)."
+          fi
