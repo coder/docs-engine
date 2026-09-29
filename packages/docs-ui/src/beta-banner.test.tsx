@@ -554,9 +554,24 @@ function pressEscape(init: KeyboardEventInit = {}) {
   return event;
 }
 
-test("Escape anywhere on the page dismisses the banner and remembers it", async () => {
+test("Escape elsewhere on the page hides the banner for this page load but doesn't remember it", async () => {
   const storage = await renderShownBanner();
   assert.ok(container.querySelector('[role="region"]'));
+  pressEscape();
+  assert.equal(container.querySelector('[role="region"]'), null, "hidden now");
+  assert.equal(storage.map.get(betaBannerStorageKey(null)), undefined, "not remembered");
+  // A fresh mount stands in for the next page load: the banner is back.
+  act(() => root.unmount());
+  root = createRoot(container);
+  await renderShownBanner(storage);
+  assert.ok(container.querySelector('[role="region"]'), "shown again on the next load");
+});
+
+test("Escape with focus inside the banner dismisses it and remembers it", async () => {
+  const storage = await renderShownBanner();
+  const link = container.querySelector<HTMLAnchorElement>('[role="region"] a');
+  assert.ok(link, "the notice link is rendered");
+  act(() => link.focus());
   pressEscape();
   assert.equal(container.querySelector('[role="region"]'), null);
   assert.equal(storage.map.get(betaBannerStorageKey(null)), "1");

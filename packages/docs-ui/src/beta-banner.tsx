@@ -274,13 +274,20 @@ export function BetaBanner({
   }
   const dismissed = dismissedKey === key || (banner !== null && readDismissed(store, key));
   const [card, setCard] = useState<HTMLDivElement | null>(null);
-  const dismiss = useCallback(() => {
-    if (card?.contains(card.ownerDocument.activeElement)) {
-      focusMainContent(card.ownerDocument);
-    }
-    writeDismissed(store, key);
-    setDismissedKey(key);
-  }, [store, key, card]);
+  // `persist` remembers the dismissal across page loads. Only a deliberate
+  // dismissal does: the button, or Escape pressed from inside the card. A
+  // page-wide Escape still hides the card, but only until the next page load,
+  // so an Escape meant for something else can't hide it on every page.
+  const dismiss = useCallback(
+    ({ persist }: { persist: boolean }) => {
+      if (card?.contains(card.ownerDocument.activeElement)) {
+        focusMainContent(card.ownerDocument);
+      }
+      if (persist) writeDismissed(store, key);
+      setDismissedKey(key);
+    },
+    [store, key, card],
+  );
 
   useEffect(() => {
     if (!card) return;
@@ -288,7 +295,7 @@ export function BetaBanner({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (card.ownerDocument.querySelector(OPEN_OVERLAY)) return;
-      dismiss();
+      dismiss({ persist: card.contains(card.ownerDocument.activeElement) });
     };
     card.ownerDocument.addEventListener("keydown", onKeyDown);
     return () => {
@@ -348,7 +355,7 @@ export function BetaBanner({
         type="button"
         aria-label="Dismiss the beta documentation notice"
         className="absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded hover:bg-fd-accent-foreground/10 focus-visible:outline focus-visible:outline-2"
-        onClick={dismiss}
+        onClick={() => dismiss({ persist: true })}
       >
         <X className="size-4" aria-hidden />
       </button>
