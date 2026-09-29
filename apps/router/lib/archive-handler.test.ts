@@ -169,8 +169,12 @@ test("archive pages allow the consent manager and tag manager while DOCS_ANALYTI
     const scriptSrc = (page.headers.get("content-security-policy")?.split(";")[0] ?? "").split(
       /\s+/,
     );
-    assert.ok(scriptSrc.includes("https://cdn.jsdelivr.net/npm/hockeystack@latest/"));
-    assert.equal(scriptSrc.includes("https://cdn.jsdelivr.net"), false);
+    const jsdelivr = scriptSrc
+      .filter((source) => source.startsWith("https:"))
+      .map((source) => new URL(source))
+      .filter((url) => url.host === "cdn.jsdelivr.net")
+      .map((url) => url.pathname);
+    assert.deepEqual(jsdelivr, ["/npm/hockeystack@latest/"]);
     const svg = await handler(new Request("https://docs.example/@2.36/images/logo.svg"));
     assert.equal(svg.headers.get("content-security-policy"), "sandbox; frame-ancestors 'self'");
   });

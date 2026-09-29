@@ -69,15 +69,16 @@ test("the analytics origins cover the two scripts the docs load and are plain ht
 });
 
 test("jsDelivr is allowed only for the HockeyStack package directory its tag loads", () => {
-  const jsdelivr = ANALYTICS_SCRIPT_ORIGINS.filter((source) =>
-    source.startsWith("https://cdn.jsdelivr.net"),
-  );
-  assert.deepEqual(jsdelivr, [JSDELIVR_HOCKEYSTACK]);
-  assert.ok(JSDELIVR_HOCKEYSTACK.endsWith("/"), "a trailing slash makes CSP match it as a prefix");
   const scriptSrc = (docsContentSecurityPolicy({ analytics: true }).split(";")[0] ?? "").split(
     /\s+/,
   );
-  assert.equal(scriptSrc.includes("https://cdn.jsdelivr.net"), false);
+  const jsdelivr = scriptSrc
+    .filter((source) => source.startsWith("https:"))
+    .map((source) => new URL(source))
+    .filter((url) => url.host === "cdn.jsdelivr.net")
+    .map((url) => url.pathname);
+  assert.deepEqual(jsdelivr, [new URL(JSDELIVR_HOCKEYSTACK).pathname]);
+  assert.ok(JSDELIVR_HOCKEYSTACK.endsWith("/"), "a trailing slash makes CSP match it as a prefix");
 });
 
 type Consent = Record<string, "ACCEPT" | "DENY">;
