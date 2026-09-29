@@ -46,6 +46,7 @@ function SearchOption({ item, onClick }: { item: SearchItemType; onClick: () => 
       item={item}
       onClick={onClick}
       id={id}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a listbox option inside the combobox pattern; a native <option> cannot live in fumadocs' result list.
       role="option"
       aria-selected={selected}
       tabIndex={-1}
@@ -204,6 +205,7 @@ export function ComboboxSearchDialog({
         <SearchDialogHeader>
           <SearchDialogIcon />
           <SearchDialogInput
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- SearchDialogInput already renders an <input>; role="combobox" is the ARIA 1.2 combobox pattern on that input.
             role="combobox"
             aria-label="Search the docs"
             aria-autocomplete="list"

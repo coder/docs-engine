@@ -58,7 +58,7 @@ test("the twin of the home page is index.md, and the base path is optional", asy
 
 test("a code title's <title>/OG metadata has its backticks stripped, while the H1 keeps the raw title", async () => {
   const slugs = ["reference", "cli", "oauth2-provider", "dcr", "disable"];
-  const source = {
+  const codeTitleSource = {
     getPage: (slug?: string[]) =>
       (slug ?? []).join("/") === slugs.join("/")
         ? { slugs, data: { title: "`coder oauth2-provider dcr disable`", toc: [] } }
@@ -66,7 +66,7 @@ test("a code title's <title>/OG metadata has its backticks stripped, while the H
     generateParams: () => [{ slug: slugs }],
     pageTree: { name: "", children: [] },
   } as unknown as DocsSource;
-  const { Page, generateMetadata } = createDocsPage(source);
+  const { Page, generateMetadata } = createDocsPage(codeTitleSource);
   const metadata = await generateMetadata({ params: Promise.resolve({ slug: slugs }) });
   assert.equal(metadata.title, "coder oauth2-provider dcr disable");
   const element = (await Page({ params: Promise.resolve({ slug: slugs }) })) as {

@@ -893,7 +893,6 @@ test("e2e: step headings keep their numbers in the exported TOC after rehype-raw
   const code = String(
     await processor.process({ value: md, path: "e2e.md", data: { frontmatter: {} } }),
   );
-  const jsx = (type: unknown, props: Record<string, unknown>): Rendered => ({ type, props });
   const mod = await run(code, { Fragment: "Fragment", jsx, jsxs: jsx, baseUrl: import.meta.url });
   const toc = (mod as unknown as { toc: { url: string; _step?: number }[] }).toc;
   assert.deepEqual(
