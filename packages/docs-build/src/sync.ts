@@ -14,6 +14,7 @@ import {
   findConditionalMarkerDefects,
   findFeatureFlags,
   findUnbackedManifestRoutes,
+  flattenLoneIndexPages,
   normalizeFences,
   normalizeStepHeadings,
   rewriteContent,
@@ -591,12 +592,17 @@ export async function syncDocSource(
   // The version's known data-feature flags, computed once: see the flag
   // validation below, per page.
   const knownFlags = source.experiments ? new Set(source.experiments.map((e) => e.id)) : undefined;
+  const manifestOutRels = manifestMd
+    .map((rel) => fileMap.get(rel)?.outRel)
+    .filter((o): o is string => o !== undefined);
+  const flattened = flattenLoneIndexPages(manifestOutRels);
   const pageWrites: { outRel: string; route: string; out: string }[] = [];
   for (const rel of manifestMd) {
     const mapped = fileMap.get(rel);
     const authored = contentByRel.get(rel);
     if (!mapped || authored === undefined) continue;
-    const { outRel, route } = mapped;
+    const { route } = mapped;
+    const outRel = flattened.get(mapped.outRel) ?? mapped.outRel;
 
     // Includes are expanded first so every check and transform below sees the
     // page as published; issue lines are mapped back to the file that has them.
@@ -815,7 +821,7 @@ export async function syncDocSource(
     if (description) fm.push(`description: ${yamlString(description)}`);
     // The page's own source file upstream, for the reader who wants to fix a
     // typo. The route mapping renames files (`README.md` -> `index.md`,
-    // `foo.md` -> `foo/index.md`), so the path cannot be recovered at render
+    // `foo.md` -> `foo/index.md`, a lone `foo/index.md` -> `foo.md`), so the path cannot be recovered at render
     // time: record it here, where the repo-relative path is still in hand.
     // The path goes beside the URL so a renderer can split the URL at its ref
     // even when the ref holds a slash (`release/2.36`).
@@ -836,9 +842,7 @@ export async function syncDocSource(
   }
 
   // pass 4: meta.json per directory, still in memory.
-  const dirModel = buildDirModel(
-    manifestMd.map((rel) => fileMap.get(rel)?.outRel).filter((o): o is string => o !== undefined),
-  );
+  const dirModel = buildDirModel(manifestOutRels.map((o) => flattened.get(o) ?? o));
   const metas = buildMeta(dirModel, model);
 
   // Validation is complete; in strict mode fail before anything touches disk.

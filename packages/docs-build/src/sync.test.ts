@@ -1124,3 +1124,132 @@ test("a cleanly parsed manifest reports no manifest defects", async () => {
   const result = await syncDocSource(source(), { contentDir, publicDir });
   assert.deepEqual(result.issues.invalidManifestNodes, []);
 });
+
+// Shaped on coder/coder's docs/admin/external-auth/index.md: a directory whose
+// only page is its own index.md, beside an admin/ folder that has child pages.
+function loneIndexSource(): DocSource {
+  return {
+    files: [
+      {
+        path: "README.md",
+        content: "# About\n\nSee [external auth](./admin/external-auth/index.md).\n",
+      },
+      { path: "admin/index.md", content: "# Administration\n\nBody.\n" },
+      { path: "admin/users.md", content: "# Managing users\n\nBody.\n" },
+      {
+        path: "admin/integrations/jfrog-artifactory.md",
+        content: "# JFrog Artifactory\n\nBody.\n",
+      },
+      {
+        path: "admin/external-auth/index.md",
+        content: [
+          "# External Authentication",
+          "",
+          "Coder supports external authentication via OAuth2.0.",
+          "",
+          "![External auth flow](./diagram.png)",
+          "",
+          "Refer to [managing users](../users.md#roles) first.",
+          "",
+          "Use [`external-auth`](../../reference/cli/external-auth.md) in the Coder CLI to access a token within the workspace:",
+          "",
+          "Visit the [JFrog Artifactory](../../admin/integrations/jfrog-artifactory.md) guide for instructions on how to set up for JFrog Artifactory.",
+          "",
+          "   ![Register GitHub App](../../images/admin/github-app-register.png)",
+          "",
+        ].join("\n"),
+      },
+      { path: "reference/cli/external-auth.md", content: "# external-auth\n\nBody.\n" },
+    ],
+    manifest: {
+      versions: ["main"],
+      routes: [
+        { title: "Home", path: "./README.md" },
+        {
+          title: "Administration",
+          path: "./admin/index.md",
+          children: [
+            { title: "Users", path: "./admin/users.md" },
+            { title: "External Authentication", path: "./admin/external-auth/index.md" },
+            { title: "JFrog Artifactory", path: "./admin/integrations/jfrog-artifactory.md" },
+          ],
+        },
+        { title: "external-auth", path: "./reference/cli/external-auth.md" },
+      ],
+    },
+    images: [
+      { path: "/admin/external-auth/diagram.png", sourcePath: imageSrc },
+      { path: "/images/admin/github-app-register.png", sourcePath: imageSrc },
+    ],
+    experiments: [],
+  };
+}
+
+const exists = (rel: string) =>
+  stat(path.join(contentDir, rel)).then(
+    () => true,
+    () => false,
+  );
+
+test("a directory whose only page is its own index.md is written as a flat page", async () => {
+  const result = await syncDocSource(loneIndexSource(), { contentDir, publicDir });
+  assert.ok(await exists("admin/external-auth.md"));
+  assert.equal(await exists("admin/external-auth/index.md"), false);
+  assert.equal(await exists("admin/external-auth/meta.json"), false);
+  assert.ok(result.pages.includes("admin/external-auth"));
+  assert.match(await read("index.md"), /\[external auth\]\(\/admin\/external-auth\)/);
+  assert.deepEqual(await readMeta("admin"), {
+    title: "Administration",
+    pages: ["users", "external-auth", "integrations"],
+  });
+});
+
+test("a flattened page's relative links and images resolve against its source path", async () => {
+  await syncDocSource(loneIndexSource(), { contentDir, publicDir });
+  const page = await read("admin/external-auth.md");
+  assert.match(page, /!\[External auth flow\]\(\/admin\/external-auth\/diagram\.png\)/);
+  assert.match(page, /\[managing users\]\(\/admin\/users#roles\)/);
+  assert.match(page, /\[`external-auth`\]\(\/reference\/cli\/external-auth\)/);
+  assert.match(page, /\[JFrog Artifactory\]\(\/admin\/integrations\/jfrog-artifactory\)/);
+  assert.match(page, /!\[Register GitHub App\]\(\/images\/admin\/github-app-register\.png\)/);
+  await stat(path.join(publicDir, "admin", "external-auth", "diagram.png"));
+});
+
+test("a flattened page's source_path still names its index.md upstream", async () => {
+  await syncDocSource(loneIndexSource(), {
+    contentDir,
+    publicDir,
+    sourceLink: (repoRel) => `https://github.com/coder/coder/blob/release/2.37/${repoRel}`,
+  });
+  const page = await read("admin/external-auth.md");
+  assert.match(page, /^source_path: "docs\/admin\/external-auth\/index\.md"$/m);
+  assert.match(
+    page,
+    /^source_url: "https:\/\/github\.com\/coder\/coder\/blob\/release\/2\.37\/docs\/admin\/external-auth\/index\.md"$/m,
+  );
+});
+
+test("a directory with an index.md and child pages stays a folder", async () => {
+  await syncDocSource(loneIndexSource(), { contentDir, publicDir });
+  assert.ok(await exists("admin/index.md"));
+  assert.equal(await exists("admin.md"), false);
+  assert.deepEqual(await readMeta("admin"), {
+    title: "Administration",
+    pages: ["users", "external-auth", "integrations"],
+  });
+});
+
+test("an index.md whose only other pages sit in a subdirectory stays a folder", async () => {
+  const src = loneIndexSource();
+  src.files.push({ path: "admin/external-auth/github/app.md", content: "# GitHub App\n\nBody.\n" });
+  const admin = src.manifest.routes[1]?.children?.[1];
+  assert.ok(admin);
+  admin.children = [{ title: "GitHub App", path: "./admin/external-auth/github/app.md" }];
+  await syncDocSource(src, { contentDir, publicDir });
+  assert.ok(await exists("admin/external-auth/index.md"));
+  assert.equal(await exists("admin/external-auth.md"), false);
+  assert.deepEqual(await readMeta("admin/external-auth"), {
+    title: "External Authentication",
+    pages: ["github"],
+  });
+});
