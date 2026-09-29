@@ -171,25 +171,18 @@ test("a versioned page's footer names and describes its neighbours from its own 
   // Same regression as the unversioned route: dropping `neighbours=` here
   // falls back to Fumadocs' client path over the slim tree, losing
   // descriptions.
-  const withNeighbours: Files = [
-    {
-      type: "page",
-      path: "admin/licensing.md",
-      data: { title: "Licensing", body, toc: [], description: "Manage your license." },
-    },
-    { type: "page", path: "admin/tokens.md", data: { title: "Tokens", body, toc: [] } },
-    {
-      type: "page",
-      path: "admin/users.md",
-      data: { title: "Users", body, toc: [], description: "Manage users." },
-    },
-  ];
-  const versionSource: DocsSource = loader({ baseUrl: "/", source: { files: withNeighbours } });
-  const route = createVersionedDocs({ versions, source: () => versionSource });
+  const withNeighbours = docsSource([
+    pageFile("admin/licensing.md", { title: "Licensing", description: "Manage your license." }),
+    pageFile("admin/tokens.md", { title: "Tokens" }),
+    pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+  ]);
+  const route = createVersionedDocs({ versions, source: () => withNeighbours });
   const page = await route.Page({ params: Promise.resolve({ slug: ["admin", "tokens"] }) });
-  const root = renderToFragment(<DocsShell source={versionSource}>{page}</DocsShell>);
-  const previous = root.querySelector('a[href="/admin/licensing"]');
-  const next = root.querySelector('a[href="/admin/users"]');
+  const root = renderInShell(page, withNeighbours);
+  const footer = root.querySelector("#nd-page > footer");
+  assert.ok(footer, "the article ends in its footer");
+  const previous = footer.querySelector('a[href="/admin/licensing"]');
+  const next = footer.querySelector('a[href="/admin/users"]');
   assert.equal(previous?.textContent?.includes("Manage your license."), true);
   assert.equal(next?.textContent?.includes("Manage users."), true);
 });

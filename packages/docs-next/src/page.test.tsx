@@ -111,25 +111,18 @@ test("a page's footer names and describes its neighbours from the full tree, not
   // The footer reads `neighbours` (`pageNeighbours`, resolved server-side from
   // the full tree); dropping that wiring falls back to Fumadocs' client path
   // over the slim tree, which has no descriptions.
-  const withNeighbours: VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[] = [
-    {
-      type: "page",
-      path: "admin/licensing.md",
-      data: { title: "Licensing", body, toc: [], description: "Manage your license." },
-    },
-    { type: "page", path: "admin/tokens.md", data: { title: "Tokens", body, toc: [] } },
-    {
-      type: "page",
-      path: "admin/users.md",
-      data: { title: "Users", body, toc: [], description: "Manage users." },
-    },
-  ];
-  const source: DocsSource = loader({ baseUrl: "/", source: { files: withNeighbours } });
-  const { Page } = createDocsPage(source);
+  const withNeighbours = docsSource([
+    pageFile("admin/licensing.md", { title: "Licensing", description: "Manage your license." }),
+    pageFile("admin/tokens.md", { title: "Tokens" }),
+    pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+  ]);
+  const { Page } = createDocsPage(withNeighbours);
   const page = await Page({ params: Promise.resolve({ slug: ["admin", "tokens"] }) });
-  const root = renderToFragment(<DocsShell source={source}>{page}</DocsShell>);
-  const previous = root.querySelector('a[href="/admin/licensing"]');
-  const next = root.querySelector('a[href="/admin/users"]');
+  const root = renderInShell(page, withNeighbours);
+  const footer = root.querySelector("#nd-page > footer");
+  assert.ok(footer, "the article ends in its footer");
+  const previous = footer.querySelector('a[href="/admin/licensing"]');
+  const next = footer.querySelector('a[href="/admin/users"]');
   assert.equal(previous?.textContent?.includes("Manage your license."), true);
   assert.equal(next?.textContent?.includes("Manage users."), true);
 });
