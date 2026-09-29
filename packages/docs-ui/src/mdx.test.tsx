@@ -340,7 +340,9 @@ test("the numbering starts over for each page's component map", () => {
   const first = getMDXComponents().pre as ElementType;
   const second = getMDXComponents().pre as ElementType;
   const label = (Pre: ElementType) =>
-    renderToFragment(<Pre>x</Pre>).querySelector("[role='region']")?.getAttribute("aria-label");
+    renderToFragment(<Pre>x</Pre>)
+      .querySelector("[role='region']")
+      ?.getAttribute("aria-label");
   assert.equal(label(first), "Code block 1");
   assert.equal(label(second), "Code block 1");
 });

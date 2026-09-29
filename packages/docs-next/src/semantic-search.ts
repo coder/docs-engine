@@ -93,7 +93,7 @@ export function tokenize(text: string, vocab: Map<string, number>): number[] {
   for (const word of words) {
     if (!word || word.length > 100) continue;
     const pieces: number[] = [];
-    for (let start = 0; start < word.length; ) {
+    for (let start = 0; start < word.length;) {
       let end = word.length;
       let id: number | undefined;
       for (; end > start; end--) {

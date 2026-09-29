@@ -173,7 +173,11 @@ test("fuseResults leads with the top vector page then the top keyword page, orde
     { page: 0, url: "/both#y", heading: "Why" },
   ];
   assert.deepEqual(
-    fuseResults("unquoted query", keyword, vector, pages).map((item) => [item.type, item.url, item.content]),
+    fuseResults("unquoted query", keyword, vector, pages).map((item) => [
+      item.type,
+      item.url,
+      item.content,
+    ]),
     [
       ["page", "/v", "Vector only"],
       ["heading", "/v#h", "Heading"],

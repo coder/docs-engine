@@ -230,11 +230,7 @@ test("DocsShell leads the icon bar with Coder's mark to homeUrl, in this tab", (
 });
 
 test("the sidebar footer carries the display settings button in place of fumadocs' theme switch", () => {
-  const fragment = renderToFragment(
-    <DocsShell source={source}>
-      {content}
-    </DocsShell>,
-  );
+  const fragment = renderToFragment(<DocsShell source={source}>{content}</DocsShell>);
   const toggles = fragment.querySelectorAll("#nd-sidebar [data-theme-toggle]");
   assert.equal(toggles.length, 1);
   const buttons = toggles[0]?.querySelectorAll("button") ?? [];
