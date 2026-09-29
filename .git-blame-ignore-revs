@@ -1,11 +1,5 @@
-# Formatting-only commits, skipped by `git blame` when configured with
+# Commits skipped by `git blame` when configured with
 # `git config blame.ignoreRevsFile .git-blame-ignore-revs` (GitHub does this automatically).
 
-# style: reformat the repository with Oxfmt (formatting only)
-6626219a6b9f3572d291bc0d0c7bd7aa2ebc5a3d
-
-# style: format files merged from main with Oxfmt (formatting only)
-582373cb3b0a750330731ce75da5fdd4781f7d8d
-
-# style: format files merged from main with Oxfmt (formatting only)
-d51d57336f9116c133250296d9ad45cdf7263492
+# build: replace Biome with Oxlint and Oxfmt (#175), which reformatted the repository
+2ca25dbdc3e618f869e8354a02e0f6bf83919e64
