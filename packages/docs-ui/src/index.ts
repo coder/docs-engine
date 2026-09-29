@@ -61,3 +61,4 @@ export {
 export { StateBadges } from "./state-badges.js";
 export { StateBadgeLinks, stateBadgeHref } from "./state-badge-links.js";
 export { TitleText } from "./title-text.js";
+export { CookiePreferencesButton, OsanoScript } from "./cookie-preferences.js";

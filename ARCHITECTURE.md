@@ -182,6 +182,11 @@ A scheduled failure opens or updates an issue labelled `security-header-drift`, 
 The check is kept out of the publish smoke tests on purpose, because a failure there rolls back a good publish for what is a coder.com problem.
 Run it locally with `pnpm --filter @coder/docs-router headers:check` after building the packages; `HEADERS_CHECK_BASE_URL` points it at another host.
 
+With `DOCS_ANALYTICS` on (coder.com's consent manager and tag manager, `apps/docs/README.md` "Analytics"), `script-src` also names Osano, Google Tag Manager, and the vendors its container injects, as `docsContentSecurityPolicy({ analytics: true })` in `@coder/docs-config` builds it; every other directive is unchanged.
+Each vendor is named by origin except jsDelivr, a public CDN for any npm package, which is named only by the one package directory its tag loads (`https://cdn.jsdelivr.net/npm/hockeystack@latest/`).
+The router applies that policy to archive responses when its own `DOCS_ANALYTICS` is on; `apps/docs/vercel.json`, which cannot vary by environment, keeps the policy above.
+Widening `script-src` this way is a security decision and needs sign-off before the flag is turned on anywhere.
+
 Hardening path, not yet taken: the inline scripts in a static export are fixed at build time, so `csp:check` could emit their SHA-256 hashes and the policy could name them in place of `'unsafe-inline'`.
 That makes the policy a real barrier to injected inline scripts at the cost of regenerating the header on every build and keeping the router's archive headers in step per version.
 It is the next step if the sanitizer ever has to be weakened, and otherwise a later improvement.

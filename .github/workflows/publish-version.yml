@@ -390,6 +390,9 @@ jobs:
           # The sidebar footer's link back to the main site. Set only here:
           # a preview or the offline export renders no such link.
           DOCS_HOME_URL: https://coder.com/
+          # coder.com's consent manager and tag manager, off until the
+          # repository variable is set to 1 (apps/docs/README.md, "Analytics").
+          DOCS_ANALYTICS: ${{ vars.DOCS_ANALYTICS }}
           # Turns a stripped or incomplete single-version environment (e.g. a
           # turbo.json env array missing a variable) into a hard failure
           # instead of a silent fixture-corpus build.

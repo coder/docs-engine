@@ -50,6 +50,8 @@
     // by the layout; stripped, the public site would ship without it.
     // DOCS_BUILD_ID_SALT is publish-version's fresh_build_id, read by
     // next.config.mjs; stripped, that input would silently do nothing.
+    // DOCS_ANALYTICS turns on coder.com's consent manager and tag manager;
+    // stripped, the public site would ship with neither and nothing failing.
     "@coder/docs-site#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
@@ -72,7 +74,8 @@
         "DOCS_HOME_URL",
         "VERCEL_ENV",
         "VERCEL_URL",
-        "DOCS_SEMANTIC_SEARCH"
+        "DOCS_SEMANTIC_SEARCH",
+        "DOCS_ANALYTICS"
       ],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
