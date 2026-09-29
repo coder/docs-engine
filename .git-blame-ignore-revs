@@ -3,3 +3,6 @@
 
 # style: reformat the repository with Oxfmt (formatting only)
 6626219a6b9f3572d291bc0d0c7bd7aa2ebc5a3d
+
+# style: format files merged from main with Oxfmt (formatting only)
+582373cb3b0a750330731ce75da5fdd4781f7d8d
