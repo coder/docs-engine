@@ -8,7 +8,12 @@
       "children": [
         { "title": "Users", "path": "./admin/users.md", "state": ["premium"] },
         { "title": "Configuration reference", "path": "./admin/reference.md" },
-        { "title": "Licensing", "path": "./admin/licensing.md" }
+        { "title": "Licensing", "path": "./admin/licensing.md" },
+        {
+          "title": "External workspaces and provisioners",
+          "path": "./admin/external-workspaces.md",
+          "state": ["premium", "early access"]
+        }
       ]
     },
     {

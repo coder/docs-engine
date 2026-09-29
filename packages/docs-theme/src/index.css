@@ -133,13 +133,18 @@ html > body[data-scroll-locked] {
 /* The sidebar item is a flex row with a gap, so the first pill's auto margin
    pushes the pills to the row's end while a long name wraps beside them. */
 .docs-state-pill[data-variant="sidebar"] {
-  flex-shrink: 0;
   padding: 0 0.5rem;
   font-size: 0.6875rem;
   line-height: 1.125rem;
 }
 
-.docs-state-pill[data-variant="sidebar"]:not(.docs-state-pill + .docs-state-pill) {
+/* The sidebar item is a flex row with `overflow-wrap: anywhere`, so its bare-text name can shrink to one character wide: the pills stack in one column at the row's end and leave the name the rest. */
+.docs-state-pills-sidebar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  flex-shrink: 0;
   margin-inline-start: auto;
 }
 

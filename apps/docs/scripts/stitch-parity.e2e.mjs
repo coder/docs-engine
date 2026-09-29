@@ -428,8 +428,11 @@ test(
       [...doc.querySelectorAll("#nd-sidebar a")].find((a) => sameHref(a, href));
     const usersItem = sidebarItem(usersDoc, "/admin/users");
     assert.ok(usersItem, "the sidebar lists admin/users");
-    const sidebarPill = usersItem.lastChild;
-    assert.equal(sidebarPill?.nodeName, "SPAN", "the sidebar item ends with a plain span pill");
+    const sidebarPills = usersItem.lastChild;
+    assert.equal(sidebarPills?.nodeName, "SPAN", "the sidebar item ends with the pills' wrapper");
+    assert.equal(sidebarPills.className, "docs-state-pills-sidebar");
+    const sidebarPill = sidebarPills.firstChild;
+    assert.equal(sidebarPill?.nodeName, "SPAN", "the pill is a plain span");
     assert.equal(sidebarPill.className, "docs-state-pill");
     assert.equal(sidebarPill.dataset.state, "premium");
     assert.equal(sidebarPill.dataset.tone, "purple");
