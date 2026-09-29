@@ -10,7 +10,8 @@
 // by `next/navigation` (`notFound`, etc., used by `page.tsx`/`versioned.tsx`)
 // passes through untouched via `export *`, re-exported from the real module
 // under a `?realmod`-suffixed specifier so this hook's own `load` doesn't
-// re-intercept it.
+// re-intercept it. `usePathname` reads jsdom's location, so a test sets the
+// current page with history.replaceState.
 const TARGET = /\/next\/navigation\.js$/;
 const REAL_SUFFIX = "?realmod";
 
@@ -31,7 +32,7 @@ export async function load(url, context, nextLoad) {
     const real = JSON.stringify(url + REAL_SUFFIX);
     const source = `
       export * from ${real};
-      export function usePathname() { return "/"; }
+      export function usePathname() { return globalThis.window?.location.pathname ?? "/"; }
       export function useRouter() {
         return {
           push() {},
