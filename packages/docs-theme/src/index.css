@@ -130,12 +130,18 @@ html > body[data-scroll-locked] {
   color: var(--docs-state-fg);
 }
 
-/* The sidebar item is a flex row with a gap, so the first pill's auto margin
-   pushes the pills to the row's end while a long name wraps beside them. */
+/* One word per line keeps sidebar pills narrow; a half-line radius stays round on one line. */
 .docs-state-pill[data-variant="sidebar"] {
+  width: min-content;
   padding: 0 0.5rem;
+  border-radius: 0.5625rem;
   font-size: 0.6875rem;
   line-height: 1.125rem;
+  text-align: center;
+  white-space: normal;
+  /* Undo the item's `overflow-wrap: anywhere`, which would break inside words. */
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 /* The sidebar item is a flex row with `overflow-wrap: anywhere`, so its bare-text name can shrink to one character wide: the pills stack in one column at the row's end and leave the name the rest. */
