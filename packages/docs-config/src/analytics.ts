@@ -31,12 +31,14 @@ export function analyticsEnabled(env: Record<string, string | undefined>): boole
  * request and CSP violation: the refused origins are the ones to add. Dropping
  * an origin needs the same capture to show nothing requests it.
  *
- * `https://cdn.jsdelivr.net` is the widest entry here by a wide margin. It is a
- * public multi-tenant CDN that serves arbitrary npm and GitHub packages, so
- * allowing it in `script-src` allows most of the JavaScript on the internet,
- * which materially weakens what the rest of this allowlist buys. It is here
- * because a GTM tag loads a vendor SDK from it; security review should weigh
- * that entry on its own.
+ * jsDelivr is a public CDN for any npm package or GitHub file, so it is named
+ * only by the one package directory its tag loads, which CSP matches as a
+ * prefix. That tag is HockeyStack's: measured on 2026-09-29 on coder.com's
+ * home, docs, pricing, and blog pages after accepting consent, it loads
+ * `hockeystack.min.js` and `hockeystack-6sense.min.js` from
+ * `/npm/hockeystack@latest/`, with no redirect. It asks for `@latest`, so the
+ * entry cannot pin a version. Re-measure it if Marketing changes that tag or
+ * its version, or adds another tag that loads from jsDelivr.
  */
 export const ANALYTICS_SCRIPT_ORIGINS: readonly string[] = [
   "https://cmp.osano.com",
@@ -54,7 +56,7 @@ export const ANALYTICS_SCRIPT_ORIGINS: readonly string[] = [
   "https://cdn.dreamdata.cloud",
   "https://bzrcdn.openai.com",
   "https://static.reo.dev",
-  "https://cdn.jsdelivr.net",
+  "https://cdn.jsdelivr.net/npm/hockeystack@latest/",
   "https://j.6sc.co",
   "https://cdn.cr-relay.com",
   "https://static.hotjar.com",

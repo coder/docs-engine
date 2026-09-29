@@ -382,7 +382,10 @@ The scripts, origins, and bootstrap live in `@coder/docs-config` (`analytics.ts`
 A reader who never chooses, or who denies, sends one request to `cmp.osano.com` for the script and, on a choice, one to `consent.api.osano.com` to record it.
 
 With the flag on, `script-src` needs Osano, GTM, and every vendor GTM-NLLNT3K's tags inject, listed in `ANALYTICS_SCRIPT_ORIGINS`.
-That list is a measurement of one container at one point in time, so it drifts as Marketing changes the tags in GTM-NLLNT3K; its docstring describes how to re-derive it, and calls out `cdn.jsdelivr.net` as the entry that weakens the policy most.
+That list is a measurement of one container at one point in time, so it drifts as Marketing changes the tags in GTM-NLLNT3K; its docstring describes how to re-derive it.
+Every entry is a bare origin except jsDelivr's, which is `https://cdn.jsdelivr.net/npm/hockeystack@latest/` rather than the whole CDN, since the bare origin would allow any npm package or GitHub file.
+Measured on coder.com on 2026-09-29, HockeyStack's tag is the only one that loads from jsDelivr, fetching `hockeystack.min.js` and `hockeystack-6sense.min.js` from that directory without a redirect.
+The tag asks for `@latest`, so the entry cannot pin a version; if Marketing changes that tag or adds another that loads from jsDelivr, the entry has to be re-measured.
 The router's archive responses switch to that policy while its own `DOCS_ANALYTICS` is on.
 `vercel.json` cannot vary by environment, so the `coder-docs` project, which now builds only PR previews of this export, always ships the policy for the flag off, and a test pins it to `DOCS_CONTENT_SECURITY_POLICY`.
 Turning the tags on for those previews means shipping `docsContentSecurityPolicy({ analytics: true })` in `vercel.json` (or moving the project to a programmatic `vercel.ts`) once security has signed off on the origins.

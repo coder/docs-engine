@@ -54,15 +54,30 @@ test("the analytics policy widens script-src only", () => {
   assert.equal(Object.keys(directives).length, 5);
 });
 
+const JSDELIVR_HOCKEYSTACK = "https://cdn.jsdelivr.net/npm/hockeystack@latest/";
+
 test("the analytics origins cover the two scripts the docs load and are plain https origins", () => {
   for (const url of [OSANO_SCRIPT_URL, GTM_SCRIPT_URL]) {
     assert.ok(ANALYTICS_SCRIPT_ORIGINS.includes(new URL(url).origin), url);
   }
-  for (const origin of ANALYTICS_SCRIPT_ORIGINS) {
-    assert.equal(new URL(origin).origin, origin);
-    assert.match(origin, /^https:\/\//);
+  for (const source of ANALYTICS_SCRIPT_ORIGINS) {
+    assert.match(source, /^https:\/\//);
+    if (source === JSDELIVR_HOCKEYSTACK) continue;
+    assert.equal(new URL(source).origin, source);
   }
   assert.equal(new Set(ANALYTICS_SCRIPT_ORIGINS).size, ANALYTICS_SCRIPT_ORIGINS.length);
+});
+
+test("jsDelivr is allowed only for the HockeyStack package directory its tag loads", () => {
+  const jsdelivr = ANALYTICS_SCRIPT_ORIGINS.filter((source) =>
+    source.startsWith("https://cdn.jsdelivr.net"),
+  );
+  assert.deepEqual(jsdelivr, [JSDELIVR_HOCKEYSTACK]);
+  assert.ok(JSDELIVR_HOCKEYSTACK.endsWith("/"), "a trailing slash makes CSP match it as a prefix");
+  const scriptSrc = (docsContentSecurityPolicy({ analytics: true }).split(";")[0] ?? "").split(
+    /\s+/,
+  );
+  assert.equal(scriptSrc.includes("https://cdn.jsdelivr.net"), false);
 });
 
 type Consent = Record<string, "ACCEPT" | "DENY">;
