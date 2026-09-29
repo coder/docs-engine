@@ -10,6 +10,7 @@ import { SidebarFolder } from "./sidebar-folder.js";
 import { SidebarLandmarks } from "./sidebar-landmarks.js";
 import { SidebarScrollbar } from "./sidebar-scrollbar.js";
 import { SkipLinkFocus } from "./skip-link-focus.js";
+import { slimPageTree } from "./slim-tree.js";
 import type { DocsSource } from "./types.js";
 
 /**
@@ -119,7 +120,7 @@ export function DocsShell({
       <div data-top-banner="">{topBanner}</div>
       <SidebarLandmarks />
       <DocsLayout
-        tree={source.pageTree}
+        tree={slimPageTree(source.pageTree)}
         sidebar={{
           banner: sidebarBanner,
           components: { Folder: SidebarFolder },

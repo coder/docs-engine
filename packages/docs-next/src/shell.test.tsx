@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { flattenTree } from "fumadocs-core/page-tree";
+import { loader } from "fumadocs-core/source";
+import { useTreeContext } from "fumadocs-ui/contexts/tree";
 import { renderToFragment } from "../test/dom.js";
 import { docsSource, pageFile, renderInShell } from "../test/source.js";
 import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SkipLinkFocus, prepareSkipTarget } from "./skip-link-focus.js";
+import { stateBadgesPlugin } from "./state-badges-plugin.js";
 
 // `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
 // `next/navigation` hooks that suspend outside a Next request;
@@ -55,6 +59,67 @@ test("DocsShell renders sidebar folders as split link and toggle rows", () => {
   };
   const layout = element.props.children[3];
   assert.equal(layout?.props?.sidebar?.components?.Folder, SidebarFolder);
+});
+
+// Lists each page of the tree the layout holds on the client, which is the tree
+// the sidebar renders from and the one every page's flight data carries.
+function ClientTreePages() {
+  const { full } = useTreeContext();
+  return (
+    <ul data-testid="client-tree">
+      {flattenTree(full.children).map((page) => (
+        <li
+          key={page.url}
+          data-url={page.url}
+          data-description={page.description === undefined ? "absent" : "present"}
+          data-ref={"$ref" in page ? "present" : "absent"}
+        />
+      ))}
+    </ul>
+  );
+}
+
+test("DocsShell hands the sidebar a slim tree that still carries the state pills", () => {
+  const source = loader({
+    baseUrl: "/",
+    source: {
+      files: [
+        pageFile("admin/index.md", { title: "Administration", description: "Run Coder." }),
+        pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+        pageFile("licensing.md", {
+          title: "Licensing",
+          description: "Apply a license.",
+          state: ["premium", "beta"],
+        }),
+      ],
+    },
+    plugins: [stateBadgesPlugin()],
+  });
+  const root = renderToFragment(
+    <DocsShell source={source}>
+      <ClientTreePages />
+    </DocsShell>,
+  );
+  const pages = [...root.querySelectorAll('[data-testid="client-tree"] li')];
+  assert.deepEqual(
+    pages.map((page) => ({
+      url: page.getAttribute("data-url"),
+      description: page.getAttribute("data-description"),
+      ref: page.getAttribute("data-ref"),
+    })),
+    [
+      { url: "/licensing", description: "absent", ref: "absent" },
+      { url: "/admin", description: "absent", ref: "absent" },
+      { url: "/admin/users", description: "absent", ref: "absent" },
+    ],
+  );
+  const licensing = root.querySelector('#nd-sidebar a[href="/licensing"]');
+  assert.ok(licensing, "the sidebar links the licensing page");
+  assert.equal(licensing.firstChild?.textContent, "Licensing");
+  assert.deepEqual(
+    [...licensing.querySelectorAll("[data-state]")].map((pill) => pill.getAttribute("aria-label")),
+    ["Premium", "Beta"],
+  );
 });
 
 test("DocsShell places a topBanner in an unstyled slot just before the layout", () => {

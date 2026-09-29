@@ -8,6 +8,7 @@ import { DocsArticle } from "./article.js";
 import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
+import { pageNeighbours } from "./slim-tree.js";
 import type { DocsSource } from "./types.js";
 import {
   resolveSlug,
@@ -104,6 +105,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
         versionBase={versionBaseUrl(found.version)}
         hasRoute={(route) => found.source.getPage(route.split("/")) !== undefined}
         editLink={editLink}
+        neighbours={pageNeighbours(found.source.pageTree, found.page.url)}
       >
         <MDX
           components={getMDXComponents(

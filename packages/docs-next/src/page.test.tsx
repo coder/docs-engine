@@ -106,3 +106,23 @@ test("a root-served page links its state pills without a version prefix, to page
   const beta = pills?.querySelector('[data-state="beta"]');
   assert.equal(beta?.tagName, "SPAN", "the site holds no feature-stages page");
 });
+
+test("a page's footer names and describes its neighbours from the full tree, not the slim client one", async () => {
+  // The footer reads `neighbours` (`pageNeighbours`, resolved server-side from
+  // the full tree); dropping that wiring falls back to Fumadocs' client path
+  // over the slim tree, which has no descriptions.
+  const withNeighbours = docsSource([
+    pageFile("admin/licensing.md", { title: "Licensing", description: "Manage your license." }),
+    pageFile("admin/tokens.md", { title: "Tokens" }),
+    pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+  ]);
+  const { Page } = createDocsPage(withNeighbours);
+  const page = await Page({ params: Promise.resolve({ slug: ["admin", "tokens"] }) });
+  const root = renderInShell(page, withNeighbours);
+  const footer = root.querySelector("#nd-page > footer");
+  assert.ok(footer, "the article ends in its footer");
+  const previous = footer.querySelector('a[href="/admin/licensing"]');
+  const next = footer.querySelector('a[href="/admin/users"]');
+  assert.equal(previous?.textContent?.includes("Manage your license."), true);
+  assert.equal(next?.textContent?.includes("Manage users."), true);
+});
