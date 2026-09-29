@@ -11,7 +11,6 @@ import { ViewOptions } from "./view-options.js";
 const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
 const PAGE_PATH = "/beta-docs/@2.36/admin/users/";
 const PAGE_URL = `https://coder.com${PAGE_PATH}`;
-const GITHUB_URL = "https://github.com/coder/coder/blob/v2.36.4/docs/admin/users.md";
 
 // fumadocs' copy button reads the current pathname through `fumadocs-core`'s
 // framework context, which a real page gets from the Next `RootProvider` in
@@ -69,16 +68,10 @@ test("Copy Markdown copies the page's markdown twin", async (t) => {
   assert.equal(await copied[0]?.items["text/plain"], "# Users");
 });
 
-test("the Open dropdown links the page's markdown twin, and GitHub only when the page has a source link", async (t) => {
-  const without = await openDropdown(t, <PageActions markdownUrl={MARKDOWN_URL} />);
-  assert.equal(without[0]?.getAttribute("href"), new URL(MARKDOWN_URL, PAGE_URL).href);
-  assert.ok(!without.some((item) => item.getAttribute("href")?.startsWith("https://github.com/")));
-  await cleanup();
-  const withLink = await openDropdown(
-    t,
-    <PageActions markdownUrl={MARKDOWN_URL} githubUrl={GITHUB_URL} />,
-  );
-  assert.equal(withLink.at(-1)?.getAttribute("href"), GITHUB_URL);
+test("the Open dropdown links the page's markdown twin and no GitHub source", async (t) => {
+  const items = await openDropdown(t, <PageActions markdownUrl={MARKDOWN_URL} />);
+  assert.equal(items[0]?.getAttribute("href"), new URL(MARKDOWN_URL, PAGE_URL).href);
+  assert.ok(!items.some((item) => item.getAttribute("href")?.startsWith("https://github.com/")));
 });
 
 test("viewOptions: false keeps Copy Markdown and drops the Open dropdown", () => {
@@ -162,7 +155,7 @@ async function mount(t: TestContext, node: ReactNode): Promise<HTMLElement> {
 
 async function openDropdown(
   t: TestContext,
-  node: ReactNode = <ViewOptions markdownUrl={MARKDOWN_URL} githubUrl={GITHUB_URL} />,
+  node: ReactNode = <ViewOptions markdownUrl={MARKDOWN_URL} />,
 ): Promise<HTMLAnchorElement[]> {
   const container = await mount(t, node);
   const trigger = container.querySelector("button[aria-haspopup]");
@@ -189,7 +182,6 @@ test("opening the dropdown lists every item, addressed at the page the reader is
       `https://chatgpt.com/?prompt=${encoded}&hints=search`,
       `https://claude.ai/new?q=${encoded}`,
       `https://cursor.com/link/prompt?text=${encoded}`,
-      GITHUB_URL,
     ],
   );
   for (const item of items) {
@@ -198,7 +190,7 @@ test("opening the dropdown lists every item, addressed at the page the reader is
   }
 });
 
-test("only the five items that leave the docs carry the shared external mark", async (t) => {
+test("only the four items that leave the docs carry the shared external mark", async (t) => {
   const items = await openDropdown(t);
   const marked = items.map((item) => item.querySelector("svg"));
   // The markdown twin stays inside the docs, so it gets no mark; everything

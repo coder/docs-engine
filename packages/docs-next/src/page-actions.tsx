@@ -24,19 +24,13 @@ export type PageActionsOption = false | { viewOptions?: boolean };
  * assistant prompts name the page's Markdown twin rather than the HTML page,
  * and it marks only the items that leave the docs (refer to
  * `view-option-links.ts`).
- *
- * `githubUrl` is the page's source link, omitted when there is none: the sync
- * records it only when it is given a source-link resolver, so a corpus synced
- * without one renders the row with the "Open in GitHub" item left out.
  */
 export function PageActions({
   markdownUrl,
-  githubUrl,
   options = {},
   className,
 }: {
   markdownUrl: string;
-  githubUrl?: string;
   options?: PageActionsOption;
   /** Placement classes from the row that holds the actions (`PageHeader`). */
   className?: string;
@@ -45,9 +39,7 @@ export function PageActions({
   return (
     <div className={["flex flex-row items-center gap-2", className].filter(Boolean).join(" ")}>
       <MarkdownCopyButton markdownUrl={markdownUrl} />
-      {options.viewOptions === false ? undefined : (
-        <ViewOptions markdownUrl={markdownUrl} githubUrl={githubUrl} />
-      )}
+      {options.viewOptions === false ? undefined : <ViewOptions markdownUrl={markdownUrl} />}
     </div>
   );
 }

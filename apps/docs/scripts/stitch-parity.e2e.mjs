@@ -10,7 +10,7 @@
 // production corpus is verified by hand and reported in the PR.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile, readdir, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -23,9 +23,14 @@ const outDir = path.join(appDir, "out");
 // DOCS_REPO unset selects the three-ref fixture list in lib/versions.ts. The
 // keys are filtered out rather than deleted: Biome's noDelete rule, and no
 // undefined values reach the child environment.
-const env = Object.fromEntries(
-  Object.entries(process.env).filter(([key]) => key !== "DOCS_REPO" && key !== "DOCS_ROOT"),
-);
+// DOCS_SOURCE_REPO is what the publisher sets, so each page records its
+// `source_url` and carries the edit link asserted below.
+const env = {
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key !== "DOCS_REPO" && key !== "DOCS_ROOT"),
+  ),
+  DOCS_SOURCE_REPO: "https://github.com/coder/coder",
+};
 // The builds run the way Vercel runs them: its image sets VERCEL and
 // NEXT_DEPLOYMENT_ID, and a build that lets the latter reach Next ships
 // navigation payloads without a build id, so every click in the browser
@@ -144,6 +149,30 @@ test(
       users.includes('data-active="false" href="#next-steps"'),
       "the Next steps heading has its TOC entry like any other heading",
     );
+    // "Edit on GitHub" at the end of the article opens the page's own source
+    // file, as the sync recorded it in the page's frontmatter, for the
+    // root-served line and an archived one alike; the ref holds a slash.
+    for (const [id, served] of [
+      ["0.2", ["admin", "users"]],
+      ["0.1", ["@0.1", "admin", "users"]],
+    ]) {
+      const synced = await readFile(path.join(appDir, "content", id, "admin", "users.md"), "utf8");
+      const sourceUrl = synced.match(/^source_url: "([^"]+)"$/m)?.[1];
+      assert.equal(
+        sourceUrl,
+        `https://github.com/coder/coder/blob/release/${id}/docs/admin/users.md`,
+        `v${id} records its source file`,
+      );
+      const html = await readFile(path.join(outDir, ...served, "index.html"), "utf8");
+      const edit = html.match(/<a [^>]*>(?:(?!<\/a>).)*Edit on GitHub<\/a>/)?.[0];
+      assert.ok(edit, `v${id}'s page carries the Edit on GitHub link`);
+      assert.equal(edit.match(/ href="([^"]+)"/)?.[1], sourceUrl, "the edit link opens source_url");
+      assert.match(edit, / target="_blank"/);
+      assert.ok(
+        html.indexOf(edit) > html.indexOf('id="next-steps"'),
+        "the link follows the article body",
+      );
+    }
     // ...down to h3. The list stops there unless the page's `toc_depth`
     // frontmatter raises the cap: `DocsArticle` filters the TOC data before
     // `DocsPage` renders it (nothing is hidden with CSS, per the note above),

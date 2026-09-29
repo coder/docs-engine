@@ -45,6 +45,27 @@ test("a page renders its own title, description, TOC and body as a docs article"
   assert.equal(article.querySelector(".prose p")?.textContent, "page content");
 });
 
+test("a synced page gets its Edit on GitHub link unless the host passes editLink: false", async () => {
+  const synced = docsSource([
+    pageFile("admin/users.md", {
+      title: "Users",
+      source_url: "https://github.com/coder/coder/blob/main/docs/admin/users.md",
+      source_path: "docs/admin/users.md",
+    }),
+  ]);
+  const editLinks = async (options?: { editLink?: boolean }) => {
+    const { Page } = createDocsPage(synced, options);
+    const root = renderInShell(
+      await Page({ params: Promise.resolve({ slug: ["admin", "users"] }) }),
+      synced,
+    );
+    return [...root.querySelectorAll("a")].filter((a) => a.textContent?.includes("Edit on GitHub"))
+      .length;
+  };
+  assert.equal(await editLinks(), 1);
+  assert.equal(await editLinks({ editLink: false }), 0);
+});
+
 test("the twin of the home page is index.md, and the base path is optional", async () => {
   assert.equal(
     (await metadataFor([], "/beta-docs")).alternates?.types?.["text/markdown"],

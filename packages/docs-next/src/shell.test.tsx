@@ -138,6 +138,36 @@ test("the article ends in a footer that holds the previous and next page cards",
   assert.equal(root.querySelectorAll("footer").length, 1);
 });
 
+test("a synced page ends with Fumadocs' Edit on GitHub link to its versioned source", () => {
+  const sourceUrl = "https://github.com/coder/coder/blob/release/2.36/docs/admin/users.md";
+  const root = renderInShell(
+    <DocsArticle
+      page={{
+        title: "Managing users",
+        toc: [],
+        source_url: sourceUrl,
+        source_path: "docs/admin/users.md",
+      }}
+      markdownUrl="/admin/users.md"
+    >
+      <p>page content</p>
+    </DocsArticle>,
+  );
+  const link = [...root.querySelectorAll("a")].find((a) =>
+    a.textContent?.includes("Edit on GitHub"),
+  );
+  assert.ok(link, "the page carries the Edit on GitHub link");
+  assert.equal(link.getAttribute("href"), sourceUrl);
+  assert.equal(link.getAttribute("target"), "_blank");
+  assert.equal(link.getAttribute("rel"), "noreferrer noopener");
+  const content = [...root.querySelectorAll("p")].find((p) => p.textContent === "page content");
+  assert.ok(content, "the body renders");
+  assert.ok(
+    content.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+    "the link follows the body",
+  );
+});
+
 test("a page without headings renders neither TOC control", () => {
   const root = renderInShell(
     <DocsArticle page={{ title: "Overview", toc: [] }} markdownUrl="/index.md">

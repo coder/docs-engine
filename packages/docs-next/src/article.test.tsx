@@ -43,6 +43,30 @@ test("the article renders no sticky TOC popover", () => {
   assert.equal(root.querySelector("[data-toc-popover]"), null);
 });
 
+const synced = {
+  source_url: "https://github.com/coder/coder/blob/release/2.36/docs/admin/users.md",
+  source_path: "docs/admin/users.md",
+};
+
+const editOnGithub = (root: ParentNode) =>
+  [...root.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit on GitHub"));
+
+test("a synced page links its source as Edit on GitHub, ref and all", () => {
+  const root = renderArticle({ page: { title: "Users", toc, ...synced }, markdownUrl: "/admin/users.md" });
+  assert.equal(editOnGithub(root)?.getAttribute("href"), synced.source_url);
+});
+
+test("no edit link for a page synced without a source, or with editLink: false", () => {
+  const unsynced = renderArticle({ page: { title: "Users", toc }, markdownUrl: "/admin/users.md" });
+  assert.equal(editOnGithub(unsynced), undefined);
+  const off = renderArticle({
+    page: { title: "Users", toc, ...synced },
+    markdownUrl: "/admin/users.md",
+    editLink: false,
+  });
+  assert.equal(editOnGithub(off), undefined);
+});
+
 // Fumadocs' own sidebar list highlights from an IntersectionObserver, which
 // never fires in jsdom; a highlight after a scroll is the article's own list.
 test("the sidebar TOC highlights the heading the reader has scrolled to", async (t) => {
