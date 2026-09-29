@@ -920,7 +920,7 @@ test("local images carry their intrinsic size through the sanitizer", async () =
   assert.deepEqual([imgs[2]?.width, imgs[2]?.height], [undefined, undefined]);
 });
 
-test("e2e: a table's ✅/❌ cells compile to Lucide icons, not the emoji", async () => {
+test("e2e: a table's ✅/❌ cells compile to Phosphor icons, not the emoji", async () => {
   // The search-index snapshot (structuredData) is taken at the remark stage,
   // before this rehype plugin runs, and keeps the raw emoji by design (see
   // processed-markdown.ts); only the rendered tree is asserted here.

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type HastNode, rehypeEmojiIcons } from "./rehype-emoji-icons.js";
+import { Check, X } from "@phosphor-icons/react/ssr";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { type HastNode, ICON_PATHS, rehypeEmojiIcons } from "./rehype-emoji-icons.js";
 
 const element = (
   tagName: string,
@@ -33,6 +36,22 @@ function textContent(node: HastNode): string {
   if (node.type === "text") return node.value ?? "";
   return (node.children ?? []).map(textContent).join("");
 }
+
+test("the icons are Phosphor's bold Check and X, as @phosphor-icons/react/ssr renders them", () => {
+  for (const [kind, Icon] of [
+    ["check", Check],
+    ["x", X],
+  ] as const) {
+    const markup = renderToStaticMarkup(createElement(Icon, { weight: "bold" }));
+    assert.match(markup, /viewBox="0 0 256 256"/);
+    assert.equal(markup.match(/ d="([^"]+)"/)?.[1], ICON_PATHS[kind], `${kind} path`);
+    const tree = run([element("p", [text(kind === "check" ? "✅" : "❌")])]);
+    const svg = findAll(tree, "svg")[0];
+    assert.equal(svg?.properties?.viewBox, "0 0 256 256");
+    assert.equal(svg?.properties?.fill, "currentColor");
+    assert.equal(findAll(tree, "path")[0]?.properties?.d, ICON_PATHS[kind]);
+  }
+});
 
 test("a table cell's check emoji becomes an icon with a Yes label", () => {
   const tree = run([element("table", [element("tr", [element("td", [text("✅")])])])]);

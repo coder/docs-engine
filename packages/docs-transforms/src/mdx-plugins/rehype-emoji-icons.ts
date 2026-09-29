@@ -1,8 +1,14 @@
-// Render ✅/✔️/✔ as the Lucide `check` icon and ❌/✖️ as the Lucide `x` icon at
+// Render ✅/✔️/✔ as Phosphor's `Check` icon and ❌/✖️ as Phosphor's `X` icon at
 // render time. The corpus itself keeps the emoji: this plugin runs in the
 // rehype stage, after fumadocs-mdx has already taken the Markdown-twin
 // snapshot in the remark stage (see `processed-markdown.ts`), so `.md`
 // routes and `llms.txt` are unaffected.
+//
+// The icons are static <svg> nodes, not an MDX component: a heading's children
+// are copied into the module-level `toc` export, where no MDX components are in
+// scope, so a component there would throw on load. The glyphs are Phosphor's
+// bold weight, the same set @coder/docs-ui draws through `@phosphor-icons/react/ssr`;
+// `rehype-emoji-icons.test.ts` renders that entry and pins these paths to it.
 
 export type HastNode = {
   type: string;
@@ -26,17 +32,12 @@ function kindOf(match: string): IconKind {
   return match.startsWith("✅") || match.startsWith("✔") ? "check" : "x";
 }
 
-function iconPaths(kind: IconKind): HastNode[] {
-  if (kind === "check") {
-    return [
-      { type: "element", tagName: "path", properties: { d: "M20 6 9 17l-5-5" }, children: [] },
-    ];
-  }
-  return [
-    { type: "element", tagName: "path", properties: { d: "M18 6 6 18" }, children: [] },
-    { type: "element", tagName: "path", properties: { d: "m6 6 12 12" }, children: [] },
-  ];
-}
+/** Phosphor's bold `Check` and `X` paths, on its 256-unit grid. */
+export const ICON_PATHS: Record<IconKind, string> = {
+  check:
+    "M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z",
+  x: "M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z",
+};
 
 // `td`/`th` ancestry hears "Yes"/"No"; elsewhere ("Check mark"/"Cross mark").
 function labelFor(kind: IconKind, inCell: boolean): string {
@@ -49,19 +50,17 @@ function buildIcon(kind: IconKind, inCell: boolean): HastNode[] {
     type: "element",
     tagName: "svg",
     properties: {
-      viewBox: "0 0 24 24",
+      viewBox: "0 0 256 256",
       width: "1.125em",
       height: "1.125em",
-      fill: "none",
-      stroke: "currentColor",
-      strokeWidth: 2.5,
-      strokeLinecap: "round",
-      strokeLinejoin: "round",
+      fill: "currentColor",
       "aria-hidden": "true",
       className: [kind === "check" ? "docs-emoji-check" : "docs-emoji-x"],
       style: "vertical-align: -0.2em",
     },
-    children: iconPaths(kind),
+    children: [
+      { type: "element", tagName: "path", properties: { d: ICON_PATHS[kind] }, children: [] },
+    ],
   };
   const span: HastNode = {
     type: "element",
