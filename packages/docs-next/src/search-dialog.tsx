@@ -93,6 +93,7 @@ function SearchStatus({
   delayMs: number;
 }) {
   const [settled, setSettled] = useState("");
+  // `search` is a deliberate extra dependency, not read in the body (see the prop's doc comment).
   useEffect(() => {
     // Clear first so a message that repeats verbatim still changes the DOM
     // text twice and gets announced, matching CopyAnnouncer's pattern.
