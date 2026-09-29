@@ -36,7 +36,7 @@ const BROAD_SOURCE = /^(\*|[a-z][a-z0-9+.-]*:)$/i;
  * @returns {string[]}
  */
 export function diffCsp(expected, actual, { widenable = new Set() } = {}) {
-  if (actual == null) return ["Content-Security-Policy header is missing"];
+  if (actual === null) return ["Content-Security-Policy header is missing"];
   const want = parseCsp(expected);
   const got = parseCsp(actual);
   const problems = [];

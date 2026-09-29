@@ -80,7 +80,7 @@ function ClientTreePages() {
 }
 
 test("DocsShell hands the sidebar a slim tree that still carries the state pills", () => {
-  const source = loader({
+  const stateSource = loader({
     baseUrl: "/",
     source: {
       files: [
@@ -96,7 +96,7 @@ test("DocsShell hands the sidebar a slim tree that still carries the state pills
     plugins: [stateBadgesPlugin()],
   });
   const root = renderToFragment(
-    <DocsShell source={source}>
+    <DocsShell source={stateSource}>
       <ClientTreePages />
     </DocsShell>,
   );
@@ -277,10 +277,10 @@ test("a synced page ends with Fumadocs' Edit on GitHub link to its versioned sou
   assert.equal(link.getAttribute("href"), sourceUrl);
   assert.equal(link.getAttribute("target"), "_blank");
   assert.equal(link.getAttribute("rel"), "noreferrer noopener");
-  const content = [...root.querySelectorAll("p")].find((p) => p.textContent === "page content");
-  assert.ok(content, "the body renders");
+  const body = [...root.querySelectorAll("p")].find((p) => p.textContent === "page content");
+  assert.ok(body, "the body renders");
   assert.ok(
-    content.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+    body.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
     "the link follows the body",
   );
 });
