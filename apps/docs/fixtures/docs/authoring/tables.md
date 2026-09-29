@@ -1,6 +1,6 @@
 # Tables
 
-A wide table that has to scroll, and a table whose first header cell is empty.
+A wide table that has to scroll, a table whose first header cell is empty, and a support matrix drawn with ✅ and ❌.
 
 ## Wide table
 
@@ -17,3 +17,13 @@ A wide table that has to scroll, and a table whose first header cell is empty.
 | ---------- | --- | ------- |
 | Audit logs | no  | yes     |
 | Templates  | yes | yes     |
+
+## Support matrix
+
+✅ **Supported** means the feature works on that platform; ❌ means it does not.
+
+| Feature          | Linux | macOS | Windows |
+| ---------------- | ----- | ----- | ------- |
+| Port forwarding  | ✅    | ✅    | ✅      |
+| Dotfiles         | ✅    | ✅    | ❌      |
+| Prebuilt images  | ✔️    | ❌    | ✖️      |
