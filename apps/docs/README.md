@@ -373,6 +373,11 @@ The order matches coder.com's, with one deliberate difference:
 3. GTM is added only once Osano reports analytics or marketing consent, on arrival for a returning reader or when a reader accepts.
    coder.com loads GTM on every page before any choice and relies on Consent Mode to hold Google's own tags back; the docs load nothing from Google, and none of the vendors GTM injects, until a reader accepts.
 
+Withdrawing consent has to undo step 3, and GTM and the tags it injected cannot be unloaded from a page the app keeps routing on the client.
+So when a reader saves a choice that leaves neither analytics nor marketing accepted after GTM has loaded, the bootstrap pushes a Consent Mode update denying `analytics_storage`, `ad_storage`, `ad_user_data`, and `ad_personalization`, then reloads the page; on the reload Osano reports the denial and GTM is never added.
+Withdrawing only one of the two leaves GTM running, because the other consent is still a reason to run it: the bootstrap denies the withdrawn category's storage types (`analytics_storage` for analytics, the three ad types for marketing) and does not reload.
+Nothing reloads on a reader's first choice, for a reader who arrives having denied, or on an accept.
+
 The scripts, origins, and bootstrap live in `@coder/docs-config` (`analytics.ts`), shared with the router.
 A reader who never chooses, or who denies, sends one request to `cmp.osano.com` for the script and, on a choice, one to `consent.api.osano.com` to record it.
 

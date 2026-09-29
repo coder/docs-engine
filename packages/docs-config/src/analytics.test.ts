@@ -77,7 +77,9 @@ function runBootstrap() {
     },
     head: { appendChild: (node: { src: string; async: boolean }) => appended.push(node) },
   };
-  const window: Record<string, unknown> = { document, Date };
+  const reloads: number[] = [];
+  const location = { reload: () => reloads.push(1) };
+  const window: Record<string, unknown> = { document, Date, location };
   window.window = window;
   vm.runInContext(consentBootstrapScript(), vm.createContext(window));
   const osano = window.Osano as { data: IArguments[] };
@@ -99,7 +101,7 @@ function runBootstrap() {
       },
     };
   }
-  return { window, appended, initOsano };
+  return { window, appended, reloads, initOsano };
 }
 
 const DENIED: Consent = { ESSENTIAL: "ACCEPT", ANALYTICS: "DENY", MARKETING: "DENY" };
@@ -173,6 +175,110 @@ test("either analytics or marketing consent is enough to load GTM", () => {
     initOsano(consent).emit("onInitialized");
     assert.equal(appended.length, 1, JSON.stringify(consent));
   }
+});
+
+/** The Consent Mode updates the bootstrap has pushed, as plain objects. */
+function consentUpdates(window: Record<string, unknown>) {
+  const entries = (window.dataLayer as unknown[]).filter(
+    (entry) =>
+      typeof entry === "object" && entry !== null && !Array.isArray(entry) && "length" in entry,
+  ) as IArguments[];
+  return JSON.parse(
+    JSON.stringify(
+      entries
+        .map((entry) => Array.from(entry))
+        .filter(([kind, action]) => kind === "consent" && action === "update"),
+    ),
+  ).map((entry: unknown[]) => entry[2]);
+}
+
+const ALL_DENIED_UPDATE = {
+  analytics_storage: "denied",
+  ad_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+};
+
+test("withdrawing both consents after GTM loaded denies Consent Mode, then reloads once", () => {
+  const { window, appended, reloads, initOsano } = runBootstrap();
+  const osano = initOsano(DENIED);
+  osano.emit("onInitialized");
+  osano.emit("onConsentSaved", ACCEPTED);
+  assert.equal(appended.length, 1);
+  assert.deepEqual(consentUpdates(window), []);
+  osano.emit("onConsentSaved", DENIED);
+  assert.deepEqual(consentUpdates(window), [ALL_DENIED_UPDATE]);
+  assert.equal(reloads.length, 1);
+  osano.emit("onConsentSaved", DENIED);
+  assert.equal(reloads.length, 1, "a second save before the reload lands does not reload again");
+  assert.equal(appended.length, 1);
+});
+
+test("a returning reader who withdraws both consents gets the same update and reload", () => {
+  const { window, reloads, initOsano } = runBootstrap();
+  const osano = initOsano(ACCEPTED);
+  osano.emit("onInitialized");
+  osano.emit("onConsentSaved", DENIED);
+  assert.deepEqual(consentUpdates(window), [ALL_DENIED_UPDATE]);
+  assert.equal(reloads.length, 1);
+});
+
+test("withdrawing one of two consents keeps GTM, denies only that category, and does not reload", () => {
+  const cases: [Consent, Record<string, string>][] = [
+    [{ ANALYTICS: "DENY", MARKETING: "ACCEPT" }, { analytics_storage: "denied" }],
+    [
+      { ANALYTICS: "ACCEPT", MARKETING: "DENY" },
+      { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" },
+    ],
+  ];
+  for (const [partial, update] of cases) {
+    const { window, appended, reloads, initOsano } = runBootstrap();
+    const osano = initOsano(DENIED);
+    osano.emit("onInitialized");
+    osano.emit("onConsentSaved", ACCEPTED);
+    osano.emit("onConsentSaved", partial);
+    assert.deepEqual(consentUpdates(window), [update], JSON.stringify(partial));
+    assert.equal(reloads.length, 0, JSON.stringify(partial));
+    assert.equal(appended.length, 1, JSON.stringify(partial));
+  }
+});
+
+test("withdrawing the second consent after the first reloads", () => {
+  const { window, reloads, initOsano } = runBootstrap();
+  const osano = initOsano(ACCEPTED);
+  osano.emit("onInitialized");
+  osano.emit("onConsentSaved", { ANALYTICS: "DENY", MARKETING: "ACCEPT" });
+  assert.equal(reloads.length, 0);
+  osano.emit("onConsentSaved", DENIED);
+  assert.equal(reloads.length, 1);
+  assert.deepEqual(consentUpdates(window), [{ analytics_storage: "denied" }, ALL_DENIED_UPDATE]);
+});
+
+test("a reader who denies from the start is never reloaded", () => {
+  const { window, reloads, initOsano } = runBootstrap();
+  const osano = initOsano(DENIED);
+  osano.emit("onInitialized");
+  osano.emit("onConsentSaved", DENIED);
+  osano.emit("onConsentSaved", DENIED);
+  assert.equal(reloads.length, 0);
+  assert.deepEqual(consentUpdates(window), []);
+});
+
+test("a returning reader who denied earlier is never reloaded", () => {
+  const { window, reloads, initOsano } = runBootstrap();
+  const osano = initOsano(DENIED);
+  osano.emit("onInitialized");
+  assert.equal(reloads.length, 0);
+  assert.deepEqual(consentUpdates(window), []);
+});
+
+test("accepting never reloads", () => {
+  const { reloads, initOsano } = runBootstrap();
+  const osano = initOsano(DENIED);
+  osano.emit("onInitialized");
+  osano.emit("onConsentSaved", ACCEPTED);
+  osano.emit("onConsentSaved", ACCEPTED);
+  assert.equal(reloads.length, 0);
 });
 
 test("the bootstrap leaves an existing Osano queue and dataLayer in place", () => {
