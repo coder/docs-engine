@@ -225,3 +225,33 @@ a.docs-state-pill:focus-visible {
   width: 1.125rem;
   height: 1.125rem;
 }
+
+/* "Skip to content": hidden until focused, then pinned top-left over the layout. */
+.docs-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--docs-control-border);
+  border-radius: 0.5rem;
+  background-color: var(--color-fd-background);
+  color: var(--color-fd-foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.docs-skip-link:not(:focus) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The skip link's target takes focus only so the next Tab starts inside it; it needs no ring. */
+#nd-page:focus {
+  outline: none;
+}

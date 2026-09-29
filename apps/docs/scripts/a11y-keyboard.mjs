@@ -1,0 +1,174 @@
+// Keyboard and focus checks axe cannot make: the skip link's Tab order and
+// focus hand-off, and the version switcher's outline contrast in the mobile
+// drawer. Runs in Chromium and Firefox, at desktop and phone widths.
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadPlaywright, serve } from "./a11y-browser.mjs";
+import {
+  MIN_BORDER_CONTRAST,
+  VIEWPORTS,
+  composite,
+  contrastRatio,
+  parseArgs,
+  runName,
+  runsFor,
+} from "./a11y-keyboard-helpers.mjs";
+
+const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+const activeElement = (page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    return {
+      tag: el?.tagName.toLowerCase(),
+      id: el?.id || undefined,
+      skipLink: !!el?.matches(".docs-skip-link"),
+      inArticle: !!el?.closest("#nd-page"),
+      label: (el?.getAttribute("aria-label") ?? el?.textContent ?? "").trim().slice(0, 40),
+    };
+  });
+
+const articleTabindex = (page) =>
+  page.evaluate(() => document.getElementById("nd-page")?.getAttribute("tabindex") ?? null);
+
+async function checkSkipLink(page, fail) {
+  if ((await articleTabindex(page)) !== null) fail("the article carries a tabindex on load");
+
+  await page.keyboard.press("Tab");
+  const first = await activeElement(page);
+  if (!first.skipLink) {
+    fail(`the first Tab stop is ${first.tag} "${first.label}", not the skip link`);
+    return;
+  }
+  const box = await page.evaluate(() => {
+    const link = document.activeElement;
+    const rect = link.getBoundingClientRect();
+    const style = getComputedStyle(link);
+    return {
+      width: rect.width,
+      height: rect.height,
+      top: rect.top,
+      left: rect.left,
+      clipPath: style.clipPath,
+      visibility: style.visibility,
+      opacity: Number(style.opacity),
+    };
+  });
+  const onScreen = box.top >= 0 && box.left >= 0 && box.width > 16 && box.height > 16;
+  const shown = box.clipPath === "none" && box.visibility === "visible" && box.opacity > 0;
+  if (!onScreen || !shown) fail(`the focused skip link is not visible (${JSON.stringify(box)})`);
+
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => location.hash === "#nd-page");
+  const target = await activeElement(page);
+  if (target.id !== "nd-page") fail(`Enter on the skip link focused ${target.tag}#${target.id}`);
+
+  await page.keyboard.press("Tab");
+  const next = await activeElement(page);
+  if (!next.inArticle) fail(`the Tab after the skip link left the article for "${next.label}"`);
+  if ((await articleTabindex(page)) !== null) fail("the article keeps its tabindex after blur");
+}
+
+async function checkDrawerSwitcher(page, fail) {
+  await page.getByRole("button", { name: "Open Sidebar" }).click();
+  const trigger = page.locator('#nd-sidebar-mobile button.border[aria-haspopup="dialog"]').first();
+  await trigger.waitFor({ state: "visible" });
+  const colors = await trigger.evaluate((button) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    // The canvas resolves any CSS colour syntax (oklch, color-mix, ...) to sRGB.
+    const rgba = (css) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const layers = [];
+    for (let el = button.parentElement; el; el = el.parentElement) {
+      const layer = rgba(getComputedStyle(el).backgroundColor);
+      if (layer[3] === 0) continue;
+      layers.push(layer);
+      if (layer[3] === 1) break;
+    }
+    return {
+      label: button.textContent.trim(),
+      border: rgba(getComputedStyle(button).borderTopColor),
+      layers,
+    };
+  });
+  const background = colors.layers
+    .reverse()
+    .reduce((below, layer) => composite(layer, below), [255, 255, 255]);
+  const border = composite(colors.border, background);
+  const ratio = contrastRatio(border, background);
+  const detail = `border rgb(${border.map(Math.round)}) on rgb(${background.map(Math.round)})`;
+  if (ratio < MIN_BORDER_CONTRAST) {
+    fail(
+      `the drawer's version switcher ("${colors.label}") outline is ${ratio.toFixed(2)}:1, ${detail}`,
+    );
+  }
+  return `switcher outline ${ratio.toFixed(2)}:1`;
+}
+
+async function check({ browsers, base, pagePath, run }) {
+  const failures = [];
+  const fail = (message) => failures.push(`FAIL  ${runName(run)} ${pagePath}: ${message}`);
+  const mobile = run.viewport === "mobile";
+  const context = await browsers[run.browser].newContext({
+    viewport: VIEWPORTS[run.viewport],
+    colorScheme: run.scheme,
+    hasTouch: mobile,
+    // Firefox has no mobile emulation; the width alone gives it the drawer layout.
+    isMobile: mobile && run.browser === "chromium",
+  });
+  const notes = [];
+  try {
+    const page = await context.newPage();
+    const response = await page.goto(base + pagePath, { waitUntil: "networkidle" });
+    if (!response?.ok()) throw new Error(`${pagePath} answered ${response?.status()}`);
+    await checkSkipLink(page, fail);
+    if (mobile) {
+      await page.goto(base + pagePath, { waitUntil: "networkidle" });
+      notes.push(await checkDrawerSwitcher(page, fail));
+    }
+  } finally {
+    await context.close();
+  }
+  return { failures, notes };
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const root = path.resolve(appDir, options.out ?? "out");
+  const playwright = await loadPlaywright(options.browsers.join(" "));
+  const { server, port } = await serve(root);
+  const browsers = {};
+  const failures = [];
+  const runs = runsFor(options.browsers);
+  try {
+    for (const name of options.browsers) browsers[name] = await playwright[name].launch();
+    for (const run of runs) {
+      const result = await check({
+        browsers,
+        base: `http://127.0.0.1:${port}`,
+        pagePath: options.page,
+        run,
+      });
+      failures.push(...result.failures);
+      const status = result.failures.length === 0 ? "ok   " : "FAIL ";
+      console.log(
+        `${status} ${runName(run)}${result.notes.length ? ` (${result.notes.join(", ")})` : ""}`,
+      );
+    }
+  } finally {
+    await Promise.all(Object.values(browsers).map((b) => b.close()));
+    server.close();
+  }
+  for (const failure of failures) console.log(failure);
+  console.log(`\n${runs.length} runs on ${options.page}: ${failures.length} failures.`);
+  if (failures.length > 0) process.exitCode = 1;
+}
+
+await main();

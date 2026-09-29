@@ -5,6 +5,7 @@ import { docsSource, pageFile, renderInShell } from "../test/source.js";
 import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
+import { SkipLinkFocus, prepareSkipTarget } from "./skip-link-focus.js";
 
 // `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
 // `next/navigation` hooks that suspend outside a Next request;
@@ -52,7 +53,7 @@ test("DocsShell renders sidebar folders as split link and toggle rows", () => {
   }) as unknown as {
     props: { children: { props?: { sidebar?: { components?: { Folder?: unknown } } } }[] };
   };
-  const layout = element.props.children[2];
+  const layout = element.props.children[3];
   assert.equal(layout?.props?.sidebar?.components?.Folder, SidebarFolder);
 });
 
@@ -68,6 +69,57 @@ test("DocsShell places a topBanner in an unstyled slot just before the layout", 
   // The slot carries no layout of its own: the banner inside it floats.
   assert.equal(slot.getAttribute("class"), null);
   assert.equal(slot.nextElementSibling?.id, "nd-docs-layout");
+});
+
+test("the first thing in the shell is a skip link to the article, ahead of the banner", () => {
+  const root = renderToFragment(
+    <DocsShell source={source} topBanner={<a href="/beta">beta</a>}>
+      <DocsArticle page={{ title: "Overview", toc: [] }} markdownUrl="/index.md">
+        {content}
+      </DocsArticle>
+    </DocsShell>,
+  );
+  const firstLink = root.querySelector("a");
+  assert.equal(firstLink?.getAttribute("href"), "#nd-page");
+  assert.ok(firstLink?.classList.contains("docs-skip-link"));
+  assert.equal(firstLink?.textContent, "Skip to content");
+  // No permanent tabindex: a mouse click elsewhere in the article would
+  // otherwise focus it too (a click focuses the nearest focusable ancestor).
+  // SkipLinkFocus adds it only when the skip link itself is used.
+  const article = root.querySelector("article#nd-page");
+  assert.ok(article, "the article renders");
+  assert.equal(article.hasAttribute("tabindex"), false);
+});
+
+test("prepareSkipTarget gives the article a temporary tabindex, removed again on blur", () => {
+  const doc = new DOMParser().parseFromString(
+    '<html><body><article id="nd-page">content</article></body></html>',
+    "text/html",
+  );
+  const article = doc.getElementById("nd-page") as HTMLElement;
+  prepareSkipTarget(doc);
+  assert.equal(article.getAttribute("tabindex"), "-1");
+  article.dispatchEvent(new Event("blur"));
+  assert.equal(article.hasAttribute("tabindex"), false);
+});
+
+test("prepareSkipTarget leaves an already-focusable target's tabindex alone", () => {
+  const doc = new DOMParser().parseFromString(
+    '<html><body><article id="nd-page" tabindex="0">content</article></body></html>',
+    "text/html",
+  );
+  const article = doc.getElementById("nd-page") as HTMLElement;
+  prepareSkipTarget(doc);
+  assert.equal(article.getAttribute("tabindex"), "0");
+});
+
+test("DocsShell mounts the skip-link focus keeper after the layout", () => {
+  const element = DocsShell({
+    source: { pageTree: { name: "root", children: [] } } as never,
+    children: null,
+  }) as unknown as { props: { children: { type?: unknown }[] } };
+  const children = element.props.children;
+  assert.equal(children[children.length - 1]?.type, SkipLinkFocus);
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and
