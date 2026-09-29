@@ -63,14 +63,15 @@ test("assertDeployHasCorpus allows deploys with a corpus and all local builds", 
   assertDeployHasCorpus({});
 });
 
+const headersByKey = (rule) => Object.fromEntries(rule.headers.map((h) => [h.key, h.value]));
+
 // The deploy config must keep the security headers —
 // sandboxed SVG serving and the global nosniff/referrer/frame-ancestors set.
 test("vercel.json serves synced SVGs sandboxed and sets global security headers", async () => {
   const config = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
-  const byKey = (rule) => Object.fromEntries(rule.headers.map((h) => [h.key, h.value]));
 
   const globalRule = config.headers.find((rule) => rule.source === "/(.*)");
-  const globalHeaders = byKey(globalRule);
+  const globalHeaders = headersByKey(globalRule);
   assert.equal(globalHeaders["X-Content-Type-Options"], "nosniff");
   assert.equal(globalHeaders["Referrer-Policy"], "strict-origin-when-cross-origin");
   assert.match(globalHeaders["Content-Security-Policy"], /frame-ancestors 'self'/);
@@ -85,7 +86,7 @@ test("vercel.json serves synced SVGs sandboxed and sets global security headers"
     );
   const svgRule = config.headers.find(matchesEveryCase);
   assert.ok(svgRule, "no header rule sandboxes every case of the .svg extension");
-  const svgHeaders = byKey(svgRule);
+  const svgHeaders = headersByKey(svgRule);
   assert.match(svgHeaders["Content-Security-Policy"], /^sandbox/);
   assert.equal(svgHeaders["X-Content-Type-Options"], "nosniff");
   // Later rules win on same-key overlap, so the SVG sandbox must come after

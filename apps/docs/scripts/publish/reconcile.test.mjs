@@ -87,15 +87,16 @@ test("behind lines, missing refs, moved tags, orphans, and engine drift are clas
     tags: { "v2.36.4": B, "v2.36.3": C, "v2.8.0": A },
   };
   const report = classifyDrift({ refs, manifest, floor: "2.9", engine: E1 });
-  assert.deepEqual(report.publish.sort(), ["main", "release/2.37", "v2.36.3"]);
+  assert.deepEqual(report.publish.toSorted(), ["main", "release/2.37", "v2.36.3"]);
   assert.deepEqual(report.movedTags, [{ ref: "v2.36.4", manifestSha: A, githubSha: B }]);
   assert.deepEqual(report.orphans, ["release/2.30"]);
   assert.deepEqual(report.engineDrift, [{ id: "2.35", engine: E2 }]);
 });
 
+const refsFor = (headSha) => ({ heads: { "release/2.36": headSha }, tags: {} });
+
 test("content ids decide whether a moved line is actually behind", () => {
   const manifest = { "line_2-36": item("2.36", A), mainline: "2.36" };
-  const refsFor = (headSha) => ({ heads: { "release/2.36": headSha }, tags: {} });
 
   // Same sha: never behind, with or without content ids.
   assert.deepEqual(classifyDrift({ refs: refsFor(A), manifest, floor: "2.9" }).publish, []);
@@ -231,7 +232,7 @@ const engineRefs = {
 test("an engine change republishes main and every supported line, never a tag", () => {
   const manifest = engineManifest();
   const republish = engineRepublishes({ refs: engineRefs, manifest, floor: "2.35", engine: E2 });
-  assert.deepEqual(republish.sort(), ["main", "release/2.35", "release/2.36", "release/2.37"]);
+  assert.deepEqual(republish.toSorted(), ["main", "release/2.35", "release/2.36", "release/2.37"]);
   // Content drift is untouched by it: nothing moved on GitHub.
   assert.deepEqual(
     classifyDrift({ refs: engineRefs, manifest, floor: "2.35", engine: E2 }).publish,
@@ -261,7 +262,7 @@ test("engine drift is only drift when the engine diff touches built output", () 
       floor: "2.35",
       engine: E2,
       engineTouchesOutput: () => undefined,
-    }).sort(),
+    }).toSorted(),
     ["main", "release/2.35", "release/2.36", "release/2.37"],
   );
 });

@@ -52,7 +52,10 @@ const editOnGithub = (root: ParentNode) =>
   [...root.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit on GitHub"));
 
 test("a synced page links its source as Edit on GitHub, ref and all", () => {
-  const root = renderArticle({ page: { title: "Users", toc, ...synced }, markdownUrl: "/admin/users.md" });
+  const root = renderArticle({
+    page: { title: "Users", toc, ...synced },
+    markdownUrl: "/admin/users.md",
+  });
   assert.equal(editOnGithub(root)?.getAttribute("href"), synced.source_url);
 });
 

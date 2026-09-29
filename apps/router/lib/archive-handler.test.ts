@@ -133,7 +133,7 @@ test("GET serves an archived page with the archive's headers and cache rule", as
 });
 
 function setAnalyticsEnv(value: string | undefined): void {
-  // biome-ignore lint/performance/noDelete: assigning undefined to process.env stores the string "undefined"
+  // Assigning undefined to process.env stores the string "undefined"; only delete unsets it.
   if (value === undefined) delete process.env.DOCS_ANALYTICS;
   else process.env.DOCS_ANALYTICS = value;
 }
@@ -161,12 +161,12 @@ test("archive responses keep the reviewed policy while DOCS_ANALYTICS is off", a
 test("archive pages allow the consent manager and tag manager while DOCS_ANALYTICS is on", async () => {
   const { handler } = handlerWith();
   await withAnalyticsEnv("1", async () => {
-    const page = await handler(new Request("https://docs.example/@2.36/admin/"));
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
     assert.equal(
-      page.headers.get("content-security-policy"),
+      response.headers.get("content-security-policy"),
       docsContentSecurityPolicy({ analytics: true }),
     );
-    const scriptSrc = (page.headers.get("content-security-policy")?.split(";")[0] ?? "").split(
+    const scriptSrc = (response.headers.get("content-security-policy")?.split(";")[0] ?? "").split(
       /\s+/,
     );
     const jsdelivr = scriptSrc

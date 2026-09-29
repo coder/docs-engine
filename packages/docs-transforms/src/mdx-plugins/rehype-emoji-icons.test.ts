@@ -57,7 +57,7 @@ test("a table cell's check emoji becomes an icon with a Yes label", () => {
   const tree = run([element("table", [element("tr", [element("td", [text("✅")])])])]);
   const svgs = findAll(tree, "svg");
   assert.equal(svgs.length, 1);
-  assert.equal((svgs[0]?.properties?.className as string[])[0], "docs-emoji-check");
+  assert.equal((svgs[0]?.properties?.className as string[] | undefined)?.[0], "docs-emoji-check");
   assert.equal(svgs[0]?.properties?.["aria-hidden"], "true");
   const spans = findAll(tree, "span");
   assert.equal(spans.length, 1);
@@ -67,7 +67,7 @@ test("a table cell's check emoji becomes an icon with a Yes label", () => {
 test("a table cell's x emoji becomes an icon with a No label", () => {
   const tree = run([element("table", [element("tr", [element("th", [text("❌")])])])]);
   const svgs = findAll(tree, "svg");
-  assert.equal((svgs[0]?.properties?.className as string[])[0], "docs-emoji-x");
+  assert.equal((svgs[0]?.properties?.className as string[] | undefined)?.[0], "docs-emoji-x");
   const spans = findAll(tree, "span");
   assert.equal(textContent(spans[0] as HastNode), "No");
 });
@@ -114,7 +114,10 @@ test("a trailing variation selector is stripped", () => {
 
 test("a bare check mark without variation selector is recognized", () => {
   const tree = run([element("p", [text("✔ done")])]);
-  assert.equal((findAll(tree, "svg")[0]?.properties?.className as string[])[0], "docs-emoji-check");
+  assert.equal(
+    (findAll(tree, "svg")[0]?.properties?.className as string[] | undefined)?.[0],
+    "docs-emoji-check",
+  );
 });
 
 test("a trailing variation selector is stripped from the cross mark emoji", () => {
@@ -130,7 +133,10 @@ test("a trailing variation selector is stripped from the cross mark emoji", () =
 
 test("a heavy multiplication x is treated as an x mark", () => {
   const tree = run([element("p", [text("✖️ not supported")])]);
-  assert.equal((findAll(tree, "svg")[0]?.properties?.className as string[])[0], "docs-emoji-x");
+  assert.equal(
+    (findAll(tree, "svg")[0]?.properties?.className as string[] | undefined)?.[0],
+    "docs-emoji-x",
+  );
 });
 
 test("several emoji in one text node all convert", () => {
@@ -138,7 +144,7 @@ test("several emoji in one text node all convert", () => {
   const svgs = findAll(tree, "svg");
   assert.equal(svgs.length, 3);
   assert.deepEqual(
-    svgs.map((s) => (s.properties?.className as string[])[0]),
+    svgs.map((s) => (s.properties?.className as string[] | undefined)?.[0]),
     ["docs-emoji-check", "docs-emoji-x", "docs-emoji-check"],
   );
   const spans = findAll(tree, "span");

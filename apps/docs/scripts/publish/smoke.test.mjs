@@ -135,23 +135,30 @@ test("probe fails when a target never comes back", async () => {
   assert.equal(result.rounds.at(-1)[0].status, 503);
 });
 
+const hangingFetch = (_url, { signal }) =>
+  new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason));
+  });
+
 test("probe times out a hanging request and counts it as a failed round", async () => {
   const targets = [{ label: "a", url: "https://x/a" }];
-  const fetch = (_url, { signal }) =>
-    new Promise((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason));
-    });
-  const result = await probe(targets, { fetch, sleep: async () => {}, attempts: 1, timeoutMs: 20 });
+  const result = await probe(targets, {
+    fetch: hangingFetch,
+    sleep: async () => {},
+    attempts: 1,
+    timeoutMs: 20,
+  });
   assert.equal(result.ok, false);
   assert.match(result.rounds[0][0].type, /TimeoutError|timeout/i);
 });
 
+const resetFetch = async () => {
+  throw new Error("ECONNRESET");
+};
+
 test("probe treats a thrown fetch as a failed round, not a crash", async () => {
   const targets = [{ label: "a", url: "https://x/a" }];
-  const fetch = async () => {
-    throw new Error("ECONNRESET");
-  };
-  const result = await probe(targets, { fetch, sleep: async () => {}, attempts: 1 });
+  const result = await probe(targets, { fetch: resetFetch, sleep: async () => {}, attempts: 1 });
   assert.equal(result.ok, false);
   assert.match(result.rounds[0][0].type, /ECONNRESET/);
 });

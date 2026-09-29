@@ -17,12 +17,14 @@
   "bin": {
     "docs-manifest": "./dist/cli.js"
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
-    "lint": "biome lint .",
+    "lint": "oxlint . && oxfmt --check .",
     "manifest": "node dist/cli.js"
   },
   "dependencies": {

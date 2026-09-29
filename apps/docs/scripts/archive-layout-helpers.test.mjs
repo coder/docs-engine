@@ -303,7 +303,7 @@ test("the relocation empties the staging directory on disk", async () => {
     const left = (await readdir(dir, { recursive: true, withFileTypes: true }))
       .filter((entry) => entry.isFile())
       .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
-      .sort();
+      .toSorted();
     assert.deepEqual(left, [
       path.join("@2.36", "index.md"),
       path.join("admin", "users.md"),
@@ -341,7 +341,7 @@ test("the relocation refuses to remove a staging directory that holds a non-twin
     const left = (await readdir(dir, { recursive: true, withFileTypes: true }))
       .filter((entry) => entry.isFile())
       .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
-      .sort();
+      .toSorted();
     assert.deepEqual(left, ["index.md", path.join("llms.mdx", "stray", "index.html")]);
   } finally {
     await rm(dir, { recursive: true, force: true });

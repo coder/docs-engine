@@ -5,7 +5,6 @@ node_modules/
 dist/
 .turbo/
 *.tsbuildinfo
-# Biome only honors this root .gitignore, not each app's own, so list it here too.
 .next/
 
 # Logs

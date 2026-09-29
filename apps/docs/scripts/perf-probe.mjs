@@ -134,7 +134,7 @@ export function basePathOf(pagePath) {
  * @returns {number | undefined}
  */
 export function median(values) {
-  const finite = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  const finite = values.filter((value) => Number.isFinite(value)).toSorted((a, b) => a - b);
   if (finite.length === 0) return undefined;
   const mid = Math.floor(finite.length / 2);
   if (finite.length % 2 === 0) return (finite[mid - 1] + finite[mid]) / 2;
@@ -274,7 +274,7 @@ export function summarizeByStatus(responses) {
     byStatus[response.status] = (byStatus[response.status] || 0) + 1;
   }
   return Object.entries(byStatus)
-    .sort(([a], [b]) => Number(a) - Number(b))
+    .toSorted(([a], [b]) => Number(a) - Number(b))
     .map(([status, count]) => `${status}: ${count}`)
     .join(", ");
 }
@@ -355,7 +355,7 @@ async function measureColdLoad(context, url) {
     }
   }
   const largestResources = sized
-    .sort((a, b) => b.bytes - a.bytes)
+    .toSorted((a, b) => b.bytes - a.bytes)
     .slice(0, 5)
     .map((r) => `${formatBytes(r.bytes)} ${r.url}`);
 

@@ -147,11 +147,7 @@ export function scanTags(value: string): TagScan {
     // raw html blocks (types 3-5), so they must be skipped, not counted; with
     // no terminating `>` the scan ends, failing closed.
     const next = value[lt + 1];
-    if (
-      next === "!" ||
-      next === "?" ||
-      (next === "/" && !/^[a-zA-Z]$/.test(value[lt + 2] ?? ""))
-    ) {
+    if (next === "!" || next === "?" || (next === "/" && !/^[a-zA-Z]$/.test(value[lt + 2] ?? ""))) {
       const end = value.indexOf(">", lt + 2);
       if (end === -1) return { tags, bailed: true };
       i = end + 1;

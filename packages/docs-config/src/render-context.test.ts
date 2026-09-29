@@ -58,7 +58,10 @@ test("the license tiers are the vocabulary of a context's license field", () => 
   // Not the vocabulary of `data-cond`, which accepts only `premium`; see the
   // constant's doc comment.
   assert.deepEqual([...LICENSE_TIERS], ["oss", "premium"]);
-  assert.equal(parseDocsRenderContext({ license: "premium", features: {}, vars: {} }).license, "premium");
+  assert.equal(
+    parseDocsRenderContext({ license: "premium", features: {}, vars: {} }).license,
+    "premium",
+  );
   assert.throws(
     () => parseDocsRenderContext({ license: "enterprise", features: {}, vars: {} }),
     /license/,

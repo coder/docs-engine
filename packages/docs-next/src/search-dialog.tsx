@@ -46,6 +46,7 @@ function SearchOption({ item, onClick }: { item: SearchItemType; onClick: () => 
       item={item}
       onClick={onClick}
       id={id}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a listbox option inside the combobox pattern; a native <option> cannot live in fumadocs' result list.
       role="option"
       aria-selected={selected}
       tabIndex={-1}
@@ -92,7 +93,7 @@ function SearchStatus({
   delayMs: number;
 }) {
   const [settled, setSettled] = useState("");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: search is a deliberate extra key, not read in the body (see the prop's doc comment).
+  // `search` is a deliberate extra dependency, not read in the body (see the prop's doc comment).
   useEffect(() => {
     // Clear first so a message that repeats verbatim still changes the DOM
     // text twice and gets announced, matching CopyAnnouncer's pattern.
@@ -205,6 +206,7 @@ export function ComboboxSearchDialog({
         <SearchDialogHeader>
           <SearchDialogIcon />
           <SearchDialogInput
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- SearchDialogInput already renders an <input>; role="combobox" is the ARIA 1.2 combobox pattern on that input.
             role="combobox"
             aria-label="Search the docs"
             aria-autocomplete="list"

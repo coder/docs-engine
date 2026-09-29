@@ -21,12 +21,14 @@
       "default": "./dist/semantic-search.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --import ./test/setup.mjs --import ./test/jsdom-setup.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
-    "lint": "biome lint ."
+    "lint": "oxlint . && oxfmt --check ."
   },
   "dependencies": {
     "@coder/docs-config": "workspace:*",

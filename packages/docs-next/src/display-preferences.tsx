@@ -27,7 +27,7 @@ export const DISPLAY_PREFERENCES_SCRIPT = `(function(){var d=document.documentEl
 
 /** The inline script above, for a root layout's `<head>`. */
 export function DisplayPreferencesScript(): ReactElement {
-  // biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed string built from the constants above
+  // oxlint-disable-next-line react/no-danger -- a fixed string built from the constants above
   return <script dangerouslySetInnerHTML={{ __html: DISPLAY_PREFERENCES_SCRIPT }} />;
 }
 

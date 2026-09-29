@@ -9,6 +9,7 @@ import {
   readManifestItems,
 } from "@coder/docs-manifest";
 import { withBlobRetry } from "./blob-retry.mjs";
+import { need } from "./env.mjs";
 
 export function mirrorVersions({ items, now }) {
   const document = assembleVersionsDocument(parseManifestItems(items), now);
@@ -16,11 +17,6 @@ export function mirrorVersions({ items, now }) {
 }
 
 if (process.argv[1]?.endsWith("mirror.mjs")) {
-  const need = (name) => {
-    const v = process.env[name];
-    if (!v) throw new Error(`${name} must be set`);
-    return v;
-  };
   const items = await readManifestItems({
     token: need("DOCS_VERSIONS_WRITE_TOKEN"),
     teamId: need("VERCEL_TEAM_ID"),

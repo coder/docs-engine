@@ -86,7 +86,7 @@ test("classicAnchorIds slugs headings the way the classic renderer does", async 
 test("pageIds collects every element id on a page", () => {
   const html =
     '<h1 class="x">T</h1><h2 id="roles" class="a">Roles</h2><div id=\'tab-cli\'></div><a id="x&amp;y"></a>';
-  assert.deepEqual([...pageIds(html)].sort(), ["roles", "tab-cli", "x&y"]);
+  assert.deepEqual([...pageIds(html)].toSorted(), ["roles", "tab-cli", "x&y"]);
 });
 
 test("compareAnchors reports classic anchors the site lacks, with a likely cause", () => {

@@ -38,7 +38,8 @@ pnpm install
 pnpm build      # turbo run build
 pnpm typecheck  # turbo run typecheck
 pnpm test       # turbo run test
-pnpm lint       # biome lint
+pnpm lint       # oxlint and oxfmt --check
+pnpm format     # oxfmt
 ```
 
 ## Remote cache

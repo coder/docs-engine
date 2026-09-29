@@ -38,6 +38,8 @@ async function compileMd(md: string): Promise<string> {
 // this; the compiled-source string can't express containment.
 type Rendered = { type: unknown; props: Record<string, unknown> };
 
+const jsx = (type: unknown, props: Record<string, unknown>): Rendered => ({ type, props });
+
 // Compile through the same chain as `compileMd`, then evaluate the compiled
 // module with a plain-object jsx runtime and name-string component stubs, so
 // tests can walk the element tree the page would render.
@@ -50,7 +52,6 @@ async function renderMd(
   const code = String(
     await processor.process({ value: md, path: "e2e.md", data: { frontmatter } }),
   );
-  const jsx = (type: unknown, props: Record<string, unknown>): Rendered => ({ type, props });
   const mod = await run(code, { Fragment: "Fragment", jsx, jsxs: jsx, baseUrl: import.meta.url });
   const components = Object.fromEntries(
     [
@@ -892,7 +893,6 @@ test("e2e: step headings keep their numbers in the exported TOC after rehype-raw
   const code = String(
     await processor.process({ value: md, path: "e2e.md", data: { frontmatter: {} } }),
   );
-  const jsx = (type: unknown, props: Record<string, unknown>): Rendered => ({ type, props });
   const mod = await run(code, { Fragment: "Fragment", jsx, jsxs: jsx, baseUrl: import.meta.url });
   const toc = (mod as unknown as { toc: { url: string; _step?: number }[] }).toc;
   assert.deepEqual(

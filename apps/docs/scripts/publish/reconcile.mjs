@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
+import { need } from "./env.mjs";
 
 export function parseLsRemote(text) {
   const heads = {};
@@ -67,8 +68,11 @@ const byVersionDesc = (x, y) => {
 export function floorFromSupport(support) {
   const lines = Object.keys(support ?? {}).filter((id) => /^\d+\.\d+$/.test(id));
   if (lines.length === 0) return undefined;
-  return lines.sort(byVersionDesc).at(-1);
+  return lines.toSorted(byVersionDesc).at(-1);
 }
+
+const isLine = (ref) => /^release\/\d+\.\d+$/.test(ref);
+const isTag = (ref) => /^v\d+\.\d+\.\d+$/.test(ref);
 
 /**
  * Which of the refs to publish this cycle, and in what order. `main` and the
@@ -80,17 +84,15 @@ export function floorFromSupport(support) {
  * hourly run, which sees it as still missing.
  */
 export function dispatchPlan(publish, max, { engine = [], mainline } = {}) {
-  const isLine = (ref) => /^release\/\d+\.\d+$/.test(ref);
-  const isTag = (ref) => /^v\d+\.\d+\.\d+$/.test(ref);
   const root = mainline ? `release/${mainline}` : undefined;
   const all = [...publish, ...engine];
   const first = ["main", root].filter((ref) => ref && all.includes(ref));
   const newestLines = (refs) =>
     refs
       .filter((ref) => isLine(ref) && !first.includes(ref))
-      .sort((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
+      .toSorted((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
   const lines = newestLines(publish);
-  const tags = publish.filter(isTag).sort((x, y) => byVersionDesc(x.slice(1), y.slice(1)));
+  const tags = publish.filter(isTag).toSorted((x, y) => byVersionDesc(x.slice(1), y.slice(1)));
   // Anything else `classifyDrift` might one day emit goes last, in its own
   // order, rather than falling out of both lists unnoticed.
   const rest = publish.filter((ref) => ref !== "main" && !isLine(ref) && !isTag(ref));
@@ -224,11 +226,6 @@ function flag(args, name) {
 
 if (process.argv[1]?.endsWith("reconcile.mjs")) {
   const args = process.argv.slice(2);
-  const need = (name) => {
-    const v = process.env[name];
-    if (!v) throw new Error(`${name} must be set`);
-    return v;
-  };
   const refs = parseLsRemote(await readFile(flag(args, "--ls-remote"), "utf8"));
   const items = await readManifestItems({
     token: need("DOCS_VERSIONS_WRITE_TOKEN"),

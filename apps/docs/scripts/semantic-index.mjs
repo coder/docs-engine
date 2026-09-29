@@ -57,7 +57,7 @@ export async function buildSemanticIndex(outDir) {
     vectors: await writeHashed(outDir, "vectors", vectors),
     vocab,
     pages,
-    sections: sections.map(({ text, ...section }) => section),
+    sections: sections.map(({ text: _text, ...section }) => section),
   };
   await writeFile(path.join(dir, "meta.json"), JSON.stringify(meta));
   const seconds = ((performance.now() - started) / 1000).toFixed(1);

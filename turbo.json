@@ -17,7 +17,21 @@
     "sync": {
       "cache": false,
       "dependsOn": ["^build"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "VERCEL", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH"]
+      "env": [
+        "DOCS_ROOT",
+        "DOCS_REPO",
+        "DOCS_REF",
+        "VERCEL",
+        "DOCS_VERSION_ID",
+        "DOCS_VERSION_LABEL",
+        "DOCS_VERSION_REF",
+        "DOCS_VERSION_CHANNEL",
+        "DOCS_VERSION_ROOT",
+        "DOCS_BASE_PATH",
+        "DOCS_SOURCE_REPO",
+        "DOCS_ENGINE_SHA",
+        "DOCS_PUBLISH"
+      ]
     },
     // The app builds consume content/ and public/ written by the uncacheable
     // `sync` task in the same run. Turbo hashes a task's inputs BEFORE its
@@ -41,7 +55,28 @@
     "@coder/docs-site#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
-      "env": ["DOCS_ROOT", "DOCS_REPO", "DOCS_REF", "DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_BUILD_ID_SALT", "DOCS_PUBLISH", "DOCS_OG_IMAGE_ENDPOINT", "DOCS_SITE_URL", "DOCS_HOME_URL", "VERCEL_ENV", "VERCEL_URL", "DOCS_SEMANTIC_SEARCH", "DOCS_ANALYTICS"],
+      "env": [
+        "DOCS_ROOT",
+        "DOCS_REPO",
+        "DOCS_REF",
+        "DOCS_VERSION_ID",
+        "DOCS_VERSION_LABEL",
+        "DOCS_VERSION_REF",
+        "DOCS_VERSION_CHANNEL",
+        "DOCS_VERSION_ROOT",
+        "DOCS_BASE_PATH",
+        "DOCS_SOURCE_REPO",
+        "DOCS_ENGINE_SHA",
+        "DOCS_BUILD_ID_SALT",
+        "DOCS_PUBLISH",
+        "DOCS_OG_IMAGE_ENDPOINT",
+        "DOCS_SITE_URL",
+        "DOCS_HOME_URL",
+        "VERCEL_ENV",
+        "VERCEL_URL",
+        "DOCS_SEMANTIC_SEARCH",
+        "DOCS_ANALYTICS"
+      ],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "@coder/offlinedocs#build": {
@@ -58,7 +93,17 @@
     "@coder/docs-site#typecheck": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
-      "env": ["DOCS_VERSION_ID", "DOCS_VERSION_LABEL", "DOCS_VERSION_REF", "DOCS_VERSION_CHANNEL", "DOCS_VERSION_ROOT", "DOCS_BASE_PATH", "DOCS_SOURCE_REPO", "DOCS_ENGINE_SHA", "DOCS_PUBLISH"]
+      "env": [
+        "DOCS_VERSION_ID",
+        "DOCS_VERSION_LABEL",
+        "DOCS_VERSION_REF",
+        "DOCS_VERSION_CHANNEL",
+        "DOCS_VERSION_ROOT",
+        "DOCS_BASE_PATH",
+        "DOCS_SOURCE_REPO",
+        "DOCS_ENGINE_SHA",
+        "DOCS_PUBLISH"
+      ]
     },
     "@coder/offlinedocs#typecheck": {
       "cache": false,
@@ -71,6 +116,7 @@
       "dependsOn": ["^build"]
     },
     "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/.oxfmtrc.json"],
       "outputs": []
     }
   }

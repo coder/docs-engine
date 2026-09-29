@@ -9,10 +9,10 @@ import {
   WCAG_TAGS,
   applyAllowlist,
   colorSchemeOf,
+  idOf,
   parseArgs,
   resolveStaticFile,
   splitBestPractice,
-  violationId,
 } from "./a11y-axe-helpers.mjs";
 
 test("parseArgs reads the flags and defaults the page list", () => {
@@ -68,9 +68,8 @@ test("applyAllowlist passes only named rule and page pairs and reports stale one
     ],
     ["/"],
   );
-  const id = (v) => violationId(v.mode, v.page, v.rule);
-  assert.deepEqual(failures.map(id), ["axe dark / color-contrast"]);
-  assert.deepEqual(allowed.map(id), ["axe light / target-size"]);
+  assert.deepEqual(failures.map(idOf), ["axe dark / color-contrast"]);
+  assert.deepEqual(allowed.map(idOf), ["axe light / target-size"]);
   assert.deepEqual(stale, ["pr-2 axe dark / region"]);
 });
 
@@ -120,8 +119,7 @@ test("applyAllowlist accepts tracked entries, rejects ownerless ones, and checks
     ["/", "/tabs"],
     ["/"],
   );
-  const id = (v) => violationId(v.mode, v.page, v.rule);
-  assert.deepEqual(failures.map(id), ["axe dark /tabs aria-valid-attr-value"]);
+  assert.deepEqual(failures.map(idOf), ["axe dark /tabs aria-valid-attr-value"]);
   assert.equal(allowed.length, 2);
   assert.deepEqual(stale, ["pr-6 axe mobile-dark / region", "tracked-gone axe dark /tabs region"]);
 });

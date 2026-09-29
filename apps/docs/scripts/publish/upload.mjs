@@ -177,7 +177,7 @@ export async function uploadDir({
     .filter((e) => e.isFile())
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
     .filter((p) => p !== "_publish.json")
-    .sort();
+    .toSorted();
   if (files.length === 0)
     throw new Error(`upload: ${dir} has no files to upload (besides _publish.json)`);
   const reusable =
@@ -266,7 +266,7 @@ export async function uploadDir({
   }
   await Promise.all(Array.from({ length: concurrency }, (_, id) => worker(id)));
   const recordedFiles = Object.fromEntries(
-    Object.entries(recorded).sort(([a], [b]) => (a < b ? -1 : 1)),
+    Object.entries(recorded).toSorted(([a], [b]) => (a < b ? -1 : 1)),
   );
   await putWithRetry(
     `${prefix}/${OBJECTS_KEY}`,
@@ -327,6 +327,8 @@ export function uploadConcurrency(env) {
   return Number(raw);
 }
 
+const mb = (bytes) => (bytes / 1e6).toFixed(1);
+
 if (process.argv[1]?.endsWith("upload.mjs")) {
   const args = process.argv.slice(2);
   const dir = flag(args, "--dir");
@@ -357,7 +359,6 @@ if (process.argv[1]?.endsWith("upload.mjs")) {
     reuseFrom,
   });
   process.stdout.write(`${storeOrigin}\n`);
-  const mb = (bytes) => (bytes / 1e6).toFixed(1);
   const reused = reuseFrom
     ? `, ${copied} copied from ${reuseFrom} (${mb(copiedBytes)} MB not re-sent)`
     : "";

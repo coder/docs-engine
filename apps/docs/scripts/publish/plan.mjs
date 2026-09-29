@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 // From a coder/coder ref to what the publisher must build and write.
 import { deriveSupportMatrix, parseManifestItems, readManifestItems } from "@coder/docs-manifest";
+import { need } from "./env.mjs";
 import { realVersions } from "../../lib/versions.ts";
 
 const LINE = /^release\/(\d+\.\d+)$/;
 const TAG = /^v(\d+\.\d+\.\d+)$/;
+
+// A channel-less line must not carry a `channel` key at all, so it is
+// spread in only when defined rather than assigned and later deleted.
+const withChannel = (channel) => (channel === undefined ? {} : { channel });
 
 export function planPublish(ref, versions = realVersions) {
   const mainlineVersion = versions.find((version) => version.latest);
@@ -12,19 +17,29 @@ export function planPublish(ref, versions = realVersions) {
   const mainline = mainlineVersion.id;
   const support = deriveSupportMatrix(versions);
   const channelOf = (id) => versions.find((version) => version.id === id)?.channel;
-  // A channel-less line must not carry a `channel` key at all, so it is
-  // spread in only when defined rather than assigned and later deleted
-  // (Biome's noDelete forbids `delete`).
-  const withChannel = (channel) => (channel === undefined ? {} : { channel });
   let plan;
   if (ref === "main") {
     plan = { kind: "dev", id: "main", label: "main", ref, root: false, channel: "development" };
   } else if (LINE.test(ref)) {
     const id = ref.match(LINE)[1];
-    plan = { kind: "line", id, label: `v${id}`, ref, root: id === mainline, ...withChannel(channelOf(id)) };
+    plan = {
+      kind: "line",
+      id,
+      label: `v${id}`,
+      ref,
+      root: id === mainline,
+      ...withChannel(channelOf(id)),
+    };
   } else if (TAG.test(ref)) {
     const id = ref.match(TAG)[1];
-    plan = { kind: "tag", id, label: `v${id}`, ref, line: id.split(".").slice(0, 2).join("."), root: false };
+    plan = {
+      kind: "tag",
+      id,
+      label: `v${id}`,
+      ref,
+      line: id.split(".").slice(0, 2).join("."),
+      root: false,
+    };
   } else {
     throw new Error(`not a publishable ref (main, release/X.Y, or vX.Y.Z): ${JSON.stringify(ref)}`);
   }
@@ -32,7 +47,11 @@ export function planPublish(ref, versions = realVersions) {
 }
 
 export function publishEnv(plan) {
-  const env = { DOCS_VERSION_ID: plan.id, DOCS_VERSION_LABEL: plan.label, DOCS_VERSION_REF: plan.ref };
+  const env = {
+    DOCS_VERSION_ID: plan.id,
+    DOCS_VERSION_LABEL: plan.label,
+    DOCS_VERSION_REF: plan.ref,
+  };
   if (plan.channel) env.DOCS_VERSION_CHANNEL = plan.channel;
   if (plan.root) env.DOCS_VERSION_ROOT = "1";
   return env;
@@ -70,7 +89,9 @@ export function previousMainline(items, newMainline, versions = realVersions) {
   if (manifest.mainline === newMainline) return undefined;
   if (manifest.mainline) return manifest.mainline;
   const support = deriveSupportMatrix(versions);
-  return [...manifest.lines.keys()].filter((id) => id !== newMainline && id in support).sort(desc)[0];
+  return [...manifest.lines.keys()]
+    .filter((id) => id !== newMainline && id in support)
+    .toSorted(desc)[0];
 }
 
 function flag(args, name) {
@@ -82,12 +103,11 @@ if (process.argv[1]?.endsWith("plan.mjs")) {
   const args = process.argv.slice(2);
   const previousOf = flag(args, "--previous-mainline");
   if (previousOf) {
-    const need = (name) => {
-      const v = process.env[name];
-      if (!v) throw new Error(`${name} must be set`);
-      return v;
-    };
-    const items = await readManifestItems({ token: process.env.DOCS_VERSIONS_WRITE_TOKEN ?? need("VERCEL_TOKEN"), teamId: need("VERCEL_TEAM_ID"), configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID") });
+    const items = await readManifestItems({
+      token: process.env.DOCS_VERSIONS_WRITE_TOKEN ?? need("VERCEL_TOKEN"),
+      teamId: need("VERCEL_TEAM_ID"),
+      configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID"),
+    });
     const previous = previousMainline(items, previousOf);
     if (previous) process.stdout.write(`${previous}\n`);
   } else {

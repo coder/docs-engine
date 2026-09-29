@@ -29,7 +29,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         {analytics ? (
           <script
             id="consent-mode"
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed build-time string, no reader input.
+            // oxlint-disable-next-line react/no-danger -- a fixed build-time string, no reader input.
             dangerouslySetInnerHTML={{ __html: consentBootstrapScript() }}
           />
         ) : null}

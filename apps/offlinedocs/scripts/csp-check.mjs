@@ -26,7 +26,7 @@ const outEntries = await readdir(outDir, { recursive: true, withFileTypes: true 
 const htmlFiles = outEntries
   .filter((entry) => entry.isFile() && entry.name.endsWith(".html"))
   .map((entry) => path.join(entry.parentPath, entry.name))
-  .sort();
+  .toSorted();
 
 const vercelJson = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
 const globalRule = vercelJson.headers.find((rule) => rule.source === "/(.*)");

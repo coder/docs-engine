@@ -25,7 +25,7 @@ const outEntries = await readdir(outDir, { recursive: true, withFileTypes: true 
 const htmlFiles = outEntries
   .filter((entry) => entry.isFile() && entry.name.endsWith(".html"))
   .map((entry) => path.join(entry.parentPath, entry.name))
-  .sort();
+  .toSorted();
 
 const violations = [];
 
@@ -53,7 +53,9 @@ const usersHtml = await readFile(usersHtmlPath, "utf8").catch((error) => {
 function assertCount(pattern, label, expected = 1) {
   const count = (usersHtml.match(pattern) ?? []).length;
   if (count !== expected) {
-    violations.push(`${usersHtmlRel}: expected ${expected} occurrence(s) of ${label}, found ${count}`);
+    violations.push(
+      `${usersHtmlRel}: expected ${expected} occurrence(s) of ${label}, found ${count}`,
+    );
   }
 }
 

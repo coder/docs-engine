@@ -179,7 +179,6 @@ async function withGitSslNoVerify(op: () => Promise<void>): Promise<void> {
       // Unlike a plain object, assigning `undefined` to process.env stores the
       // literal string "undefined" rather than unsetting the var, so `delete`
       // is required here for correctness, not just style.
-      // biome-ignore lint/performance/noDelete: see comment above.
       delete process.env.GIT_SSL_NO_VERIFY;
     } else {
       process.env.GIT_SSL_NO_VERIFY = previous;
@@ -933,7 +932,6 @@ test("runGitRedactingRepo replaces a leaked header value with [redacted], not ju
       // Unlike a plain object, assigning `undefined` to process.env stores
       // the literal string "undefined" rather than unsetting the var, so
       // `delete` is required here for correctness, not just style.
-      // biome-ignore lint/performance/noDelete: see comment above.
       delete process.env.PATH;
     } else {
       process.env.PATH = originalPath;

@@ -285,7 +285,8 @@ samp {
   margin-block: 1.5rem;
   border-radius: 8px;
   border: 1px solid var(--color-fd-border);
-  background-image: var(--docs-screenshot-backdrop, url("/brand/screenshot-bg-light.webp")),
+  background-image:
+    var(--docs-screenshot-backdrop, url("/brand/screenshot-bg-light.webp")),
     linear-gradient(135deg, #d2b8f3, #d9d2fc 30%, #f0daf0 55%, #facfd7 80%, #ffd5db);
   background-size: cover;
   background-position: center;
@@ -293,7 +294,8 @@ samp {
 }
 
 .dark .doc-image-frame {
-  background-image: var(--docs-screenshot-backdrop-dark, url("/brand/screenshot-bg-dark.webp")),
+  background-image:
+    var(--docs-screenshot-backdrop-dark, url("/brand/screenshot-bg-dark.webp")),
     linear-gradient(135deg, #352e43, #222752 30%, #26182d 55%, #31181a 80%, #4a1513);
 }
 
@@ -334,7 +336,9 @@ samp {
   background-color: rgb(255 255 255 / 0.15);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.45), 0 2px 8px -4px rgb(0 0 0 / 0.3);
+  box-shadow:
+    0 10px 30px -12px rgb(0 0 0 / 0.45),
+    0 2px 8px -4px rgb(0 0 0 / 0.3);
 }
 
 .doc-image-frame [data-rmiz-content] {
@@ -391,7 +395,7 @@ samp {
   padding: 0;
   margin: -1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
 }

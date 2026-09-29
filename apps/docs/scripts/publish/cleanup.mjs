@@ -4,6 +4,7 @@
 import { del, list } from "@vercel/blob";
 import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
 import { withBlobRetry } from "./blob-retry.mjs";
+import { need } from "./env.mjs";
 import { assertArchivePrefix, isArchivePrefix } from "./upload.mjs";
 
 const TAG_PREFIX = /^versions\/\d+\.\d+\.\d+\//;
@@ -98,11 +99,6 @@ async function listPrefixes(token) {
 }
 
 if (process.argv[1]?.endsWith("cleanup.mjs")) {
-  const need = (name) => {
-    const v = process.env[name];
-    if (!v) throw new Error(`${name} must be set`);
-    return v;
-  };
   const dryRun = process.argv.includes("--dry-run");
   const token = need("BLOB_READ_WRITE_TOKEN");
   const items = await readManifestItems({

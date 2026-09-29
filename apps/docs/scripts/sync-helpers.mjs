@@ -73,7 +73,7 @@ export function assertDeployHasCorpus(env) {
  * @returns {V[]} a copy with latest versions last, otherwise in given order
  */
 export function latestLastSyncOrder(versions) {
-  return [...versions].sort((a, b) => Number(Boolean(a.latest)) - Number(Boolean(b.latest)));
+  return versions.toSorted((a, b) => Number(Boolean(a.latest)) - Number(Boolean(b.latest)));
 }
 
 /**
@@ -111,5 +111,5 @@ export function imageSizesPath(appDir) {
  * @returns {Record<string, string[]>}
  */
 export function buildSlugManifest(entries) {
-  return Object.fromEntries(entries.map(({ id, pages }) => [id, [...new Set(pages)].sort()]));
+  return Object.fromEntries(entries.map(({ id, pages }) => [id, [...new Set(pages)].toSorted()]));
 }

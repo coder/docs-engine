@@ -72,7 +72,11 @@ test("serves the last good manifest when a refresh fails, and reports the error"
 });
 
 test("throws when the very first fetch fails or returns unparsable items", async () => {
-  const failing = createManifestReader({ getAll: async () => { throw new Error("boom"); } });
+  const failing = createManifestReader({
+    getAll: async () => {
+      throw new Error("boom");
+    },
+  });
   await assert.rejects(failing.read(), /boom/);
   const unparsable = createManifestReader({ getAll: async () => ({ mainline: "nope" }) });
   await assert.rejects(unparsable.read(), /mainline/);

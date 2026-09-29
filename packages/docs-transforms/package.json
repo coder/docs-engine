@@ -17,12 +17,14 @@
       "default": "./dist/mdx-config.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --import tsx --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
-    "lint": "biome lint ."
+    "lint": "oxlint . && oxfmt --check ."
   },
   "dependencies": {
     "@coder/docs-config": "workspace:*",

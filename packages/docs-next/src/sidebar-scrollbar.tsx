@@ -49,7 +49,7 @@ export function revealSidebarScrollbar(viewport: HTMLElement): boolean {
  */
 export function SidebarScrollbar(): null {
   const { mode, open } = useSidebar();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mode and open force a re-check on drawer open/close and mode switches; the effect body only reads the DOM.
+  // `mode` and `open` force a re-check on drawer open/close and mode switches; the effect body only reads the DOM.
   useEffect(() => {
     const viewport = document.querySelector<HTMLElement>(VIEWPORT);
     if (!viewport) return;

@@ -20,7 +20,7 @@
     "test:e2e": "pnpm run test:e2e:stitch && pnpm run test:e2e:single",
     "test:e2e:stitch": "node --test scripts/stitch-parity.e2e.mjs",
     "test:e2e:single": "node --import tsx scripts/single-version.e2e.mjs",
-    "lint": "biome lint .",
+    "lint": "oxlint . && oxfmt --check .",
     "perf:probe": "node scripts/perf-probe.mjs",
     "a11y:axe": "node scripts/a11y-axe.mjs",
     "a11y:keyboard": "node scripts/a11y-keyboard.mjs",

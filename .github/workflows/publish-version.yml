@@ -330,6 +330,7 @@ jobs:
           set -euo pipefail
           pnpm run --silent publish:plan -- "$REF" > "$RUNNER_TEMP/plan.json"
           pnpm run --silent publish:plan -- --env "$REF" >> "$GITHUB_ENV"
+          # shellcheck disable=SC2016 # the single quotes hold a Node script; its ${...} are JS template literals, not shell expansions
           node -e 'const p=require(process.argv[1]); for (const k of ["kind","id","root"]) console.log(`${k}=${p[k]}`)' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/plan.json"
 

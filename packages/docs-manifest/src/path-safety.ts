@@ -38,7 +38,9 @@ const LITERAL_BACKSLASH = /\\/;
  */
 export function isUnsafePathSegment(segment: string): boolean {
   return (
-    RELATIVE_SEGMENT.test(segment) || ESCAPED_SEPARATOR.test(segment) || LITERAL_BACKSLASH.test(segment)
+    RELATIVE_SEGMENT.test(segment) ||
+    ESCAPED_SEPARATOR.test(segment) ||
+    LITERAL_BACKSLASH.test(segment)
   );
 }
 

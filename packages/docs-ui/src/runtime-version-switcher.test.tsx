@@ -309,9 +309,10 @@ test("RuntimeVersionSwitcher lists the document's versions once /versions.json a
   assert.match(container.querySelector("button")?.textContent ?? "", /v2\.37/);
 });
 
+const notFoundFetch: typeof fetch = async () => jsonResponse({ error: "nope" }, 404);
+
 test("RuntimeVersionSwitcher keeps the build's options when the document is unavailable", async () => {
-  const fetchImpl: typeof fetch = async () => jsonResponse({ error: "nope" }, 404);
-  await renderSwitcher("/beta-docs/versions.json?missing", fetchImpl);
+  await renderSwitcher("/beta-docs/versions.json?missing", notFoundFetch);
   const links = await openPopover();
   assert.deepEqual(
     links.map((link) => link.getAttribute("href")),
@@ -319,10 +320,11 @@ test("RuntimeVersionSwitcher keeps the build's options when the document is unav
   );
 });
 
+const strangerFetch: typeof fetch = async () =>
+  jsonResponse({ ...document, lines: [{ id: "2.99", label: "v2.99", root: true }] });
+
 test("RuntimeVersionSwitcher keeps the build's options when the document does not know this version", async () => {
-  const fetchImpl: typeof fetch = async () =>
-    jsonResponse({ ...document, lines: [{ id: "2.99", label: "v2.99", root: true }] });
-  await renderSwitcher("/beta-docs/versions.json?stranger", fetchImpl);
+  await renderSwitcher("/beta-docs/versions.json?stranger", strangerFetch);
   const links = await openPopover();
   assert.deepEqual(
     links.map((link) => link.getAttribute("href")),

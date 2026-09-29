@@ -154,8 +154,8 @@ test("a deployment prefix is preserved in the resolution", () => {
     ...(fixtureItems[lineKey("2.36")] as Record<string, unknown>),
     deployment: prefixed,
   };
-  const manifest = parseManifestItems({ ...fixtureItems, [lineKey("2.36")]: item });
-  assert.deepEqual(resolveRoute("/@2.36/admin/", manifest), {
+  const prefixedManifest = parseManifestItems({ ...fixtureItems, [lineKey("2.36")]: item });
+  assert.deepEqual(resolveRoute("/@2.36/admin/", prefixedManifest), {
     deployment: prefixed,
     path: "/@2.36/admin/",
     versionId: "2.36",

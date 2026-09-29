@@ -19,7 +19,7 @@ export function SearchButton({ className }: { className?: string }) {
           {hotKey.map((key, index) => (
             // The display is a fixed list from the provider; the index is its
             // only stable identity.
-            // biome-ignore lint/suspicious/noArrayIndexKey: hotkey list is static
+            // oxlint-disable-next-line react/no-array-index-key -- hotkey list is static
             <span key={index}>{key.display}</span>
           ))}
         </kbd>

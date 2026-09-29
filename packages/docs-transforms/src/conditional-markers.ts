@@ -36,7 +36,6 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { scanTags } from "./mdx-plugins/html-delimiters.js";
 import { isHtml, type MdastNode } from "./mdx-plugins/mdast.js";
 import {
-  GATE_OPEN,
   gateTermination,
   VAR_CLOSE,
   VAR_OPEN,

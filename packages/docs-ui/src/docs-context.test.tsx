@@ -44,13 +44,6 @@ async function render(source: DocsContextSource | undefined, children: React.Rea
   });
 }
 
-// The fixtures below each render a single `<p>` per piece of text, so an
-// exact-text match on the rendered paragraphs stands in for the old
-// `container.innerHTML` regex without weakening what's asserted.
-function hasParagraph(text: string): boolean {
-  return [...container.querySelectorAll("p")].some((p) => p.textContent === text);
-}
-
 // The shape the compiler always emits: a `PremiumCallout` first child, then
 // the body. A fresh element per call, so nothing is shared across renders.
 // A payload off the wire is untyped until the schema parses it; this one lacks
@@ -177,7 +170,7 @@ test("Var renders nothing for prototype-chain names and does not throw in render
   // as a child, which throws in renderToString and fails the static-export
   // build of every page carrying the doc.
   for (const name of ["__proto__", "constructor"]) {
-    const root = renderToFragment(
+    const fragment = renderToFragment(
       <DocsContextProvider source={premium}>
         <p>
           before
@@ -186,7 +179,7 @@ test("Var renders nothing for prototype-chain names and does not throw in render
         </p>
       </DocsContextProvider>,
     );
-    const text = root.textContent ?? "";
+    const text = fragment.textContent ?? "";
     assert.ok(text.includes("before"));
     assert.ok(text.includes("after"));
     const lowered = text.toLowerCase();
@@ -194,8 +187,10 @@ test("Var renders nothing for prototype-chain names and does not throw in render
   }
 });
 
+const noop = () => {};
+
 test("a fetched premium context resolves and the callout disappears; the body renders throughout", async () => {
-  let release: (ctx: DocsRenderContext) => void = () => {};
+  let release: (ctx: DocsRenderContext) => void = noop;
   const source: DocsContextSource = {
     fetch: () =>
       new Promise<DocsRenderContext>((resolve) => {
@@ -216,7 +211,7 @@ test("a fetched premium context resolves and the callout disappears; the body re
 });
 
 test("a fetched context resolves and the Experimental body appears; nothing renders before then", async () => {
-  let release: (ctx: DocsRenderContext) => void = () => {};
+  let release: (ctx: DocsRenderContext) => void = noop;
   const source: DocsContextSource = {
     fetch: () =>
       new Promise<DocsRenderContext>((resolve) => {

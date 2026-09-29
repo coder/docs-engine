@@ -80,7 +80,7 @@ function fixtureSource(
   options: { experiments?: Experiment[] } = {},
 ): DocSource {
   const paths = Object.keys(files);
-  const source: DocSource = {
+  const fixture: DocSource = {
     files: paths.map((p) => ({ path: p, content: files[p] as string })),
     manifest: {
       versions: ["main"],
@@ -88,8 +88,8 @@ function fixtureSource(
     },
     images: [],
   };
-  if (options.experiments) source.experiments = options.experiments;
-  return source;
+  if (options.experiments) fixture.experiments = options.experiments;
+  return fixture;
 }
 
 const read = (rel: string) => readFile(path.join(contentDir, rel), "utf8");
@@ -598,7 +598,7 @@ test("strict mode reports an output collision between manifest pages", async () 
       assert.ok(err instanceof DocSyncError);
       assert.equal(err.issues.outputCollisions.length, 1);
       assert.equal(err.issues.outputCollisions[0]?.outRel, "admin/index.md");
-      assert.deepEqual(err.issues.outputCollisions[0]?.sources.sort(), [
+      assert.deepEqual(err.issues.outputCollisions[0]?.sources.toSorted(), [
         "admin.md",
         "admin/index.md",
       ]);
@@ -778,7 +778,7 @@ test("non-strict mode reports issues in the result instead of throwing", async (
 
 test("lists the route of every written page for cross-version slug lookups", async () => {
   const result = await syncDocSource(source(), { contentDir, publicDir });
-  assert.deepEqual([...result.pages].sort(), ["", "admin", "admin/users"]);
+  assert.deepEqual(result.pages.toSorted(), ["", "admin", "admin/users"]);
   assert.equal(result.pages.length, result.pagesWritten);
 });
 
@@ -964,18 +964,18 @@ for (const [label, value] of [
 // sequence) so the page schema reads back exactly the manifest's list.
 function statefulSource(
   state: unknown,
-  path = "gated.md",
+  pagePath = "gated.md",
   content = "# Gated\n\nBody\n",
 ): DocSource {
   return {
     files: [
-      { path, content },
+      { path: pagePath, content },
       { path: "plain.md", content: "# Plain\n\nBody\n" },
     ],
     manifest: {
       versions: ["main"],
       routes: [
-        { title: "Gated", path: `./${path}`, state: state as string[] },
+        { title: "Gated", path: `./${pagePath}`, state: state as string[] },
         { title: "Plain", path: "./plain.md" },
       ],
     },

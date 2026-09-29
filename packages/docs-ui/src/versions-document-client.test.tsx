@@ -101,7 +101,11 @@ function Probe({
   url,
   fetchImpl,
   onState,
-}: { url: string; fetchImpl: typeof fetch; onState: (s: VersionsDocumentState) => void }) {
+}: {
+  url: string;
+  fetchImpl: typeof fetch;
+  onState: (s: VersionsDocumentState) => void;
+}) {
   const state = useVersionsDocument(url, { fetchImpl });
   onState(state);
   return <span data-status={state.status} />;
@@ -212,11 +216,13 @@ test("fetchVersionsDocument forwards an AbortSignal that the timeout aborts", as
   assert.equal(observedSignal?.aborted, true);
 });
 
+const noop = () => {};
+
 test("unmounting mid-flight does not throw or update state after unmount", async () => {
   const localContainer = document.createElement("div");
   document.body.appendChild(localContainer);
   const localRoot = createRoot(localContainer);
-  let resolveFetch: (response: Response) => void = () => {};
+  let resolveFetch: (response: Response) => void = noop;
   const fetchImpl: typeof fetch = () =>
     new Promise<Response>((resolve) => {
       resolveFetch = resolve;

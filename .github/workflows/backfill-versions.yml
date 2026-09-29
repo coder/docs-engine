@@ -72,6 +72,7 @@ jobs:
           # a tag's own minor version, so the two runs always partition the
           # same set regardless of when each is dispatched (task 8 fix
           # round 1, I5).
+          # shellcheck disable=SC2016 # the single quotes hold a Node script; its ${...} are JS template literals, not shell expansions
           node -e '
             const fs=require("fs"); const floor=process.env.FLOOR.split(".").map(Number);
             const ge=(a)=>a[0]>floor[0]||(a[0]===floor[0]&&a[1]>=floor[1]);

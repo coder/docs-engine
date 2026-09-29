@@ -38,7 +38,10 @@ test("versionHref and versionBaseUrl build root-absolute paths", () => {
 });
 
 test("resolveSlug: no prefix resolves to mainline, keeping the whole slug", () => {
-  assert.deepEqual(resolveSlug(versions, ["admin", "x"]), { version: mainline, slug: ["admin", "x"] });
+  assert.deepEqual(resolveSlug(versions, ["admin", "x"]), {
+    version: mainline,
+    slug: ["admin", "x"],
+  });
   assert.deepEqual(resolveSlug(versions, []), { version: mainline, slug: [] });
 });
 
@@ -85,15 +88,19 @@ test("resolveSlug: an unknown version or an @-aliased mainline is unresolved", (
   assert.equal(resolveSlug(versions, ["@2.20"]), undefined);
 });
 
+const mainlineAdminSlugs = (version: DocVersion): string[][] =>
+  version.id === "2.20" ? [[], ["admin"]] : [[], ["guide"]];
+
 test("versionStaticParams prefixes each version's page slugs", () => {
-  const pageSlugs = (version: DocVersion): string[][] =>
-    version.id === "2.20" ? [[], ["admin"]] : [[], ["guide"]];
-  const params = versionStaticParams(versions, pageSlugs).map((p) => p.slug.join("/"));
+  const params = versionStaticParams(versions, mainlineAdminSlugs).map((p) => p.slug.join("/"));
   assert.ok(params.includes("")); // mainline home, unprefixed
   assert.ok(params.includes("admin")); // mainline page, unprefixed
   assert.ok(params.includes("@2.19/guide")); // tag, prefixed
   assert.ok(params.includes("@nick/preview/guide")); // branch, prefixed across segments
 });
+
+const overlappingSlugs = (version: DocVersion): string[][] =>
+  version.id === "nick" ? [["my-branch", "guide"]] : [["guide"]];
 
 test("versionStaticParams rejects colliding routes from overlapping version ids", () => {
   const overlapping: DocVersion[] = [
@@ -103,9 +110,10 @@ test("versionStaticParams rejects colliding routes from overlapping version ids"
   ];
   // "nick" page my-branch/guide and "nick/my-branch" page guide both emit
   // /@nick/my-branch/guide; longest-first matching would serve only one.
-  const pageSlugs = (version: DocVersion): string[][] =>
-    version.id === "nick" ? [["my-branch", "guide"]] : [["guide"]];
-  assert.throws(() => versionStaticParams(overlapping, pageSlugs), /@nick\/my-branch\/guide/);
+  assert.throws(
+    () => versionStaticParams(overlapping, overlappingSlugs),
+    /@nick\/my-branch\/guide/,
+  );
 });
 
 test("switchHref keeps the same slug when the target has it, else the home", () => {
@@ -142,18 +150,12 @@ test("versionHref, switchHref, versionSwitcherOptions prefix hrefs with basePath
     switchHref(tag, ["admin"], () => false, "/embed"),
     "/embed/@2.19",
   );
-  const options = versionSwitcherOptions(
-    versions,
-    "2.20",
-    ["admin"],
-    () => true,
-    "/embed",
-  );
+  const options = versionSwitcherOptions(versions, "2.20", ["admin"], () => true, "/embed");
   assert.equal(options.find((o) => o.id === "2.20")?.href, "/embed/admin");
   assert.equal(options.find((o) => o.id === "2.19")?.href, "/embed/@2.19/admin");
 });
 
-test("normalizeBasePath: empty and undefined collapse to \"\"", () => {
+test('normalizeBasePath: empty and undefined collapse to ""', () => {
   assert.equal(normalizeBasePath(""), "");
   assert.equal(normalizeBasePath(undefined), "");
 });
@@ -163,11 +165,11 @@ test("normalizeBasePath: strips one trailing slash", () => {
   assert.equal(normalizeBasePath("/docs/"), "/docs");
 });
 
-test("normalizeBasePath: throws on a value that doesn't start with \"/\"", () => {
+test('normalizeBasePath: throws on a value that doesn\'t start with "/"', () => {
   assert.throws(() => normalizeBasePath("docs"), /basePath must be empty or start with "\/"/);
 });
 
-test("normalizeBasePath: throws on \"//\", \"?\", or \"#\"", () => {
+test('normalizeBasePath: throws on "//", "?", or "#"', () => {
   assert.throws(() => normalizeBasePath("/docs//admin"));
   assert.throws(() => normalizeBasePath("/docs?x=1"));
   assert.throws(() => normalizeBasePath("/docs#frag"));

@@ -16,7 +16,8 @@ const CHANNELS = new Set(["mainline", "stable", "security", "esr", "development"
 export function singleVersionFromEnv(env) {
   const id = env.DOCS_VERSION_ID;
   if (!id) return undefined;
-  if (!ID_PATTERN.test(id)) throw new Error(`DOCS_VERSION_ID must be X.Y, X.Y.Z, or main: ${JSON.stringify(id)}`);
+  if (!ID_PATTERN.test(id))
+    throw new Error(`DOCS_VERSION_ID must be X.Y, X.Y.Z, or main: ${JSON.stringify(id)}`);
   const ref = env.DOCS_VERSION_REF;
   if (!ref) throw new Error("DOCS_VERSION_REF is required with DOCS_VERSION_ID");
   const version = {
@@ -26,7 +27,10 @@ export function singleVersionFromEnv(env) {
   };
   const channel = env.DOCS_VERSION_CHANNEL || (id === "main" ? "development" : undefined);
   if (channel !== undefined) {
-    if (!CHANNELS.has(channel)) throw new Error(`DOCS_VERSION_CHANNEL must be one of ${[...CHANNELS].join(", ")}: ${JSON.stringify(channel)}`);
+    if (!CHANNELS.has(channel))
+      throw new Error(
+        `DOCS_VERSION_CHANNEL must be one of ${[...CHANNELS].join(", ")}: ${JSON.stringify(channel)}`,
+      );
     version.channel = channel;
   }
   if (env.DOCS_VERSION_ROOT === "1") version.latest = true;
@@ -108,7 +112,9 @@ export function normalizeBasePath(value) {
  * id so the router serves the request from that version's archive prefix.
  */
 export function versionAssetPrefix(version, basePath) {
-  const prefix = versionPrefix(version).map((segment) => `/${segment}`).join("");
+  const prefix = versionPrefix(version)
+    .map((segment) => `/${segment}`)
+    .join("");
   const combined = `${basePath}${prefix}`;
   return combined === "" ? undefined : combined;
 }

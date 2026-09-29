@@ -161,7 +161,7 @@ const SAFE_SCHEMES = new Set(["http", "https", "irc", "ircs", "mailto", "xmpp", 
 // the raw string sees a different URL than the one the browser navigates to
 // (`" //evil.example"` is relative raw but protocol-relative once parsed).
 function cleanHref(href: string): string {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping C0 controls is deliberate - browsers strip them when parsing URLs, so the guard must too
+  // oxlint-disable-next-line no-control-regex -- stripping C0 controls is deliberate: browsers strip them when parsing URLs, so the guard must too
   return href.replace(/[\u0000-\u0020\u007f]+/g, "");
 }
 
@@ -240,6 +240,7 @@ function createLocalVideo(assetBasePath: string) {
     ...rest
   }: VideoHTMLAttributes<HTMLVideoElement>) {
     return (
+      // oxlint-disable-next-line jsx-a11y/media-has-caption -- caption <track>s arrive as children from the page source.
       <video
         {...ariaProps(rest as Record<string, unknown>)}
         src={prefixAssetPath(src, assetBasePath)}

@@ -795,6 +795,8 @@ interface ManifestMeta {
   description?: string;
 }
 
+const pick = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : null);
+
 // Parse a leading YAML frontmatter block (mapping bodies only, so a "---" thematic
 // break stays content). Returns { title, description, endLine }: string values or
 // null, and endLine, the first body line (0 when there is no frontmatter).
@@ -836,7 +838,6 @@ export function parseFrontmatter(content: string): {
     return none;
   }
   const obj = data as Record<string, unknown>;
-  const pick = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : null);
   // The parser accepts a closing delimiter with trailing text on the same line
   // ("---# Heading"), but endLine counts whole lines, so that text would be
   // silently deleted from the body. Reject such a close: the block stays content.
@@ -982,7 +983,7 @@ export function rewriteTarget(
 // The lookahead excludes footnote definitions ("[^1]: prose"), whose body is prose,
 // and the strict optional-title tail keeps prose like "[a]: b then c" untouched.
 const REF_DEF =
-  /^( {0,3}\[(?!\^)(?:\\.|[^\\\[\]])+\]:[ \t]*)(<[^<>]*>|[^\s<]\S*)([ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
+  /^( {0,3}\[(?!\^)(?:\\.|[^\\[\]])+\]:[ \t]*)(<[^<>]*>|[^\s<]\S*)([ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
 
 function rewriteLine(line: string, currentRel: string, ctx: RewriteContext): string {
   // A reference definition owns the whole line, so handle it before the inline

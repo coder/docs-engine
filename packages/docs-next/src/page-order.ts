@@ -9,7 +9,7 @@ type SourcePage = ReturnType<DocsSource["getPages"]>[number];
  * instead, so moving a file without changing its URL leaves them unchanged.
  */
 export function pagesInUrlOrder(source: DocsSource): SourcePage[] {
-  return [...source.getPages()].sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
+  return source.getPages().toSorted((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
 }
 
 /** The same source, with `getPages` in URL order. */

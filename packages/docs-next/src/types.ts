@@ -86,6 +86,6 @@ export type DocsSource = Omit<
   }>,
   "resolveHref"
 > & {
-  // biome-ignore lint/suspicious/noExplicitAny: deliberate — see the docstring.
+  // oxlint-disable-next-line typescript/no-explicit-any -- deliberate; see the docstring.
   resolveHref: (href: string, parent?: any) => string;
 };

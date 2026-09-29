@@ -138,7 +138,7 @@ function trueAttribute(name: string) {
 export function groupIdFor(labels: string[]): string {
   const slug = [...labels]
     .map((label) => label.toLowerCase().trim())
-    .sort()
+    .toSorted()
     .join("|")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");

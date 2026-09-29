@@ -35,19 +35,24 @@ test("a tag missing from /versions.json is not skipped", async () => {
   assert.deepEqual(result, { skipped: false, id: "2.37.4" });
 });
 
+const neverFetch = async () => assert.fail("must not fetch");
+
 test("main and release lines are never skipped and never fetch", async () => {
-  const fetch = async () => assert.fail("must not fetch");
   for (const ref of ["main", "release/2.37"]) {
-    assert.deepEqual(await checkTagPublished({ ref, siteUrl: "https://x", fetch }), {
+    assert.deepEqual(await checkTagPublished({ ref, siteUrl: "https://x", fetch: neverFetch }), {
       skipped: false,
     });
   }
 });
 
 test("force never skips and never fetches", async () => {
-  const fetch = async () => assert.fail("must not fetch");
   assert.deepEqual(
-    await checkTagPublished({ ref: "v2.37.3", force: true, siteUrl: "https://x", fetch }),
+    await checkTagPublished({
+      ref: "v2.37.3",
+      force: true,
+      siteUrl: "https://x",
+      fetch: neverFetch,
+    }),
     { skipped: false, id: "2.37.3" },
   );
 });

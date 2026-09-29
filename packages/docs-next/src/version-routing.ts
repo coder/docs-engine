@@ -32,7 +32,12 @@ export function normalizeBasePath(basePath: string | undefined): string {
   if (basePath === undefined || basePath === "") return "";
   const stripped = basePath.endsWith("/") ? basePath.slice(0, -1) : basePath;
   if (stripped === "") return "";
-  if (!stripped.startsWith("/") || stripped.includes("//") || stripped.includes("?") || stripped.includes("#")) {
+  if (
+    !stripped.startsWith("/") ||
+    stripped.includes("//") ||
+    stripped.includes("?") ||
+    stripped.includes("#")
+  ) {
     throw new Error(
       `basePath must be empty or start with "/" and contain no "//", "?", or "#" segments (got ${JSON.stringify(basePath)})`,
     );

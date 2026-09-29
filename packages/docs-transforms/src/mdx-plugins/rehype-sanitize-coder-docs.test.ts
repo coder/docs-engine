@@ -237,10 +237,7 @@ test("restore throws instead of silently discarding stashes when no token was re
       },
     ],
   };
-  assert.throws(
-    () => rehypeRestoreTrustedIds()(tree, { data: {} }),
-    /rehypeProtectTrustedIds/,
-  );
+  assert.throws(() => rehypeRestoreTrustedIds()(tree, { data: {} }), /rehypeProtectTrustedIds/);
 });
 
 test("does not mutate the shared defaultSchema", () => {
@@ -350,7 +347,7 @@ test("preserves an MDX node nested inside a plain hast element", () => {
 
   rehypeSanitizeCoderDocs()(tree);
 
-  const li = (tree.children?.[0] as HastNode).children?.[0] as HastNode;
+  const li = (tree.children?.[0] as HastNode | undefined)?.children?.[0] as HastNode;
   const callout = li.children?.find((n) => n.type === "mdxJsxFlowElement") as HastNode;
   assert.ok(callout, "Callout survives inside the list item");
   assert.equal(callout.name, "Callout");
@@ -471,7 +468,7 @@ test("corpus raw HTML cannot become any node type the sanitizer waves through", 
     "<mdxTextExpression>{alert(1)}</mdxTextExpression>",
     "<mdxJsxFlowElement>x</mdxJsxFlowElement>",
     "<mdxJsxTextElement>x</mdxJsxTextElement>",
-    "<mdx-passthrough-marker data-mdx-slot=\"0:0\"></mdx-passthrough-marker>",
+    '<mdx-passthrough-marker data-mdx-slot="0:0"></mdx-passthrough-marker>',
     "export const toc = [{ depth: 1 }]",
     "{alert(1)}",
     "<div>{alert(1)}</div>",
@@ -495,7 +492,7 @@ test("corpus raw HTML cannot become any node type the sanitizer waves through", 
       `rehype-raw produced a ${passthrough} node from corpus HTML, so the passthrough allowlist no longer describes only engine output`,
     );
   }
-  assert.deepEqual([...produced].sort(), ["element", "root", "text"]);
+  assert.deepEqual([...produced].toSorted(), ["element", "root", "text"]);
 
   // And the payloads themselves are gone or inert after the pass.
   rehypeSanitizeCoderDocs()(reparsed);
@@ -643,7 +640,9 @@ test("an MDX component's own `id`-named JSX attribute is untouched by clobber pr
   const idAttribute = { type: "mdxJsxAttribute", name: "id", value: "engine-assigned" };
   const tree: HastNode = {
     type: "root",
-    children: [{ type: "mdxJsxFlowElement", name: "Card", attributes: [idAttribute], children: [] }],
+    children: [
+      { type: "mdxJsxFlowElement", name: "Card", attributes: [idAttribute], children: [] },
+    ],
   };
 
   rehypeSanitizeCoderDocs()(tree);

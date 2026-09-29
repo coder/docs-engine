@@ -12,11 +12,13 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test --concurrency=1",
-    "lint": "turbo run lint && biome lint *.json",
-    "format": "biome format --write ."
+    "lint": "turbo run lint && oxfmt --check . '!apps/**' '!packages/**'",
+    "format": "oxfmt",
+    "lint:actions": "actionlint"
   },
   "devDependencies": {
-    "@biomejs/biome": "^1.9.4",
+    "oxfmt": "0.70.0",
+    "oxlint": "1.85.0",
     "turbo": "^2.0.0",
     "typescript": "catalog:"
   }

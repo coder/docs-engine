@@ -60,6 +60,8 @@ export async function resolveStaticFile(root, urlPath) {
 
 export const violationId = (mode, page, rule) => `axe ${mode} ${page} ${rule}`;
 
+export const idOf = (v) => violationId(v.mode, v.page, v.rule);
+
 export const colorSchemeOf = (mode) => mode.replace(/^mobile-/, "");
 
 export function splitBestPractice(violations) {
@@ -77,11 +79,10 @@ export function applyAllowlist(violations, entries, pages, mobilePages = []) {
   // An entry without an owner allows nothing, so every exception has someone to remove it.
   const owned = entries.filter((entry) => OWNER.test(entry));
   const allowed = new Set(owned.map((entry) => entry.replace(OWNER, "")));
-  const id = (v) => violationId(v.mode, v.page, v.rule);
-  const seen = new Set(violations.map(id));
+  const seen = new Set(violations.map(idOf));
   return {
-    failures: violations.filter((v) => !allowed.has(id(v))),
-    allowed: violations.filter((v) => allowed.has(id(v))),
+    failures: violations.filter((v) => !allowed.has(idOf(v))),
+    allowed: violations.filter((v) => allowed.has(idOf(v))),
     stale: owned.filter((entry) => {
       const match = entry.replace(OWNER, "").match(/^(axe (\S+) (\S+) \S+)$/);
       if (!match || seen.has(match[1])) return false;

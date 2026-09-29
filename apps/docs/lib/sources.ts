@@ -8,8 +8,9 @@ import { loader } from "fumadocs-core/source";
 // meets these imports whether the ~61 MB server root chunk holding the corpus
 // is shared across the handlers or emitted once for api/search and once for
 // the llms routes. With the collections first, it is emitted twice, which is
-// enough extra build memory to have the Vercel container kill the build. The
-// blank line keeps Biome's import sorting from moving them back up.
+// enough extra build memory to have the Vercel container kill the build.
+// Oxfmt's import sorting stays off for this reason, and
+// scripts/source-import-order.test.mjs fails if the order changes.
 import slugManifest from "@/.generated/slug-manifest.json";
 import { docsV0, docsV1, docsV2, docsV3, docsV4, docsV5 } from "@/.source/server";
 import { versions } from "./versions";
