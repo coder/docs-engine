@@ -358,8 +358,13 @@ samp {
 /*
  * Icons swapped in at render time for ✅/✔️/✔ and ❌/✖️ (rehypeEmojiIcons,
  * @coder/docs-transforms). The x means "not supported", not an error, so it
- * is muted foreground rather than the error/red token.
+ * is muted foreground rather than the error/red token. Tailwind's preflight
+ * makes every svg a block, which would put a prose icon on its own line.
  */
+:is(.docs-emoji-check, .docs-emoji-x) {
+  display: inline-block;
+}
+
 .docs-emoji-check {
   color: var(--color-fd-success);
 }
