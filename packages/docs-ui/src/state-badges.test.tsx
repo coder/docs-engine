@@ -4,10 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { renderToFragment as render } from "../test/dom.js";
 import { StateBadges } from "./state-badges.js";
 
-test("the sidebar pills are plain spans, one per state, never a link", () => {
+test("the sidebar pills are plain spans, one per state, in one wrapper span, never a link", () => {
   const root = render(<StateBadges states={["premium", "early access"]} />);
+  assert.equal(root.children.length, 1, "one element for the sidebar item to lay out");
+  const wrapper = root.firstElementChild;
+  assert.equal(wrapper?.tagName, "SPAN");
+  assert.equal(wrapper?.className, "docs-state-pills-sidebar");
   assert.deepEqual(
-    [...root.children].map((el) => ({
+    [...(wrapper?.children ?? [])].map((el) => ({
       tag: el.tagName,
       className: el.className,
       state: el.getAttribute("data-state"),
@@ -40,13 +44,24 @@ test("the sidebar pills are plain spans, one per state, never a link", () => {
   assert.equal(root.querySelector("a"), null);
 });
 
+test("a single state still renders the wrapper, so one pill and two sit the same way", () => {
+  const root = render(<StateBadges states={["premium"]} />);
+  const wrapper = root.querySelector(".docs-state-pills-sidebar");
+  assert.equal(root.children.length, 1);
+  assert.equal(root.firstElementChild, wrapper);
+  assert.deepEqual(
+    [...(wrapper?.children ?? [])].map((el) => el.getAttribute("aria-label")),
+    ["Premium"],
+  );
+});
+
 test("nothing renders for no states, and an unknown value is skipped", () => {
   assert.equal(renderToStaticMarkup(<StateBadges states={[]} />), "");
   assert.equal(renderToStaticMarkup(<StateBadges states={undefined} />), "");
   assert.equal(renderToStaticMarkup(<StateBadges states={["gold"]} />), "");
   const mixed = render(<StateBadges states={["gold", "beta"]} />);
   assert.deepEqual(
-    [...mixed.children].map((el) => el.getAttribute("data-state")),
+    [...mixed.querySelectorAll(".docs-state-pill")].map((el) => el.getAttribute("data-state")),
     ["beta"],
   );
 });

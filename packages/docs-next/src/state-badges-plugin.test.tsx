@@ -31,8 +31,10 @@ test("a page with state gets the sidebar pills after its name", () => {
   const name = renderToFragment(sidebarItem(docs, ["admin", "users"]).name);
   assert.equal(name.firstChild?.nodeType, 3, "the name comes first, as text");
   assert.equal(name.firstChild?.textContent, "Users");
+  assert.equal(name.children.length, 1, "the pills come as one wrapper after the name");
+  assert.equal(name.firstElementChild?.className, "docs-state-pills-sidebar");
   assert.deepEqual(
-    [...name.children].map((el) => ({
+    [...name.querySelectorAll(".docs-state-pill")].map((el) => ({
       tag: el.tagName,
       state: el.getAttribute("data-state"),
       variant: el.getAttribute("data-variant"),
