@@ -7,17 +7,21 @@ import {
   SidebarFolderContent as FolderContentRoot,
   SidebarFolder as FolderRoot,
   SidebarFolderTrigger as FolderTriggerRoot,
+  SidebarItem as ItemRoot,
   useAutoScroll,
   useFolder,
+  useFolderDepth,
   useSidebar,
 } from "fumadocs-ui/components/sidebar/base";
 import { CollapsibleTrigger } from "fumadocs-ui/components/ui/collapsible";
 import { useTreePath } from "fumadocs-ui/contexts/tree";
 import { type ReactNode, useRef } from "react";
 
-// Adapted from fumadocs-ui 16.15.11 dist/layouts/docs/slots/sidebar.js (SidebarFolder*).
+// Adapted from fumadocs-ui 16.15.11 dist/layouts/docs/slots/sidebar.js (SidebarFolder*, SidebarItem).
 const itemClass =
   "relative flex flex-row items-center gap-2 p-2 text-start text-fd-muted-foreground wrap-anywhere [&_svg]:size-4 [&_svg]:shrink-0";
+const pageLinkClass =
+  "rounded-lg transition-colors hover:bg-fd-accent/50 hover:text-fd-accent-foreground/80 hover:transition-none data-[active=true]:bg-fd-primary/10 data-[active=true]:text-fd-primary data-[active=true]:hover:transition-colors";
 const highlightClass =
   "data-[active=true]:before:content-[''] data-[active=true]:before:bg-fd-primary data-[active=true]:before:absolute data-[active=true]:before:w-px data-[active=true]:before:inset-y-2.5 data-[active=true]:before:inset-s-2.5";
 
@@ -87,6 +91,23 @@ function SplitRow({ item }: { item: PageTree.Folder & { index: PageTree.Item } }
   );
 }
 
+/** A page stored as `x/index.md` with nothing beside it: the loader makes it a folder, but it renders as the page. */
+function PageRow({ index }: { index: PageTree.Item }) {
+  const depth = useFolderDepth();
+  return (
+    <ItemRoot
+      href={index.url}
+      external={index.external}
+      active={isActive(index.url, usePathname())}
+      icon={index.icon}
+      className={`${itemClass} ${pageLinkClass} ${depth >= 1 ? highlightClass : ""}`}
+      style={{ paddingInlineStart: itemOffset(depth) }}
+    >
+      {index.name}
+    </ItemRoot>
+  );
+}
+
 function PagelessRow({ item }: { item: PageTree.Folder }) {
   const { depth } = useFolder() ?? { depth: 1 };
   return (
@@ -112,10 +133,11 @@ function FolderContent({ children }: { children: ReactNode }) {
   );
 }
 
-/** A folder with a page is a split row: the name links, the chevron only toggles. */
+/** A folder with a page and children is a split row: the name links, the chevron only toggles. */
 export function SidebarFolder({ item, children }: { item: PageTree.Folder; children: ReactNode }) {
   const path = useTreePath();
   const index = item.index;
+  if (index && item.children.length === 0) return <PageRow index={index} />;
   return (
     <FolderRoot
       collapsible={item.collapsible}

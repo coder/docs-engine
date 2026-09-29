@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { FrameworkProvider } from "fumadocs-core/framework";
 import type * as PageTree from "fumadocs-core/page-tree";
+import { loader } from "fumadocs-core/source";
 import { SidebarProvider } from "fumadocs-ui/components/sidebar/base";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
+import { pageFile } from "../test/source.js";
+import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
+import { stateBadgesPlugin } from "./state-badges-plugin.js";
 
 const withPage: PageTree.Folder = {
   type: "folder",
@@ -142,4 +146,100 @@ test("a pageless folder is a single full-row toggle", async () => {
   assert.equal(trigger.getAttribute("aria-expanded"), "false");
   await click(trigger);
   assert.equal(trigger.getAttribute("aria-expanded"), "true");
+});
+
+// A page stored as `x/index.md` with nothing beside it is still a folder to the loader, with no
+// children; the sync gives every directory a meta.json titled from the manifest, as here.
+const corpus = loader({
+  baseUrl: "/",
+  plugins: [stateBadgesPlugin()],
+  source: {
+    files: [
+      pageFile("index.md", { title: "Home" }),
+      pageFile("admin/index.md", { title: "Administration" }),
+      pageFile("admin/users.md", { title: "Users" }),
+      pageFile("admin/external-auth/index.md", {
+        title: "External Authentication",
+        state: ["premium"],
+      }),
+      { type: "meta", path: "admin/external-auth/meta.json", data: { title: "External auth" } },
+      pageFile("tools/index.md", { title: "Tools" }),
+      pageFile("guides/intro.md", { title: "Intro" }),
+    ],
+  },
+});
+
+async function mountCorpus(pathname: string) {
+  root?.unmount();
+  window.history.replaceState(null, "", pathname);
+  document.body.innerHTML = '<div id="mount"></div>';
+  root = createRoot(document.getElementById("mount") as HTMLElement);
+  await act(async () =>
+    root?.render(
+      <DocsShell source={corpus}>
+        <p>page content</p>
+      </DocsShell>,
+    ),
+  );
+  await act(async () => await new Promise((resolve) => setTimeout(resolve, 0)));
+  return document.querySelector("#nd-sidebar [role='navigation']") as HTMLElement;
+}
+
+function sidebarLink(nav: HTMLElement, href: string) {
+  const links = nav.querySelectorAll<HTMLAnchorElement>(`a[href='${href}']`);
+  assert.equal(links.length, 1, `one sidebar link to ${href}`);
+  return links[0] as HTMLAnchorElement;
+}
+
+// Elements are compared by identity: a failing assert.equal on two jsdom nodes never finishes diffing them.
+function assertLikePage(link: HTMLAnchorElement, page: HTMLAnchorElement) {
+  const dataAttributes = (el: Element) =>
+    el.getAttributeNames().filter((name) => name.startsWith("data-"));
+  assert.ok(link.parentElement === page.parentElement, "sits in the list beside its sibling pages");
+  assert.deepEqual([...link.classList].sort(), [...page.classList].sort(), "styled as a page");
+  assert.equal(link.getAttribute("style"), page.getAttribute("style"), "indented as a page");
+  assert.deepEqual(dataAttributes(link), dataAttributes(page));
+  assert.ok(link.closest("[data-folder-row]") === null, "not a split folder row");
+  assert.ok(link.querySelector("svg") === null, "no chevron");
+}
+
+test("a folder with a page and no children renders as a plain page link", async () => {
+  const nav = await mountCorpus("/admin/external-auth");
+  const link = sidebarLink(nav, "/admin/external-auth");
+  assertLikePage(link, sidebarLink(nav, "/admin/users"));
+  assert.equal(link.firstChild?.textContent, "External Authentication", "the page's own title");
+  assert.deepEqual(
+    [...link.querySelectorAll(".docs-state-pill")].map((pill) => pill.getAttribute("data-state")),
+    ["premium"],
+  );
+  assert.equal(link.getAttribute("data-active"), "true");
+  assert.equal(link.getAttribute("aria-current"), "page");
+  assert.ok(
+    link.parentElement?.querySelector(":scope > button, :scope > [data-folder-toggle]") === null,
+    "no toggle beside it",
+  );
+});
+
+test("a childless folder at the top level renders like the top-level pages", async () => {
+  const nav = await mountCorpus("/");
+  const link = sidebarLink(nav, "/tools");
+  assertLikePage(link, sidebarLink(nav, "/"));
+  assert.equal(link.getAttribute("data-active"), "false");
+  assert.equal(link.hasAttribute("aria-current"), false);
+});
+
+test("only folders with children get a toggle and expandable content", async () => {
+  const nav = await mountCorpus("/admin/external-auth");
+  const toggles = [...nav.querySelectorAll("button[aria-expanded]")];
+  assert.deepEqual(
+    toggles.map((button) => button.textContent),
+    ["Administration section", "Guides"],
+  );
+  const admin = nav.querySelector("[data-folder-row] [data-folder-toggle]");
+  assert.equal(admin?.getAttribute("aria-expanded"), "true", "the current page's section is open");
+  const panel = document.getElementById(admin?.getAttribute("aria-controls") ?? "");
+  assert.deepEqual(
+    [...(panel?.querySelectorAll("a[href]") ?? [])].map((a) => a.getAttribute("href")),
+    ["/admin/users", "/admin/external-auth"],
+  );
 });
