@@ -45,6 +45,27 @@ test("a page renders its own title, description, TOC and body as a docs article"
   assert.equal(article.querySelector(".prose p")?.textContent, "page content");
 });
 
+test("a synced page gets its Edit on GitHub link unless the host passes editLink: false", async () => {
+  const synced = docsSource([
+    pageFile("admin/users.md", {
+      title: "Users",
+      source_url: "https://github.com/coder/coder/blob/main/docs/admin/users.md",
+      source_path: "docs/admin/users.md",
+    }),
+  ]);
+  const editLinks = async (options?: { editLink?: boolean }) => {
+    const { Page } = createDocsPage(synced, options);
+    const root = renderInShell(
+      await Page({ params: Promise.resolve({ slug: ["admin", "users"] }) }),
+      synced,
+    );
+    return [...root.querySelectorAll("a")].filter((a) => a.textContent?.includes("Edit on GitHub"))
+      .length;
+  };
+  assert.equal(await editLinks(), 1);
+  assert.equal(await editLinks({ editLink: false }), 0);
+});
+
 test("the twin of the home page is index.md, and the base path is optional", async () => {
   assert.equal(
     (await metadataFor([], "/beta-docs")).alternates?.types?.["text/markdown"],
@@ -84,4 +105,24 @@ test("a root-served page links its state pills without a version prefix, to page
   assert.equal(premium?.getAttribute("href"), "/admin/licensing");
   const beta = pills?.querySelector('[data-state="beta"]');
   assert.equal(beta?.tagName, "SPAN", "the site holds no feature-stages page");
+});
+
+test("a page's footer names and describes its neighbours from the full tree, not the slim client one", async () => {
+  // The footer reads `neighbours` (`pageNeighbours`, resolved server-side from
+  // the full tree); dropping that wiring falls back to Fumadocs' client path
+  // over the slim tree, which has no descriptions.
+  const withNeighbours = docsSource([
+    pageFile("admin/licensing.md", { title: "Licensing", description: "Manage your license." }),
+    pageFile("admin/tokens.md", { title: "Tokens" }),
+    pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+  ]);
+  const { Page } = createDocsPage(withNeighbours);
+  const page = await Page({ params: Promise.resolve({ slug: ["admin", "tokens"] }) });
+  const root = renderInShell(page, withNeighbours);
+  const footer = root.querySelector("#nd-page > footer");
+  assert.ok(footer, "the article ends in its footer");
+  const previous = footer.querySelector('a[href="/admin/licensing"]');
+  const next = footer.querySelector('a[href="/admin/users"]');
+  assert.equal(previous?.textContent?.includes("Manage your license."), true);
+  assert.equal(next?.textContent?.includes("Manage users."), true);
 });

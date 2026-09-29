@@ -25,9 +25,15 @@ export interface DocsPageData extends PageData {
   /**
    * The page's source file in the upstream repository, injected by the sync
    * when it is given a source-link resolver. Optional: a corpus synced without
-   * one renders the page-actions row without its "Open in GitHub" item.
+   * one renders the page without its "Edit on GitHub" link.
    */
   source_url?: string;
+  /**
+   * The repo-relative path `source_url` points at (`docs/admin/users.md`),
+   * recorded beside it so the URL can be split at its ref even when the ref
+   * holds a slash.
+   */
+  source_path?: string;
   /**
    * The deepest heading level the page's "On this page" list shows, from the
    * page's `toc_depth` frontmatter (an integer from 2 to 6, which

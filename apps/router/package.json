@@ -9,8 +9,9 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test \"lib/**/*.test.ts\"",
-    "lint": "oxlint . && oxfmt --check ."
+    "test": "node --import tsx --test \"lib/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "lint": "oxlint . && oxfmt --check .",
+    "headers:check": "node --import tsx scripts/headers-check.mjs"
   },
   "dependencies": {
     "@coder/docs-manifest": "workspace:*",

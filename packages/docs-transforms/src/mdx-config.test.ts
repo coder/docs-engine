@@ -77,11 +77,13 @@ test("coderPageSchema keeps the sync's frontmatter keys that pageSchema would dr
     premium_callout: "Needs **Premium**.",
     experiments: { alpha: "Alpha Flag" },
     source_url: "https://github.com/coder/coder/blob/main/docs/index.md",
+    source_path: "docs/index.md",
     toc_depth: 4,
   });
   assert.equal(parsed.premium_callout, "Needs **Premium**.");
   assert.deepEqual(parsed.experiments, { alpha: "Alpha Flag" });
   assert.equal(parsed.source_url, "https://github.com/coder/coder/blob/main/docs/index.md");
+  assert.equal(parsed.source_path, "docs/index.md");
   assert.equal(parsed.toc_depth, 4);
   assert.equal(coderPageSchema.parse({ title: "T" }).toc_depth, undefined, "toc_depth is optional");
 });

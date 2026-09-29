@@ -8,6 +8,7 @@ import { DocsArticle } from "./article.js";
 import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
+import { pageNeighbours } from "./slim-tree.js";
 import type { DocsSource } from "./types.js";
 import {
   resolveSlug,
@@ -39,6 +40,12 @@ export interface VersionedDocsOptions {
    */
   pageActions?: PageActionsOption;
   /**
+   * Fumadocs' "Edit on GitHub" link at the end of each page, to the page's
+   * synced `source_url`. `false` leaves it out. Defaults to true; a page synced
+   * without a source link has none either way.
+   */
+  editLink?: boolean;
+  /**
    * The Open Graph and Twitter card every page carries; refer to
    * `OpenGraphOptions`. Omitted, a page emits no card tags at all, which is
    * what an export whose readers cannot reach the image generator wants.
@@ -65,7 +72,15 @@ export interface VersionedDocsOptions {
  * matching version's source, and generates params across every version.
  */
 export function createVersionedDocs(options: VersionedDocsOptions) {
-  const { versions, source, mode = "static", assetBasePath, pageActions, openGraph } = options;
+  const {
+    versions,
+    source,
+    mode = "static",
+    assetBasePath,
+    pageActions,
+    editLink,
+    openGraph,
+  } = options;
 
   function pick(slug: string[] | undefined) {
     const resolved = resolveSlug(versions, slug);
@@ -89,6 +104,8 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
         pageActions={pageActions}
         versionBase={versionBaseUrl(found.version)}
         hasRoute={(route) => found.source.getPage(route.split("/")) !== undefined}
+        editLink={editLink}
+        neighbours={pageNeighbours(found.source.pageTree, found.page.url)}
       >
         <MDX
           components={getMDXComponents(

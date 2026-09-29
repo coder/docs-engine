@@ -89,6 +89,25 @@ test("a versioned page renders its own version's title, description, TOC and bod
   assert.equal(article.querySelector(".prose p")?.textContent, "page content");
 });
 
+test("editLink: false leaves a synced versioned page without its Edit on GitHub link", async () => {
+  const synced = docsSource([
+    pageFile("guide.md", {
+      title: "Guide",
+      source_url: "https://github.com/coder/coder/blob/main/docs/guide.md",
+      source_path: "docs/guide.md",
+    }),
+  ]);
+  const editLinks = async (editLink?: boolean) => {
+    const route = createVersionedDocs({ versions, source: () => synced, editLink });
+    const page = await route.Page({ params: Promise.resolve({ slug: ["guide"] }) });
+    return [...renderInShell(page, synced).querySelectorAll("a")].filter((a) =>
+      a.textContent?.includes("Edit on GitHub"),
+    ).length;
+  };
+  assert.equal(await editLinks(), 1);
+  assert.equal(await editLinks(false), 0);
+});
+
 test("server mode enables dynamicParams for on-demand refs", () => {
   const route = createVersionedDocs({ versions, source, mode: "server" });
   assert.equal(route.dynamicParams, true);
@@ -146,4 +165,24 @@ test("a versioned page links its state pills inside its own version, to pages th
   assert.equal(latestPremium?.tagName, "A");
   assert.equal(latestPremium?.getAttribute("href"), "/admin/licensing");
   assert.equal(latest?.querySelector('[data-state="beta"]'), null);
+});
+
+test("a versioned page's footer names and describes its neighbours from its own version's full tree", async () => {
+  // Same regression as the unversioned route: dropping `neighbours=` here
+  // falls back to Fumadocs' client path over the slim tree, losing
+  // descriptions.
+  const withNeighbours = docsSource([
+    pageFile("admin/licensing.md", { title: "Licensing", description: "Manage your license." }),
+    pageFile("admin/tokens.md", { title: "Tokens" }),
+    pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+  ]);
+  const route = createVersionedDocs({ versions, source: () => withNeighbours });
+  const page = await route.Page({ params: Promise.resolve({ slug: ["admin", "tokens"] }) });
+  const root = renderInShell(page, withNeighbours);
+  const footer = root.querySelector("#nd-page > footer");
+  assert.ok(footer, "the article ends in its footer");
+  const previous = footer.querySelector('a[href="/admin/licensing"]');
+  const next = footer.querySelector('a[href="/admin/users"]');
+  assert.equal(previous?.textContent?.includes("Manage your license."), true);
+  assert.equal(next?.textContent?.includes("Manage users."), true);
 });

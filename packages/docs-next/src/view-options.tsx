@@ -37,8 +37,7 @@ function ViewOptionItem({ link }: { link: ViewOptionLink }): ReactElement {
 }
 
 /**
- * The page's "Open in ..." dropdown: the markdown twin, the assistants, and
- * the page's source on GitHub when it has one.
+ * The page's "Open in ..." dropdown: the markdown twin and the assistants.
  *
  * The page URL the twin is resolved against comes from `window.location` in the browser,
  * never from the router: Next's pathname omits the site's configured
@@ -51,18 +50,15 @@ function ViewOptionItem({ link }: { link: ViewOptionLink }): ReactElement {
  */
 export function ViewOptions({
   markdownUrl,
-  githubUrl,
 }: {
   /** The page's markdown twin, root-relative and carrying the base path. */
   markdownUrl: string;
-  /** The page's source file on GitHub; the item is omitted without one. */
-  githubUrl?: string;
 }): ReactElement {
   const [pageUrl, setPageUrl] = useState<string>();
   useEffect(() => {
     setPageUrl(pageUrlFrom(window.location.href));
   }, []);
-  const links = pageUrl ? viewOptionLinks({ pageUrl, markdownUrl, githubUrl }) : [];
+  const links = pageUrl ? viewOptionLinks({ pageUrl, markdownUrl }) : [];
 
   return (
     <Popover>

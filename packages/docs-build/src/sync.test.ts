@@ -712,9 +712,24 @@ test("sourceLink records each page's own source file in its frontmatter", async 
   );
 });
 
-test("without sourceLink no page carries a source_url", async () => {
+test("beside source_url the page records the repo-relative path it points at", async () => {
+  await syncDocSource(source(), {
+    contentDir,
+    publicDir,
+    sourceLink: (repoRel) => `https://github.com/coder/coder/blob/release/2.36/${repoRel}`,
+  });
+  assert.match(await read("admin/users.md"), /^source_path: "docs\/admin\/users\.md"$/m);
+  assert.match(await read("index.md"), /^source_path: "docs\/README\.md"$/m);
+});
+
+test("without sourceLink no page carries a source_url or source_path", async () => {
   await syncDocSource(source(), { contentDir, publicDir });
-  assert.doesNotMatch(await read("admin/users.md"), /source_url/);
+  assert.doesNotMatch(await read("admin/users.md"), /source_url|source_path/);
+});
+
+test("a path sourceLink declines records neither key", async () => {
+  await syncDocSource(source(), { contentDir, publicDir, sourceLink: () => null });
+  assert.doesNotMatch(await read("admin/users.md"), /source_url|source_path/);
 });
 
 test("counts source files the manifest omits without writing them", async () => {

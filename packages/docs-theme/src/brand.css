@@ -50,6 +50,9 @@
   --color-fd-error: #a8102c; /* Caution: crimson, off-palette; the brand has no red */
 
   --docs-segment-selected: var(--color-fd-background);
+
+  /* Outline of bordered controls (search, version switcher, page actions): 3:1 on the page. */
+  --docs-control-border: hsl(240 4% 54%);
 }
 
 .dark {
@@ -82,6 +85,8 @@
     var(--color-fd-foreground) 15%,
     var(--color-fd-accent)
   );
+
+  --docs-control-border: hsl(240 4% 44%);
 }
 
 /* The type color on the edge, border, icon and title, over a tint of it. */
@@ -360,6 +365,42 @@ samp {
 }
 
 /*
+ * Icons swapped in at render time for ✅/✔️/✔ and ❌/✖️ (rehypeEmojiIcons,
+ * @coder/docs-transforms). The x means "not supported", not an error, so it
+ * is muted foreground rather than the error/red token. Tailwind's preflight
+ * makes every svg a block, which would put a prose icon on its own line.
+ */
+:is(.docs-emoji-check, .docs-emoji-x) {
+  display: inline-block;
+}
+
+.docs-emoji-check {
+  color: var(--color-fd-success);
+}
+
+.docs-emoji-x {
+  color: var(--color-fd-muted-foreground);
+}
+
+/*
+ * Visually hidden but available to screen readers (the "Yes"/"No"/"Check
+ * mark"/"Cross mark" label beside each emoji icon above). Tailwind's
+ * `sr-only` utility is not guaranteed to be generated for classes emitted
+ * from this package, so this theme ships its own.
+ */
+.docs-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
  * Body links keep Fumadocs' default styling (accent-colored text with an
  * underline); only the underline color is overridden from the accent to the
  * foreground (white on dark). The `:not([data-card])` selector matches
@@ -532,6 +573,10 @@ samp {
   margin: 0;
   font-size: 0.6875rem;
   color: var(--color-fd-muted-foreground);
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav, #nd-page) button.border {
+  border-color: var(--docs-control-border);
 }
 
 [data-sidebar-panel].opacity-0 {

@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { flattenTree } from "fumadocs-core/page-tree";
+import { loader } from "fumadocs-core/source";
+import { useTreeContext } from "fumadocs-ui/contexts/tree";
 import { renderToFragment } from "../test/dom.js";
 import { docsSource, pageFile, renderInShell } from "../test/source.js";
 import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
+import { SkipLinkFocus, prepareSkipTarget } from "./skip-link-focus.js";
+import { stateBadgesPlugin } from "./state-badges-plugin.js";
 
 // `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
 // `next/navigation` hooks that suspend outside a Next request;
@@ -52,8 +57,69 @@ test("DocsShell renders sidebar folders as split link and toggle rows", () => {
   }) as unknown as {
     props: { children: { props?: { sidebar?: { components?: { Folder?: unknown } } } }[] };
   };
-  const layout = element.props.children[2];
+  const layout = element.props.children[3];
   assert.equal(layout?.props?.sidebar?.components?.Folder, SidebarFolder);
+});
+
+// Lists each page of the tree the layout holds on the client, which is the tree
+// the sidebar renders from and the one every page's flight data carries.
+function ClientTreePages() {
+  const { full } = useTreeContext();
+  return (
+    <ul data-testid="client-tree">
+      {flattenTree(full.children).map((page) => (
+        <li
+          key={page.url}
+          data-url={page.url}
+          data-description={page.description === undefined ? "absent" : "present"}
+          data-ref={"$ref" in page ? "present" : "absent"}
+        />
+      ))}
+    </ul>
+  );
+}
+
+test("DocsShell hands the sidebar a slim tree that still carries the state pills", () => {
+  const source = loader({
+    baseUrl: "/",
+    source: {
+      files: [
+        pageFile("admin/index.md", { title: "Administration", description: "Run Coder." }),
+        pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+        pageFile("licensing.md", {
+          title: "Licensing",
+          description: "Apply a license.",
+          state: ["premium", "beta"],
+        }),
+      ],
+    },
+    plugins: [stateBadgesPlugin()],
+  });
+  const root = renderToFragment(
+    <DocsShell source={source}>
+      <ClientTreePages />
+    </DocsShell>,
+  );
+  const pages = [...root.querySelectorAll('[data-testid="client-tree"] li')];
+  assert.deepEqual(
+    pages.map((page) => ({
+      url: page.getAttribute("data-url"),
+      description: page.getAttribute("data-description"),
+      ref: page.getAttribute("data-ref"),
+    })),
+    [
+      { url: "/licensing", description: "absent", ref: "absent" },
+      { url: "/admin", description: "absent", ref: "absent" },
+      { url: "/admin/users", description: "absent", ref: "absent" },
+    ],
+  );
+  const licensing = root.querySelector('#nd-sidebar a[href="/licensing"]');
+  assert.ok(licensing, "the sidebar links the licensing page");
+  assert.equal(licensing.firstChild?.textContent, "Licensing");
+  assert.deepEqual(
+    [...licensing.querySelectorAll("[data-state]")].map((pill) => pill.getAttribute("aria-label")),
+    ["Premium", "Beta"],
+  );
 });
 
 test("DocsShell places a topBanner in an unstyled slot just before the layout", () => {
@@ -68,6 +134,57 @@ test("DocsShell places a topBanner in an unstyled slot just before the layout", 
   // The slot carries no layout of its own: the banner inside it floats.
   assert.equal(slot.getAttribute("class"), null);
   assert.equal(slot.nextElementSibling?.id, "nd-docs-layout");
+});
+
+test("the first thing in the shell is a skip link to the article, ahead of the banner", () => {
+  const root = renderToFragment(
+    <DocsShell source={source} topBanner={<a href="/beta">beta</a>}>
+      <DocsArticle page={{ title: "Overview", toc: [] }} markdownUrl="/index.md">
+        {content}
+      </DocsArticle>
+    </DocsShell>,
+  );
+  const firstLink = root.querySelector("a");
+  assert.equal(firstLink?.getAttribute("href"), "#nd-page");
+  assert.ok(firstLink?.classList.contains("docs-skip-link"));
+  assert.equal(firstLink?.textContent, "Skip to content");
+  // No permanent tabindex: a mouse click elsewhere in the article would
+  // otherwise focus it too (a click focuses the nearest focusable ancestor).
+  // SkipLinkFocus adds it only when the skip link itself is used.
+  const article = root.querySelector("article#nd-page");
+  assert.ok(article, "the article renders");
+  assert.equal(article.hasAttribute("tabindex"), false);
+});
+
+test("prepareSkipTarget gives the article a temporary tabindex, removed again on blur", () => {
+  const doc = new DOMParser().parseFromString(
+    '<html><body><article id="nd-page">content</article></body></html>',
+    "text/html",
+  );
+  const article = doc.getElementById("nd-page") as HTMLElement;
+  prepareSkipTarget(doc);
+  assert.equal(article.getAttribute("tabindex"), "-1");
+  article.dispatchEvent(new Event("blur"));
+  assert.equal(article.hasAttribute("tabindex"), false);
+});
+
+test("prepareSkipTarget leaves an already-focusable target's tabindex alone", () => {
+  const doc = new DOMParser().parseFromString(
+    '<html><body><article id="nd-page" tabindex="0">content</article></body></html>',
+    "text/html",
+  );
+  const article = doc.getElementById("nd-page") as HTMLElement;
+  prepareSkipTarget(doc);
+  assert.equal(article.getAttribute("tabindex"), "0");
+});
+
+test("DocsShell mounts the skip-link focus keeper after the layout", () => {
+  const element = DocsShell({
+    source: { pageTree: { name: "root", children: [] } } as never,
+    children: null,
+  }) as unknown as { props: { children: { type?: unknown }[] } };
+  const children = element.props.children;
+  assert.equal(children[children.length - 1]?.type, SkipLinkFocus);
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and
@@ -136,6 +253,36 @@ test("the article ends in a footer that holds the previous and next page cards",
   assert.equal(footer?.tagName, "FOOTER");
   assert.equal(footer?.querySelector("a")?.getAttribute("href"), "/install");
   assert.equal(root.querySelectorAll("footer").length, 1);
+});
+
+test("a synced page ends with Fumadocs' Edit on GitHub link to its versioned source", () => {
+  const sourceUrl = "https://github.com/coder/coder/blob/release/2.36/docs/admin/users.md";
+  const root = renderInShell(
+    <DocsArticle
+      page={{
+        title: "Managing users",
+        toc: [],
+        source_url: sourceUrl,
+        source_path: "docs/admin/users.md",
+      }}
+      markdownUrl="/admin/users.md"
+    >
+      <p>page content</p>
+    </DocsArticle>,
+  );
+  const link = [...root.querySelectorAll("a")].find((a) =>
+    a.textContent?.includes("Edit on GitHub"),
+  );
+  assert.ok(link, "the page carries the Edit on GitHub link");
+  assert.equal(link.getAttribute("href"), sourceUrl);
+  assert.equal(link.getAttribute("target"), "_blank");
+  assert.equal(link.getAttribute("rel"), "noreferrer noopener");
+  const content = [...root.querySelectorAll("p")].find((p) => p.textContent === "page content");
+  assert.ok(content, "the body renders");
+  assert.ok(
+    content.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+    "the link follows the body",
+  );
 });
 
 test("a page without headings renders neither TOC control", () => {

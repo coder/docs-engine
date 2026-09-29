@@ -15,14 +15,11 @@ import { PageActions, type PageActionsOption } from "./page-actions.js";
 export function PageHeader({
   description,
   markdownUrl,
-  githubUrl,
   options = {},
 }: {
   description?: string;
   /** The page's markdown twin, root-relative and carrying the base path. */
   markdownUrl: string;
-  /** The page's source file on GitHub; the item is omitted without one. */
-  githubUrl?: string;
   options?: PageActionsOption;
 }): ReactElement {
   if (options === false) return <DocsDescription>{description}</DocsDescription>;
@@ -35,12 +32,7 @@ export function PageHeader({
       <DocsDescription className="mb-0 min-w-0 basis-full lg:flex-1 lg:basis-64">
         {description}
       </DocsDescription>
-      <PageActions
-        markdownUrl={markdownUrl}
-        githubUrl={githubUrl}
-        options={options}
-        className="shrink-0 lg:ml-auto"
-      />
+      <PageActions markdownUrl={markdownUrl} options={options} className="shrink-0 lg:ml-auto" />
     </div>
   );
 }

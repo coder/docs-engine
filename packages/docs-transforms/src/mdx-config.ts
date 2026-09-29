@@ -4,6 +4,7 @@ import { pageSchema } from "fumadocs-core/source/schema";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
 import { z } from "zod";
+import { rehypeEmojiIcons } from "./mdx-plugins/rehype-emoji-icons.js";
 import { type ImageSizes, rehypeImageSize } from "./mdx-plugins/rehype-image-size.js";
 import {
   MDX_PASSTHROUGH_TYPES,
@@ -31,16 +32,17 @@ export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
  * `fumadocs-mdx`'s `defineDocs` validates every page's frontmatter against
  * `pageSchema` (title/description/icon/full/_openapi) before this pipeline's
  * remark plugins ever see it; a zod object schema silently drops keys it does
- * not declare. `premium_callout`, `experiments`, `source_url`, and `toc_depth`
- * are the sync's frontmatter (see `@coder/docs-build`'s sync), so without this
- * extension `remarkConditionalContent` would always see the first two as
- * absent: every page's premium callout would silently fall back to the
- * default copy and every experimental block would silently display its flag
- * id instead of its name. Each app's
+ * not declare. `premium_callout`, `experiments`, `source_url`, `source_path`,
+ * and `toc_depth` are the sync's frontmatter (see `@coder/docs-build`'s
+ * sync), so without this extension `remarkConditionalContent` would always
+ * see the first two as absent: every page's premium callout would silently
+ * fall back to the default copy and every experimental block would silently
+ * display its flag id instead of its name. Each app's
  * `defineDocs({ docs: { schema: coderPageSchema } })` keeps them.
  *
  * `source_url` is the page's own file upstream, which the sync records when
- * it is given a source-link resolver; the page-actions row links to it.
+ * it is given a source-link resolver, and `source_path` is that file's
+ * repo-relative path; the page's "Edit on GitHub" link is built from the two.
  *
  * `toc_depth` is the deepest heading level the rendered page's "On this page"
  * list shows (the page factories in `@coder/docs-next` default it to 3, h2
@@ -72,6 +74,7 @@ export const coderPageSchema = pageSchema.extend({
   premium_callout: z.string().optional(),
   experiments: z.record(z.string(), z.string()).optional(),
   source_url: z.string().optional(),
+  source_path: z.string().optional(),
   toc_depth: z.number().int().min(2).max(6).optional(),
   state: z.array(z.enum(DOC_STATE_IDS)).optional(),
   nav_title: z.string().optional(),
@@ -246,6 +249,10 @@ export function createCoderMdxOptions({
       rehypeRestoreTrustedIds,
       // After the sanitizer, which admits width/height on img.
       [rehypeImageSize, { sizes: imageSizes }],
+      // Runs after the sanitizer above: it injects <svg>/<path>, neither of
+      // which is in hast-util-sanitize's schema, so this must run once that
+      // pass is done rewriting the tree, not before.
+      rehypeEmojiIcons,
       ...v,
     ],
     // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,
