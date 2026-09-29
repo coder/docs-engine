@@ -4,6 +4,7 @@ import { pageSchema } from "fumadocs-core/source/schema";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
 import { z } from "zod";
+import { rehypeEmojiIcons } from "./mdx-plugins/rehype-emoji-icons.js";
 import { type ImageSizes, rehypeImageSize } from "./mdx-plugins/rehype-image-size.js";
 import {
   MDX_PASSTHROUGH_TYPES,
@@ -248,6 +249,10 @@ export function createCoderMdxOptions({
       rehypeRestoreTrustedIds,
       // After the sanitizer, which admits width/height on img.
       [rehypeImageSize, { sizes: imageSizes }],
+      // Runs after the sanitizer above: it injects <svg>/<path>, neither of
+      // which is in hast-util-sanitize's schema, so this must run once that
+      // pass is done rewriting the tree, not before.
+      rehypeEmojiIcons,
       ...v,
     ],
     // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,

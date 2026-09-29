@@ -919,3 +919,40 @@ test("local images carry their intrinsic size through the sanitizer", async () =
   assert.deepEqual([Number(imgs[1]?.width), Number(imgs[1]?.height)], [400, 225]);
   assert.deepEqual([imgs[2]?.width, imgs[2]?.height], [undefined, undefined]);
 });
+
+test("e2e: a table's ✅/❌ cells compile to Phosphor icons, not the emoji", async () => {
+  // The search-index snapshot (structuredData) is taken at the remark stage,
+  // before this rehype plugin runs, and keeps the raw emoji by design (see
+  // processed-markdown.ts); only the rendered tree is asserted here.
+  const md = "| Feature | Supported |\n| --- | --- |\n| Widgets | ✅ |\n| Gadgets | ❌ |\n";
+  const rendered = await renderMd(md);
+  const svgs = findAll(rendered, "svg");
+  assert.equal(svgs.length, 2);
+  assert.deepEqual(
+    svgs.map((s) => s.props.className),
+    ["docs-emoji-check", "docs-emoji-x"],
+  );
+  const spans = findAll(rendered, "span");
+  assert.deepEqual(
+    spans.map((s) => collectText(s)),
+    ["Yes", "No"],
+  );
+  assert.doesNotMatch(collectText(rendered), /✅/);
+  assert.doesNotMatch(collectText(rendered), /❌/);
+});
+
+test("e2e: prose ✅ compiles to an icon with an equivalent screen-reader label", async () => {
+  // The search-index snapshot (structuredData) is taken at the remark stage,
+  // before this rehype plugin runs, and keeps the raw emoji by design (see
+  // processed-markdown.ts); only the rendered tree is asserted here.
+  const rendered = await renderMd("✅ **Verify Installation**: run the command.\n");
+  assert.equal(findAll(rendered, "svg").length, 1);
+  assert.match(collectText(rendered), /Check mark/);
+  assert.doesNotMatch(collectText(rendered), /✅/);
+});
+
+test("e2e: inline code and a fenced code block keep the literal emoji", async () => {
+  const out = await compileMd("Use `✅` as a marker.\n\n```\n- [x] ✅ done\n```\n");
+  assert.doesNotMatch(out, /docs-emoji-check/);
+  assert.match(out, /✅/);
+});

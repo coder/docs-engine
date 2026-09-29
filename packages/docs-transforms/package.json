@@ -39,10 +39,15 @@
   },
   "devDependencies": {
     "@mdx-js/mdx": "3.1.1",
+    "@phosphor-icons/react": "2.1.10",
     "@types/node": "^22",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "fumadocs-mdx": "catalog:",
     "hast-util-raw": "9.1.0",
     "hast-util-to-html": "9.0.5",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tsx": "^4",
     "typescript": "catalog:"
   }
