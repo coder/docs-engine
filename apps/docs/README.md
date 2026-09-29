@@ -360,6 +360,12 @@ The publisher's workflow reads it from the `DOCS_ANALYTICS` repository variable,
 The router reads its own `DOCS_ANALYTICS` at runtime for the archive's `Content-Security-Policy`, and coder.com's `next.config.js` restates that policy for `/beta-docs`, replacing the router's header, so it needs the same origins.
 The `coder-docs` Vercel project's own `DOCS_ANALYTICS` only reaches that project's PR previews, since it no longer serves the public site (see "Serving through coder.com").
 
+An archived version keeps whatever `DOCS_ANALYTICS` was set to when it was built, because its archive is written once and never rewritten.
+Turning the flag off does not remove the consent bootstrap, `OsanoScript`, or the "Cookie preferences" control from versions already published with it on.
+The router's `Content-Security-Policy`, and coder.com's override of it, then block Osano's and GTM's scripts, and the control stays on the page but does nothing.
+The reverse holds too: a version published while the flag was off never gets the consent banner once the flag goes on.
+Either way, a version only picks up the current setting when it is republished.
+
 The order matches coder.com's, with one deliberate difference:
 
 1. An inline script in the head sets coder.com's Consent Mode defaults (everything but `functionality_storage` and `security_storage` denied, `wait_for_update: 500`, `ads_data_redaction`).
