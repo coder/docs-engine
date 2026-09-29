@@ -33,13 +33,14 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   Each app's `app/not-found.tsx` renders it inside its docs shell, so the exported `_not-found/index.html` and `404.html` keep the sidebar and the nav.
 - `createDocsSearchRoute(source)` returns `{ GET, revalidate }` for the search route.
   `GET` is the static Orama index writer; `revalidate` is `false`.
-- `DocsShell({ source, children, options?, sidebarBanner?, topBanner?, copyrightYear?, homeUrl?, context?, providerOptions? })` composes `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the `@coder/docs-ui` `Copyright` notice in the sidebar footer.
+- `DocsShell({ source, children, options?, sidebarBanner?, topBanner?, copyrightYear?, homeUrl?, sidebarFooter?, context?, providerOptions? })` composes `DocsProvider` around the Fumadocs `DocsLayout` (sidebar + nav) and renders the `@coder/docs-ui` `Copyright` notice in the sidebar footer.
   `sidebarBanner` fills the top of the sidebar, above the nav tree: the slot the version switcher goes in.
   `homeUrl` (for example `https://coder.com/`) adds a link back to the main site above the copyright notice, labelled with the URL's host and opening in the same tab; the footer slot renders in the desktop sidebar and the mobile drawer alike.
   It also leads the icon bar with Coder's shorthand mark linking to the same URL in the same tab (`homeLinkItem`), with the accessible name "Coder home".
   Unset, no link renders, which is what the offline export and a preview want; the header mark links to the docs home either way.
   The sidebar gets a slim copy of `source.pageTree` (`slimPageTree`): names, urls, and structure, without page descriptions, `$ref`, child `$id`s, or `undefined` fields, because the whole tree rides in every page's flight data.
   The page footer's previous and next links, which do show descriptions, are resolved on the server from the full tree instead (`pageNeighbours`).
+  `sidebarFooter` adds content above the home link in the same footer; the public site puts its cookie preferences control there when `DOCS_ANALYTICS` is on.
   `providerOptions` is forwarded to `DocsProvider`'s `options`; refer to `DocsProvider` above.
   It does NOT render `<html>`/`<body>`.
   **`DocsShell` is Next.js-only**: it always renders fumadocs' Next `DocsLayout`, whose sidebar requires the Next `RootProvider`'s routing context.

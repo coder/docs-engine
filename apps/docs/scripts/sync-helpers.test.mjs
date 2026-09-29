@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { DOCS_CONTENT_SECURITY_POLICY } from "@coder/docs-config";
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
@@ -113,6 +114,22 @@ test("vercel.json serves synced SVGs sandboxed and sets global security headers"
   // Later rules win on same-key overlap, so the SVG sandbox must come after
   // the global CSP rule.
   assert.ok(config.headers.indexOf(svgRule) > config.headers.indexOf(globalRule));
+});
+
+// A static vercel.json cannot vary by environment, so the stitched deployment
+// ships the policy for DOCS_ANALYTICS off; the router's archive headers and
+// this file must agree on it.
+test("vercel.json ships the shared policy for a deployment with analytics off", async () => {
+  const config = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
+  const globalRule = config.headers.find((rule) => rule.source === "/(.*)");
+  const csp = globalRule.headers.find((h) => h.key === "Content-Security-Policy");
+  assert.equal(csp.value, DOCS_CONTENT_SECURITY_POLICY);
+});
+
+test("turbo.json passes DOCS_ANALYTICS to the docs build", async () => {
+  const raw = await readFile(path.join(appDir, "..", "..", "turbo.json"), "utf8");
+  const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
+  assert.ok(config.tasks["@coder/docs-site#build"].env.includes("DOCS_ANALYTICS"));
 });
 
 // Turbo hashes a task's inputs before its

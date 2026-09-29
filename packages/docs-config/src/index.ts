@@ -66,3 +66,13 @@ export { DOC_STATE_IDS, DOC_STATE_ROUTES, DOC_STATES, isDocState } from "./doc-s
 export type { DocState, DocStateId, DocStateLink, DocStateTone } from "./doc-states.js";
 
 export { isCodeTitle, stripCodeTitle } from "./code-title.js";
+export {
+  ANALYTICS_SCRIPT_ORIGINS,
+  analyticsEnabled,
+  consentBootstrapScript,
+  DOCS_CONTENT_SECURITY_POLICY,
+  docsContentSecurityPolicy,
+  GTM_CONTAINER_ID,
+  GTM_SCRIPT_URL,
+  OSANO_SCRIPT_URL,
+} from "./analytics.js";

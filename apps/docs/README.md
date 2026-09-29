@@ -120,6 +120,7 @@ This is the mode the public site is built in: the per-version publisher uses it 
 | `DOCS_OG_IMAGE_ENDPOINT` | `https://coder.com/api/dynamic-og` | Optional; the social-card image generator; see "Social cards" below.             |
 | `DOCS_SITE_URL`          | `https://coder.com/beta-docs`      | Optional; the public origin plus base path, for `og:url` and the canonical link. |
 | `DOCS_HOME_URL`          | `https://coder.com/`               | Optional; the main site the sidebar footer links back to.                        |
+| `DOCS_ANALYTICS`         | `1`                                | Optional; loads coder.com's consent manager and tag manager; see "Analytics".    |
 
 A local single-version build, against a real coder/coder clone:
 
@@ -133,6 +134,7 @@ Turborepo's default strict env mode strips any variable a task does not declare 
 Every task the publisher's `pnpm turbo run build --filter=@coder/docs-site` touches (`sync`, `@coder/docs-site#build`) must declare all nine `DOCS_VERSION_*`/`DOCS_BASE_PATH`/`DOCS_SOURCE_REPO`/`DOCS_ENGINE_SHA`/`DOCS_PUBLISH` variables, or the publisher silently builds the wrong corpus with no failing step.
 The build task declares the two social-card variables for the same reason: stripped, they take the preview image off every published page with nothing failing.
 `DOCS_HOME_URL` is declared there too; stripped, the published pages would lose their link back to the main site the same silent way.
+`DOCS_ANALYTICS` is declared for the same reason.
 
 ### The corpus guard
 
@@ -349,6 +351,47 @@ That is what the offline export does: an air-gapped reader cannot reach coder.co
 The classic docs sit inside coder.com's header, so a reader there is never more than a click from the main site; the beta docs have no such header, and Fumadocs' header mark links to the docs home, as its convention has it.
 `DOCS_HOME_URL`, `https://coder.com/`, adds a "coder.com" link to the sidebar footer, under the GitHub and theme controls on a desktop and at the bottom of the drawer on a phone, opening in the same tab.
 The publisher's workflow is the only place that sets it: a preview and the offline export render no link, since neither has a public site to send a reader to.
+
+### Analytics
+
+`DOCS_ANALYTICS=1` (or `true`) loads coder.com's consent manager (Osano) and Google Tag Manager (`GTM-NLLNT3K`) on every page, and adds a "Cookie preferences" control to the sidebar footer that reopens Osano's drawer.
+Unset, which is every preview, local build, and the offline export (a separate app that never renders these tags), the pages carry none of it.
+The publisher's workflow reads it from the `DOCS_ANALYTICS` repository variable, which controls what each build embeds in its pages.
+The router reads its own `DOCS_ANALYTICS` at runtime for the archive's `Content-Security-Policy`, and coder.com's `next.config.js` restates that policy for `/beta-docs`, replacing the router's header, so it needs the same origins.
+The `coder-docs` Vercel project's own `DOCS_ANALYTICS` only reaches that project's PR previews, since it no longer serves the public site (see "Serving through coder.com").
+
+An archived version keeps whatever `DOCS_ANALYTICS` was set to when it was built, because its archive is written once and never rewritten.
+Turning the flag off does not remove the consent bootstrap, `OsanoScript`, or the "Cookie preferences" control from versions already published with it on.
+The router's `Content-Security-Policy`, and coder.com's override of it, then block Osano's and GTM's scripts, and the control stays on the page but does nothing.
+The reverse holds too: a version published while the flag was off never gets the consent banner once the flag goes on.
+Either way, a version only picks up the current setting when it is republished.
+
+The order matches coder.com's, with one deliberate difference:
+
+1. An inline script in the head sets coder.com's Consent Mode defaults (everything but `functionality_storage` and `security_storage` denied, `wait_for_update: 500`, `ads_data_redaction`).
+2. Osano's script is added once React has hydrated the page, which keeps its `Node.prototype` patches out of the first commit.
+3. GTM is added only once Osano reports marketing consent, on arrival for a returning reader or when a reader accepts.
+   Analytics consent alone never loads it, because the non-Google tags GTM injects ignore Consent Mode; Google Analytics for analytics-only readers needs those tags gated by Osano category inside the container first.
+   coder.com loads GTM on every page before any choice and relies on Consent Mode to hold Google's own tags back; the docs load nothing from Google, and none of the vendors GTM injects, until a reader accepts.
+
+Withdrawing consent has to undo step 3, and GTM and the tags it injected cannot be unloaded from a page the app keeps routing on the client.
+So when a reader withdraws marketing after GTM has loaded, whether or not analytics stays accepted, the bootstrap pushes a Consent Mode update denying `ad_storage`, `ad_user_data`, and `ad_personalization` (and `analytics_storage` too if analytics is withdrawn as well), then reloads the page; on the reload Osano reports the choice and GTM is not added.
+Withdrawing only analytics leaves GTM running, since marketing consent is still the reason to run it: the bootstrap denies `analytics_storage` and does not reload.
+Nothing reloads on a reader's first choice, for a reader who arrives having denied, or on an accept.
+
+The scripts, origins, and bootstrap live in `@coder/docs-config` (`analytics.ts`), shared with the router.
+A reader who never chooses, or who denies, sends one request to `cmp.osano.com` for the script and, on a choice, one to `consent.api.osano.com` to record it.
+
+With the flag on, `script-src` needs Osano, GTM, and every vendor GTM-NLLNT3K's tags inject, listed in `ANALYTICS_SCRIPT_ORIGINS`.
+That list is a measurement of one container at one point in time, so it drifts as Marketing changes the tags in GTM-NLLNT3K; its docstring describes how to re-derive it.
+Every entry is a bare origin except jsDelivr's, which is `https://cdn.jsdelivr.net/npm/hockeystack@latest/` rather than the whole CDN, since the bare origin would allow any npm package or GitHub file.
+Measured on coder.com on 2026-09-29, HockeyStack's tag is the only one that loads from jsDelivr, fetching `hockeystack.min.js` and `hockeystack-6sense.min.js` from that directory without a redirect.
+The tag asks for `@latest`, so the entry cannot pin a version; if Marketing changes that tag or adds another that loads from jsDelivr, the entry has to be re-measured.
+The router's archive responses switch to that policy while its own `DOCS_ANALYTICS` is on.
+`vercel.json` cannot vary by environment, so the `coder-docs` project, which now builds only PR previews of this export, always ships the policy for the flag off, and a test pins it to `DOCS_CONTENT_SECURITY_POLICY`.
+Turning the tags on for those previews means shipping `docsContentSecurityPolicy({ analytics: true })` in `vercel.json` (or moving the project to a programmatic `vercel.ts`) once security has signed off on the origins.
+This has no effect on the public site, which the router serves and gates separately, above.
+coder.com's `next.config.js` restates the `/beta-docs` policy (step 5 of the cutover checklist) and must carry the same origins.
 
 ### The beta banner
 

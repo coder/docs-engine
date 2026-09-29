@@ -241,6 +241,9 @@ importers:
 
   apps/router:
     dependencies:
+      '@coder/docs-config':
+        specifier: workspace:*
+        version: link:../../packages/docs-config
       '@coder/docs-manifest':
         specifier: workspace:*
         version: link:../../packages/docs-manifest

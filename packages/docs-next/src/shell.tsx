@@ -46,6 +46,7 @@ export function DocsShell({
   topBanner,
   copyrightYear,
   homeUrl,
+  sidebarFooter,
   context,
   providerOptions,
 }: {
@@ -78,6 +79,12 @@ export function DocsShell({
    * way.
    */
   homeUrl?: string;
+  /**
+   * Extra content for the sidebar footer, above the home link and the
+   * copyright notice (the cookie preferences control on the public site).
+   * Rendered in the desktop sidebar and the mobile drawer alike.
+   */
+  sidebarFooter?: ReactNode;
   /**
    * Deployment context source for conditional content, forwarded to
    * `DocsProvider` (refer to its docstring). Omitted, gating fails closed.
@@ -126,6 +133,7 @@ export function DocsShell({
           components: { Folder: SidebarFolder },
           footer: (
             <>
+              {sidebarFooter}
               {homeUrl ? (
                 <HomeLink href={homeUrl} className="mb-1 text-xs text-fd-muted-foreground" />
               ) : null}
