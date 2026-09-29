@@ -5,6 +5,7 @@ import { TOCScrollArea, useTOCItems } from "fumadocs-ui/components/toc";
 import { TOCEmpty } from "fumadocs-ui/components/toc/default";
 import type { TOCProps } from "fumadocs-ui/layouts/docs/page/slots/toc";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { type Track, type TrackItem, bendingTrack } from "./bending-track.js";
 import { prefersReducedMotion } from "./display-preferences.js";
 import { TOC_NAV_LABEL } from "./toc.js";
 
@@ -168,15 +169,6 @@ function lineOffset(depth: number): number {
   return 24;
 }
 
-/** The list's measured shape: the line through every entry and each entry's span along it. */
-interface Geometry {
-  width: number;
-  height: number;
-  path: string;
-  /** Per entry: the top and bottom of its box, and the x of its line. */
-  positions: [top: number, bottom: number, x: number][];
-}
-
 // The classes on the `#nd-toc` container and the title are the docs layout's
 // TOC slot's own (fumadocs-ui `layouts/docs/page/slots/toc.tsx`): the grid
 // area, the sticky offset, and the column width it declares for the layout.
@@ -252,7 +244,7 @@ function Entries({
   scrollRef: React.RefObject<HTMLDivElement | null>;
 }): ReactElement {
   const listRef = useRef<HTMLDivElement>(null);
-  const [geometry, setGeometry] = useState<Geometry | null>(null);
+  const [geometry, setGeometry] = useState<Track | null>(null);
   const activeIndex = items.findIndex((item) => item.url === `#${current}`);
 
   // Measure the rendered entries into the line the indicator follows: a
@@ -263,31 +255,18 @@ function Entries({
     const list = listRef.current;
     if (!list || list.clientHeight === 0) return;
     const anchors = list.querySelectorAll("a");
-    let width = 0;
-    let height = 0;
-    let path = "";
-    const positions: Geometry["positions"] = [];
+    const entries: TrackItem[] = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const anchor = anchors[i];
       if (!item || !anchor) continue;
       const styles = getComputedStyle(anchor);
-      const x = lineOffset(item.depth) + 0.5;
       const top = anchor.offsetTop + Number.parseFloat(styles.paddingTop);
       const bottom =
         anchor.offsetTop + anchor.clientHeight - Number.parseFloat(styles.paddingBottom);
-      width = Math.max(x + 8, width);
-      height = Math.max(height, bottom);
-      const previous = positions.at(-1);
-      if (previous) {
-        const [, upperBottom, upperX] = previous;
-        path += ` C ${upperX} ${top - 4} ${x} ${upperBottom + 4} ${x} ${top} L${x} ${bottom}`;
-      } else {
-        path += ` M${x} ${top} L${x} ${bottom}`;
-      }
-      positions.push([top, bottom, x]);
+      entries.push({ top, height: bottom - top, depth: item.depth });
     }
-    setGeometry({ width, height, path, positions });
+    setGeometry(bendingTrack(entries, lineOffset));
   }, [items]);
 
   useEffect(() => {
@@ -344,13 +323,13 @@ function Indicator({
   items,
   activeIndex,
 }: {
-  geometry: Geometry;
+  geometry: Track;
   items: TOCItemType[];
   activeIndex: number;
 }): ReactElement {
-  const span = geometry.positions[activeIndex];
-  const top = span ? `${span[0]}px` : "0";
-  const bottom = span ? `${span[1]}px` : "0";
+  const span = geometry.spans[activeIndex];
+  const top = span ? `${span.top}px` : "0";
+  const bottom = span ? `${span.bottom}px` : "0";
   return (
     <div
       className="absolute top-0 inset-s-0 origin-center rtl:-scale-x-100"
@@ -369,9 +348,9 @@ function Indicator({
       >
         <path d={geometry.path} className="stroke-fd-primary" strokeWidth="1" fill="none" />
         {items.map((item, i) => {
-          const position = geometry.positions[i];
-          if (item._step === undefined || !position) return null;
-          const [itemTop, itemBottom, x] = position;
+          const span = geometry.spans[i];
+          if (item._step === undefined || !span) return null;
+          const { top: itemTop, bottom: itemBottom, x } = span;
           return (
             <g key={item.url} transform={`translate(${x}, ${(itemTop + itemBottom) / 2})`}>
               <circle cx="0" cy="0" r="8" className="fill-fd-primary" />

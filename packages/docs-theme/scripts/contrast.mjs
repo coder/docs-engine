@@ -23,6 +23,7 @@ export const PAIRS = [
   { name: "accent text", fg: "accent-foreground", bg: "accent", kind: "text" },
   { name: "focus ring", fg: "ring", bg: "background", kind: "ui" },
   { name: "focus ring on card", fg: "ring", bg: "card", kind: "ui" },
+  { name: "sidebar track thumb", fg: "primary", bg: "background", kind: "ui" },
   { name: "social icon", fg: "foreground", bg: "muted", kind: "ui" },
   { name: "social icon on hover", fg: "background", bg: "foreground", kind: "ui" },
 ];

@@ -104,9 +104,7 @@ function PagelessRow({ item }: { item: PageTree.Folder }) {
 function FolderContent({ children }: { children: ReactNode }) {
   const { depth } = useFolder() ?? { depth: 1 };
   return (
-    <FolderContentRoot
-      className={`relative ${depth === 1 ? "before:absolute before:inset-y-1 before:inset-s-2.5 before:w-px before:bg-fd-border before:content-['']" : ""}`}
-    >
+    <FolderContentRoot data-folder-content={depth} className="relative">
       <div className="flex flex-col gap-0.5 pt-0.5">{children}</div>
     </FolderContentRoot>
   );

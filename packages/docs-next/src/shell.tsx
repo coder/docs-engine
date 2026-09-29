@@ -9,6 +9,7 @@ import { DocsProvider, type DocsProviderOptions } from "./provider.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SidebarLandmarks } from "./sidebar-landmarks.js";
 import { SidebarScrollbar } from "./sidebar-scrollbar.js";
+import { SidebarTrack } from "./sidebar-track.js";
 import { SkipLinkFocus } from "./skip-link-focus.js";
 import type { DocsSource } from "./types.js";
 
@@ -130,6 +131,7 @@ export function DocsShell({
               ) : null}
               <Copyright year={year} className="text-xs text-fd-muted-foreground" />
               <SidebarScrollbar />
+              <SidebarTrack />
             </>
           ),
         }}

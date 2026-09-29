@@ -172,6 +172,11 @@ samp {
   background-color: var(--color-fd-foreground);
 }
 
+/* The sidebar track (docs-next sidebar-track.tsx) marks the current page on its own line instead. */
+[data-sidebar-track] a[data-active="true"]::before {
+  content: none;
+}
+
 /* Split folder rows (docs-next sidebar-folder.tsx); hover styles skip touch so a tap leaves none. */
 @media (hover: hover) {
   :is([data-folder-row]:has(> [data-folder-link]:hover), [data-folder-trigger]:hover) {
