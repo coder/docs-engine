@@ -457,6 +457,29 @@ pnpm --filter @coder/docs-site a11y:axe
 `--pages </a,/b>` picks other pages, `--mobile-pages </a,/b>` other mobile pages (an empty value skips the mobile scans), `--out <dir>` another export, `--chromium <path>` (or `A11Y_CHROMIUM`) a specific browser, and `--axe <path to axe.min.js>` (or `AXE_CORE_PATH`) an axe build outside `node_modules`.
 `A11Y_PLAYWRIGHT` names a Playwright module to import instead of the workspace's own.
 
+### Keyboard and focus checks
+
+`scripts/a11y-keyboard.mjs` checks what axe cannot: how focus moves.
+It serves the same `out/` and drives `/admin/users` in Chromium and Firefox, at 1280px and at 390px with touch, in light and dark mode.
+In each run it checks that:
+
+- the article has no `tabindex` on load;
+- the first Tab stop is the "Skip to content" link, and it is visible once focused;
+- Enter on the link moves focus to `#nd-page`, and the next Tab lands inside the article;
+- the article's temporary `tabindex` is gone again after that Tab.
+
+At 390px it also opens the mobile drawer and checks that the version switcher's outline has 3:1 contrast against the drawer behind it.
+
+CI runs it after the axe pass in the same job.
+To run it locally, install both browsers once, build the fixture as above, then run the checks:
+
+```sh
+pnpm --filter @coder/docs-site exec playwright install chromium firefox
+pnpm --filter @coder/docs-site a11y:keyboard
+```
+
+`--page <path>` checks another page, `--browsers <chromium,firefox>` limits the browsers, and `--out <dir>` picks another export.
+
 ## URL and anchor parity
 
 `scripts/url-parity.mjs` checks that every URL a reader or search engine can reach on the classic coder.com/docs resolves on this site to the same page, and every heading anchor on it to the same fragment.

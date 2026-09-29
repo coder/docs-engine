@@ -23,6 +23,7 @@
     "lint": "biome lint .",
     "perf:probe": "node scripts/perf-probe.mjs",
     "a11y:axe": "node scripts/a11y-axe.mjs",
+    "a11y:keyboard": "node scripts/a11y-keyboard.mjs",
     "parity:urls": "node --import tsx scripts/url-parity.mjs --out out",
     "parity:urls:live": "node --import tsx scripts/url-parity.mjs --live https://coder.com/beta-docs",
     "publish:plan": "node --import tsx scripts/publish/plan.mjs",
