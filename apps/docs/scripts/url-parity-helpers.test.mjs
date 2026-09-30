@@ -217,11 +217,11 @@ test("parseClassicDocsPath reads the version segment the classic site accepts", 
   assert.equal(parseClassicDocsPath("/pricing"), null);
 });
 
-test("sitePagePath serves the mainline at the root and other lines under @id", () => {
+test("sitePagePath serves the mainline at the root and every other version under its segment", () => {
   assert.equal(sitePagePath("2.37", "2.37", ""), "/");
   assert.equal(sitePagePath("2.37", "2.37", "admin/users"), "/admin/users");
-  assert.equal(sitePagePath("2.36", "2.37", ""), "/@2.36");
-  assert.equal(sitePagePath("2.36", "2.37", "admin/users"), "/@2.36/admin/users");
+  assert.equal(sitePagePath("2.36", "2.37", ""), "/v2.36");
+  assert.equal(sitePagePath("2.36", "2.37", "admin/users"), "/v2.36/admin/users");
   assert.equal(sitePagePath("main", "2.37", "admin"), "/@main/admin");
 });
 

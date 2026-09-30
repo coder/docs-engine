@@ -99,7 +99,7 @@ test("holdPaths rejects a non-ENOENT stat failure instead of silently skipping i
 });
 
 test("unionInto overlays sources in order so the last one wins a path collision", async () => {
-  await write("stage/2.36/@2.36/admin/index.html", "v2.36 admin");
+  await write("stage/2.36/v2.36/admin/index.html", "v2.36 admin");
   await write("stage/2.36/404.html", "404 from 2.36");
   await write("stage/2.37/index.html", "root from latest");
   await write("stage/2.37/404.html", "404 from latest");
@@ -107,7 +107,7 @@ test("unionInto overlays sources in order so the last one wins a path collision"
 
   await unionInto(out, [path.join(dir, "stage", "2.36"), path.join(dir, "stage", "2.37")]);
 
-  assert.equal(await readFile(path.join(out, "@2.36/admin/index.html"), "utf8"), "v2.36 admin");
+  assert.equal(await readFile(path.join(out, "v2.36/admin/index.html"), "utf8"), "v2.36 admin");
   assert.equal(await readFile(path.join(out, "index.html"), "utf8"), "root from latest");
   assert.equal(await readFile(path.join(out, "404.html"), "utf8"), "404 from latest");
 });
@@ -152,21 +152,23 @@ test("unionInto still last-wins a non-_next/ path that differs across stages", a
 });
 
 // countPages backs the per-pass page assertion against the slug manifest.
-test("countPages counts index.html under the root prefix, excluding 404/_not-found/@-versions", async () => {
+test("countPages counts index.html under the root prefix, excluding 404/_not-found/other versions", async () => {
   await write("stage/index.html", "root");
   await write("stage/admin/index.html", "admin");
   await write("stage/404/index.html", "404 page");
   await write("stage/_not-found/index.html", "not found");
-  await write("stage/@0.1/index.html", "other version root");
+  await write("stage/v0.1/index.html", "other version root");
+  await write("stage/@v0.1.3/index.html", "a tag's root");
+  await write("stage/@main/index.html", "main's root");
 
   assert.equal(await countPages(path.join(dir, "stage"), []), 2);
 });
 
 test("countPages counts index.html under a version prefix, including its own root", async () => {
-  await write("stage/@0.1/index.html", "v0.1 root");
-  await write("stage/@0.1/admin/users/index.html", "v0.1 admin users");
+  await write("stage/v0.1/index.html", "v0.1 root");
+  await write("stage/v0.1/admin/users/index.html", "v0.1 admin users");
 
-  assert.equal(await countPages(path.join(dir, "stage"), ["@0.1"]), 2);
+  assert.equal(await countPages(path.join(dir, "stage"), ["v0.1"]), 2);
 });
 
 test("countPages works with a nested (slashed) version prefix", async () => {

@@ -18,6 +18,7 @@
 // archive prefix is the design.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { versionSegment } from "@coder/docs-manifest/version-segment";
 import { get } from "@vercel/blob";
 import { normalizeBasePath, versionAssetPrefix } from "../single-version.mjs";
 import { withBlobRetry } from "./blob-retry.mjs";
@@ -37,7 +38,7 @@ const join = (...parts) => parts.filter(Boolean).join("/");
 export function expectedPrefixes(plan, basePath) {
   const version = { id: plan.id, label: plan.label, ref: plan.ref, latest: plan.root };
   return {
-    pagePrefix: stripLeadingSlash(plan.root ? basePath : `${basePath}/@${plan.id}`),
+    pagePrefix: stripLeadingSlash(plan.root ? basePath : `${basePath}/${versionSegment(plan.id)}`),
     assetPrefix: stripLeadingSlash(versionAssetPrefix(version, basePath) ?? ""),
   };
 }

@@ -10,46 +10,57 @@ const index = (...paths) => ({
 
 test("expected prefixes follow the plan and the base path", () => {
   assert.deepEqual(expectedPrefixes(line("2.36", false), "/beta-docs"), {
-    pagePrefix: "beta-docs/@2.36",
-    assetPrefix: "beta-docs/@2.36",
+    pagePrefix: "beta-docs/v2.36",
+    assetPrefix: "beta-docs/v2.36",
   });
   assert.deepEqual(expectedPrefixes(line("2.37", true), "/beta-docs"), {
     pagePrefix: "beta-docs",
     assetPrefix: "beta-docs",
   });
   assert.deepEqual(expectedPrefixes(line("2.36", false), ""), {
-    pagePrefix: "@2.36",
-    assetPrefix: "@2.36",
+    pagePrefix: "v2.36",
+    assetPrefix: "v2.36",
   });
   assert.deepEqual(expectedPrefixes(line("2.37", true), ""), { pagePrefix: "", assetPrefix: "" });
 });
 
+test("a tag and main land under their own canonical segments", () => {
+  assert.deepEqual(expectedPrefixes(line("2.36.4", false), "/beta-docs"), {
+    pagePrefix: "beta-docs/@v2.36.4",
+    assetPrefix: "beta-docs/@v2.36.4",
+  });
+  assert.deepEqual(expectedPrefixes(line("main", false), "/beta-docs"), {
+    pagePrefix: "beta-docs/@main",
+    assetPrefix: "beta-docs/@main",
+  });
+});
+
 test("the asset check demands build output under the prefix the plan implies", () => {
-  const assets = index("beta-docs/@2.36/index.html", "beta-docs/@2.36/_next/static/chunks/a.js");
-  assert.deepEqual(checkAssetPrefix(assets, "beta-docs/@2.36"), {
+  const assets = index("beta-docs/v2.36/index.html", "beta-docs/v2.36/_next/static/chunks/a.js");
+  assert.deepEqual(checkAssetPrefix(assets, "beta-docs/v2.36"), {
     ok: true,
-    expected: "beta-docs/@2.36/_next/static/",
+    expected: "beta-docs/v2.36/_next/static/",
   });
   // The failure this exists for: a layout that landed at the root while the
   // plan says the version lives under the base path and its own prefix. Every
   // other check in verify.mjs derives its keys from the same base path, so
   // only this one can tell the two apart.
   assert.deepEqual(
-    checkAssetPrefix(index("index.html", "_next/static/chunks/a.js"), "beta-docs/@2.36"),
+    checkAssetPrefix(index("index.html", "_next/static/chunks/a.js"), "beta-docs/v2.36"),
     {
       ok: false,
-      expected: "beta-docs/@2.36/_next/static/",
+      expected: "beta-docs/v2.36/_next/static/",
     },
   );
   // The root version's assets sit under the base path with no @id segment, so
   // a non-root layout does not satisfy the root plan either.
   assert.equal(
-    checkAssetPrefix(index("beta-docs/@2.37/_next/static/chunks/a.js"), "beta-docs").ok,
+    checkAssetPrefix(index("beta-docs/v2.37/_next/static/chunks/a.js"), "beta-docs").ok,
     false,
   );
   assert.equal(checkAssetPrefix(index("beta-docs/_next/static/chunks/a.js"), "beta-docs").ok, true);
   // A version with pages but no build output at all is never a real export.
-  assert.equal(checkAssetPrefix(index("beta-docs/@2.36/index.html"), "beta-docs/@2.36").ok, false);
+  assert.equal(checkAssetPrefix(index("beta-docs/v2.36/index.html"), "beta-docs/v2.36").ok, false);
   // With no base path the root version's assets are bare.
   assert.equal(checkAssetPrefix(index("_next/static/chunks/a.js"), "").ok, true);
 });
@@ -67,14 +78,14 @@ function fakeStore(overrides = {}) {
   const page = "<!doctype html>";
   const search = "[]";
   const objects = {
-    "beta-docs/@2.36/index.html": page,
-    "beta-docs/@2.36/api/search": search,
+    "beta-docs/v2.36/index.html": page,
+    "beta-docs/v2.36/api/search": search,
     ...overrides,
   };
   const files = [
-    { path: "beta-docs/@2.36/index.html", sha256: hash(page), bytes: page.length },
-    { path: "beta-docs/@2.36/api/search", sha256: hash(search), bytes: search.length },
-    { path: "beta-docs/@2.36/_next/static/chunks/a.js", sha256: hash("export {};"), bytes: 10 },
+    { path: "beta-docs/v2.36/index.html", sha256: hash(page), bytes: page.length },
+    { path: "beta-docs/v2.36/api/search", sha256: hash(search), bytes: search.length },
+    { path: "beta-docs/v2.36/_next/static/chunks/a.js", sha256: hash("export {};"), bytes: 10 },
   ];
   const store = new Map(Object.entries(objects).map(([key, body]) => [`${prefix}/${key}`, body]));
   store.set(`${prefix}/_publish.json`, JSON.stringify({ version: 1, files }));
@@ -102,14 +113,14 @@ test("verifyPrefix passes when every key it reads back matches the index", async
   );
   assert.deepEqual(reads, [
     `${prefix}/_publish.json`,
-    `${prefix}/beta-docs/@2.36/index.html`,
-    `${prefix}/beta-docs/@2.36/api/search`,
+    `${prefix}/beta-docs/v2.36/index.html`,
+    `${prefix}/beta-docs/v2.36/api/search`,
   ]);
 });
 
 test("verifyPrefix fails a key whose bytes do not hash to what the index recorded", async () => {
   const { blobGet } = fakeStore({
-    "beta-docs/@2.36/index.html": "<!doctype html><!-- swapped -->",
+    "beta-docs/v2.36/index.html": "<!doctype html><!-- swapped -->",
   });
   const { checks } = await verifyPrefix({
     prefix,
@@ -122,7 +133,7 @@ test("verifyPrefix fails a key whose bytes do not hash to what the index recorde
   assert.equal(failed.length, 1);
   assert.match(
     failed[0].line,
-    /^FAIL beta-docs\/@2\.36\/index\.html \(indexed [0-9a-f]{64}, read [0-9a-f]{64}\)$/,
+    /^FAIL beta-docs\/v2\.36\/index\.html \(indexed [0-9a-f]{64}, read [0-9a-f]{64}\)$/,
   );
 });
 

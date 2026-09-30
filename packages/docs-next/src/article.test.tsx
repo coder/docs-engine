@@ -123,7 +123,7 @@ test("a page's states render as title pills directly under the h1, with the vers
   const root = renderArticle({
     page: { title: "Users", toc, state: ["premium", "beta"] },
     markdownUrl: "/admin/users.md",
-    versionBase: "/@2.36",
+    versionBase: "/v2.36",
     hasRoute: (route) => route === "admin/licensing",
   });
   const title = root.querySelector("h1");
@@ -132,7 +132,7 @@ test("a page's states render as title pills directly under the h1, with the vers
   assert.equal(pills?.getAttribute("data-state-pills"), "title", "the pills follow the title");
   const premium = pills?.querySelector('[data-state="premium"]');
   assert.equal(premium?.tagName, "A");
-  assert.equal(premium?.getAttribute("href"), "/@2.36/admin/licensing");
+  assert.equal(premium?.getAttribute("href"), "/v2.36/admin/licensing");
   assert.equal(premium?.textContent, "Premium");
   const beta = pills?.querySelector('[data-state="beta"]');
   assert.equal(beta?.tagName, "SPAN", "the version holds no feature-stages page");

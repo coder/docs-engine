@@ -1,12 +1,19 @@
 "use client";
 
+import {
+  DEV_ID,
+  LINE_ID_PATTERN,
+  TAG_ID_PATTERN,
+  versionSegment,
+} from "@coder/docs-manifest/version-segment";
 import { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";
 import { useVersionsDocument, type VersionsDocumentShape } from "./versions-document-client.js";
 
 /**
  * The parts of a `/versions.json` line the switcher reads. The document is
  * additive, so a line carries more (ref, support, hotfixes, tags) that is
- * ignored here; a line missing any of these fields is skipped, never an error.
+ * ignored here; a line missing any of these fields, or whose id is not a
+ * version id, is skipped, never an error.
  */
 export interface VersionsDocumentLine {
   id: string;
@@ -29,8 +36,6 @@ interface VersionsDocumentTag {
   label?: string;
 }
 
-const VERSION_SIGIL = "@";
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -39,7 +44,7 @@ function isLine(value: unknown): value is VersionsDocumentLine {
   return (
     isRecord(value) &&
     typeof value.id === "string" &&
-    value.id !== "" &&
+    LINE_ID_PATTERN.test(value.id) &&
     typeof value.label === "string" &&
     typeof value.root === "boolean" &&
     (value.channel === undefined || typeof value.channel === "string")
@@ -47,19 +52,14 @@ function isLine(value: unknown): value is VersionsDocumentLine {
 }
 
 function isDevelopment(value: unknown): value is VersionsDocumentDevelopment {
-  return (
-    isRecord(value) &&
-    typeof value.id === "string" &&
-    value.id !== "" &&
-    typeof value.label === "string"
-  );
+  return isRecord(value) && value.id === DEV_ID && typeof value.label === "string";
 }
 
 function isTag(value: unknown): value is VersionsDocumentTag {
   return (
     isRecord(value) &&
     typeof value.id === "string" &&
-    value.id !== "" &&
+    TAG_ID_PATTERN.test(value.id) &&
     typeof value.line === "string" &&
     (value.label === undefined || typeof value.label === "string")
   );
@@ -77,7 +77,7 @@ function compareVersionIdsDesc(a: string, b: string): number {
 
 /**
  * The switcher's own href for a version prefix and page slug: `basePath`,
- * the `@<id>` prefix (none for the root line), then the slug, joined with
+ * the version's `versionSegment` (none for the root line), then the slug, joined with
  * single slashes. The same shape `versionHref` in `@coder/docs-next` builds
  * for a build-time option, so a runtime option is indistinguishable from one.
  */
@@ -137,26 +137,19 @@ export function versionSwitcherOptionsFromDocument(
     const option = entry(
       line.id,
       line.label,
-      line.root ? [] : [`${VERSION_SIGIL}${line.id}`],
+      line.root ? [] : [versionSegment(line.id)],
       line.channel,
     );
     const lineTags = tags
       .filter((tag) => tag.line === line.id)
       .sort((a, b) => compareVersionIdsDesc(a.id, b.id))
-      .map((tag) =>
-        entry(tag.id, tag.label ?? `v${tag.id}`, [`${VERSION_SIGIL}${tag.id}`], undefined),
-      );
+      .map((tag) => entry(tag.id, tag.label ?? `v${tag.id}`, [versionSegment(tag.id)], undefined));
     if (lineTags.length > 0) option.tags = lineTags;
     return option;
   });
   if (development) {
     options.push(
-      entry(
-        development.id,
-        development.label,
-        [`${VERSION_SIGIL}${development.id}`],
-        "development",
-      ),
+      entry(development.id, development.label, [versionSegment(development.id)], "development"),
     );
   }
   const placed = options.some(

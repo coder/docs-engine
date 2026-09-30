@@ -33,7 +33,7 @@ const sources: Record<string, DocsSource> = {
       }),
       pageFile("install/releases/feature-stages.md"),
     ],
-    "/@2.19",
+    "/v2.19",
   ),
 };
 const source = (id: string) => sources[id];
@@ -41,7 +41,7 @@ const source = (id: string) => sources[id];
 async function renderPage(slug: string[]) {
   const route = createVersionedDocs({ versions, source });
   const page = await route.Page({ params: Promise.resolve({ slug }) });
-  const own = sources[slug[0] === "@2.19" ? "2.19" : "2.20"];
+  const own = sources[slug[0] === "v2.19" ? "2.19" : "2.20"];
   assert.ok(own);
   return renderInShell(page, own);
 }
@@ -59,23 +59,23 @@ test("generateStaticParams leaves mainline at the root and prefixes other versio
   const params = route.generateStaticParams().map((param) => param.slug.join("/"));
   assert.ok(params.includes("")); // mainline home, unprefixed
   assert.ok(params.includes("admin")); // mainline page, unprefixed
-  assert.ok(params.includes("@2.19")); // tag home, prefixed
-  assert.ok(params.includes("@2.19/guide")); // tag page, prefixed
+  assert.ok(params.includes("v2.19")); // tag home, prefixed
+  assert.ok(params.includes("v2.19/guide")); // tag page, prefixed
 });
 
 test("a page's metadata links its markdown twin under the version's own prefix", async () => {
   const route = createVersionedDocs({ versions, source, assetBasePath: "/beta-docs" });
   const archived = await route.generateMetadata({
-    params: Promise.resolve({ slug: ["@2.19", "guide"] }),
+    params: Promise.resolve({ slug: ["v2.19", "guide"] }),
   });
-  assert.equal(archived.alternates?.types?.["text/markdown"], "/beta-docs/@2.19/guide.md");
+  assert.equal(archived.alternates?.types?.["text/markdown"], "/beta-docs/v2.19/guide.md");
   // The root-served version keeps the unprefixed URL its pages have.
   const latest = await route.generateMetadata({ params: Promise.resolve({ slug: ["guide"] }) });
   assert.equal(latest.alternates?.types?.["text/markdown"], "/beta-docs/guide.md");
 });
 
 test("a versioned page renders its own version's title, description, TOC and body", async () => {
-  const root = await renderPage(["@2.19", "guide"]);
+  const root = await renderPage(["v2.19", "guide"]);
   const article = root.querySelector("#nd-page");
   assert.ok(article, "the page renders as Fumadocs' docs page");
   assert.equal(article.querySelector("h1")?.textContent, "Guide");
@@ -124,7 +124,7 @@ test("a page's metadata carries the card an image endpoint turns on", async () =
     },
   });
   const metadata = await route.generateMetadata({
-    params: Promise.resolve({ slug: ["@2.19", "admin", "users"] }),
+    params: Promise.resolve({ slug: ["v2.19", "admin", "users"] }),
   });
   const image = metadata.openGraph?.images;
   assert.equal(
@@ -133,7 +133,7 @@ test("a page's metadata carries the card an image endpoint turns on", async () =
   );
   // The public URL keeps the version prefix and the export's trailing slash;
   // the base path arrives through the site URL, not `assetBasePath`.
-  assert.equal(metadata.openGraph?.url, "https://example.test/beta-docs/@2.19/admin/users/");
+  assert.equal(metadata.openGraph?.url, "https://example.test/beta-docs/v2.19/admin/users/");
   assert.equal((metadata.twitter as { card: string } | undefined)?.card, "summary_large_image");
 });
 
@@ -153,10 +153,10 @@ async function titlePills(slug: string[]) {
 }
 
 test("a versioned page links its state pills inside its own version, to pages that version holds", async () => {
-  const archived = await titlePills(["@2.19", "guide"]);
+  const archived = await titlePills(["v2.19", "guide"]);
   const beta = archived?.querySelector('[data-state="beta"]');
   assert.equal(beta?.tagName, "A");
-  assert.equal(beta?.getAttribute("href"), "/@2.19/install/releases/feature-stages");
+  assert.equal(beta?.getAttribute("href"), "/v2.19/install/releases/feature-stages");
   const premium = archived?.querySelector('[data-state="premium"]');
   assert.equal(premium?.tagName, "SPAN", "v2.19 holds no licensing page");
 

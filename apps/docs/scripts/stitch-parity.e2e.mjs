@@ -121,7 +121,7 @@ test(
       notFound,
       "_not-found/index.html is the same page as 404.html",
     );
-    assert.ok(stitched.includes(path.join("@0.1", "admin", "index.html")));
+    assert.ok(stitched.includes(path.join("v0.1", "admin", "index.html")));
     assert.ok(stitched.includes(path.join("images", "logo.svg")), "public/ is copied once");
     // Videos ride along with images: the corpus embeds screencasts as raw
     // <video><source src="../images/x.mp4?raw=true">, so the file must be
@@ -136,8 +136,8 @@ test(
     // switcher is a popover, so its anchors are not in the exported DOM: the
     // resolved options travel as props in the RSC flight data embedded in
     // the page, JSON with escaped quotes. Only the switcher can produce these
-    // two hrefs here; the page's own links all start with /@0.1/.
-    const admin = await readFile(path.join(outDir, "@0.1", "admin", "index.html"), "utf8");
+    // two hrefs here; the page's own links all start with /v0.1/.
+    const admin = await readFile(path.join(outDir, "v0.1", "admin", "index.html"), "utf8");
     const flight = admin.replace(/\\"/g, '"');
     assert.ok(flight.includes('"href":"/admin"'), "same-page target in v0.2 (root-served)");
     assert.ok(flight.includes('"href":"/@main/admin"'), "same-page target in main");
@@ -163,7 +163,7 @@ test(
     // root-served line and an archived one alike; the ref holds a slash.
     for (const [id, served] of [
       ["0.2", ["admin", "users"]],
-      ["0.1", ["@0.1", "admin", "users"]],
+      ["0.1", ["v0.1", "admin", "users"]],
     ]) {
       const synced = await readFile(path.join(appDir, "content", id, "admin", "users.md"), "utf8");
       const sourceUrl = synced.match(/^source_url: "([^"]+)"$/m)?.[1];
@@ -264,14 +264,14 @@ test(
     // stitched last).
     assert.ok(stitched.includes("llms.txt"), "the root llms.txt");
     assert.ok(stitched.includes("llms-full.txt"), "the root llms-full.txt");
-    assert.ok(stitched.includes(path.join("@0.1", "llms.txt")), "v0.1's llms.txt");
-    // Nothing under the ROOT version's own `@<id>` alias: its pages are laid
+    assert.ok(stitched.includes(path.join("v0.1", "llms.txt")), "v0.1's llms.txt");
+    // Nothing under the ROOT version's own `v<id>` alias: its pages are laid
     // out at the root, so a file there would sit beside page URLs that 404.
     // The routes emit those copies to satisfy `output: "export"`; the stitch
     // drops them, the same invariant the single-version e2e pins for the
     // publisher's archive.
     assert.deepEqual(
-      [...stitchedPaths].filter((file) => file.startsWith("@0.2/")),
+      [...stitchedPaths].filter((file) => file.startsWith("v0.2/")),
       [],
       "the root version's own prefix carries nothing",
     );
@@ -281,7 +281,7 @@ test(
       /^# Coder documentation \(v0\.2\)$/m,
       "the root index is the latest version's",
     );
-    const archivedIndex = await readFile(path.join(outDir, "@0.1", "llms.txt"), "utf8");
+    const archivedIndex = await readFile(path.join(outDir, "v0.1", "llms.txt"), "utf8");
     assert.match(
       archivedIndex,
       /^# Coder documentation \(v0\.1\)$/m,
@@ -299,14 +299,14 @@ test(
     // routes generate into.
     assert.ok(stitched.includes("index.md"), "the root version's own twin");
     assert.ok(stitched.includes(path.join("admin", "users.md")), "a root-version page's twin");
-    assert.ok(stitched.includes(path.join("@0.1", "index.md")), "v0.1's root twin");
+    assert.ok(stitched.includes(path.join("v0.1", "index.md")), "v0.1's root twin");
     assert.deepEqual(
       [...stitchedPaths].filter((file) => file.split("/").includes("llms.mdx")),
       [],
       "no staging directory survives the build",
     );
     // The twin is the page's own text, not the page shell.
-    const twin = await readFile(path.join(outDir, "@0.1", "admin", "users.md"), "utf8");
+    const twin = await readFile(path.join(outDir, "v0.1", "admin", "users.md"), "utf8");
     assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
     assert.match(twin, /Premium-gated body/, "the twin carries the page's text");
     assert.doesNotMatch(
@@ -329,11 +329,11 @@ test(
       assert.match(file, allowed, `${file} matches the /beta-docs rewrite allowlist`);
     }
     const usersHtmlRel = path.join("admin", "users", "index.html");
-    const archivedUsersHtmlRel = path.join("@0.1", "admin", "users", "index.html");
+    const archivedUsersHtmlRel = path.join("v0.1", "admin", "users", "index.html");
     const adminHtmlRel = path.join("admin", "index.html");
-    const archivedAdminHtmlRel = path.join("@0.1", "admin", "index.html");
+    const archivedAdminHtmlRel = path.join("v0.1", "admin", "index.html");
     const homeHtmlRel = "index.html";
-    const archivedHomeHtmlRel = path.join("@0.1", "index.html");
+    const archivedHomeHtmlRel = path.join("v0.1", "index.html");
     const captured = new Map();
     const capture = new Set([
       usersHtmlRel,
@@ -431,7 +431,7 @@ test(
     // step, so only `linkPrefix` (source.config.ts, from the same
     // `versionBaseUrl` the sync uses) can carry the version into them. The
     // latest version serves at the root and must stay unprefixed; v0.1 must
-    // point inside /@0.1 or an archived reader silently lands on the mainline
+    // point inside /v0.1 or an archived reader silently lands on the mainline
     // feature-stages / licensing page. admin/index.html is the fixture page
     // that sets no `premium_callout`, so it renders the default callout copy
     // and the licensing link inside it. The licensing link is Markdown and
@@ -439,24 +439,24 @@ test(
     // trailing slash; the feature-stages link is a plain anchor inside
     // ExperimentalNote and keeps its href verbatim.
     const archivedUsersHtml = captured.get(archivedUsersHtmlRel);
-    assert.ok(archivedUsersHtml, "@0.1/admin/users/index.html was in the stitched export");
-    assert.match(archivedUsersHtml, /href="\/@0\.1\/install\/releases\/feature-stages\/?"/);
+    assert.ok(archivedUsersHtml, "v0.1/admin/users/index.html was in the stitched export");
+    assert.match(archivedUsersHtml, /href="\/v0\.1\/install\/releases\/feature-stages\/?"/);
     assert.doesNotMatch(archivedUsersHtml, /href="\/install\/releases\/feature-stages\/?"/);
     assert.match(usersHtml, /href="\/install\/releases\/feature-stages\/?"/);
 
     const adminHtml = captured.get(adminHtmlRel);
     const archivedAdminHtml = captured.get(archivedAdminHtmlRel);
     assert.ok(adminHtml, "admin/index.html was in the stitched export");
-    assert.ok(archivedAdminHtml, "@0.1/admin/index.html was in the stitched export");
+    assert.ok(archivedAdminHtml, "v0.1/admin/index.html was in the stitched export");
     assert.match(adminHtml, /href="\/admin\/licensing\/?"/);
-    assert.match(archivedAdminHtml, /href="\/@0\.1\/admin\/licensing\/?"/);
+    assert.match(archivedAdminHtml, /href="\/v0\.1\/admin\/licensing\/?"/);
     assert.doesNotMatch(archivedAdminHtml, /href="\/admin\/licensing\/?"/);
 
     // Manifest state pills. admin/users.md is `"state": ["premium"]` in the
     // fixture manifest: its sidebar item carries the pill as a plain span
     // inside the item's own anchor, and the page shows it under the title as
     // a link to the version's own licensing page (in-site, so the base path
-    // and the version prefix both apply; v0.1 must stay inside /@0.1). A page
+    // and the version prefix both apply; v0.1 must stay inside /v0.1). A page
     // without state, admin/index.md, shows no pills of its own, in the
     // sidebar or under its title.
     const [usersDoc, archivedUsersDoc, adminDoc] = [usersHtml, archivedUsersHtml, adminHtml].map(
@@ -495,7 +495,7 @@ test(
     const archivedPill = titlePills(archivedUsersDoc)?.querySelector('[data-state="premium"]');
     assert.equal(archivedPill?.tagName, "A");
     assert.ok(
-      sameHref(archivedPill, "/@0.1/admin/licensing"),
+      sameHref(archivedPill, "/v0.1/admin/licensing"),
       "an archived page's pill links inside its own version",
     );
     assert.equal(titlePills(adminDoc), null, "a page without state shows no title pills");
@@ -528,7 +528,7 @@ test(
     );
     assert.match(
       archivedUsersHtml,
-      /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/@0\.1\/admin\/users\/"/,
+      /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/v0\.1\/admin\/users\/"/,
     );
     assert.match(archivedUsersHtml, /<meta name="twitter:card" content="summary_large_image"/);
     assert.match(archivedUsersHtml, /<meta name="twitter:site" content="@coderhq"/);
@@ -546,8 +546,8 @@ test(
       /<link rel="canonical" href="https:\/\/example\.test\/beta-docs\/admin\/users\/"\/?>/;
     assert.match(usersHtml, canonicalUsers);
     assert.match(archivedUsersHtml, canonicalUsers);
-    assert.doesNotMatch(usersHtml, /<link rel="canonical" href="[^"]*@0\.1/);
-    assert.doesNotMatch(archivedUsersHtml, /<link rel="canonical" href="[^"]*@0\.1/);
+    assert.doesNotMatch(usersHtml, /<link rel="canonical" href="[^"]*v0\.1/);
+    assert.doesNotMatch(archivedUsersHtml, /<link rel="canonical" href="[^"]*v0\.1/);
     assert.match(archivedUsersHtml, /<meta name="robots" content="noindex, follow"\/?>/);
     assert.doesNotMatch(usersHtml, /<meta name="robots"/);
     // The home page of each version is canonical to the site home.
@@ -578,7 +578,7 @@ test(
     // so the desktop sidebar's is the one asserted here.
     for (const [name, html] of [
       ["admin/index.html", adminHtml],
-      ["@0.1/admin/index.html", archivedAdminHtml],
+      ["v0.1/admin/index.html", archivedAdminHtml],
     ]) {
       const homeLink = /<a[^>]*data-home-link=""[^>]*>.*?<\/a>/.exec(html)?.[0];
       assert.ok(homeLink, `${name} carries the link back to the main site`);

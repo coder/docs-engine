@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { versionUrlPrefix } from "@coder/docs-manifest/version-segment";
 import { versionPrefix } from "@coder/docs-next/version-routing";
 import { versions } from "../lib/versions.ts";
 import { aliasPlainTextPaths, relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
@@ -229,7 +230,7 @@ await unionInto(outDir, remainingStages);
 await cp(path.join(appDir, "public"), outDir, { recursive: true, force: true });
 await rm(stageDir, { recursive: true, force: true });
 
-// Drop the root version's `@<id>` alias copies of the plain-text channel. The
+// Drop the root version's `v<id>` alias copies of the plain-text channel. The
 // publisher's layout step already does this for a single-version archive;
 // nothing did it here, so the stitched deployment carried a duplicate
 // `llms.txt`, `llms-full.txt`, and root twin under a prefix whose page URLs
@@ -246,8 +247,9 @@ if (latestId !== undefined) {
   if (aliased.length > 0) {
     // The alias prefix holds nothing else (the root version's pages are laid
     // out at the root), so the directory goes with its files.
-    await rm(path.join(outDir, `@${latestId}`), { recursive: true, force: true });
-    console.log(`[build] dropped ${aliased.length} alias plain-text file(s) under @${latestId}/`);
+    const alias = versionUrlPrefix(latestId);
+    await rm(path.join(outDir, alias), { recursive: true, force: true });
+    console.log(`[build] dropped ${aliased.length} alias plain-text file(s) under ${alias}/`);
   }
 }
 
