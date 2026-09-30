@@ -36,6 +36,21 @@ test("the digest is stable for an unchanged pipeline", async () => {
   }
 });
 
+test("the digest changes when a build-time input changes", async () => {
+  const root = await fakeRepo();
+  const input = path.join(root, "apps/docs/.generated/release-schedule.json");
+  try {
+    await mkdir(path.dirname(input), { recursive: true });
+    await writeFile(input, "null\n");
+    const before = await mdxPipelineDigest(root, [input]);
+    assert.notEqual(before, await mdxPipelineDigest(root));
+    await writeFile(input, '{"generatedAt":"2026-09-30T12:00:00.000Z"}\n');
+    assert.notEqual(await mdxPipelineDigest(root, [input]), before);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("the digest changes when a package's built output, or the lockfile, changes", async () => {
   const root = await fakeRepo();
   try {

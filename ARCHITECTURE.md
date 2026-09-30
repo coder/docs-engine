@@ -191,6 +191,14 @@ Hardening path, not yet taken: the inline scripts in a static export are fixed a
 That makes the policy a real barrier to injected inline scripts at the cost of regenerating the header on every build and keeping the router's archive headers in step per version.
 It is the next step if the sanitizer ever has to be weakened, and otherwise a later improvement.
 
+### Release schedule (2026-09-30)
+
+The Releases page's release schedule is data, not content: coder/coder authors a `<div data-releases-table>` marker with a fallback link, and the engine fills it from GitHub.
+`buildReleaseSchedule` in `@coder/docs-config` is the one definition of the rows: stable is the minor of GitHub's latest release, mainline and security support sit one minor either side, the ESR set comes from coder/coder's `scripts/release_channels/esr_versions.txt`, and an ESR drops out 365 days after its first release.
+The sync fetches the schedule once per build (`writeReleaseSchedule` in `@coder/docs-build`), a publish fails if it cannot, and `remarkReleasesTable` rewrites the marker into `ReleasesTable`, whose children carry the same rows as a Markdown table for search and the Markdown twin.
+A tag build is never rebuilt, so on the public site `ReleasesTable` refreshes from the router's `/releases.json`, which fetches GitHub at most once an hour per isolate; the offline export keeps its build-time table.
+Older refs carry a static table between `RELEASE_CALENDAR_START/END` comments; the sync strips comments, so `rewriteLegacyReleaseCalendar` turns that region into the marker first, line for line.
+
 ## Open decisions
 
 - Per-version asset strategy, since `publicDir` images are additive across versions.

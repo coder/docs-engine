@@ -14,6 +14,7 @@ import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
+import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
 
 // A stand-in for a caller-supplied plugin, matched by identity to assert the
 // pipeline appends the caller's plugins after the Coder stack.
@@ -24,8 +25,13 @@ type Resolve = (v: unknown[]) => unknown[];
 test("remarkPlugins prepends the Coder remark stack, then the caller's plugins", () => {
   assert.equal(typeof coderMdxOptions.remarkPlugins, "function");
   const out = (coderMdxOptions.remarkPlugins as Resolve)([callerPlugin]);
-  const [conditionalContent, ...rest] = out.slice(0, 5) as [[unknown, unknown], ...unknown[]];
+  const [conditionalContent, releasesTable, ...rest] = out.slice(0, 6) as [
+    [unknown, unknown],
+    [unknown, unknown],
+    ...unknown[],
+  ];
   assert.equal(conditionalContent[0], remarkConditionalContent);
+  assert.equal(releasesTable[0], remarkReleasesTable);
   assert.deepEqual(rest, [
     remarkGithubCallouts,
     remarkCoderTabs,

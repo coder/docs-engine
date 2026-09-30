@@ -101,6 +101,17 @@ export function imageSizesPath(appDir) {
 }
 
 /**
+ * Where the sync writes the release schedule, which `source.config.ts`
+ * imports as `./.generated/release-schedule.json`; keep the two in step.
+ *
+ * @param {string} appDir
+ * @returns {string}
+ */
+export function releaseSchedulePath(appDir) {
+  return path.join(appDir, ".generated", "release-schedule.json");
+}
+
+/**
  * Assemble the slug manifest: for each version, the sorted, deduplicated
  * routes its sync wrote (`""` is the root page). The per-version build
  * compiles one version at a time, so the version switcher answers "does

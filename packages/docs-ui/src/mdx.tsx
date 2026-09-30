@@ -17,8 +17,9 @@ import type {
 import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
 import { Callout } from "./callout.js";
 import { Experimental, Premium, Var } from "./docs-context.js";
-import { ExternalLinkMark } from "./icons.js";
+import { ExternalLink } from "./external-link.js";
 import { OSTab } from "./os-tab.js";
+import { ReleasesTable } from "./releases-table.js";
 
 /**
  * Render children inline and ignore unknown attributes. Used as a stub for
@@ -191,12 +192,9 @@ function createDocsLink(InternalLink: ElementType) {
     const cleaned = url !== undefined ? cleanHref(url) : undefined;
     if (cleaned !== undefined && EXTERNAL_HREF.test(cleaned)) {
       return (
-        // Spread caller props first so the safe external-link defaults below
-        // (target/rel) always win over any same-named attribute in props.
-        <a {...props} href={url} target="_blank" rel="noopener noreferrer">
+        <ExternalLink {...props} href={url}>
           {children}
-          <ExternalLinkMark className="ml-0.5 inline size-3.5 align-text-top" />
-        </a>
+        </ExternalLink>
       );
     }
     if (cleaned !== undefined && hasUnsafeScheme(cleaned)) {
@@ -359,6 +357,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
     Experimental,
     ExperimentalNote,
     Var,
+    ReleasesTable,
     pre: createCodeBlock(),
     img: createLocalImg(assetBasePath),
     video: createLocalVideo(assetBasePath),

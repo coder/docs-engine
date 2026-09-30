@@ -24,6 +24,7 @@
         { "title": "Tabs", "path": "./authoring/tabs.md" },
         { "title": "Code blocks", "path": "./authoring/code.md" },
         { "title": "Tables", "path": "./authoring/tables.md" },
+        { "title": "Release schedule", "path": "./authoring/releases.md" },
         { "title": "Callouts", "path": "./authoring/callouts.md" },
         {
           "title": "Feature states",

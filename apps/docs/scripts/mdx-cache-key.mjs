@@ -21,13 +21,14 @@ async function listFiles(dir) {
 // Every workspace package's dist/ plus the lockfile (fumadocs, Shiki, remark/rehype plugins).
 // Deliberately broad: a UI-only package change also recompiles every page, which a
 // publish does anyway, and working out which packages feed the MDX pipeline would be
-// fragile.
-export async function mdxPipelineDigest(repoRoot) {
+// fragile. `inputs` adds build-time data files the pipeline reads, such as the
+// release schedule, which change between publishes of unchanged pages.
+export async function mdxPipelineDigest(repoRoot, inputs = []) {
   const packagesDir = path.join(repoRoot, "packages");
   const packages = (await readdir(packagesDir, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry) => path.join(packagesDir, entry.name, "dist"));
-  const files = [path.join(repoRoot, "pnpm-lock.yaml")];
+  const files = [path.join(repoRoot, "pnpm-lock.yaml"), ...inputs];
   for (const dist of packages) files.push(...(await listFiles(dist)));
   files.sort();
 

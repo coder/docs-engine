@@ -40,6 +40,13 @@ export {
   buildMeta,
 } from "./routes.js";
 
+export {
+  LEGACY_CALENDAR_END,
+  LEGACY_CALENDAR_START,
+  RELEASES_TABLE_FALLBACK,
+  rewriteLegacyReleaseCalendar,
+} from "./legacy-release-calendar.js";
+
 export { isHtml } from "./mdx-plugins/mdast.js";
 export type { MdastNode } from "./mdx-plugins/mdast.js";
 

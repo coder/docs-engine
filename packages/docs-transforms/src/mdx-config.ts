@@ -1,4 +1,8 @@
-import { DOC_STATE_IDS, type StaticDocsRenderContext } from "@coder/docs-config";
+import {
+  DOC_STATE_IDS,
+  type ReleaseSchedule,
+  type StaticDocsRenderContext,
+} from "@coder/docs-config";
 import { remarkSteps, remarkStructureDefaultOptions } from "fumadocs-core/mdx-plugins";
 import { pageSchema } from "fumadocs-core/source/schema";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
@@ -20,6 +24,7 @@ import {
 } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
+import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
 export type { ImageDimensions, ImageSizes } from "./mdx-plugins/rehype-image-size.js";
@@ -109,6 +114,17 @@ export interface CoderMdxOptionsInput {
    * render as before.
    */
   imageSizes?: ImageSizes;
+  /**
+   * The release schedule fetched at build time, rendered as the Releases
+   * page's `ReleasesTable`. Without one the page's fallback renders instead.
+   */
+  releaseSchedule?: ReleaseSchedule | null;
+  /**
+   * Where `ReleasesTable` refreshes the schedule in the browser (the router's
+   * `/releases.json` under the site's base path). Omit where there is no
+   * router, such as the offline export.
+   */
+  releaseScheduleUrl?: string;
 }
 
 /**
@@ -130,6 +146,8 @@ export function createCoderMdxOptions({
   renderContext,
   linkPrefix = "",
   imageSizes,
+  releaseSchedule,
+  releaseScheduleUrl,
 }: CoderMdxOptionsInput = {}): DefaultMDXOptions {
   // Validate eagerly, at config-load time: `remarkPlugins` is a callback the
   // bundler invokes later, so a bad value would otherwise surface as a stack
@@ -150,6 +168,7 @@ export function createCoderMdxOptions({
       // below, which recurse into children, still convert callouts/tabs
       // inside them.
       [remarkConditionalContent, { context: renderContext, linkPrefix }],
+      [remarkReleasesTable, { schedule: releaseSchedule, refreshUrl: releaseScheduleUrl }],
       remarkGithubCallouts,
       remarkCoderTabs,
       remarkDetailsAccordion,

@@ -9,12 +9,12 @@
 // The version list lives in lib/versions.ts and switches with DOCS_REPO so the
 // refs always match the corpus being synced.
 import { execFile } from "node:child_process";
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { syncDocSource } from "@coder/docs-build";
-import { resolveVersionPipeline } from "@coder/docs-config";
+import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
+import { parseReleaseSchedule, resolveVersionPipeline } from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
@@ -26,6 +26,7 @@ import {
   imageSizesPath,
   latestLastSyncOrder,
   redactRepoUrl,
+  releaseSchedulePath,
   slugManifestPath,
 } from "./sync-helpers.mjs";
 
@@ -96,6 +97,7 @@ if (single) {
 await rm(path.join(appDir, "content"), { recursive: true, force: true });
 await rm(slugManifestPath(appDir), { force: true });
 await rm(imageSizesPath(appDir), { force: true });
+await rm(releaseSchedulePath(appDir), { force: true });
 
 // Latest syncs last: images share one unversioned public/, so the version
 // synced last wins path collisions, and that must be the pinned release.
@@ -143,6 +145,21 @@ const manifestFile = slugManifestPath(appDir);
 await mkdir(path.dirname(manifestFile), { recursive: true });
 await writeFile(manifestFile, `${JSON.stringify(buildSlugManifest(slugEntries), null, 2)}\n`);
 await writeFile(imageSizesPath(appDir), `${JSON.stringify(imageSizes)}\n`);
+
+// The fixture corpus renders the committed schedule, so CI needs no network;
+// a publish must not ship the Releases page without its table.
+const fixtureCorpus = !single && !process.env.DOCS_REPO;
+const schedule = await writeReleaseSchedule({
+  outFile: releaseSchedulePath(appDir),
+  token: process.env.DOCS_GITHUB_TOKEN || undefined,
+  required: process.env.DOCS_PUBLISH === "1",
+  schedule: fixtureCorpus
+    ? parseReleaseSchedule(
+        JSON.parse(await readFile(path.join(appDir, "fixtures", "release-schedule.json"), "utf8")),
+      )
+    : undefined,
+});
+console.log(`[sync] release schedule: ${schedule ? schedule.generatedAt : "unavailable"}`);
 
 // The favicon files and the supergraphic screenshot backdrops ship in
 // @coder/docs-theme (the root layout references the favicons via

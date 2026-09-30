@@ -30,7 +30,8 @@
         "DOCS_BASE_PATH",
         "DOCS_SOURCE_REPO",
         "DOCS_ENGINE_SHA",
-        "DOCS_PUBLISH"
+        "DOCS_PUBLISH",
+        "DOCS_GITHUB_TOKEN"
       ]
     },
     // The app builds consume content/ and public/ written by the uncacheable
