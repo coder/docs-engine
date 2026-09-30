@@ -61,6 +61,5 @@ The private `VERSION_SIGIL` copies in `docs-next` (`version-routing.ts`, `llms-r
 ## Out of scope
 
 - Redirects for the classic site's version forms, which belong to the production cutover.
-
 - The mainline's canonical URL, which stays unprefixed.
 - Patch tags on the classic site that were never published to the beta archive; they return the not-found page as any unknown version does.
