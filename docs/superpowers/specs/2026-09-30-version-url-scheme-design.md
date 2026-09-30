@@ -20,19 +20,15 @@ The per-version publishing design put every version under `@<id>`: `@2.38` for a
 The router (`resolveRoute` in `packages/docs-manifest/src/route.ts`) only treats a first segment starting with `@` as a version, so `/beta-docs/v2.38/…` is looked up as a mainline page and returns 404.
 The classic site accepts `v2.38`, `@v2.38`, `@v2.38.1`, and `@release%2F2.38`, and the URL parity check already lists the gap as `version-url-form`.
 
-## Redirects
+## Other forms
 
-Every other form redirects with a 308 to its canonical form, keeping the rest of the path, the query, and the fragment.
+No beta-docs URL redirects to another beta-docs URL.
+Redirects for the classic site's forms (`@v2.38`, `@release%2F2.38`) belong to the production cutover, when `/docs` moves to this engine, and are out of scope here.
 
-| Request | Redirects to |
-| --- | --- |
-| `@2.38/<path>` (beta's old line form) | `v2.38/<path>` |
-| `@2.38.1/<path>` (beta's old tag form) | `@v2.38.1/<path>` |
-| `@v2.38/<path>` (classic's `@` line form) | `v2.38/<path>` |
-| `@release%2F2.38/<path>` (classic's ref form) | `v2.38/<path>` |
+- Beta's old forms, `@2.38/<path>` and `@2.38.1/<path>`, keep serving until the pages are rebuilt with the new prefixes, then stop.
+- Every other form, including the classic-only ones, returns the existing not-found page.
 
 A bare `v2.38` can never collide with a real page, because the sync's slugs never contain a dot.
-An unknown version in any form returns the existing not-found page.
 
 ## Design
 
@@ -41,7 +37,7 @@ An unknown version in any form returns the existing not-found page.
 A single module, exported from `@coder/docs-manifest` and used everywhere, owns both directions:
 
 - `versionSegment(version)` returns the canonical first segment: `v2.38` for a line, `@v2.38.1` for a tag, `@main` for main.
-- `parseVersionSegment(segment, manifest)` returns the version a segment names and whether the segment is canonical, so the router can serve or redirect.
+- `parseVersionSegment(segment, manifest)` returns the version a segment names and whether the segment is canonical.
 
 The private `VERSION_SIGIL` copies in `docs-next` (`version-routing.ts`, `llms-routes.ts`), `docs-ui` (`runtime-version-switcher.tsx`), and the build scripts (`archive-layout-helpers.mjs`, `build-versions.mjs`) move to it.
 
@@ -49,22 +45,22 @@ The private `VERSION_SIGIL` copies in `docs-next` (`version-routing.ts`, `llms-r
 
 1. **Router first.**
    The router accepts the canonical forms and maps them onto the archives as they are stored today, still under `@2.38/`, so `v2.38`, `@v2.38.1`, and `@main` work before anything is republished.
-   It redirects the classic-only forms (`@v2.38`, `@release%2F2.38`).
    The old beta forms (`@2.38`, `@2.38.1`) keep serving, because published pages still link to them.
 2. **Engine and republish.**
    Builds emit the canonical prefix for asset paths, links, `llms.txt`, the sitemap, `versions.json`, and the version switcher, through `versionSegment`.
-   The router then redirects the old beta forms.
-   It must serve both storage layouts while archives are republished, choosing by the layout each manifest entry records.
+   The router serves both storage layouts while archives are republished, choosing by the layout each manifest entry records, and stops serving the old beta forms once every entry uses the new layout.
    Nick then republishes every line and `main` with `republish-lines`, and the tags with its `tags` option.
 
 ## Testing
 
-- Router tests for every row of both tables, including the mainline served at both URLs with no redirect, a redirect keeping the path, query, and fragment, and an unknown version in each form.
+- Router tests for every row of the table, including the mainline served at both URLs with no redirect, the old beta forms, and an unknown or classic-only form returning not-found.
 - A test that no module outside the shared helper builds a version segment by hand.
-- The URL parity check's `version-url-form` category turns from a known gap into a pass.
+- The URL parity check's `version-url-form` category passes for `v2.38`; the classic-only forms stay a known gap until cutover.
 - After the republish, a smoke run across one line, one tag, `main`, and the mainline at both URLs.
 
 ## Out of scope
+
+- Redirects for the classic site's version forms, which belong to the production cutover.
 
 - The mainline's canonical URL, which stays unprefixed.
 - Patch tags on the classic site that were never published to the beta archive; they return the not-found page as any unknown version does.
