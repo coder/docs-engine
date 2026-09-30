@@ -1242,9 +1242,9 @@ test("a directory with an index.md and child pages stays a folder", async () => 
 test("an index.md whose only other pages sit in a subdirectory stays a folder", async () => {
   const src = loneIndexSource();
   src.files.push({ path: "admin/external-auth/github/app.md", content: "# GitHub App\n\nBody.\n" });
-  const admin = src.manifest.routes[1]?.children?.[1];
-  assert.ok(admin);
-  admin.children = [{ title: "GitHub App", path: "./admin/external-auth/github/app.md" }];
+  const externalAuth = src.manifest.routes[1]?.children?.[1];
+  assert.ok(externalAuth);
+  externalAuth.children = [{ title: "GitHub App", path: "./admin/external-auth/github/app.md" }];
   await syncDocSource(src, { contentDir, publicDir });
   assert.ok(await exists("admin/external-auth/index.md"));
   assert.equal(await exists("admin/external-auth.md"), false);
@@ -1252,4 +1252,24 @@ test("an index.md whose only other pages sit in a subdirectory stays a folder", 
     title: "External Authentication",
     pages: ["github"],
   });
+});
+
+test("a child page dropped in lenient mode does not keep its parent index a folder", async () => {
+  const src = loneIndexSource();
+  src.files.push({
+    path: "admin/external-auth/github/app.md",
+    content: "---\ntitle: [unclosed\n---\n\nBody.\n",
+  });
+  const externalAuth = src.manifest.routes[1]?.children?.[1];
+  assert.ok(externalAuth);
+  externalAuth.children = [{ title: "GitHub App", path: "./admin/external-auth/github/app.md" }];
+  const result = await syncDocSource(src, { contentDir, publicDir, strict: false });
+  assert.deepEqual(
+    result.issues.malformedFrontmatter.map((i) => i.source),
+    ["admin/external-auth/github/app.md"],
+  );
+  assert.ok(await exists("admin/external-auth.md"));
+  assert.equal(await exists("admin/external-auth/index.md"), false);
+  assert.equal(await exists("admin/external-auth/meta.json"), false);
+  assert.equal(await exists("admin/external-auth/github/meta.json"), false);
 });
