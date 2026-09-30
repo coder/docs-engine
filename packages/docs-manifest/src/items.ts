@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { LINE_ID_PATTERN as LINE_ID, TAG_ID_PATTERN as TAG_ID } from "./version-segment.js";
+import {
+  CANONICAL_LAYOUT,
+  LINE_ID_PATTERN as LINE_ID,
+  TAG_ID_PATTERN as TAG_ID,
+} from "./version-segment.js";
 
 /**
  * Global Config keys may contain only alphanumerics, `_`, and `-` (up to 256
@@ -50,6 +54,7 @@ const deploymentUrl = z.url({ protocol: /^https$/ }).refine((value) => {
 }, "deployment must be an https origin, optionally with a path prefix, and no trailing slash");
 
 const engineSha = z.string().regex(SHA).optional();
+const layout = z.literal(CANONICAL_LAYOUT).optional();
 
 // Items are loose objects: the schema is additive-only, and a router built this
 // year must keep reading items written by a publisher that has since learned
@@ -62,6 +67,7 @@ export const lineItemSchema = z.looseObject({
   deployment: deploymentUrl,
   publishedAt: z.iso.datetime(),
   engine: engineSha,
+  layout,
 });
 
 export const tagItemSchema = z.looseObject({
@@ -74,6 +80,7 @@ export const tagItemSchema = z.looseObject({
   releasedAt: z.iso.datetime().optional(),
   releaseUrl: z.url({ protocol: /^https$/ }).optional(),
   engine: engineSha,
+  layout,
 });
 
 export const devItemSchema = z.looseObject({
@@ -83,6 +90,7 @@ export const devItemSchema = z.looseObject({
   deployment: deploymentUrl,
   publishedAt: z.iso.datetime(),
   engine: engineSha,
+  layout,
 });
 
 export const supportLevels = ["mainline", "stable", "security", "esr"] as const;

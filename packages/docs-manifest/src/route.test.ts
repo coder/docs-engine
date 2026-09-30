@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fixtureItems } from "./test-fixtures.js";
+import { fixtureItems, withLayout } from "./test-fixtures.js";
+import { CANONICAL_LAYOUT } from "./version-segment.js";
 import { MAINLINE_KEY, lineKey, parseManifestItems } from "./items.js";
 import { normalizeRouterBasePath, objectPath, resolveRoute } from "./route.js";
 
@@ -363,4 +364,54 @@ test("objectPath treats a terminal v<line> segment as a page, like a terminal @ 
     kind: "object",
     key: "beta-docs/favicon.v2.38",
   });
+});
+
+const migrated = parseManifestItems(withLayout(CANONICAL_LAYOUT));
+
+test("an entry that records the canonical layout is read from its canonical segment", () => {
+  assert.deepEqual(resolveRoute("/beta-docs/v2.36/admin/", migrated, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/v2.36/admin/",
+    versionId: "2.36",
+  });
+  assert.equal(
+    resolveRoute("/beta-docs/@v2.36.4/_next/static/x.js", migrated, BASE)?.path,
+    "/beta-docs/@v2.36.4/_next/static/x.js",
+  );
+  assert.equal(resolveRoute("/beta-docs/@main/", migrated, BASE)?.path, "/beta-docs/@main/");
+  assert.equal(resolveRoute("/beta-docs/v2.37/admin/", migrated, BASE)?.path, "/beta-docs/admin/");
+  assert.equal(resolveRoute("/beta-docs/admin/", migrated, BASE)?.path, "/beta-docs/admin/");
+});
+
+test("during the republish each entry is read from the layout it records", () => {
+  const mixed = parseManifestItems(withLayout(CANONICAL_LAYOUT, (key) => key !== lineKey("2.36")));
+  assert.equal(
+    resolveRoute("/beta-docs/v2.36/admin/", mixed, BASE)?.path,
+    "/beta-docs/@2.36/admin/",
+  );
+  assert.equal(
+    resolveRoute("/beta-docs/@v2.36.4/admin/", mixed, BASE)?.path,
+    "/beta-docs/@v2.36.4/admin/",
+  );
+  // Pages not yet rebuilt still link to the old forms, which read each entry's own layout.
+  assert.equal(
+    resolveRoute("/beta-docs/@2.36/admin/", mixed, BASE)?.path,
+    "/beta-docs/@2.36/admin/",
+  );
+  assert.equal(
+    resolveRoute("/beta-docs/@2.36.4/admin/", mixed, BASE)?.path,
+    "/beta-docs/@v2.36.4/admin/",
+  );
+  assert.equal(resolveRoute("/beta-docs/@2.37/admin/", mixed, BASE)?.path, "/beta-docs/admin/");
+});
+
+test("once every entry records the canonical layout, the old beta forms resolve to null", () => {
+  for (const path of [
+    "/beta-docs/@2.36/admin/",
+    "/beta-docs/@2.36",
+    "/beta-docs/@2.36.4/admin/",
+    "/beta-docs/@2.37/admin/",
+  ]) {
+    assert.equal(resolveRoute(path, migrated, BASE), null, path);
+  }
 });
