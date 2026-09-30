@@ -1,7 +1,7 @@
 # @coder/docs-site
 
 The public docs site preview: a multi-version Next.js static export consuming the `@coder/*` engine packages end to end.
-The `latest` (mainline) release serves at the site root and every other version lives under an `@<id>` prefix, with the version switcher in the sidebar.
+The `latest` (mainline) release serves at the site root and every other version lives under its version segment (`v2.36` for a line, `@v2.36.4` for a tag, `@main`), with the version switcher in the sidebar.
 
 ## How it builds
 
@@ -56,10 +56,10 @@ Every page is also served as Markdown, and every version root carries the two `l
 | The page index        | `<version base>/llms.txt`      | `text/plain; charset=utf-8`    |
 | Every page, inlined   | `<version base>/llms-full.txt` | `text/plain; charset=utf-8`    |
 
-A twin is addressed exactly as its page is, with `.md` in place of the trailing slash: `/beta-docs/admin/users/` is served as Markdown at `/beta-docs/admin/users.md`, and `/beta-docs/@2.36/` at `/beta-docs/@2.36/index.md`.
+A twin is addressed exactly as its page is, with `.md` in place of the trailing slash: `/beta-docs/admin/users/` is served as Markdown at `/beta-docs/admin/users.md`, and `/beta-docs/v2.36/` at `/beta-docs/v2.36/index.md`.
 That is coder.com's own convention for Markdown-for-agents copies, so a reader who knows one site knows the other.
 
-`<version base>` is the site's base path plus the version's own prefix: `/beta-docs/llms.txt` for the mainline, `/beta-docs/@2.36/llms.txt` for v2.36.
+`<version base>` is the site's base path plus the version's own prefix: `/beta-docs/llms.txt` for the mainline, `/beta-docs/v2.36/llms.txt` for v2.36.
 The version prefix comes first, so the router resolves the version from the leading segment and reads the file from that version's own archive prefix.
 
 The twin is the page's post-rendered Markdown (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
@@ -339,7 +339,7 @@ A build with no endpoint emits no card tags at all.
 
 ### Canonical links and indexing
 
-Every version serves the same page at the same slug, so a crawler sees `/@2.36/admin/users/` and `/@main/admin/users/` as copies of `/admin/users/`.
+Every version serves the same page at the same slug, so a crawler sees `/v2.36/admin/users/` and `/@main/admin/users/` as copies of `/admin/users/`.
 Each page therefore carries `<link rel="canonical">` naming the mainline, unprefixed URL for its slug, `${DOCS_SITE_URL}/<slug>/`, on every version including `main`, which is the rule the classic docs site follows.
 Every version that is not the root also carries `<meta name="robots" content="noindex, follow">`, so only the mainline enters the index while the links on every copy are still crawled.
 Unlike `og:url`, the canonical always names `DOCS_SITE_URL` itself, never a Vercel preview's own URL: a preview is a copy of the public site, and its canonical says so.
@@ -428,7 +428,7 @@ A publish is visible everywhere within a minute; inside that window a navigation
 The router serves archive objects from a route handler rather than middleware so that its own edge keeps the copy: Vercel's CDN never caches a middleware response.
 `vercel.json` carries the same two rules for a Vercel deployment of the export.
 The archive objects themselves are uploaded with a one-year store TTL, pages and payloads included, because every key lives under `versions/<id>/<sha>/` and a publish never changes the bytes behind one; the router reads through the store's CDN and sets the client-facing `Cache-Control` above itself, so the TTL only decides whether a miss at the router's edge is answered by the store's CDN or by origin storage.
-Only `_publish.json` and `_objects.json` keep a 60-second TTL: both are rewritten with new content when the previous mainline is republished under its `@<id>` layout, and only the publisher reads them.
+Only `_publish.json` and `_objects.json` keep a 60-second TTL: both are rewritten with new content when the previous mainline is republished under its version segment, and only the publisher reads them.
 The emergency tag republish (`republish-lines.yml` with `tags: true`) rewrites archive keys in place; Vercel propagates an overwrite through the store's cache within 60 seconds whatever the object's TTL, the same minute the edge rule already tolerates.
 
 ### Client-side navigation on a static host

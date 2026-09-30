@@ -7,19 +7,20 @@ It owns the Global Config item schemas, the `/versions.json` document with its d
 
 One Global Config item per version, keyed with hyphens because store keys allow only letters, digits, `_`, and `-`.
 
-| Key           | Value                                                                                |
-| ------------- | ------------------------------------------------------------------------------------ |
-| `line_<X-Y>`  | `{ id, label, ref, sha, deployment, publishedAt, engine? }`                          |
-| `tag_<X-Y-Z>` | `{ id, line, ref, sha, deployment, publishedAt, releasedAt?, releaseUrl?, engine? }` |
-| `dev_main`    | `{ id: "main", ref: "main", sha, deployment, publishedAt, engine? }`                 |
-| `mainline`    | `"<X.Y>"`, the line served at the root                                               |
-| `support`     | `{ "<X.Y>": "mainline" \| "stable" \| "security" \| "esr" }`                         |
-| `banner`      | `{ enabled, legacyBase, betaBase, message? }`, the beta banner switch                |
+| Key           | Value                                                                                         |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `line_<X-Y>`  | `{ id, label, ref, sha, deployment, publishedAt, engine?, layout? }`                          |
+| `tag_<X-Y-Z>` | `{ id, line, ref, sha, deployment, publishedAt, releasedAt?, releaseUrl?, engine?, layout? }` |
+| `dev_main`    | `{ id: "main", ref: "main", sha, deployment, publishedAt, engine?, layout? }`                 |
+| `mainline`    | `"<X.Y>"`, the line served at the root                                                        |
+| `support`     | `{ "<X.Y>": "mainline" \| "stable" \| "security" \| "esr" }`                                  |
+| `banner`      | `{ enabled, legacyBase, betaBase, message? }`, the beta banner switch                         |
 
 The item's `id` is authoritative; `lineKey()` and `tagKey()` derive the key from it.
 Items are parsed as loose objects so a reader built this year keeps reading items that gain fields later.
 `deployment` is an https origin, optionally with a path prefix such as the Blob archive's `versions/<id>/<sha>`, and never a trailing slash.
 `engine` records the 40-hex commit of the docs engine (this repository) that built the item, when known.
+`layout` records how the build's objects are stored: `"canonical"` under `versionSegment(id)`, and a missing `layout` under `@<id>`, the layout every entry had before the field existed.
 
 ## `/versions.json`
 
@@ -30,10 +31,12 @@ Deployment URLs never appear in the document.
 
 `resolveRoute(pathname, manifest, { basePath })` maps a request to `{ deployment, path, versionId }`.
 The first segment names a version in the classic site's forms: `v2.38` for a line, `@v2.38.1` for a tag, and `@main` for main.
-Beta's old `@2.38` and `@2.38.1` forms still resolve, because published pages link to them; the classic-only `@v2.38` and `@release%2F2.38` do not.
-A version path is forwarded under the `@<id>` segment its archive is stored under, and the mainline's prefix (`v2.37` or `@2.37`) is stripped because that deployment is built at the root, so `/v2.37/<path>` and `/<path>` serve the same object with no redirect.
+A version path is forwarded under the segment the entry's `layout` names (`storedVersionSegment`): `versionSegment(id)` for `layout: "canonical"`, which every publish now records, and `@<id>` for an entry published before it.
+Beta's old `@2.38` and `@2.38.1` forms still resolve while any entry has no `layout` (`oldFormsServed`), because pages not yet rebuilt link to them, and resolve to `null` once every entry has one; the classic-only `@v2.38` and `@release%2F2.38` never do.
+The mainline's prefix (`v2.37`) is stripped because that deployment is built at the root, so `/v2.37/<path>` and `/<path>` serve the same object with no redirect.
 Any other path, including `/_next/*`, goes to the mainline deployment; an unknown version in any form, a version segment with an encoded dot, slash, or backslash, and a `v<major>.<minor>` segment the manifest lacks, resolves to `null`.
 `versionSegment(id)` builds the canonical segment and `parseVersionSegment(segment, manifest)` reads one, from `@coder/docs-manifest` or its dependency-free `@coder/docs-manifest/version-segment` subpath.
+Every build, script, and client component takes its version segments from that module; `src/version-segment-scan.test.ts` fails on a segment built by hand anywhere else.
 A configured base path is stripped for matching and kept in the forwarded path.
 
 ## CLI

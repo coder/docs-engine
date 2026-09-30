@@ -38,8 +38,8 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 - `@coder/docs-sources` depends on `docs-config`.
 - `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the `StaticDocsRenderContext` a static compile resolves the `premium` condition against).
 - `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
-- `@coder/docs-next` depends on `docs-config` and `docs-ui`.
-- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read; its external base is `fumadocs-ui`.
+- `@coder/docs-next` depends on `docs-config`, `docs-ui`, and the dependency-free `version-segment` subpath of `docs-manifest`.
+- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read, and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
 - `@coder/docs-manifest` depends on `docs-config` only.
 
@@ -56,7 +56,7 @@ Search is the static index described under "Search" below, so the bundle needs n
 ### Public docs site
 
 The multi-version site, served by `apps/router` from a private Vercel Blob archive that holds one build per release line, tag, and `main`.
-The `createGitRefsProvider` clones `coder/coder` once and loads each version from a detached worktree at its ref, `syncDocSource` runs once per version with `baseUrl: versionBaseUrl(version)`, and `createVersionedDocs` resolves the `@<id>` prefix in the catch-all slug across one Fumadocs source per version.
+The `createGitRefsProvider` clones `coder/coder` once and loads each version from a detached worktree at its ref, `syncDocSource` runs once per version with `baseUrl: versionBaseUrl(version)`, and `createVersionedDocs` resolves each version's prefix (`v2.38`, `@v2.38.1`, `@main`) in the catch-all slug across one Fumadocs source per version.
 The `latest` version serves at the site root, and the layout resolves `versionSwitcherOptions` at build time and renders the `@coder/docs-ui` `VersionSwitcher` in the sidebar.
 The site is a static export, not a server: `createVersionedDocs` runs in its default `static` mode, the page sets `dynamicParams = false`, `next.config.mjs` sets `output: "export"`, and the exported `out/` is plain static files with no framework preset (`framework: null` in `vercel.json`).
 The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicParams: true`) is unused by both apps, so there are no on-demand branch previews; the per-version publishing design in `docs/superpowers/specs/` is where previews of unlisted refs are planned.
@@ -66,8 +66,10 @@ Alongside each version's pages the build emits that version's machine-readable o
 Preview deployments build only the latest version and `main`; production builds every listed version.
 
 The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced the stitched deployment: every version is built on its own and published to the archive, and the stitched `coder-docs` deployment is retired.
-`apps/router` serves the archive: a Next.js route handler that reads the manifest from Global Config through `@coder/docs-manifest`, answers each request from the archive prefix the manifest names for that version (assets included, so version builds carry their own `/@<id>` asset prefix), and serves `/versions.json`.
-The router accepts the classic site's version URL forms, `v2.38` for a line, `@v2.38.1` for a tag, and `@main`, and serves them from the `@<id>` segment the archives are stored under; the mainline answers at `v<mainline>` and at the base path alike, and beta's old `@2.38` and `@2.38.1` forms still serve (`versionSegment` and `parseVersionSegment` in `@coder/docs-manifest`).
+`apps/router` serves the archive: a Next.js route handler that reads the manifest from Global Config through `@coder/docs-manifest`, answers each request from the archive prefix the manifest names for that version (assets included, so version builds carry their own version-segment asset prefix), and serves `/versions.json`.
+Every version URL uses the classic site's forms, `v2.38` for a line, `@v2.38.1` for a tag, and `@main`, built by `versionSegment` in `@coder/docs-manifest` for base paths, asset prefixes, links, `llms.txt`, and the version switcher alike; the mainline answers at `v<mainline>` and at the base path, with no redirect, and its canonical URL is the unprefixed one.
+Each manifest entry records its storage layout: `layout: "canonical"` means its objects sit under `versionSegment(id)`, and an entry published before the field existed has them under `@<id>`, so the router serves both layouts while the archives are republished.
+Beta's old `@2.38` and `@2.38.1` forms serve only while some entry still has the old layout, because pages not yet rebuilt link to them; once every line, tag, and `main` records `canonical` they are not-found, never redirected.
 coder.com rewrites `/beta-docs` to the router.
 
 The publisher builds `apps/docs` in its single-version mode, selected by `DOCS_VERSION_*` environment variables, for one coder/coder ref at a time, synced from a sparse `docs/` checkout through `DOCS_ROOT` and built with a per-version Next `basePath`/`assetPrefix` under the configured `DOCS_BASE_PATH`, laid out as the exact URL tree the router serves (`apps/docs/README.md`, "Single-version builds and the publisher").

@@ -17,16 +17,17 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
 
 ## Routing rules
 
-- The first segment names a version in the classic site's forms: `v<line>` (`v2.38`), `@v<tag>` (`@v2.38.1`), or `@main`, served from the `@<id>` segment the archive is stored under.
-- Beta's old `@<line>` and `@<tag>` forms (`@2.38`, `@2.38.1`) still serve, path unchanged, because published pages link to them.
-- The mainline answers at `v<mainline id>/...`, `@<mainline id>/...`, and the base path alike, with the prefix stripped, because the mainline is built at the root.
+- `/v<line>/...`, `/@v<tag>/...`, and `/@main/...` go to that line, tag, or `main`, read from the segment its manifest entry's `layout` names: `versionSegment(id)` for `layout: "canonical"`, `@<id>` for an entry published before the field existed.
+- `/v<mainline>/...` goes to the mainline with the prefix stripped, because the mainline is built at the root.
+- Beta's old `/@<line>/...` and `/@<tag>/...` forms serve the same way while any entry still has no `layout`, and are a miss once every entry has one.
+  Nothing redirects between these forms.
 - Any other path, including `/_next/*` and images, goes to the mainline.
 - Unknown versions in any form, a `v<major>.<minor>` segment the manifest lacks, a version segment with an encoded dot, slash, or backslash, and the classic-only `@v<line>` and `@release%2F<line>` forms are a miss, answered with the mainline's not-found page (below).
 - `ROUTER_BASE_PATH` (for example `/beta-docs`) is stripped before matching and kept in the archive key.
 - A path containing `//` or a backslash is rejected outright.
 - Under a configured `ROUTER_BASE_PATH`, the router's own routes move under it too: `<basePath>/versions.json` and `<basePath>/releases.json` (each also with a trailing slash) serve their documents, and `<basePath>/favicon.ico` (any case) is the plain 404, all without reading the manifest.
 
-Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's archive, so every non-mainline version build sets `assetPrefix` to `/@<id>`.
+Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's archive, so every non-mainline version build sets `assetPrefix` to its own version segment (`/v2.36`, `/@v2.36.4`, `/@main`).
 
 ## Redirects
 
