@@ -12,11 +12,13 @@ export interface ArchiveHandlerDeps {
   basePath?: string;
   /** Test seam: the store's headers timeout, `STORE_HEADERS_TIMEOUT_MS` by default. */
   headersTimeoutMs?: number;
+  /** Serves `/releases.json` under a base path; a plain 404 without it. */
+  releases?: () => Promise<Response>;
 }
 
 /**
  * The catch-all route handler: every request that is not the static
- * `/versions.json` route arrives here, the router's own routes under a base
+ * `/versions.json` or `/releases.json` route arrives here, the router's own routes under a base
  * path included, and a version is served from the Blob store with the headers
  * `serveArchive` computes. It is a route handler rather than middleware
  * because Vercel's CDN never caches a response produced by middleware, while a
@@ -37,6 +39,7 @@ export function createArchiveHandler(
     const relative = stripRouterBasePath(pathname, basePath);
     const own = routerOwnRoute(relative);
     if (own === "versions") return versions(request);
+    if (own === "releases") return deps.releases ? deps.releases() : notFoundResponse();
     if (own === "favicon") return notFoundResponse();
 
     let manifest: Awaited<ReturnType<ManifestReader["read"]>>["manifest"];

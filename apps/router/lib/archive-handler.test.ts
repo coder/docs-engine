@@ -452,6 +452,29 @@ test("under a base path, the site lives beneath it and the literal root is the p
   assert.equal(calls.length, 5);
 });
 
+test("under a base path, /releases.json goes to the releases handler, not the archive", async () => {
+  let served = 0;
+  const getter = fakeGet(store);
+  const handler = createArchiveHandler({
+    getReader: () => reader,
+    get: () => getter.get,
+    basePath: "/beta-docs",
+    releases: async () => {
+      served++;
+      return Response.json({ schemaVersion: 1 });
+    },
+  });
+  const plain = await handler(new Request("https://docs.example/beta-docs/releases.json"));
+  assert.equal(plain.status, 200);
+  const slashed = await handler(new Request("https://docs.example/beta-docs/releases.json/"));
+  assert.equal(slashed.status, 200);
+  assert.equal(served, 2);
+  assert.equal(getter.calls.length, 0);
+  const { handler: without } = handlerWith(fakeGet(store), { basePath: "/beta-docs" });
+  const missing = await without(new Request("https://docs.example/beta-docs/releases.json"));
+  assert.equal(missing.status, 404);
+});
+
 test("a store failure degrades to a 503 that is never cached", async () => {
   const failing = {
     get: (async () => {

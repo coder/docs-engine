@@ -65,6 +65,33 @@ export type { Experiment } from "./experiments.js";
 export { DOC_STATE_IDS, DOC_STATE_ROUTES, DOC_STATES, isDocState } from "./doc-states.js";
 export type { DocState, DocStateId, DocStateLink, DocStateTone } from "./doc-states.js";
 
+export {
+  buildReleaseSchedule,
+  ESR_SUPPORT_DAYS,
+  ESR_VERSIONS_PATH,
+  fetchReleaseSchedule,
+  formatReleaseDate,
+  parseEsrVersions,
+  parseReleaseSchedule,
+  RELEASE_SCHEDULE_COLUMNS,
+  RELEASE_SCHEDULE_REPOSITORY,
+  RELEASE_STATUSES,
+  releaseScheduleAsOf,
+  releaseScheduleDisplayRows,
+  releaseScheduleRowSchema,
+  releaseScheduleSchema,
+  UNSUPPORTED_ROWS,
+} from "./release-schedule.js";
+export type {
+  BuildReleaseScheduleInput,
+  FetchReleaseScheduleOptions,
+  GitHubRelease,
+  ReleaseSchedule,
+  ReleaseScheduleDisplayRow,
+  ReleaseScheduleRow,
+  ReleaseStatus,
+} from "./release-schedule.js";
+
 export { isCodeTitle, stripCodeTitle } from "./code-title.js";
 export {
   ANALYTICS_SCRIPT_ORIGINS,

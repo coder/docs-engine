@@ -8,6 +8,7 @@ A miss is answered with the docs site's own not-found page from the archive; the
 Every request is answered by a route handler; the router has no middleware:
 
 - `app/versions.json/route.ts` serves `/versions.json` at the root.
+- `app/releases.json/route.ts` serves `/releases.json` at the root: the release schedule the Releases page refreshes its build-time table from (refer to "Release schedule" below).
 - `app/[[...path]]/route.ts`, the catch-all, serves every version from the Blob store, the archive's not-found page on a miss, the router's own plain 404 and placeholder pages, and the router's own routes when they arrive under a configured base path.
 
 Vercel's CDN never caches a response produced by middleware, whatever its `Cache-Control`, which is why the archive is served from a route handler: its response is cached per its own `Cache-Control` and carries `x-vercel-cache`, so the router's own edge answers repeat requests.
@@ -22,7 +23,7 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
 - Unknown ids are a miss, answered with the mainline's not-found page (below).
 - `ROUTER_BASE_PATH` (for example `/beta-docs`) is stripped before matching and kept in the archive key.
 - A path containing `//` or a backslash is rejected outright.
-- Under a configured `ROUTER_BASE_PATH`, the router's own routes move under it too: `<basePath>/versions.json` (and `<basePath>/versions.json/`) serves the versions document, and `<basePath>/favicon.ico` (any case) is the plain 404, both without reading the manifest.
+- Under a configured `ROUTER_BASE_PATH`, the router's own routes move under it too: `<basePath>/versions.json` and `<basePath>/releases.json` (each also with a trailing slash) serve their documents, and `<basePath>/favicon.ico` (any case) is the plain 404, all without reading the manifest.
 
 Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's archive, so every non-mainline version build sets `assetPrefix` to `/@<id>`.
 
@@ -96,11 +97,18 @@ Delete the variable from the router project if it is still set, and regenerate o
 | ----------------------------- | --------------------------------------------------------------------------------------------------- |
 | `DOCS_VERSIONS_GLOBAL_CONFIG` | Connection string of the `docs-versions` store, created when the store is connected to this project |
 | `ROUTER_BASE_PATH`            | Optional base path                                                                                  |
+| `DOCS_GITHUB_TOKEN`           | Optional read-only GitHub token for `/releases.json`; without it, requests share the anonymous limit |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
 
 The archive store itself has no entry in the table above: it must be connected to the router project the same way the manifest store is, and Vercel then injects `BLOB_STORE_ID` and `VERCEL_OIDC_TOKEN` for the `@vercel/blob` SDK to read on its own, so no variable is set by hand.
 A router deployed without that connection still serves `/versions.json`, but every version request fails, logging `docs-router: archive read failed` and returning the same 503 a manifest outage would.
+
+## Release schedule
+
+`/releases.json` is `fetchReleaseSchedule` from `@coder/docs-config`: coder/coder's GitHub releases, its latest release, and `scripts/release_channels/esr_versions.txt` on `main`, built into the rows the Releases page shows.
+It is fetched once per isolate per hour, and the response is cached for an hour at every hop (`s-maxage=3600, stale-while-revalidate=86400`), so GitHub sees a handful of requests an hour at most.
+A failed refresh keeps serving the last good copy; with no copy at all the answer is an uncached 503, and the page keeps the table it was built with.
 
 ## Standing it up
 
