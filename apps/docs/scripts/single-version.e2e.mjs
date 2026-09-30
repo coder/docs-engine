@@ -14,6 +14,7 @@ import {
 // path contract are the same code, not two hand-written literal sets that can
 // drift apart while both suites stay green.
 import { archiveKey } from "../../router/lib/archive.ts";
+import { documentOf, flightText, urlAttributes } from "./html-dom.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // The publisher workflow builds through `pnpm turbo run build
@@ -157,35 +158,48 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(files.includes("beta-docs/v0.1/api/search"), "search index under the version prefix");
   // Root-relative image and favicon URLs must carry the base path, or the host
   // (coder.com) would be asked for /images/... and /favicon-*.svg at its root.
-  const nonRootHtml = await readFile(path.join(out, "beta-docs/v0.1/index.html"), "utf8");
-  assert.match(
-    nonRootHtml,
-    /src="\/beta-docs\/images\/logo\.svg"/,
+  const nonRoot = documentOf(await readFile(path.join(out, "beta-docs/v0.1/index.html"), "utf8"));
+  assert.ok(
+    nonRoot.querySelector('img[src="/beta-docs/images/logo.svg"]'),
     "image src carries the base path",
   );
-  assert.match(
-    nonRootHtml,
-    /href="\/beta-docs\/favicon-light\.svg"/,
+  assert.ok(
+    nonRoot.querySelector('link[href="/beta-docs/favicon-light.svg"]'),
     "favicon href carries the base path",
   );
   assert.ok(!files.some((f) => f.startsWith("beta-docs/_next/")), "no unprefixed _next");
-  const html = await readFile(path.join(out, "beta-docs", "v0.1", "admin", "index.html"), "utf8");
-  assert.match(html, /\/beta-docs\/v0\.1\/_next\/static\//, "asset URLs carry the asset prefix");
+  const admin = documentOf(
+    await readFile(path.join(out, "beta-docs", "v0.1", "admin", "index.html"), "utf8"),
+  );
+  const adminUrls = urlAttributes(admin);
+  assert.ok(
+    adminUrls.some((url) => url.startsWith("/beta-docs/v0.1/_next/static/")),
+    "asset URLs carry the asset prefix",
+  );
   // The small-screen TOC is the inline list under the title, in the static
   // markup of the published page; fumadocs' sticky popover is not rendered.
   // The users page is the fixture with headings in its TOC (the admin index
   // keeps its headings inside a tabs block, which the TOC leaves out).
-  const usersHtml = await readFile(
-    path.join(out, "beta-docs", "v0.1", "admin", "users", "index.html"),
-    "utf8",
+  const users = documentOf(
+    await readFile(path.join(out, "beta-docs", "v0.1", "admin", "users", "index.html"), "utf8"),
   );
-  assert.match(usersHtml, /<details data-inline-toc=""[^>]*>\s*<summary[^>]*>On this page/);
-  assert.doesNotMatch(usersHtml, /data-toc-popover/, "the sticky TOC popover is gone");
-  assert.doesNotMatch(html, /data-toc-popover/, "no page renders the sticky TOC popover");
-  assert.doesNotMatch(html, /"\/_next\/static\//, "no root-relative asset URLs");
   assert.match(
-    html,
-    /\/beta-docs\/v0\.1\/api\/search/,
+    users.querySelector("details[data-inline-toc] > summary")?.textContent ?? "",
+    /^On this page/,
+  );
+  assert.equal(users.querySelector("[data-toc-popover]"), null, "the sticky TOC popover is gone");
+  assert.equal(
+    admin.querySelector("[data-toc-popover]"),
+    null,
+    "no page renders the sticky TOC popover",
+  );
+  assert.ok(
+    !adminUrls.some((url) => url.startsWith("/_next/static/")) &&
+      !flightText(admin).includes('"/_next/static/'),
+    "no root-relative asset URLs",
+  );
+  assert.ok(
+    flightText(admin).includes('"search":{"from":"/beta-docs/v0.1/api/search"'),
     "search client fetches the versioned index",
   );
   // The plain-text channel lands under the version's PAGE prefix (not its

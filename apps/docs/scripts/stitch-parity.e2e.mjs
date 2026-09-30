@@ -14,8 +14,8 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { JSDOM } from "jsdom";
 import { relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
+import { documentOf, flightText, linksTo, sameHref } from "./html-dom.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outDir = path.join(appDir, "out");
@@ -67,10 +67,6 @@ async function listFiles(root, rel = "") {
 
 // Build ids and chunk hashes are per build, so _next/ is excluded from parity.
 const comparable = (files) => files.filter((file) => !file.startsWith("_next/")).toSorted();
-
-const documentOf = (html) => new JSDOM(html).window.document;
-
-const sameHref = (el, href) => el.getAttribute("href")?.replace(/\/$/, "") === href;
 
 const titlePills = (doc) => doc.querySelector('[data-state-pills="title"]');
 
@@ -137,8 +133,9 @@ test(
     // resolved options travel as props in the RSC flight data embedded in
     // the page, JSON with escaped quotes. Only the switcher can produce these
     // two hrefs here; the page's own links all start with /v0.1/.
-    const admin = await readFile(path.join(outDir, "v0.1", "admin", "index.html"), "utf8");
-    const flight = admin.replace(/\\"/g, '"');
+    const flight = flightText(
+      documentOf(await readFile(path.join(outDir, "v0.1", "admin", "index.html"), "utf8")),
+    );
     assert.ok(flight.includes('"href":"/admin"'), "same-page target in v0.2 (root-served)");
     assert.ok(flight.includes('"href":"/@main/admin"'), "same-page target in main");
 
@@ -440,17 +437,22 @@ test(
     // ExperimentalNote and keeps its href verbatim.
     const archivedUsersHtml = captured.get(archivedUsersHtmlRel);
     assert.ok(archivedUsersHtml, "v0.1/admin/users/index.html was in the stitched export");
-    assert.match(archivedUsersHtml, /href="\/v0\.1\/install\/releases\/feature-stages\/?"/);
-    assert.doesNotMatch(archivedUsersHtml, /href="\/install\/releases\/feature-stages\/?"/);
-    assert.match(usersHtml, /href="\/install\/releases\/feature-stages\/?"/);
-
     const adminHtml = captured.get(adminHtmlRel);
     const archivedAdminHtml = captured.get(archivedAdminHtmlRel);
     assert.ok(adminHtml, "admin/index.html was in the stitched export");
     assert.ok(archivedAdminHtml, "v0.1/admin/index.html was in the stitched export");
-    assert.match(adminHtml, /href="\/admin\/licensing\/?"/);
-    assert.match(archivedAdminHtml, /href="\/v0\.1\/admin\/licensing\/?"/);
-    assert.doesNotMatch(archivedAdminHtml, /href="\/admin\/licensing\/?"/);
+    const [usersDoc, archivedUsersDoc, adminDoc, archivedAdminDoc] = [
+      usersHtml,
+      archivedUsersHtml,
+      adminHtml,
+      archivedAdminHtml,
+    ].map(documentOf);
+    assert.ok(linksTo(archivedUsersDoc, "/v0.1/install/releases/feature-stages"));
+    assert.ok(!linksTo(archivedUsersDoc, "/install/releases/feature-stages"));
+    assert.ok(linksTo(usersDoc, "/install/releases/feature-stages"));
+    assert.ok(linksTo(adminDoc, "/admin/licensing"));
+    assert.ok(linksTo(archivedAdminDoc, "/v0.1/admin/licensing"));
+    assert.ok(!linksTo(archivedAdminDoc, "/admin/licensing"));
 
     // Manifest state pills. admin/users.md is `"state": ["premium"]` in the
     // fixture manifest: its sidebar item carries the pill as a plain span
@@ -459,9 +461,6 @@ test(
     // and the version prefix both apply; v0.1 must stay inside /v0.1). A page
     // without state, admin/index.md, shows no pills of its own, in the
     // sidebar or under its title.
-    const [usersDoc, archivedUsersDoc, adminDoc] = [usersHtml, archivedUsersHtml, adminHtml].map(
-      documentOf,
-    );
     const usersItem = sidebarItem(usersDoc, "/admin/users");
     assert.ok(usersItem, "the sidebar lists admin/users");
     const sidebarPills = usersItem.lastChild;
@@ -518,47 +517,44 @@ test(
     // URL — version prefix, base path from DOCS_SITE_URL, trailing slash.
     // Next escapes the query separators into the attribute, so `&` reads
     // `&amp;` here.
-    assert.match(
-      archivedUsersHtml,
-      /<meta property="og:image" content="https:\/\/example\.test\/og\?title=Managing\+users&amp;/,
+    const meta = (doc, attr, name) =>
+      doc.querySelector(`meta[${attr}="${name}"]`)?.getAttribute("content");
+    assert.equal(
+      meta(archivedUsersDoc, "property", "og:image"),
+      "https://example.test/og?title=Managing+users&badge=Administration+%3E+Managing+users&header=Coder+Docs",
     );
-    assert.match(
-      archivedUsersHtml,
-      /badge=Administration\+%3E\+Managing\+users&amp;header=Coder\+Docs"/,
+    assert.equal(
+      meta(archivedUsersDoc, "property", "og:url"),
+      "https://example.test/beta-docs/v0.1/admin/users/",
     );
-    assert.match(
-      archivedUsersHtml,
-      /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/v0\.1\/admin\/users\/"/,
-    );
-    assert.match(archivedUsersHtml, /<meta name="twitter:card" content="summary_large_image"/);
-    assert.match(archivedUsersHtml, /<meta name="twitter:site" content="@coderhq"/);
-    assert.match(archivedUsersHtml, /<meta name="twitter:image:alt" content="Managing users"/);
-    assert.match(
-      usersHtml,
-      /<meta property="og:url" content="https:\/\/example\.test\/beta-docs\/admin\/users\/"/,
+    assert.equal(meta(archivedUsersDoc, "name", "twitter:card"), "summary_large_image");
+    assert.equal(meta(archivedUsersDoc, "name", "twitter:site"), "@coderhq");
+    assert.equal(meta(archivedUsersDoc, "name", "twitter:image:alt"), "Managing users");
+    assert.equal(
+      meta(usersDoc, "property", "og:url"),
+      "https://example.test/beta-docs/admin/users/",
     );
 
     // Canonical and indexing: every version serves the same page at the same
     // slug, so both copies name the mainline URL as canonical (`og:url` above
     // keeps naming the page's own URL), and only the archived copy is
     // `noindex, follow`, so the root pass alone enters the index.
-    const canonicalUsers =
-      /<link rel="canonical" href="https:\/\/example\.test\/beta-docs\/admin\/users\/"\/?>/;
-    assert.match(usersHtml, canonicalUsers);
-    assert.match(archivedUsersHtml, canonicalUsers);
-    assert.doesNotMatch(usersHtml, /<link rel="canonical" href="[^"]*v0\.1/);
-    assert.doesNotMatch(archivedUsersHtml, /<link rel="canonical" href="[^"]*v0\.1/);
-    assert.match(archivedUsersHtml, /<meta name="robots" content="noindex, follow"\/?>/);
-    assert.doesNotMatch(usersHtml, /<meta name="robots"/);
-    // The home page of each version is canonical to the site home.
-    const canonicalHome = /<link rel="canonical" href="https:\/\/example\.test\/beta-docs\/"\/?>/;
-    assert.match(captured.get(homeHtmlRel), canonicalHome);
-    assert.match(captured.get(archivedHomeHtmlRel), canonicalHome);
-    assert.match(
-      captured.get(archivedHomeHtmlRel),
-      /<meta name="robots" content="noindex, follow"\/?>/,
+    const canonicals = (doc) =>
+      [...doc.querySelectorAll('link[rel="canonical"]')].map((link) => link.getAttribute("href"));
+    const [homeDoc, archivedHomeDoc] = [homeHtmlRel, archivedHomeHtmlRel].map((rel) =>
+      documentOf(captured.get(rel)),
     );
-    assert.doesNotMatch(captured.get(homeHtmlRel), /<meta name="robots"/);
+    for (const doc of [usersDoc, archivedUsersDoc]) {
+      assert.deepEqual(canonicals(doc), ["https://example.test/beta-docs/admin/users/"]);
+    }
+    assert.equal(meta(archivedUsersDoc, "name", "robots"), "noindex, follow");
+    assert.equal(usersDoc.querySelector('meta[name="robots"]'), null);
+    // The home page of each version is canonical to the site home.
+    for (const doc of [homeDoc, archivedHomeDoc]) {
+      assert.deepEqual(canonicals(doc), ["https://example.test/beta-docs/"]);
+    }
+    assert.equal(meta(archivedHomeDoc, "name", "robots"), "noindex, follow");
+    assert.equal(homeDoc.querySelector('meta[name="robots"]'), null);
 
     // The banner is runtime-fed: the built page carries its mount and none of
     // its text, so a page opened without /versions.json shows nothing. Both
@@ -576,24 +572,28 @@ test(
     // anchor in the sidebar footer, on the root and the archived pass alike.
     // The drawer copy is not in the export (the drawer mounts when opened),
     // so the desktop sidebar's is the one asserted here.
-    for (const [name, html] of [
-      ["admin/index.html", adminHtml],
-      ["v0.1/admin/index.html", archivedAdminHtml],
+    for (const [name, doc] of [
+      ["admin/index.html", adminDoc],
+      ["v0.1/admin/index.html", archivedAdminDoc],
     ]) {
-      const homeLink = /<a[^>]*data-home-link=""[^>]*>.*?<\/a>/.exec(html)?.[0];
+      const homeLink = doc.querySelector("a[data-home-link]");
       assert.ok(homeLink, `${name} carries the link back to the main site`);
-      assert.match(homeLink, /href="https:\/\/coder\.com\/"/, `${name} links to DOCS_HOME_URL`);
-      assert.doesNotMatch(homeLink, /target=/, `${name}: the link opens in the same tab`);
-      assert.match(homeLink, />coder\.com<span class="sr-only"> \(opens the main site\)<\/span>/);
+      assert.equal(
+        homeLink.getAttribute("href"),
+        "https://coder.com/",
+        `${name} links to DOCS_HOME_URL`,
+      );
+      assert.ok(!homeLink.hasAttribute("target"), `${name}: the link opens in the same tab`);
+      assert.equal(homeLink.firstChild?.textContent, "coder.com");
+      assert.equal(homeLink.querySelector(".sr-only")?.textContent, " (opens the main site)");
 
       // The icon bar beside the theme switch: Coder's mark back to
       // DOCS_HOME_URL in this tab, then the social links, each an inline
       // glyph in a new tab with an accessible name that says so.
-      const iconLinks = [...html.matchAll(/<a[^>]*aria-label="[^"]*"[^>]*>/g)].map((m) => m[0]);
-      const home = iconLinks.find((link) => link.includes('aria-label="Coder home"'));
+      const home = doc.querySelector('a[aria-label="Coder home"]');
       assert.ok(home, `${name} carries the Coder mark in the icon bar`);
-      assert.match(home, /href="https:\/\/coder\.com\/"/);
-      assert.doesNotMatch(home, /target=/, `${name}: the mark opens in the same tab`);
+      assert.equal(home.getAttribute("href"), "https://coder.com/");
+      assert.ok(!home.hasAttribute("target"), `${name}: the mark opens in the same tab`);
       for (const [label, href] of [
         ["GitHub", "https://github.com/coder/coder"],
         ["X", "https://twitter.com/coderhq"],
@@ -601,13 +601,11 @@ test(
         ["Discord", "https://cdr.co/discord-t4v3GFQdEF"],
         ["YouTube", "https://www.youtube.com/channel/UCWexK_ECcUU3vEIdb-VYkfw"],
       ]) {
-        const link = iconLinks.find((l) =>
-          l.includes(`aria-label="${label} (opens in a new tab)"`),
-        );
+        const link = doc.querySelector(`a[aria-label="${label} (opens in a new tab)"]`);
         assert.ok(link, `${name} carries the ${label} link with its accessible name`);
-        assert.ok(link.includes(`href="${href}"`), `${name}: ${label} points at ${href}`);
-        assert.match(link, /target="_blank"/);
-        assert.match(link, /rel="noreferrer noopener"/);
+        assert.equal(link.getAttribute("href"), href, `${name}: ${label} points at ${href}`);
+        assert.equal(link.getAttribute("target"), "_blank");
+        assert.equal(link.getAttribute("rel"), "noreferrer noopener");
       }
     }
   },
