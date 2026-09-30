@@ -60,7 +60,8 @@ export function ReleasesTable({
       .then((response) => (response.ok ? response.json() : null))
       .then((body: unknown) => {
         const next = readSchedule(body);
-        if (next && (!built || next.generatedAt > built.generatedAt)) setFresh(next);
+        if (next && (!built || Date.parse(next.generatedAt) > Date.parse(built.generatedAt)))
+          setFresh(next);
       })
       .catch(() => {})
       .finally(() => clearTimeout(timer));
@@ -79,7 +80,9 @@ export function ReleasesTable({
           <thead>
             <tr>
               {RELEASE_SCHEDULE_COLUMNS.map((column) => (
-                <th key={column}>{column}</th>
+                <th key={column} scope="col">
+                  {column}
+                </th>
               ))}
             </tr>
           </thead>

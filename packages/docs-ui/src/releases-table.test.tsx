@@ -89,6 +89,9 @@ test("renders the build-time schedule with its headings, links, and date", async
     [...container.querySelectorAll("th")].map((th) => th.textContent),
     ["Release name", "Release Date", "Status", "Latest Release"],
   );
+  assert.ok(
+    [...container.querySelectorAll("th")].every((th) => th.getAttribute("scope") === "col"),
+  );
   assert.deepEqual(cells(), [
     ["2.36", "August 04, 2026", "Stable", "v2.36.4"],
     ["2.37", "", "Not Released", "N/A"],
@@ -123,11 +126,14 @@ test("swaps in a fresher schedule from the refresh URL", async () => {
 
 test("keeps the build-time schedule when the refresh fails, is malformed, or is older", async () => {
   const older = { ...fresher, generatedAt: "2026-08-01T00:00:00.000Z" };
+  // Later as a string, earlier as an instant: 2026-09-01T09:00:00Z.
+  const offsetOlder = { ...fresher, generatedAt: "2026-09-01T12:00:00+03:00" };
   for (const [body, status] of [
     [{ error: "release schedule unavailable" }, 503],
     ["{not json", 200],
     [{ ...fresher, rows: [{ ...fresher.rows[0], latestTag: "<img src=x>" }] }, 200],
     [older, 200],
+    [offsetOlder, 200],
   ] as const) {
     const { fetchImpl } = answering(body, status);
     await render(
@@ -140,6 +146,15 @@ test("keeps the build-time schedule when the refresh fails, is malformed, or is 
     );
     assert.deepEqual(cells()[0], ["2.36", "August 04, 2026", "Stable", "v2.36.4"]);
   }
+});
+
+test("compares generation times as instants, not strings", async () => {
+  // Earlier as a string, later as an instant: 2026-09-01T15:00:00Z.
+  const { fetchImpl } = answering({ ...fresher, generatedAt: "2026-09-01T08:00:00-07:00" });
+  await render(
+    <ReleasesTable schedule={JSON.stringify(built)} refreshUrl="/r" fetchImpl={fetchImpl} />,
+  );
+  assert.deepEqual(cells()[0], ["2.36", "August 04, 2026", "Stable", "v2.36.6"]);
 });
 
 test("does not fetch without a refresh URL", async () => {

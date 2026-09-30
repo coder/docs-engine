@@ -1057,6 +1057,9 @@ test("e2e: ReleasesTable carries the schedule as a Markdown table for search and
     "Not Released",
     "N/A",
   ]);
+  const headers = findAll(table.props.children, "th");
+  assert.equal(headers.length, 4);
+  assert.ok(headers.every((th) => th.props.scope === "col"));
   const hrefs = findAll(table.props.children, "a").map((a) => a.props.href);
   assert.ok(hrefs.includes("https://github.com/coder/coder/releases/tag/v2.36.6"));
   assert.match(collectText(table), /as of September 30, 2026/);

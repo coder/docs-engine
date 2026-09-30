@@ -39,7 +39,10 @@ function linked(label: string, href: string | null): MdastNode[] {
 function tableOf(schedule: ReleaseSchedule): MdastNode {
   const header: MdastNode = {
     type: "tableRow",
-    children: RELEASE_SCHEDULE_COLUMNS.map((column) => cell([text(column)])),
+    children: RELEASE_SCHEDULE_COLUMNS.map((column) => ({
+      ...cell([text(column)]),
+      data: { hProperties: { scope: "col" } },
+    })),
   };
   const rows = releaseScheduleDisplayRows(schedule).map((row): MdastNode => ({
     type: "tableRow",
