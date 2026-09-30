@@ -98,8 +98,8 @@ export interface ResolvedSlug {
 }
 
 // Next.js URL-encodes dynamic route params during static generation, so a
-// prerendered page receives ["%402.36", ...] for the /@2.36 prefix even though
-// generateStaticParams emitted "@2.36" raw. A malformed sequence stays as-is,
+// prerendered page receives ["%40v2.36.4", ...] for the /@v2.36.4 prefix even though
+// generateStaticParams emitted "@v2.36.4" raw. A malformed sequence stays as-is,
 // and so does one whose decoded form contains "/": an encoded slash (%2F) must
 // not smuggle a path separator into version matching, where it would alias
 // every versioned page at extra URLs in `mode: "server"`.

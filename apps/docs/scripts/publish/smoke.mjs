@@ -23,7 +23,7 @@ import { expectedPrefixes } from "./verify.mjs";
 /**
  * The public URLs that must answer 200 text/html once the version is live.
  * `index` is the parsed `_publish.json`, whose paths are relative to the
- * archive prefix and start with the page prefix (`beta-docs/@0.1/...`).
+ * archive prefix and start with the page prefix (`beta-docs/v0.1/...`).
  */
 export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, index }) {
   // The same normalisation verify.mjs applies, so a trailing slash in the

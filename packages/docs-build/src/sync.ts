@@ -82,7 +82,7 @@ export interface SyncDocSourceOptions {
   publicDir: string;
   /**
    * URL prefix baked into rewritten inter-doc links so they carry the version
-   * prefix (for example `/@2.19`). Empty (the default) is the mainline version
+   * prefix (for example `/v2.19`). Empty (the default) is the mainline version
    * at the site root. A trailing slash is ignored. Pass `versionBaseUrl(version)`
    * from `@coder/docs-next`.
    */

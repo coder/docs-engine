@@ -16,7 +16,7 @@
  * contribute no paths, exactly as for the page route.
  *
  * Two shapes of route, because a version prefix has to come first in the URL
- * (`/@2.36/...`), so the router resolves the version from the leading segment
+ * (`/v2.36/...`), so the router resolves the version from the leading segment
  * and reads the file from that version's own archive prefix. The root-served
  * `latest` version has no prefix segment at all, so its routes cannot be the
  * same route files as the prefixed versions'.
