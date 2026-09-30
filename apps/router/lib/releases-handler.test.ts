@@ -54,16 +54,19 @@ test("fetches once per TTL, sharing one fetch between concurrent requests", asyn
   assert.equal(loads, 2);
 });
 
-test("a failed refresh keeps serving the last good schedule", async (t) => {
+test("a failed refresh keeps serving the last good schedule and backs off before retrying", async (t) => {
   const error = t.mock.method(console, "error", () => {});
   const time = clock();
   let fail = false;
+  let loads = 0;
   const handler = createReleasesHandler({
     load: async () => {
+      loads++;
       if (fail) throw new Error("GitHub answered 502");
       return schedule("v2.36.6");
     },
     ttlMs: 1000,
+    retryMs: 100,
     now: time.now,
   });
   await handler();
@@ -73,23 +76,39 @@ test("a failed refresh keeps serving the last good schedule", async (t) => {
   assert.equal(stale.status, 200);
   assert.equal((await stale.json()).rows[0].latestTag, "v2.36.6");
   assert.match(String(error.mock.calls[0]?.arguments[0]), /serving the last good copy/);
+  assert.equal(loads, 2);
+  time.advance(99);
+  assert.equal((await handler()).status, 200);
+  assert.equal(loads, 2);
+  time.advance(1);
+  await handler();
+  assert.equal(loads, 3);
 });
 
 test("with no schedule at all the answer is a 503 no cache keeps", async () => {
   mock.method(console, "error", () => {});
+  const time = clock();
   let fail = true;
+  let loads = 0;
   const handler = createReleasesHandler({
     load: async () => {
+      loads++;
       if (fail) throw new Error("GitHub answered 401");
       return schedule("v2.36.6");
     },
+    retryMs: 100,
+    now: time.now,
   });
   const failed = await handler();
   assert.equal(failed.status, 503);
   assert.equal(failed.headers.get("cache-control"), "no-store");
   assert.equal(failed.headers.get("cdn-cache-control"), "no-store");
-  // The next request tries again rather than waiting out a TTL.
   fail = false;
+  // Inside the backoff the 503 stands without another fetch.
+  assert.equal((await handler()).status, 503);
+  assert.equal(loads, 1);
+  // After it, the next request tries again rather than waiting out a TTL.
+  time.advance(100);
   assert.equal((await handler()).status, 200);
   mock.restoreAll();
 });

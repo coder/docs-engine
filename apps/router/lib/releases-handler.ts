@@ -14,19 +14,23 @@ export interface ReleasesHandlerDeps {
   load: () => Promise<ReleaseSchedule>;
   /** How long a fetched schedule is served before the next request refetches it. */
   ttlMs?: number;
+  /** How long after a failed fetch the next one may start, so an outage is not retried on every request. */
+  retryMs?: number;
   now?: () => number;
 }
 
 /**
  * `/releases.json`: the release schedule the docs pages refresh their
  * build-time table from. One GitHub fetch per isolate per `ttlMs`, shared by
- * concurrent requests; a failed refresh keeps serving the last good copy, and
- * with no copy at all the answer is a 503 that is never cached, so a page
- * keeps the table it was built with.
+ * concurrent requests; a failed refresh keeps serving the last good copy and
+ * is not retried for `retryMs`, and with no copy at all the answer is a 503
+ * that is never cached, so a page keeps the table it was built with.
  */
 export function createReleasesHandler(deps: ReleasesHandlerDeps): () => Promise<Response> {
   const ttlMs = deps.ttlMs ?? 60 * 60 * 1000;
+  const retryMs = deps.retryMs ?? 60 * 1000;
   const now = deps.now ?? Date.now;
+  let failedAt = Number.NEGATIVE_INFINITY;
   let good: { schedule: ReleaseSchedule; fetchedAt: number } | undefined;
   let pending: Promise<void> | undefined;
 
@@ -37,6 +41,7 @@ export function createReleasesHandler(deps: ReleasesHandlerDeps): () => Promise<
         good = { schedule, fetchedAt: now() };
       })
       .catch((error: unknown) => {
+        failedAt = now();
         console.error(
           good
             ? "docs-router: release schedule refresh failed, serving the last good copy"
@@ -51,7 +56,8 @@ export function createReleasesHandler(deps: ReleasesHandlerDeps): () => Promise<
   };
 
   return async () => {
-    if (!good || now() - good.fetchedAt >= ttlMs) await refresh();
+    const due = !good || now() - good.fetchedAt >= ttlMs;
+    if (due && now() - failedAt >= retryMs) await refresh();
     if (!good) {
       return new Response(JSON.stringify({ error: "release schedule unavailable" }), {
         status: 503,

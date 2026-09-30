@@ -96,6 +96,56 @@ test("buildReleaseSchedule shows the next minor as unreleased before mainline sh
   assert.ok(!rows.some((r) => r.status === "mainline"));
 });
 
+const ga = (tag: string, published_at: string): GitHubRelease => ({
+  tag_name: tag,
+  published_at,
+  draft: false,
+  prerelease: false,
+});
+
+const acrossMajors = [
+  ga("v2.39.0", "2027-01-05T00:00:00Z"),
+  ga("v2.40.0", "2027-02-02T00:00:00Z"),
+  ga("v2.41.0", "2027-03-02T00:00:00Z"),
+  ga("v2.41.2", "2027-03-20T00:00:00Z"),
+  ga("v3.0.0", "2027-04-06T00:00:00Z"),
+];
+
+test("buildReleaseSchedule treats a new major's .0 as the minor after the last one", () => {
+  const asMainline = buildReleaseSchedule({
+    releases: acrossMajors,
+    latestTag: "v2.41.2",
+    esrMinors: new Set(),
+    now: new Date("2027-04-10T00:00:00Z"),
+  });
+  assert.deepEqual(
+    asMainline.rows.map((r) => [r.minor, r.status]),
+    [
+      ["2.39", "unsupported"],
+      ["2.40", "security"],
+      ["2.41", "stable"],
+      ["3.0", "mainline"],
+      ["3.1", "unreleased"],
+    ],
+  );
+  const asStable = buildReleaseSchedule({
+    releases: acrossMajors,
+    latestTag: "v3.0.0",
+    esrMinors: new Set(),
+    now: new Date("2027-05-10T00:00:00Z"),
+  });
+  assert.deepEqual(
+    asStable.rows.map((r) => [r.minor, r.status]),
+    [
+      ["2.39", "unsupported"],
+      ["2.40", "unsupported"],
+      ["2.41", "security"],
+      ["3.0", "stable"],
+      ["3.1", "unreleased"],
+    ],
+  );
+});
+
 test("buildReleaseSchedule refuses a latest release it cannot place", () => {
   assert.throws(() => schedule({ latestTag: "v2.36.0-rc.1" }), /not a vX\.Y\.Z tag/);
   assert.throws(() => schedule({ latestTag: "v2.99.0" }), /not in the list/);

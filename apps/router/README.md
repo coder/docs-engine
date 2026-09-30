@@ -108,7 +108,7 @@ A router deployed without that connection still serves `/versions.json`, but eve
 
 `/releases.json` is `fetchReleaseSchedule` from `@coder/docs-config`: coder/coder's GitHub releases, its latest release, and `scripts/release_channels/esr_versions.txt` on `main`, built into the rows the Releases page shows.
 It is fetched once per isolate per hour, and the response is cached for an hour at every hop (`s-maxage=3600, stale-while-revalidate=86400`), so GitHub sees a handful of requests an hour at most.
-A failed refresh keeps serving the last good copy; with no copy at all the answer is an uncached 503, and the page keeps the table it was built with.
+A failed refresh keeps serving the last good copy and is not retried for a minute, so a GitHub outage costs at most one request a minute per isolate; with no copy at all the answer is an uncached 503, and the page keeps the table it was built with.
 
 ## Standing it up
 

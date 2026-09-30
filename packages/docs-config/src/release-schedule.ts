@@ -142,7 +142,9 @@ export interface BuildReleaseScheduleInput {
  * The release schedule: every ESR still inside its support window, the
  * unsupported minors below security support, security support, stable,
  * mainline, and the next minor, oldest first. Stable is the minor of GitHub's
- * latest release; mainline and security support sit one minor either side.
+ * latest release; mainline and security support are the released minor lines
+ * either side of it, ordered by major then minor, so a new major's `.0`
+ * follows the previous major's last minor.
  */
 export function buildReleaseSchedule(input: BuildReleaseScheduleInput): ReleaseSchedule {
   const lines = groupByMinor(input.releases);
@@ -150,17 +152,17 @@ export function buildReleaseSchedule(input: BuildReleaseScheduleInput): ReleaseS
   if (!stableTag) {
     throw new Error(`@coder/docs-config: latest release ${input.latestTag} is not a vX.Y.Z tag`);
   }
-  const [major, stable] = stableTag;
-  if (!lines.has(`${major}.${stable}`)) {
+  const stableKey = `${stableTag[0]}.${stableTag[1]}`;
+  const released = [...lines.entries()]
+    .sort(([, a], [, b]) => a.major - b.major || a.minor - b.minor)
+    .map(([key]) => key);
+  const stable = released.indexOf(stableKey);
+  if (stable === -1) {
     throw new Error(`@coder/docs-config: latest release ${input.latestTag} is not in the list`);
   }
-  let newest = stable;
-  for (const line of lines.values()) {
-    if (line.major === major && line.minor > newest) newest = line.minor;
-  }
-  if (newest > stable + 1) {
+  if (released.length - 1 > stable + 1) {
     throw new Error(
-      `@coder/docs-config: ${major}.${newest} is released but stable is ${major}.${stable}; expected at most one minor above stable`,
+      `@coder/docs-config: ${released.at(-1)} is released but stable is ${stableKey}; expected at most one minor above stable`,
     );
   }
 
@@ -182,27 +184,20 @@ export function buildReleaseSchedule(input: BuildReleaseScheduleInput): ReleaseS
     };
   };
 
-  const oldest = stable - 1 - UNSUPPORTED_ROWS;
+  const oldest = Math.max(0, stable - 1 - UNSUPPORTED_ROWS);
   const rows: ReleaseScheduleRow[] = [];
-  const olderEsrs = [...lines.values()]
-    .filter((line) => line.major === major && line.minor < oldest)
-    .sort((a, b) => a.minor - b.minor);
-  for (const line of olderEsrs) {
-    const key = `${major}.${line.minor}`;
+  for (const key of released.slice(0, oldest)) {
     if (esrActive(key)) rows.push(row(key, "extended"));
   }
-  for (let minor = oldest; minor <= newest + 1; minor++) {
-    const key = `${major}.${minor}`;
-    if (minor > newest) {
-      rows.push(row(key, "unreleased"));
-      continue;
-    }
-    if (!lines.has(key)) continue;
-    if (minor === stable + 1) rows.push(row(key, "mainline"));
-    else if (minor === stable) rows.push(row(key, "stable"));
-    else if (minor === stable - 1) rows.push(row(key, "security"));
+  released.slice(oldest).forEach((key, offset) => {
+    const position = oldest + offset - stable;
+    if (position === 1) rows.push(row(key, "mainline"));
+    else if (position === 0) rows.push(row(key, "stable"));
+    else if (position === -1) rows.push(row(key, "security"));
     else rows.push(row(key, "unsupported"));
-  }
+  });
+  const [newestMajor, newestMinor] = (released.at(-1) as string).split(".").map(Number);
+  rows.push(row(`${newestMajor}.${Number(newestMinor) + 1}`, "unreleased"));
 
   return { schemaVersion: 1, generatedAt: input.now.toISOString(), rows };
 }
