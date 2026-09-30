@@ -116,6 +116,18 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    // The version-segment scan reads every package's and app's source, so a
+    // change anywhere must rerun it rather than replay a cached pass.
+    "@coder/docs-manifest#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/apps/*/app/**",
+        "$TURBO_ROOT$/apps/*/lib/**",
+        "$TURBO_ROOT$/apps/*/scripts/**"
+      ]
+    },
     "lint": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/.oxfmtrc.json"],
       "outputs": []
