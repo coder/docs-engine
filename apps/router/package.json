@@ -26,6 +26,7 @@
     "@types/node": "^22",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "jsdom": "25.0.1",
     "tsx": "^4",
     "typescript": "catalog:"
   }

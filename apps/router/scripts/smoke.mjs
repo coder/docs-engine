@@ -11,6 +11,7 @@
 // republished) or be not-found (every entry is); unset skips that check.
 // Needs the packages built (`pnpm turbo run build --filter='./packages/*'`).
 import { versionSegment } from "@coder/docs-manifest/version-segment";
+import { isDocsNotFoundPage } from "./smoke-lib.mjs";
 
 const base = process.env.ROUTER_URL?.replace(/\/$/, "");
 if (!base) throw new Error("ROUTER_URL is required");
@@ -139,11 +140,10 @@ if (oldForms === "served" || oldForms === "retired") {
 // "Version not found" page, which appears only when no mainline is published.
 const unknown = await fetch(`${base}/v0.0/`, { headers });
 check("unknown version is 404", unknown.status === 404, String(unknown.status));
-const unknownBody = await unknown.text();
 check(
   "unknown version carries the docs-shell not-found page",
-  unknownBody.includes("Page not found") && unknownBody.includes("data-not-found"),
-  unknownBody.includes("Version not found") ? "router's plain 404" : "no not-found markup",
+  isDocsNotFoundPage(await unknown.text()),
+  "no docs-shell not-found markup",
 );
 check(
   "unknown version 404 keeps the page cache rule",
@@ -155,7 +155,7 @@ const missingPage = await fetch(`${base}/this-page-does-not-exist/`, { headers }
 check("a missing mainline page is 404", missingPage.status === 404, String(missingPage.status));
 check(
   "a missing mainline page carries the docs-shell not-found page",
-  (await missingPage.text()).includes("data-not-found"),
+  isDocsNotFoundPage(await missingPage.text()),
 );
 
 if (failures > 0) {
