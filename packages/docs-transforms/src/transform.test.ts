@@ -39,6 +39,15 @@ test("slugSegment preserves case, strips .md, and dashes separators", () => {
   assert.equal(slugSegment(""), "page");
 });
 
+test("slugSegment never yields a dot, so no page slug can look like a version segment", () => {
+  // The router reads a first segment matching v<major>.<minor> as a release line.
+  for (const name of ["v2.38", "v2.38.md", "Release v2.38", "2.38.1", "v1.0-notes", ".hidden.md"]) {
+    const slug = slugSegment(name);
+    assert.equal(slug.includes("."), false, `${name} slugged to ${slug}`);
+    assert.doesNotMatch(slug, /^v\d+\.\d+$/);
+  }
+});
+
 test("isIndexFile matches index/readme case-insensitively", () => {
   assert.equal(isIndexFile("index.md"), true);
   assert.equal(isIndexFile("README.md"), true);

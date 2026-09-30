@@ -232,3 +232,128 @@ test("objectPath maps a page's markdown twin to itself, and the page beside it t
     key: "beta-docs/@2.36/admin/users/index.html",
   });
 });
+
+const BASE = { basePath: "/beta-docs" };
+
+test("the mainline serves at its v-prefix and at the root alike, with no redirect", () => {
+  assert.deepEqual(resolveRoute("/beta-docs/v2.37/admin/users/", manifest, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/admin/users/",
+    versionId: "2.37",
+  });
+  assert.deepEqual(resolveRoute("/beta-docs/admin/users/", manifest, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/admin/users/",
+    versionId: "2.37",
+  });
+  assert.deepEqual(resolveRoute("/beta-docs/v2.37", manifest, BASE)?.path, "/beta-docs/");
+});
+
+test("the canonical line, tag, and main forms serve from the @<id> prefix the archives use today", () => {
+  assert.deepEqual(resolveRoute("/beta-docs/v2.36/admin/", manifest, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/@2.36/admin/",
+    versionId: "2.36",
+  });
+  assert.deepEqual(resolveRoute("/beta-docs/v2.36", manifest, BASE)?.path, "/beta-docs/@2.36");
+  assert.deepEqual(resolveRoute("/beta-docs/@v2.36.4/_next/static/x.js", manifest, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/@2.36.4/_next/static/x.js",
+    versionId: "2.36.4",
+  });
+  assert.deepEqual(resolveRoute("/beta-docs/@main/admin/", manifest, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/@main/admin/",
+    versionId: "main",
+  });
+});
+
+test("the classic-only forms are not served yet, so they resolve to null", () => {
+  for (const path of [
+    "/beta-docs/@v2.36/admin/users",
+    "/beta-docs/@v2.37/admin",
+    "/beta-docs/@v2.36",
+    "/beta-docs/@release%2F2.36/admin/",
+    "/beta-docs/@release%2f2.37/admin/",
+  ]) {
+    assert.equal(resolveRoute(path, manifest, BASE), null, path);
+  }
+});
+
+test("beta's old @<id> forms keep serving, since published pages still link to them", () => {
+  assert.deepEqual(resolveRoute("/beta-docs/@2.36/admin/", manifest, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/@2.36/admin/",
+    versionId: "2.36",
+  });
+  assert.deepEqual(resolveRoute("/beta-docs/@2.36.4/admin/", manifest, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/@2.36.4/admin/",
+    versionId: "2.36.4",
+  });
+});
+
+test("an unknown version in any form resolves to null", () => {
+  for (const segment of [
+    "v2.99",
+    "@v2.99",
+    "@v2.99.1",
+    "@2.99",
+    "@2.99.1",
+    "@release%2F2.99",
+    "@release%2F2.36.4",
+  ]) {
+    assert.equal(resolveRoute(`/beta-docs/${segment}/admin/`, manifest, BASE), null, segment);
+  }
+});
+
+test("a first segment that only resembles a version is a mainline page path, never a version", () => {
+  for (const segment of ["v2.36.4", "V2.36", "v2.36x", "v2", "vmain"]) {
+    assert.deepEqual(
+      resolveRoute(`/beta-docs/${segment}/admin/`, manifest, BASE),
+      { deployment: DEPLOYMENT, path: `/beta-docs/${segment}/admin/`, versionId: "2.37" },
+      segment,
+    );
+  }
+});
+
+test("encoded tricks in a version segment never resolve outside a version's own tree", () => {
+  // A dot or slash smuggled in encoded form is left for the unsafe-segment check.
+  assert.equal(
+    resolveRoute("/beta-docs/v2.36%2F../admin/", manifest, BASE)?.path,
+    "/beta-docs/v2.36%2F../admin/",
+  );
+  assert.equal(resolveRoute("/beta-docs/v2.36%2F../admin/", manifest, BASE)?.versionId, "2.37");
+  assert.equal(resolveRoute("/beta-docs/%2E%2E/admin/", manifest, BASE)?.versionId, "2.37");
+  assert.equal(resolveRoute("/beta-docs/@v2.36.4%00/admin/", manifest, BASE), null);
+  assert.equal(resolveRoute("/beta-docs/@release%2F..%2F2.36/admin/", manifest, BASE), null);
+  assert.equal(resolveRoute("/beta-docs/@release%2F2.36%2F../admin/", manifest, BASE), null);
+  assert.equal(resolveRoute("/beta-docs/@v2.36%2F..%2F2.36.4/", manifest, BASE), null);
+  // A percent-encoded version segment decodes to the same version, and the
+  // forwarded path carries the stored segment, never the encoded one.
+  assert.deepEqual(
+    resolveRoute("/beta-docs/v2%2E36/admin/", manifest, BASE)?.path,
+    "/beta-docs/@2.36/admin/",
+  );
+  assert.equal(resolveRoute("/beta-docs/v2.36//evil.example/x", manifest, BASE), null);
+  assert.equal(resolveRoute("/beta-docs/@v2.36//evil.example/x", manifest, BASE), null);
+});
+
+test("objectPath treats a terminal v<line> segment as a page, like a terminal @ segment", () => {
+  assert.deepEqual(objectPath("/beta-docs/v2.38"), {
+    kind: "object",
+    key: "beta-docs/v2.38/index.html",
+  });
+  assert.deepEqual(objectPath("/beta-docs/v2.38/admin.md"), {
+    kind: "object",
+    key: "beta-docs/v2.38/admin.md",
+  });
+  assert.deepEqual(objectPath("/beta-docs/v2.38.1"), {
+    kind: "object",
+    key: "beta-docs/v2.38.1",
+  });
+  assert.deepEqual(objectPath("/beta-docs/favicon.v2.38"), {
+    kind: "object",
+    key: "beta-docs/favicon.v2.38",
+  });
+});

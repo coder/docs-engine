@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LINE_ID_PATTERN as LINE_ID, TAG_ID_PATTERN as TAG_ID } from "./version-segment.js";
 
 /**
  * Global Config keys may contain only alphanumerics, `_`, and `-` (up to 256
@@ -8,8 +9,6 @@ import { z } from "zod";
  */
 export const MANIFEST_KEY_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
 
-const LINE_ID = /^\d+\.\d+$/;
-const TAG_ID = /^\d+\.\d+\.\d+$/;
 const SHA = /^[0-9a-f]{40}$/;
 
 export const LINE_KEY_PREFIX = "line_";

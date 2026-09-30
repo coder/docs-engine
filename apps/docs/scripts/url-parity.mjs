@@ -43,7 +43,7 @@ import {
 const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-const INFO_KINDS = new Set(["redirect-unchecked"]);
+const INFO_KINDS = new Set(["redirect-unchecked", "version-url-form-classic"]);
 
 const { values: args } = parseArgs({
   // pnpm forwards the `--` separator itself.
@@ -238,11 +238,11 @@ async function checkLine(line, mainline, mismatches, stats) {
 async function checkVersionForms(line, mainline, sampleRoute, pageCount, mismatches) {
   if (!(await fetchPage(sitePagePath(line.id, mainline, sampleRoute))).ok) return;
   const forms = versionFormPaths(line, sampleRoute);
-  await pool(forms, async (form) => {
+  await pool(forms, async ({ path: form, kind }) => {
     const page = await readSitePage(form);
     if (!page.ok) {
       mismatches.push({
-        kind: "version-url-form",
+        kind,
         url: `/docs${form}`,
         expected: sitePagePath(line.id, mainline, sampleRoute),
         status: page.status,

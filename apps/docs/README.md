@@ -536,18 +536,19 @@ It builds the expected set from three sources:
 
 It then asks the new site for each one and reports mismatches grouped by kind:
 
-| Kind                      | Meaning                                                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `missing-page`            | The page is not served at the equivalent path.                                                                                 |
-| `path-changed`            | The page is served, but under the engine's slug for the file rather than the classic route.                                    |
-| `anchor-changed`          | A classic anchor is gone and a near-identical id exists (`reason` says whether a step prefix or punctuation changed).          |
-| `anchor-missing`          | A classic anchor is gone (`reason=tab-label` when the heading became a tab label).                                             |
-| `version-url-form`        | A version prefix the classic site accepts (`v2.36`, `@v2.36`, `@v2.36.6`, `@release%2F2.36`) does not resolve; live mode only. |
-| `redirect-target-missing` | A redirect chain ends at a page the new site does not serve.                                                                   |
-| `redirect-anchor-missing` | A redirect chain ends at a fragment the target page lacks (`classic=missing too` when the classic page lacks it as well).      |
-| `redirect-target-outside` | A redirect chain ends at docs this engine does not serve (code-server, v1).                                                    |
-| `redirect-loop`           | A redirect chain never settles.                                                                                                |
-| `redirect-unchecked`      | A pattern rule the checker cannot sample; listed for a reviewer and never fails the run.                                       |
+| Kind                       | Meaning                                                                                                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `missing-page`             | The page is not served at the equivalent path.                                                                                                                          |
+| `path-changed`             | The page is served, but under the engine's slug for the file rather than the classic route.                                                                             |
+| `anchor-changed`           | A classic anchor is gone and a near-identical id exists (`reason` says whether a step prefix or punctuation changed).                                                   |
+| `anchor-missing`           | A classic anchor is gone (`reason=tab-label` when the heading became a tab label).                                                                                      |
+| `version-url-form`         | A version prefix this site shares with the classic one (`v2.36`, `@v2.36.6`) does not resolve; live mode only.                                                          |
+| `version-url-form-classic` | A classic-only version prefix (`@v2.36`, `@release%2F2.36`) does not resolve; a known gap until cutover, listed for a reviewer and never fails the run; live mode only. |
+| `redirect-target-missing`  | A redirect chain ends at a page the new site does not serve.                                                                                                            |
+| `redirect-anchor-missing`  | A redirect chain ends at a fragment the target page lacks (`classic=missing too` when the classic page lacks it as well).                                               |
+| `redirect-target-outside`  | A redirect chain ends at docs this engine does not serve (code-server, v1).                                                                                             |
+| `redirect-loop`            | A redirect chain never settles.                                                                                                                                         |
+| `redirect-unchecked`       | A pattern rule the checker cannot sample; listed for a reviewer and never fails the run.                                                                                |
 
 Build mode checks an export, with the lines from `lib/versions.ts` and the corpus from `DOCS_REPO` (or the fixture repo the sync generates).
 CI runs it against the stitched fixture with `fixtures/redirects.json`, and `fixtures/url-parity-approved.json` approves the fixture's known deltas.

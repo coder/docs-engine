@@ -12,6 +12,10 @@
     "./path-safety": {
       "types": "./dist/path-safety.d.ts",
       "default": "./dist/path-safety.js"
+    },
+    "./version-segment": {
+      "types": "./dist/version-segment.d.ts",
+      "default": "./dist/version-segment.js"
     }
   },
   "bin": {
