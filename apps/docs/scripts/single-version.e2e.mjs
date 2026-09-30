@@ -14,7 +14,7 @@ import {
 // path contract are the same code, not two hand-written literal sets that can
 // drift apart while both suites stay green.
 import { archiveKey } from "../../router/lib/archive.ts";
-import { documentOf, flightText, urlAttributes } from "./html-dom.mjs";
+import { documentOf, flightText, pageShellTags, urlAttributes } from "./html-dom.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // The publisher workflow builds through `pnpm turbo run build
@@ -244,7 +244,7 @@ async function assertRoundTrip(out, { id, root }) {
   );
   const twin = await readFile(path.join(out, "beta-docs/v0.1/admin/users.md"), "utf8");
   assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
-  assert.doesNotMatch(twin, /<html|<script|<nav|<head/i, "the twin carries no page shell");
+  assert.deepEqual(pageShellTags(twin), [], "the twin carries no page shell");
   // Every root-relative URL a twin or llms-full.txt carries must name the
   // deployment, not the origin root. Next applies its own basePath to the
   // links a PAGE renders; this markdown snapshot is taken in the remark phase
@@ -346,12 +346,13 @@ async function assertRoundTrip(out, { id, root }) {
   );
   assert.ok(files.includes("beta-docs/api/search"), "search index at the base path");
   // Nothing may carry the root version's own prefix: its pages and assets are
-  // laid out at the base path, and the router strips `@0.2` before reading a
-  // key. The export emits the plain-text channel under that prefix too (the
+  // laid out at the base path, and the router reads `v0.2` requests from those
+  // keys. The export emits the plain-text channel under that prefix too (the
   // route has to generate a path in every build), and the layout drops those
   // copies rather than publishing a second, duplicate set of objects.
+  const rootSegment = `beta-docs/${versionSegment("0.2")}/`;
   assert.deepEqual(
-    files.filter((f) => f.startsWith("beta-docs/@0.2/")),
+    files.filter((f) => f.startsWith(rootSegment)),
     [],
     "the root version's own prefix carries nothing",
   );
@@ -370,8 +371,13 @@ async function assertRoundTrip(out, { id, root }) {
   for (const link of rootIndex.matchAll(/^- \[[^\]]+]\(([^)]+)\)/gm)) {
     assert.ok(link[1].startsWith("/beta-docs"), `${link[1]} carries the base path`);
   }
-  const html = await readFile(path.join(out, "beta-docs", "admin", "index.html"), "utf8");
-  assert.match(html, /\/beta-docs\/_next\/static\//);
+  const rootAdmin = documentOf(
+    await readFile(path.join(out, "beta-docs", "admin", "index.html"), "utf8"),
+  );
+  assert.ok(
+    urlAttributes(rootAdmin).some((url) => url.startsWith("/beta-docs/_next/static/")),
+    "asset URLs carry the base path",
+  );
   await assertRoundTrip(out, { id: "0.2", root: true });
 }
 

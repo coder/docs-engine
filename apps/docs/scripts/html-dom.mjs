@@ -34,3 +34,18 @@ export const flightText = (doc) =>
     .map((script) => script.textContent ?? "")
     .join("\n")
     .replaceAll('\\"', '"');
+
+/**
+ * The page-shell elements a markup fragment carries, such as a Markdown twin
+ * that should hold none.
+ * @param {string} markup
+ */
+export const pageShellTags = (markup) => {
+  const doc = documentOf(markup);
+  const tags = [
+    ...doc.querySelectorAll("head > *, meta, title, link, base, style, script, nav, aside"),
+  ].map((el) => el.localName);
+  if (doc.documentElement.attributes.length > 0) tags.push("html");
+  if (doc.body.attributes.length > 0) tags.push("body");
+  return tags;
+};

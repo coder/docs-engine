@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
+import { documentOf } from "./html-dom.mjs";
 
 /**
  * The classic site's route for a manifest path (coder.com's
@@ -90,8 +91,6 @@ export async function classicAnchorIds(markdown) {
   return ids;
 }
 
-const ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", "#39": "'", "#x27": "'" };
-
 /**
  * Every element id in a rendered page: a fragment resolves to any of them.
  *
@@ -99,12 +98,7 @@ const ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", "#39": "'",
  * @returns {Set<string>}
  */
 export function pageIds(html) {
-  const ids = new Set();
-  for (const match of html.matchAll(/\sid\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    const raw = match[1] ?? match[2] ?? "";
-    ids.add(raw.replace(/&(amp|quot|apos|lt|gt|#39|#x27);/g, (_, name) => ENTITIES[name]));
-  }
-  return ids;
+  return new Set([...documentOf(html).querySelectorAll("[id]")].map((el) => el.id));
 }
 
 const looseId = (id) => id.toLowerCase().replace(/[^a-z0-9]/g, "");
