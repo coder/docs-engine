@@ -14,6 +14,7 @@ import {
   findConditionalMarkerDefects,
   findFeatureFlags,
   findUnbackedManifestRoutes,
+  flattenLoneIndexPages,
   normalizeFences,
   normalizeStepHeadings,
   rewriteContent,
@@ -815,8 +816,9 @@ export async function syncDocSource(
     if (description) fm.push(`description: ${yamlString(description)}`);
     // The page's own source file upstream, for the reader who wants to fix a
     // typo. The route mapping renames files (`README.md` -> `index.md`,
-    // `foo.md` -> `foo/index.md`), so the path cannot be recovered at render
-    // time: record it here, where the repo-relative path is still in hand.
+    // `foo.md` -> `foo/index.md`, a lone `foo/index.md` -> `foo.md`), so the
+    // path cannot be recovered at render time: record it here, where the
+    // repo-relative path is still in hand.
     // The path goes beside the URL so a renderer can split the URL at its ref
     // even when the ref holds a slash (`release/2.36`).
     const sourcePath = path.posix.join("docs", rel);
@@ -835,10 +837,12 @@ export async function syncDocSource(
     pageWrites.push({ outRel, route, out });
   }
 
-  // pass 4: meta.json per directory, still in memory.
-  const dirModel = buildDirModel(
-    manifestMd.map((rel) => fileMap.get(rel)?.outRel).filter((o): o is string => o !== undefined),
-  );
+  // pass 4: meta.json per directory, still in memory. Both the flattening and
+  // the directory model count only pages that will be written, so a page
+  // dropped in lenient mode neither keeps its parent a folder nor is listed.
+  const flattened = flattenLoneIndexPages(pageWrites.map((w) => w.outRel));
+  for (const w of pageWrites) w.outRel = flattened.get(w.outRel) ?? w.outRel;
+  const dirModel = buildDirModel(pageWrites.map((w) => w.outRel));
   const metas = buildMeta(dirModel, model);
 
   // Validation is complete; in strict mode fail before anything touches disk.

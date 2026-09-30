@@ -172,6 +172,28 @@ export function findUnbackedManifestRoutes(
     }));
 }
 
+// Output paths to rewrite so a directory whose only page is its own index.md is
+// written as a flat page (x/index.md -> x.md), which Fumadocs makes a page node
+// rather than a folder with no children. Same route; the root index never moves.
+export function flattenLoneIndexPages(outRels: string[]): Map<string, string> {
+  // How many pages sit anywhere under each directory, counted in one pass.
+  const pagesUnder = new Map<string, number>();
+  for (const outRel of outRels) {
+    for (let i = outRel.indexOf("/"); i !== -1; i = outRel.indexOf("/", i + 1)) {
+      const dir = outRel.slice(0, i);
+      pagesUnder.set(dir, (pagesUnder.get(dir) ?? 0) + 1);
+    }
+  }
+  const flat = new Map<string, string>();
+  for (const outRel of outRels) {
+    const match = /^(.+)\/index\.md$/i.exec(outRel);
+    if (!match) continue;
+    const dir = match[1] as string;
+    if (pagesUnder.get(dir) === 1) flat.set(outRel, `${dir}.md`);
+  }
+  return flat;
+}
+
 // The files and subdirectories under each directory route to be written.
 export function buildDirModel(outRels: string[]): Map<string, DirEntry> {
   const dirModel = new Map<string, DirEntry>();

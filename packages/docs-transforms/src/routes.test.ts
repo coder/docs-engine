@@ -8,6 +8,7 @@ import {
   buildManifestModel,
   buildMeta,
   findUnbackedManifestRoutes,
+  flattenLoneIndexPages,
   manifestRoute,
   mapMdPath,
 } from "./routes.js";
@@ -291,4 +292,24 @@ test("buildManifestModel carries a node's state into manifestMeta and leaves it 
   assert.deepEqual(manifestMeta.get("gated")?.state, ["premium", "beta"]);
   assert.equal(manifestMeta.get("plain")?.state, undefined);
   assert.equal("state" in (manifestMeta.get("plain") ?? {}), false);
+});
+
+test("flattenLoneIndexPages flattens a directory whose only page is its index.md", () => {
+  const flat = flattenLoneIndexPages([
+    "index.md",
+    "admin/index.md",
+    "admin/users.md",
+    "admin/external-auth/index.md",
+    "install/index.md",
+    "install/other/index.md",
+    "install/kubernetes/index.md",
+    "install/kubernetes/eks/setup.md",
+  ]);
+  assert.deepEqual(
+    [...flat],
+    [
+      ["admin/external-auth/index.md", "admin/external-auth.md"],
+      ["install/other/index.md", "install/other.md"],
+    ],
+  );
 });

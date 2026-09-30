@@ -35,6 +35,7 @@ export {
   manifestRoute,
   buildManifestModel,
   findUnbackedManifestRoutes,
+  flattenLoneIndexPages,
   buildDirModel,
   buildMeta,
 } from "./routes.js";
