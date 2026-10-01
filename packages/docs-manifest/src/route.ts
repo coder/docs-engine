@@ -1,5 +1,5 @@
 import type { Manifest } from "./items.js";
-import { normalizeConfiguredBasePath } from "./path-safety.js";
+import { isUnsafePathSegment, normalizeConfiguredBasePath } from "./path-safety.js";
 import { isLineSegment, parseVersionSegment, storedVersionSegment } from "./version-segment.js";
 
 export const VERSION_SIGIL = "@";
@@ -62,11 +62,12 @@ export function resolveRoute(
   const mainlineLine = manifest.mainline ? manifest.lines.get(manifest.mainline) : undefined;
 
   const firstSlash = relative.indexOf("/", 1);
-  const firstSegment = decodeSegment(
-    firstSlash === -1 ? relative.slice(1) : relative.slice(1, firstSlash),
-  );
+  const rawFirstSegment = firstSlash === -1 ? relative.slice(1) : relative.slice(1, firstSlash);
+  const firstSegment = decodeSegment(rawFirstSegment);
 
   const parsed = parseVersionSegment(firstSegment, manifest);
+  // The forwarded path drops the raw segment, so serveArchive's unsafe-segment check never sees it.
+  if (parsed && isUnsafePathSegment(rawFirstSegment)) return null;
   if (!parsed) {
     if (firstSegment.startsWith(VERSION_SIGIL) || isLineSegment(firstSegment)) return null;
     if (!mainlineLine) return null;

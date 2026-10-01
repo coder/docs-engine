@@ -329,12 +329,10 @@ test("encoded tricks in a version segment never resolve outside a version's own 
   assert.equal(resolveRoute("/beta-docs/@release%2F..%2F2.36/admin/", manifest, BASE), null);
   assert.equal(resolveRoute("/beta-docs/@release%2F2.36%2F../admin/", manifest, BASE), null);
   assert.equal(resolveRoute("/beta-docs/@v2.36%2F..%2F2.36.4/", manifest, BASE), null);
-  // A percent-encoded version segment decodes to the same version, and the
-  // forwarded path carries the stored segment, never the encoded one.
-  assert.deepEqual(
-    resolveRoute("/beta-docs/v2%2E36/admin/", manifest, BASE)?.path,
-    "/beta-docs/@2.36/admin/",
-  );
+  // A version segment that is unsafe as written is rejected, though it decodes to a known id.
+  for (const segment of ["v2%2E36", "%402%2E36", "@2%2e36", "@v2%2E36.4"]) {
+    assert.equal(resolveRoute(`/beta-docs/${segment}/admin/`, manifest, BASE), null, segment);
+  }
   assert.equal(resolveRoute("/beta-docs/v2.36//evil.example/x", manifest, BASE), null);
   assert.equal(resolveRoute("/beta-docs/@v2.36//evil.example/x", manifest, BASE), null);
 });
