@@ -19,6 +19,10 @@ export const DEFAULT_PAGES = [
   "/authoring/states",
 ];
 export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables"];
+// The search dialog is scanned open on this page, with a query the fixture corpus matches.
+export const SEARCH_PAGE = "/";
+export const SEARCH_QUERY = "code";
+export const SEARCH_LABEL = `${SEARCH_PAGE}#search`;
 export const MODES = ["light", "dark"];
 export const MOBILE_MODES = MODES.map((mode) => `mobile-${mode}`);
 export const MOBILE_VIEWPORT = { width: 390, height: 844 };

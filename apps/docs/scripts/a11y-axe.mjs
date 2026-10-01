@@ -8,6 +8,9 @@ import {
   MOBILE_MODES,
   MOBILE_VIEWPORT,
   MODES,
+  SEARCH_LABEL,
+  SEARCH_PAGE,
+  SEARCH_QUERY,
   WCAG_TAGS,
   applyAllowlist,
   colorSchemeOf,
@@ -32,7 +35,32 @@ async function loadAxeSource(explicit) {
   }
 }
 
-async function scan({ browser, base, page: pagePath, mode, axeSource }) {
+// axe samples colours as drawn, so wait out the dialog's open animation and row transitions.
+const settle = (page) =>
+  page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => a.effect?.getTiming().iterations === Infinity || a.playState === "finished"),
+  );
+
+// Opens the search dialog and selects a result whose text carries a match highlight.
+async function openSearchWithMatch(page) {
+  await page.keyboard.press("Control+k");
+  const input = page.locator('[role="dialog"] input');
+  await input.waitFor();
+  await settle(page);
+  await input.fill(SEARCH_QUERY);
+  const options = page.locator('[role="option"]');
+  await options.first().waitFor();
+  const selected = page.locator('[role="option"][aria-selected="true"]');
+  for (let i = 0, n = await options.count(); i < n; i++) {
+    if ((await selected.locator(".text-fd-primary").count()) > 0) return settle(page);
+    await page.keyboard.press("ArrowDown");
+  }
+  throw new Error(`No search result for "${SEARCH_QUERY}" has a match highlight`);
+}
+
+async function scan({ browser, base, page: pagePath, mode, axeSource, search = false }) {
   const scheme = colorSchemeOf(mode);
   const mobile = MOBILE_MODES.includes(mode)
     ? { viewport: MOBILE_VIEWPORT, isMobile: true, hasTouch: true, deviceScaleFactor: 3 }
@@ -45,13 +73,14 @@ async function scan({ browser, base, page: pagePath, mode, axeSource }) {
     const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
     if (dark !== (scheme === "dark")) throw new Error(`${pagePath} did not render in ${mode} mode`);
     await page.addScriptTag({ content: axeSource });
+    if (search) await openSearchWithMatch(page);
     const results = await page.evaluate(
       (tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }),
       [...WCAG_TAGS, ...BEST_PRACTICE_TAGS],
     );
     return results.violations.map((v) => ({
       mode,
-      page: pagePath,
+      page: search ? SEARCH_LABEL : pagePath,
       rule: v.id,
       impact: v.impact,
       help: v.help,
@@ -79,6 +108,7 @@ async function main() {
   const runs = [
     ...options.pages.flatMap((page) => MODES.map((mode) => ({ page, mode }))),
     ...mobilePages.flatMap((page) => MOBILE_MODES.map((mode) => ({ page, mode }))),
+    ...[...MODES, ...MOBILE_MODES].map((mode) => ({ page: SEARCH_PAGE, mode, search: true })),
   ];
   const found = [];
   try {
@@ -106,7 +136,7 @@ async function main() {
   }
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
   console.log(
-    `\n${runs.length} scans (${options.pages.length} pages x ${MODES.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px): ` +
+    `\n${runs.length} scans (${options.pages.length} pages x ${MODES.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, and the open search dialog in all ${MODES.length + MOBILE_MODES.length}): ` +
       `${violations.length} WCAG rule violations, ${allowed.length} allowlisted, ${failures.length} new; ` +
       `${bestPractice.length} best-practice findings (reported, not failing).`,
   );

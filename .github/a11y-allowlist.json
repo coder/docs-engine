@@ -1,4 +1,12 @@
 [
+  "tracked-search-listbox axe dark /#search aria-required-children",
+  "tracked-search-listbox axe dark /#search scrollable-region-focusable",
+  "tracked-search-listbox axe light /#search aria-required-children",
+  "tracked-search-listbox axe light /#search scrollable-region-focusable",
+  "tracked-search-listbox axe mobile-dark /#search aria-required-children",
+  "tracked-search-listbox axe mobile-dark /#search scrollable-region-focusable",
+  "tracked-search-listbox axe mobile-light /#search aria-required-children",
+  "tracked-search-listbox axe mobile-light /#search scrollable-region-focusable",
   "tracked-table-scroll-focus axe dark /authoring/tables scrollable-region-focusable",
   "tracked-table-scroll-focus axe light /authoring/tables scrollable-region-focusable",
   "tracked-table-scroll-focus axe mobile-dark /authoring/tables scrollable-region-focusable",
