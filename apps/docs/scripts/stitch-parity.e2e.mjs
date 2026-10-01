@@ -238,11 +238,13 @@ test(
     // The raw-HTML boolean attributes must reach the static markup through
     // the whole pipeline (sanitizer, MDX components, static render): browsers
     // autoplay only a muted video, and React did not serialise `muted` in
-    // older server renderers.
+    // older server renderers. Autoplay itself starts after mount, and only
+    // when motion is not reduced, so the static markup must not carry it.
     const videoTag = /<video[^>]*>/.exec(users)?.[0] ?? "";
-    for (const attr of ["autoplay", "muted", "playsinline", "loop", "controls"]) {
+    for (const attr of ["muted", "playsinline", "loop", "controls"]) {
       assert.match(videoTag, new RegExp(`\\b${attr}=""`, "i"), `<video> keeps ${attr}`);
     }
+    assert.doesNotMatch(videoTag, /\bautoplay\b/i, "<video> leaves autoplay to the client");
 
     // Every /_next/static/... reference in the stitched HTML must resolve to
     // a real file in out/: unionInto's byte-identity check keeps a same-named
