@@ -9,5 +9,6 @@ Pages in this section:
 - [Tabs](./tabs.md)
 - [Code blocks](./code.md)
 - [Tables](./tables.md)
+- [Release schedule](./releases.md)
 - [Callouts](./callouts.md)
 - [Feature states](./states.md)

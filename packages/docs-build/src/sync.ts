@@ -18,6 +18,7 @@ import {
   normalizeFences,
   normalizeStepHeadings,
   rewriteContent,
+  rewriteLegacyReleaseCalendar,
   scanHtmlContent,
   selfCloseVoidElements,
   stripHtmlComments,
@@ -644,7 +645,9 @@ export async function syncDocSource(
     // preserves line count, so extractTitle's frontmatter/H1 indices below stay
     // valid and a reported unclosed-comment line refers to the source file the
     // author edits, not an internal post-strip body.
-    const stripped = stripHtmlComments(raw);
+    // The legacy release calendar is delimited by comments, so it becomes the
+    // releases-table marker before they are stripped.
+    const stripped = stripHtmlComments(rewriteLegacyReleaseCalendar(raw));
     if (stripped.unclosedCommentLine !== null) {
       issues.unclosedComments.push(locate(stripped.unclosedCommentLine));
     }

@@ -1,5 +1,5 @@
 import type { DocVersion } from "@coder/docs-config";
-import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
+import { parseReleaseSchedule, STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import {
   coderPageSchema,
@@ -8,7 +8,15 @@ import {
 } from "@coder/docs-transforms/mdx-config";
 import { applyMdxPreset, defineConfig, defineDocs } from "fumadocs-mdx/config";
 import imageSizes from "./.generated/image-sizes.json" with { type: "json" };
+import releaseScheduleJson from "./.generated/release-schedule.json" with { type: "json" };
 import { versions } from "./lib/versions";
+import { normalizeBasePath } from "./scripts/single-version.mjs";
+
+// The sync writes null when GitHub could not be reached; the Releases page
+// then renders its authored fallback.
+const releaseSchedule =
+  releaseScheduleJson === null ? null : parseReleaseSchedule(releaseScheduleJson);
+const releaseScheduleUrl = `${normalizeBasePath(process.env.DOCS_BASE_PATH)}/releases.json`;
 
 // The prefix the two links the MDX pipeline injects (the licensing link in the
 // default premium callout, the feature-stages link on an experimental block)
@@ -31,6 +39,8 @@ const coderMdxOptionsFor = (version: DocVersion | undefined) =>
     renderContext: STATIC_DOCS_RENDER_CONTEXT,
     linkPrefix: versionLinkPrefix(version),
     imageSizes,
+    releaseSchedule,
+    releaseScheduleUrl,
   });
 
 // One collection per version slot, positionally matching lib/versions.ts

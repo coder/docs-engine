@@ -14,7 +14,7 @@
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { syncDocSource } from "@coder/docs-build";
+import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { assertDeployHasCorpus, githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
 
@@ -64,6 +64,14 @@ await writeFile(
   path.join(appDir, ".generated", "image-sizes.json"),
   `${JSON.stringify(result.imageSizes)}\n`,
 );
+// The export ships the schedule as of its build, with no refresh; the fixture
+// corpus has no Releases page and needs no network.
+const schedule = await writeReleaseSchedule({
+  outFile: path.join(appDir, ".generated", "release-schedule.json"),
+  token: process.env.DOCS_GITHUB_TOKEN || undefined,
+  schedule: process.env.DOCS_ROOT || process.env.DOCS_REPO ? undefined : null,
+});
+console.log(`[sync] release schedule: ${schedule ? schedule.generatedAt : "unavailable"}`);
 console.log(
   `[sync] ${result.pagesWritten} pages, ${result.metaFilesWritten} meta files, ${result.imagesCopied} images (${result.skippedNonManifest} non-manifest files skipped)`,
 );

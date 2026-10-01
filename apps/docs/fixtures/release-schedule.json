@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-30T12:00:00.000Z",
+  "rows": [
+    {
+      "minor": "2.29",
+      "status": "extended",
+      "esr": true,
+      "releasedAt": "2025-12-02T20:52:09Z",
+      "firstTag": "v2.29.0",
+      "latestTag": "v2.29.19"
+    },
+    {
+      "minor": "2.32",
+      "status": "unsupported",
+      "esr": false,
+      "releasedAt": "2026-04-14T17:55:47Z",
+      "firstTag": "v2.32.0",
+      "latestTag": "v2.32.10"
+    },
+    {
+      "minor": "2.33",
+      "status": "unsupported",
+      "esr": false,
+      "releasedAt": "2026-05-05T22:09:11Z",
+      "firstTag": "v2.33.0",
+      "latestTag": "v2.33.11"
+    },
+    {
+      "minor": "2.34",
+      "status": "extended",
+      "esr": true,
+      "releasedAt": "2026-06-02T19:34:23Z",
+      "firstTag": "v2.34.0",
+      "latestTag": "v2.34.11"
+    },
+    {
+      "minor": "2.35",
+      "status": "security",
+      "esr": false,
+      "releasedAt": "2026-07-07T19:16:29Z",
+      "firstTag": "v2.35.1",
+      "latestTag": "v2.35.8"
+    },
+    {
+      "minor": "2.36",
+      "status": "stable",
+      "esr": false,
+      "releasedAt": "2026-08-04T10:36:41Z",
+      "firstTag": "v2.36.0",
+      "latestTag": "v2.36.6"
+    },
+    {
+      "minor": "2.37",
+      "status": "mainline",
+      "esr": false,
+      "releasedAt": "2026-09-01T09:11:24Z",
+      "firstTag": "v2.37.0",
+      "latestTag": "v2.37.3"
+    },
+    {
+      "minor": "2.38",
+      "status": "unreleased",
+      "esr": false,
+      "releasedAt": null,
+      "firstTag": null,
+      "latestTag": null
+    }
+  ]
+}

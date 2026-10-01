@@ -14,6 +14,7 @@ export const DEFAULT_PAGES = [
   "/authoring/tabs",
   "/authoring/code",
   "/authoring/tables",
+  "/authoring/releases",
   "/authoring/callouts",
   "/authoring/states",
 ];

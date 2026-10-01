@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { createMDX } from "fumadocs-mdx/next";
 import { keyMdxLoaders, mdxPipelineDigest } from "./scripts/mdx-cache-key.mjs";
+import { releaseSchedulePath } from "./scripts/sync-helpers.mjs";
 import {
   normalizeBasePath,
   singleVersionFromEnv,
@@ -32,6 +33,7 @@ const single = singleVersionFromEnv(process.env);
 const assetPrefix = single ? versionAssetPrefix(single, basePath) : basePath || undefined;
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+const appDir = fileURLToPath(new URL(".", import.meta.url));
 
 // Keys the Turbopack MDX loaders only; see mdx-cache-key.mjs for why webpack isn't covered.
 export default keyMdxLoaders(
@@ -46,5 +48,5 @@ export default keyMdxLoaders(
     ...(basePath ? { basePath } : {}),
     ...(assetPrefix ? { assetPrefix } : {}),
   }),
-  await mdxPipelineDigest(repoRoot),
+  await mdxPipelineDigest(repoRoot, [releaseSchedulePath(appDir)]),
 );
