@@ -172,6 +172,16 @@ samp {
   background-color: var(--color-fd-foreground);
 }
 
+/*
+ * The highlighted row in the search dialog paints bg-fd-accent. Fumadocs' match
+ * highlight (text-fd-primary underline) is 4.07:1 on it in the light theme, so
+ * the match takes the row's own text color, keeping its underline and a heavier weight.
+ */
+[role="option"][aria-selected="true"] .text-fd-primary {
+  color: var(--color-fd-accent-foreground);
+  font-weight: 600;
+}
+
 /* Split folder rows (docs-next sidebar-folder.tsx); hover styles skip touch so a tap leaves none. */
 @media (hover: hover) {
   :is([data-folder-row]:has(> [data-folder-link]:hover), [data-folder-trigger]:hover) {
