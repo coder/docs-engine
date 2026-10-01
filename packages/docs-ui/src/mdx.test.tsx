@@ -180,7 +180,9 @@ test("video: prefixes src and poster with the base path, keeps flags, and drops 
   assert.ok(video && source && track, "video, source, and track all render");
   assert.equal(video.getAttribute("poster"), "/beta-docs/images/poster.png");
   // Raw-HTML boolean attributes arrive as "" and must still switch the flag on.
-  assert.ok(video.hasAttribute("autoplay"));
+  // Autoplay is started after mount (see local-video.test.tsx), never in the markup.
+  assert.ok(!video.hasAttribute("autoplay"));
+  assert.ok(video.hasAttribute("controls"), "controls are on even though the source had none");
   assert.ok(video.hasAttribute("playsinline"));
   assert.ok(video.hasAttribute("loop"));
   // Browsers only autoplay a muted video, so `muted` must reach the markup.
