@@ -70,8 +70,9 @@ test("a mainline that names a missing line resolves to null rather than a wrong 
   assert.equal(resolveRoute("/admin/", dangling), null);
 });
 
-test("percent-encoded ids are decoded before matching", () => {
-  assert.equal(resolveRoute("/%402.36/admin/", manifest)?.versionId, "2.36");
+test("a percent-encoded version segment does not serve a version", () => {
+  assert.equal(resolveRoute("/%402.36/admin/", manifest), null);
+  assert.equal(resolveRoute("/@2.36/admin/", manifest)?.versionId, "2.36");
 });
 
 test("an undecodable first segment falls back to the mainline deployment unchanged", () => {
@@ -332,6 +333,14 @@ test("encoded tricks in a version segment never resolve outside a version's own 
   // A version segment that is unsafe as written is rejected, though it decodes to a known id.
   for (const segment of ["v2%2E36", "%402%2E36", "@2%2e36", "@v2%2E36.4"]) {
     assert.equal(resolveRoute(`/beta-docs/${segment}/admin/`, manifest, BASE), null, segment);
+  }
+  // So is an encoded alias with no encoded dot or separator: only a literally written version serves.
+  for (const segment of ["%40main", "%402.36", "%762.36", "v%32.36", "%40v2.36.4"]) {
+    assert.equal(resolveRoute(`/beta-docs/${segment}/admin/`, manifest, BASE), null, segment);
+  }
+  // Ordinary encoded page paths are not version segments and still resolve.
+  for (const path of ["caf%C3%A9/", "50%25off/", "v2.36/caf%C3%A9/"]) {
+    assert.notEqual(resolveRoute(`/beta-docs/${path}`, manifest, BASE), null, path);
   }
   assert.equal(resolveRoute("/beta-docs/v2.36//evil.example/x", manifest, BASE), null);
   assert.equal(resolveRoute("/beta-docs/@v2.36//evil.example/x", manifest, BASE), null);

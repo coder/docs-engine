@@ -66,8 +66,10 @@ export function resolveRoute(
   const firstSegment = decodeSegment(rawFirstSegment);
 
   const parsed = parseVersionSegment(firstSegment, manifest);
-  // The forwarded path drops the raw segment, so serveArchive's unsafe-segment check never sees it.
-  if (parsed && isUnsafePathSegment(rawFirstSegment)) return null;
+  // Only a version written literally serves; the forwarded path drops the raw segment, so later checks never see it.
+  if (parsed && (rawFirstSegment !== firstSegment || isUnsafePathSegment(rawFirstSegment))) {
+    return null;
+  }
   if (!parsed) {
     if (firstSegment.startsWith(VERSION_SIGIL) || isLineSegment(firstSegment)) return null;
     if (!mainlineLine) return null;

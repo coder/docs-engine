@@ -184,6 +184,10 @@ test("encoded tricks in the version segment never read outside a version's own o
     "/v2%2E38/get-started/",
     "/%402%2E38/get-started/",
     "/@v2%2E38.1/get-started/",
+    "/%40main/get-started/",
+    "/%762.38/get-started/",
+    "/v%32.38/get-started/",
+    "/%40v2.38.1/get-started/",
   ]) {
     const { response, calls } = await fetchPath(path);
     assert.equal(response.status, 404, path);
