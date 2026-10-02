@@ -227,12 +227,15 @@ test("sitePagePath serves the mainline at the root and other lines under @id", (
 
 test("versionFormPaths lists every version prefix the classic site accepts for a line", () => {
   assert.deepEqual(versionFormPaths({ id: "2.36", tag: "2.36.6" }, "admin"), [
-    "/v2.36/admin",
-    "/@v2.36/admin",
-    "/@v2.36.6/admin",
-    "/@release%2F2.36/admin",
+    { path: "/v2.36/admin", kind: "version-url-form" },
+    { path: "/@v2.36/admin", kind: "version-url-form-classic" },
+    { path: "/@v2.36.6/admin", kind: "version-url-form" },
+    { path: "/@release%2F2.36/admin", kind: "version-url-form-classic" },
   ]);
-  assert.deepEqual(versionFormPaths({ id: "2.36" }, ""), ["/v2.36", "/@v2.36", "/@release%2F2.36"]);
+  assert.deepEqual(
+    versionFormPaths({ id: "2.36" }, "").map((form) => form.path),
+    ["/v2.36", "/@v2.36", "/@release%2F2.36"],
+  );
 });
 
 test("applyApprovals separates approved deltas and reports stale approvals", () => {

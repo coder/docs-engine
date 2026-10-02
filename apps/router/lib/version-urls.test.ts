@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  DEV_KEY,
+  type ManifestReader,
+  lineKey,
+  parseManifestItems,
+  tagKey,
+} from "@coder/docs-manifest";
+import { createArchiveHandler } from "./archive-handler.js";
+
+const STORE = "https://abc123.private.blob.vercel-storage.com";
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const prefix = (id: string) => `versions/${id}/${SHA}`;
+const published = { sha: SHA, publishedAt: "2026-09-30T10:00:00Z" };
+
+const manifest = parseManifestItems({
+  [lineKey("2.37")]: {
+    ...published,
+    id: "2.37",
+    label: "v2.37",
+    ref: "release/2.37",
+    deployment: `${STORE}/${prefix("2.37")}`,
+  },
+  [lineKey("2.38")]: {
+    ...published,
+    id: "2.38",
+    label: "v2.38",
+    ref: "release/2.38",
+    deployment: `${STORE}/${prefix("2.38")}`,
+  },
+  [tagKey("2.38.1")]: {
+    ...published,
+    id: "2.38.1",
+    line: "2.38",
+    ref: "v2.38.1",
+    deployment: `${STORE}/${prefix("2.38.1")}`,
+  },
+  [DEV_KEY]: { ...published, id: "main", ref: "main", deployment: `${STORE}/${prefix("main")}` },
+  mainline: "2.37",
+});
+const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
+
+// The archives as they are stored today: the mainline at the base path, every
+// other version under its `@<id>` segment.
+const pages: Record<string, string> = {
+  [`${prefix("2.37")}/beta-docs/get-started/index.html`]: "2.37 get-started",
+  [`${prefix("2.37")}/beta-docs/index.html`]: "2.37 home",
+  [`${prefix("2.37")}/beta-docs/_not-found/index.html`]: "2.37 not found",
+  [`${prefix("2.38")}/beta-docs/@2.38/get-started/index.html`]: "2.38 get-started",
+  [`${prefix("2.38")}/beta-docs/@2.38/index.html`]: "2.38 home",
+  [`${prefix("2.38")}/beta-docs/@2.38/_next/static/chunks/a.js`]: "2.38 chunk",
+  [`${prefix("2.38")}/beta-docs/_not-found/index.html`]: "2.38 not found",
+  [`${prefix("2.38.1")}/beta-docs/@2.38.1/get-started/index.html`]: "2.38.1 get-started",
+  [`${prefix("main")}/beta-docs/@main/get-started/index.html`]: "main get-started",
+};
+
+function handler() {
+  const calls: string[] = [];
+  const get = async (pathname: string) => {
+    calls.push(pathname);
+    const body = pages[pathname];
+    if (body === undefined) return null;
+    const contentType = pathname.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8";
+    return {
+      statusCode: 200,
+      stream: new Blob([body]).stream(),
+      blob: { contentType, etag: '"e"', size: body.length },
+    };
+  };
+  const serve = createArchiveHandler({
+    getReader: () => reader,
+    get: () => get as never,
+    basePath: "/beta-docs",
+  });
+  return { serve, calls };
+}
+
+async function fetchPath(path: string) {
+  const { serve, calls } = handler();
+  const response = await serve(
+    new Request(`https://docs.example/beta-docs${path}`, { redirect: "manual" }),
+  );
+  return { response, body: await response.text(), calls };
+}
+
+test("the mainline serves the same page at its v-prefix and at the root, with no redirect", async () => {
+  for (const path of ["/get-started/", "/v2.37/get-started/", "/v2.37/get-started"]) {
+    const { response, body } = await fetchPath(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.has("location"), false, path);
+    assert.equal(body, "2.37 get-started", path);
+  }
+  for (const path of ["/v2.37/", "/v2.37"]) {
+    const { response, body } = await fetchPath(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(body, "2.37 home", path);
+  }
+});
+
+test("a line, a tag, and main serve in canonical form from today's @<id> objects", async () => {
+  const cases: Array<[string, string]> = [
+    ["/v2.38/get-started/", "2.38 get-started"],
+    ["/v2.38/get-started", "2.38 get-started"],
+    ["/v2.38", "2.38 home"],
+    ["/v2.38/", "2.38 home"],
+    ["/v2.38/_next/static/chunks/a.js", "2.38 chunk"],
+    ["/@v2.38.1/get-started/", "2.38.1 get-started"],
+    ["/@main/get-started/", "main get-started"],
+  ];
+  for (const [path, expected] of cases) {
+    const { response, body } = await fetchPath(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.has("location"), false, path);
+    assert.equal(body, expected, path);
+  }
+});
+
+test("a canonical asset path keeps the immutable rule the @<id> path gets", async () => {
+  const canonical = (await fetchPath("/v2.38/_next/static/chunks/a.js")).response;
+  const old = (await fetchPath("/@2.38/_next/static/chunks/a.js")).response;
+  assert.equal(canonical.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  assert.equal(canonical.headers.get("cache-control"), old.headers.get("cache-control"));
+});
+
+test("beta's old @<id> forms keep serving, since published pages still link to them", async () => {
+  const cases: Array<[string, string]> = [
+    ["/@2.38/get-started/", "2.38 get-started"],
+    ["/@2.38.1/get-started/", "2.38.1 get-started"],
+    ["/@2.37/get-started/", "2.37 get-started"],
+  ];
+  for (const [path, expected] of cases) {
+    const { response, body } = await fetchPath(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(body, expected, path);
+  }
+});
+
+test("the classic-only forms get the not-found page, with no redirect", async () => {
+  for (const path of [
+    "/@v2.38/get-started/",
+    "/@v2.37/get-started/",
+    "/@release%2F2.38/get-started/",
+    "/@release%2f2.37/get-started/?x=1",
+  ]) {
+    const { response, body } = await fetchPath(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.has("location"), false, path);
+    assert.equal(body, "2.37 not found", path);
+  }
+});
+
+test("an unknown version in any form gets the mainline's not-found page", async () => {
+  for (const path of [
+    "/v2.99/get-started/",
+    "/v2.99",
+    "/@v2.99.1/get-started/",
+    "/@v2.38.9/get-started/",
+    "/@2.99/get-started/",
+    "/@2.38.9/get-started/",
+    "/@release%2F2.99/get-started/",
+  ]) {
+    const { response, body, calls } = await fetchPath(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(body, "2.37 not found", path);
+    assert.deepEqual(calls, [`${prefix("2.37")}/beta-docs/_not-found/index.html`], path);
+  }
+});
+
+test("a missing page under a canonical version gets that version's own not-found page", async () => {
+  const { response, body } = await fetchPath("/v2.38/no-such-page/");
+  assert.equal(response.status, 404);
+  assert.equal(body, "2.38 not found");
+});
+
+test("encoded tricks in the version segment never read outside a version's own objects", async () => {
+  for (const path of [
+    "/v2.38%2F../get-started/",
+    "/%2E%2E/get-started/",
+    "/v2.38/%2E%2E/%2E%2E/get-started/",
+    "/@v2.38.1%00/get-started/",
+    "/@release%2F..%2F2.38/get-started/",
+    "/@v2.38.1%2F..%2F..%2F2.38/get-started/",
+    "/v2%2E38/get-started/",
+    "/%402%2E38/get-started/",
+    "/@v2%2E38.1/get-started/",
+    "/%40main/get-started/",
+    "/%762.38/get-started/",
+    "/v%32.38/get-started/",
+    "/%40v2.38.1/get-started/",
+  ]) {
+    const { response, calls } = await fetchPath(path);
+    assert.equal(response.status, 404, path);
+    // Only a not-found page is read; no request path reaches the store.
+    for (const key of calls) assert.match(key, /\/beta-docs\/_not-found\/index\.html$/, path);
+  }
+  const protocolRelative = await fetchPath("/v2.38//evil.example/x");
+  assert.equal(protocolRelative.response.status, 404);
+});

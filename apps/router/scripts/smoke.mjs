@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Smoke-test a deployed router: /versions.json, the root, one versioned path,
-// an unknown version, and a missing page (both the docs site's not-found
+// the v/@v version URL forms, an unknown version, and a missing page (both the docs site's not-found
 // page). Usage:
 //   ROUTER_URL=https://coder-docs-router-....vercel.app \
 //   ROUTER_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs
@@ -89,6 +89,25 @@ if (other) {
   );
 } else {
   console.log("skip versioned path (only the mainline is published)");
+}
+
+// The version URL forms the classic site uses: v<line>, @v<tag>, and @main
+// serve, and so does the mainline at v<mainline>, with no redirect.
+const mainlineLine = document.lines.find((line) => line.root);
+const tag = document.tags?.[0];
+const canonical = [
+  ...(mainlineLine ? [`/v${mainlineLine.id}/`] : []),
+  ...(other ? [`/v${other.id}/`, `/v${other.id}`] : []),
+  ...(tag ? [`/@v${tag.id}/`] : []),
+  ...(document.development ? ["/@main/"] : []),
+];
+for (const path of canonical) {
+  const response = await fetch(`${base}${path}`, { headers, redirect: "manual" });
+  check(`${path} is 200`, response.status === 200, String(response.status));
+}
+for (const path of ["/v0.0/", "/@v0.0.0/"]) {
+  const response = await fetch(`${base}${path}`, { headers, redirect: "manual" });
+  check(`${path} (unknown version) is 404`, response.status === 404, String(response.status));
 }
 
 // A miss is the docs site's own not-found page, served from the mainline's

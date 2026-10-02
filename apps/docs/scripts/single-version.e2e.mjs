@@ -101,6 +101,11 @@ async function assertRoundTrip(out, { id, root }) {
     // The mainline is addressable by id as well as at the base path, and both
     // forms must land on the same (root-laid-out) keys.
     ...(root ? [`${BASE_PATH}/@${id}/`, `${BASE_PATH}/@${id}/admin/`] : []),
+    // The canonical line form lands on the keys the @<id> layout wrote.
+    `${BASE_PATH}/v${id}/`,
+    `${BASE_PATH}/v${id}`,
+    `${BASE_PATH}/v${id}/admin/`,
+    `${BASE_PATH}/v${id}/admin.md`,
   ];
   for (const requestPath of requestPaths) {
     const target = resolveRoute(requestPath, manifest, { basePath: BASE_PATH });

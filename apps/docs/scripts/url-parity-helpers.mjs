@@ -375,16 +375,23 @@ export function sitePagePath(line, mainline, slug) {
 /**
  * The version prefixes the classic site accepts for one line, applied to a
  * slug: the pretty `vX.Y` alias its sidebar links use, `@vX.Y`, the `@vX.Y.Z`
- * tag its version switcher links use, and the release branch.
+ * tag its version switcher links use, and the release branch. The `vX.Y` and
+ * `@vX.Y.Z` forms are this site's own and must resolve (`version-url-form`);
+ * `@vX.Y` and the release branch are a known gap until cutover
+ * (`version-url-form-classic`), reported without failing the run.
  *
  * @param {{ id: string; tag?: string }} line
  * @param {string} slug
+ * @returns {Array<{ path: string; kind: "version-url-form" | "version-url-form-classic" }>}
  */
 export function versionFormPaths(line, slug) {
-  const prefixes = [`v${line.id}`, `@v${line.id}`];
-  if (line.tag) prefixes.push(`@v${line.tag}`);
-  prefixes.push(`@release%2F${line.id}`);
-  return prefixes.map((prefix) => `/${prefix}${slug ? `/${slug}` : ""}`);
+  const forms = [
+    { prefix: `v${line.id}`, kind: "version-url-form" },
+    { prefix: `@v${line.id}`, kind: "version-url-form-classic" },
+  ];
+  if (line.tag) forms.push({ prefix: `@v${line.tag}`, kind: "version-url-form" });
+  forms.push({ prefix: `@release%2F${line.id}`, kind: "version-url-form-classic" });
+  return forms.map(({ prefix, kind }) => ({ path: `/${prefix}${slug ? `/${slug}` : ""}`, kind }));
 }
 
 const approvalKey = (entry) => `${entry.kind}|${entry.url}|${entry.anchor ?? ""}`;

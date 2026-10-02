@@ -1,5 +1,6 @@
 import type { Manifest } from "./items.js";
-import { normalizeConfiguredBasePath } from "./path-safety.js";
+import { isUnsafePathSegment, normalizeConfiguredBasePath } from "./path-safety.js";
+import { isLineSegment, parseVersionSegment, storedVersionSegment } from "./version-segment.js";
 
 export const VERSION_SIGIL = "@";
 
@@ -61,11 +62,16 @@ export function resolveRoute(
   const mainlineLine = manifest.mainline ? manifest.lines.get(manifest.mainline) : undefined;
 
   const firstSlash = relative.indexOf("/", 1);
-  const firstSegment = decodeSegment(
-    firstSlash === -1 ? relative.slice(1) : relative.slice(1, firstSlash),
-  );
+  const rawFirstSegment = firstSlash === -1 ? relative.slice(1) : relative.slice(1, firstSlash);
+  const firstSegment = decodeSegment(rawFirstSegment);
 
-  if (!firstSegment.startsWith(VERSION_SIGIL)) {
+  const parsed = parseVersionSegment(firstSegment, manifest);
+  // Only a version written literally serves; the forwarded path drops the raw segment, so later checks never see it.
+  if (parsed && (rawFirstSegment !== firstSegment || isUnsafePathSegment(rawFirstSegment))) {
+    return null;
+  }
+  if (!parsed) {
+    if (firstSegment.startsWith(VERSION_SIGIL) || isLineSegment(firstSegment)) return null;
     if (!mainlineLine) return null;
     return {
       deployment: mainlineLine.deployment,
@@ -74,21 +80,24 @@ export function resolveRoute(
     };
   }
 
-  const id = firstSegment.slice(VERSION_SIGIL.length);
-  if (id === "") return null;
-  const rest = firstSlash === -1 ? "/" : relative.slice(firstSlash);
-
-  if (mainlineLine && id === mainlineLine.id) {
+  const { kind, id } = parsed.version;
+  if (mainlineLine && kind === "line" && id === mainlineLine.id) {
+    const rest = firstSlash === -1 ? "/" : relative.slice(firstSlash);
     return { deployment: mainlineLine.deployment, path: `${basePath}${rest}`, versionId: id };
   }
-  const line = manifest.lines.get(id);
-  if (line) return { deployment: line.deployment, path: `${basePath}${relative}`, versionId: id };
-  const tag = manifest.tags.get(id);
-  if (tag) return { deployment: tag.deployment, path: `${basePath}${relative}`, versionId: id };
-  if (manifest.dev && id === manifest.dev.id) {
-    return { deployment: manifest.dev.deployment, path: `${basePath}${relative}`, versionId: id };
-  }
-  return null;
+  const item =
+    kind === "line"
+      ? manifest.lines.get(id)
+      : kind === "tag"
+        ? manifest.tags.get(id)
+        : manifest.dev;
+  if (!item) return null;
+  const rest = firstSlash === -1 ? "" : relative.slice(firstSlash);
+  return {
+    deployment: item.deployment,
+    path: `${basePath}/${storedVersionSegment(id)}${rest}`,
+    versionId: id,
+  };
 }
 
 export type ObjectPath = { kind: "object"; key: string };
@@ -114,14 +123,17 @@ export type ObjectPath = { kind: "object"; key: string };
  * (`slugSegment` in `@coder/docs-transforms` collapses every separator to a
  * dash), with one exception: a version segment (`@2.36`, `@2.36.4`) always
  * does, and a bare version root is a page, so a terminal segment that starts
- * with the version sigil is a page regardless of its dots.
+ * with the version sigil, or is a `v<major>.<minor>` line segment, is a page
+ * regardless of its dots.
  */
 export function objectPath(pathname: string): ObjectPath {
   if (pathname.endsWith("/")) return { kind: "object", key: `${pathname.slice(1)}index.html` };
   const segments = pathname.split("/");
   const last = segments[segments.length - 1] ?? "";
   const isSearchIndex = last === "search" && segments[segments.length - 2] === "api";
-  const isPage = !isSearchIndex && (last.startsWith(VERSION_SIGIL) || !last.includes("."));
+  const isPage =
+    !isSearchIndex &&
+    (last.startsWith(VERSION_SIGIL) || isLineSegment(last) || !last.includes("."));
   if (isPage) return { kind: "object", key: `${pathname.slice(1)}/index.html` };
   return { kind: "object", key: pathname.slice(1) };
 }

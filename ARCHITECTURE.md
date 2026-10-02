@@ -67,6 +67,7 @@ Preview deployments build only the latest version and `main`; production builds 
 
 The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced the stitched deployment: every version is built on its own and published to the archive, and the stitched `coder-docs` deployment is retired.
 `apps/router` serves the archive: a Next.js route handler that reads the manifest from Global Config through `@coder/docs-manifest`, answers each request from the archive prefix the manifest names for that version (assets included, so version builds carry their own `/@<id>` asset prefix), and serves `/versions.json`.
+The router accepts the classic site's version URL forms, `v2.38` for a line, `@v2.38.1` for a tag, and `@main`, and serves them from the `@<id>` segment the archives are stored under; the mainline answers at `v<mainline>` and at the base path alike, and beta's old `@2.38` and `@2.38.1` forms still serve (`versionSegment` and `parseVersionSegment` in `@coder/docs-manifest`).
 coder.com rewrites `/beta-docs` to the router.
 
 The publisher builds `apps/docs` in its single-version mode, selected by `DOCS_VERSION_*` environment variables, for one coder/coder ref at a time, synced from a sparse `docs/` checkout through `DOCS_ROOT` and built with a per-version Next `basePath`/`assetPrefix` under the configured `DOCS_BASE_PATH`, laid out as the exact URL tree the router serves (`apps/docs/README.md`, "Single-version builds and the publisher").
