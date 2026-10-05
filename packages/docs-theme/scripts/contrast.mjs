@@ -21,6 +21,7 @@ export const PAIRS = [
   { name: "popover text", fg: "popover-foreground", bg: "popover", kind: "text" },
   { name: "secondary text", fg: "secondary-foreground", bg: "secondary", kind: "text" },
   { name: "accent text", fg: "accent-foreground", bg: "accent", kind: "text" },
+  { name: "search match on selected row", fg: "accent-foreground", bg: "accent", kind: "text" },
   { name: "focus ring", fg: "ring", bg: "background", kind: "ui" },
   { name: "focus ring on card", fg: "ring", bg: "card", kind: "ui" },
   { name: "social icon", fg: "foreground", bg: "muted", kind: "ui" },

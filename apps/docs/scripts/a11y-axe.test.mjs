@@ -6,6 +6,9 @@ import { test } from "node:test";
 import {
   DEFAULT_MOBILE_PAGES,
   DEFAULT_PAGES,
+  SEARCH_LABEL,
+  SEARCH_PAGE,
+  SEARCH_QUERY,
   WCAG_TAGS,
   applyAllowlist,
   colorSchemeOf,
@@ -122,4 +125,16 @@ test("applyAllowlist accepts tracked entries, rejects ownerless ones, and checks
   assert.deepEqual(failures.map(idOf), ["axe dark /tabs aria-valid-attr-value"]);
   assert.equal(allowed.length, 2);
   assert.deepEqual(stale, ["pr-6 axe mobile-dark / region", "tracked-gone axe dark /tabs region"]);
+});
+
+test("the search dialog scan names a default page and gets its own allowlist label", () => {
+  assert.ok(DEFAULT_PAGES.includes(SEARCH_PAGE));
+  assert.notEqual(SEARCH_LABEL, SEARCH_PAGE);
+  assert.ok(SEARCH_QUERY.length > 0);
+  const { failures } = applyAllowlist(
+    [{ mode: "light", page: SEARCH_LABEL, rule: "color-contrast" }],
+    [`tracked-x axe light ${SEARCH_PAGE} color-contrast`],
+    DEFAULT_PAGES,
+  );
+  assert.equal(failures.length, 1);
 });
