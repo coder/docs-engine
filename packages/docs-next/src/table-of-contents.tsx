@@ -1,11 +1,11 @@
 "use client";
 
+import { prefersReducedMotion } from "@coder/docs-ui";
 import type { TOCItemType } from "fumadocs-core/toc";
 import { TOCScrollArea, useTOCItems } from "fumadocs-ui/components/toc";
 import { TOCEmpty } from "fumadocs-ui/components/toc/default";
 import type { TOCProps } from "fumadocs-ui/layouts/docs/page/slots/toc";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
-import { prefersReducedMotion } from "./display-preferences.js";
 import { TOC_NAV_LABEL } from "./toc.js";
 
 /**

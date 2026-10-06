@@ -1,18 +1,7 @@
 "use client";
 
 import { type VideoHTMLAttributes, useEffect, useRef } from "react";
-
-/**
- * Whether motion is reduced right now: the reader's stored choice from the
- * display settings panel (`data-motion` on the root) wins, else the system
- * setting. Mirrors `prefersReducedMotion` in `@coder/docs-next`.
- */
-function prefersReducedMotion(): boolean {
-  const stored = document.documentElement.getAttribute("data-motion");
-  if (stored === "reduced") return true;
-  if (stored === "full") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+import { prefersReducedMotion } from "./motion-preference.js";
 
 type VideoProps = Omit<VideoHTMLAttributes<HTMLVideoElement>, "autoPlay" | "controls"> & {
   autoPlay?: boolean;
