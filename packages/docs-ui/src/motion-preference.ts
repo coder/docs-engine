@@ -14,3 +14,15 @@ export function prefersReducedMotion(): boolean {
   if (stored === "full") return false;
   return window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
+
+/** Calls `listener` whenever the stored choice or the system setting may have changed; returns the unsubscribe. */
+export function onMotionPreferenceChange(listener: () => void): () => void {
+  const query = window.matchMedia(REDUCED_MOTION_QUERY);
+  query.addEventListener("change", listener);
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, { attributeFilter: [MOTION_PREFERENCE.attribute] });
+  return () => {
+    query.removeEventListener("change", listener);
+    observer.disconnect();
+  };
+}
