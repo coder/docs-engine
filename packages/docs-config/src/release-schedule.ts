@@ -5,9 +5,12 @@ import { z } from "zod";
  * line that is past its standard support window but still inside its ESR one;
  * an ESR line that still holds a standard channel keeps that channel and sets
  * `esr` instead.
+ * `pending` is a released minor above mainline that no channel has been
+ * promoted to yet.
  */
 export const RELEASE_STATUSES = [
   "mainline",
+  "pending",
   "stable",
   "security",
   "extended",
@@ -141,10 +144,12 @@ export interface BuildReleaseScheduleInput {
 /**
  * The release schedule: every ESR still inside its support window, the
  * unsupported minors below security support, security support, stable,
- * mainline, and the next minor, oldest first. Stable is the minor of GitHub's
- * latest release; mainline and security support are the released minor lines
- * either side of it, ordered by major then minor, so a new major's `.0`
- * follows the previous major's last minor.
+ * mainline, any released minors above mainline, and the next minor, oldest
+ * first. Stable is the minor of GitHub's latest release; mainline and security
+ * support are the released minor lines either side of it, ordered by major then
+ * minor, so a new major's `.0` follows the previous major's last minor.
+ * A released minor above mainline is `pending`: it exists, but no channel has
+ * been promoted to it yet, so it holds none.
  */
 export function buildReleaseSchedule(input: BuildReleaseScheduleInput): ReleaseSchedule {
   const lines = groupByMinor(input.releases);
@@ -159,11 +164,6 @@ export function buildReleaseSchedule(input: BuildReleaseScheduleInput): ReleaseS
   const stable = released.indexOf(stableKey);
   if (stable === -1) {
     throw new Error(`@coder/docs-config: latest release ${input.latestTag} is not in the list`);
-  }
-  if (released.length - 1 > stable + 1) {
-    throw new Error(
-      `@coder/docs-config: ${released.at(-1)} is released but stable is ${stableKey}; expected at most one minor above stable`,
-    );
   }
 
   const esrActive = (key: string): boolean => {
@@ -191,7 +191,8 @@ export function buildReleaseSchedule(input: BuildReleaseScheduleInput): ReleaseS
   }
   released.slice(oldest).forEach((key, offset) => {
     const position = oldest + offset - stable;
-    if (position === 1) rows.push(row(key, "mainline"));
+    if (position >= 2) rows.push(row(key, "pending"));
+    else if (position === 1) rows.push(row(key, "mainline"));
     else if (position === 0) rows.push(row(key, "stable"));
     else if (position === -1) rows.push(row(key, "security"));
     else rows.push(row(key, "unsupported"));
@@ -282,6 +283,7 @@ export async function fetchReleaseSchedule(
 
 const STATUS_LABELS: Record<ReleaseStatus, string> = {
   mainline: "Mainline",
+  pending: "Development",
   stable: "Stable",
   security: "Security Support",
   extended: "Extended Support Release",
