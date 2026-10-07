@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
-import type { AnchorHTMLAttributes, ElementType, ImgHTMLAttributes } from "react";
+import { type AnchorHTMLAttributes, type ElementType, type ImgHTMLAttributes, act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToFragment } from "../test/dom.js";
+import { stubMediaPlayback } from "../test/media.js";
 
 // fumadocs-ui's ImageZoom (pulled in by the MDX map below) imports a .css file,
 // which the Node test runner cannot load. Register a module hook that resolves
@@ -180,7 +182,9 @@ test("video: prefixes src and poster with the base path, keeps flags, and drops 
   assert.ok(video && source && track, "video, source, and track all render");
   assert.equal(video.getAttribute("poster"), "/beta-docs/images/poster.png");
   // Raw-HTML boolean attributes arrive as "" and must still switch the flag on.
-  assert.ok(video.hasAttribute("autoplay"));
+  // Autoplay is started after mount (see local-video.test.tsx), never in the markup.
+  assert.ok(!video.hasAttribute("autoplay"));
+  assert.ok(video.hasAttribute("controls"), "controls are on even though the source had none");
   assert.ok(video.hasAttribute("playsinline"));
   assert.ok(video.hasAttribute("loop"));
   // Browsers only autoplay a muted video, so `muted` must reach the markup.
@@ -198,6 +202,33 @@ test("video: prefixes src and poster with the base path, keeps flags, and drops 
   assert.equal(track.getAttribute("kind"), "captions");
   assert.equal(track.getAttribute("srclang"), "en");
   assert.ok(track.hasAttribute("default"));
+});
+
+// Mounted, because autoplay is started by an effect and never appears in the static markup.
+async function playsWhenMounted(autoPlay: string | undefined): Promise<number> {
+  const Video = getMDXComponents().video as ElementType;
+  const media = stubMediaPlayback();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(<Video src="/images/demo.mp4" autoPlay={autoPlay} muted="" />);
+    });
+    return media.plays;
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    media.restore();
+  }
+}
+
+test("video: a raw-HTML autoplay flag starts playback once mounted", async () => {
+  assert.equal(await playsWhenMounted(""), 1);
+});
+
+test("video: no autoplay flag means no playback once mounted", async () => {
+  assert.equal(await playsWhenMounted(undefined), 0);
 });
 
 test("source: prefixes every srcset candidate with the base path", () => {

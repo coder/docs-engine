@@ -18,6 +18,7 @@ import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js"
 import { Callout } from "./callout.js";
 import { Experimental, Premium, Var } from "./docs-context.js";
 import { ExternalLink } from "./external-link.js";
+import { LocalVideoPlayer } from "./local-video.js";
 import { OSTab } from "./os-tab.js";
 import { ReleasesTable } from "./releases-table.js";
 
@@ -221,12 +222,13 @@ function createDocsLink(InternalLink: ElementType) {
  * base-path prefix `LocalImg` applies, on `src` and `poster`, with the same
  * forwarded allowlist (mirroring the sanitizer's) instead of a blind spread.
  * The corpus writes screencasts as raw HTML, so these arrive as elements.
+ * Controls are always shown, and autoplay is left to `LocalVideoPlayer`,
+ * which skips it for readers who prefer reduced motion.
  */
 function createLocalVideo(assetBasePath: string) {
   return function LocalVideo({
     src,
     poster,
-    controls,
     width,
     height,
     loop,
@@ -238,12 +240,10 @@ function createLocalVideo(assetBasePath: string) {
     ...rest
   }: VideoHTMLAttributes<HTMLVideoElement>) {
     return (
-      // oxlint-disable-next-line jsx-a11y/media-has-caption -- caption <track>s arrive as children from the page source.
-      <video
+      <LocalVideoPlayer
         {...ariaProps(rest as Record<string, unknown>)}
         src={prefixAssetPath(src, assetBasePath)}
         poster={prefixAssetPath(poster, assetBasePath)}
-        controls={flag(controls)}
         width={width}
         height={height}
         loop={flag(loop)}
@@ -253,7 +253,7 @@ function createLocalVideo(assetBasePath: string) {
         preload={preload}
       >
         {children}
-      </video>
+      </LocalVideoPlayer>
     );
   };
 }

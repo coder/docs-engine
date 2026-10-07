@@ -1,3 +1,4 @@
+import { MOTION_PREFERENCE } from "@coder/docs-ui";
 import type { ReactElement } from "react";
 
 /** Stored under `storageKey`, mirrored onto `<html>` as `attribute`; absent means follow the system. */
@@ -7,11 +8,7 @@ export const DISPLAY_PREFERENCES = {
     attribute: "data-contrast",
     values: ["standard", "more"],
   },
-  motion: {
-    storageKey: "docs-motion",
-    attribute: "data-motion",
-    values: ["full", "reduced"],
-  },
+  motion: MOTION_PREFERENCE,
 } as const;
 
 export type DisplayPreference = keyof typeof DISPLAY_PREFERENCES;
@@ -29,14 +26,6 @@ export const DISPLAY_PREFERENCES_SCRIPT = `(function(){var d=document.documentEl
 export function DisplayPreferencesScript(): ReactElement {
   // oxlint-disable-next-line react/no-danger -- a fixed string built from the constants above
   return <script dangerouslySetInnerHTML={{ __html: DISPLAY_PREFERENCES_SCRIPT }} />;
-}
-
-/** Whether motion should be treated as reduced right now: a stored preference wins, else the system setting. */
-export function prefersReducedMotion(): boolean {
-  const stored = document.documentElement.getAttribute(DISPLAY_PREFERENCES.motion.attribute);
-  if (stored === "reduced") return true;
-  if (stored === "full") return false;
-  return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** A preference's choices as the panel offers them: "system" or one of its stored values. */

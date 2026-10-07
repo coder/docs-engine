@@ -27,6 +27,11 @@ export {
   PremiumNote,
 } from "./annotations.js";
 export { OSTab, detectOS } from "./os-tab.js";
+export {
+  MOTION_PREFERENCE,
+  onMotionPreferenceChange,
+  prefersReducedMotion,
+} from "./motion-preference.js";
 export { ExternalLink } from "./external-link.js";
 export { ReleasesTable, type ReleasesTableProps } from "./releases-table.js";
 export { CoderMark } from "./coder-mark.js";
