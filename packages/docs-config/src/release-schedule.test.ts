@@ -149,7 +149,121 @@ test("buildReleaseSchedule treats a new major's .0 as the minor after the last o
 test("buildReleaseSchedule refuses a latest release it cannot place", () => {
   assert.throws(() => schedule({ latestTag: "v2.36.0-rc.1" }), /not a vX\.Y\.Z tag/);
   assert.throws(() => schedule({ latestTag: "v2.99.0" }), /not in the list/);
-  assert.throws(() => schedule({ latestTag: "v2.35.8" }), /expected at most one minor above/);
+});
+
+// v2.38.0 shipped 2026-10-06 while GitHub's latest release was still v2.36.x.
+const V238 = ga("v2.38.0", "2026-10-06T14:29:14Z");
+const withV238 = [...(releases as GitHubRelease[]), V238];
+
+test("buildReleaseSchedule lists a minor above mainline as pending instead of throwing", () => {
+  assert.deepEqual(summary(schedule({ releases: withV238 })).slice(-4), [
+    ["2.36", "stable", false, "v2.36.0", "v2.36.6"],
+    ["2.37", "mainline", false, "v2.37.0", "v2.37.3"],
+    ["2.38", "pending", false, "v2.38.0", "v2.38.0"],
+    ["2.39", "unreleased", false, null, null],
+  ]);
+});
+
+test("buildReleaseSchedule keeps every released minor above mainline pending", () => {
+  const built = schedule({
+    releases: [...withV238, ga("v2.39.0", "2026-11-03T00:00:00Z")],
+  });
+  assert.deepEqual(
+    built.rows.slice(-5).map((r) => [r.minor, r.status]),
+    [
+      ["2.36", "stable"],
+      ["2.37", "mainline"],
+      ["2.38", "pending"],
+      ["2.39", "pending"],
+      ["2.40", "unreleased"],
+    ],
+  );
+});
+
+test("buildReleaseSchedule follows GitHub's latest release when it trails the newest minors", () => {
+  const built = schedule({ releases: withV238, latestTag: "v2.35.8" });
+  assert.deepEqual(
+    built.rows.slice(-5).map((r) => [r.minor, r.status]),
+    [
+      ["2.35", "stable"],
+      ["2.36", "mainline"],
+      ["2.37", "pending"],
+      ["2.38", "pending"],
+      ["2.39", "unreleased"],
+    ],
+  );
+});
+
+test("buildReleaseSchedule sorts a pending new major after the last minor", () => {
+  const built = buildReleaseSchedule({
+    releases: acrossMajors,
+    latestTag: "v2.40.0",
+    esrMinors: new Set(),
+    now: new Date("2027-04-10T00:00:00Z"),
+  });
+  assert.deepEqual(
+    built.rows.map((r) => [r.minor, r.status]),
+    [
+      ["2.39", "security"],
+      ["2.40", "stable"],
+      ["2.41", "mainline"],
+      ["3.0", "pending"],
+      ["3.1", "unreleased"],
+    ],
+  );
+});
+
+test("releaseScheduleDisplayRows labels a pending minor Development and keeps its date and tag", () => {
+  const expected = {
+    minor: "2.38",
+    releaseHref: "https://github.com/coder/coder/releases/tag/v2.38.0",
+    releaseDate: "October 06, 2026",
+    status: "Development",
+    latestTag: "v2.38.0",
+    latestHref: "https://github.com/coder/coder/releases/tag/v2.38.0",
+  };
+  const plain = releaseScheduleDisplayRows(schedule({ releases: withV238 }));
+  assert.deepEqual(
+    plain.find((r) => r.minor === "2.38"),
+    expected,
+  );
+  // An ESR-listed pending minor never reads "Development (ESR)": only a channel line does.
+  const esr = releaseScheduleDisplayRows(
+    schedule({ releases: withV238, esrMinors: new Set(["2.38"]) }),
+  );
+  assert.deepEqual(
+    esr.find((r) => r.minor === "2.38"),
+    expected,
+  );
+});
+
+test("parseReleaseSchedule accepts a built schedule that has a pending row", () => {
+  const built = schedule({ releases: withV238 });
+  assert.ok(built.rows.some((r) => r.status === "pending"));
+  assert.deepEqual(parseReleaseSchedule(JSON.parse(JSON.stringify(built))), built);
+});
+
+test("buildReleaseSchedule ignores a draft or pre-release of the next minor", () => {
+  const draftAndRc: GitHubRelease[] = [
+    ...(releases as GitHubRelease[]),
+    {
+      tag_name: "v2.38.0-rc.1",
+      published_at: "2026-09-24T00:00:00Z",
+      draft: false,
+      prerelease: true,
+    },
+    { tag_name: "v2.38.0", published_at: null, draft: true, prerelease: false },
+  ];
+  const built = schedule({ releases: draftAndRc });
+  assert.ok(!built.rows.some((r) => r.status === "pending"));
+  assert.deepEqual(built.rows.at(-1), {
+    minor: "2.38",
+    status: "unreleased",
+    esr: false,
+    releasedAt: null,
+    firstTag: null,
+    latestTag: null,
+  });
 });
 
 test("parseEsrVersions reads the file coder/coder ships and rejects a malformed line", () => {
