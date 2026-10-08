@@ -1,9 +1,11 @@
+import { VERSION_SIGIL, versionSegment } from "@coder/docs-manifest/version-segment";
 import rehypeRaw from "rehype-raw";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
+import { documentOf } from "./html-dom.mjs";
 
 /**
  * The classic site's route for a manifest path (coder.com's
@@ -89,8 +91,6 @@ export async function classicAnchorIds(markdown) {
   return ids;
 }
 
-const ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", "#39": "'", "#x27": "'" };
-
 /**
  * Every element id in a rendered page: a fragment resolves to any of them.
  *
@@ -98,12 +98,7 @@ const ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", "#39": "'",
  * @returns {Set<string>}
  */
 export function pageIds(html) {
-  const ids = new Set();
-  for (const match of html.matchAll(/\sid\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    const raw = match[1] ?? match[2] ?? "";
-    ids.add(raw.replace(/&(amp|quot|apos|lt|gt|#39|#x27);/g, (_, name) => ENTITIES[name]));
-  }
-  return ids;
+  return new Set([...documentOf(html).querySelectorAll("[id]")].map((el) => el.id));
 }
 
 const looseId = (id) => id.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -340,7 +335,7 @@ export function parseClassicDocsPath(url) {
   const first = segments[0];
   if (first === "code-server" || first === "v1") return { outside: first };
   let line = null;
-  if (first?.startsWith("@")) {
+  if (first?.startsWith(VERSION_SIGIL)) {
     let ref;
     try {
       ref = decodeURIComponent(first.slice(1));
@@ -361,14 +356,14 @@ export function parseClassicDocsPath(url) {
 
 /**
  * Where the new site serves a line's page: the mainline at the root, every
- * other line under its `@id` prefix. No base path, no trailing slash.
+ * other version under its `versionSegment`. No base path, no trailing slash.
  *
  * @param {string} line
  * @param {string} mainline
  * @param {string} slug
  */
 export function sitePagePath(line, mainline, slug) {
-  const prefix = line === mainline ? "" : `/@${line}`;
+  const prefix = line === mainline ? "" : `/${versionSegment(line)}`;
   return `${prefix}/${slug}`.replace(/(.)\/$/, "$1") || "/";
 }
 
@@ -386,10 +381,10 @@ export function sitePagePath(line, mainline, slug) {
  */
 export function versionFormPaths(line, slug) {
   const forms = [
-    { prefix: `v${line.id}`, kind: "version-url-form" },
+    { prefix: versionSegment(line.id), kind: "version-url-form" },
     { prefix: `@v${line.id}`, kind: "version-url-form-classic" },
   ];
-  if (line.tag) forms.push({ prefix: `@v${line.tag}`, kind: "version-url-form" });
+  if (line.tag) forms.push({ prefix: versionSegment(line.tag), kind: "version-url-form" });
   forms.push({ prefix: `@release%2F${line.id}`, kind: "version-url-form-classic" });
   return forms.map(({ prefix, kind }) => ({ path: `/${prefix}${slug ? `/${slug}` : ""}`, kind }));
 }

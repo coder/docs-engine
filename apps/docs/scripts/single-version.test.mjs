@@ -153,8 +153,8 @@ test("the asset prefix carries the base path and, off the root, the version pref
   const line = { id: "2.36", label: "v2.36", ref: "release/2.36" };
   assert.equal(versionAssetPrefix(root, ""), undefined);
   assert.equal(versionAssetPrefix(root, "/beta-docs"), "/beta-docs");
-  assert.equal(versionAssetPrefix(line, ""), "/@2.36");
-  assert.equal(versionAssetPrefix(line, "/beta-docs"), "/beta-docs/@2.36");
+  assert.equal(versionAssetPrefix(line, ""), "/v2.36");
+  assert.equal(versionAssetPrefix(line, "/beta-docs"), "/beta-docs/v2.36");
 });
 
 const ENGINE = "0123456789abcdef0123456789abcdef01234567";

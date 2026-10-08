@@ -111,7 +111,7 @@ export interface ConditionalContentOptions {
    * Root-absolute prefix for the two links this plugin injects (the licensing
    * link in the premium callout and the feature-stages link on an experimental
    * block), so they resolve within the version being read. Empty (the default)
-   * for a surface served at the site root; `"/@2.29"` for an archived version.
+   * for a surface served at the site root; `"/v2.29"` for an archived version.
    */
   linkPrefix?: string;
 }

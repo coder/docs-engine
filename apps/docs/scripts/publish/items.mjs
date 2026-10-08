@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from "node:fs/promises";
 import {
+  CANONICAL_LAYOUT,
   DEV_KEY,
   MAINLINE_KEY,
   SUPPORT_KEY,
@@ -10,7 +11,8 @@ import {
 } from "@coder/docs-manifest";
 
 export function buildPublishItems({ plan, sha, engine, deployment, publishedAt, release }) {
-  const base = { ref: plan.ref, sha, engine, deployment, publishedAt };
+  // The build this engine lays out puts every object under `versionSegment(id)`.
+  const base = { ref: plan.ref, sha, engine, deployment, publishedAt, layout: CANONICAL_LAYOUT };
   const items = {};
   if (plan.kind === "line") items[lineKey(plan.id)] = { id: plan.id, label: plan.label, ...base };
   else if (plan.kind === "tag")

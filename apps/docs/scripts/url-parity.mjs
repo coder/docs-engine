@@ -24,6 +24,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
+import { versionSegment } from "@coder/docs-manifest/version-segment";
 import { buildDirRoutes, mapMdPath } from "@coder/docs-transforms";
 import {
   applyApprovals,
@@ -183,7 +184,7 @@ async function readSitePage(sitePath) {
 }
 
 const classicUrl = (line, mainline, route) => {
-  const prefix = line.id === mainline ? "" : line.id === "main" ? "/@main" : `/v${line.id}`;
+  const prefix = line.id === mainline ? "" : `/${versionSegment(line.id)}`;
   return `/docs${prefix}${route ? `/${route}` : ""}`;
 };
 

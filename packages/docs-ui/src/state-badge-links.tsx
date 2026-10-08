@@ -5,7 +5,7 @@ import { knownDocStates, statePillAttributes } from "./state-badges.js";
 
 /**
  * The in-site href for a state's link target: the version's URL prefix (the
- * loader's `baseUrl`, `""` or `"/"` for the mainline and `/@2.36` for a line)
+ * loader's `baseUrl`, `""` or `"/"` for the mainline and `/v2.36` for a line)
  * followed by the corpus route. Next prepends its own `basePath` when the link
  * renders through its `Link`, so the value carries none.
  */

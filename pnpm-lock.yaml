@@ -275,6 +275,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.2.3(@types/react@19.2.17)
+      jsdom:
+        specifier: 25.0.1
+        version: 25.0.1
       tsx:
         specifier: ^4
         version: 4.23.12
@@ -353,6 +356,9 @@ importers:
       '@coder/docs-config':
         specifier: workspace:*
         version: link:../docs-config
+      '@coder/docs-manifest':
+        specifier: workspace:*
+        version: link:../docs-manifest
       '@coder/docs-ui':
         specifier: workspace:*
         version: link:../docs-ui
@@ -503,6 +509,9 @@ importers:
       '@coder/docs-config':
         specifier: workspace:*
         version: link:../docs-config
+      '@coder/docs-manifest':
+        specifier: workspace:*
+        version: link:../docs-manifest
       '@phosphor-icons/react':
         specifier: 2.1.10
         version: 2.1.10(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

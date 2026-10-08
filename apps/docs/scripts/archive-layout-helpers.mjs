@@ -5,6 +5,7 @@
 // are served at.
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
+import { isVersionShapedSegment, versionUrlPrefix } from "@coder/docs-manifest/version-segment";
 
 const stripLeadingSlash = (value) => value.replace(/^\/+/, "");
 
@@ -31,7 +32,7 @@ export const isPlainTextChannel = (rest) =>
 
 /**
  * The URL a staged twin is served at: its path without the staging segment,
- * so `@2.36/llms.mdx/admin/users.md` becomes `@2.36/admin/users.md` and
+ * so `v2.36/llms.mdx/admin/users.md` becomes `v2.36/admin/users.md` and
  * `llms.mdx/index.md` becomes `index.md`. Undefined for anything else, a
  * twin that has already been relocated included.
  *
@@ -120,21 +121,21 @@ export async function relocateMarkdownTwins(dir) {
   return moves.length;
 }
 
-// The version prefix an exported path carries (`@2.36`), or "" for none.
+// The version prefix an exported path carries (`v2.36`, `@v2.36.4`), or "" for none.
 const versionSegmentOf = (file) => {
   const first = file.split("/", 1)[0];
-  return first.startsWith("@") ? first : "";
+  return isVersionShapedSegment(first) ? first : "";
 };
 
 /**
  * The plain-text files a stitched export carries under the ROOT version's own
- * `@<id>` alias prefix, which nothing should serve from there.
+ * `v<id>` alias prefix, which nothing should serve from there.
  *
  * `createVersionedLlmsRoutes` generates that alias unconditionally, because
  * `output: "export"` refuses a dynamic route that emits no path and the
  * prefixed routes are otherwise empty in the `latest` pass. On the publisher
  * path `layoutPlan` already drops those copies; the stitch has no layout step,
- * so without this the stitched deployment grows an `@<latest>/` directory
+ * so without this the stitched deployment grows a `v<latest>/` directory
  * holding a byte-identical duplicate of the root `llms.txt`, `llms-full.txt`,
  * and the root page's twin — beside page URLs under the same prefix that 404,
  * since the root version's pages are laid out at the root.
@@ -144,7 +145,7 @@ const versionSegmentOf = (file) => {
  * @returns {string[]} the paths to drop.
  */
 export function aliasPlainTextPaths(files, latestId) {
-  const prefix = `@${latestId}/`;
+  const prefix = `${versionUrlPrefix(latestId)}/`;
   return files.filter(
     (file) => file.startsWith(prefix) && isPlainTextChannel(file.slice(prefix.length)),
   );
@@ -161,7 +162,7 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
   const baseDir = stripLeadingSlash(basePath);
   const assetDir = stripLeadingSlash(assetPrefix ?? basePath);
   const prefixed = assetDir !== baseDir;
-  // Where this build's own pages sit in the export: `@<id>` for an ordinary
+  // Where this build's own pages sit in the export: its version segment for an ordinary
   // version, the export root ("") for the one served at the site root.
   const pageSegment = prefixed ? stripLeadingSlash(assetDir.slice(baseDir.length)) : "";
   const dropped = [];
@@ -172,7 +173,7 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
     // A static export refuses a dynamic route that generates nothing, so the
     // plain-text routes emit a path even in a build that compiled no such
     // version: a non-root build writes 404-bodied files at the export root, a
-    // root build writes copies of its own files under its `@<id>` alias.
+    // root build writes copies of its own files under its `v<id>` alias.
     // Neither is reachable through the router, so publishing them would only
     // add archive objects that answer 200 with `Not found` or duplicate a file
     // already served. Drop them here, where both prefixes are known.

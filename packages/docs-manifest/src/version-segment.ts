@@ -4,6 +4,15 @@ import type { Manifest } from "./items.js";
 export const LINE_ID_PATTERN = /^\d+\.\d+$/;
 export const TAG_ID_PATTERN = /^\d+\.\d+\.\d+$/;
 export const DEV_ID = "main";
+export const VERSION_SIGIL = "@";
+
+/**
+ * A manifest entry's storage layout: objects under `versionSegment(id)`. Missing means `@<id>`.
+ * The root-served mainline also counts as canonical even though its objects sit at the root,
+ * so the field names the layout an entry was built with, not a guaranteed object path.
+ */
+export const CANONICAL_LAYOUT = "canonical";
+export type StorageLayout = typeof CANONICAL_LAYOUT;
 
 export type VersionKind = "line" | "tag" | "dev";
 
@@ -27,6 +36,15 @@ export function isLineSegment(segment: string): boolean {
   return LINE_SEGMENT.test(segment);
 }
 
+/** Whether a first segment is in version position: any `@` segment, or a `v<major>.<minor>` one. */
+export function isVersionShapedSegment(segment: string): boolean {
+  return segment.startsWith(VERSION_SIGIL) || isLineSegment(segment);
+}
+
+function isVersionId(id: string): boolean {
+  return LINE_ID_PATTERN.test(id) || TAG_ID_PATTERN.test(id) || id === DEV_ID;
+}
+
 export function versionKind(id: string): VersionKind {
   if (LINE_ID_PATTERN.test(id)) return "line";
   if (TAG_ID_PATTERN.test(id)) return "tag";
@@ -38,14 +56,32 @@ export function versionKind(id: string): VersionKind {
 export function versionSegment(id: string): string {
   const kind = versionKind(id);
   if (kind === "line") return `v${id}`;
-  if (kind === "tag") return `@v${id}`;
-  return `@${id}`;
+  if (kind === "tag") return `${VERSION_SIGIL}v${id}`;
+  return `${VERSION_SIGIL}${id}`;
 }
 
-/** The segment a version's archive objects are stored under today: `@<id>`. */
-export function storedVersionSegment(id: string): string {
+/**
+ * A docs build's URL prefix: the canonical segment for a version id, and
+ * `@<id>` for any other build id (a branch preview, whose id may hold a slash).
+ */
+export function versionUrlPrefix(id: string): string {
+  return isVersionId(id) ? versionSegment(id) : `${VERSION_SIGIL}${id}`;
+}
+
+/** The segment an entry's archive objects are stored under, by the layout it records. */
+export function storedVersionSegment(id: string, layout?: StorageLayout): string {
+  if (layout === CANONICAL_LAYOUT) return versionSegment(id);
   versionKind(id);
-  return `@${id}`;
+  return `${VERSION_SIGIL}${id}`;
+}
+
+/**
+ * Whether beta's old `@<id>` forms still serve: while any entry has no
+ * recorded layout, since its pages still link to them.
+ */
+export function oldFormsServed(manifest: Manifest): boolean {
+  const entries = [...manifest.lines.values(), ...manifest.tags.values(), manifest.dev];
+  return entries.some((entry) => entry !== undefined && entry.layout !== CANONICAL_LAYOUT);
 }
 
 function known(manifest: Manifest, version: VersionRef): boolean {
@@ -70,7 +106,7 @@ export function parseVersionSegment(
   let parsed: ParsedVersionSegment | null = null;
   if (line) parsed = { version: { kind: "line", id: line }, canonical: true };
   else if (tag) parsed = { version: { kind: "tag", id: tag }, canonical: true };
-  else if (segment === `@${DEV_ID}`)
+  else if (segment === `${VERSION_SIGIL}${DEV_ID}`)
     parsed = { version: { kind: "dev", id: DEV_ID }, canonical: true };
   else if (beta) parsed = { version: { kind: versionKind(beta), id: beta }, canonical: false };
   return parsed && known(manifest, parsed.version) ? parsed : null;

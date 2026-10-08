@@ -9,7 +9,7 @@ export const DEFAULT_PAGES = [
   "/admin/reference",
   "/admin/external-workspaces",
   "/admin/external-auth",
-  "/@0.1/admin",
+  "/v0.1/admin",
   "/authoring",
   "/authoring/tabs",
   "/authoring/code",

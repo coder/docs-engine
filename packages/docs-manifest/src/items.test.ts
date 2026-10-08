@@ -13,7 +13,8 @@ import {
   parseManifestItems,
   tagKey,
 } from "./items.js";
-import { fixtureItems } from "./test-fixtures.js";
+import { fixtureItems, withLayout } from "./test-fixtures.js";
+import { CANONICAL_LAYOUT } from "./version-segment.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
@@ -194,4 +195,16 @@ test("parseBannerItem stays strict for producers", () => {
     () => parseBannerItem({ ...banner, legacyBase: " https://coder.com/docs" }),
     ManifestParseError,
   );
+});
+
+test("a version entry may record the canonical storage layout, and a missing one is the legacy layout", () => {
+  const manifest = parseManifestItems(withLayout(CANONICAL_LAYOUT));
+  assert.equal(manifest.lines.get("2.36")?.layout, CANONICAL_LAYOUT);
+  assert.equal(manifest.tags.get("2.36.4")?.layout, CANONICAL_LAYOUT);
+  assert.equal(manifest.dev?.layout, CANONICAL_LAYOUT);
+  assert.equal(parseManifestItems(fixtureItems).lines.get("2.36")?.layout, undefined);
+});
+
+test("an unknown storage layout fails the parse rather than being routed as legacy", () => {
+  assert.throws(() => parseManifestItems(withLayout("sideways")), ManifestParseError);
 });

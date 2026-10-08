@@ -101,7 +101,7 @@ export interface CoderMdxOptionsInput {
    *
    * Empty (the default) for a surface served at the site root — the offline
    * export, the in-product embed, and the public site's `latest` version.
-   * A non-latest version passes its own prefix (`"/@2.29"`). Must be empty or
+   * A non-latest version passes its own prefix (`"/v2.29"`). Must be empty or
    * start with `"/"` with no trailing slash; anything else throws here rather
    * than shipping a build of broken links.
    */

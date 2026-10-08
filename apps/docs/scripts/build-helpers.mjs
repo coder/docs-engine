@@ -2,6 +2,7 @@
 // tested without running a build.
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { isVersionShapedSegment } from "@coder/docs-manifest/version-segment";
 
 /**
  * Everything a single-version pass must not see: every other version's
@@ -99,11 +100,11 @@ export async function unionInto(destDir, sourceDirs) {
  * The number of pages (`index.html` files) a completed stage emitted for one
  * version, for the per-pass assertion against the slug manifest. `stageDir`
  * is a pass's renamed `out/`; `prefixSegments` is that version's URL prefix
- * (`versionPrefix(version)`: `[]` for the latest version, `["@id", ...]`
+ * (`versionPrefix(version)`: `[]` for the latest version, `["v2.36"]` and the like
  * otherwise). The `index.html` at the prefix root itself counts — it is the
  * version's root page, route `""`. For the latest version (`prefixSegments`
  * empty, served at the site root) the top-level `404/`, `_not-found/`, and
- * any `@`-prefixed directory are excluded: those are shared build output and
+ * any version-shaped directory are excluded: those are shared build output and
  * other versions' pages, not this version's. A missing prefix directory
  * returns 0 rather than throwing, so the caller can report the mismatch
  * itself.
@@ -123,7 +124,7 @@ export async function countPages(stageDir, prefixSegments) {
 /**
  * Whether a path (relative to the root-served latest version) falls under a
  * top-level directory that is not one of that version's own pages: the
- * shared 404/_not-found pair, or another version's `@`-prefixed directory. A
+ * shared 404/_not-found pair, or another version's prefix directory. A
  * top-level file itself (no directory component, e.g. `index.html`) is never
  * excluded.
  *
@@ -134,7 +135,7 @@ function isExcludedRootTopLevel(rel) {
   const segments = rel.split(path.sep);
   if (segments.length < 2) return false;
   const top = segments[0];
-  return top === "404" || top === "_not-found" || top.startsWith("@");
+  return top === "404" || top === "_not-found" || isVersionShapedSegment(top);
 }
 
 /**

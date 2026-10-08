@@ -131,7 +131,7 @@ function securityHeadersFor(key: string): Headers {
 /**
  * Whether a key's `_next/static/` segment is the version's own build output —
  * immediately under the archive prefix, or under at most two more leading
- * segments (a configured router base path and the `@<id>` segment) — rather
+ * segments (a configured router base path and the version segment) — rather
  * than something a request path happened to name that way further down the
  * tree, which must not be cached as immutable.
  */
@@ -198,7 +198,7 @@ export function responseHeadersFor(key: string, contentType: string, prefix = ""
 /**
  * The docs site's own not-found page, as the archive under `deployment`
  * carries it: every version's export writes `_not-found/index.html` beside
- * its pages (under the base path, never under the `@<id>` segment), rendered
+ * its pages (under the base path, never under the version segment), rendered
  * inside that version's docs shell. Served with status 404 and the headers a
  * page gets, the short-lived cache rule included, so a probe for a missing
  * page is answered from the edge like the plain 404 was; a page published

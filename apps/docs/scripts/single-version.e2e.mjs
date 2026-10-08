@@ -3,12 +3,18 @@ import { spawnSync } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseManifestItems, resolveRoute } from "@coder/docs-manifest";
+import {
+  CANONICAL_LAYOUT,
+  parseManifestItems,
+  resolveRoute,
+  versionSegment,
+} from "@coder/docs-manifest";
 // The router's own mapping, imported from the router rather than reimplemented
 // here: the whole point of the round-trip below is that the two halves of the
 // path contract are the same code, not two hand-written literal sets that can
 // drift apart while both suites stay green.
 import { archiveKey } from "../../router/lib/archive.ts";
+import { documentOf, flightText, pageShellTags, urlAttributes } from "./html-dom.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // The publisher workflow builds through `pnpm turbo run build
@@ -56,6 +62,7 @@ const item = (id) => ({
   sha: shaFor[id],
   deployment: `${store}/${prefixFor(id)}`,
   publishedAt: "2026-09-05T00:00:00Z",
+  layout: CANONICAL_LAYOUT,
 });
 // 0.2 is the mainline (the root version), 0.1 an ordinary line: exactly the
 // two fixtures built below.
@@ -79,7 +86,7 @@ async function assertRoundTrip(out, { id, root }) {
   const index = JSON.parse(await readFile(path.join(out, "_publish.json"), "utf8"));
   const written = new Set(index.files.map((file) => file.path));
   const prefix = prefixFor(id);
-  const base = root ? BASE_PATH : `${BASE_PATH}/@${id}`;
+  const base = root ? BASE_PATH : `${BASE_PATH}/${versionSegment(id)}`;
   const asset = [...written].find((file) => file.startsWith(`${base.slice(1)}/_next/static/`));
   assert.ok(
     asset,
@@ -98,14 +105,12 @@ async function assertRoundTrip(out, { id, root }) {
     `${base}/admin/users.md`,
     `${base}/llms.txt`,
     `${base}/llms-full.txt`,
-    // The mainline is addressable by id as well as at the base path, and both
-    // forms must land on the same (root-laid-out) keys.
-    ...(root ? [`${BASE_PATH}/@${id}/`, `${BASE_PATH}/@${id}/admin/`] : []),
-    // The canonical line form lands on the keys the @<id> layout wrote.
-    `${BASE_PATH}/v${id}/`,
-    `${BASE_PATH}/v${id}`,
-    `${BASE_PATH}/v${id}/admin/`,
-    `${BASE_PATH}/v${id}/admin.md`,
+    // Every line answers at its canonical segment, the mainline included,
+    // whose keys are the root-laid-out ones.
+    `${BASE_PATH}/${versionSegment(id)}/`,
+    `${BASE_PATH}/${versionSegment(id)}`,
+    `${BASE_PATH}/${versionSegment(id)}/admin/`,
+    `${BASE_PATH}/${versionSegment(id)}/admin.md`,
   ];
   for (const requestPath of requestPaths) {
     const target = resolveRoute(requestPath, manifest, { basePath: BASE_PATH });
@@ -117,6 +122,8 @@ async function assertRoundTrip(out, { id, root }) {
     const key = mapped.key.slice(prefix.length + 1);
     assert.ok(written.has(key), `${requestPath} -> ${key} is not in _publish.json`);
   }
+  // Every entry records the canonical layout, so beta's old form is not-found.
+  assert.equal(resolveRoute(`${BASE_PATH}/@${id}/admin/`, manifest, { basePath: BASE_PATH }), null);
   // A page path without its trailing slash serves the page's directory
   // index, never a redirect and never a miss: the export is built with
   // trailingSlash: true, so the object lives under the slash form, and the
@@ -141,55 +148,68 @@ async function assertRoundTrip(out, { id, root }) {
   });
   const files = await listFiles(out);
   assert.ok(
-    files.includes("beta-docs/@0.1/admin/index.html"),
+    files.includes("beta-docs/v0.1/admin/index.html"),
     "page under base path and version prefix",
   );
   assert.ok(
-    files.some((f) => f.startsWith("beta-docs/@0.1/_next/static/")),
+    files.some((f) => f.startsWith("beta-docs/v0.1/_next/static/")),
     "_next under the version prefix",
   );
-  assert.ok(files.includes("beta-docs/@0.1/api/search"), "search index under the version prefix");
+  assert.ok(files.includes("beta-docs/v0.1/api/search"), "search index under the version prefix");
   // Root-relative image and favicon URLs must carry the base path, or the host
   // (coder.com) would be asked for /images/... and /favicon-*.svg at its root.
-  const nonRootHtml = await readFile(path.join(out, "beta-docs/@0.1/index.html"), "utf8");
-  assert.match(
-    nonRootHtml,
-    /src="\/beta-docs\/images\/logo\.svg"/,
+  const nonRoot = documentOf(await readFile(path.join(out, "beta-docs/v0.1/index.html"), "utf8"));
+  assert.ok(
+    nonRoot.querySelector('img[src="/beta-docs/images/logo.svg"]'),
     "image src carries the base path",
   );
-  assert.match(
-    nonRootHtml,
-    /href="\/beta-docs\/favicon-light\.svg"/,
+  assert.ok(
+    nonRoot.querySelector('link[href="/beta-docs/favicon-light.svg"]'),
     "favicon href carries the base path",
   );
   assert.ok(!files.some((f) => f.startsWith("beta-docs/_next/")), "no unprefixed _next");
-  const html = await readFile(path.join(out, "beta-docs", "@0.1", "admin", "index.html"), "utf8");
-  assert.match(html, /\/beta-docs\/@0\.1\/_next\/static\//, "asset URLs carry the asset prefix");
+  const admin = documentOf(
+    await readFile(path.join(out, "beta-docs", "v0.1", "admin", "index.html"), "utf8"),
+  );
+  const adminUrls = urlAttributes(admin);
+  assert.ok(
+    adminUrls.some((url) => url.startsWith("/beta-docs/v0.1/_next/static/")),
+    "asset URLs carry the asset prefix",
+  );
   // The small-screen TOC is the inline list under the title, in the static
   // markup of the published page; fumadocs' sticky popover is not rendered.
   // The users page is the fixture with headings in its TOC (the admin index
   // keeps its headings inside a tabs block, which the TOC leaves out).
-  const usersHtml = await readFile(
-    path.join(out, "beta-docs", "@0.1", "admin", "users", "index.html"),
-    "utf8",
+  const users = documentOf(
+    await readFile(path.join(out, "beta-docs", "v0.1", "admin", "users", "index.html"), "utf8"),
   );
-  assert.match(usersHtml, /<details data-inline-toc=""[^>]*>\s*<summary[^>]*>On this page/);
-  assert.doesNotMatch(usersHtml, /data-toc-popover/, "the sticky TOC popover is gone");
-  assert.doesNotMatch(html, /data-toc-popover/, "no page renders the sticky TOC popover");
-  assert.doesNotMatch(html, /"\/_next\/static\//, "no root-relative asset URLs");
   assert.match(
-    html,
-    /\/beta-docs\/@0\.1\/api\/search/,
+    users.querySelector("details[data-inline-toc] > summary")?.textContent ?? "",
+    /^On this page/,
+  );
+  assert.equal(users.querySelector("[data-toc-popover]"), null, "the sticky TOC popover is gone");
+  assert.equal(
+    admin.querySelector("[data-toc-popover]"),
+    null,
+    "no page renders the sticky TOC popover",
+  );
+  assert.ok(
+    !adminUrls.some((url) => url.startsWith("/_next/static/")) &&
+      !flightText(admin).includes('"/_next/static/'),
+    "no root-relative asset URLs",
+  );
+  assert.ok(
+    flightText(admin).includes('"search":{"from":"/beta-docs/v0.1/api/search"'),
     "search client fetches the versioned index",
   );
   // The plain-text channel lands under the version's PAGE prefix (not its
   // asset prefix), one markdown twin per page plus the two index files.
-  assert.ok(files.includes("beta-docs/@0.1/index.md"), "the version root page's twin");
+  assert.ok(files.includes("beta-docs/v0.1/index.md"), "the version root page's twin");
   assert.ok(
-    files.includes("beta-docs/@0.1/admin.md"),
+    files.includes("beta-docs/v0.1/admin.md"),
     "a section page's twin, beside its children's directory",
   );
-  assert.ok(files.includes("beta-docs/@0.1/admin/users.md"), "a child page's twin");
+  assert.ok(files.includes("beta-docs/v0.1/admin/users.md"), "a child page's twin");
   // Each twin is published at its page's own URL with `.md` in place of the
   // trailing slash, and nothing under the staging directory the routes
   // generate into. Every key must also stay inside the /beta-docs rewrite
@@ -204,9 +224,9 @@ async function assertRoundTrip(out, { id, root }) {
   for (const key of files.filter((f) => f.endsWith(".md"))) {
     assert.match(key, /^[A-Za-z0-9@._/-]*$/, `${key} matches the /beta-docs rewrite allowlist`);
   }
-  assert.ok(files.includes("beta-docs/@0.1/llms.txt"), "llms.txt under the version prefix");
+  assert.ok(files.includes("beta-docs/v0.1/llms.txt"), "llms.txt under the version prefix");
   assert.ok(
-    files.includes("beta-docs/@0.1/llms-full.txt"),
+    files.includes("beta-docs/v0.1/llms-full.txt"),
     "llms-full.txt under the version prefix",
   );
   // The export emits the root version's three files as 404-bodied fillers:
@@ -222,15 +242,15 @@ async function assertRoundTrip(out, { id, root }) {
     "0.2",
     "an unprefixed llms.txt request belongs to the mainline, not to this version",
   );
-  const twin = await readFile(path.join(out, "beta-docs/@0.1/admin/users.md"), "utf8");
+  const twin = await readFile(path.join(out, "beta-docs/v0.1/admin/users.md"), "utf8");
   assert.match(twin, /^# Managing users$/m, "the twin opens with the page title");
-  assert.doesNotMatch(twin, /<html|<script|<nav|<head/i, "the twin carries no page shell");
+  assert.deepEqual(pageShellTags(twin), [], "the twin carries no page shell");
   // Every root-relative URL a twin or llms-full.txt carries must name the
   // deployment, not the origin root. Next applies its own basePath to the
   // links a PAGE renders; this markdown snapshot is taken in the remark phase
   // and never passes through that, so the collection hands the base path to
   // `processedMarkdownOptions` instead. Without it every link here 404s.
-  const full = await readFile(path.join(out, "beta-docs/@0.1/llms-full.txt"), "utf8");
+  const full = await readFile(path.join(out, "beta-docs/v0.1/llms-full.txt"), "utf8");
   for (const [label, body] of [
     ["the twin", twin],
     ["llms-full.txt", full],
@@ -243,19 +263,19 @@ async function assertRoundTrip(out, { id, root }) {
   assert.equal(index.version, 1);
   assert.equal(index.files.length, files.length - 1, "index lists every file but itself");
   assert.equal(
-    index.files.find((f) => f.path === "beta-docs/@0.1/api/search")?.contentType,
+    index.files.find((f) => f.path === "beta-docs/v0.1/api/search")?.contentType,
     "application/json; charset=utf-8",
   );
   assert.equal(
-    index.files.find((f) => f.path === "beta-docs/@0.1/admin/users.md")?.contentType,
+    index.files.find((f) => f.path === "beta-docs/v0.1/admin/users.md")?.contentType,
     "text/markdown; charset=utf-8",
   );
   assert.equal(
-    index.files.find((f) => f.path === "beta-docs/@0.1/llms.txt")?.contentType,
+    index.files.find((f) => f.path === "beta-docs/v0.1/llms.txt")?.contentType,
     "text/plain; charset=utf-8",
   );
   assert.equal(
-    index.files.find((f) => f.path === "beta-docs/@0.1/llms-full.txt")?.contentType,
+    index.files.find((f) => f.path === "beta-docs/v0.1/llms-full.txt")?.contentType,
     "text/plain; charset=utf-8",
   );
   // The corpus video the sync ships (see stitch-parity.e2e.mjs) is uploaded
@@ -276,7 +296,7 @@ async function assertRoundTrip(out, { id, root }) {
     "every archive object has a real content type",
   );
   const cssPaths = files.filter(
-    (f) => f.startsWith("beta-docs/@0.1/_next/static/") && f.endsWith(".css"),
+    (f) => f.startsWith("beta-docs/v0.1/_next/static/") && f.endsWith(".css"),
   );
   const css = (await Promise.all(cssPaths.map((f) => readFile(path.join(out, f), "utf8")))).join(
     "\n",
@@ -298,7 +318,7 @@ async function assertRoundTrip(out, { id, root }) {
     }
   }
   for (const f of fontFiles) {
-    assert.ok(f.startsWith("beta-docs/@0.1/_next/static/"), `${f} lives under the asset prefix`);
+    assert.ok(f.startsWith("beta-docs/v0.1/_next/static/"), `${f} lives under the asset prefix`);
     assert.equal(
       index.files.find((entry) => entry.path === f)?.contentType,
       "font/woff2",
@@ -326,12 +346,13 @@ async function assertRoundTrip(out, { id, root }) {
   );
   assert.ok(files.includes("beta-docs/api/search"), "search index at the base path");
   // Nothing may carry the root version's own prefix: its pages and assets are
-  // laid out at the base path, and the router strips `@0.2` before reading a
-  // key. The export emits the plain-text channel under that prefix too (the
+  // laid out at the base path, and the router reads `v0.2` requests from those
+  // keys. The export emits the plain-text channel under that prefix too (the
   // route has to generate a path in every build), and the layout drops those
   // copies rather than publishing a second, duplicate set of objects.
+  const rootSegment = `beta-docs/${versionSegment("0.2")}/`;
   assert.deepEqual(
-    files.filter((f) => f.startsWith("beta-docs/@0.2/")),
+    files.filter((f) => f.startsWith(rootSegment)),
     [],
     "the root version's own prefix carries nothing",
   );
@@ -350,8 +371,13 @@ async function assertRoundTrip(out, { id, root }) {
   for (const link of rootIndex.matchAll(/^- \[[^\]]+]\(([^)]+)\)/gm)) {
     assert.ok(link[1].startsWith("/beta-docs"), `${link[1]} carries the base path`);
   }
-  const html = await readFile(path.join(out, "beta-docs", "admin", "index.html"), "utf8");
-  assert.match(html, /\/beta-docs\/_next\/static\//);
+  const rootAdmin = documentOf(
+    await readFile(path.join(out, "beta-docs", "admin", "index.html"), "utf8"),
+  );
+  assert.ok(
+    urlAttributes(rootAdmin).some((url) => url.startsWith("/beta-docs/_next/static/")),
+    "asset URLs carry the base path",
+  );
   await assertRoundTrip(out, { id: "0.2", root: true });
 }
 

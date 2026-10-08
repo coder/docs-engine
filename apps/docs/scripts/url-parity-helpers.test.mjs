@@ -89,6 +89,17 @@ test("pageIds collects every element id on a page", () => {
   assert.deepEqual([...pageIds(html)].toSorted(), ["roles", "tab-cli", "x&y"]);
 });
 
+test("pageIds reads ids from elements only, not from comments, scripts or attribute text", () => {
+  const html = [
+    '<h2 id="real">Real</h2>',
+    '<!-- <a id="commented"></a> -->',
+    "<script>el.innerHTML = '<b id=\"scripted\"></b>';</script>",
+    "<p title=' id=\"quoted\"'>Text</p>",
+    '<a id="slash&#x2F;ok"></a>',
+  ].join("");
+  assert.deepEqual([...pageIds(html)].toSorted(), ["real", "slash/ok"]);
+});
+
 test("compareAnchors reports classic anchors the site lacks, with a likely cause", () => {
   const missing = compareAnchors(
     ["roles", "built-in-roles", "step-1-install", "2-configure", "ui", "cli-1", "gone"],
@@ -217,11 +228,11 @@ test("parseClassicDocsPath reads the version segment the classic site accepts", 
   assert.equal(parseClassicDocsPath("/pricing"), null);
 });
 
-test("sitePagePath serves the mainline at the root and other lines under @id", () => {
+test("sitePagePath serves the mainline at the root and every other version under its segment", () => {
   assert.equal(sitePagePath("2.37", "2.37", ""), "/");
   assert.equal(sitePagePath("2.37", "2.37", "admin/users"), "/admin/users");
-  assert.equal(sitePagePath("2.36", "2.37", ""), "/@2.36");
-  assert.equal(sitePagePath("2.36", "2.37", "admin/users"), "/@2.36/admin/users");
+  assert.equal(sitePagePath("2.36", "2.37", ""), "/v2.36");
+  assert.equal(sitePagePath("2.36", "2.37", "admin/users"), "/v2.36/admin/users");
   assert.equal(sitePagePath("main", "2.37", "admin"), "/@main/admin");
 });
 

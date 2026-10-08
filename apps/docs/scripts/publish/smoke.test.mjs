@@ -4,18 +4,18 @@ import { probe, samplePage, smokeTargets } from "./smoke.mjs";
 
 const index = {
   files: [
-    { path: "beta-docs/@0.1/index.html" },
-    { path: "beta-docs/@0.1/_next/static/chunks/a.js" },
-    { path: "beta-docs/@0.1/admin/index.html" },
-    { path: "beta-docs/@0.1/admin/users/index.html" },
-    { path: "beta-docs/@0.1/admin/users.md" },
-    { path: "beta-docs/@0.1/llms.txt" },
+    { path: "beta-docs/v0.1/index.html" },
+    { path: "beta-docs/v0.1/_next/static/chunks/a.js" },
+    { path: "beta-docs/v0.1/admin/index.html" },
+    { path: "beta-docs/v0.1/admin/users/index.html" },
+    { path: "beta-docs/v0.1/admin/users.md" },
+    { path: "beta-docs/v0.1/llms.txt" },
   ],
 };
 const line = { kind: "line", id: "0.1", ref: "release/0.1", root: false };
 
 test("samplePage picks the shortest bare page under the prefix, never the root or an asset", () => {
-  assert.equal(samplePage(index, "beta-docs/@0.1"), "admin");
+  assert.equal(samplePage(index, "beta-docs/v0.1"), "admin");
   assert.equal(samplePage({ files: [{ path: "beta-docs/index.html" }] }, "beta-docs"), undefined);
   assert.equal(
     samplePage({ files: [{ path: "index.html" }, { path: "guide/index.html" }] }, ""),
@@ -33,9 +33,9 @@ test("smokeTargets asks for the version root, its bare form, and one bare page t
   assert.deepEqual(
     targets.map((t) => t.url),
     [
-      "https://coder.com/beta-docs/@0.1/",
-      "https://coder.com/beta-docs/@0.1",
-      "https://coder.com/beta-docs/@0.1/admin",
+      "https://coder.com/beta-docs/v0.1/",
+      "https://coder.com/beta-docs/v0.1",
+      "https://coder.com/beta-docs/v0.1/admin",
     ],
   );
   // The mainline is laid out at the root: no bare version root, and pages sit directly under the base path.

@@ -46,7 +46,7 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   **`DocsShell` is Next.js-only**: it always renders fumadocs' Next `DocsLayout`, whose sidebar requires the Next `RootProvider`'s routing context.
   `providerOptions` is typed without `provider` (`DocsShellProviderOptions`), so passing one is a type error; a JS caller that does anyway gets a clear thrown error instead of a crash inside fumadocs' sidebar.
   A non-Next host renders `DocsProvider` directly (see below), not `DocsShell`.
-- `createVersionedDocs({ versions, source, mode? })` returns the same route module shape as `createDocsPage`, but over N versions: it resolves the `@version` prefix in the catch-all slug (the `latest` version at the site root, others under `@<id>`, a slashed branch id spanning segments), picks that version's source, and generates params across every version.
+- `createVersionedDocs({ versions, source, mode? })` returns the same route module shape as `createDocsPage`, but over N versions: it resolves the version prefix in the catch-all slug (the `latest` version at the site root, others under `versionUrlPrefix` from `@coder/docs-manifest`: `v2.38`, `@v2.38.1`, `@main`, or `@<id>` for a branch, a slashed branch id spanning segments), picks that version's source, and generates params across every version.
   `mode` is `"static"` (default; `dynamicParams: false`, every version prerendered) or `"server"` (`dynamicParams: true`, so on-demand refs like branch previews render on request).
 - `createLlmsRoutes(source, options?)` returns the three route modules of the plain-text channel for a single-source site: `markdown` (a page's post-rendered Markdown twin, `{ GET, generateStaticParams }` for `app/llms.mdx/[...slug]/route.ts`), `index` (`llms.txt`), and `full` (`llms-full.txt`, both `{ GET }` for a static route).
   `options.basePath` is prefixed onto every URL these files carry, and `options.siteTitle` (default `"Coder documentation"`) heads the two index files.
@@ -177,7 +177,7 @@ A host whose own layout uses framework-agnostic Fumadocs UI that needs routing (
 
 To serve several versions from one app, build one `DocsSource` per version and pass the version list plus a source lookup to `createVersionedDocs`.
 Each source must be loaded with `baseUrl` set to its version prefix (`versionBaseUrl`) so its page URLs and relative links carry the prefix.
-The `latest` version renders at the site root; the others live under an `@<id>` segment.
+The `latest` version renders at the site root; the others live under their version segment (`v2.38`, `@v2.38.1`, `@main`).
 
 ### `app/[[...slug]]/page.tsx` (multi-version)
 

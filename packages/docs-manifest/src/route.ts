@@ -1,8 +1,11 @@
 import type { Manifest } from "./items.js";
 import { isUnsafePathSegment, normalizeConfiguredBasePath } from "./path-safety.js";
-import { isLineSegment, parseVersionSegment, storedVersionSegment } from "./version-segment.js";
-
-export const VERSION_SIGIL = "@";
+import {
+  isVersionShapedSegment,
+  oldFormsServed,
+  parseVersionSegment,
+  storedVersionSegment,
+} from "./version-segment.js";
 
 export interface RouteTarget {
   /** The https origin of the version deployment to proxy to. */
@@ -71,7 +74,7 @@ export function resolveRoute(
     return null;
   }
   if (!parsed) {
-    if (firstSegment.startsWith(VERSION_SIGIL) || isLineSegment(firstSegment)) return null;
+    if (isVersionShapedSegment(firstSegment)) return null;
     if (!mainlineLine) return null;
     return {
       deployment: mainlineLine.deployment,
@@ -80,6 +83,7 @@ export function resolveRoute(
     };
   }
 
+  if (!parsed.canonical && !oldFormsServed(manifest)) return null;
   const { kind, id } = parsed.version;
   if (mainlineLine && kind === "line" && id === mainlineLine.id) {
     const rest = firstSlash === -1 ? "/" : relative.slice(firstSlash);
@@ -95,7 +99,7 @@ export function resolveRoute(
   const rest = firstSlash === -1 ? "" : relative.slice(firstSlash);
   return {
     deployment: item.deployment,
-    path: `${basePath}/${storedVersionSegment(id)}${rest}`,
+    path: `${basePath}/${storedVersionSegment(id, item.layout)}${rest}`,
     versionId: id,
   };
 }
@@ -121,7 +125,7 @@ export type ObjectPath = { kind: "object"; key: string };
  *
  * "Has a dot" is the file test because the sync's slugs never carry one
  * (`slugSegment` in `@coder/docs-transforms` collapses every separator to a
- * dash), with one exception: a version segment (`@2.36`, `@2.36.4`) always
+ * dash), with one exception: a version segment (`v2.36`, `@v2.36.4`) always
  * does, and a bare version root is a page, so a terminal segment that starts
  * with the version sigil, or is a `v<major>.<minor>` line segment, is a page
  * regardless of its dots.
@@ -131,9 +135,7 @@ export function objectPath(pathname: string): ObjectPath {
   const segments = pathname.split("/");
   const last = segments[segments.length - 1] ?? "";
   const isSearchIndex = last === "search" && segments[segments.length - 2] === "api";
-  const isPage =
-    !isSearchIndex &&
-    (last.startsWith(VERSION_SIGIL) || isLineSegment(last) || !last.includes("."));
+  const isPage = !isSearchIndex && (isVersionShapedSegment(last) || !last.includes("."));
   if (isPage) return { kind: "object", key: `${pathname.slice(1)}/index.html` };
   return { kind: "object", key: pathname.slice(1) };
 }

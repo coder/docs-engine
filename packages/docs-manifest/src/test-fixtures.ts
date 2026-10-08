@@ -40,3 +40,20 @@ export const fixtureItems: Record<string, unknown> = {
   [MAINLINE_KEY]: "2.37",
   [SUPPORT_KEY]: { "2.37": "mainline", "2.36": "stable" },
 };
+
+const VERSION_KEY = /^(line_|tag_|dev_)/;
+
+/** The fixture with `layout` set on every version entry whose key `pick` accepts. */
+export function withLayout(
+  layout: string,
+  pick: (key: string) => boolean = () => true,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fixtureItems).map(([key, value]) => [
+      key,
+      VERSION_KEY.test(key) && pick(key) && typeof value === "object" && value !== null
+        ? { ...value, layout }
+        : value,
+    ]),
+  );
+}
