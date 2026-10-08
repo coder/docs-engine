@@ -35,8 +35,56 @@ export function finalizeKitLockfile(text, { localBase, releaseBase }) {
   return out;
 }
 
-export async function generateKitLockfile({ kitDir, assetsDir, version }) {
+export function resolvedVersions(lockfileText) {
+  const versions = new Map();
+  let inPackages = false;
+  for (const line of lockfileText.split("\n")) {
+    if (/^\S/.test(line)) inPackages = line === "packages:";
+    const key = inPackages && /^  '?((?:@[^/@'\s]+\/)?[^@'\s]+)@([^(':\s]+)\S*:$/.exec(line);
+    if (!key) continue;
+    if (!versions.has(key[1])) versions.set(key[1], new Set());
+    versions.get(key[1]).add(key[2]);
+  }
+  return versions;
+}
+
+export function assertSubsetOfWorkspace(kitText, workspaceText) {
+  const workspace = resolvedVersions(workspaceText);
+  const problems = [];
+  for (const [name, kitVersions] of resolvedVersions(kitText)) {
+    const known = workspace.get(name);
+    if (!known) continue;
+    const extra = [...kitVersions].filter((v) => !known.has(v));
+    if (extra.length) {
+      problems.push(`${name}: ${extra.join(", ")} (workspace has ${[...known].join(", ")})`);
+    }
+  }
+  if (problems.length) {
+    throw new Error(`the kit resolves versions the workspace doesn't:\n  ${problems.join("\n  ")}`);
+  }
+}
+
+const SEED_SECTIONS = ["lockfileVersion:", "settings:", "packages:", "snapshots:"];
+
+// Keeps the workspace's resolutions but none of its importers, so pnpm prunes to the kit's.
+export function seedLockfile(workspaceText) {
+  let keep = false;
+  return workspaceText
+    .split("\n")
+    .filter((line) => {
+      if (/^\S/.test(line)) keep = SEED_SECTIONS.some((s) => line.startsWith(s));
+      return keep || line === "";
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+export async function generateKitLockfile({ kitDir, assetsDir, version, workspaceLockfile }) {
   const releaseBase = releaseBaseUrl(version);
+  const lockfile = path.join(kitDir, "pnpm-lock.yaml");
+  const workspaceText = await readFile(workspaceLockfile, "utf8");
+  // pnpm prefers versions already in the lockfile, so the kit reuses the workspace's resolutions.
+  await writeFile(lockfile, seedLockfile(workspaceText));
   const server = await serveDirectory(assetsDir);
   try {
     await writeLocalPnpmfile(kitDir, releaseBase, server.url);
@@ -47,8 +95,9 @@ export async function generateKitLockfile({ kitDir, assetsDir, version }) {
   } finally {
     await server.close();
   }
-  const lockfile = path.join(kitDir, "pnpm-lock.yaml");
   const local = await readFile(lockfile, "utf8");
   await rename(lockfile, path.join(kitDir, "pnpm-lock.local.yaml"));
-  await writeFile(lockfile, finalizeKitLockfile(local, { localBase: server.url, releaseBase }));
+  const finalized = finalizeKitLockfile(local, { localBase: server.url, releaseBase });
+  assertSubsetOfWorkspace(finalized, workspaceText);
+  await writeFile(lockfile, finalized);
 }

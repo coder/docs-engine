@@ -42,7 +42,12 @@ for (const pkg of PUBLISHED_PACKAGES) {
 const workDir = await mkdtemp(path.join(tmpdir(), "kit-"));
 try {
   const kitDir = await assembleKit({ repoRoot, version, license: LICENSE, workDir });
-  await generateKitLockfile({ kitDir, assetsDir: outDir, version });
+  await generateKitLockfile({
+    kitDir,
+    assetsDir: outDir,
+    version,
+    workspaceLockfile: path.join(repoRoot, "pnpm-lock.yaml"),
+  });
   await smokeTestKit({ kitDir, assetsDir: outDir, version });
   console.log(`packed ${path.basename(await packKit({ workDir, version, outDir }))}`);
 } finally {

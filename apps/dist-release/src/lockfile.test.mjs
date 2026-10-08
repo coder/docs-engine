@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { finalizeKitLockfile } from "./lockfile.mjs";
+import {
+  assertSubsetOfWorkspace,
+  finalizeKitLockfile,
+  resolvedVersions,
+  seedLockfile,
+} from "./lockfile.mjs";
 
 const releaseBase = "https://github.com/coder/docs-engine-dist/releases/download/v0.1.0/";
 const localBase = "http://127.0.0.1:51234/";
@@ -38,4 +43,67 @@ test("a leftover local URL fails", () => {
       }),
     /127\.0\.0\.1/,
   );
+});
+
+const workspace = `lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+
+catalogs:
+  default:
+    next:
+      specifier: 16.3.6
+      version: 16.3.6
+
+importers:
+  apps/docs:
+    dependencies:
+      mdast-util-to-markdown:
+        specifier: ^2.0.0
+        version: 2.1.2
+
+packages:
+  '@types/react@19.2.17':
+    resolution: {integrity: sha512-A}
+  mdast-util-to-markdown@2.1.2:
+    resolution: {integrity: sha512-B}
+    deprecated: Use foo@2 instead
+
+snapshots:
+  mdast-util-to-markdown@2.1.2:
+    dependencies:
+      zwitch: 2.0.4
+`;
+
+test("reads each package's resolved versions from the packages section only", () => {
+  assert.deepEqual(
+    resolvedVersions(workspace),
+    new Map([
+      ["@types/react", new Set(["19.2.17"])],
+      ["mdast-util-to-markdown", new Set(["2.1.2"])],
+    ]),
+  );
+});
+
+test("the seed keeps the workspace's resolutions but drops its importers and catalogs", () => {
+  const seed = seedLockfile(workspace);
+  assert.ok(!seed.includes("importers:"));
+  assert.ok(!seed.includes("apps/docs"));
+  assert.ok(!seed.includes("catalogs:"));
+  assert.deepEqual(resolvedVersions(seed), resolvedVersions(workspace));
+  assert.ok(seed.includes("snapshots:\n  mdast-util-to-markdown@2.1.2:"));
+});
+
+test("a kit version the workspace never resolved fails", () => {
+  const kit = workspace.replaceAll("mdast-util-to-markdown@2.1.2", "mdast-util-to-markdown@2.2.0");
+  assert.throws(
+    () => assertSubsetOfWorkspace(kit, workspace),
+    /mdast-util-to-markdown: 2\.2\.0 \(workspace has 2\.1\.2\)/,
+  );
+});
+
+test("kit-only packages and matching versions pass", () => {
+  const kit = `${workspace.replace("snapshots:", "  '@coder/docs-ui@http://x/a.tgz':\n    resolution: {tarball: http://x/a.tgz}\n\nsnapshots:")}`;
+  assert.doesNotThrow(() => assertSubsetOfWorkspace(kit, workspace));
 });
