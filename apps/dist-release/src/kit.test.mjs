@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { assembleKit, assertCoderDepsArePublished, checkVendoredImports } from "./kit.mjs";
+import {
+  assembleKit,
+  assertCoderDepsArePublished,
+  assertNoCoderDevDependencies,
+  checkVendoredImports,
+} from "./kit.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -92,4 +97,29 @@ test("an @coder dependency that is not published fails, naming it", () => {
   assert.doesNotThrow(() =>
     assertCoderDepsArePublished({ dependencies: { "@coder/docs-ui": "*" } }),
   );
+});
+
+test("a vendored script that reads import.meta passes", () => {
+  const kitDir = mkdtempSync(path.join(tmpdir(), "kit-imports-"));
+  mkdirSync(path.join(kitDir, "scripts/vendor"), { recursive: true });
+  writeFileSync(
+    path.join(kitDir, "scripts/vendor/x.mjs"),
+    'import { fileURLToPath } from "node:url";\nconsole.log(fileURLToPath(import.meta.url));\n',
+  );
+  assert.deepEqual(checkVendoredImports(kitDir, manifest), manifest);
+});
+
+test("an @coder devDependency fails, naming it, because the kit would resolve it from npm", () => {
+  assert.throws(
+    () =>
+      assertNoCoderDevDependencies({
+        devDependencies: { tsx: "^4", "@coder/docs-ui": "0.0.0", "@coder/docs-lint": "0.0.0" },
+      }),
+    (error) =>
+      error.message.includes("@coder/docs-ui") &&
+      error.message.includes("@coder/docs-lint") &&
+      !error.message.includes("tsx"),
+  );
+  assert.doesNotThrow(() => assertNoCoderDevDependencies({ devDependencies: { tsx: "^4" } }));
+  assert.doesNotThrow(() => assertNoCoderDevDependencies({}));
 });

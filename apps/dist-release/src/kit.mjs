@@ -62,7 +62,8 @@ export function checkVendoredImports(kitDir, manifest) {
   const problems = [];
   for (const file of readdirSync(vendorDir).filter((f) => /\.[cm]?js$/.test(f))) {
     const [imports] = parse(readFileSync(path.join(vendorDir, file), "utf8"), file);
-    for (const { n: specifier } of imports) {
+    for (const { n: specifier, d } of imports) {
+      if (d === -2) continue; // import.meta
       if (specifier === undefined) {
         problems.push(`${file}: an import whose specifier is not a string literal`);
       } else if (specifier.startsWith(".")) {
@@ -81,6 +82,13 @@ export function checkVendoredImports(kitDir, manifest) {
   }
   if (problems.length) throw new Error(`vendored scripts:\n  ${problems.join("\n  ")}`);
   return out;
+}
+
+export function assertNoCoderDevDependencies(manifest) {
+  const coder = Object.keys(manifest.devDependencies ?? {}).filter((n) => n.startsWith(SCOPE));
+  if (coder.length) {
+    throw new Error(`the kit's devDependencies would resolve from npm: ${coder.join(", ")}`);
+  }
 }
 
 export function assertCoderDepsArePublished(manifest) {
@@ -143,6 +151,7 @@ export async function assembleKit({ repoRoot, version, license, workDir }) {
   const manifest = rewriteManifest(withVendored, { version, license, keepScripts: true });
   manifest.name = KIT_NAME;
   // The build tools (tsx, Tailwind, TypeScript) are devDependencies the kit's build needs.
+  assertNoCoderDevDependencies(packedManifest);
   manifest.devDependencies = packedManifest.devDependencies;
   // Newer pnpm refuses URL dependencies of URL dependencies, so pin the pnpm that wrote the lockfile.
   manifest.packageManager = JSON.parse(
