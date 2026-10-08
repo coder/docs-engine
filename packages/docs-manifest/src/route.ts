@@ -125,7 +125,7 @@ export type ObjectPath = { kind: "object"; key: string };
  *
  * "Has a dot" is the file test because the sync's slugs never carry one
  * (`slugSegment` in `@coder/docs-transforms` collapses every separator to a
- * dash), with one exception: a version segment (`@2.36`, `@2.36.4`) always
+ * dash), with one exception: a version segment (`v2.36`, `@v2.36.4`) always
  * does, and a bare version root is a page, so a terminal segment that starts
  * with the version sigil, or is a `v<major>.<minor>` line segment, is a page
  * regardless of its dots.

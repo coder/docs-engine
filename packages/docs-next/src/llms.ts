@@ -67,7 +67,7 @@ export function pageSlugFromTwin(twin: readonly string[] = []): string[] | undef
  * page, all under `basePath`.
  *
  * The version prefix (`versionPrefix`; `[]` at the site root) comes first, so
- * the router resolves the version from the leading `@<id>` segment exactly as
+ * the router resolves the version from the leading version segment exactly as
  * it does for a page request and serves the twin from that version's own
  * archive prefix.
  */

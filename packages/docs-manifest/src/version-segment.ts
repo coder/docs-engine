@@ -6,7 +6,11 @@ export const TAG_ID_PATTERN = /^\d+\.\d+\.\d+$/;
 export const DEV_ID = "main";
 export const VERSION_SIGIL = "@";
 
-/** A manifest entry's storage layout: objects under `versionSegment(id)`. Missing means `@<id>`. */
+/**
+ * A manifest entry's storage layout: objects under `versionSegment(id)`. Missing means `@<id>`.
+ * The root-served mainline also counts as canonical even though its objects sit at the root,
+ * so the field names the layout an entry was built with, not a guaranteed object path.
+ */
 export const CANONICAL_LAYOUT = "canonical";
 export type StorageLayout = typeof CANONICAL_LAYOUT;
 
