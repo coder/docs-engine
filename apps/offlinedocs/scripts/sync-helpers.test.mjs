@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { assertDeployHasCorpus, githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
+import {
+  assertDeployHasCorpus,
+  exportVersionFromEnv,
+  githubBlobSourceLink,
+  redactRepoUrl,
+} from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -124,4 +129,44 @@ test("turbo.json does not enable remote-cache signing", async () => {
   const raw = await readFile(path.join(appDir, "..", "..", "turbo.json"), "utf8");
   const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
   assert.notEqual(config.remoteCache?.signature, true);
+});
+
+test("DOCS_VERSION names the export's version", () => {
+  assert.deepEqual(exportVersionFromEnv({}), {
+    id: "main",
+    label: "main",
+    ref: "main",
+    latest: true,
+  });
+  assert.deepEqual(exportVersionFromEnv({ DOCS_VERSION: "main" }), {
+    id: "main",
+    label: "main",
+    ref: "main",
+    latest: true,
+  });
+  assert.deepEqual(exportVersionFromEnv({ DOCS_VERSION: "v2.38.1" }), {
+    id: "2.38.1",
+    label: "v2.38.1",
+    ref: "main",
+    latest: true,
+  });
+  assert.deepEqual(exportVersionFromEnv({ DOCS_VERSION: "2.38.1", DOCS_REF: "v2.38.1" }), {
+    id: "2.38.1",
+    label: "v2.38.1",
+    ref: "v2.38.1",
+    latest: true,
+  });
+  assert.deepEqual(exportVersionFromEnv({ DOCS_VERSION: "v2.38" }), {
+    id: "2.38",
+    label: "v2.38",
+    ref: "main",
+    latest: true,
+  });
+  assert.deepEqual(exportVersionFromEnv({ DOCS_VERSION: "" }), exportVersionFromEnv({}));
+});
+
+test("a DOCS_VERSION that isn't a version or main fails the sync", () => {
+  for (const value of ["latest", "v2", "2.38.1-rc.1", "release/2.38", " v2.38.1"]) {
+    assert.throws(() => exportVersionFromEnv({ DOCS_VERSION: value }), /DOCS_VERSION/, value);
+  }
 });
