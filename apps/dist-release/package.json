@@ -1,0 +1,15 @@
+{
+  "name": "@coder/dist-release",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Packs, checks and assembles the public engine releases for coder/docs-engine-dist.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"src/**/*.test.mjs\"",
+    "lint": "oxlint . && oxfmt --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^22"
+  }
+}
