@@ -40,7 +40,7 @@ export function resolvedVersions(lockfileText) {
   let inPackages = false;
   for (const line of lockfileText.split("\n")) {
     if (/^\S/.test(line)) inPackages = line === "packages:";
-    const key = inPackages && /^  '?((?:@[^/@'\s]+\/)?[^@'\s]+)@([^(':\s]+)\S*:$/.exec(line);
+    const key = inPackages && /^  '?((?:@[^/@'\s]+\/)?[^@'\s]+)@([^'\s]+?)'?:$/.exec(line);
     if (!key) continue;
     if (!versions.has(key[1])) versions.set(key[1], new Set());
     versions.get(key[1]).add(key[2]);
@@ -48,15 +48,20 @@ export function resolvedVersions(lockfileText) {
   return versions;
 }
 
-export function assertSubsetOfWorkspace(kitText, workspaceText) {
+export function assertSubsetOfWorkspace(kitText, workspaceText, releaseBase) {
   const workspace = resolvedVersions(workspaceText);
+  const kit = resolvedVersions(kitText);
+  if (kit.size === 0) throw new Error("the kit lockfile has no packages to check");
   const problems = [];
-  for (const [name, kitVersions] of resolvedVersions(kitText)) {
-    const known = workspace.get(name);
-    if (!known) continue;
-    const extra = [...kitVersions].filter((v) => !known.has(v));
+  for (const [name, kitVersions] of kit) {
+    const known = workspace.get(name) ?? new Set();
+    const extra = [...kitVersions].filter(
+      (v) => !known.has(v) && !(name.startsWith("@coder/") && v.startsWith(releaseBase)),
+    );
     if (extra.length) {
-      problems.push(`${name}: ${extra.join(", ")} (workspace has ${[...known].join(", ")})`);
+      problems.push(
+        `${name}: ${extra.join(", ")} (workspace has ${[...known].join(", ") || "none"})`,
+      );
     }
   }
   if (problems.length) {
@@ -98,6 +103,6 @@ export async function generateKitLockfile({ kitDir, assetsDir, version, workspac
   const local = await readFile(lockfile, "utf8");
   await rename(lockfile, path.join(kitDir, "pnpm-lock.local.yaml"));
   const finalized = finalizeKitLockfile(local, { localBase: server.url, releaseBase });
-  assertSubsetOfWorkspace(finalized, workspaceText);
+  assertSubsetOfWorkspace(finalized, workspaceText, releaseBase);
   await writeFile(lockfile, finalized);
 }

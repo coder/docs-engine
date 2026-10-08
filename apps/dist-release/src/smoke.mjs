@@ -43,6 +43,15 @@ async function copyKit(kitDir, dest) {
   return dest;
 }
 
+// The published lockfile must satisfy the manifest on its own, with no pnpmfile.
+export async function checkFinalizedLockfile(kitDir, scratchDir) {
+  const finalized = await copyKit(kitDir, scratchDir);
+  await run("pnpm", ["install", "--frozen-lockfile", "--lockfile-only", "--ignore-workspace"], {
+    cwd: finalized,
+    env: cleanEnv(),
+  });
+}
+
 export async function smokeTestKit({ kitDir, assetsDir, version }) {
   const work = await mkdtemp(path.join(tmpdir(), "smoke-"));
   const server = await serveDirectory(assetsDir);
@@ -73,12 +82,7 @@ export async function smokeTestKit({ kitDir, assetsDir, version }) {
       throw new Error("the kit's out/index.html has an empty <title>");
     }
 
-    // The published lockfile must satisfy the manifest on its own, with no pnpmfile.
-    const finalized = await copyKit(kitDir, path.join(work, "finalized"));
-    await run("pnpm", ["install", "--frozen-lockfile", "--lockfile-only", "--ignore-workspace"], {
-      cwd: finalized,
-      env,
-    });
+    await checkFinalizedLockfile(kitDir, path.join(work, "finalized"));
   } finally {
     await server.close();
     await rm(work, { recursive: true, force: true });

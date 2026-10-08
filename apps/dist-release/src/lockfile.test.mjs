@@ -98,12 +98,38 @@ test("the seed keeps the workspace's resolutions but drops its importers and cat
 test("a kit version the workspace never resolved fails", () => {
   const kit = workspace.replaceAll("mdast-util-to-markdown@2.1.2", "mdast-util-to-markdown@2.2.0");
   assert.throws(
-    () => assertSubsetOfWorkspace(kit, workspace),
+    () => assertSubsetOfWorkspace(kit, workspace, releaseBase),
     /mdast-util-to-markdown: 2\.2\.0 \(workspace has 2\.1\.2\)/,
   );
 });
 
-test("kit-only packages and matching versions pass", () => {
-  const kit = `${workspace.replace("snapshots:", "  '@coder/docs-ui@http://x/a.tgz':\n    resolution: {tarball: http://x/a.tgz}\n\nsnapshots:")}`;
-  assert.doesNotThrow(() => assertSubsetOfWorkspace(kit, workspace));
+const withPackage = (key) =>
+  workspace.replace(
+    "\nsnapshots:",
+    `  '${key}':\n    resolution: {integrity: sha512-C}\n\nsnapshots:`,
+  );
+
+test("@coder packages from the release pass alongside the workspace's versions", () => {
+  const kit = withPackage(`@coder/docs-ui@${releaseBase}coder-docs-ui-0.1.0.tgz`);
+  assert.doesNotThrow(() => assertSubsetOfWorkspace(kit, workspace, releaseBase));
+});
+
+test("a third-party package the workspace never resolved fails", () => {
+  const kit = withPackage("left-pad@1.3.0");
+  assert.throws(
+    () => assertSubsetOfWorkspace(kit, workspace, releaseBase),
+    /left-pad: 1\.3\.0 \(workspace has none\)/,
+  );
+});
+
+test("an @coder package from anywhere but the release fails", () => {
+  const kit = withPackage("@coder/docs-ui@https://example.com/coder-docs-ui-0.1.0.tgz");
+  assert.throws(() => assertSubsetOfWorkspace(kit, workspace, releaseBase), /@coder\/docs-ui/);
+});
+
+test("a kit lockfile with no parsable packages fails", () => {
+  assert.throws(
+    () => assertSubsetOfWorkspace("lockfileVersion: '9.0'\n", workspace, releaseBase),
+    /no packages/,
+  );
 });
