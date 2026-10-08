@@ -68,6 +68,9 @@ importers:
       es-module-lexer:
         specifier: 1.7.0
         version: 1.7.0
+      jsdom:
+        specifier: 25.0.1
+        version: 25.0.1
 
   apps/docs:
     dependencies:

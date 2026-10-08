@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -7,6 +7,7 @@ import { LICENSE, PUBLISHED_PACKAGES } from "./config.mjs";
 import { assembleKit, packKit } from "./kit.mjs";
 import { generateKitLockfile } from "./lockfile.mjs";
 import { buildPackagesWithoutMaps, packPackage } from "./pack.mjs";
+import { smokeTestKit } from "./smoke.mjs";
 import { writeSha256Sums } from "./sums.mjs";
 import { parseReleaseTag } from "./tag.mjs";
 
@@ -39,8 +40,12 @@ for (const pkg of PUBLISHED_PACKAGES) {
   );
 }
 const workDir = await mkdtemp(path.join(tmpdir(), "kit-"));
-const kitDir = await assembleKit({ repoRoot, version, license: LICENSE, workDir });
-await generateKitLockfile({ kitDir, assetsDir: outDir, version });
-// smokeTestKit({ kitDir, assetsDir: outDir, version }) goes here, before the kit is packed.
-console.log(`packed ${path.basename(await packKit({ workDir, version, outDir }))}`);
+try {
+  const kitDir = await assembleKit({ repoRoot, version, license: LICENSE, workDir });
+  await generateKitLockfile({ kitDir, assetsDir: outDir, version });
+  await smokeTestKit({ kitDir, assetsDir: outDir, version });
+  console.log(`packed ${path.basename(await packKit({ workDir, version, outDir }))}`);
+} finally {
+  await rm(workDir, { recursive: true, force: true });
+}
 console.log(`wrote ${await writeSha256Sums(outDir)}`);
