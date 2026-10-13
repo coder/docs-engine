@@ -1,21 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  CANONICAL_LAYOUT,
   DEV_KEY,
+  type Manifest,
   type ManifestReader,
   lineKey,
+  oldFormsServed,
   parseManifestItems,
   tagKey,
 } from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
-import type { DocsRedirect } from "./redirects.js";
+import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects.js";
+import { versionedRedirectPath } from "./versioned-redirects.js";
 
 const STORE = "https://abc123.private.blob.vercel-storage.com";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const prefix = (id: string) => `versions/${id}/${SHA}`;
 const published = { sha: SHA, publishedAt: "2026-09-30T10:00:00Z" };
 
-const manifest = parseManifestItems({
+const items: Record<string, unknown> = {
   [lineKey("2.37")]: {
     ...published,
     id: "2.37",
@@ -39,7 +43,8 @@ const manifest = parseManifestItems({
   },
   [DEV_KEY]: { ...published, id: "main", ref: "main", deployment: `${STORE}/${prefix("main")}` },
   mainline: "2.37",
-});
+};
+const manifest = parseManifestItems(items);
 
 const rules: DocsRedirect[] = [
   { source: "/docs/templates", destination: "/docs/admin/templates", permanent: true },
@@ -55,6 +60,11 @@ const rules: DocsRedirect[] = [
     permanent: true,
   },
   { source: "/docs/@main/old-cli", destination: "/docs/@main/new-cli", permanent: true },
+  {
+    source: "/docs/ides/web-ides",
+    destination: "/docs/user-guides/workspace-access#other-web-ides",
+    permanent: true,
+  },
 ];
 
 // Each version has the moved page; the tag still has the old one too.
@@ -67,14 +77,15 @@ const pages: Record<string, string> = {
   [`${prefix("2.38.1")}/beta-docs/@2.38.1/templates/index.html`]: "2.38.1 old templates",
   [`${prefix("2.38.1")}/beta-docs/@2.38.1/admin/templates/index.html`]: "2.38.1 templates",
   [`${prefix("main")}/beta-docs/@main/admin/templates/index.html`]: "main templates",
+  [`${prefix("2.38")}/beta-docs/@2.38/user-guides/workspace-access/index.html`]: "2.38 access",
 };
 
-async function fetchPath(path: string) {
-  const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
-  const calls: string[] = [];
-  const get = async (pathname: string) => {
+type Getter = (pathname: string) => Promise<unknown>;
+
+function storeGetter(store: Record<string, string>, calls: string[] = []): Getter {
+  return async (pathname) => {
     calls.push(pathname);
-    const body = pages[pathname];
+    const body = store[pathname];
     if (body === undefined) return null;
     return {
       statusCode: 200,
@@ -82,13 +93,27 @@ async function fetchPath(path: string) {
       blob: { contentType: "text/html; charset=utf-8", etag: '"e"', size: body.length },
     };
   };
+}
+
+async function fetchPath(
+  path: string,
+  options: { current?: Manifest; get?: Getter; method?: string } = {},
+) {
+  const current = options.current ?? manifest;
+  const reader: ManifestReader = {
+    read: async () => ({ manifest: current, fetchedAt: Date.now() }),
+  };
+  const calls: string[] = [];
+  const get = options.get ?? storeGetter(pages, calls);
   const serve = createArchiveHandler({
     getReader: () => reader,
     get: () => get as never,
     basePath: "/beta-docs",
     redirects: rules,
   });
-  const response = await serve(new Request(`https://docs.example/beta-docs${path}`));
+  const response = await serve(
+    new Request(`https://docs.example/beta-docs${path}`, { method: options.method ?? "GET" }),
+  );
   return { response, body: await response.text(), calls };
 }
 
@@ -158,25 +183,122 @@ test("crafted paths under a prefix never redirect", async () => {
 });
 
 test("a HEAD request redirects the same way a GET does", async () => {
-  const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
-  const get = async (pathname: string) => {
-    const body = pages[pathname];
-    if (body === undefined) return null;
-    return {
-      statusCode: 200,
-      stream: new Blob([body]).stream(),
-      blob: { contentType: "text/html; charset=utf-8", etag: '"e"', size: body.length },
-    };
-  };
-  const serve = createArchiveHandler({
-    getReader: () => reader,
-    get: () => get as never,
-    basePath: "/beta-docs",
-    redirects: rules,
-  });
-  const response = await serve(
-    new Request("https://docs.example/beta-docs/v2.38/templates", { method: "HEAD" }),
-  );
+  const { response } = await fetchPath("/v2.38/templates", { method: "HEAD" });
   assert.equal(response.status, 301);
   assert.equal(response.headers.get("location"), "/beta-docs/v2.38/admin/templates");
+});
+
+test("the query goes before a destination's fragment", async () => {
+  const { response } = await fetchPath("/v2.38/ides/web-ides?utm_source=x");
+  assert.equal(response.status, 301);
+  assert.equal(
+    response.headers.get("location"),
+    "/beta-docs/v2.38/user-guides/workspace-access?utm_source=x#other-web-ides",
+  );
+  const plain = await fetchPath("/v2.38/ides/web-ides");
+  assert.equal(
+    plain.response.headers.get("location"),
+    "/beta-docs/v2.38/user-guides/workspace-access#other-web-ides",
+  );
+});
+
+test("a store failure while probing for the new page is a miss, not an outage", async () => {
+  const probeKey = `${prefix("2.38")}/beta-docs/@2.38/admin/templates/index.html`;
+  const working = storeGetter(pages);
+  const get: Getter = async (pathname) => {
+    if (pathname === probeKey) throw new Error("store unavailable");
+    return working(pathname);
+  };
+  const { response, body } = await fetchPath("/v2.38/templates", { get });
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.has("location"), false);
+  assert.equal(body, "2.38 not found");
+});
+
+// Every entry republished under its canonical segment, so the old beta forms no longer serve.
+const canonical = parseManifestItems(
+  Object.fromEntries(
+    Object.entries(items).map(([key, value]) => [
+      key,
+      typeof value === "object" && value !== null ? { ...value, layout: CANONICAL_LAYOUT } : value,
+    ]),
+  ),
+);
+const canonicalPages: Record<string, string> = {
+  [`${prefix("2.37")}/beta-docs/admin/templates/index.html`]: "2.37 templates",
+  [`${prefix("2.37")}/beta-docs/_not-found/index.html`]: "2.37 not found",
+  [`${prefix("2.38")}/beta-docs/v2.38/admin/templates/index.html`]: "2.38 templates",
+  [`${prefix("2.38")}/beta-docs/_not-found/index.html`]: "2.38 not found",
+  [`${prefix("2.38.1")}/beta-docs/@v2.38.1/admin/templates/index.html`]: "2.38.1 templates",
+  [`${prefix("main")}/beta-docs/@main/admin/templates/index.html`]: "main templates",
+};
+
+test("with the canonical layout, moved pages redirect within each version and old forms are a miss", async () => {
+  assert.equal(oldFormsServed(canonical), false);
+  const get = storeGetter(canonicalPages);
+  const cases: Array<[string, string]> = [
+    ["/v2.38/templates", "/beta-docs/v2.38/admin/templates"],
+    ["/@v2.38.1/templates", "/beta-docs/@v2.38.1/admin/templates"],
+    ["/@main/templates", "/beta-docs/@main/admin/templates"],
+    ["/v2.37/templates", "/beta-docs/v2.37/admin/templates"],
+  ];
+  for (const [path, location] of cases) {
+    const { response } = await fetchPath(path, { current: canonical, get });
+    assert.equal(response.status, 301, path);
+    assert.equal(response.headers.get("location"), location, path);
+    const followed = await fetchPath(location.slice("/beta-docs".length), {
+      current: canonical,
+      get,
+    });
+    assert.equal(followed.response.status, 200, location);
+  }
+  const old = await fetchPath("/@2.38/templates", { current: canonical, get });
+  assert.equal(old.response.status, 404);
+  assert.equal(old.response.headers.has("location"), false);
+});
+
+// A rule with a default parameter pattern, which accepts encoded separators,
+// so only the path checks stand between it and an unsafe target.
+const loose = redirectMatcher(
+  docsRedirects(
+    [
+      { source: "/docs/loose/:slug", destination: "/docs/admin/:slug", permanent: true },
+      { source: "/docs/wild/:rest(.*)", destination: "/docs/admin/:rest", permanent: true },
+    ],
+    "/beta-docs",
+  ),
+);
+
+test("the path checks, not the rule patterns, stop an unsafe rest", () => {
+  assert.equal(
+    versionedRedirectPath(loose, "/beta-docs", "2.38", "/loose/page"),
+    "/beta-docs/v2.38/admin/page",
+  );
+  const unsafe = [
+    "/loose/a%2Fb",
+    "/loose/%5Cevil.example",
+    "/loose/%2E%2E",
+    "/loose/\\evil.example",
+    "/wild//evil.example",
+  ];
+  const redirected = unsafe
+    .map((rest) => [rest, versionedRedirectPath(loose, "/beta-docs", "2.38", rest)])
+    .filter(([, target]) => target !== null);
+  assert.deepEqual(redirected, []);
+});
+
+test("a destination that leaves the docs is never applied, even with an empty base path", () => {
+  for (const destination of [
+    "https://evil.example/x",
+    "//evil.example/x",
+    "/@main/new-cli",
+    "/v2.37/admin",
+  ]) {
+    const match = () => destination;
+    assert.equal(versionedRedirectPath(match, "", "2.38", "/old"), null, destination);
+  }
+  assert.equal(
+    versionedRedirectPath(() => "/admin", "", "2.38", "/old"),
+    "/v2.38/admin",
+  );
 });

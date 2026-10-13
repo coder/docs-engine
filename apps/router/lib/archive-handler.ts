@@ -126,15 +126,22 @@ export function createArchiveHandler(
         relative.slice(firstSlash),
       );
       if (!location) return null;
-      const [path = ""] = location.split("#");
+      const [path = "", fragment] = location.split("#");
       const moved = resolveRoute(path, manifest, { basePath });
       if (!moved || !isArchiveDeployment(moved.deployment)) return null;
       const probe = new Request(new URL(path, request.url), {
         method: "HEAD",
         signal: request.signal,
       });
-      const found = await serveArchive(moved, probe, archiveDeps);
-      return found?.status === 200 ? redirectResponse(`${location}${search}`) : null;
+      let found: Response | null;
+      try {
+        found = await serveArchive(moved, probe, archiveDeps);
+      } catch (error) {
+        if (!request.signal.aborted) console.error("docs-router: moved-page probe failed", error);
+        return null;
+      }
+      if (found?.status !== 200) return null;
+      return redirectResponse(`${path}${search}${fragment === undefined ? "" : `#${fragment}`}`);
     };
 
     try {

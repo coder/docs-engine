@@ -16,7 +16,7 @@ export function versionedRedirectPath(
   versionId: string,
   rest: string,
 ): string | null {
-  if (rest.includes("//") || rest.includes("\\") || hasUnsafePathSegment(rest)) return null;
+  if (rest.includes("//") || hasUnsafePathSegment(rest)) return null;
   if (firstSegment(rest) === "" || isVersionShapedSegment(firstSegment(rest))) return null;
   const destination = match(`${basePath}${rest}`);
   if (destination === null || !destination.startsWith("/") || destination.startsWith("//")) {
