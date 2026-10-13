@@ -9,6 +9,7 @@ import {
   parseManifestItems,
   tagKey,
 } from "@coder/docs-manifest";
+import { SHORT_LIVED } from "./archive.js";
 import { createArchiveHandler } from "./archive-handler.js";
 
 const STORE = "https://abc123.private.blob.vercel-storage.com";
@@ -141,12 +142,35 @@ test("beta's old @<id> forms keep serving, since published pages still link to t
   }
 });
 
-test("the classic-only forms get the not-found page, with no redirect", async () => {
+test("the classic-only forms redirect once to the line's canonical form, keeping the query", async () => {
+  const cases: Array<[string, string]> = [
+    ["/@v2.38/get-started/", "/beta-docs/v2.38/get-started/"],
+    ["/@v2.38/get-started", "/beta-docs/v2.38/get-started"],
+    ["/@v2.38", "/beta-docs/v2.38"],
+    ["/@v2.37/get-started/", "/beta-docs/v2.37/get-started/"],
+    ["/@release%2F2.38/get-started/", "/beta-docs/v2.38/get-started/"],
+    ["/@release%2f2.37/get-started/?x=1", "/beta-docs/v2.37/get-started/?x=1"],
+    ["/@release/2.38/get-started", "/beta-docs/v2.38/get-started"],
+  ];
+  for (const [path, location] of cases) {
+    const { response, calls } = await fetchPath(path);
+    assert.equal(response.status, 301, path);
+    assert.equal(response.headers.get("location"), location, path);
+    assert.equal(response.headers.get("cache-control"), SHORT_LIVED, path);
+    assert.deepEqual(calls, [], path);
+    const followed = await fetchPath(location.slice("/beta-docs".length));
+    assert.equal(followed.response.status, 200, location);
+  }
+});
+
+test("a classic-only form for an unknown line, or with an unsafe rest, gets the not-found page", async () => {
   for (const path of [
-    "/@v2.38/get-started/",
-    "/@v2.37/get-started/",
-    "/@release%2F2.38/get-started/",
-    "/@release%2f2.37/get-started/?x=1",
+    "/@v2.99/get-started/",
+    "/@release%2F2.99/get-started/",
+    "/@release/2.99/get-started/",
+    "/@release%2F2.38.1/get-started/",
+    "/@v2.38/%2E%2E/%2E%2E/get-started/",
+    "/@release/2.38/a%2Fb/",
   ]) {
     const { response, body } = await fetchPath(path);
     assert.equal(response.status, 404, path);

@@ -32,7 +32,8 @@ Deployment URLs never appear in the document.
 `resolveRoute(pathname, manifest, { basePath })` maps a request to `{ deployment, path, versionId }`.
 The first segment names a version in the classic site's forms: `v2.38` for a line, `@v2.38.1` for a tag, and `@main` for main.
 A version path is forwarded under the segment the entry's `layout` names (`storedVersionSegment`): `versionSegment(id)` for `layout: "canonical"`, which every publish now records, and `@<id>` for an entry published before it.
-Beta's old `@2.38` and `@2.38.1` forms still resolve while any entry has no `layout` (`oldFormsServed`), because pages not yet rebuilt link to them, and resolve to `null` once every entry has one; the classic-only `@v2.38` and `@release%2F2.38` never do.
+Beta's old `@2.38` and `@2.38.1` forms still resolve while any entry has no `layout` (`oldFormsServed`), because pages not yet rebuilt link to them, and resolve to `null` once every entry has one; the classic-only `@v2.38`, `@release%2F2.38` and `@release/2.38` never do.
+`classicVersionRedirect(pathname, manifest, { basePath })` names the canonical path for those classic-only forms of a line the manifest carries (`/v2.38/<path>`), after the same fail-closed checks, and `null` for anything else; the router answers it with a 301.
 The mainline's prefix (`v2.37`) is stripped because that deployment is built at the root, so `/v2.37/<path>` and `/<path>` serve the same object with no redirect.
 Any other path, including `/_next/*`, goes to the mainline deployment; an unknown version in any form, a version segment with an encoded dot, slash, or backslash, and a `v<major>.<minor>` segment the manifest lacks, resolves to `null`.
 `versionSegment(id)` builds the canonical segment and `parseVersionSegment(segment, manifest)` reads one, from `@coder/docs-manifest` or its dependency-free `@coder/docs-manifest/version-segment` subpath.
