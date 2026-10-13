@@ -19,7 +19,14 @@ test("a redirect only ever points at a path on this site", () => {
     redirectResponse("/beta-docs/v2.38/x").headers.get("location"),
     "/beta-docs/v2.38/x",
   );
-  for (const location of ["//evil.example/x", "https://evil.example/x", "evil.example", ""]) {
+  for (const location of [
+    "//evil.example/x",
+    "/\\evil.example/x",
+    "/a/\\evil.example",
+    "https://evil.example/x",
+    "evil.example",
+    "",
+  ]) {
     assert.throws(() => redirectResponse(location), /path on this site/, location);
   }
 });
