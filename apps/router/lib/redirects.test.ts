@@ -1,35 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { modifyRouteRegex } from "next/dist/lib/redirect-status";
 import { tryToParsePath } from "next/dist/lib/try-to-parse-path";
-import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
-import { prepareDestination } from "next/dist/shared/lib/router/utils/prepare-destination";
 import rules from "../redirects.json" with { type: "json" };
-import { type DocsRedirect, docsRedirects } from "./redirects";
+import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
 import cases from "./redirects.cases.json" with { type: "json" };
 
 const MAX_HOPS = 10;
 
+const matchers = new WeakMap<readonly DocsRedirect[], (path: string) => string | null>();
+
 function redirectOnce(compiled: readonly DocsRedirect[], path: string): string | null {
-  for (const rule of compiled) {
-    const params = getPathMatch(rule.source, {
-      strict: true,
-      removeUnnamedParams: true,
-      regexModifier: (regex) => modifyRouteRegex(regex),
-    })(path);
-    if (!params) continue;
-    const { parsedDestination } = prepareDestination({
-      appendParamsToQuery: false,
-      destination: rule.destination,
-      params,
-      query: {},
-    });
-    const origin = parsedDestination.hostname
-      ? `${parsedDestination.protocol}//${parsedDestination.hostname}`
-      : "";
-    return `${origin}${parsedDestination.pathname}${parsedDestination.hash ?? ""}`;
-  }
-  return null;
+  let match = matchers.get(compiled);
+  if (!match) matchers.set(compiled, (match = redirectMatcher(compiled)));
+  return match(path);
 }
 
 function follow(compiled: readonly DocsRedirect[], path: string): string {

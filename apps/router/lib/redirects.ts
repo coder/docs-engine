@@ -1,3 +1,7 @@
+import { modifyRouteRegex } from "next/dist/lib/redirect-status";
+import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
+import { prepareDestination } from "next/dist/shared/lib/router/utils/prepare-destination";
+
 /** A rule in `redirects.json`: coder.com's redirect shape, rooted at `/docs`. */
 export type DocsRedirect = {
   source: string;
@@ -35,4 +39,40 @@ export function docsRedirects(rules: readonly DocsRedirect[], basePath: string):
     }
     return { ...rule, source, destination };
   });
+}
+
+/**
+ * Where the first matching rule sends a path, matched and filled in by Next's
+ * own matcher so it agrees with the `redirects` Next serves; null when no
+ * rule matches. An on-site destination is a path (with any fragment), an
+ * absolute one keeps its origin.
+ */
+export function redirectMatcher(
+  compiled: readonly DocsRedirect[],
+): (path: string) => string | null {
+  const matchers = compiled.map((rule) => ({
+    rule,
+    match: getPathMatch(rule.source, {
+      strict: true,
+      removeUnnamedParams: true,
+      regexModifier: (regex) => modifyRouteRegex(regex),
+    }),
+  }));
+  return (path) => {
+    for (const { rule, match } of matchers) {
+      const params = match(path);
+      if (!params) continue;
+      const { parsedDestination } = prepareDestination({
+        appendParamsToQuery: false,
+        destination: rule.destination,
+        params,
+        query: {},
+      });
+      const origin = parsedDestination.hostname
+        ? `${parsedDestination.protocol}//${parsedDestination.hostname}`
+        : "";
+      return `${origin}${parsedDestination.pathname}${parsedDestination.hash ?? ""}`;
+    }
+    return null;
+  };
 }

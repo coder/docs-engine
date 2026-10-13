@@ -56,6 +56,12 @@ A parameter never goes into the host of an absolute destination, only into its p
 A parameter's pattern cannot contain a capturing group, so write `(?:...)` inside it, and double every backslash in JSON.
 An optional parameter cannot be used in a destination (Next fails to compile it when it is absent); use a `*` wildcard instead.
 
+Next matches the rules against the request path as is, so an unversioned rule never fires under a version prefix.
+The catch-all handler covers that case at runtime, on a miss only: for `/v<line>/<old>`, `/@v<tag>/<old>` or `/@main/<old>` (and beta's old `@<id>` forms while they serve), it matches `/<old>` against the same rules with Next's own matcher (`redirectMatcher` in `lib/redirects.ts`) and answers a 301 to the version's canonical prefix plus the new path only when that version's archive has the new page.
+A version that still has the old page serves it, since the archive is read first; a version that lacks the new page gets its not-found page.
+Only on-site destinations without a version prefix apply there; a rule written for a version prefix, or one that leaves the docs, never does, and the path checks run before any matching.
+`lib/versioned-redirects.test.ts` covers it.
+
 `lib/redirects.cases.json` lists every URL the rules must handle and where it must end up; `lib/redirects.test.ts` follows each one, with and without a trailing slash, through Next's own matcher and fails on a loop.
 Add a case for every new rule.
 `ROUTER_BASE_PATH` is read at build time for the redirects, so it is declared in `turbo.json` for the router build.

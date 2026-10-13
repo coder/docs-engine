@@ -2,6 +2,7 @@ import {
   type ManifestReader,
   classicVersionRedirect,
   normalizeRouterBasePath,
+  isVersionShapedSegment,
   resolveRoute,
 } from "@coder/docs-manifest";
 import { type Getter, isArchiveDeployment, serveArchive, serveNotFoundPage } from "./archive";
@@ -12,6 +13,8 @@ import {
   unavailableResponse,
 } from "./pages";
 import { routerOwnRoute, stripRouterBasePath } from "./paths";
+import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
+import { versionedRedirectPath } from "./versioned-redirects";
 import { createVersionsHandler } from "./versions-handler";
 
 export interface ArchiveHandlerDeps {
@@ -24,6 +27,8 @@ export interface ArchiveHandlerDeps {
   headersTimeoutMs?: number;
   /** Serves `/releases.json` under a base path; a plain 404 without it. */
   releases?: () => Promise<Response>;
+  /** `redirects.json`, also applied to a miss under a version prefix. */
+  redirects?: readonly DocsRedirect[];
 }
 
 /**
@@ -39,6 +44,7 @@ export function createArchiveHandler(
 ): (request: Request) => Promise<Response> {
   const basePath = normalizeRouterBasePath(deps.basePath);
   const versions = createVersionsHandler(deps.getReader);
+  const matchRedirect = redirectMatcher(docsRedirects(deps.redirects ?? [], basePath));
   return async (request) => {
     // The archive only ever answers reads; refuse anything else before the
     // manifest or the store is consulted.
@@ -106,14 +112,36 @@ export function createArchiveHandler(
     // treated as unpublished.
     if (!isArchiveDeployment(target.deployment)) return notFound();
 
-    try {
-      const served = await serveArchive(target, request, {
-        get: deps.get(),
-        headersTimeoutMs: deps.headersTimeoutMs,
+    const archiveDeps = { get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs };
+    // A page moved since a version was built still redirects under that
+    // version's prefix, but only to a page that version actually has.
+    const movedPage = async (): Promise<Response | null> => {
+      const firstSlash = relative?.indexOf("/", 1) ?? -1;
+      if (relative === null || firstSlash === -1) return null;
+      if (!isVersionShapedSegment(relative.slice(1, firstSlash))) return null;
+      const location = versionedRedirectPath(
+        matchRedirect,
+        basePath,
+        target.versionId,
+        relative.slice(firstSlash),
+      );
+      if (!location) return null;
+      const [path = ""] = location.split("#");
+      const moved = resolveRoute(path, manifest, { basePath });
+      if (!moved || !isArchiveDeployment(moved.deployment)) return null;
+      const probe = new Request(new URL(path, request.url), {
+        method: "HEAD",
+        signal: request.signal,
       });
+      const found = await serveArchive(moved, probe, archiveDeps);
+      return found?.status === 200 ? redirectResponse(`${location}${search}`) : null;
+    };
+
+    try {
+      const served = await serveArchive(target, request, archiveDeps);
       // A miss, or a path with an unsafe segment, is answered with the
       // not-found page of the version the path named.
-      return served ?? notFound(target.deployment);
+      return served ?? (await movedPage()) ?? notFound(target.deployment);
     } catch (error) {
       // A store outage or an expired OIDC token must not 500 every archived
       // path; degrade to the same unavailable response a manifest outage
