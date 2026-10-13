@@ -32,6 +32,8 @@ On `coder/docs-engine-dist`:
 
 ### Before the first release
 
+**`PUBLISHING_APP_ID` is a placeholder.**
+Replace it with the publishing app's numeric App ID in every command that contains it: step 2 (the ruleset body) and step 4 (`gh variable set`).
 Every command that returns JSON writes it to a file, because the terminal pages output through less.
 Run `mkdir -p ~/docs-dist-setup` first.
 Step 1 needs an org owner or GitHub App manager.
@@ -70,6 +72,7 @@ Step 1 needs an org owner or GitHub App manager.
    ```
 
 4. Create the `docs-dist` environment on `coder/docs-engine`, limited to `v*` tags, with Nick as a required reviewer, holding the publishing app's id and private key.
+   Run the two `gh api` commands together: between them the environment allows no deployments.
 
    ```sh
    nick_id=$(gh api users/nickvigilante --jq .id)
@@ -139,6 +142,9 @@ Step 1 needs an org owner or GitHub App manager.
 
 After the workflow finishes, check the release from a machine with no GitHub credentials.
 Use a scratch directory, and a `coder/coder` checkout for the docs.
+The kit needs a POSIX shell and pnpm 10.33.2.
+Newer pnpm switches to 10.33.2 automatically through the kit's `packageManager` field, or enable it with `corepack enable`.
+On macOS, use `shasum -a 256 -c SHA256SUMS --ignore-missing` in place of `sha256sum`.
 
 ```sh
 base=https://github.com/coder/docs-engine-dist/releases/download/v0.1.0

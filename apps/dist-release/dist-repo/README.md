@@ -32,6 +32,8 @@ Download `SHA256SUMS` and the assets you need into one directory, then run this 
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
+On macOS, run `shasum -a 256 -c SHA256SUMS --ignore-missing` instead.
+
 ## A bad release
 
 Releases are immutable, so a bad release is superseded and never edited.
