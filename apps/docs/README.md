@@ -346,6 +346,18 @@ Unlike `og:url`, the canonical always names `DOCS_SITE_URL` itself, never a Verc
 Without `DOCS_SITE_URL` a page carries neither tag (`packages/docs-next/src/seo.ts`).
 That is what the offline export does: an air-gapped reader cannot reach coder.com, and a card pointing at an image they cannot load is worse than no card.
 
+### Sitemap
+
+The mainline build emits `<base path>/sitemap.xml` (`https://coder.com/beta-docs/sitemap.xml` today, `https://coder.com/docs/sitemap.xml` after the cutover), served as `application/xml; charset=utf-8`.
+It lists every mainline page at the same URL its canonical link names, `${DOCS_SITE_URL}/<slug>/`, and nothing else.
+The other versions are `noindex`, so they emit no sitemap: a non-root build writes an empty one at its export root, which `layoutPlan` drops, and the router reads `<base path>/sitemap.xml` from the mainline like any other unprefixed path.
+A build with no `DOCS_SITE_URL` writes an empty but well-formed sitemap, since it cannot form absolute URLs.
+There is no `<lastmod>`: the build has no per-page modification time, and a build date on every entry would tell crawlers that every page changed on every publish.
+
+The engine serves no `robots.txt`, because robots rules apply per host and coder.com owns its root.
+coder.com's `public/robots.txt` lists the classic renderer's `https://coder.com/docs-sitemap.xml`, which the cutover retires, so the cutover replaces that line with `Sitemap: https://coder.com/docs/sitemap.xml`.
+coder.com's own `sitemap.xml` also lists the docs pages, read from the classic renderer by `scripts/generate-sitemap.ts`, so the cutover drops them from it rather than keep a second list that goes stale.
+
 ### The link back to the main site
 
 The classic docs sit inside coder.com's header, so a reader there is never more than a click from the main site; the beta docs have no such header, and Fumadocs' header mark links to the docs home, as its convention has it.

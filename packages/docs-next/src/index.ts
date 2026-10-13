@@ -102,3 +102,4 @@ export type { ResolvedSlug } from "./version-routing.js";
 export { pageUrlFrom, viewOptionLinks } from "./view-option-links.js";
 export type { ViewOptionLink, ViewOptionLinksInput } from "./view-option-links.js";
 export { ViewOptions } from "./view-options.js";
+export { SITEMAP_CONTENT_TYPE, createSitemapRoute, renderSitemap } from "./sitemap.js";

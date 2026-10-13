@@ -151,6 +151,8 @@ export function aliasPlainTextPaths(files, latestId) {
   );
 }
 
+const SITEMAP_FILE = "sitemap.xml";
+
 const joinRelative = (dir, file) => (dir ? `${dir}/${file}` : file);
 
 /**
@@ -178,6 +180,11 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
     // add archive objects that answer 200 with `Not found` or duplicate a file
     // already served. Drop them here, where both prefixes are known.
     if (isPlainTextChannel(rest) && versionSegment !== pageSegment) {
+      dropped.push(file);
+      continue;
+    }
+    // Only the root build's sitemap is the site's; a non-root build emits an empty one.
+    if (file === SITEMAP_FILE && pageSegment !== "") {
       dropped.push(file);
       continue;
     }
@@ -232,7 +239,7 @@ const TYPES = new Map([
   [".mov", "video/quicktime"],
   [".woff2", "font/woff2"],
   [".woff", "font/woff"],
-  [".xml", "application/xml"],
+  [".xml", "application/xml; charset=utf-8"],
   [".webmanifest", "application/manifest+json"],
   // The semantic search's int8 tables (semantic-index.mjs), read with fetch().arrayBuffer().
   [".i8", "application/octet-stream"],
