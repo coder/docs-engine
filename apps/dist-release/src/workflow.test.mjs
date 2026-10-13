@@ -30,3 +30,12 @@ test("publishing is bound to the docs-dist environment and builds with --release
     /cli\.mjs build --tag "\$\{\{ github\.ref_name \}\}" --out [^\n]* --release/,
   );
 });
+
+test("the release build restores no cache and keeps no checkout credentials", () => {
+  const build = workflow.slice(workflow.indexOf("\n  build:"), workflow.indexOf("\n  publish:"));
+  assert.ok(build.length > 0);
+  assert.doesNotMatch(build, /actions\/cache/);
+  assert.doesNotMatch(build, /\.github\/actions\/setup/);
+  assert.doesNotMatch(build, /^\s*cache:/m);
+  assert.match(build, /persist-credentials:\s*false/);
+});
