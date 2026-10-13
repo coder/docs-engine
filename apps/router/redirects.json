@@ -1,5 +1,9 @@
 [
-  { "source": "/docs/about/architecture", "destination": "/docs/about", "permanent": true },
+  {
+    "source": "/docs/about/architecture",
+    "destination": "/docs/about",
+    "permanent": true
+  },
   {
     "source": "/docs/@main/tutorials/quickstart",
     "destination": "/docs/@main/get-started",
@@ -15,10 +19,14 @@
     "destination": "/docs/:slug+",
     "permanent": true
   },
-  { "source": "/docs/coder/:slug([A-Za-z0-9._-]+)+", "destination": "/docs", "permanent": true },
+  {
+    "source": "/docs/coder/:slug([A-Za-z0-9._-]+)+",
+    "destination": "/docs",
+    "permanent": true
+  },
   {
     "source": "/docs/:page(enterprise|licensing)",
-    "destination": "/docs/admin/licensing",
+    "destination": "/docs/install/prepare/licensing",
     "permanent": true
   },
   {
@@ -26,8 +34,16 @@
     "destination": "/docs/admin/users/organizations",
     "permanent": true
   },
-  { "source": "/docs/install.sh", "destination": "/docs/install", "permanent": true },
-  { "source": "/docs/v1/:slug([A-Za-z0-9._-]+)*", "destination": "/docs", "permanent": true },
+  {
+    "source": "/docs/install.sh",
+    "destination": "/docs/install",
+    "permanent": true
+  },
+  {
+    "source": "/docs/v1/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs",
+    "permanent": true
+  },
   {
     "source": "/docs/v2/latest/admin/git-providers",
     "destination": "/docs/admin/external-auth",
@@ -65,7 +81,7 @@
   },
   {
     "source": "/docs/:section(contributing|about)/feature-stages",
-    "destination": "/docs/install/releases/feature-stages",
+    "destination": "/docs/reference/feature-stages",
     "permanent": true
   },
   {
@@ -75,17 +91,17 @@
   },
   {
     "source": "/docs/architecture/architecture",
-    "destination": "/docs/admin/infrastructure/architecture",
+    "destination": "/docs/install/plan/architecture",
     "permanent": true
   },
   {
     "source": "/docs/architecture/validated-arch",
-    "destination": "/docs/admin/infrastructure/validated-architectures",
+    "destination": "/docs/install/plan/sizing",
     "permanent": true
   },
   {
     "source": "/docs/architecture/:size(1k-users|2k-users|3k-users)",
-    "destination": "/docs/admin/infrastructure/validated-architectures/:size",
+    "destination": "/docs/install/plan/sizing/:size",
     "permanent": true
   },
   {
@@ -93,20 +109,36 @@
     "destination": "/docs/tutorials/external-database",
     "permanent": true
   },
-  { "source": "/docs/install/1-click", "destination": "/docs/install/other", "permanent": true },
   {
-    "source": "/docs/platforms/:slug([A-Za-z0-9._-]+)*",
-    "destination": "/docs/install/cloud",
+    "source": "/docs/install/1-click",
+    "destination": "/docs/install/server/community",
     "permanent": true
   },
-  { "source": "/docs/templates", "destination": "/docs/admin/templates", "permanent": true },
+  {
+    "source": "/docs/platforms/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/install/server/cloud",
+    "permanent": true
+  },
+  {
+    "source": "/docs/templates",
+    "destination": "/docs/admin/templates",
+    "permanent": true
+  },
   {
     "source": "/docs/templates/creating",
     "destination": "/docs/admin/templates/creating-templates",
     "permanent": true
   },
-  { "source": "/docs/start/coder-tour", "destination": "/docs/get-started", "statusCode": 301 },
-  { "source": "/docs/tutorials/quickstart", "destination": "/docs/get-started", "permanent": true },
+  {
+    "source": "/docs/start/coder-tour",
+    "destination": "/docs/get-started",
+    "statusCode": 301
+  },
+  {
+    "source": "/docs/tutorials/quickstart",
+    "destination": "/docs/get-started",
+    "permanent": true
+  },
   {
     "source": "/docs/tutorials/ai-agents/:path([A-Za-z0-9._-]+)*",
     "destination": "/docs/ai-coder/:path*",
@@ -227,8 +259,16 @@
     "destination": "/docs/user-guides/workspace-dotfiles",
     "permanent": true
   },
-  { "source": "/docs/secrets", "destination": "/docs/admin/security/secrets", "permanent": true },
-  { "source": "/docs/admin/auth", "destination": "/docs/admin/users", "permanent": true },
+  {
+    "source": "/docs/secrets",
+    "destination": "/docs/admin/security/secrets",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/auth",
+    "destination": "/docs/admin/users",
+    "permanent": true
+  },
   {
     "source": "/docs/admin/groups",
     "destination": "/docs/admin/users/groups-roles",
@@ -244,17 +284,29 @@
     "destination": "/docs/admin/templates/template-permissions",
     "permanent": true
   },
-  { "source": "/docs/admin/configure", "destination": "/docs/admin/setup", "permanent": true },
-  { "source": "/docs/admin/upgrade", "destination": "/docs/install/upgrade", "permanent": true },
-  { "source": "/docs/admin/automation", "destination": "/docs/reference", "permanent": true },
+  {
+    "source": "/docs/admin/configure",
+    "destination": "/docs/admin/setup",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/upgrade",
+    "destination": "/docs/install/operate/upgrade",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/automation",
+    "destination": "/docs/reference",
+    "permanent": true
+  },
   {
     "source": "/docs/scaling/scale-testing",
-    "destination": "/docs/admin/infrastructure/scale-testing",
+    "destination": "/docs/install/validate/scale-testing",
     "permanent": true
   },
   {
     "source": "/docs/admin/:path(scaling/scale-utility|scale)",
-    "destination": "/docs/admin/infrastructure/scale-utility",
+    "destination": "/docs/install/validate/scale-testing/utility",
     "permanent": true
   },
   {
@@ -264,7 +316,7 @@
   },
   {
     "source": "/docs/admin/architectures",
-    "destination": "/docs/admin/infrastructure/architecture",
+    "destination": "/docs/install/plan/architecture",
     "permanent": true
   },
   {
@@ -307,14 +359,26 @@
     "destination": "/docs/admin/monitoring/notifications/:path*",
     "permanent": true
   },
-  { "source": "/docs/security", "destination": "/docs/admin/security", "permanent": true },
+  {
+    "source": "/docs/security",
+    "destination": "/docs/admin/security",
+    "permanent": true
+  },
   {
     "source": "/docs/security/0001_user_apikeys_invalidation",
     "destination": "https://github.com/coder/coder/blob/main/docs/admin/security/0001_user_apikeys_invalidation.md",
     "permanent": true
   },
-  { "source": "/docs/faqs", "destination": "/docs/tutorials/faqs", "permanent": true },
-  { "source": "/docs/guides", "destination": "/docs/tutorials", "permanent": true },
+  {
+    "source": "/docs/faqs",
+    "destination": "/docs/tutorials/faqs",
+    "permanent": true
+  },
+  {
+    "source": "/docs/guides",
+    "destination": "/docs/tutorials",
+    "permanent": true
+  },
   {
     "source": "/docs/guides/support-bundle",
     "destination": "/docs/support/support-bundle",
@@ -340,9 +404,21 @@
     "destination": "/docs/admin/integrations/island",
     "permanent": true
   },
-  { "source": "/docs/xray-integration", "destination": "/docs/", "permanent": true },
-  { "source": "/docs/admin/integrations/jfrog-xray", "destination": "/docs/", "permanent": true },
-  { "source": "/docs/install/offline", "destination": "/docs/install/airgap", "permanent": true },
+  {
+    "source": "/docs/xray-integration",
+    "destination": "/docs/",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/integrations/jfrog-xray",
+    "destination": "/docs/",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/offline",
+    "destination": "/docs/install/prepare/airgap",
+    "permanent": true
+  },
   {
     "source": "/docs/admin/templates/managing-templates/devcontainers",
     "destination": "/docs/admin/integrations/devcontainers",
@@ -405,7 +481,7 @@
   },
   {
     "source": "/docs/install/cloud/ec2",
-    "destination": "/docs/install/cloud/aws-marketplace",
+    "destination": "/docs/install/server/cloud/aws-marketplace",
     "permanent": false
   },
   {
@@ -431,6 +507,146 @@
   {
     "source": "/docs/user-guides/workspace-access/jetbrains/fleet",
     "destination": "/docs/user-guides/workspace-access/jetbrains",
+    "permanent": true
+  },
+  {
+    "source": "/docs/ai-coder/ai-gateway/clients/mux",
+    "destination": "/docs/ai-coder/ai-gateway/clients/xum",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/infrastructure/architecture",
+    "destination": "/docs/install/plan/architecture",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/infrastructure/validated-architectures",
+    "destination": "/docs/install/plan/sizing",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/infrastructure/validated-architectures/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/install/plan/sizing/:slug*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/infrastructure/scale-testing",
+    "destination": "/docs/install/validate/scale-testing",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/infrastructure/scale-utility",
+    "destination": "/docs/install/validate/scale-testing/utility",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/infrastructure",
+    "destination": "/docs/install/plan",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/licensing",
+    "destination": "/docs/install/prepare/licensing",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/provisioners/manage-provisioner-jobs",
+    "destination": "/docs/install/operate/provisioners/manage-provisioner-jobs",
+    "permanent": true
+  },
+  {
+    "source": "/docs/admin/provisioners",
+    "destination": "/docs/install/operate/provisioners",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/airgap",
+    "destination": "/docs/install/prepare/airgap",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/registry-mirror-artifactory",
+    "destination": "/docs/install/prepare/registry-mirror",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/docker",
+    "destination": "/docs/install/server/docker",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/kubernetes/kubernetes-azure-app-gateway",
+    "destination": "/docs/install/server/kubernetes/kubernetes-azure-app-gateway",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/kubernetes",
+    "destination": "/docs/install/server/kubernetes",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/rancher",
+    "destination": "/docs/install/server/rancher",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/rpm",
+    "destination": "/docs/install/server/rpm",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/openshift",
+    "destination": "/docs/install/server/openshift",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/cloud",
+    "destination": "/docs/install/server/cloud",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/cloud/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/install/server/cloud/:slug*",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/other",
+    "destination": "/docs/install/server/community",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/upgrade-best-practices",
+    "destination": "/docs/install/operate/upgrade/best-practices",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/upgrade",
+    "destination": "/docs/install/operate/upgrade",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/uninstall",
+    "destination": "/docs/install/operate/uninstall",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/releases/feature-stages",
+    "destination": "/docs/reference/feature-stages",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/releases/esr-2.24-2.29-upgrade",
+    "destination": "/docs/install/operate/upgrade/esr-2.24-2.29-upgrade",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/releases/esr-2.29-2.34-upgrade",
+    "destination": "/docs/install/operate/upgrade/esr-2.29-2.34-upgrade",
+    "permanent": true
+  },
+  {
+    "source": "/docs/install/releases",
+    "destination": "/docs/reference/releases",
     "permanent": true
   },
   {

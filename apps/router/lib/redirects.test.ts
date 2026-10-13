@@ -73,7 +73,7 @@ test("a live page and the router's own routes are never redirected", () => {
     "/beta-docs/admin/users/",
     "/beta-docs/versions.json",
     "/beta-docs/@2.36/admin/auth",
-    "/beta-docs/ai-coder/ai-gateway/clients/mux",
+    "/beta-docs/ai-coder/ai-gateway/clients/xum",
   ]) {
     assert.equal(redirectOnce(underBetaDocs, path), null, path);
   }
