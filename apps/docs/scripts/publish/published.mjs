@@ -29,7 +29,10 @@ export async function checkTagPublished({ ref, force = false, siteUrl, fetch = g
 
 if (process.argv[1]?.endsWith("published.mjs")) {
   const { REF, FORCE, DOCS_SITE_URL, GITHUB_OUTPUT } = process.env;
-  if (!REF || !DOCS_SITE_URL) throw new Error("REF and DOCS_SITE_URL must be set");
+  if (!REF || !DOCS_SITE_URL)
+    throw new Error(
+      "REF and DOCS_SITE_URL must be set (DOCS_SITE_URL is the repository variable vars.DOCS_SITE_URL)",
+    );
   const result = await checkTagPublished({
     ref: REF,
     force: FORCE === "true",
