@@ -113,10 +113,48 @@ test("normalizeFences stays linear on a fence line padded with whitespace", () =
 });
 
 test("normalizeStepHeadings rewrites 'Step N:' headings and skips fences", () => {
-  assert.equal(normalizeStepHeadings("## Step 1: Install"), "## Install [step]");
-  assert.equal(normalizeStepHeadings("### step 2: Do it"), "### Do it [step]");
-  assert.equal(normalizeStepHeadings("## Step 3:\t Tidy \t"), "## Tidy [step]");
+  assert.equal(normalizeStepHeadings("## Step 1: Install"), "## Install [#step-1-install] [step]");
+  assert.equal(normalizeStepHeadings("### step 2: Do it"), "### Do it [#step-2-do-it] [step]");
+  assert.equal(normalizeStepHeadings("## Step 3:\t Tidy \t"), "## Tidy [#step-3-tidy] [step]");
   assert.equal(normalizeStepHeadings("```\n## Step 1: Nope\n```"), "```\n## Step 1: Nope\n```");
+});
+
+test("normalizeStepHeadings keeps the id the classic site gave a step heading", () => {
+  // coder/coder docs/admin/users/github-auth.md and docs/install/prepare/registry-mirror.md
+  const md = [
+    "## Step 1: Configure the OAuth application in GitHub",
+    "",
+    "## Step 2: Configure Coder with the OAuth credentials",
+    "",
+    "## Step 5: Configure the control plane or provisioners",
+    "",
+    "### `CODER_PROVISIONER_*` variables",
+  ].join("\n");
+  assert.deepEqual(normalizeStepHeadings(md).split("\n"), [
+    "## Configure the OAuth application in GitHub [#step-1-configure-the-oauth-application-in-github] [step]",
+    "",
+    "## Configure Coder with the OAuth credentials [#step-2-configure-coder-with-the-oauth-credentials] [step]",
+    "",
+    "## Configure the control plane or provisioners [#step-5-configure-the-control-plane-or-provisioners] [step]",
+    "",
+    "### `CODER_PROVISIONER_*` variables",
+  ]);
+});
+
+test("normalizeStepHeadings numbers a repeated step id as the classic site did", () => {
+  const md =
+    "## Step 1: Install\n\n### Step 1: Install\n\n## `Step 1: Install`\n\n## Step 1: Install";
+  assert.deepEqual(
+    normalizeStepHeadings(md)
+      .split("\n")
+      .filter((line) => line),
+    [
+      "## Install [#step-1-install] [step]",
+      "### Install [#step-1-install-1] [step]",
+      "## `Step 1: Install`",
+      "## Install [#step-1-install-3] [step]",
+    ],
+  );
 });
 
 test("stripHtmlComments removes comments, preserves line count, keeps fenced", () => {

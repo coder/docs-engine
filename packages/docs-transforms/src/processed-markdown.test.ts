@@ -5,6 +5,7 @@ import { remarkLLMs } from "fumadocs-core/mdx-plugins/remark-llms";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { coderMdxOptions } from "./mdx-config.js";
 import { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
+import { normalizeStepHeadings } from "./transform.js";
 
 test("twinHref puts a page link under the base path with the slash the export serves", () => {
   assert.equal(twinHref("/beta-docs", "/admin"), "/beta-docs/admin/");
@@ -134,4 +135,16 @@ test("e2e: a raw HTML table survives the snapshot whole", async () => {
   const out = await snapshot("<table>\n\n<tr><td>a</td></tr>\n\n</table>\n");
   assert.match(out, /<table>/);
   assert.match(out, /<tr><td>a<\/td><\/tr>/);
+});
+
+test("e2e: a step heading's twin names the id the page gives it", async () => {
+  // coder/coder docs/get-started/index.md
+  const md = normalizeStepHeadings(
+    "## Step 2: Install and start Coder\n\nInstall the `coder` CLI.\n",
+  );
+  const headings = (await snapshot(md, "")).split("\n").filter((line) => line.includes("#"));
+  assert.deepEqual(
+    headings.map((line) => line.trim()),
+    ["## Install and start Coder [#step-2-install-and-start-coder]"],
+  );
 });

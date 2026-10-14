@@ -49,6 +49,12 @@ Each listed `<img>` gets the `width` and `height` it lacks, so the page reserves
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
 
+Every heading keeps the id the classic coder.com/docs renderer gave it, so inbound `#fragment` links still land.
+`remarkClassicHeadingIds` runs before the tabs and steps transforms and slugs each heading the way rehype-slug did, with one slugger per page.
+A heading that becomes a tab label passes its id to the `Tab`, which puts it on the panel, and `@coder/docs-ui` opens that tab when the URL fragment names it or anything inside it.
+A combined OS label such as `Linux/macOS` gives its id to the first tab it splits into.
+`normalizeStepHeadings` writes the classic `step-n-title` id into the synced source as an explicit `[#id]`, because the "Step N:" prefix it drops is what that id was made from.
+
 It lives on a subpath rather than in the package barrel so the base package stays plugin-only: `fumadocs-mdx` is a peer dependency, pulled in only by consumers that run a Fumadocs MDX build.
 `rehype-raw` is a runtime dependency; the `fumadocs-mdx/config` import is type-only and erased at build.
 

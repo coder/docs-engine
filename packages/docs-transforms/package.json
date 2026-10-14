@@ -29,6 +29,7 @@
   "dependencies": {
     "@coder/docs-config": "workspace:*",
     "fumadocs-core": "catalog:",
+    "github-slugger": "2.0.0",
     "hast-util-sanitize": "5.0.2",
     "mdast-util-from-markdown": "2.0.3",
     "mdast-util-to-markdown": "2.1.2",

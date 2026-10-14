@@ -4,6 +4,7 @@
 
 import { divDelta, splitAtClosingDiv } from "./html-delimiters.js";
 import { isHtml, type MdastNode } from "./mdast.js";
+import { classicHeadingId } from "./remark-classic-heading-ids.js";
 
 // Leading whitespace is tolerated so the same pattern can both detect an opener
 // and strip it from the node value.
@@ -145,7 +146,7 @@ export function groupIdFor(labels: string[]): string {
   return `coder-docs-tab:${slug}`;
 }
 
-type TabDef = { label: string; content: MdastNode[] };
+type TabDef = { label: string; id?: string; content: MdastNode[] };
 
 // Expand any bundled OS label into one tab per OS, cloning duplicated content.
 function expandOSTabs(tabs: TabDef[]): TabDef[] {
@@ -156,12 +157,13 @@ function expandOSTabs(tabs: TabDef[]): TabDef[] {
       parts.forEach((os, index) => {
         out.push({
           label: os,
+          id: index === 0 ? tab.id : undefined,
           content: index === 0 ? tab.content : (structuredClone(tab.content) as MdastNode[]),
         });
       });
     } else {
       // Solo OS aliases still emit under their canonical name; `parts` is null for non-OS labels.
-      out.push({ label: parts?.[0] ?? tab.label, content: tab.content });
+      out.push({ ...tab, label: parts?.[0] ?? tab.label });
     }
   }
   return out;
@@ -236,7 +238,7 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
   for (const node of inner) {
     if (node.type === "heading" && (tabDepth === null || node.depth === tabDepth)) {
       if (tabDepth === null) tabDepth = node.depth ?? null;
-      current = { label: tabLabel(node, tabs.length), content: [] };
+      current = { label: tabLabel(node, tabs.length), id: classicHeadingId(node), content: [] };
       tabs.push(current);
     } else if (current) {
       current.content.push(node);
@@ -264,7 +266,11 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
     children: expanded.map((tab) => ({
       type: "mdxJsxFlowElement",
       name: "Tab",
-      attributes: [stringAttribute("value", tab.label)],
+      // The heading's id moves to the panel, so links to it still land.
+      attributes: [
+        stringAttribute("value", tab.label),
+        ...(tab.id ? [stringAttribute("id", tab.id)] : []),
+      ],
       children: tab.content,
     })),
   };

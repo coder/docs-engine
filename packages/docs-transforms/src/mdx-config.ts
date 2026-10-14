@@ -16,6 +16,7 @@ import {
   rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
+import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-ids.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
   DEFAULT_PREMIUM_CALLOUT,
@@ -169,6 +170,8 @@ export function createCoderMdxOptions({
       // inside them.
       [remarkConditionalContent, { context: renderContext, linkPrefix }],
       [remarkReleasesTable, { schedule: releaseSchedule, refreshUrl: releaseScheduleUrl }],
+      // Before anything rewrites a heading, so each keeps its classic id.
+      remarkClassicHeadingIds,
       remarkGithubCallouts,
       remarkCoderTabs,
       remarkDetailsAccordion,
