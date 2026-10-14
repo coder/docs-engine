@@ -123,7 +123,7 @@ The number after each rule is the PR where it was raised.
 - The branch ruleset requires one check, `build & check`, which is the aggregator job at the end of `ci.yml`. Add new CI work as its own job in that job's `needs:` list, and never give another job that name.
 - `build & check` passes when every job it needs succeeded or was skipped, and fails when any failed or was cancelled, as coder/coder's `required` job does.
 - The `a11y` job runs the axe pass over the fixture build and fails on any WCAG violation not in `.github/a11y-allowlist.json`. Allowlist a failure only under the open PR that fixes it (`pr-<n>`) or, when the fix has no PR yet, a `tracked-<topic>` owner; never under a Linear ID.
-- Adding a fixture page can need updates elsewhere: `fixtures/url-parity-approved.json` for headings that become tab labels, and the axe page list in `scripts/a11y-axe-helpers.mjs`.
+- Adding a fixture page can need updates elsewhere: `fixtures/url-parity-approved.json` for a classic anchor the page drops on purpose, and the axe page list in `scripts/a11y-axe-helpers.mjs`.
 - A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
 - Oxfmt formats the YAML too: the workflows, `.github/actions/setup/action.yml` and `pnpm-workspace.yaml`, but not `pnpm-lock.yaml`, which pnpm writes.
 - The `actionlint` job lints every workflow, with ShellCheck over the `run:` scripts.
