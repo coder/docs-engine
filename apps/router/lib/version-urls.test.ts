@@ -208,7 +208,8 @@ test("a classic-only form for an unknown line, or with an unsafe rest, gets the 
     "/@release%2F2.99/get-started/",
     "/@release/2.99/get-started/",
     "/@release%2F2.38.1/get-started/",
-    "/@v2.38/%2E%2E/%2E%2E/get-started/",
+    "/@v2.38/a%5Cb/",
+    "/@v2.38/x%2e%2e/get-started/",
     "/@release/2.38/a%2Fb/",
   ]) {
     const { response, body } = await fetchPath(path);

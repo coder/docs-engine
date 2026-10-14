@@ -63,7 +63,9 @@ export function notFoundResponse(): Response {
 export function redirectResponse(location: string): Response {
   // Only the path can move the host; a query may carry `\` or `//` as it came.
   const [path = ""] = location.split("?", 1);
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
+  // Browsers strip tabs and newlines from a `Location`, so `/\t/host` would read as `//host`.
+  const hasControlOrSpace = [...path].some((c) => c <= " " || c === "\x7f");
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || hasControlOrSpace) {
     throw new Error(`redirect target must be a path on this site: ${location}`);
   }
   const headers = setCacheRule(new Headers({ location }), SHORT_LIVED);
