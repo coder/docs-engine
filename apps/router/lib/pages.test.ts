@@ -23,6 +23,7 @@ test("a redirect only ever points at a path on this site", () => {
     "//evil.example/x",
     "/\\evil.example/x",
     "/a/\\evil.example",
+    "/\t/evil.example/x",
     "https://evil.example/x",
     "evil.example",
     "",
