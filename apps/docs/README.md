@@ -76,6 +76,7 @@ That section also records what these outputs do **not** do: the snapshot predate
 Every URL inside a twin carries the site's base path, which the docs collection passes to `processedMarkdownOptions` in `source.config.ts`.
 Next applies its own `basePath` to the links a page renders; this snapshot never passes through that, so without it every link in every twin would point outside the deployment.
 The one exception is a link written inside a raw `<details>` block, whose body reaches the snapshot as text rather than as a link node: it keeps the form the corpus wrote (2 of 5,818 links in the current corpus).
+`processedMarkdownOptions` also turns off Fumadocs' `[#id]` suffix on twin headings, which is Fumadocs-only syntax that plain-Markdown readers see as noise.
 That is the same remark-phase boundary the threat-model note below describes.
 
 Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and shows fumadocs' **Copy Markdown** button and our **Open** dropdown to the right of the description, in the same row (they drop beneath it on a narrow viewport), both pointed at the same URL.

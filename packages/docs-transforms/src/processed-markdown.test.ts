@@ -46,11 +46,10 @@ test("twinHref never touches a URL that does not name this site", () => {
   }
 });
 
-test("processedMarkdownOptions is plain `true` when the site is served at the root", () => {
-  // Nothing to prefix, so the collection gets fumadocs' own default rather
-  // than three handlers that would each rebuild a node for no change.
-  assert.equal(processedMarkdownOptions(), true);
-  assert.equal(processedMarkdownOptions({ basePath: "" }), true);
+test("processedMarkdownOptions adds no link handlers when the site is served at the root", () => {
+  // Nothing to prefix, so no handler rebuilds a node for no change.
+  assert.deepEqual(processedMarkdownOptions(), { headingIds: false });
+  assert.deepEqual(processedMarkdownOptions({ basePath: "" }), { headingIds: false });
 });
 
 // The snapshot as fumadocs-mdx takes it: the real pipeline's remark plugins,
@@ -61,10 +60,7 @@ async function snapshot(md: string, basePath?: string): Promise<string> {
   const options = processedMarkdownOptions({ basePath });
   const processor = createProcessor({
     ...resolved,
-    remarkPlugins: [
-      ...(resolved.remarkPlugins ?? []),
-      [remarkLLMs, { ...(options === true ? {} : options), _data: true }],
-    ],
+    remarkPlugins: [...(resolved.remarkPlugins ?? []), [remarkLLMs, { ...options, _data: true }]],
     format: "md",
   });
   const file = await processor.process({ value: md, path: "twin.md", data: { frontmatter: {} } });
@@ -137,14 +133,12 @@ test("e2e: a raw HTML table survives the snapshot whole", async () => {
   assert.match(out, /<tr><td>a<\/td><\/tr>/);
 });
 
-test("e2e: a step heading's twin names the id the page gives it", async () => {
-  // coder/coder docs/get-started/index.md
+test("e2e: a heading reads in the twin as the page shows it, without Fumadocs' id syntax", async () => {
+  // coder/coder docs/get-started/index.md and docs/install/server/docker.md
   const md = normalizeStepHeadings(
-    "## Step 2: Install and start Coder\n\nInstall the `coder` CLI.\n",
+    "## Step 2: Install and start Coder\n\nInstall the `coder` CLI.\n\n## Install Coder via `docker run`\n",
   );
-  const headings = (await snapshot(md, "")).split("\n").filter((line) => line.includes("#"));
-  assert.deepEqual(
-    headings.map((line) => line.trim()),
-    ["## Install and start Coder [#step-2-install-and-start-coder]"],
-  );
+  const lines = (await snapshot(md, "")).split("\n").map((line) => line.trim());
+  const headings = lines.filter((line) => line.startsWith("#"));
+  assert.deepEqual(headings, ["## Install and start Coder", "## Install Coder via `docker run`"]);
 });
