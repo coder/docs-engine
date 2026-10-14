@@ -39,3 +39,8 @@ test("the release build restores no cache and keeps no checkout credentials", ()
   assert.doesNotMatch(build, /^\s*cache:/m);
   assert.match(build, /persist-credentials:\s*false/);
 });
+
+test("no step fetches without credentials after the checkout drops them", () => {
+  assert.match(workflow, /persist-credentials:\s*false/);
+  assert.doesNotMatch(workflow, /git fetch/);
+});
