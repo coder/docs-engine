@@ -10,7 +10,7 @@ import {
   tagKey,
 } from "@coder/docs-manifest";
 import { SHORT_LIVED } from "./archive.js";
-import { createArchiveHandler } from "./archive-handler.js";
+import { createArchiveHandler, redirectOrNotFound } from "./archive-handler.js";
 
 const STORE = "https://abc123.private.blob.vercel-storage.com";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -161,6 +161,45 @@ test("the classic-only forms redirect once to the line's canonical form, keeping
     const followed = await fetchPath(location.slice("/beta-docs".length));
     assert.equal(followed.response.status, 200, location);
   }
+});
+
+test("a query is carried as it came, a backslash or a // in it included", async () => {
+  const cases: Array<[string, string]> = [
+    ["/@v2.38/get-started/?x=\\y", "/beta-docs/v2.38/get-started/?x=\\y"],
+    ["/@release%2F2.37/get-started/?x=\\y", "/beta-docs/v2.37/get-started/?x=\\y"],
+    [
+      "/@v2.38/get-started/?next=//evil.example",
+      "/beta-docs/v2.38/get-started/?next=//evil.example",
+    ],
+  ];
+  for (const [path, location] of cases) {
+    const { response } = await fetchPath(path);
+    assert.equal(response.status, 301, path);
+    assert.equal(response.headers.get("location"), location, path);
+  }
+});
+
+test("a HEAD request for a classic-only form gets the same redirect", async () => {
+  const { serve, calls } = handler(manifest, pages);
+  const response = await serve(
+    new Request("https://docs.example/beta-docs/@v2.38/get-started/", {
+      method: "HEAD",
+      redirect: "manual",
+    }),
+  );
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get("location"), "/beta-docs/v2.38/get-started/");
+  assert.deepEqual(calls, []);
+});
+
+test("a redirect target the guard refuses gets the not-found page, never a 500", async () => {
+  const notFound = async () => new Response("not found", { status: 404 });
+  for (const location of ["/a\\b", "//evil.example/x"]) {
+    const response = await redirectOrNotFound(location, notFound);
+    assert.equal(response.status, 404, location);
+    assert.equal(response.headers.has("location"), false, location);
+  }
+  assert.equal((await redirectOrNotFound("/a?x=\\y", notFound)).status, 301);
 });
 
 test("a classic-only form for an unknown line, or with an unsafe rest, gets the not-found page", async () => {

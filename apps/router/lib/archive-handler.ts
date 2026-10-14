@@ -26,6 +26,19 @@ export interface ArchiveHandlerDeps {
   releases?: () => Promise<Response>;
 }
 
+/** A target `redirectResponse` refuses is answered as a miss, never as a 500. */
+export async function redirectOrNotFound(
+  location: string,
+  notFound: () => Promise<Response>,
+): Promise<Response> {
+  try {
+    return redirectResponse(location);
+  } catch (error) {
+    console.error("docs-router: redirect target refused", error);
+    return notFound();
+  }
+}
+
 /**
  * The catch-all route handler: every request that is not the static
  * `/versions.json` or `/releases.json` route arrives here, the router's own routes under a base
@@ -94,7 +107,7 @@ export function createArchiveHandler(
     };
 
     const canonical = classicVersionRedirect(pathname, manifest, { basePath });
-    if (canonical) return redirectResponse(`${canonical}${search}`);
+    if (canonical) return redirectOrNotFound(`${canonical}${search}`, notFound);
 
     const target = resolveRoute(pathname, manifest, { basePath });
     // The literal root with nothing to serve there (no mainline published, or

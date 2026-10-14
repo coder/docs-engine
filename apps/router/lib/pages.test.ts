@@ -30,3 +30,12 @@ test("a redirect only ever points at a path on this site", () => {
     assert.throws(() => redirectResponse(location), /path on this site/, location);
   }
 });
+
+test("only the path of a redirect target is checked, so its query may hold \\ or //", () => {
+  for (const location of ["/a?x=\\y", "/a?next=//evil.example", "/a/?x=\\\\evil.example"]) {
+    assert.equal(redirectResponse(location).headers.get("location"), location, location);
+  }
+  for (const location of ["/a\\b?x=1", "//evil.example?x=1", "/\\evil.example?x=\\y"]) {
+    assert.throws(() => redirectResponse(location), /path on this site/, location);
+  }
+});
