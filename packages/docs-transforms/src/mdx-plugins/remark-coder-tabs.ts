@@ -4,7 +4,11 @@
 
 import { divDelta, splitAtClosingDiv } from "./html-delimiters.js";
 import { isHtml, type MdastNode } from "./mdast.js";
-import { classicHeadingId } from "./remark-classic-heading-ids.js";
+import {
+  classicHeadingId,
+  setClassicHeadingId,
+  visitHeadings,
+} from "./remark-classic-heading-ids.js";
 
 // Leading whitespace is tolerated so the same pattern can both detect an opener
 // and strip it from the node value.
@@ -148,18 +152,47 @@ export function groupIdFor(labels: string[]): string {
 
 type TabDef = { label: string; id?: string; content: MdastNode[] };
 
+// Give the ids in a copied tab's content an OS suffix, so none repeats on the page.
+function suffixCopiedIds(nodes: MdastNode[], os: string, ids: Set<string>): void {
+  const unique = (id: string) => {
+    const base = `${id}-${os.toLowerCase()}`;
+    let next = base;
+    for (let n = 1; ids.has(next); n++) next = `${base}-${n}`;
+    ids.add(next);
+    return next;
+  };
+  const root: MdastNode = { type: "root", children: nodes };
+  visitHeadings(root, (heading) => {
+    const id = classicHeadingId(heading);
+    if (id) setClassicHeadingId(heading, unique(id));
+  });
+  const visitTabs = (node: MdastNode) => {
+    if (node.type === "mdxJsxFlowElement" && node.name === "Tab") {
+      for (const attribute of (node.attributes ?? []) as MdastNode[]) {
+        if (attribute.name === "id" && typeof attribute.value === "string") {
+          attribute.value = unique(attribute.value);
+        }
+      }
+    }
+    node.children?.forEach(visitTabs);
+  };
+  visitTabs(root);
+}
+
 // Expand any bundled OS label into one tab per OS, cloning duplicated content.
-function expandOSTabs(tabs: TabDef[]): TabDef[] {
+function expandOSTabs(tabs: TabDef[], ids: Set<string>): TabDef[] {
   const out: TabDef[] = [];
   for (const tab of tabs) {
     const parts = splitOSLabel(tab.label);
     if (parts && parts.length > 1) {
       parts.forEach((os, index) => {
-        out.push({
-          label: os,
-          id: index === 0 ? tab.id : undefined,
-          content: index === 0 ? tab.content : (structuredClone(tab.content) as MdastNode[]),
-        });
+        if (index === 0) {
+          out.push({ ...tab, label: os });
+          return;
+        }
+        const content = structuredClone(tab.content) as MdastNode[];
+        suffixCopiedIds(content, os, ids);
+        out.push({ label: os, content });
       });
     } else {
       // Solo OS aliases still emit under their canonical name; `parts` is null for non-OS labels.
@@ -171,7 +204,7 @@ function expandOSTabs(tabs: TabDef[]): TabDef[] {
 
 type Built = { node: MdastNode; pre: MdastNode[]; endIndex: number; after: string };
 
-function buildTabs(children: MdastNode[], openIndex: number): Built | null {
+function buildTabs(children: MdastNode[], openIndex: number, ids: Set<string>): Built | null {
   const openNode = children[openIndex];
   if (!isHtml(openNode)) return null;
 
@@ -227,7 +260,7 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
   }
 
   // Convert nested tab blocks before splitting so inner headings do not leak into the outer split.
-  const inner = transformList(between);
+  const inner = transformList(between, ids);
 
   // The first heading sets the tab-delimiter depth; each heading at that depth starts a new tab.
   let tabDepth: number | null = null;
@@ -249,7 +282,7 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
 
   if (tabs.length === 0) return null;
 
-  const expanded = expandOSTabs(tabs);
+  const expanded = expandOSTabs(tabs, ids);
   const labels = expanded.map((tab) => tab.label);
   const isOSSet = labels.every((label) => canonicalOS(label) !== null);
 
@@ -279,16 +312,16 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
 }
 
 // Convert every `<div class="tabs">` block in a sibling list, recursing into child lists first.
-function transformList(nodes: MdastNode[]): MdastNode[] {
+function transformList(nodes: MdastNode[], ids: Set<string>): MdastNode[] {
   for (const node of nodes) {
-    if (node.children) node.children = transformList(node.children);
+    if (node.children) node.children = transformList(node.children, ids);
   }
 
   const out: MdastNode[] = [];
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i] as MdastNode;
     if (isHtml(node) && TABS_OPEN.test(node.value)) {
-      const built = buildTabs(nodes, i);
+      const built = buildTabs(nodes, i, ids);
       if (built) {
         out.push(...built.pre, built.node);
         // Trailing residual is emitted as-is; a tabs opener inside it is not
@@ -305,6 +338,11 @@ function transformList(nodes: MdastNode[]): MdastNode[] {
 
 export function remarkCoderTabs() {
   return (tree: MdastNode): void => {
-    if (tree.children) tree.children = transformList(tree.children);
+    const ids = new Set<string>();
+    visitHeadings(tree, (heading) => {
+      const id = classicHeadingId(heading);
+      if (id) ids.add(id);
+    });
+    if (tree.children) tree.children = transformList(tree.children, ids);
   };
 }

@@ -4,18 +4,18 @@
 // the headings. Runs before those transforms, which read `classicHeadingId`.
 
 import GithubSlugger from "github-slugger";
+import { raw } from "hast-util-raw";
+import { toString as hastToString } from "hast-util-to-string";
+import { toHast } from "mdast-util-to-hast";
 import type { MdastNode } from "./mdast.js";
 
 const CUSTOM_ID = /\s*\[#([^\]]+)\]\s*(?:\[step\]\s*)?$/;
 const STEP_TAG = /\s*\[step\]\s*$/;
 
-// The text rehype-slug saw: raw inline HTML contributes only its text, and
-// images contribute nothing.
+// The text rehype-slug saw, through the classic site's own remark-rehype and rehype-raw.
 export function classicHeadingText(node: MdastNode): string {
-  if (node.type === "text" || node.type === "inlineCode") return node.value ?? "";
-  if (node.type === "html") return (node.value ?? "").replace(/<[^>]*>/g, "");
-  if (node.children) return node.children.map(classicHeadingText).join("");
-  return "";
+  const hast = toHast(node as Parameters<typeof toHast>[0], { allowDangerousHtml: true });
+  return hastToString(raw(hast));
 }
 
 // A `[#id]` the sync already wrote on a heading (step headings), else null.
@@ -32,7 +32,12 @@ export function classicHeadingId(heading: MdastNode): string | undefined {
   return typeof id === "string" ? id : undefined;
 }
 
-function visitHeadings(node: MdastNode, cb: (heading: MdastNode) => void): void {
+export function setClassicHeadingId(heading: MdastNode, id: string): void {
+  const data = (heading.data ??= {}) as { hProperties?: Record<string, unknown> };
+  data.hProperties = { ...data.hProperties, id };
+}
+
+export function visitHeadings(node: MdastNode, cb: (heading: MdastNode) => void): void {
   if (node.type === "heading") cb(node);
   for (const child of node.children ?? []) visitHeadings(child, cb);
 }
@@ -44,8 +49,7 @@ export function remarkClassicHeadingIds() {
       const custom = customHeadingId(heading);
       const id = custom ?? slugger.slug(classicHeadingText(heading).replace(STEP_TAG, ""));
       if (custom) slugger.slug(custom);
-      const data = (heading.data ??= {}) as { hProperties?: Record<string, unknown> };
-      data.hProperties = { ...data.hProperties, id };
+      setClassicHeadingId(heading, id);
     });
   };
 }

@@ -29,6 +29,15 @@ const CLASSIC_IDS = {
     "linuxmacos",
     "windows-1",
   ],
+  // get-started.md's step 2 with a sub-heading under each tab, so the combined
+  // Linux/macOS tab's copy for macOS carries headings too.
+  "combined-os.md": [
+    "step-2-install-and-start-coder",
+    "linuxmacos",
+    "download-the-binary",
+    "windows",
+    "download-the-binary-1",
+  ],
   "docker.md": [
     "install-coder-via-docker-compose",
     "install-coder-via-docker-run",
@@ -75,6 +84,12 @@ async function renderPage(name: keyof typeof CLASSIC_IDS, hash = "") {
 
 const byId = (id: string) => document.getElementById(id);
 
+// An IDREFS list resolved the way assistive technology does: split on whitespace.
+function refs(element: Element, attribute: string): (HTMLElement | null)[] {
+  const value = element.getAttribute(attribute) ?? "";
+  return value.split(/\s+/).filter(Boolean).map(byId);
+}
+
 for (const name of Object.keys(CLASSIC_IDS) as (keyof typeof CLASSIC_IDS)[]) {
   test(`every classic anchor on ${name} resolves`, async () => {
     await renderPage(name);
@@ -91,15 +106,37 @@ for (const name of Object.keys(CLASSIC_IDS) as (keyof typeof CLASSIC_IDS)[]) {
     assert.deepEqual(dangling, []);
   });
 
-  test(`every tab on ${name} controls a panel that exists`, async () => {
+  test(`every tab and panel on ${name} name each other`, async () => {
     await renderPage(name);
     const tabs = [...container.querySelectorAll('[role="tab"]')];
+    const panels = [...container.querySelectorAll('[role="tabpanel"]')];
     assert.ok(tabs.length > 0);
+    assert.equal(panels.length, tabs.length);
     for (const tab of tabs) {
-      const panel = byId(tab.getAttribute("aria-controls") ?? "");
-      assert.equal(panel?.getAttribute("role"), "tabpanel", tab.textContent ?? "");
-      assert.equal(panel?.getAttribute("aria-labelledby"), tab.id);
+      const controlled = refs(tab, "aria-controls");
+      assert.equal(controlled.length, 1, tab.textContent ?? "");
+      assert.equal(controlled[0]?.getAttribute("role"), "tabpanel", tab.textContent ?? "");
     }
+    for (const panel of panels) {
+      const labels = refs(panel, "aria-labelledby");
+      assert.ok(
+        labels.length > 0 && labels.every((label) => label?.getAttribute("role") === "tab"),
+      );
+      const accessibleName = labels.map((label) => label?.textContent ?? "").join(" ");
+      assert.ok(accessibleName.trim(), `${panel.id} has no accessible name`);
+    }
+  });
+
+  test(`no two elements on ${name} share an id`, async () => {
+    await renderPage(name);
+    const seen = new Map<string, number>();
+    for (const element of document.querySelectorAll("[id]")) {
+      seen.set(element.id, (seen.get(element.id) ?? 0) + 1);
+    }
+    assert.deepEqual(
+      [...seen].filter(([, count]) => count > 1),
+      [],
+    );
   });
 }
 
@@ -125,7 +162,8 @@ test("a combined OS label's classic id names the first tab it was split into", a
   await renderPage("get-started.md");
   const panel = byId("linuxmacos");
   assert.equal(panel?.getAttribute("role"), "tabpanel");
-  const tab = byId(panel?.getAttribute("aria-labelledby") ?? "");
+  assert.ok(panel);
+  const [tab] = refs(panel, "aria-labelledby");
   assert.equal(tab?.textContent, "Linux");
 });
 
@@ -133,8 +171,20 @@ test("a hash naming a tab that is not the default opens that tab", async () => {
   await renderPage("get-started.md", "#windows-1");
   const panel = byId("windows-1");
   assert.equal(panel?.getAttribute("data-state"), "active");
-  const tab = byId(panel?.getAttribute("aria-labelledby") ?? "");
+  assert.ok(panel);
+  const [tab] = refs(panel, "aria-labelledby");
   assert.equal(tab?.getAttribute("aria-selected"), "true");
+});
+
+test("the copy of a combined OS tab gives its headings their own ids", async () => {
+  await renderPage("combined-os.md");
+  const macOS = [...container.querySelectorAll('[role="tab"]')].find(
+    (tab) => tab.textContent === "macOS",
+  );
+  assert.ok(macOS);
+  const [panel] = refs(macOS, "aria-controls");
+  const heading = panel?.querySelector("h4");
+  assert.equal(heading?.id, "download-the-binary-macos");
 });
 
 test("a hash naming a heading inside a tab that is not the default opens that tab", async () => {
@@ -142,4 +192,21 @@ test("a hash naming a heading inside a tab that is not the default opens that ta
   const heading = byId("external-database-recommended");
   assert.equal(heading?.closest('[role="tabpanel"]')?.getAttribute("data-state"), "active");
   assert.equal(byId("install-coder-via-docker-compose")?.getAttribute("data-state"), "inactive");
+});
+
+test("a same-page link to a tab that is not the default opens it after load", async () => {
+  await renderPage("docker.md");
+  assert.equal(byId("install-coder-via-docker-run")?.getAttribute("data-state"), "inactive");
+  await act(async () => {
+    container.querySelector<HTMLAnchorElement>('a[href="#install-coder-via-docker-run"]')?.click();
+  });
+  const opened = () =>
+    byId("install-coder-via-docker-run")?.getAttribute("data-state") === "active";
+  // The fragment handler runs on `hashchange`, which jsdom fires asynchronously.
+  for (let waited = 0; !opened() && waited < 2000; waited += 10) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  assert.ok(opened());
 });

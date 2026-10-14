@@ -141,6 +141,14 @@ test("normalizeStepHeadings keeps the id the classic site gave a step heading", 
   ]);
 });
 
+test("normalizeStepHeadings slugs inline HTML in a step heading by its text, as the classic site did", () => {
+  const md = '## Step 1: Press <kbd title="Ctrl>C">Ctrl+C</kbd> to stop';
+  assert.equal(
+    normalizeStepHeadings(md),
+    '## Press <kbd title="Ctrl>C">Ctrl+C</kbd> to stop [#step-1-press-ctrlc-to-stop] [step]',
+  );
+});
+
 test("normalizeStepHeadings numbers a repeated step id as the classic site did", () => {
   const md =
     "## Step 1: Install\n\n### Step 1: Install\n\n## `Step 1: Install`\n\n## Step 1: Install";
