@@ -57,6 +57,7 @@ jobs:
             mkdir -p "$d" && tar -xzf "$f" -C "$d"
           done
           gitleaks dir --no-banner --redact "$RUNNER_TEMP/unpacked"
+          gitleaks dir --no-banner --redact "$RUNNER_TEMP/dist-out"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-assets
@@ -78,9 +79,17 @@ jobs:
         with:
           name: release-assets
           path: assets
-      - name: Check the sums
+      - name: Check the asset set and the sums
         working-directory: assets
-        run: sha256sum -c SHA256SUMS
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          expected=$(printf '%s\n' SHA256SUMS "coder-docs-builder-$v.tgz" coder-docs-{build,config,manifest,next,sources,theme,transforms,ui}-"$v".tgz | LC_ALL=C sort)
+          actual=$(find . -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
+          [ "$actual" = "$expected" ] || { echo "::error::the artifact is not exactly the expected assets for $TAG"; diff <(echo "$expected") <(echo "$actual") || true; exit 1; }
+          sha256sum --strict -c SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: assets/*

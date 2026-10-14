@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { PUBLISHED_PACKAGES } from "./config.mjs";
 
 const workflow = readFileSync(
   path.resolve(
@@ -43,4 +44,28 @@ test("the release build restores no cache and keeps no checkout credentials", ()
 test("no step fetches without credentials after the checkout drops them", () => {
   assert.match(workflow, /persist-credentials:\s*false/);
   assert.doesNotMatch(workflow, /git fetch/);
+});
+
+const publish = workflow.slice(workflow.indexOf("\n  publish:"));
+
+test("the publish job runs no repository code", () => {
+  assert.ok(publish.length > 1);
+  assert.match(publish, /^ {4}needs: build$/m);
+  assert.doesNotMatch(publish, /actions\/checkout/);
+  assert.doesNotMatch(publish, /uses:\s*\.\//);
+});
+
+test("the publish job checks the exact asset set and the sums before attesting", () => {
+  const packages = PUBLISHED_PACKAGES.map((p) => p.replace(/^docs-/, "")).join(",");
+  const setCheck = publish.indexOf(`coder-docs-{${packages}}-"$v".tgz`);
+  const sumsCheck = publish.indexOf("sha256sum --strict -c SHA256SUMS");
+  const attest = publish.indexOf("actions/attest-build-provenance");
+  assert.ok(setCheck > 0, "the expected set names every published package");
+  assert.ok(publish.includes('"coder-docs-builder-$v.tgz"'));
+  assert.ok(setCheck < sumsCheck && sumsCheck < attest);
+});
+
+test("gitleaks scans every built file, not only the unpacked tarballs", () => {
+  const build = workflow.slice(workflow.indexOf("\n  build:"), workflow.indexOf("\n  publish:"));
+  assert.match(build, /gitleaks dir [^\n]*"\$RUNNER_TEMP\/dist-out"/);
 });
