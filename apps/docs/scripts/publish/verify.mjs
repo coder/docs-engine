@@ -61,6 +61,23 @@ export function checkAssetPrefix(index, assetPrefix) {
 }
 
 /**
+ * A root publish must carry the sitemap at the base path. The route emits an
+ * empty urlset rather than failing when the build lost `DOCS_SITE_URL` or
+ * `DOCS_VERSION_ROOT`, so the file's presence proves the route was built and
+ * smoke.mjs proves it lists pages. Other versions are noindex and need none.
+ *
+ * @param {{ files: { path: string }[] }} index - the parsed _publish.json
+ * @param {{ root: boolean }} plan
+ * @param {string} basePath - already through normalizeBasePath
+ * @returns {{ ok: boolean; expected: string } | null} null for a non-root plan
+ */
+export function checkSitemap(index, plan, basePath) {
+  if (!plan.root) return null;
+  const expected = join(expectedPrefixes(plan, basePath).pagePrefix, "sitemap.xml");
+  return { ok: index.files.some((file) => file.path === expected), expected };
+}
+
+/**
  * Read the prefix back and return one entry per check, each carrying the line
  * to print and, when it failed, what to say about it. Printing is left to the
  * caller so the whole read-back is reachable from a test.
@@ -106,6 +123,16 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
         : `no _publish.json entry starts with ${assets.expected}; this version's build output was laid out somewhere other than the prefix DOCS_BASE_PATH implies`,
     },
   ];
+  const sitemap = checkSitemap(index, plan, basePath);
+  if (sitemap) {
+    checks.push({
+      ok: sitemap.ok,
+      line: `${sitemap.ok ? "ok  " : "FAIL"} ${sitemap.expected} (the mainline's sitemap)`,
+      error: sitemap.ok
+        ? undefined
+        : `no _publish.json entry is ${sitemap.expected}; a root publish must carry the sitemap the site's robots.txt points crawlers at`,
+    });
+  }
   const expected = new Map(index.files.map((f) => [f.path, f.sha256]));
   for (const key of [join(pagePrefix, "index.html"), join(assetPrefix, "api/search")]) {
     const want = expected.get(key);

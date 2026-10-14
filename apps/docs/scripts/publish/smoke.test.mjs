@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { probe, samplePage, smokeTargets } from "./smoke.mjs";
+import { hasSitemapEntry, probe, samplePage, smokeTargets } from "./smoke.mjs";
 
 const index = {
   files: [
@@ -23,7 +23,7 @@ test("samplePage picks the shortest bare page under the prefix, never the root o
   );
 });
 
-test("smokeTargets asks for the version root, its bare form, and one bare page through the public site", () => {
+test("smokeTargets asks for the version root, its bare form, and one bare page (and, for the mainline, the sitemap) through the public site", () => {
   const targets = smokeTargets({
     plan: line,
     basePath: "/beta-docs",
@@ -47,7 +47,11 @@ test("smokeTargets asks for the version root, its bare form, and one bare page t
   });
   assert.deepEqual(
     root.map((t) => t.url),
-    ["https://coder.com/beta-docs/", "https://coder.com/beta-docs/admin"],
+    [
+      "https://coder.com/beta-docs/",
+      "https://coder.com/beta-docs/sitemap.xml",
+      "https://coder.com/beta-docs/admin",
+    ],
   );
   assert.throws(
     () =>
@@ -161,4 +165,78 @@ test("probe treats a thrown fetch as a failed round, not a crash", async () => {
   const result = await probe(targets, { fetch: resetFetch, sleep: async () => {}, attempts: 1 });
   assert.equal(result.ok, false);
   assert.match(result.rounds[0][0].type, /ECONNRESET/);
+});
+
+const sitemapXml = (...locs) =>
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locs
+    .map((loc) => `<url><loc>${loc}</loc></url>`)
+    .join("")}</urlset>`;
+
+test("a root publish also smokes the sitemap, which a non-root one has none of", () => {
+  const rootPlan = { kind: "line", id: "0.2", ref: "release/0.2", root: true };
+  const rootIndex = {
+    files: [{ path: "beta-docs/index.html" }, { path: "beta-docs/sitemap.xml" }],
+  };
+  const targets = smokeTargets({
+    plan: rootPlan,
+    basePath: "/beta-docs",
+    siteUrl: "https://coder.com/beta-docs",
+    index: rootIndex,
+  });
+  const sitemap = targets.find((t) => t.url === "https://coder.com/beta-docs/sitemap.xml");
+  assert.ok(sitemap, "no sitemap target");
+  assert.equal(sitemap.contentType, "application/xml");
+  assert.equal(sitemap.validate(sitemapXml("https://coder.com/beta-docs/")), true);
+  assert.equal(sitemap.validate(sitemapXml()), false);
+  assert.equal(
+    smokeTargets({
+      plan: line,
+      basePath: "/beta-docs",
+      siteUrl: "https://coder.com/beta-docs",
+      index,
+    }).some((t) => t.url.endsWith("sitemap.xml")),
+    false,
+  );
+});
+
+test("hasSitemapEntry needs a <loc> inside a sitemap urlset, parsed rather than matched", () => {
+  assert.equal(hasSitemapEntry(sitemapXml("https://coder.com/docs/")), true);
+  assert.equal(hasSitemapEntry(sitemapXml()), false);
+  assert.equal(hasSitemapEntry("<html><body>Not found</body></html>"), false);
+  assert.equal(hasSitemapEntry("<urlset><url><loc>"), false);
+  // A <loc> in a comment or CDATA is text, not an entry.
+  assert.equal(
+    hasSitemapEntry(
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><!-- <loc>x</loc> --></urlset>`,
+    ),
+    false,
+  );
+});
+
+test("probe holds a target to its own content type and body check", async () => {
+  const body = (text, type) => async () => ({
+    status: 200,
+    headers: new Headers({ "content-type": type }),
+    text: async () => text,
+  });
+  const target = (text) => ({
+    label: "sitemap",
+    url: "https://x/sitemap.xml",
+    contentType: "application/xml",
+    validate: hasSitemapEntry,
+    _text: text,
+  });
+  const run = (text, type) =>
+    probe([target(text)], {
+      fetch: body(text, type),
+      sleep: async () => {},
+      attempts: 1,
+      settleMs: 0,
+    });
+  assert.equal(
+    (await run(sitemapXml("https://x/"), "application/xml; charset=utf-8")).rounds[0][0].ok,
+    true,
+  );
+  assert.equal((await run(sitemapXml(), "application/xml")).rounds[0][0].ok, false);
+  assert.equal((await run(sitemapXml("https://x/"), "text/html")).rounds[0][0].ok, false);
 });

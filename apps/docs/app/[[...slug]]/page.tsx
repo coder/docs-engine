@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import { normalizeBasePath } from "../../scripts/single-version.mjs";
-import { siteUrlForEnv } from "../../scripts/site-url.mjs";
+import { canonicalSiteUrlForEnv, siteUrlForEnv } from "../../scripts/site-url.mjs";
 
 // The social-card image comes from coder.com's generator rather than this
 // static export; the site URL is the public origin plus base path the pages
@@ -20,7 +20,7 @@ const openGraph = imageEndpoint
 // The canonical link names the public site itself, not a preview's own URL:
 // a preview is a copy of the public site, and its canonical should say so.
 // Without DOCS_SITE_URL there is no canonical and no robots directive.
-const canonicalSiteUrl = process.env.DOCS_SITE_URL || undefined;
+const canonicalSiteUrl = canonicalSiteUrlForEnv(process.env);
 
 const {
   Page,

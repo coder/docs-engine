@@ -17,6 +17,7 @@
 // 60-second manifest cache is time-based and no query reaches it, which is
 // what the settle window in `probe` is for.
 import { readFile } from "node:fs/promises";
+import { JSDOM } from "jsdom";
 import { normalizeBasePath } from "../single-version.mjs";
 import { expectedPrefixes } from "./verify.mjs";
 
@@ -37,9 +38,34 @@ export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, index }) {
   // The bare form of the version root only exists for a prefixed version;
   // the mainline's root is the site root.
   if (!plan.root) targets.push({ label: "version root, no trailing slash", url: at("") });
+  // Only the mainline carries a sitemap; the others are noindex. An empty one
+  // is what a build that lost DOCS_SITE_URL or DOCS_VERSION_ROOT writes.
+  if (plan.root) {
+    targets.push({
+      label: "sitemap",
+      url: at("/sitemap.xml"),
+      contentType: "application/xml",
+      validate: hasSitemapEntry,
+    });
+  }
   const page = samplePage(index, pagePrefix);
   if (page) targets.push({ label: `page ${page}, no trailing slash`, url: at(`/${page}`) });
   return targets;
+}
+
+/**
+ * Whether `xml` is a sitemap with at least one `<loc>`, found by parsing it:
+ * a comment or CDATA section that mentions one does not count.
+ *
+ * @param {string} xml
+ */
+export function hasSitemapEntry(xml) {
+  const { DOMParser } = new JSDOM("").window;
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) return false;
+  const root = doc.documentElement;
+  if (root.localName !== "urlset") return false;
+  return root.getElementsByTagNameNS(SITEMAP_NS, "loc").length > 0;
 }
 
 /**
@@ -58,6 +84,8 @@ export function samplePage(index, pagePrefix) {
   pages.sort((a, b) => a.length - b.length || a.localeCompare(b));
   return pages[0];
 }
+
+const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
 function originOf(siteUrl, basePath) {
   const url = new URL(siteUrl);
@@ -97,6 +125,7 @@ export async function probe(
       const url = `${target.url}${target.url.includes("?") ? "&" : "?"}smoke=${started}-${round}`;
       let status = 0;
       let type = "";
+      let valid = true;
       // A referenced timer, not `AbortSignal.timeout`: that one is unreferenced,
       // so a process with nothing else pending can exit before it fires and
       // leave the request hanging forever, which is the failure being guarded.
@@ -114,14 +143,17 @@ export async function probe(
         });
         status = response.status;
         type = response.headers.get("content-type") ?? "";
+        if (target.validate && status === 200) valid = target.validate(await response.text());
       } catch (error) {
         type = String(error);
       } finally {
         clearTimeout(timer);
       }
-      const ok = status === 200 && type.includes("text/html");
+      const ok = status === 200 && type.includes(target.contentType ?? "text/html") && valid;
       results.push({ ...target, status, type, ok });
-      log(`${ok ? "ok  " : "wait"} ${target.label} -> ${status || type}`);
+      log(
+        `${ok ? "ok  " : "wait"} ${target.label} -> ${status || type}${status === 200 && !valid ? " (body check failed)" : ""}`,
+      );
     }
     rounds.push(results);
     const allOk = results.every((r) => r.ok);

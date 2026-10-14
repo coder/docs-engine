@@ -20,5 +20,18 @@ export function siteUrlForEnv(env, basePath = "") {
   if (env.VERCEL_ENV === "preview" && env.VERCEL_URL) {
     return `https://${env.VERCEL_URL}${basePath}`;
   }
+  return canonicalSiteUrlForEnv(env);
+}
+
+/**
+ * The public site the pages' canonical links and the sitemap name, whatever
+ * deployment is serving them: a preview is a copy of the public site, so its
+ * canonical names the public one. Unlike `siteUrlForEnv`, it ignores
+ * `VERCEL_URL`.
+ *
+ * @param {Record<string, string | undefined>} env - process.env
+ * @returns {string | undefined} undefined when the build knows no public site
+ */
+export function canonicalSiteUrlForEnv(env) {
   return env.DOCS_SITE_URL || undefined;
 }
