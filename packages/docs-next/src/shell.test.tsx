@@ -10,6 +10,7 @@ import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SkipLinkFocus, prepareSkipTarget } from "./skip-link-focus.js";
 import { stateBadgesPlugin } from "./state-badges-plugin.js";
+import { UserContentAnchors } from "./user-content-anchors.js";
 
 // `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
 // `next/navigation` hooks that suspend outside a Next request;
@@ -178,13 +179,14 @@ test("prepareSkipTarget leaves an already-focusable target's tabindex alone", ()
   assert.equal(article.getAttribute("tabindex"), "0");
 });
 
-test("DocsShell mounts the skip-link focus keeper after the layout", () => {
+test("DocsShell mounts the skip-link focus keeper after the layout, and the raw-anchor follower", () => {
   const element = DocsShell({
     source: { pageTree: { name: "root", children: [] } } as never,
     children: null,
   }) as unknown as { props: { children: { type?: unknown }[] } };
   const children = element.props.children;
   assert.equal(children[children.length - 1]?.type, SkipLinkFocus);
+  assert.ok(children.some((child) => child?.type === UserContentAnchors));
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and

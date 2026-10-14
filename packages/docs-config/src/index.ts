@@ -103,3 +103,5 @@ export {
   GTM_SCRIPT_URL,
   OSANO_SCRIPT_URL,
 } from "./analytics.js";
+
+export { USER_CONTENT_PREFIX } from "./user-content.js";

@@ -24,6 +24,12 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Raw-HTML anchors land below the header like headings do (fumadocs' `scroll-m-28`). */
+[id^="user-content-"],
+[name^="user-content-"] {
+  scroll-margin-top: calc(var(--spacing) * 28);
+}
+
 /* Reduced motion stops every transition and animation, including the TOC indicator, sidebar, and popovers. */
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion="full"]),
