@@ -85,6 +85,22 @@ test("a build that compiled no root version, or knows no site URL, emits an empt
   }
 });
 
+// A publisher's non-root build has a single version and no `latest` at all.
+test("a build whose only version is not the root emits an empty urlset", async () => {
+  const route = createSitemapRoute({
+    versions: [{ id: "0.1", label: "v0.1", ref: "release/0.1" }],
+    source: () => sourceOf("/v0.1", [[], ["admin"]]),
+    siteUrl: SITE_URL,
+  });
+  assert.deepEqual(locsOf(await (await route.GET()).text()), []);
+});
+
+test("a sitemap holds at most the protocol's 50,000 URLs, and a larger one fails the build", async () => {
+  const urls = (count: number) => Array.from({ length: count }, (_, i) => `${SITE_URL}/p${i}/`);
+  assert.equal(locsOf(renderSitemap(urls(50_000))).length, 50_000);
+  assert.throws(() => renderSitemap(urls(50_001)), /50,?000/);
+});
+
 test("URLs are escaped, so the document stays well-formed", () => {
   const url = "https://coder.com/docs/a&b/<c>/'d\"/";
   assert.deepEqual(locsOf(renderSitemap([url])), [url]);
