@@ -6,7 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { init, parse } from "es-module-lexer";
 import { KIT_NAME, PUBLISHED_PACKAGES, kitTarballName, releaseBaseUrl } from "./config.mjs";
-import { checkEntries, listTarball } from "./contents.mjs";
+import { checkEntries, listTarball, readTarballEntry } from "./contents.mjs";
 import { assertCoderDepsAreReleaseUrls, rewriteManifest } from "./manifest.mjs";
 
 const run = promisify(execFile);
@@ -124,6 +124,7 @@ Semantic search is not included: its model is not shipped, so the export has key
 `;
 
 export async function assembleKit({ repoRoot, version, license, workDir }) {
+  if (!license.text?.trim()) throw new Error("the kit: no license text to write as LICENSE");
   await run("pnpm", ["pack", "--pack-destination", workDir], {
     cwd: path.join(repoRoot, "apps", "offlinedocs"),
   });
@@ -165,11 +166,11 @@ export async function assembleKit({ repoRoot, version, license, workDir }) {
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
   await writeFile(path.join(kitDir, "README.md"), kitReadme(version));
-  if (license.text) await writeFile(path.join(kitDir, "LICENSE"), license.text);
+  await writeFile(path.join(kitDir, "LICENSE"), license.text);
   return kitDir;
 }
 
-export async function packKit({ workDir, version, outDir }) {
+export async function packKit({ workDir, version, license, outDir }) {
   const kitDir = path.join(workDir, KIT_NAME);
   await rm(path.join(kitDir, ".pnpmfile.cjs"), { force: true });
   await rm(path.join(kitDir, "pnpm-lock.local.yaml"), { force: true });
@@ -179,6 +180,9 @@ export async function packKit({ workDir, version, outDir }) {
     await listTarball(out),
     KIT_ALLOW.map((entry) => `${KIT_NAME}/${entry}`),
   );
+  if ((await readTarballEntry(out, `${KIT_NAME}/LICENSE`)) !== license.text) {
+    problems.push(`${KIT_NAME}/LICENSE is not the configured license text`);
+  }
   if (problems.length) {
     await rm(out, { force: true });
     throw new Error(`${kitTarballName(version)}:\n  ${problems.join("\n  ")}`);

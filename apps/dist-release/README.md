@@ -2,12 +2,17 @@
 
 This private app packs the `@coder/*` engine packages for the public release repository, `coder/docs-engine-dist`.
 It checks each tarball, assembles the release assets, and holds the settings that name the dist repository, the published package list, the asset names and the license.
-The license stays unset until Legal decides it, and the release step refuses to run while it is unset.
+The license stays unset until Legal decides it, and the release step refuses to run until both its id and its text are set.
 
 ## Usage
 
-`node apps/dist-release/src/cli.mjs build --tag v0.0.0 --out dist-out` builds a dry run: it packs every published package into `dist-out` and writes `SHA256SUMS`.
-`--release` does the same but also requires the license to be set.
+`node apps/dist-release/src/cli.mjs build --tag v0.0.0 --out dist-out` builds a dry run: it packs every published package and the kit into `dist-out` and writes `SHA256SUMS`.
+`dist-out` must be empty or missing, and `SHA256SUMS` lists exactly the expected assets for the tag.
+A dry run stamps every manifest `UNLICENSED` and replaces each `LICENSE` with a notice that the build is not a release.
+`--release` does the same but stamps the configured license id into each manifest and writes the configured license text as each `LICENSE`, and it refuses to run until both are set.
+
+Each package tarball may hold only `package.json`, `README.md`, `LICENSE` and the paths that `PACKAGE_ALLOW` in `src/config.mjs` names for that package, whatever the package's own `files` field says.
+TypeScript source files other than declarations fail the pack wherever they are.
 
 ## Dist repository files
 
@@ -92,7 +97,7 @@ Step 1 needs an org owner or GitHub App manager.
    The workflow reads them as `vars.DIST_APP_ID` and `secrets.DIST_APP_PRIVATE_KEY`.
    Delete the downloaded `.pem` once the secret is set.
 5. Set `LICENSE.spdx` and `LICENSE.text` in `apps/dist-release/src/config.mjs` from Legal's decision, and merge that change to `main`.
-   The release build refuses to run while `spdx` is null.
+   The release build refuses to run until both are set, and it fails if any tarball's `LICENSE` differs from `LICENSE.text`.
 6. Merge the dist repository files into `coder/docs-engine-dist` in a pull request: `dist-repo/README.md`, `dist-repo/CODEOWNERS`, and a `LICENSE` file holding the same text as `LICENSE.text`.
 7. Protect the `v*` tags on `coder/docs-engine`.
    The workflow runs from the tagged commit, so its own check that the tag is on `main` only guards against mistakes.

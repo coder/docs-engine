@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,7 +16,9 @@ import {
   assertCoderDepsArePublished,
   assertNoCoderDevDependencies,
   checkVendoredImports,
+  packKit,
 } from "./kit.mjs";
+import { DRY_RUN_LICENSE } from "./license.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -20,7 +29,7 @@ test(
     const kitDir = await assembleKit({
       repoRoot,
       version: "0.1.0",
-      license: { spdx: null, text: null },
+      license: DRY_RUN_LICENSE,
       workDir: mkdtempSync(path.join(tmpdir(), "kit-")),
     });
     const manifest = JSON.parse(readFileSync(path.join(kitDir, "package.json"), "utf8"));
@@ -39,6 +48,7 @@ test(
         );
       assert.ok(!spec.startsWith("catalog:") && !spec.startsWith("workspace:"), name);
     }
+    assert.equal(readFileSync(path.join(kitDir, "LICENSE"), "utf8"), DRY_RUN_LICENSE.text);
     assert.ok(existsSync(path.join(kitDir, "scripts/vendor/relocate-twins.mjs")));
     assert.ok(existsSync(path.join(kitDir, "scripts/vendor/archive-layout-helpers.mjs")));
     assert.ok(existsSync(path.join(kitDir, "fixtures/docs/manifest.json")));
@@ -122,4 +132,36 @@ test("an @coder devDependency fails, naming it, because the kit would resolve it
   );
   assert.doesNotThrow(() => assertNoCoderDevDependencies({ devDependencies: { tsx: "^4" } }));
   assert.doesNotThrow(() => assertNoCoderDevDependencies({}));
+});
+
+function kitWorkDir(licenseText) {
+  const workDir = mkdtempSync(path.join(tmpdir(), "kit-pack-"));
+  mkdirSync(path.join(workDir, "coder-docs-builder"));
+  writeFileSync(path.join(workDir, "coder-docs-builder", "package.json"), "{}");
+  writeFileSync(path.join(workDir, "coder-docs-builder", "LICENSE"), licenseText);
+  return workDir;
+}
+
+test("the kit pack fails, leaving no tarball, when its LICENSE is not the configured text", async () => {
+  const outDir = mkdtempSync(path.join(tmpdir(), "kit-out-"));
+  await assert.rejects(
+    packKit({
+      workDir: kitWorkDir("Proprietary License. All rights reserved.\n"),
+      version: "0.1.0",
+      license: { spdx: "Apache-2.0", text: "Apache License\n" },
+      outDir,
+    }),
+    /LICENSE is not the configured license text/,
+  );
+  assert.deepEqual(readdirSync(outDir), []);
+});
+
+test("the kit pack passes when its LICENSE is the configured text", async () => {
+  const file = await packKit({
+    workDir: kitWorkDir("Apache License\n"),
+    version: "0.1.0",
+    license: { spdx: "Apache-2.0", text: "Apache License\n" },
+    outDir: mkdtempSync(path.join(tmpdir(), "kit-out-")),
+  });
+  assert.equal(path.basename(file), "coder-docs-builder-0.1.0.tgz");
 });
