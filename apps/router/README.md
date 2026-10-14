@@ -34,6 +34,35 @@ Assets are routed, not excluded: a page from version 2.36 loads chunks that exis
 
 ## Redirects
 
+Redirects come from two places: each version's own rules, and the engine's static `redirects.json`.
+The static file keeps the URL-scheme rules (`/docs/coder-oss`, `/docs/coder`, `/docs/v1`, `/docs/v2`, code-server, and the classic `@v` forms), which no version's content can own.
+Its older content rules stay until each version's own file is live, and are then removed.
+
+### A version's own rules
+
+A version's rules are its `docs/redirects.json` from the `coder/coder` commit it was built from, validated at publish and stored as `_redirects.json` at its archive prefix root, beside `_publish.json` (`apps/docs/README.md`, "Version redirects").
+`parseVersionRedirectsArtifact` in `@coder/docs-manifest` reads it back as strictly as the publisher wrote it, because the build job that produced it compiles untrusted content; an object that fails the check is logged and treated as absent.
+The object is `{"version":1,"rules":[{"source","destination","permanent"}]}`, with routes relative to the version's docs root.
+A request path is matched relative to that root, ignoring one trailing slash: `/v2.38/a/b` and `/@main/a/b` match `a/b`, and so does `/a/b` on the mainline served at the root.
+A rule applies only on a miss, after the archive has been asked for the page, so a page always wins over a rule.
+Rules are tried in file order and the first match wins.
+A source ending in `/*` matches the prefix itself and everything beneath it; a destination ending in `/*` takes the part the source's `*` matched, and an empty match gives the destination prefix.
+The destination is the same version's route, `/` for its docs root, or an allowlisted external URL (`https://github.com/coder/` or `https://coder.com/`), the only `Location` the router sends off site.
+Chained rules are followed for up to three hops, a loop or a longer chain is not followed, and a chain is temporary when any of its rules is.
+The status is 308 for a permanent rule and 307 otherwise.
+An internal destination redirects only when that version's archive has the page, probed as for the static rules below; the docs root always exists and is not probed.
+An external destination is not probed.
+The path checks (`//`, a backslash, an unsafe segment) run before any matching, and a path with a segment outside `[A-Za-z0-9._-]` matches no rule.
+Order on a miss: the archive page, the version's own rules, then, under a version prefix, the static rules below.
+A version whose own rule matched but whose destination page is missing gets its not-found page, without trying the static rules.
+
+The router loads the object once per archive prefix and keeps it for the life of the instance, since a key under `versions/<id>/<sha>/` never changes content.
+A prefix with no object (published before this existed) is asked again after a minute, so a republish that adds one is picked up; until then the version behaves as before, with only the static rules.
+A store failure while reading the object is not cached: the reader gets the version's not-found page with `cache-control: no-store`, as for a failed probe, and the static rules still run.
+`lib/version-redirects.test.ts` covers it.
+
+### The static rules
+
 `redirects.json` holds the redirects for retired docs URLs, in the same shape as coder.com's `redirects.json` and rooted at `/docs`.
 `next.config.ts` swaps `/docs` for `ROUTER_BASE_PATH` in every source and every on-site destination, so the same file serves `/beta-docs` today and `/docs` after the cutover; absolute destinations are left alone.
 Next answers these before any route handler, and lets every source match its trailing-slash form, so a rule never needs a slash variant.
