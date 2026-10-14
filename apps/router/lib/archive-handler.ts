@@ -154,7 +154,10 @@ export function createArchiveHandler(
         return null;
       }
       if (found?.status !== 200) return null;
-      return redirectResponse(`${path}${search}${fragment === undefined ? "" : `#${fragment}`}`);
+      return redirectOrNotFound(
+        `${path}${search}${fragment === undefined ? "" : `#${fragment}`}`,
+        () => notFound(target.deployment),
+      );
     };
 
     try {

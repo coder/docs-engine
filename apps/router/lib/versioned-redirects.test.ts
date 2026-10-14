@@ -202,6 +202,25 @@ test("the query goes before a destination's fragment", async () => {
   );
 });
 
+test("a query holding \\ or // is carried as it came, not refused", async () => {
+  const cases: Array<[string, string]> = [
+    ["/v2.38/templates?x=\\y", "/beta-docs/v2.38/admin/templates?x=\\y"],
+    [
+      "/v2.38/templates?next=//evil.example",
+      "/beta-docs/v2.38/admin/templates?next=//evil.example",
+    ],
+    [
+      "/v2.38/ides/web-ides?x=\\y",
+      "/beta-docs/v2.38/user-guides/workspace-access?x=\\y#other-web-ides",
+    ],
+  ];
+  for (const [path, location] of cases) {
+    const { response } = await fetchPath(path);
+    assert.equal(response.status, 301, path);
+    assert.equal(response.headers.get("location"), location, path);
+  }
+});
+
 test("a store failure while probing for the new page is a miss, not an outage", async () => {
   const probeKey = `${prefix("2.38")}/beta-docs/@2.38/admin/templates/index.html`;
   const working = storeGetter(pages);
