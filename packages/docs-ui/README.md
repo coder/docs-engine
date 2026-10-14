@@ -9,6 +9,8 @@ This is the presentation layer the renderer mounts around synced content: no bui
 - `icons` is the shared icon vocabulary: `ExternalLinkMark` for a link that leaves the docs and `DropdownCaret` for a control that opens a list, each a Phosphor glyph named for the statement it makes rather than for what it draws.
   Both wrappers set `aria-hidden` themselves, because the text beside the glyph carries the meaning; the call site supplies only sizing, placement, and color.
   Glyphs outside those two statements are imported at their own call sites, and Fumadocs' own chrome keeps its Lucide icons.
+- `tabs` is the `Tabs` and `Tab` pair the tabs transform emits, built on Fumadocs' own.
+  A panel can carry the id its heading had on the classic site: the tab list points each tab's `aria-controls` at that id instead of the generated one, and every panel stays mounted while inactive (hidden by its class), so an id inside it resolves and Fumadocs opens the tab when the URL fragment names it.
 - `os-tab` is the OS-aware tab switcher (`OSTab`) plus its pure `detectOS` helper.
   It syncs every OS tab set through Fumadocs' shared `os` group and, on a first visit, seeds the tab matching the reader's operating system while clamping the shared value to the operating systems each set actually offers.
 - `coder-mark` is the Coder brand mark (`CoderMark`), an inline SVG that inherits `currentColor` so it adapts to light and dark themes.

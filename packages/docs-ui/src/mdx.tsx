@@ -1,7 +1,6 @@
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
-import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
 import type {
@@ -21,6 +20,7 @@ import { ExternalLink } from "./external-link.js";
 import { LocalVideoPlayer } from "./local-video.js";
 import { OSTab } from "./os-tab.js";
 import { ReleasesTable } from "./releases-table.js";
+import { Tab, Tabs } from "./tabs.js";
 
 /**
  * Render children inline and ignore unknown attributes. Used as a stub for

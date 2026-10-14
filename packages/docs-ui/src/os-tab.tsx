@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { TABS_SCROLL_MARGIN, controlsProps, escapeTabValue, panelIds } from "./tabs.js";
 
 // Shared identifier so every OS tab set on the site stays in sync (and syncs
 // with itself across client navigations). Must match the value the Fumadocs
@@ -34,13 +35,7 @@ const OS_ORDER = ["macOS", "Linux", "Windows"] as const;
 // Container styling copied from Fumadocs' styled `Tabs`; the unstyled container
 // we build on omits it. The styled `TabsList`/`TabsTrigger`/`TabsContent` below
 // keep their own styling.
-const TABS_CLASSNAME = "flex flex-col overflow-hidden rounded-xl border bg-fd-secondary my-4";
-
-// Match the escaping Fumadocs' Tabs applies to a label before comparing it to
-// the stored group value (lowercase, first whitespace to a dash).
-function escapeValue(value: string): string {
-  return value.toLowerCase().replace(/\s/, "-");
-}
+const TABS_CLASSNAME = `flex flex-col overflow-hidden rounded-xl border bg-fd-secondary my-4 ${TABS_SCROLL_MARGIN}`;
 
 // The current user agent string (userAgent + platform), or "" when there is no
 // navigator (server render). Split out from detectOS so detectOS stays a pure
@@ -95,7 +90,8 @@ export function detectOS(items: string[], ua: string): string | undefined {
  * the sets that can honor it.
  */
 export function OSTab({ items, children }: { items: string[]; children: ReactNode }) {
-  const values = items.map(escapeValue);
+  const values = items.map(escapeTabValue);
+  const ids = panelIds(children);
   const [value, setValue] = useState(() => values[0]);
 
   const seeded = useRef(false);
@@ -109,7 +105,7 @@ export function OSTab({ items, children }: { items: string[]; children: ReactNod
         const os =
           detectOS(items, currentUserAgent()) ??
           items.find((item) => item.toLowerCase() === "linux");
-        if (os) sessionStorage.setItem(OS_GROUP, escapeValue(os));
+        if (os) sessionStorage.setItem(OS_GROUP, escapeTabValue(os));
       }
     } catch {
       // sessionStorage/localStorage can throw (privacy mode, sandboxed
@@ -133,7 +129,7 @@ export function OSTab({ items, children }: { items: string[]; children: ReactNod
         // The clamp sits on three couplings to fumadocs-ui internals; a
         // refactor that breaks any of them silently reintroduces the empty
         // box: (1) this set's storage key (OS_GROUP) is the same key
-        // fumadocs' groupId store reads and writes; (2) escapeValue here
+        // fumadocs' groupId store reads and writes; (2) escapeTabValue here
         // matches fumadocs' own label escaping byte-for-byte, so `values`
         // compares against the same strings; (3) fumadocs applies a stored
         // group value by calling onValueChange (rather than writing its
@@ -143,9 +139,9 @@ export function OSTab({ items, children }: { items: string[]; children: ReactNod
     >
       <TabsList>
         {items.map((os) => {
-          const v = escapeValue(os);
+          const v = escapeTabValue(os);
           return (
-            <TabsTrigger key={v} value={v}>
+            <TabsTrigger key={v} value={v} {...controlsProps(ids.get(v))}>
               {os}
             </TabsTrigger>
           );
@@ -162,11 +158,20 @@ export function OSTab({ items, children }: { items: string[]; children: ReactNod
         if (!isValidElement(child)) return child;
         const panel = child as ReactElement<{
           value?: string;
+          id?: string;
           children?: ReactNode;
         }>;
         const raw = panel.props.value;
         if (typeof raw !== "string") return child;
-        return <TabsContent value={escapeValue(raw)}>{panel.props.children}</TabsContent>;
+        return (
+          <TabsContent
+            value={escapeTabValue(raw)}
+            {...(panel.props.id ? { id: panel.props.id } : {})}
+            forceMount
+          >
+            {panel.props.children}
+          </TabsContent>
+        );
       })}
     </Tabs>
   );
