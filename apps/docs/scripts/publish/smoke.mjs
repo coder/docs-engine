@@ -17,12 +17,13 @@
 // 60-second manifest cache is time-based and no query reaches it, which is
 // what the settle window in `probe` is for.
 import { readFile } from "node:fs/promises";
-import { JSDOM } from "jsdom";
 import { normalizeBasePath } from "../single-version.mjs";
-import { expectedPrefixes } from "./verify.mjs";
+import { expectedPrefixes, hasSitemapEntry } from "./verify.mjs";
 
 /**
- * The public URLs that must answer 200 text/html once the version is live.
+ * The public URLs that must answer 200 once the version is live: `text/html`
+ * for each page, and `application/xml` with a listed, in-site `<loc>` for the
+ * mainline's sitemap.
  * `index` is the parsed `_publish.json`, whose paths are relative to the
  * archive prefix and start with the page prefix (`beta-docs/v0.1/...`).
  */
@@ -38,34 +39,19 @@ export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, index }) {
   // The bare form of the version root only exists for a prefixed version;
   // the mainline's root is the site root.
   if (!plan.root) targets.push({ label: "version root, no trailing slash", url: at("") });
-  // Only the mainline carries a sitemap; the others are noindex. An empty one
-  // is what a build that lost DOCS_SITE_URL or DOCS_VERSION_ROOT writes.
+  // Only the mainline has a sitemap; every <loc> must sit under the site URL.
   if (plan.root) {
+    const siteRoot = `${siteUrl.replace(/\/+$/, "")}/`;
     targets.push({
       label: "sitemap",
       url: at("/sitemap.xml"),
       contentType: "application/xml",
-      validate: hasSitemapEntry,
+      validate: (xml) => hasSitemapEntry(xml, siteRoot),
     });
   }
   const page = samplePage(index, pagePrefix);
   if (page) targets.push({ label: `page ${page}, no trailing slash`, url: at(`/${page}`) });
   return targets;
-}
-
-/**
- * Whether `xml` is a sitemap with at least one `<loc>`, found by parsing it:
- * a comment or CDATA section that mentions one does not count.
- *
- * @param {string} xml
- */
-export function hasSitemapEntry(xml) {
-  const { DOMParser } = new JSDOM("").window;
-  const doc = new DOMParser().parseFromString(xml, "application/xml");
-  if (doc.getElementsByTagName("parsererror").length > 0) return false;
-  const root = doc.documentElement;
-  if (root.localName !== "urlset") return false;
-  return root.getElementsByTagNameNS(SITEMAP_NS, "loc").length > 0;
 }
 
 /**
@@ -85,8 +71,6 @@ export function samplePage(index, pagePrefix) {
   return pages[0];
 }
 
-const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
-
 function originOf(siteUrl, basePath) {
   const url = new URL(siteUrl);
   const path = url.pathname.replace(/\/$/, "");
@@ -96,9 +80,16 @@ function originOf(siteUrl, basePath) {
   return url.origin;
 }
 
+/** The line printed for a target still failing after the last round, with the reason a 200 failed. */
+export function failureLine(r) {
+  const why = r.status === 200 && r.valid === false ? " (body check failed)" : "";
+  return `FAIL ${r.label}: ${r.url} -> ${r.status || r.type}${why}`;
+}
+
 /**
- * Poll every target until all of them answer 200 text/html in two consecutive
- * rounds, the second no earlier than `settleMs` after the first round (the
+ * Poll every target until all of them answer 200 with their content type
+ * (`text/html` unless the target names one) and a passing body check, if it
+ * has one, in two consecutive rounds, the second no earlier than `settleMs` after the first round (the
  * router refreshes its manifest once a minute, so an early 200 may still be
  * the previous version). A request that hangs past `timeoutMs` counts as a
  * failed round, like a thrown fetch, so a stalled connection never holds the
@@ -150,7 +141,7 @@ export async function probe(
         clearTimeout(timer);
       }
       const ok = status === 200 && type.includes(target.contentType ?? "text/html") && valid;
-      results.push({ ...target, status, type, ok });
+      results.push({ ...target, status, type, valid, ok });
       log(
         `${ok ? "ok  " : "wait"} ${target.label} -> ${status || type}${status === 200 && !valid ? " (body check failed)" : ""}`,
       );
@@ -194,8 +185,7 @@ if (process.argv[1]?.endsWith("smoke.mjs")) {
   });
   if (!result.ok) {
     const last = result.rounds.at(-1) ?? [];
-    for (const r of last.filter((x) => !x.ok))
-      console.error(`FAIL ${r.label}: ${r.url} -> ${r.status || r.type}`);
+    for (const r of last.filter((x) => !x.ok)) console.error(failureLine(r));
     process.exit(1);
   }
   console.log(`the router serves ${plan.ref} (${result.rounds.length} rounds)`);

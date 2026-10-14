@@ -610,6 +610,10 @@ test("the sitemap is served from the mainline at the base path, as XML, and from
   assert.equal(served.headers.get("cache-control"), SHORT_LIVED);
   assert.equal(await served.text(), sitemap);
   assert.equal(calls[0], `${MAINLINE_PREFIX}/docs/sitemap.xml`);
-  const versioned = await handler(new Request("https://docs.example/docs/@2.36/sitemap.xml"));
+  const versioned = await handler(new Request("https://docs.example/docs/v2.36/sitemap.xml"));
   assert.equal(versioned.status, 404);
+  assert.ok(
+    calls.includes(`${PREFIX}/docs/@2.36/sitemap.xml`),
+    "the request went to 2.36's own archive, not the mainline's",
+  );
 });

@@ -181,15 +181,17 @@ In order, it then: downloads `build`'s content artifact; for a tag, stops if `ta
 The manifest write is the last step a reader can reach: nothing a reader can see changes until the read-back verification above it has already proven the new prefix is intact, so a reader never sees a half-uploaded version and a failed run never corrupts anything already live.
 
 The post-write check exists because the first archive-backed publish passed every earlier step and then served 500 on every page: the archive was complete and verified, and the router's archive path had never carried real traffic.
-`publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and passes only when two consecutive rounds answer 200 `text/html` after the router's one-minute manifest cache has had time to refresh.
+`publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and, for the mainline, `sitemap.xml` too.
+It passes only when two consecutive rounds answer 200 after the router's one-minute manifest cache has had time to refresh: `text/html` for each page, and `application/xml` for the sitemap, whose body must parse and list at least one `<loc>`, every one under the site URL.
 On failure the run restores the store to its state before the write (`publish:rollback` snapshotted every key the write touches: its previous value, or `null` for a key the store did not hold, which the CLI writes as a delete) and fails, so readers see the previous state within about two minutes (the router refreshes its manifest once a minute, and the edge keeps a page copy for another) and the mirror is never refreshed with the bad one.
 On the very first publish that previous state is an empty store, which is what readers had; the version's archive prefix stays for inspection until cleanup's grace period.
 
 ### What read-back verification proves
 
 `publish:verify` is a consistency and liveness gate, not an integrity check.
-A green run proves two things: every object it reads back hashes to exactly what `_publish.json` says was uploaded, and this version's build output landed under the asset prefix the plan implies.
-It reads back two keys, not the whole prefix, so it is a spot check rather than a survey.
+A green run proves three things: every object it reads back hashes to exactly what `_publish.json` says was uploaded, this version's build output landed under the asset prefix the plan implies, and, for the mainline, `sitemap.xml` is indexed and lists at least one page.
+A mainline build that lost `DOCS_SITE_URL` still writes a sitemap, but an empty one, so verify reads it back and fails before the manifest write.
+It reads back a few keys (`_publish.json`, the version root, the search index and the sitemap), not the whole prefix, so it is a spot check rather than a survey.
 Completeness comes from a different guarantee: `upload.mjs` throws on the first object that fails to upload, and writes `_publish.json` last, so the index existing means every object above it was uploaded.
 It proves nothing about whether the content is trustworthy.
 `_publish.json` is written by the `build` job, which compiles untrusted `coder/coder` sources, so its hashes attest only to what that job built.

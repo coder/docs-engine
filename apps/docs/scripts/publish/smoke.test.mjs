@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasSitemapEntry, probe, samplePage, smokeTargets } from "./smoke.mjs";
+import { failureLine, probe, samplePage, smokeTargets } from "./smoke.mjs";
+import { hasSitemapEntry } from "./verify.mjs";
 
 const index = {
   files: [
@@ -188,6 +189,9 @@ test("a root publish also smokes the sitemap, which a non-root one has none of",
   assert.equal(sitemap.contentType, "application/xml");
   assert.equal(sitemap.validate(sitemapXml("https://coder.com/beta-docs/")), true);
   assert.equal(sitemap.validate(sitemapXml()), false);
+  // A DOCS_SITE_URL missed in the workflow would list /beta-docs/ URLs under /docs.
+  assert.equal(sitemap.validate(sitemapXml("https://coder.com/docs/")), false);
+  assert.equal(sitemap.validate(sitemapXml("https://coder.com/beta-docs-x/")), false);
   assert.equal(
     smokeTargets({
       plan: line,
@@ -199,35 +203,20 @@ test("a root publish also smokes the sitemap, which a non-root one has none of",
   );
 });
 
-test("hasSitemapEntry needs a <loc> inside a sitemap urlset, parsed rather than matched", () => {
-  assert.equal(hasSitemapEntry(sitemapXml("https://coder.com/docs/")), true);
-  assert.equal(hasSitemapEntry(sitemapXml()), false);
-  assert.equal(hasSitemapEntry("<html><body>Not found</body></html>"), false);
-  assert.equal(hasSitemapEntry("<urlset><url><loc>"), false);
-  // A <loc> in a comment or CDATA is text, not an entry.
-  assert.equal(
-    hasSitemapEntry(
-      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><!-- <loc>x</loc> --></urlset>`,
-    ),
-    false,
-  );
-});
-
 test("probe holds a target to its own content type and body check", async () => {
   const body = (text, type) => async () => ({
     status: 200,
     headers: new Headers({ "content-type": type }),
     text: async () => text,
   });
-  const target = (text) => ({
+  const target = () => ({
     label: "sitemap",
     url: "https://x/sitemap.xml",
     contentType: "application/xml",
     validate: hasSitemapEntry,
-    _text: text,
   });
   const run = (text, type) =>
-    probe([target(text)], {
+    probe([target()], {
       fetch: body(text, type),
       sleep: async () => {},
       attempts: 1,
@@ -239,4 +228,33 @@ test("probe holds a target to its own content type and body check", async () => 
   );
   assert.equal((await run(sitemapXml(), "application/xml")).rounds[0][0].ok, false);
   assert.equal((await run(sitemapXml("https://x/"), "text/html")).rounds[0][0].ok, false);
+});
+
+test("a failed body check is named in the result and in the final failure line", async () => {
+  const fetchEmpty = async () => ({
+    status: 200,
+    headers: new Headers({ "content-type": "application/xml" }),
+    text: async () => sitemapXml(),
+  });
+  const result = await probe(
+    [
+      {
+        label: "sitemap",
+        url: "https://x/sitemap.xml",
+        contentType: "application/xml",
+        validate: hasSitemapEntry,
+      },
+    ],
+    { fetch: fetchEmpty, sleep: async () => {}, attempts: 1 },
+  );
+  const [r] = result.rounds[0];
+  assert.equal(r.valid, false);
+  assert.match(
+    failureLine(r),
+    /^FAIL sitemap: https:\/\/x\/sitemap\.xml -> 200 \(body check failed\)$/,
+  );
+  assert.equal(
+    failureLine({ label: "page", url: "https://x/a", status: 404, type: "", valid: true }),
+    "FAIL page: https://x/a -> 404",
+  );
 });

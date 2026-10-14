@@ -3,9 +3,10 @@
 // before the manifest points at it.
 //
 // What this proves, and what it does not: a green run means that the objects
-// it reads back hash to what the publish index says was uploaded, and that
-// this version's build output landed under the asset prefix the plan implies.
-// It reads two keys, not the whole prefix, so it is a spot check rather than
+// it reads back hash to what the publish index says was uploaded, that this
+// version's build output landed under the asset prefix the plan implies, and,
+// for a root publish, that the sitemap is indexed and lists at least one page.
+// It reads a few keys, not the whole prefix, so it is a spot check rather than
 // a survey; completeness comes from upload.mjs instead, which throws on the
 // first failed object and writes `_publish.json` last, so the index existing
 // means every object above it was uploaded. Together they are a consistency
@@ -20,9 +21,12 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { versionSegment } from "@coder/docs-manifest/version-segment";
 import { get } from "@vercel/blob";
+import { JSDOM } from "jsdom";
 import { normalizeBasePath, versionAssetPrefix } from "../single-version.mjs";
 import { withBlobRetry } from "./blob-retry.mjs";
 import { assertArchivePrefix } from "./upload.mjs";
+
+const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
 const stripLeadingSlash = (value) => value.replace(/^\/+/, "");
 const join = (...parts) => parts.filter(Boolean).join("/");
@@ -61,10 +65,27 @@ export function checkAssetPrefix(index, assetPrefix) {
 }
 
 /**
- * A root publish must carry the sitemap at the base path. The route emits an
- * empty urlset rather than failing when the build lost `DOCS_SITE_URL` or
- * `DOCS_VERSION_ROOT`, so the file's presence proves the route was built and
- * smoke.mjs proves it lists pages. Other versions are noindex and need none.
+ * Whether `xml` is a sitemap with at least one `<loc>`, found by parsing it:
+ * a comment or CDATA section that mentions one does not count. With `prefix`,
+ * every `<loc>` must also start with it.
+ *
+ * @param {string} xml
+ * @param {string} [prefix]
+ */
+export function hasSitemapEntry(xml, prefix) {
+  const { DOMParser } = new JSDOM("").window;
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) return false;
+  const root = doc.documentElement;
+  if (root.localName !== "urlset") return false;
+  const locs = [...root.getElementsByTagNameNS(SITEMAP_NS, "loc")];
+  return locs.length > 0 && locs.every((loc) => (loc.textContent ?? "").startsWith(prefix ?? ""));
+}
+
+/**
+ * A root publish must carry the sitemap at the base path; verifyPrefix then
+ * reads it back, because a build that lost `DOCS_SITE_URL` writes an empty one.
+ * Other versions are noindex and need none.
  *
  * @param {{ files: { path: string }[] }} index - the parsed _publish.json
  * @param {{ root: boolean }} plan
@@ -96,7 +117,7 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
   const read = async (key) => {
     // `get` fetches the object URL directly rather than through the SDK's API
     // path, so a refused read arrives as a plain error naming 429; the retry
-    // helper recognises that shape too. Three reads per publish will rarely
+    // helper recognises that shape too. Four reads per publish will rarely
     // trip the limit alone, but they run while sibling publishes upload.
     const result = await withBlobRetry(
       () => blobGet(`${prefix}/${key}`, { access: "private", useCache: false, token }),
@@ -131,6 +152,17 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
       error: sitemap.ok
         ? undefined
         : `no _publish.json entry is ${sitemap.expected}; a root publish must carry the sitemap the site's robots.txt points crawlers at`,
+    });
+  }
+  if (sitemap?.ok) {
+    const body = await read(sitemap.expected);
+    const listed = body !== null && hasSitemapEntry(body.toString("utf8"));
+    checks.push({
+      ok: listed,
+      line: `${listed ? "ok  " : "FAIL"} ${sitemap.expected} (lists at least one page)`,
+      error: listed
+        ? undefined
+        : `${sitemap.expected} has no <loc>; the build lost DOCS_SITE_URL, so the manifest must not point at ${prefix}`,
     });
   }
   const expected = new Map(index.files.map((f) => [f.path, f.sha256]));
