@@ -61,7 +61,9 @@ export function notFoundResponse(): Response {
  * reader's browser revalidates rather than keeping it forever.
  */
 export function redirectResponse(location: string): Response {
-  if (!location.startsWith("/") || location.startsWith("//") || location.includes("\\")) {
+  // Only the path can move the host; a query may carry `\` or `//` as it came.
+  const [path = ""] = location.split("?", 1);
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
     throw new Error(`redirect target must be a path on this site: ${location}`);
   }
   const headers = setCacheRule(new Headers({ location }), SHORT_LIVED);

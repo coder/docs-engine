@@ -115,7 +115,6 @@ export function parseVersionSegment(
 const CLASSIC_LINE_SEGMENT = /^@v(\d+\.\d+)$/;
 const CLASSIC_RELEASE_SEGMENT = /^@release%2[Ff](\d+\.\d+)$/;
 const CLASSIC_RELEASE_BRANCH = "@release";
-const LINE_ID_SEGMENT = /^(\d+\.\d+)$/;
 
 export interface ClassicVersionPrefix {
   /** The line the prefix names. */
@@ -134,8 +133,14 @@ export function parseClassicVersionPrefix(
   manifest: Manifest,
 ): ClassicVersionPrefix | null {
   const [first = "", second = ""] = segments;
-  const [, single] = CLASSIC_LINE_SEGMENT.exec(first) ?? CLASSIC_RELEASE_SEGMENT.exec(first) ?? [];
-  const [, branch] = first === CLASSIC_RELEASE_BRANCH ? (LINE_ID_SEGMENT.exec(second) ?? []) : [];
-  const prefix = single ? { id: single, length: 1 } : branch ? { id: branch, length: 2 } : null;
-  return prefix && manifest.lines.has(prefix.id) ? prefix : null;
+  const single = (CLASSIC_LINE_SEGMENT.exec(first) ?? CLASSIC_RELEASE_SEGMENT.exec(first))?.[1];
+  if (single) return knownLine({ id: single, length: 1 }, manifest);
+  if (first === CLASSIC_RELEASE_BRANCH && LINE_ID_PATTERN.test(second)) {
+    return knownLine({ id: second, length: 2 }, manifest);
+  }
+  return null;
+}
+
+function knownLine(prefix: ClassicVersionPrefix, manifest: Manifest): ClassicVersionPrefix | null {
+  return manifest.lines.has(prefix.id) ? prefix : null;
 }
