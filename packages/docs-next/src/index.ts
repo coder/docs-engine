@@ -76,6 +76,7 @@ export type { DocsProviderOptions } from "./provider.js";
 export { createDocsSearchRoute } from "./search.js";
 export { canonicalUrl, seoMetadata, withSeoMetadata } from "./seo.js";
 export type { SeoMetadata } from "./seo.js";
+export { SITEMAP_CONTENT_TYPE, createSitemapRoute, renderSitemap } from "./sitemap.js";
 export { DocsShell } from "./shell.js";
 export { navTitlePlugin } from "./nav-title-plugin.js";
 export { stateBadgesPlugin } from "./state-badges-plugin.js";

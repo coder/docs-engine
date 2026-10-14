@@ -590,3 +590,30 @@ test("a client that disconnects cancels the store read and gets the 503 without 
     process.off("unhandledRejection", onUnhandled);
   }
 });
+
+test("the sitemap is served from the mainline at the base path, as XML, and from no other version", async () => {
+  const sitemap = '<?xml version="1.0" encoding="UTF-8"?><urlset/>';
+  const withSitemap = {
+    ...store,
+    [`${MAINLINE_PREFIX}/docs/sitemap.xml`]: {
+      body: sitemap,
+      contentType: "application/xml; charset=utf-8",
+      etag: '"x1"',
+    },
+  };
+  const { handler, calls } = handlerWith(fakeGet(withSitemap), { basePath: "/docs" });
+  const served = await handler(new Request("https://docs.example/docs/sitemap.xml"));
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get("content-type"), "application/xml; charset=utf-8");
+  assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(served.headers.get("content-security-policy"), "sandbox; frame-ancestors 'self'");
+  assert.equal(served.headers.get("cache-control"), SHORT_LIVED);
+  assert.equal(await served.text(), sitemap);
+  assert.equal(calls[0], `${MAINLINE_PREFIX}/docs/sitemap.xml`);
+  const versioned = await handler(new Request("https://docs.example/docs/v2.36/sitemap.xml"));
+  assert.equal(versioned.status, 404);
+  assert.ok(
+    calls.includes(`${PREFIX}/docs/@2.36/sitemap.xml`),
+    "the request went to 2.36's own archive, not the mainline's",
+  );
+});

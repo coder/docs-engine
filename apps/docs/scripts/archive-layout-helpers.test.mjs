@@ -184,6 +184,30 @@ test("a build publishes only its own version's plain-text files", () => {
   );
 });
 
+test("only the root build publishes the sitemap, at the base path, as XML", () => {
+  const nonRoot = layoutPlan({
+    basePath: "/beta-docs",
+    assetPrefix: "/beta-docs/v0.1",
+    files: ["v0.1/index.html", "sitemap.xml"],
+  });
+  assert.deepEqual(nonRoot.dropped, ["sitemap.xml"]);
+  assert.deepEqual(
+    nonRoot.moves.map((m) => m.to),
+    ["beta-docs/v0.1/index.html"],
+  );
+  const root = layoutPlan({
+    basePath: "/beta-docs",
+    assetPrefix: "/beta-docs",
+    files: ["index.html", "sitemap.xml"],
+  });
+  assert.deepEqual(root.dropped, []);
+  assert.deepEqual(
+    root.moves.map((m) => m.to),
+    ["beta-docs/index.html", "beta-docs/sitemap.xml"],
+  );
+  assert.equal(contentTypeFor("beta-docs/sitemap.xml"), "application/xml; charset=utf-8");
+});
+
 test("the same files are dropped when the build already relocated its twins", () => {
   // The build relocates before the layout runs, so this is the shape the
   // publisher actually hands `layoutPlan`: a twin arrives as a `.md` file at
