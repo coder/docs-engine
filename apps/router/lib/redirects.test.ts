@@ -7,12 +7,12 @@ import cases from "./redirects.cases.json" with { type: "json" };
 
 const MAX_HOPS = 10;
 
-const matchers = new WeakMap<readonly DocsRedirect[], (path: string) => string | null>();
+const matchers = new WeakMap<readonly DocsRedirect[], ReturnType<typeof redirectMatcher>>();
 
 function redirectOnce(compiled: readonly DocsRedirect[], path: string): string | null {
   let match = matchers.get(compiled);
   if (!match) matchers.set(compiled, (match = redirectMatcher(compiled)));
-  return match(path);
+  return match(path)?.location ?? null;
 }
 
 function follow(compiled: readonly DocsRedirect[], path: string): string {
@@ -78,6 +78,30 @@ test("every rule is rooted at /docs, and on-site destinations stay on the docs",
   assert.throws(
     () => docsRedirects([{ source: "/docs/a", destination: "/pricing", permanent: true }], ""),
     /destination/,
+  );
+});
+
+test("a rule Next would read differently from the router's matcher is refused", () => {
+  assert.doesNotThrow(() => docsRedirects(rules, "/beta-docs"));
+  const extra = [
+    { has: [{ type: "query", key: "x" }] },
+    { missing: [{ type: "query", key: "x" }] },
+    { basePath: false },
+    { locale: false },
+  ];
+  for (const field of extra) {
+    const rule = { source: "/docs/a", destination: "/docs/b", permanent: true, ...field };
+    assert.throws(() => docsRedirects([rule as DocsRedirect], ""), /field/, Object.keys(field)[0]);
+  }
+  assert.throws(
+    () => docsRedirects([{ source: "/docs/a", destination: "/docs/b?x=1", permanent: true }], ""),
+    /query/,
+  );
+  assert.doesNotThrow(() =>
+    docsRedirects(
+      [{ source: "/docs/a", destination: "https://github.com/x?y=1", permanent: true }],
+      "",
+    ),
   );
 });
 

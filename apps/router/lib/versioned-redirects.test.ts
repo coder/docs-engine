@@ -10,6 +10,7 @@ import {
   parseManifestItems,
   tagKey,
 } from "@coder/docs-manifest";
+import realRules from "../redirects.json" with { type: "json" };
 import { createArchiveHandler } from "./archive-handler.js";
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects.js";
 import { versionedRedirectPath } from "./versioned-redirects.js";
@@ -78,6 +79,7 @@ const pages: Record<string, string> = {
   [`${prefix("2.38.1")}/beta-docs/@2.38.1/admin/templates/index.html`]: "2.38.1 templates",
   [`${prefix("main")}/beta-docs/@main/admin/templates/index.html`]: "main templates",
   [`${prefix("2.38")}/beta-docs/@2.38/user-guides/workspace-access/index.html`]: "2.38 access",
+  [`${prefix("2.38")}/beta-docs/@2.38/install/server/cloud/aws-marketplace/index.html`]: "2.38 aws",
 };
 
 type Getter = (pathname: string) => Promise<unknown>;
@@ -97,7 +99,7 @@ function storeGetter(store: Record<string, string>, calls: string[] = []): Gette
 
 async function fetchPath(
   path: string,
-  options: { current?: Manifest; get?: Getter; method?: string } = {},
+  options: { current?: Manifest; get?: Getter; method?: string; redirects?: DocsRedirect[] } = {},
 ) {
   const current = options.current ?? manifest;
   const reader: ManifestReader = {
@@ -109,7 +111,7 @@ async function fetchPath(
     getReader: () => reader,
     get: () => get as never,
     basePath: "/beta-docs",
-    redirects: rules,
+    redirects: options.redirects ?? rules,
   });
   const response = await serve(
     new Request(`https://docs.example/beta-docs${path}`, { method: options.method ?? "GET" }),
@@ -129,7 +131,7 @@ test("a moved page under a version prefix redirects to the same version's new pa
   ];
   for (const [path, location] of cases) {
     const { response } = await fetchPath(path);
-    assert.equal(response.status, 301, path);
+    assert.equal(response.status, 308, path);
     assert.equal(response.headers.get("location"), location, path);
     const followed = await fetchPath(location.slice("/beta-docs".length));
     assert.equal(followed.response.status, 200, location);
@@ -177,20 +179,20 @@ test("crafted paths under a prefix never redirect", async () => {
     "/v2.38/networking/%2E%2E/%2E%2E/admin/templates",
   ]) {
     const { response } = await fetchPath(path);
-    assert.notEqual(response.status, 301, path);
+    assert.notEqual(response.status, 308, path);
     assert.equal(response.headers.has("location"), false, path);
   }
 });
 
 test("a HEAD request redirects the same way a GET does", async () => {
   const { response } = await fetchPath("/v2.38/templates", { method: "HEAD" });
-  assert.equal(response.status, 301);
+  assert.equal(response.status, 308);
   assert.equal(response.headers.get("location"), "/beta-docs/v2.38/admin/templates");
 });
 
 test("the query goes before a destination's fragment", async () => {
   const { response } = await fetchPath("/v2.38/ides/web-ides?utm_source=x");
-  assert.equal(response.status, 301);
+  assert.equal(response.status, 308);
   assert.equal(
     response.headers.get("location"),
     "/beta-docs/v2.38/user-guides/workspace-access?utm_source=x#other-web-ides",
@@ -216,7 +218,7 @@ test("a query holding \\ or // is carried as it came, not refused", async () => 
   ];
   for (const [path, location] of cases) {
     const { response } = await fetchPath(path);
-    assert.equal(response.status, 301, path);
+    assert.equal(response.status, 308, path);
     assert.equal(response.headers.get("location"), location, path);
   }
 });
@@ -232,6 +234,30 @@ test("a store failure while probing for the new page is a miss, not an outage", 
   assert.equal(response.status, 404);
   assert.equal(response.headers.has("location"), false);
   assert.equal(body, "2.38 not found");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("cdn-cache-control"), "no-store");
+});
+
+test("a rule's own status is kept under a prefix, as Next keeps it unprefixed", async () => {
+  const cases: Array<[string, number, string]> = [
+    ["/v2.38/install/cloud/ec2", 307, "/beta-docs/v2.38/install/server/cloud/aws-marketplace"],
+    ["/v2.38/templates", 308, "/beta-docs/v2.38/admin/templates"],
+  ];
+  for (const [path, status, location] of cases) {
+    const { response } = await fetchPath(path, { redirects: realRules });
+    assert.equal(response.status, status, path);
+    assert.equal(response.headers.get("location"), location, path);
+  }
+});
+
+test("chained rules are followed to the final page, which is the only one probed", async () => {
+  const { response, calls } = await fetchPath("/v2.37/v2/templates", { redirects: realRules });
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get("location"), "/beta-docs/v2.37/admin/templates");
+  assert.deepEqual(
+    calls.filter((key) => key.includes("/beta-docs/templates")),
+    [],
+  );
 });
 
 // Every entry republished under its canonical segment, so the old beta forms no longer serve.
@@ -263,7 +289,7 @@ test("with the canonical layout, moved pages redirect within each version and ol
   ];
   for (const [path, location] of cases) {
     const { response } = await fetchPath(path, { current: canonical, get });
-    assert.equal(response.status, 301, path);
+    assert.equal(response.status, 308, path);
     assert.equal(response.headers.get("location"), location, path);
     const followed = await fetchPath(location.slice("/beta-docs".length), {
       current: canonical,
@@ -289,10 +315,10 @@ const loose = redirectMatcher(
 );
 
 test("the path checks, not the rule patterns, stop an unsafe rest", () => {
-  assert.equal(
-    versionedRedirectPath(loose, "/beta-docs", "2.38", "/loose/page"),
-    "/beta-docs/v2.38/admin/page",
-  );
+  assert.deepEqual(versionedRedirectPath(loose, "/beta-docs", "2.38", "/loose/page"), {
+    location: "/beta-docs/v2.38/admin/page",
+    status: 308,
+  });
   const unsafe = [
     "/loose/a%2Fb",
     "/loose/%5Cevil.example",
@@ -313,11 +339,46 @@ test("a destination that leaves the docs is never applied, even with an empty ba
     "/@main/new-cli",
     "/v2.37/admin",
   ]) {
-    const match = () => destination;
+    const match = (path: string) =>
+      path === "/old" ? { location: destination, status: 308 } : null;
     assert.equal(versionedRedirectPath(match, "", "2.38", "/old"), null, destination);
   }
-  assert.equal(
-    versionedRedirectPath(() => "/admin", "", "2.38", "/old"),
-    "/v2.38/admin",
-  );
+  const toAdmin = (path: string) => (path === "/old" ? { location: "/admin", status: 308 } : null);
+  assert.deepEqual(versionedRedirectPath(toAdmin, "", "2.38", "/old"), {
+    location: "/v2.38/admin",
+    status: 308,
+  });
+});
+
+const real = redirectMatcher(docsRedirects(realRules, "/beta-docs"));
+
+test("a rule that sends a page to the docs root lands on the version's root", () => {
+  assert.deepEqual(versionedRedirectPath(real, "/beta-docs", "2.37", "/coder/anything"), {
+    location: "/beta-docs/v2.37",
+    status: 308,
+  });
+});
+
+test("a chain is followed for at most three hops, and a loop is never followed", () => {
+  const chain = (length: number) => (path: string) => {
+    const step = Number(path.match(/^\/step(\d+)$/)?.[1]);
+    return step < length ? { location: `/step${step + 1}`, status: 308 } : null;
+  };
+  assert.deepEqual(versionedRedirectPath(chain(3), "", "2.38", "/step0"), {
+    location: "/v2.38/step3",
+    status: 308,
+  });
+  assert.equal(versionedRedirectPath(chain(4), "", "2.38", "/step0"), null);
+  const loop = (path: string) => ({ location: path === "/a" ? "/b" : "/a", status: 308 });
+  assert.equal(versionedRedirectPath(loop, "", "2.38", "/a"), null);
+});
+
+test("a chain is temporary when any of its rules is", () => {
+  const match = (path: string) =>
+    ({ "/a": { location: "/b", status: 308 }, "/b": { location: "/c", status: 307 } })[path] ??
+    null;
+  assert.deepEqual(versionedRedirectPath(match, "", "2.38", "/a"), {
+    location: "/v2.38/c",
+    status: 307,
+  });
 });

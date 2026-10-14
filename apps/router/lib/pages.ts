@@ -55,12 +55,12 @@ export function notFoundResponse(): Response {
 }
 
 /**
- * A permanent redirect to a path on this site. The `Location` is path-absolute,
- * so the reader stays on the host they asked (coder.com, in front of the
- * router) and no request header can choose another. Cached like a page, so a
+ * A redirect to a path on this site, a 301 unless told otherwise. The
+ * `Location` is path-absolute, so the reader stays on the host they asked
+ * (coder.com, in front of the router) and no request header can choose another. Cached like a page, so a
  * reader's browser revalidates rather than keeping it forever.
  */
-export function redirectResponse(location: string): Response {
+export function redirectResponse(location: string, status = 301): Response {
   // Only the path can move the host; a query may carry `\` or `//` as it came.
   const [path = ""] = location.split("?", 1);
   // Browsers strip tabs and newlines from a `Location`, so `/\t/host` would read as `//host`.
@@ -69,7 +69,7 @@ export function redirectResponse(location: string): Response {
     throw new Error(`redirect target must be a path on this site: ${location}`);
   }
   const headers = setCacheRule(new Headers({ location }), SHORT_LIVED);
-  return new Response(null, { status: 301, headers });
+  return new Response(null, { status, headers });
 }
 
 /** The root before any mainline is published. */

@@ -5,7 +5,13 @@ import {
   isVersionShapedSegment,
   resolveRoute,
 } from "@coder/docs-manifest";
-import { type Getter, isArchiveDeployment, serveArchive, serveNotFoundPage } from "./archive";
+import {
+  type Getter,
+  isArchiveDeployment,
+  serveArchive,
+  serveNotFoundPage,
+  setCacheRule,
+} from "./archive";
 import {
   notFoundResponse,
   placeholderResponse,
@@ -35,9 +41,10 @@ export interface ArchiveHandlerDeps {
 export async function redirectOrNotFound(
   location: string,
   notFound: () => Promise<Response>,
+  status?: number,
 ): Promise<Response> {
   try {
-    return redirectResponse(location);
+    return redirectResponse(location, status);
   } catch (error) {
     console.error("docs-router: redirect target refused", error);
     return notFound();
@@ -126,20 +133,20 @@ export function createArchiveHandler(
     if (!isArchiveDeployment(target.deployment)) return notFound();
 
     const archiveDeps = { get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs };
-    // A page moved since a version was built still redirects under that
-    // version's prefix, but only to a page that version actually has.
+    // A moved page redirects within its version, only to a page that version has.
+    let probeFailed = false;
     const movedPage = async (): Promise<Response | null> => {
       const firstSlash = relative?.indexOf("/", 1) ?? -1;
       if (relative === null || firstSlash === -1) return null;
       if (!isVersionShapedSegment(relative.slice(1, firstSlash))) return null;
-      const location = versionedRedirectPath(
+      const redirect = versionedRedirectPath(
         matchRedirect,
         basePath,
         target.versionId,
         relative.slice(firstSlash),
       );
-      if (!location) return null;
-      const [path = "", fragment] = location.split("#");
+      if (!redirect) return null;
+      const [path = "", fragment] = redirect.location.split("#");
       const moved = resolveRoute(path, manifest, { basePath });
       if (!moved || !isArchiveDeployment(moved.deployment)) return null;
       const probe = new Request(new URL(path, request.url), {
@@ -151,12 +158,14 @@ export function createArchiveHandler(
         found = await serveArchive(moved, probe, archiveDeps);
       } catch (error) {
         if (!request.signal.aborted) console.error("docs-router: moved-page probe failed", error);
+        probeFailed = true;
         return null;
       }
       if (found?.status !== 200) return null;
       return redirectOrNotFound(
         `${path}${search}${fragment === undefined ? "" : `#${fragment}`}`,
         () => notFound(target.deployment),
+        redirect.status,
       );
     };
 
@@ -164,7 +173,10 @@ export function createArchiveHandler(
       const served = await serveArchive(target, request, archiveDeps);
       // A miss, or a path with an unsafe segment, is answered with the
       // not-found page of the version the path named.
-      return served ?? (await movedPage()) ?? notFound(target.deployment);
+      const response = served ?? (await movedPage()) ?? (await notFound(target.deployment));
+      // A store blip must not pin a not-found page at the edge for a page that redirects.
+      if (probeFailed) setCacheRule(response.headers, "no-store");
+      return response;
     } catch (error) {
       // A store outage or an expired OIDC token must not 500 every archived
       // path; degrade to the same unavailable response a manifest outage
