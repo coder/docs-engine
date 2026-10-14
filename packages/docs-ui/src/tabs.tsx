@@ -1,67 +1,122 @@
 "use client";
 
-import {
-  Tab as FumadocsTab,
-  Tabs as FumadocsTabs,
-  TabsList,
-  TabsTrigger,
-} from "fumadocs-ui/components/tabs";
-import { Children, type ComponentProps, type ReactNode, isValidElement } from "react";
+import { TabsContent, TabsList, TabsTrigger } from "fumadocs-ui/components/tabs";
+// The unstyled container takes a controlled `value`, which the clamp below needs.
+import { Tabs as TabsRoot } from "fumadocs-ui/components/tabs.unstyled";
+import { Children, type ReactNode, isValidElement, useId, useState } from "react";
 
 // The escaping fumadocs-ui applies to a tab label to get its value.
 export function escapeTabValue(value: string): string {
   return value.toLowerCase().replace(/\s/, "-");
 }
 
-// The id each panel carries, keyed by its escaped value.
-export function panelIds(children: ReactNode): Map<string, string> {
-  const ids = new Map<string, string>();
+// Container styling of fumadocs-ui 16.15's styled `Tabs`, plus the offset headings scroll with.
+export const TABS_CLASSNAME =
+  "flex flex-col overflow-hidden rounded-xl border bg-fd-secondary my-4 scroll-m-28";
+
+export interface TabProps {
+  value: string;
+  id?: string;
+  children?: ReactNode;
+}
+
+// One panel's content; the enclosing tab set renders it.
+export function Tab({ children }: TabProps) {
+  return <>{children}</>;
+}
+
+function panelsOf(children: ReactNode): Map<string, TabProps> {
+  const panels = new Map<string, TabProps>();
   Children.forEach(children, (child) => {
-    if (!isValidElement<{ value?: unknown; id?: unknown }>(child)) return;
-    const { value, id } = child.props;
-    if (typeof value === "string" && typeof id === "string") ids.set(escapeTabValue(value), id);
+    if (isValidElement<TabProps>(child) && typeof child.props.value === "string") {
+      panels.set(escapeTabValue(child.props.value), child.props);
+    }
   });
-  return ids;
+  return panels;
 }
 
-// Radix points a tab at the panel id it generates, which a panel's own id replaces.
-export function controlsProps(id: string | undefined) {
-  return id ? { "aria-controls": id } : {};
+const idSafe = (text: string) => text.replace(/[^\w-]+/g, "-");
+
+export interface TabSetProps {
+  items: string[];
+  children: ReactNode;
+  value: string | undefined;
+  onValueChange: (value: string) => void;
+  groupId?: string;
+  persist?: boolean;
 }
 
-export const TABS_SCROLL_MARGIN = "scroll-m-28";
-
-// Mounted while inactive so the ids inside stay linkable; the panel class hides it.
-export function Tab(props: ComponentProps<typeof FumadocsTab>) {
-  return <FumadocsTab forceMount {...props} />;
-}
-
-// fumadocs-ui 16.15 `Tabs`, with the trigger list rendered here so each tab
-// can name a panel that carries its own id.
-export function Tabs({
-  items,
-  children,
-  className,
-  ...props
-}: ComponentProps<typeof FumadocsTabs> & { items: string[] }) {
-  const ids = panelIds(children);
+// Panels stay mounted so ids inside inactive tabs resolve; ids avoid Radix's label-derived ones.
+export function TabSet({ items, children, value, onValueChange, groupId, persist }: TabSetProps) {
+  const baseId = idSafe(useId());
+  const values = items.map(escapeTabValue);
+  const panels = panelsOf(children);
+  const ids = (v: string) => ({
+    tab: `${baseId}tab-${idSafe(v)}`,
+    panel: panels.get(v)?.id ?? `${baseId}panel-${idSafe(v)}`,
+  });
   return (
-    <FumadocsTabs
-      defaultValue={items[0] === undefined ? undefined : escapeTabValue(items[0])}
-      className={className ? `${TABS_SCROLL_MARGIN} ${className}` : TABS_SCROLL_MARGIN}
-      {...props}
+    <TabsRoot
+      className={TABS_CLASSNAME}
+      groupId={groupId}
+      persist={persist}
+      value={value}
+      onValueChange={(next) => {
+        if (values.includes(next)) onValueChange(next);
+      }}
     >
       <TabsList>
-        {items.map((item) => {
-          const value = escapeTabValue(item);
+        {items.map((item, index) => {
+          const v = values[index] as string;
           return (
-            <TabsTrigger key={value} value={value} {...controlsProps(ids.get(value))}>
+            <TabsTrigger key={v} value={v} id={ids(v).tab} aria-controls={ids(v).panel}>
               {item}
             </TabsTrigger>
           );
         })}
       </TabsList>
+      {values.map((v) => {
+        const panel = panels.get(v);
+        if (!panel) return null;
+        return (
+          <TabsContent
+            key={v}
+            value={v}
+            id={ids(v).panel}
+            aria-labelledby={ids(v).tab}
+            forceMount
+            hidden={v !== value}
+          >
+            {panel.children}
+          </TabsContent>
+        );
+      })}
+    </TabsRoot>
+  );
+}
+
+// The tab set the tabs transform emits for labels that aren't operating systems.
+export function Tabs({
+  items,
+  children,
+  groupId,
+  persist,
+}: {
+  items: string[];
+  children: ReactNode;
+  groupId?: string;
+  persist?: boolean;
+}) {
+  const [value, setValue] = useState(() => (items[0] ? escapeTabValue(items[0]) : undefined));
+  return (
+    <TabSet
+      items={items}
+      value={value}
+      onValueChange={setValue}
+      groupId={groupId}
+      persist={persist}
+    >
       {children}
-    </FumadocsTabs>
+    </TabSet>
   );
 }
