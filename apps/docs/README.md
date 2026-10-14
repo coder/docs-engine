@@ -543,7 +543,7 @@ It then asks the new site for each one and reports mismatches grouped by kind:
 | `anchor-changed`           | A classic anchor is gone and a near-identical id exists (`reason` says whether a step prefix or punctuation changed).                                                   |
 | `anchor-missing`           | A classic anchor is gone (`reason=tab-label` when the heading became a tab label).                                                                                      |
 | `version-url-form`         | A version prefix this site shares with the classic one (`v2.36`, `@v2.36.6`) does not resolve; live mode only.                                                          |
-| `version-url-form-classic` | A classic-only version prefix (`@v2.36`, `@release%2F2.36`, `@release/2.36`), which the router redirects to `v2.36`, does not resolve; live mode only. |
+| `version-url-form-classic` | A classic-only version prefix (`@v2.36`, `@release%2F2.36`, `@release/2.36`), which the router redirects to `v2.36`, does not resolve; live mode only.                  |
 | `redirect-target-missing`  | A redirect chain ends at a page the new site does not serve.                                                                                                            |
 | `redirect-anchor-missing`  | A redirect chain ends at a fragment the target page lacks (`classic=missing too` when the classic page lacks it as well).                                               |
 | `redirect-target-outside`  | A redirect chain ends at docs this engine does not serve (code-server, v1).                                                                                             |
