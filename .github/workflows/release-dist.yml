@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-dist
+  group: release-dist-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -47,7 +47,9 @@ jobs:
           tar -xzf "$tarball" gitleaks
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Pack, assemble and smoke-test
-        run: node apps/dist-release/src/cli.mjs build --tag "${{ github.ref_name }}" --out "$RUNNER_TEMP/dist-out" --release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node apps/dist-release/src/cli.mjs build --tag "$TAG" --out "$RUNNER_TEMP/dist-out" --release
       - name: Scan the unpacked assets
         run: |
           set -euo pipefail
@@ -75,7 +77,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-assets
           path: assets
@@ -89,6 +91,9 @@ jobs:
           expected=$(printf '%s\n' SHA256SUMS "coder-docs-builder-$v.tgz" coder-docs-{build,config,manifest,next,sources,theme,transforms,ui}-"$v".tgz | LC_ALL=C sort)
           actual=$(find . -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
           [ "$actual" = "$expected" ] || { echo "::error::the artifact is not exactly the expected assets for $TAG"; diff <(echo "$expected") <(echo "$actual") || true; exit 1; }
+          listed=$(sed -E 's/^[0-9a-f]{64}  //' SHA256SUMS | LC_ALL=C sort)
+          expected_tarballs=$(grep -vx SHA256SUMS <<<"$expected")
+          [ "$listed" = "$expected_tarballs" ] || { echo "::error::SHA256SUMS does not list exactly the expected tarballs"; diff <(echo "$expected_tarballs") <(echo "$listed") || true; exit 1; }
           sha256sum --strict -c SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

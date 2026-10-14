@@ -26,10 +26,25 @@ test("the release workflow never deletes or edits a release or tag", () => {
 
 test("publishing is bound to the docs-dist environment and builds with --release", () => {
   assert.match(workflow, /environment:\s*docs-dist/);
-  assert.match(
-    workflow,
-    /cli\.mjs build --tag "\$\{\{ github\.ref_name \}\}" --out [^\n]* --release/,
-  );
+  assert.match(workflow, /cli\.mjs build --tag "\$TAG" --out [^\n]* --release/);
+});
+
+test("no run script interpolates a github context expression", () => {
+  const lines = workflow.split("\n");
+  const scripts = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^(\s*)(?:- )?run:\s*(.*)$/);
+    if (!m) continue;
+    scripts.push(m[2]);
+    if (/^[|>]/.test(m[2])) {
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j].trim() && lines[j].search(/\S/) <= m[1].length) break;
+        scripts.push(lines[j]);
+      }
+    }
+  }
+  assert.ok(scripts.length > 3, "the scan found the run scripts");
+  for (const line of scripts) assert.doesNotMatch(line, /\$\{\{\s*github\./);
 });
 
 test("the release build restores no cache and keeps no checkout credentials", () => {
@@ -63,6 +78,29 @@ test("the publish job checks the exact asset set and the sums before attesting",
   assert.ok(setCheck > 0, "the expected set names every published package");
   assert.ok(publish.includes('"coder-docs-builder-$v.tgz"'));
   assert.ok(setCheck < sumsCheck && sumsCheck < attest);
+});
+
+test("the asset check compares the downloaded set, the listed set and the files on disk", () => {
+  assert.ok(publish.includes("find . -mindepth 1 -printf '%P\\n' | LC_ALL=C sort"));
+  assert.ok(publish.includes('[ "$actual" = "$expected" ]'));
+  assert.ok(publish.includes("listed=$(sed -E 's/^[0-9a-f]{64}  //' SHA256SUMS | LC_ALL=C sort)"));
+  assert.ok(publish.includes('expected_tarballs=$(grep -vx SHA256SUMS <<<"$expected")'));
+  assert.ok(publish.includes('[ "$listed" = "$expected_tarballs" ]'));
+  const sums = publish.indexOf("sha256sum --strict -c SHA256SUMS");
+  assert.ok(publish.indexOf('[ "$listed" = "$expected_tarballs" ]') < sums);
+});
+
+test("releases are serialised per tag without cancelling a run in progress", () => {
+  assert.match(
+    workflow,
+    /^concurrency:\n {2}group: release-dist-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: false$/m,
+  );
+});
+
+test("the artifact actions share a major version", () => {
+  const major = (name) => workflow.match(new RegExp(`actions/${name}@[0-9a-f]{40} # v(\\d+)`))?.[1];
+  assert.ok(major("upload-artifact"));
+  assert.equal(major("download-artifact"), major("upload-artifact"));
 });
 
 test("gitleaks scans every built file, not only the unpacked tarballs", () => {
