@@ -3,8 +3,10 @@ import { isUnsafePathSegment, normalizeConfiguredBasePath } from "./path-safety.
 import {
   isVersionShapedSegment,
   oldFormsServed,
+  parseClassicVersionPrefix,
   parseVersionSegment,
   storedVersionSegment,
+  versionSegment,
 } from "./version-segment.js";
 
 export interface RouteTarget {
@@ -102,6 +104,30 @@ export function resolveRoute(
     path: `${basePath}/${storedVersionSegment(id, item.layout)}${rest}`,
     versionId: id,
   };
+}
+
+/**
+ * The canonical pathname, base path included, for a request in one of the
+ * classic site's version forms (`@v2.38`, `@release%2F2.38`, `@release/2.38`)
+ * for a line the manifest carries; null for any other path. The same
+ * fail-closed checks as `resolveRoute` run first, and every remaining segment
+ * must be safe, so the result is always a path on this site.
+ */
+export function classicVersionRedirect(
+  pathname: string,
+  manifest: Manifest,
+  options: { basePath?: string } = {},
+): string | null {
+  if (pathname.includes("//") || pathname.includes("\\")) return null;
+  const basePath = normalizeRouterBasePath(options.basePath);
+  const relative = stripBasePath(pathname, basePath);
+  if (relative === null) return null;
+  const segments = relative.slice(1).split("/");
+  const prefix = parseClassicVersionPrefix(segments, manifest);
+  if (!prefix) return null;
+  const rest = segments.slice(prefix.length);
+  if (rest.some(isUnsafePathSegment)) return null;
+  return [basePath, versionSegment(prefix.id), ...rest].join("/");
 }
 
 export type ObjectPath = { kind: "object"; key: string };

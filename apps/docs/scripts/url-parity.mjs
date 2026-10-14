@@ -34,6 +34,7 @@ import {
   destinationSamples,
   followRedirects,
   groupByKind,
+  INFO_KINDS,
   manifestPages,
   pageIds,
   parseClassicDocsPath,
@@ -43,8 +44,6 @@ import {
 
 const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-
-const INFO_KINDS = new Set(["redirect-unchecked", "version-url-form-classic"]);
 
 const { values: args } = parseArgs({
   // pnpm forwards the `--` separator itself.

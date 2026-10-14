@@ -54,6 +54,24 @@ export function notFoundResponse(): Response {
   return new Response(NOT_FOUND, { status: 404, headers: htmlHeaders(SHORT_LIVED) });
 }
 
+/**
+ * A permanent redirect to a path on this site. The `Location` is path-absolute,
+ * so the reader stays on the host they asked (coder.com, in front of the
+ * router) and no request header can choose another. Cached like a page, so a
+ * reader's browser revalidates rather than keeping it forever.
+ */
+export function redirectResponse(location: string): Response {
+  // Only the path can move the host; a query may carry `\` or `//` as it came.
+  const [path = ""] = location.split("?", 1);
+  // Browsers strip tabs and newlines from a `Location`, so `/\t/host` would read as `//host`.
+  const hasControlOrSpace = [...path].some((c) => c <= " " || c === "\x7f");
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || hasControlOrSpace) {
+    throw new Error(`redirect target must be a path on this site: ${location}`);
+  }
+  const headers = setCacheRule(new Headers({ location }), SHORT_LIVED);
+  return new Response(null, { status: 301, headers });
+}
+
 /** The root before any mainline is published. */
 export function placeholderResponse(): Response {
   return new Response(PLACEHOLDER, { status: 200, headers: htmlHeaders(SHORT_LIVED) });

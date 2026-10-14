@@ -1,6 +1,16 @@
-import { type ManifestReader, normalizeRouterBasePath, resolveRoute } from "@coder/docs-manifest";
+import {
+  type ManifestReader,
+  classicVersionRedirect,
+  normalizeRouterBasePath,
+  resolveRoute,
+} from "@coder/docs-manifest";
 import { type Getter, isArchiveDeployment, serveArchive, serveNotFoundPage } from "./archive";
-import { notFoundResponse, placeholderResponse, unavailableResponse } from "./pages";
+import {
+  notFoundResponse,
+  placeholderResponse,
+  redirectResponse,
+  unavailableResponse,
+} from "./pages";
 import { routerOwnRoute, stripRouterBasePath } from "./paths";
 import { createVersionsHandler } from "./versions-handler";
 
@@ -14,6 +24,19 @@ export interface ArchiveHandlerDeps {
   headersTimeoutMs?: number;
   /** Serves `/releases.json` under a base path; a plain 404 without it. */
   releases?: () => Promise<Response>;
+}
+
+/** A target `redirectResponse` refuses is answered as a miss, never as a 500. */
+export async function redirectOrNotFound(
+  location: string,
+  notFound: () => Promise<Response>,
+): Promise<Response> {
+  try {
+    return redirectResponse(location);
+  } catch (error) {
+    console.error("docs-router: redirect target refused", error);
+    return notFound();
+  }
 }
 
 /**
@@ -35,7 +58,7 @@ export function createArchiveHandler(
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     }
-    const { pathname } = new URL(request.url);
+    const { pathname, search } = new URL(request.url);
     const relative = stripRouterBasePath(pathname, basePath);
     const own = routerOwnRoute(relative);
     if (own === "versions") return versions(request);
@@ -82,6 +105,9 @@ export function createArchiveHandler(
       }
       return notFoundResponse();
     };
+
+    const canonical = classicVersionRedirect(pathname, manifest, { basePath });
+    if (canonical) return redirectOrNotFound(`${canonical}${search}`, notFound);
 
     const target = resolveRoute(pathname, manifest, { basePath });
     // The literal root with nothing to serve there (no mainline published, or
