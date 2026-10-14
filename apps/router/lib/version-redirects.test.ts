@@ -50,6 +50,8 @@ const rules238 = [
   rule("old/*", "/", false),
   rule("contributing", "https://github.com/coder/coder/blob/main/CONTRIBUTING.md"),
   rule("legacy", "admin/gone"),
+  rule("frag", "admin/templates#web-ides"),
+  rule("frag-missing", "admin/gone#web-ides"),
   rule("chain/a", "chain/b"),
   rule("chain/b", "chain/c"),
   rule("chain/c", "chain/d"),
@@ -423,4 +425,20 @@ test("a request outside any version's miss path never reads the rules object", a
     calls.some((key) => key.endsWith("/_redirects.json")),
     false,
   );
+});
+
+test("a destination fragment is kept after the query, and only the route is probed", async () => {
+  const { fetch, calls } = serve();
+  const { response } = await fetch("/v2.38/frag?x=1");
+  assert.equal(response.status, 308);
+  assert.equal(location(response), "/beta-docs/v2.38/admin/templates?x=1#web-ides");
+  assert.equal(
+    calls.some((key) => key.includes("#")),
+    false,
+  );
+  const plain = await fetch("/v2.38/frag");
+  assert.equal(location(plain.response), "/beta-docs/v2.38/admin/templates#web-ides");
+  const missing = await fetch("/v2.38/frag-missing");
+  assert.equal(missing.response.status, 404);
+  assert.equal(missing.response.headers.has("location"), false);
 });

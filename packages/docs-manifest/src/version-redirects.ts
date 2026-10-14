@@ -17,8 +17,9 @@ export const MAX_REDIRECT_HOPS = 3;
  * A rule in its normalized form, which is also the contract's own form:
  * `source` and `destination` are routes below the version's docs root (no
  * leading slash, no `.md`), `source` may end in `/*`, `destination` is `/` for
- * the docs root, a route, a route ending in `/*` (only under a wildcard
- * source), or an allowed `https://` URL.
+ * the docs root, a route optionally followed by one `#fragment`, a route ending
+ * in `/*` (only under a wildcard source, never with a fragment), or an allowed
+ * `https://` URL.
  */
 export interface VersionRedirect {
   source: string;
@@ -28,7 +29,7 @@ export interface VersionRedirect {
 
 /** Where a request goes: a route in the same version, or an allowlisted external URL. */
 export type VersionRedirectTarget = (
-  | { kind: "route"; route: string }
+  | { kind: "route"; route: string; fragment?: string }
   | { kind: "external"; url: string }
 ) & { status: 307 | 308 };
 
@@ -40,6 +41,7 @@ const EXTERNAL_BODY = /^[A-Za-z0-9._/-]+$/;
 // allowlisted `:name([A-Za-z0-9._-]+)*` the engine's own file uses.
 const LEGACY_WILDCARD = /\/:[A-Za-z_][A-Za-z0-9_]*(?:\*|\(\.\*\)|\(\[A-Za-z0-9\._-\]\+\)\*)$/;
 
+const FRAGMENT = /^[A-Za-z0-9._-]+$/;
 const isSegment = (segment: string) => SEGMENT.test(segment) && segment !== "." && segment !== "..";
 const isRoute = (route: string) => route !== "" && route.split("/").every(isSegment);
 
@@ -106,12 +108,21 @@ function normalizeRule(raw: unknown, index: number, legacy: boolean): VersionRed
     const problem = externalProblem(to);
     if (problem) return fail(index, raw, problem);
   } else if (to !== "/") {
-    const splat = to.endsWith("/*");
-    if (!isRoute(splat ? to.slice(0, -2) : to)) {
+    const hash = to.indexOf("#");
+    const target = hash === -1 ? to : to.slice(0, hash);
+    const splat = target.endsWith("/*");
+    if (hash !== -1 && (splat || !FRAGMENT.test(to.slice(hash + 1)))) {
       return fail(
         index,
         raw,
-        "destination must be / , a route, a route ending in /*, or an allowed https:// URL",
+        "a destination fragment must match [A-Za-z0-9._-]+ and only follows a non-wildcard route",
+      );
+    }
+    if (!isRoute(splat ? target.slice(0, -2) : target)) {
+      return fail(
+        index,
+        raw,
+        "destination must be / , a route with an optional #fragment, a route ending in /*, or an allowed https:// URL",
       );
     }
     if (splat && !wildcard)
@@ -195,6 +206,15 @@ export function matchVersionRedirect(
       const base = rule.destination.slice(0, -2);
       return { kind: "route", route: rest === "" ? base : `${base}/${rest}`, status };
     }
+    const hash = rule.destination.indexOf("#");
+    if (hash !== -1) {
+      return {
+        kind: "route",
+        route: rule.destination.slice(0, hash),
+        fragment: rule.destination.slice(hash + 1),
+        status,
+      };
+    }
     return { kind: "route", route: rule.destination, status };
   }
   return null;
@@ -212,6 +232,7 @@ export function resolveVersionRedirect(
   const seen = new Set<string>();
   let current = path;
   let status: 307 | 308 | undefined;
+  let fragment: string | undefined;
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
     const next = matchVersionRedirect(rules, current);
     if (next === null) break;
@@ -220,8 +241,12 @@ export function resolveVersionRedirect(
     if (next.kind === "external") return { ...next, status };
     if (seen.has(next.route)) return null;
     seen.add(next.route);
+    fragment = next.fragment ?? fragment;
     current = `/${next.route}`;
   }
   if (status === undefined) return null;
-  return { kind: "route", route: current.replace(/^\//, ""), status };
+  const route = current.replace(/^\//, "");
+  return fragment === undefined
+    ? { kind: "route", route, status }
+    : { kind: "route", route, fragment, status };
 }

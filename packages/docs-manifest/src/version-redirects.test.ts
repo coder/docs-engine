@@ -237,3 +237,56 @@ test("a chain is temporary when any rule is, and ends at the root or an external
     { kind: "external", url: "https://coder.com/x", status: 307 },
   );
 });
+
+test("a non-wildcard route destination may carry one fragment, which a match keeps", () => {
+  const withFragment = parseVersionRedirectsFile(
+    JSON.stringify([
+      { source: "ides/web-ides", destination: "user-guides/workspace-access#other-web-ides" },
+      { source: "x", destination: "y#a" },
+      { source: "y", destination: "z#b.1_c" },
+      { source: "w", destination: "z" },
+    ]),
+  );
+  assert.deepEqual(matchVersionRedirect(withFragment, "/ides/web-ides/"), {
+    kind: "route",
+    route: "user-guides/workspace-access",
+    fragment: "other-web-ides",
+    status: 308,
+  });
+  // The last fragment in a chain wins; a hop without one keeps the earlier.
+  assert.deepEqual(resolveVersionRedirect(withFragment, "/x"), {
+    kind: "route",
+    route: "z",
+    fragment: "b.1_c",
+    status: 308,
+  });
+  assert.deepEqual(resolveVersionRedirect(withFragment, "/w"), {
+    kind: "route",
+    route: "z",
+    status: 308,
+  });
+});
+
+test("a fragment is refused on a wildcard, the root, an empty or odd fragment, and a second one", () => {
+  for (const [source, destination] of [
+    ["a/*", "b/*#x"],
+    ["a/*", "b#x/*"],
+    ["a/*", "/#x"],
+    ["a", "#x"],
+    ["a", "b#"],
+    ["a", "b#x#y"],
+    ["a", "b#x y"],
+    ["a", "b#x%20y"],
+    ["a", "b#x?y"],
+  ]) {
+    assert.throws(
+      () => parseVersionRedirectsFile(JSON.stringify([{ source, destination }])),
+      /redirects:/,
+      `${source} -> ${destination}`,
+    );
+  }
+  assert.deepEqual(
+    parseVersionRedirectsFile(JSON.stringify([{ source: "/docs/a", destination: "/docs/b#c" }])),
+    [rule("a", "b#c")],
+  );
+});

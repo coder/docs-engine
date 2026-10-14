@@ -241,7 +241,7 @@ Variables, environment-scoped, for the same reason:
 ### Version redirects
 
 Each version carries its own redirects, from the `docs/redirects.json` of the exact `coder/coder` commit it is built from.
-The format is the contract `coder/coder` owns: routes relative to the version's docs root, an optional trailing `/*` wildcard, `/` for the docs root, an allowed `https://` URL, and `permanent` defaulting to `true`.
+The format is the contract `coder/coder` owns: routes relative to the version's docs root, an optional trailing `/*` wildcard, `/` for the docs root, a non-wildcard route with an optional `#fragment`, an allowed `https://` URL, and `permanent` defaulting to `true`.
 The legacy form (`/docs/...` routes and a trailing `:name*` parameter) is accepted during the migration and normalized to the same rules.
 `scripts/version-redirects.mjs` reads and validates the file with `parseVersionRedirectsFile` from `@coder/docs-manifest`.
 `sync-docs.mjs` runs it before the build so an invalid file fails the version early, and `archive-layout.mjs` runs it again and writes the normalized rules to `.archive/_redirects.json` at the archive prefix root, beside `_publish.json`.

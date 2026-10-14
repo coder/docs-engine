@@ -208,7 +208,10 @@ export function createArchiveHandler(
             version.status,
           );
         }
-        return redirectIfPage(`${root}/${version.route}`, version.status);
+        return redirectIfPage(
+          `${root}/${version.route}${version.fragment === undefined ? "" : `#${version.fragment}`}`,
+          version.status,
+        );
       }
 
       if (!prefixed) return null;

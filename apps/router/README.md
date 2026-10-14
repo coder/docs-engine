@@ -48,6 +48,7 @@ A rule applies only on a miss, after the archive has been asked for the page, so
 Rules are tried in file order and the first match wins.
 A source ending in `/*` matches the prefix itself and everything beneath it; a destination ending in `/*` takes the part the source's `*` matched, and an empty match gives the destination prefix.
 The destination is the same version's route, `/` for its docs root, or an allowlisted external URL (`https://github.com/coder/` or `https://coder.com/`), the only `Location` the router sends off site.
+A non-wildcard route destination may end in one `#fragment`, which stays in the `Location` after the query; the probe is for the route only.
 Chained rules are followed for up to three hops, a loop or a longer chain is not followed, and a chain is temporary when any of its rules is.
 The status is 308 for a permanent rule and 307 otherwise.
 An internal destination redirects only when that version's archive has the page, probed as for the static rules below; the docs root always exists and is not probed.
