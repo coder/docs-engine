@@ -1099,3 +1099,12 @@ test("e2e: the offline export gets the table without a refresh URL", async () =>
   ) as [Rendered];
   assert.equal(table.props.refreshUrl, undefined);
 });
+
+test("e2e: a GFM task item's checkbox is wrapped in a label with the item's text", async () => {
+  const tree = await renderMd("- [ ] `POST /chats` creates a chat\n- [x] Done\n  - nested note\n");
+  const labels = findAll(tree, "label");
+  assert.equal(labels.length, 2);
+  assert.equal(findAll(labels[0], "input").length, 1);
+  assert.equal(collectText(labels[0]).trim(), "POST /chats creates a chat");
+  assert.equal(collectText(labels[1]).trim(), "Done");
+});

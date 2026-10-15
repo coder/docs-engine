@@ -16,6 +16,7 @@ import {
   rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
+import { rehypeTaskListLabels } from "./mdx-plugins/rehype-task-list-labels.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
   DEFAULT_PREMIUM_CALLOUT,
@@ -272,6 +273,8 @@ export function createCoderMdxOptions({
       // which is in hast-util-sanitize's schema, so this must run once that
       // pass is done rewriting the tree, not before.
       rehypeEmojiIcons,
+      // After the sanitizer, which does not admit <label>.
+      rehypeTaskListLabels,
       ...v,
     ],
     // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,
