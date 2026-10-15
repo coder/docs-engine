@@ -11,8 +11,14 @@ export const PUBLISHED_PACKAGES = [
   "docs-ui",
 ];
 
-// Set from Legal's decision; --release refuses to run while spdx is null.
+// Set both from Legal's decision; --release refuses to run until they are.
 export const LICENSE = { spdx: null, text: null };
+
+// What each tarball may hold besides package.json, README.md and LICENSE, whatever its `files` says.
+export const PACKAGE_ALLOW = {
+  default: ["dist/"],
+  "docs-theme": ["src/index.css", "src/brand.css", "assets/"],
+};
 
 export const KIT_NAME = "coder-docs-builder";
 
@@ -22,3 +28,8 @@ export const releaseBaseUrl = (version) =>
 export const packageTarballName = (pkg, version) => `coder-${pkg}-${version}.tgz`;
 
 export const kitTarballName = (version) => `${KIT_NAME}-${version}.tgz`;
+
+export const releaseTarballNames = (version) => [
+  ...PUBLISHED_PACKAGES.map((pkg) => packageTarballName(pkg, version)),
+  kitTarballName(version),
+];
