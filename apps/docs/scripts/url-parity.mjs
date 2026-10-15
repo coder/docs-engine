@@ -222,9 +222,9 @@ async function checkLine(line, mainline, mismatches, stats) {
     const ids = await classicAnchorIds(markdown);
     classicAnchors.set(expected, new Set(ids));
     stats.anchors += ids.length;
-    for (const { anchor, renamedTo, reason } of compareAnchors(ids, pageIds(page.html))) {
+    for (const { anchor, kind, renamedTo, reason } of compareAnchors(ids, pageIds(page.html))) {
       mismatches.push({
-        kind: renamedTo ? "anchor-changed" : "anchor-missing",
+        kind,
         url,
         anchor,
         renamedTo,
