@@ -494,7 +494,7 @@ Unpause the project only after that setting is on `main`, or the next push to `m
 ## Accessibility pass
 
 `scripts/a11y-axe.mjs` serves a built `out/` on a local port and runs axe-core with the WCAG 2.0 to 2.2 A and AA tags over the fixture pages, once with the browser in light mode and once in dark.
-The pages are `/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`, and the `/authoring` section, whose pages carry tabs (with labels of several words), fenced code in several languages with comments, a wide table, a table with an empty header cell and a ✅/❌ support matrix, every callout type, feature-state pills, and an image with alt text.
+The pages are `/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`, and the `/authoring` section, whose pages carry tabs (with labels of several words), fenced code in several languages with comments, a wide table, a table with an empty header cell and a ✅/❌ support matrix, every callout type, feature-state pills, a GFM task list, and an image with alt text.
 Two of them, `/` and `/authoring/tables`, are also scanned at a 390px mobile viewport with touch, in both modes, as `mobile-light` and `mobile-dark`.
 
 It fails on any WCAG violation not listed in `.github/a11y-allowlist.json`.
@@ -536,6 +536,22 @@ pnpm --filter @coder/docs-site a11y:keyboard
 ```
 
 `--page <path>` checks another page, `--browsers <chromium,firefox>` limits the browsers, and `--out <dir>` picks another export.
+
+### Live sweep
+
+The fixture pass only sees the fixture corpus, so failures that come from real content never reach it.
+`scripts/a11y-live.mjs` reads a deployed site's `sitemap.xml`, visits every page in Chromium, and runs axe-core with the WCAG 2.0 to 2.2 A and AA tags and the `best-practice` tag.
+It writes `axe-live.json` and `axe-live.md`, which groups the failures by rule, WCAG rules apart from best-practice ones, ranked by the number of pages each affects, with example URLs and selectors.
+It only reports and never fails, and no CI job runs it.
+
+```sh
+pnpm --filter @coder/docs-site a11y:live --out /tmp/axe-live
+pnpm --filter @coder/docs-site a11y:live --base https://coder.com/beta-docs/@main --sitemap https://coder.com/beta-docs/sitemap.xml --out /tmp/axe-live-main
+```
+
+`--base <url>` (or `A11Y_LIVE_BASE`) picks the site, `https://coder.com/beta-docs` by default.
+`--sitemap <url>` reads another site's sitemap and maps its URLs onto the base, since only the default version publishes one.
+`--concurrency <n>` (4) and `--delay <ms>` (250) keep the load polite, `--limit <n>` scans only the first pages, `--modes light,dark` adds dark mode, and `--chromium` and `--axe` work as for the fixture pass.
 
 ## URL and anchor parity
 
