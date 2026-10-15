@@ -140,3 +140,23 @@ test("tables with no heading before them are numbered by position on the page", 
   );
   assert.deepEqual(wrappers.map(accessibleName), ["Table 1", "Table 2", "Later table"]);
 });
+
+test("a heading that already ends in the word table is not given a second one", async () => {
+  const wrappers = await mount(
+    <>
+      <h2>Wide table</h2>
+      <ScrollTable>{body}</ScrollTable>
+      <ScrollTable>{body}</ScrollTable>
+      <h2>Port forwarding TABLE</h2>
+      <ScrollTable>{body}</ScrollTable>
+      <h2>Notable</h2>
+      <ScrollTable>{body}</ScrollTable>
+    </>,
+  );
+  assert.deepEqual(wrappers.map(accessibleName), [
+    "Wide table",
+    "Wide table (2)",
+    "Port forwarding TABLE",
+    "Notable table",
+  ]);
+});

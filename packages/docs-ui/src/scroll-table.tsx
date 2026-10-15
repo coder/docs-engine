@@ -36,7 +36,8 @@ function regionName(wrapper: HTMLElement, captionId: string): RegionName {
   const wrappers = [...wrapper.ownerDocument.querySelectorAll(WRAPPER)];
   const heading = headingBefore(wrapper);
   if (!heading) return { "aria-label": `Table ${wrappers.indexOf(wrapper) + 1}` };
-  const base = `${headingText(heading)} table`;
+  const text = headingText(heading);
+  const base = /\btable$/i.test(text) ? text : `${text} table`;
   const nth = wrappers
     .slice(0, wrappers.indexOf(wrapper) + 1)
     .filter((other) => headingBefore(other) === heading).length;
