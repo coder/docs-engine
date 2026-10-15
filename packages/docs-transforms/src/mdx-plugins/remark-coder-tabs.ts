@@ -148,6 +148,16 @@ export function groupIdFor(labels: string[]): string {
 
 type TabDef = { label: string; content: MdastNode[] };
 
+// The label heading becomes a tab, not a heading, so the tab's own headings move up a level.
+function raiseHeadings(nodes: MdastNode[], tabDepth: number): void {
+  for (const node of nodes) {
+    if (node.type === "heading" && node.depth !== undefined && node.depth > tabDepth) {
+      node.depth = Math.max(2, node.depth - 1);
+    }
+    if (node.children) raiseHeadings(node.children, tabDepth);
+  }
+}
+
 // Expand any bundled OS label into one tab per OS, cloning duplicated content.
 function expandOSTabs(tabs: TabDef[]): TabDef[] {
   const out: TabDef[] = [];
@@ -246,7 +256,8 @@ function buildTabs(children: MdastNode[], openIndex: number): Built | null {
     }
   }
 
-  if (tabs.length === 0) return null;
+  if (tabs.length === 0 || tabDepth === null) return null;
+  for (const tab of tabs) raiseHeadings(tab.content, tabDepth);
 
   const expanded = expandOSTabs(tabs);
   const labels = expanded.map((tab) => tab.label);

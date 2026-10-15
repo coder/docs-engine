@@ -389,3 +389,78 @@ test("only a div whose class list holds `tab` is warned about", (t) => {
   assert.equal(warn.mock.callCount(), 1);
   assert.ok(String(warn.mock.calls[0]?.arguments[0]).includes("<unknown file>"));
 });
+
+const depthsUnder = (node: MdastNode): [string, number][] =>
+  kids(node).flatMap((child) =>
+    child.type === "heading"
+      ? [[String(kids(child)[0]?.value), child.depth ?? 0] as [string, number]]
+      : depthsUnder(child),
+  );
+
+// Shape of coder/coder docs/admin/templates/creating-templates.md: the `###` label is not
+// rendered as a heading, so the tab's `####` would follow the page's `##` directly.
+test("headings inside a tab move up one level, because the label above them is not a heading", () => {
+  const tree = run([
+    heading(2, "From a starter template"),
+    html('<div class="tabs">'),
+    heading(3, "Template builder"),
+    para("builder"),
+    heading(4, "Turn off the template builder"),
+    heading(5, "Detail"),
+    heading(3, "CLI"),
+    para("cli"),
+    html("</div>"),
+  ]);
+  assert.deepEqual(depthsUnder(tree), [
+    ["From a starter template", 2],
+    ["Turn off the template builder", 3],
+    ["Detail", 4],
+  ]);
+});
+
+test("a nested tab set's headings move up once per tab label above them", () => {
+  const tree = run([
+    heading(2, "Install"),
+    html('<div class="tabs">'),
+    heading(3, "Linux"),
+    html('<div class="tabs">'),
+    heading(4, "Ubuntu"),
+    heading(5, "Prerequisites"),
+    heading(4, "Fedora"),
+    para("fedora"),
+    html("</div>"),
+    heading(4, "Verify"),
+    heading(3, "macOS"),
+    para("mac"),
+    html("</div>"),
+  ]);
+  assert.deepEqual(depthsUnder(tree), [
+    ["Install", 2],
+    ["Prerequisites", 3],
+    ["Verify", 3],
+  ]);
+});
+
+test("headings never move above level 2, even under a level-2 tab label", () => {
+  const tree = run([
+    html('<div class="tabs">'),
+    heading(2, "UI"),
+    heading(3, "Steps"),
+    heading(2, "CLI"),
+    heading(4, "Flags"),
+    html("</div>"),
+  ]);
+  assert.deepEqual(depthsUnder(tree), [
+    ["Steps", 2],
+    ["Flags", 3],
+  ]);
+  const top = run([
+    html('<div class="tabs">'),
+    heading(1, "UI"),
+    heading(2, "Steps"),
+    heading(1, "CLI"),
+    para("cli"),
+    html("</div>"),
+  ]);
+  assert.deepEqual(depthsUnder(top), [["Steps", 2]]);
+});
