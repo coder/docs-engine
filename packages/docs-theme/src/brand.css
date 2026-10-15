@@ -521,6 +521,20 @@ samp {
   font-weight: 600;
   color: var(--color-fd-foreground);
 }
+/* In the previous/next cards a page's pills follow its title inline, each on one line. */
+#nd-page .coder-page-footer .docs-state-pills-sidebar {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 0.25rem;
+  margin-inline-start: 0.375rem;
+  vertical-align: middle;
+}
+
+#nd-page .coder-page-footer .docs-state-pill[data-variant="sidebar"] {
+  width: auto;
+  white-space: nowrap;
+}
+
 
 .docs-segmented {
   display: grid;
