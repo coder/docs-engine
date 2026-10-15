@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import {
   PAIRS,
@@ -10,15 +9,18 @@ import {
   exitCode,
   formatResult,
   loadAllowlist,
+  loadThemeCss,
   parseArgs,
+  parseCodeOverrides,
   parseColor,
+  parsePalettes,
   parseThemeTokens,
   resultId,
   runContrastCheck,
   themeTokenColors,
 } from "./contrast.mjs";
 
-const brandCss = await readFile(new URL("../src/brand.css", import.meta.url), "utf8");
+const themeCss = await loadThemeCss();
 
 test("parseColor reads hex and space-separated hsl", () => {
   assert.deepEqual(parseColor("#fff"), [255, 255, 255]);
@@ -45,8 +47,99 @@ test("parseThemeTokens separates the light and dark blocks", () => {
   });
 });
 
+test("parseThemeTokens merges every block for a mode and reads the state pill tokens", () => {
+  const css = `:root { --color-fd-foreground: #000; }
+.dark { --color-fd-foreground: #fff; }
+:root { --docs-state-sky-bg: #e0f2fe; --docs-state-sky-fg: #075985; }
+.dark { --docs-state-sky-bg: #0c4a6e; --docs-state-sky-fg: #bae6fd; }`;
+  assert.deepEqual(parseThemeTokens(css), {
+    light: { foreground: "#000", "state-sky-bg": "#e0f2fe", "state-sky-fg": "#075985" },
+    dark: { foreground: "#fff", "state-sky-bg": "#0c4a6e", "state-sky-fg": "#bae6fd" },
+  });
+});
+
+test("every state pill tone is a checked pair", () => {
+  const tones = Object.keys(parseThemeTokens(themeCss).light)
+    .filter((k) => k.startsWith("state-") && k.endsWith("-fg"))
+    .map((k) => k.slice("state-".length, -"-fg".length));
+  assert.ok(tones.length > 0);
+  for (const tone of tones)
+    assert.ok(
+      PAIRS.some((p) => p.fg === `state-${tone}-fg` && p.bg === `state-${tone}-bg`),
+      `no pair for the ${tone} state pill`,
+    );
+});
+
+test("parsePalettes layers the forced More overrides over each mode's standard tokens", () => {
+  const css = `:root { --color-fd-foreground: #000; --color-fd-muted-foreground: #777; }
+.dark { --color-fd-foreground: #fff; --color-fd-muted-foreground: #999; }
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) { --color-fd-muted-foreground: #111; }
+}
+:root[data-contrast="more"]:not(.dark) { --color-fd-muted-foreground: #333; }
+:root[data-contrast="more"].dark { --color-fd-muted-foreground: #ddd; }`;
+  assert.deepEqual(parsePalettes(css), {
+    standard: {
+      light: { foreground: "#000", "muted-foreground": "#777" },
+      dark: { foreground: "#fff", "muted-foreground": "#999" },
+    },
+    more: {
+      light: { foreground: "#000", "muted-foreground": "#333" },
+      dark: { foreground: "#fff", "muted-foreground": "#ddd" },
+    },
+  });
+});
+
+test("parseCodeOverrides maps each forced More code color to its replacement", () => {
+  const css = `@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) [style*="--shiki-light:#66707B" i] { --shiki-light: #000 !important; }
+}
+:root[data-contrast="more"] :is([style*="--shiki-light:#66707B" i], [style*="--shiki-light: #66707B" i]) {
+  --shiki-light: #3f4750 !important;
+}
+:root[data-contrast="more"] [style*="--shiki-dark:#8B949E" i] { --shiki-dark: #BDC4CC !important; }
+.shiki [style*="--shiki-dark:#FF7B72" i] { --shiki-dark: #fff !important; }`;
+  assert.deepEqual(parseCodeOverrides(css), {
+    light: { "#66707b": "#3f4750" },
+    dark: { "#8b949e": "#bdc4cc" },
+  });
+});
+
+test("checkCodeTokens measures a More override's replacement, not the theme color", () => {
+  const theme = {
+    colors: {},
+    tokenColors: [{ scope: "comment", settings: { foreground: "#999" } }],
+  };
+  const [r] = checkCodeTokens(
+    { light: { card: "#fff", secondary: "#fff" } },
+    { light: theme },
+    { light: { "#999": "#333" } },
+  );
+  assert.equal(r.fg, "#333");
+  assert.equal(r.aaaPass, true);
+});
+
+test("applyAllowlist holds the More palette to AAA and the standard palette to AA", () => {
+  const results = [
+    { palette: "standard", mode: "light", name: "muted text", pass: true, aaaPass: false },
+    { palette: "more", mode: "light", name: "muted text", pass: true, aaaPass: false },
+    { palette: "more", mode: "dark", name: "link", pass: true, aaaPass: true },
+  ];
+  const { failures } = applyAllowlist(results, []);
+  assert.deepEqual(failures.map(resultId), ["contrast more light muted text"]);
+});
+
+test("the shipped More palette meets WCAG AAA on every pair and code token", async () => {
+  const more = (await runContrastCheck()).filter((r) => r.palette === "more");
+  assert.ok(more.length > 0, "no More-palette results");
+  assert.deepEqual(
+    more.filter((r) => !r.aaaPass).map((r) => `${resultId(r)} ${r.ratio.toFixed(2)} < ${r.aaaMin}`),
+    [],
+  );
+});
+
 test("every pair names tokens the theme defines in both modes", () => {
-  const tokens = parseThemeTokens(brandCss);
+  const tokens = parseThemeTokens(themeCss);
   for (const pair of PAIRS) {
     for (const mode of ["light", "dark"]) {
       assert.ok(tokens[mode][pair.fg], `${mode} is missing ${pair.fg}`);
@@ -183,28 +276,32 @@ test("formatResult prints both ratios' verdicts on one line", () => {
   };
   assert.equal(
     formatResult(r, { level: "aa", known: false }),
-    "ok    light  4.54:1  AA pass (4.5)  AAA fail (7)  muted text [#767676 on #fff]",
+    "ok    light       4.54:1  AA pass (4.5)  AAA fail (7)  muted text [#767676 on #fff]",
   );
   assert.equal(
     formatResult(r, { level: "aaa", known: false }),
-    "FAIL  light  4.54:1  AA pass (4.5)  AAA fail (7)  muted text [#767676 on #fff]",
+    "FAIL  light       4.54:1  AA pass (4.5)  AAA fail (7)  muted text [#767676 on #fff]",
   );
   assert.match(
     formatResult({ ...r, pass: false }, { level: "aa", known: true }),
     /^known .* AA known/,
   );
+  assert.equal(
+    formatResult({ ...r, palette: "more" }, { level: "aa", known: false }),
+    "FAIL  more light  4.54:1  AA pass (4.5)  AAA fail (7)  muted text [#767676 on #fff]",
+  );
 });
 
 test("exitCode fails AA by default and AAA only when enforced", () => {
   const aaaOnly = [{ pass: true, aaaPass: false }];
-  assert.equal(exitCode({ newAa: 1, results: aaaOnly }, { level: "aa", enforce: true }), 1);
-  assert.equal(exitCode({ newAa: 0, results: aaaOnly }, { level: "aa", enforce: true }), 0);
-  assert.equal(exitCode({ newAa: 0, results: aaaOnly }, { level: "aaa", enforce: false }), 0);
-  assert.equal(exitCode({ newAa: 1, results: aaaOnly }, { level: "aaa", enforce: false }), 0);
-  assert.equal(exitCode({ newAa: 0, results: aaaOnly }, { level: "aaa", enforce: true }), 1);
+  assert.equal(exitCode({ newFailures: 1, results: aaaOnly }, { level: "aa", enforce: true }), 1);
+  assert.equal(exitCode({ newFailures: 0, results: aaaOnly }, { level: "aa", enforce: true }), 0);
+  assert.equal(exitCode({ newFailures: 0, results: aaaOnly }, { level: "aaa", enforce: false }), 0);
+  assert.equal(exitCode({ newFailures: 1, results: aaaOnly }, { level: "aaa", enforce: false }), 0);
+  assert.equal(exitCode({ newFailures: 0, results: aaaOnly }, { level: "aaa", enforce: true }), 1);
   assert.equal(
     exitCode(
-      { newAa: 0, results: [{ pass: true, aaaPass: true }] },
+      { newFailures: 0, results: [{ pass: true, aaaPass: true }] },
       { level: "aaa", enforce: true },
     ),
     0,

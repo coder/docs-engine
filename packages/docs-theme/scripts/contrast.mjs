@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import postcss from "postcss";
 
 export const MINIMUMS = {
   text: { aa: 4.5, aaa: 7 },
@@ -26,6 +27,12 @@ export const PAIRS = [
   { name: "focus ring on card", fg: "ring", bg: "card", kind: "ui" },
   { name: "social icon", fg: "foreground", bg: "muted", kind: "ui" },
   { name: "social icon on hover", fg: "background", bg: "foreground", kind: "ui" },
+  ...["purple", "sky", "orange", "red", "teal"].map((tone) => ({
+    name: `${tone} state pill`,
+    fg: `state-${tone}-fg`,
+    bg: `state-${tone}-bg`,
+    kind: "text",
+  })),
 ];
 
 // Fumadocs paints a code block on bg-fd-card, or bg-fd-secondary inside a tab group.
@@ -67,11 +74,17 @@ export function contrastRatio(a, b) {
 
 function blockTokens(css, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const block = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
-  if (!block) throw new Error(`No ${selector} block in the theme`);
-  const body = block[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  const blocks = [...css.matchAll(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, "g"))];
+  if (blocks.length === 0) throw new Error(`No ${selector} block in the theme`);
+  const body = blocks
+    .map((b) => b[1])
+    .join("\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
   return Object.fromEntries(
-    [...body.matchAll(/--color-fd-([\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
+    [...body.matchAll(/--(?:color-fd-|docs-(?=state-))([\w-]+)\s*:\s*([^;]+);/g)].map((m) => [
+      m[1],
+      m[2].trim(),
+    ]),
   );
 }
 
@@ -79,14 +92,42 @@ export function parseThemeTokens(css) {
   return { light: blockTokens(css, ":root"), dark: blockTokens(css, ".dark") };
 }
 
+const MORE = ':root[data-contrast="more"]';
+
+// The More palette is the standard one with the forced More overrides on top; the media twins must match them.
+export function parsePalettes(css) {
+  const standard = parseThemeTokens(css);
+  return {
+    standard,
+    more: {
+      light: { ...standard.light, ...blockTokens(css, `${MORE}:not(.dark)`) },
+      dark: { ...standard.dark, ...blockTokens(css, `${MORE}.dark`) },
+    },
+  };
+}
+
+export function parseCodeOverrides(css) {
+  const overrides = { light: {}, dark: {} };
+  postcss.parse(css).walkRules((rule) => {
+    if (rule.parent.type !== "root" || !rule.selector.startsWith(MORE)) return;
+    rule.walkDecls(/^--shiki-(light|dark)$/, (decl) => {
+      const mode = decl.prop.slice("--shiki-".length);
+      const from = rule.selector.match(new RegExp(`--shiki-${mode}:\\s?(#[0-9a-f]{6})`, "i"));
+      if (from) overrides[mode][from[1].toLowerCase()] = decl.value.toLowerCase();
+    });
+  });
+  return overrides;
+}
+
 function verdicts(ratio, kind) {
   const { aa, aaa } = MINIMUMS[kind];
   return { ratio, min: aa, pass: ratio >= aa, aaaMin: aaa, aaaPass: ratio >= aaa };
 }
 
-export function checkPairs(tokens, pairs) {
+export function checkPairs(tokens, pairs, palette = "standard") {
   return Object.entries(tokens).flatMap(([mode, values]) =>
     pairs.map(({ name, fg, bg, kind }) => ({
+      palette,
       mode,
       name,
       fg: values[fg],
@@ -112,27 +153,34 @@ export function themeTokenColors(theme) {
   return [...byColor].map(([color, scopes]) => ({ color, scopes }));
 }
 
-export function checkCodeTokens(tokens, shikiThemes) {
+export function checkCodeTokens(tokens, shikiThemes, overrides = {}, palette = "standard") {
   return Object.entries(shikiThemes).flatMap(([mode, theme]) => {
     const surfaces = [...new Set(CODE_SURFACES.map((name) => tokens[mode][name]))];
     return surfaces.flatMap((surface) =>
-      themeTokenColors(theme).map(({ color, scopes }) => ({
-        mode,
-        name: `code ${color} on ${surface}`,
-        scopes,
-        fg: color,
-        bg: surface,
-        ...verdicts(contrastRatio(parseColor(color), parseColor(surface)), "text"),
-      })),
+      themeTokenColors(theme).map(({ color: themeColor, scopes }) => {
+        const color = overrides[mode]?.[themeColor] ?? themeColor;
+        return {
+          palette,
+          mode,
+          name: `code ${color} on ${surface}`,
+          scopes,
+          fg: color,
+          bg: surface,
+          ...verdicts(contrastRatio(parseColor(color), parseColor(surface)), "text"),
+        };
+      }),
     );
   });
 }
 
-export const resultId = (r) => `contrast ${r.mode} ${r.name}`;
+export const resultId = (r) => `contrast ${r.palette === "more" ? "more " : ""}${r.mode} ${r.name}`;
+
+// Standard contrast must meet AA; More contrast must meet AAA.
+export const meetsTarget = (r) => (r.palette === "more" ? r.aaaPass : r.pass);
 
 export function applyAllowlist(results, entries) {
   const allowed = new Set(entries.map((entry) => entry.replace(/^pr-\d+ /, "")));
-  const failures = results.filter((r) => !r.pass);
+  const failures = results.filter((r) => !meetsTarget(r));
   const failing = new Set(failures.map(resultId));
   return {
     failures: failures.filter((r) => !allowed.has(resultId(r))),
@@ -165,11 +213,21 @@ export async function loadShikiTheme(mode) {
   return (await import(file)).default;
 }
 
+export async function loadThemeCss() {
+  const read = (file) => readFile(new URL(`../src/${file}`, import.meta.url), "utf8");
+  return (await Promise.all(["brand.css", "index.css"].map(read))).join("\n");
+}
+
 export async function runContrastCheck() {
-  const css = await readFile(new URL("../src/brand.css", import.meta.url), "utf8");
-  const tokens = parseThemeTokens(css);
+  const css = await loadThemeCss();
+  const { standard, more } = parsePalettes(css);
   const shiki = { light: await loadShikiTheme("light"), dark: await loadShikiTheme("dark") };
-  return [...checkPairs(tokens, PAIRS), ...checkCodeTokens(tokens, shiki)];
+  return [
+    ...checkPairs(standard, PAIRS),
+    ...checkCodeTokens(standard, shiki),
+    ...checkPairs(more, PAIRS, "more"),
+    ...checkCodeTokens(more, shiki, parseCodeOverrides(css), "more"),
+  ];
 }
 
 export function parseArgs(argv) {
@@ -189,16 +247,17 @@ export function parseArgs(argv) {
 export function formatResult(r, { level, known }) {
   const aa = r.pass ? "pass" : known ? "known" : "fail";
   const aaa = r.aaaPass ? "pass" : "fail";
-  const ok = level === "aaa" ? r.aaaPass : r.pass;
-  const mark = ok ? "ok   " : level === "aa" && known ? "known" : "FAIL ";
+  const ok = level === "aaa" ? r.aaaPass : meetsTarget(r);
+  const mark = ok ? "ok   " : known ? "known" : "FAIL ";
   const detail = r.scopes ? ` (${r.scopes.slice(0, 3).join(", ")})` : ` [${r.fg} on ${r.bg}]`;
-  return `${mark} ${r.mode.padEnd(5)} ${r.ratio.toFixed(2).padStart(5)}:1  AA ${aa} (${r.min})  AAA ${aaa} (${r.aaaMin})  ${r.name}${detail}`;
+  const mode = r.palette === "more" ? `more ${r.mode}` : r.mode;
+  return `${mark} ${mode.padEnd(10)} ${r.ratio.toFixed(2).padStart(5)}:1  AA ${aa} (${r.min})  AAA ${aaa} (${r.aaaMin})  ${r.name}${detail}`;
 }
 
-export function exitCode({ newAa, results }, { level, enforce }) {
+export function exitCode({ newFailures, results }, { level, enforce }) {
   if (!enforce) return 0;
   if (level === "aaa") return results.some((r) => !r.aaaPass) ? 1 : 0;
-  return newAa > 0 ? 1 : 0;
+  return newFailures > 0 ? 1 : 0;
 }
 
 async function main() {
@@ -209,15 +268,17 @@ async function main() {
   for (const r of results)
     console.log(formatResult(r, { level: options.level, known: allowedIds.has(resultId(r)) }));
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
-  const aa = results.filter((r) => r.pass).length;
-  const aaa = results.filter((r) => r.aaaPass).length;
+  const standard = results.filter((r) => r.palette === "standard");
+  const more = results.filter((r) => r.palette === "more");
+  const aa = standard.filter((r) => r.pass).length;
+  const aaa = standard.filter((r) => r.aaaPass).length;
+  const moreAaa = more.filter((r) => r.aaaPass).length;
   console.log(
-    `\n${aa}/${results.length} pairs meet WCAG AA; ${allowed.length} known failures allowlisted, ${failures.length} new.`,
+    `\nStandard: ${aa}/${standard.length} pairs meet WCAG AA; ${aaa}/${standard.length} meet AAA${options.level === "aaa" && !options.enforce ? " (report only; add --enforce to fail on it)" : ""}.`,
   );
-  console.log(
-    `${aaa}/${results.length} pairs meet WCAG AAA${options.level === "aaa" && !options.enforce ? " (report only; add --enforce to fail on it)" : ""}.`,
-  );
-  process.exitCode = exitCode({ newAa: failures.length, results }, options);
+  console.log(`More: ${moreAaa}/${more.length} pairs meet WCAG AAA.`);
+  console.log(`${allowed.length} known failures allowlisted, ${failures.length} new.`);
+  process.exitCode = exitCode({ newFailures: failures.length, results }, options);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

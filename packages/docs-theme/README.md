@@ -44,16 +44,19 @@ One set of brand resources ships in this package rather than being host-owned: t
 
 ```sh
 pnpm lint             # oxfmt checks this CSS is formatted; stylelint checks it for errors
-pnpm contrast:check   # WCAG AA contrast over the critical token pairs
-pnpm contrast:aaa     # the same pairs judged against WCAG AAA, report only
+pnpm contrast:check   # WCAG AA for the standard palette and AAA for the More palette
+pnpm contrast:aaa     # the standard palette judged against WCAG AAA, report only
 pnpm test             # the contrast checker's tests and the preference-rule check
 ```
 
 ## Contrast check
 
-`scripts/contrast.mjs` reads the light (`:root`) and dark (`.dark`) `--color-fd-*` tokens from `src/brand.css` and measures the WCAG contrast ratio of each critical pair: body, muted, link, button, card, popover, and hover-row text at 4.5:1, and the focus ring at 3:1.
+`scripts/contrast.mjs` reads the light (`:root`) and dark (`.dark`) `--color-fd-*` and `--docs-state-*` tokens from `src/brand.css` and `src/index.css` and measures the WCAG contrast ratio of each critical pair: body, muted, link, button, card, popover, hover-row and state-pill text at 4.5:1, and the focus ring at 3:1.
 It also measures every foreground color of the Shiki themes named in `@coder/docs-transforms` against the code-block surfaces (`card` and `secondary`) at 4.5:1.
-CI runs it on every pull request and fails on any pair below WCAG AA that is not in `.github/a11y-allowlist.json`.
+
+It checks the More palette too: the same pairs and code colors with the `:root[data-contrast="more"]:not(.dark)` and `:root[data-contrast="more"].dark` overrides applied, at WCAG AAA.
+More mode keeps the Shiki themes and recolors only the code tokens below 7:1, with `[style*="--shiki-light:#..."]` rules that set the token's variable; the checker reads those rules and measures the replacement colors.
+CI runs it on every pull request and fails on any standard pair below AA or More pair below AAA that is not in `.github/a11y-allowlist.json`.
 
 Every line prints the pair's AA and AAA verdicts beside its ratio.
 AAA asks for 7:1 on normal text and 4.5:1 on large text; non-text contrast stays at 3:1 because AAA adds no stricter criterion for it.

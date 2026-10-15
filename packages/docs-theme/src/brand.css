@@ -89,6 +89,48 @@
   --docs-control-border: hsl(240 4% 44%);
 }
 
+/* More contrast: every text token reaches 7:1 on the surfaces it is drawn on. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]):not(.dark) {
+    --color-fd-muted-foreground: hsl(240 5% 26%);
+    --color-fd-primary: hsl(226 71% 40%);
+  }
+
+  :root:not([data-contrast="standard"]).dark {
+    --color-fd-muted-foreground: hsl(240 5% 84%);
+  }
+
+  :root:not([data-contrast="standard"])
+    :is([style*="--shiki-light:#66707b" i], [style*="--shiki-light: #66707b" i]) {
+    --shiki-light: #3f4750 !important;
+  }
+
+  :root:not([data-contrast="standard"])
+    :is([style*="--shiki-dark:#8b949e" i], [style*="--shiki-dark: #8b949e" i]) {
+    --shiki-dark: #bdc4cc !important;
+  }
+}
+
+:root[data-contrast="more"]:not(.dark) {
+  --color-fd-muted-foreground: hsl(240 5% 26%);
+  --color-fd-primary: hsl(226 71% 40%);
+}
+
+:root[data-contrast="more"].dark {
+  --color-fd-muted-foreground: hsl(240 5% 84%);
+}
+
+/* Code comments: the inline style carries each token's colour, so the override has to be !important. */
+:root[data-contrast="more"]
+  :is([style*="--shiki-light:#66707b" i], [style*="--shiki-light: #66707b" i]) {
+  --shiki-light: #3f4750 !important;
+}
+
+:root[data-contrast="more"]
+  :is([style*="--shiki-dark:#8b949e" i], [style*="--shiki-dark: #8b949e" i]) {
+  --shiki-dark: #bdc4cc !important;
+}
+
 /* The type color on the edge, border, icon and title, over a tint of it. */
 .docs-callout {
   background-color: color-mix(in srgb, var(--callout-color) 9%, var(--color-fd-background));
