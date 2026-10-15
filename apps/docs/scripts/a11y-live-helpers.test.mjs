@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   DEFAULT_LIVE_BASE,
+  bypassHeaders,
+  isWcagRule,
+  liveRuns,
+  liveTags,
   parseLiveArgs,
   parseSitemap,
   pool,
@@ -149,4 +153,51 @@ test("pool caps concurrency and keeps result order", async () => {
   });
   assert.deepEqual(results, [0, 1, 2, 3]);
   assert.equal(peak, 2);
+});
+
+test("parseLiveArgs reads --contrast and --aaa, defaulting to standard contrast at AA", () => {
+  const plain = parseLiveArgs([]);
+  assert.deepEqual(plain.contrasts, ["standard"]);
+  assert.equal(plain.aaa, false);
+  const more = parseLiveArgs(["--contrast", "standard,more", "--aaa"]);
+  assert.deepEqual(more.contrasts, ["standard", "more"]);
+  assert.equal(more.aaa, true);
+  assert.throws(() => parseLiveArgs(["--contrast", "high"]), /Unknown contrast high/);
+});
+
+test("liveTags adds wcag2aaa only when asked", () => {
+  assert.equal(liveTags({ aaa: false }).includes("wcag2aaa"), false);
+  assert.deepEqual(liveTags({ aaa: true }).slice(-2), ["wcag2aaa", "best-practice"]);
+});
+
+test("isWcagRule counts an AAA-only rule as WCAG, not best practice", () => {
+  assert.equal(isWcagRule({ tags: ["cat.color", "wcag2aaa", "wcag146"] }), true);
+  assert.equal(isWcagRule({ tags: ["cat.semantics", "best-practice"] }), false);
+});
+
+test("liveRuns crosses every page with each theme and contrast, labelling More runs", () => {
+  const runs = liveRuns(["https://x.test/a/"], {
+    modes: ["light", "dark"],
+    contrasts: ["standard", "more"],
+  });
+  assert.deepEqual(
+    runs.map((r) => [r.label, r.colorScheme, r.contrast]),
+    [
+      ["light", "light", "no-preference"],
+      ["light+more", "light", "more"],
+      ["dark", "dark", "no-preference"],
+      ["dark+more", "dark", "more"],
+    ],
+  );
+});
+
+test("bypassHeaders sends the Vercel bypass only to the scanned site's own origin", () => {
+  const base = "https://preview.example.app";
+  const secret = "s3cret";
+  assert.deepEqual(bypassHeaders("https://preview.example.app/get-started/", base, secret), {
+    "x-vercel-protection-bypass": "s3cret",
+  });
+  assert.equal(bypassHeaders("https://www.googletagmanager.com/gtag.js", base, secret), undefined);
+  assert.equal(bypassHeaders("https://preview.example.app.evil.test/", base, secret), undefined);
+  assert.equal(bypassHeaders("https://preview.example.app/x", base, undefined), undefined);
 });

@@ -3,7 +3,12 @@ import { JSDOM } from "jsdom";
 export const LIVE_WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 export const LIVE_TAGS = [...LIVE_WCAG_TAGS, "best-practice"];
 
-export const isWcagRule = (rule) => rule.tags.some((tag) => LIVE_WCAG_TAGS.includes(tag));
+export const isWcagRule = (rule) =>
+  rule.tags.some((tag) => tag === "wcag2aaa" || LIVE_WCAG_TAGS.includes(tag));
+
+/** The axe tags a run checks: AA and best practice, plus AAA with `--aaa`. */
+export const liveTags = ({ aaa }) =>
+  aaa ? [...LIVE_WCAG_TAGS, "wcag2aaa", "best-practice"] : LIVE_TAGS;
 export const DEFAULT_LIVE_BASE = "https://coder.com/beta-docs";
 
 export function parseLiveArgs(argv, env = {}) {
@@ -15,6 +20,8 @@ export function parseLiveArgs(argv, env = {}) {
     delay: 250,
     limit: undefined,
     modes: ["light"],
+    contrasts: ["standard"],
+    aaa: false,
     chromium: undefined,
     axe: undefined,
   };
@@ -40,13 +47,42 @@ export function parseLiveArgs(argv, env = {}) {
       options.modes = next().split(",").filter(Boolean);
       for (const mode of options.modes)
         if (mode !== "light" && mode !== "dark") throw new Error(`Unknown mode ${mode}`);
-    } else if (flag === "--chromium") options.chromium = next();
+    } else if (flag === "--contrast") {
+      options.contrasts = next().split(",").filter(Boolean);
+      for (const contrast of options.contrasts)
+        if (contrast !== "standard" && contrast !== "more")
+          throw new Error(`Unknown contrast ${contrast}`);
+    } else if (flag === "--aaa") options.aaa = true;
+    else if (flag === "--chromium") options.chromium = next();
     else if (flag === "--axe") options.axe = next();
     else throw new Error(`Unknown flag ${flag}`);
   }
   options.base = options.base.replace(/\/+$/, "");
   options.sitemap ??= `${options.base}/sitemap.xml`;
   return options;
+}
+
+/**
+ * Every page in each theme and contrast. More contrast is the `prefers-contrast: more` media
+ * query, which the site follows while the reader's Contrast setting is System.
+ */
+export function liveRuns(urls, { modes, contrasts }) {
+  return modes.flatMap((mode) =>
+    contrasts.flatMap((contrast) =>
+      urls.map((url) => ({
+        url,
+        label: contrast === "more" ? `${mode}+more` : mode,
+        colorScheme: mode,
+        contrast: contrast === "more" ? "more" : "no-preference",
+      })),
+    ),
+  );
+}
+
+/** The Vercel protection bypass header, for requests to the scanned site's own origin only. */
+export function bypassHeaders(requestUrl, base, secret) {
+  if (!secret || new URL(requestUrl).origin !== new URL(base).origin) return undefined;
+  return { "x-vercel-protection-bypass": secret };
 }
 
 /** Returns every `<loc>` in a sitemap urlset, in document order. */

@@ -552,6 +552,15 @@ pnpm --filter @coder/docs-site a11y:live --base https://coder.com/beta-docs/@mai
 `--base <url>` (or `A11Y_LIVE_BASE`) picks the site, `https://coder.com/beta-docs` by default.
 `--sitemap <url>` reads another site's sitemap and maps its URLs onto the base, since only the default version publishes one.
 `--concurrency <n>` (4) and `--delay <ms>` (250) keep the load polite, `--limit <n>` scans only the first pages, `--modes light,dark` adds dark mode, and `--chromium` and `--axe` work as for the fixture pass.
+`--contrast standard,more` adds a run with `prefers-contrast: more`, which the site follows while the reader's Contrast setting is System, and `--aaa` adds the `wcag2aaa` tag, so More contrast can be checked at AAA.
+
+A preview needs a Vercel login, so the sweep reads the project's Protection Bypass for Automation secret from `VERCEL_AUTOMATION_BYPASS_SECRET` and sends it only to the scanned site's own origin.
+Keep the secret out of files and shell history, for example in the macOS Keychain:
+
+```sh
+VERCEL_AUTOMATION_BYPASS_SECRET="$(security find-generic-password -s vercel-coder-docs-bypass -w)" \
+  pnpm --filter @coder/docs-site a11y:live --base https://coder-docs-git-<branch-slug>.coderite.app --sitemap https://coder.com/beta-docs/sitemap.xml --modes light,dark --contrast standard,more --aaa --out /tmp/axe-preview
+```
 
 ## URL and anchor parity
 

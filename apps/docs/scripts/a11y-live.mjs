@@ -2,7 +2,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import {
-  LIVE_TAGS,
+  bypassHeaders,
+  liveRuns,
+  liveTags,
   parseLiveArgs,
   parseSitemap,
   pool,
@@ -18,9 +20,17 @@ async function loadAxeSource(explicit) {
   return readFile(file ?? createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 }
 
-async function scanPage(browser, axeSource, url, mode) {
-  const context = await browser.newContext({ colorScheme: mode, bypassCSP: true });
+async function scanPage(browser, axeSource, { url, label: mode, colorScheme, contrast }, scan) {
+  const context = await browser.newContext({ colorScheme, contrast, bypassCSP: true });
   try {
+    if (scan.secret) {
+      await context.route("**/*", (route) => {
+        const extra = bypassHeaders(route.request().url(), scan.base, scan.secret);
+        return extra
+          ? route.continue({ headers: { ...route.request().headers(), ...extra } })
+          : route.continue();
+      });
+    }
     const page = await context.newPage();
     const response = await page.goto(url, { waitUntil: "load", timeout: 60_000 });
     if (!response?.ok()) return { url, mode, error: `HTTP ${response?.status()}` };
@@ -28,7 +38,7 @@ async function scanPage(browser, axeSource, url, mode) {
     await page.addScriptTag({ content: axeSource });
     const results = await page.evaluate(
       (tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }),
-      LIVE_TAGS,
+      scan.tags,
     );
     return {
       url,
@@ -52,13 +62,19 @@ async function scanPage(browser, axeSource, url, mode) {
 async function main() {
   const options = parseLiveArgs(process.argv.slice(2), process.env);
   const out = path.resolve(options.out ?? "a11y-live");
-  const response = await fetch(options.sitemap, { signal: AbortSignal.timeout(30_000) });
+  // Read from the environment only, so the secret never lands in a file or a shell history.
+  const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined;
+  const tags = liveTags(options);
+  const response = await fetch(options.sitemap, {
+    headers: bypassHeaders(options.sitemap, options.base, secret),
+    signal: AbortSignal.timeout(30_000),
+  });
   if (!response.ok) throw new Error(`${options.sitemap} answered ${response.status}`);
   let urls = parseSitemap(await response.text())
     .map((loc) => rebase(loc, options.sitemap, options.base))
     .filter(Boolean);
   if (options.limit) urls = urls.slice(0, options.limit);
-  const runs = options.modes.flatMap((mode) => urls.map((url) => ({ url, mode })));
+  const runs = liveRuns(urls, options);
 
   const [{ chromium }, axeSource] = await Promise.all([
     loadPlaywright(),
@@ -70,8 +86,9 @@ async function main() {
   let done = 0;
   let results;
   try {
-    results = await pool(runs, options.concurrency, options.delay, async ({ url, mode }) => {
-      const result = await scanPage(browser, axeSource, url, mode);
+    results = await pool(runs, options.concurrency, options.delay, async (run) => {
+      const { url, label: mode } = run;
+      const result = await scanPage(browser, axeSource, run, { base: options.base, secret, tags });
       done++;
       const status = result.error ? `error: ${result.error}` : `${result.violations.length} rules`;
       console.log(`[${done}/${runs.length}] ${mode} ${url} ${status}`);
@@ -87,8 +104,8 @@ async function main() {
     base: options.base,
     sitemap: options.sitemap,
     date: new Date().toISOString(),
-    tags: LIVE_TAGS,
-    modes: options.modes,
+    tags,
+    modes: [...new Set(runs.map((run) => run.label))],
     scanned: results.length - errors.length,
     errors,
     rules,
