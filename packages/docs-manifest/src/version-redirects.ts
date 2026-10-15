@@ -242,6 +242,13 @@ export function resolveVersionRedirect(
     if (hop === MAX_REDIRECT_HOPS) return null;
     status = status === 307 || next.status === 307 ? 307 : 308;
     if (next.kind === "external") return { ...next, status };
+    const from = current.replace(/^\//, "").replace(/\/$/, "");
+    if (next.route !== from && next.route.toLowerCase() === from.toLowerCase()) {
+      // A case-only rule would match its own destination again.
+      fragment = next.fragment ?? fragment;
+      current = `/${next.route}`;
+      break;
+    }
     if (seen.has(next.route)) return null;
     seen.add(next.route);
     fragment = next.fragment ?? fragment;

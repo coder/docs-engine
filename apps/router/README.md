@@ -51,6 +51,7 @@ A source ending in `/*` matches the prefix itself and everything beneath it; a d
 The destination is the same version's route, `/` for its docs root, or an allowlisted external URL (`https://github.com/coder/` or `https://coder.com/`), the only `Location` the router sends off site.
 A non-wildcard route destination may end in one `#fragment`, which stays in the `Location` after the query; the probe is for the route only.
 Chained rules are followed for up to three hops, a loop or a longer chain is not followed, and a chain is temporary when any of its rules is.
+A rule that only changes the case, such as `Foo` to `foo`, ends the chain at its destination rather than counting as a loop.
 The status is 308 for a permanent rule and 307 otherwise.
 An internal destination redirects only when that version's archive has the page, probed as for the static rules below; the docs root always exists and is not probed.
 An external destination is not probed, and its `Location` drops the request's query, since an allowlisted URL carries none.

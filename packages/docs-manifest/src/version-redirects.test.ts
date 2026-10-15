@@ -242,6 +242,13 @@ test("a chain is followed for three hops, a longer one or a loop is not", () => 
   assert.equal(resolveVersionRedirect([], "/a"), null);
 });
 
+test("a rule that only changes the case ends the chain at its destination", () => {
+  const to = (route: string) => ({ kind: "route", route, status: 308 });
+  assert.deepEqual(resolveVersionRedirect([rule("Foo", "foo")], "/Foo/"), to("foo"));
+  assert.deepEqual(resolveVersionRedirect([rule("Old/*", "old/*")], "/Old/Page"), to("old/Page"));
+  assert.equal(resolveVersionRedirect([rule("Old/*", "old/*")], "/old/Page"), null);
+});
+
 test("a chain is temporary when any rule is, and ends at the root or an external URL", () => {
   assert.deepEqual(resolveVersionRedirect([rule("a", "b"), rule("b", "c", false)], "/a"), {
     kind: "route",
