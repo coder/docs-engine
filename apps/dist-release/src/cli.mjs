@@ -1,8 +1,9 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { LICENSE, PUBLISHED_PACKAGES } from "./config.mjs";
+import { LICENSE, PUBLISHED_PACKAGES, releaseTarballNames } from "./config.mjs";
+import { licenseFor } from "./license.mjs";
 import { buildPackagesWithoutMaps, packPackage } from "./pack.mjs";
 import { writeSha256Sums } from "./sums.mjs";
 import { parseReleaseTag } from "./tag.mjs";
@@ -21,18 +22,25 @@ if (positionals[0] !== "build" || !values.tag || !values.out) {
   console.error("usage: cli.mjs build --tag vX.Y.Z --out <dir> [--release]");
   process.exit(2);
 }
-if (values.release && !LICENSE.spdx) {
-  console.error("refusing to build a release: LICENSE.spdx in src/config.mjs is unset");
+let license;
+try {
+  license = licenseFor({ release: values.release, configured: LICENSE });
+} catch (error) {
+  console.error(error.message);
   process.exit(1);
 }
 
 const version = parseReleaseTag(values.tag);
 const outDir = path.resolve(values.out);
 await mkdir(outDir, { recursive: true });
+if ((await readdir(outDir)).length) {
+  console.error(`refusing to build: ${outDir} is not empty`);
+  process.exit(1);
+}
 await buildPackagesWithoutMaps(repoRoot);
 for (const pkg of PUBLISHED_PACKAGES) {
   console.log(
-    `packed ${path.basename(await packPackage({ repoRoot, pkg, version, license: LICENSE, outDir }))}`,
+    `packed ${path.basename(await packPackage({ repoRoot, pkg, version, license, outDir }))}`,
   );
 }
-console.log(`wrote ${await writeSha256Sums(outDir)}`);
+console.log(`wrote ${await writeSha256Sums(outDir, releaseTarballNames(version))}`);
