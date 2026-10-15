@@ -21,6 +21,7 @@ import { ExternalLink } from "./external-link.js";
 import { LocalVideoPlayer } from "./local-video.js";
 import { OSTab } from "./os-tab.js";
 import { ReleasesTable } from "./releases-table.js";
+import { ScrollTable } from "./scroll-table.js";
 
 /**
  * Render children inline and ignore unknown attributes. Used as a stub for
@@ -358,6 +359,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
     ExperimentalNote,
     Var,
     ReleasesTable,
+    table: ScrollTable,
     pre: createCodeBlock(),
     img: createLocalImg(assetBasePath),
     video: createLocalVideo(assetBasePath),

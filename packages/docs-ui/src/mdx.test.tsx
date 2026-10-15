@@ -377,3 +377,8 @@ test("the numbering starts over for each page's component map", () => {
   assert.equal(label(first), "Code block 1");
   assert.equal(label(second), "Code block 1");
 });
+
+test("the MDX map renders tables through the keyboard-scrollable wrapper", async () => {
+  const { ScrollTable } = await import("./scroll-table");
+  assert.equal(getMDXComponents().table, ScrollTable);
+});
