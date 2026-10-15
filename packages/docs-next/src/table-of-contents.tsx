@@ -5,7 +5,7 @@ import type { TOCItemType } from "fumadocs-core/toc";
 import { TOCScrollArea, useTOCItems } from "fumadocs-ui/components/toc";
 import { TOCEmpty } from "fumadocs-ui/components/toc/default";
 import type { TOCProps } from "fumadocs-ui/layouts/docs/page/slots/toc";
-import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TOC_NAV_LABEL } from "./toc.js";
 
 /**
@@ -27,12 +27,13 @@ import { TOC_NAV_LABEL } from "./toc.js";
  *
  * The rendering (the faint depth-following line beside every entry, the
  * primary-colored indicator clipped to the current entry and sliding along
- * that line, the step numbers) is ported from fumadocs-ui's
- * `components/toc/default.tsx` and `layouts/docs/page/slots/toc.tsx`, minus the
- * dot at the indicator's end, which moved to the entry's top or bottom with the
- * scroll direction. The container's classes come from the same slot file and
- * bind this list to the docs layout's grid, so compare them against that file
- * when fumadocs-ui is upgraded. Entries are never hidden with CSS to trim the
+ * that line) is ported from fumadocs-ui's `components/toc/default.tsx` and
+ * `layouts/docs/page/slots/toc.tsx`, minus the dot at the indicator's end,
+ * which moved to the entry's top or bottom with the scroll direction. Step
+ * numbers lead their entry's text, one level in, instead of sitting on the
+ * line (refer to `drawnDepths`). The container's classes come from the same
+ * slot file and bind this list to the docs layout's grid, so compare them
+ * against that file when fumadocs-ui is upgraded. Entries are never hidden with CSS to trim the
  * list: the indicator is one path through every rendered entry's measured
  * box, and a `display: none` entry measures as a zero-height box at the top of
  * the list and bends the path into a second line.
@@ -168,13 +169,44 @@ function lineOffset(depth: number): number {
   return 24;
 }
 
+/**
+ * The depth each entry is drawn at. A numbered step, and every entry under it,
+ * sits one level deeper than its heading, so a run of steps reads as part of
+ * the section above it rather than as siblings of that section.
+ */
+export function drawnDepths(items: Pick<TOCItemType, "depth" | "_step">[]): number[] {
+  let stepDepth: number | undefined;
+  return items.map(({ depth, _step }) => {
+    if (_step !== undefined) stepDepth = depth;
+    else if (stepDepth === undefined || depth <= stepDepth) {
+      stepDepth = undefined;
+      return depth;
+    }
+    return depth + 1;
+  });
+}
+
+/** An entry's top and bottom along the line, and the x the line is drawn at. */
+type Span = [top: number, bottom: number, x: number];
+
+/** The line through every entry: a vertical run beside each, joined by a curve where x changes. */
+export function linePath(spans: Span[]): string {
+  return spans
+    .map(([top, bottom, x], i) => {
+      const previous = spans[i - 1];
+      if (!previous) return `M${x} ${top} L${x} ${bottom}`;
+      const [, upperBottom, upperX] = previous;
+      return `C ${upperX} ${top - 4} ${x} ${upperBottom + 4} ${x} ${top} L${x} ${bottom}`;
+    })
+    .join(" ");
+}
+
 /** The list's measured shape: the line through every entry and each entry's span along it. */
 interface Geometry {
   width: number;
   height: number;
   path: string;
-  /** Per entry: the top and bottom of its box, and the x of its line. */
-  positions: [top: number, bottom: number, x: number][];
+  positions: Span[];
 }
 
 // The classes on the `#nd-toc` container and the title are the docs layout's
@@ -185,6 +217,12 @@ const CONTAINER_CLASS =
 
 const ENTRY_CLASS =
   "prose relative py-1.5 text-sm scroll-m-4 text-fd-muted-foreground hover:text-fd-accent-foreground transition-colors wrap-anywhere data-[active=true]:text-fd-primary";
+
+// The number hangs before the title, so a wrapped title lines up with its first line.
+const STEP_ENTRY_CLASS = "group flex items-start gap-1.5";
+
+const STEP_NUMBER_CLASS =
+  "mt-0.5 inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-0.5 bg-fd-muted text-fd-muted-foreground font-mono text-xs leading-none font-medium group-data-[active=true]:bg-fd-primary group-data-[active=true]:text-fd-primary-foreground";
 
 /**
  * The docs page's `slots.toc.main`: the desktop table of contents. Takes the
@@ -255,40 +293,33 @@ function Entries({
   const [geometry, setGeometry] = useState<Geometry | null>(null);
   const activeIndex = items.findIndex((item) => item.url === `#${current}`);
 
-  // Measure the rendered entries into the line the indicator follows: a
-  // vertical segment beside each entry, joined by a curve wherever the depth,
-  // and so the x offset, changes. Remeasured whenever the list's size changes
-  // (the column resizing, an entry wrapping onto a second line).
+  const depths = useMemo(() => drawnDepths(items), [items]);
+
+  // Measure the rendered entries into the line the indicator follows,
+  // remeasured whenever the list's size changes (the column resizing, an entry
+  // wrapping onto a second line).
   const measure = useCallback(() => {
     const list = listRef.current;
     if (!list || list.clientHeight === 0) return;
     const anchors = list.querySelectorAll("a");
     let width = 0;
     let height = 0;
-    let path = "";
-    const positions: Geometry["positions"] = [];
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
+    const positions: Span[] = [];
+    for (let i = 0; i < depths.length; i++) {
       const anchor = anchors[i];
-      if (!item || !anchor) continue;
+      const depth = depths[i];
+      if (!anchor || depth === undefined) continue;
       const styles = getComputedStyle(anchor);
-      const x = lineOffset(item.depth) + 0.5;
+      const x = lineOffset(depth) + 0.5;
       const top = anchor.offsetTop + Number.parseFloat(styles.paddingTop);
       const bottom =
         anchor.offsetTop + anchor.clientHeight - Number.parseFloat(styles.paddingBottom);
       width = Math.max(x + 8, width);
       height = Math.max(height, bottom);
-      const previous = positions.at(-1);
-      if (previous) {
-        const [, upperBottom, upperX] = previous;
-        path += ` C ${upperX} ${top - 4} ${x} ${upperBottom + 4} ${x} ${top} L${x} ${bottom}`;
-      } else {
-        path += ` M${x} ${top} L${x} ${bottom}`;
-      }
       positions.push([top, bottom, x]);
     }
-    setGeometry({ width, height, path, positions });
-  }, [items]);
+    setGeometry({ width, height, path: linePath(positions), positions });
+  }, [depths]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -320,12 +351,12 @@ function Entries({
 
   return (
     <div ref={listRef} className="relative flex flex-col">
-      {geometry && <Indicator geometry={geometry} items={items} activeIndex={activeIndex} />}
+      {geometry && <Indicator geometry={geometry} activeIndex={activeIndex} />}
       {items.map((item, index) => (
         <Entry
           key={item.url}
           item={item}
-          items={items}
+          depths={depths}
           index={index}
           active={index === activeIndex}
         />
@@ -341,11 +372,9 @@ function Entries({
  */
 function Indicator({
   geometry,
-  items,
   activeIndex,
 }: {
   geometry: Geometry;
-  items: TOCItemType[];
   activeIndex: number;
 }): ReactElement {
   const span = geometry.positions[activeIndex];
@@ -368,54 +397,41 @@ function Indicator({
         }}
       >
         <path d={geometry.path} className="stroke-fd-primary" strokeWidth="1" fill="none" />
-        {items.map((item, i) => {
-          const position = geometry.positions[i];
-          if (item._step === undefined || !position) return null;
-          const [itemTop, itemBottom, x] = position;
-          return (
-            <g key={item.url} transform={`translate(${x}, ${(itemTop + itemBottom) / 2})`}>
-              <circle cx="0" cy="0" r="8" className="fill-fd-primary" />
-              <text
-                textAnchor="middle"
-                alignmentBaseline="central"
-                dominantBaseline="middle"
-                className="fill-fd-primary-foreground font-medium text-xs leading-none font-mono rtl:-scale-x-100"
-              >
-                {item._step}
-              </text>
-            </g>
-          );
-        })}
       </svg>
     </div>
   );
 }
 
-/** One entry: the link, with the faint line (and step number) drawn beside it. */
+/**
+ * One entry: the link, with the faint line drawn beside it. A step's number
+ * leads its text, in the text column, rather than sitting on the line.
+ */
 function Entry({
   item,
-  items,
+  depths,
   index,
   active,
 }: {
   item: TOCItemType;
-  items: TOCItemType[];
+  depths: number[];
   index: number;
   active: boolean;
 }): ReactElement {
+  const depth = depths[index] ?? item.depth;
   const isFirst = index === 0;
-  const isLast = index === items.length - 1;
-  const l1 = lineOffset(item.depth);
-  const l0 = lineOffset(items[index - 1]?.depth ?? item.depth);
-  const l2 = lineOffset(items[index + 1]?.depth ?? item.depth);
+  const isLast = index === depths.length - 1;
+  const l1 = lineOffset(depth);
+  const l0 = lineOffset(depths[index - 1] ?? depth);
+  const l2 = lineOffset(depths[index + 1] ?? depth);
+  const step = item._step !== undefined;
 
   return (
     <a
       data-active={active}
       aria-current={active ? "true" : undefined}
       href={item.url}
-      className={cx(ENTRY_CLASS, isFirst && "pt-0", isLast && "pb-0")}
-      style={{ paddingInlineStart: textOffset(item.depth) }}
+      className={cx(ENTRY_CLASS, step && STEP_ENTRY_CLASS, isFirst && "pt-0", isLast && "pb-0")}
+      style={{ paddingInlineStart: textOffset(depth) }}
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -443,23 +459,17 @@ function Entry({
           strokeWidth="1"
           className="stroke-fd-foreground/10"
         />
-        {item._step !== undefined && (
-          <g transform={`translate(${l1 + 0.5}, ${l1 === l2 ? "3" : "6"})`}>
-            <circle cx="0" cy="50%" r="8" className="fill-fd-muted" />
-            <text
-              x="0"
-              y="50%"
-              textAnchor="middle"
-              alignmentBaseline="central"
-              dominantBaseline="middle"
-              className="fill-fd-muted-foreground font-medium text-xs leading-none font-mono rtl:-scale-x-100"
-            >
-              {item._step}
-            </text>
-          </g>
-        )}
       </svg>
-      {item.title}
+      {step ? (
+        <>
+          <span aria-hidden="true" className={STEP_NUMBER_CLASS}>
+            {item._step}
+          </span>
+          <span>{item.title}</span>
+        </>
+      ) : (
+        item.title
+      )}
     </a>
   );
 }
