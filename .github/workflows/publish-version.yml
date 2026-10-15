@@ -719,8 +719,9 @@ jobs:
       - name: Check the public site serves the new version
         # The manifest flip is the one step a reader can see, so it is the one
         # step that gets checked from the reader's side: the version root, its
-        # bare form, and one bare page, through coder.com, with cache-busting
-        # queries, until two consecutive rounds answer 200 after the router's
+        # bare form, one bare page and, for the mainline, sitemap.xml, through
+        # coder.com, with cache-busting queries, until two consecutive rounds
+        # answer 200 (the sitemap as XML, with in-site URLs) after the router's
         # manifest cache has had its minute to refresh. The first
         # archive-backed publish passed every check before this one and then
         # served 500 on every page; this is what would have caught it.

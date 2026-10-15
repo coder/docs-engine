@@ -63,6 +63,7 @@ The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicP
 The multi-version build (`pnpm build`, used locally and checked against the monolithic export by the stitch parity e2e) runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
 Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
 Alongside each version's pages the build emits that version's machine-readable outputs — a per-page Markdown twin at the page's own URL with `.md` in place of the trailing slash, plus `<version base>/llms.txt` and `<version base>/llms-full.txt` — served as plain text with `nosniff`, and every page links to its own twin through a `text/markdown` alternate and fumadocs' Copy Markdown and Open actions (`apps/docs/README.md`, "Markdown twins and llms.txt").
+The mainline build alone also emits `<base path>/sitemap.xml`, listing each mainline page at its canonical URL; the other versions are `noindex` and publish none (`apps/docs/README.md`, "Sitemap").
 Preview deployments build only the latest version and `main`; production builds every listed version.
 
 The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced the stitched deployment: every version is built on its own and published to the archive, and the stitched `coder-docs` deployment is retired.
@@ -70,6 +71,7 @@ The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced
 Every version URL uses the classic site's forms, `v2.38` for a line, `@v2.38.1` for a tag, and `@main`, built by `versionSegment` in `@coder/docs-manifest` for base paths, asset prefixes, links, `llms.txt`, and the version switcher alike; the mainline answers at `v<mainline>` and at the base path, with no redirect, and its canonical URL is the unprefixed one.
 Each manifest entry records its storage layout: `layout: "canonical"` means its objects sit under `versionSegment(id)`, and an entry published before the field existed has them under `@<id>`, so the router serves both layouts while the archives are republished.
 Beta's old `@2.38` and `@2.38.1` forms serve only while some entry still has the old layout, because pages not yet rebuilt link to them; once every line, tag, and `main` records `canonical` they are not-found, never redirected.
+A page that moved after a version was built still redirects within that version: on a miss under a version prefix, the router applies the unversioned rules in `apps/router/redirects.json` at runtime and redirects only when that version's archive has the new page (`apps/router/README.md`).
 coder.com rewrites `/beta-docs` to the router.
 
 The publisher builds `apps/docs` in its single-version mode, selected by `DOCS_VERSION_*` environment variables, for one coder/coder ref at a time, synced from a sparse `docs/` checkout through `DOCS_ROOT` and built with a per-version Next `basePath`/`assetPrefix` under the configured `DOCS_BASE_PATH`, laid out as the exact URL tree the router serves (`apps/docs/README.md`, "Single-version builds and the publisher").
@@ -207,4 +209,4 @@ Older refs carry a static table between `RELEASE_CALENDAR_START/END` comments; t
 - Per-version asset strategy, since `publicDir` images are additive across versions.
   In archive mode this is sharper than in the stitched build: a non-root version's `images/` land under the base path, not its asset prefix, so an image that exists only in an older version is a 404 rather than "last version wins".
 - Search index shape for the multi-version site.
-- Cross-version redirects when a page moves between versions.
+- Per-version `redirects.json`: one file serves every version, so a rule that only some versions need has no per-version form.

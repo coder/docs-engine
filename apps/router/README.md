@@ -21,8 +21,11 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
 - `/v<mainline>/...` goes to the mainline with the prefix stripped, because the mainline is built at the root.
 - Beta's old `/@<line>/...` and `/@<tag>/...` forms serve the same way while any entry still has no `layout`, and are a miss once every entry has one.
   Nothing redirects between these forms.
+- The classic site's `/@v<line>/...`, `/@release%2F<line>/...` and `/@release/<line>/...` forms, for a line the manifest carries, get a 301 to `/v<line>/...` with the rest of the path and the query kept (`classicVersionRedirect`).
+  The `Location` is path-absolute, so the reader stays on coder.com, and the 301 carries the same short-lived cache rule as a page.
+  The checks for `//`, a backslash and an unsafe segment run first, and a classic form with an unsafe segment anywhere after it is a miss.
 - Any other path, including `/_next/*` and images, goes to the mainline.
-- Unknown versions in any form, a `v<major>.<minor>` segment the manifest lacks, a version segment with an encoded dot, slash, or backslash, and the classic-only `@v<line>` and `@release%2F<line>` forms are a miss, answered with the mainline's not-found page (below).
+- Unknown versions in any form, a `v<major>.<minor>` segment the manifest lacks, a version segment with an encoded dot, slash, or backslash, and a classic-only form for a line the manifest lacks are a miss, answered with the mainline's not-found page (below).
 - `ROUTER_BASE_PATH` (for example `/beta-docs`) is stripped before matching and kept in the archive key.
 - A path containing `//` or a backslash is rejected outright.
 - Under a configured `ROUTER_BASE_PATH`, the router's own routes move under it too: `<basePath>/versions.json` and `<basePath>/releases.json` (each also with a trailing slash) serve their documents, and `<basePath>/favicon.ico` (any case) is the plain 404, all without reading the manifest.
@@ -35,6 +38,7 @@ Assets are routed, not excluded: a page from version 2.36 loads chunks that exis
 `next.config.ts` swaps `/docs` for `ROUTER_BASE_PATH` in every source and every on-site destination, so the same file serves `/beta-docs` today and `/docs` after the cutover; absolute destinations are left alone.
 Next answers these before any route handler, and lets every source match its trailing-slash form, so a rule never needs a slash variant.
 Rules are evaluated in order and the first match wins: keep a specific rule above any wildcard rule that would also match it.
+A rule carries only `source`, `destination`, and `permanent` or `statusCode`, and an on-site destination carries no query: `docsRedirects` refuses anything else (`has`, `missing`, `basePath`, `locale`), because the runtime matcher below would ignore it and disagree with Next.
 
 Prefer one pattern rule over several literal ones:
 
@@ -52,6 +56,15 @@ A parameter never goes into the host of an absolute destination, only into its p
 
 A parameter's pattern cannot contain a capturing group, so write `(?:...)` inside it, and double every backslash in JSON.
 An optional parameter cannot be used in a destination (Next fails to compile it when it is absent); use a `*` wildcard instead.
+
+Next matches the rules against the request path as is, so an unversioned rule never fires under a version prefix.
+The catch-all handler covers that case at runtime, on a miss only: for `/v<line>/<old>`, `/@v<tag>/<old>` or `/@main/<old>` (and beta's old `@<id>` forms while they serve), it matches `/<old>` against the same rules with Next's own matcher (`redirectMatcher` in `lib/redirects.ts`) and redirects to the version's canonical prefix plus the new path only when that version's archive has the new page.
+The redirect keeps the rule's status as Next does: 308 for a permanent rule, 307 for a temporary one, or its `statusCode`.
+Chained rules (`/v2/:slug*` to `/:slug*`, then a rule for that page) are followed for up to three hops, and only the final target is probed; a chain any longer, or a loop, is not followed, and a chain with any temporary rule is temporary.
+If the store fails while probing, the reader gets the version's not-found page with `cache-control: no-store`, so the edge does not keep a 404 for a page that redirects.
+A version that still has the old page serves it, since the archive is read first; a version that lacks the new page gets its not-found page.
+Only on-site destinations without a version prefix apply there; a rule written for a version prefix, or one that leaves the docs, never does, and the path checks run before any matching.
+`lib/versioned-redirects.test.ts` covers it.
 
 `lib/redirects.cases.json` lists every URL the rules must handle and where it must end up; `lib/redirects.test.ts` follows each one, with and without a trailing slash, through Next's own matcher and fails on a loop.
 Add a case for every new rule.

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { probe, samplePage, smokeTargets } from "./smoke.mjs";
+import { failureLine, probe, samplePage, smokeTargets } from "./smoke.mjs";
+import { hasSitemapEntry } from "./verify.mjs";
 
 const index = {
   files: [
@@ -23,7 +24,7 @@ test("samplePage picks the shortest bare page under the prefix, never the root o
   );
 });
 
-test("smokeTargets asks for the version root, its bare form, and one bare page through the public site", () => {
+test("smokeTargets asks for the version root, its bare form, and one bare page (and, for the mainline, the sitemap) through the public site", () => {
   const targets = smokeTargets({
     plan: line,
     basePath: "/beta-docs",
@@ -47,7 +48,11 @@ test("smokeTargets asks for the version root, its bare form, and one bare page t
   });
   assert.deepEqual(
     root.map((t) => t.url),
-    ["https://coder.com/beta-docs/", "https://coder.com/beta-docs/admin"],
+    [
+      "https://coder.com/beta-docs/",
+      "https://coder.com/beta-docs/sitemap.xml",
+      "https://coder.com/beta-docs/admin",
+    ],
   );
   assert.throws(
     () =>
@@ -161,4 +166,95 @@ test("probe treats a thrown fetch as a failed round, not a crash", async () => {
   const result = await probe(targets, { fetch: resetFetch, sleep: async () => {}, attempts: 1 });
   assert.equal(result.ok, false);
   assert.match(result.rounds[0][0].type, /ECONNRESET/);
+});
+
+const sitemapXml = (...locs) =>
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locs
+    .map((loc) => `<url><loc>${loc}</loc></url>`)
+    .join("")}</urlset>`;
+
+test("a root publish also smokes the sitemap, which a non-root one has none of", () => {
+  const rootPlan = { kind: "line", id: "0.2", ref: "release/0.2", root: true };
+  const rootIndex = {
+    files: [{ path: "beta-docs/index.html" }, { path: "beta-docs/sitemap.xml" }],
+  };
+  const targets = smokeTargets({
+    plan: rootPlan,
+    basePath: "/beta-docs",
+    siteUrl: "https://coder.com/beta-docs",
+    index: rootIndex,
+  });
+  const sitemap = targets.find((t) => t.url === "https://coder.com/beta-docs/sitemap.xml");
+  assert.ok(sitemap, "no sitemap target");
+  assert.equal(sitemap.contentType, "application/xml");
+  assert.equal(sitemap.validate(sitemapXml("https://coder.com/beta-docs/")), true);
+  assert.equal(sitemap.validate(sitemapXml()), false);
+  // A DOCS_SITE_URL missed in the workflow would list /beta-docs/ URLs under /docs.
+  assert.equal(sitemap.validate(sitemapXml("https://coder.com/docs/")), false);
+  assert.equal(sitemap.validate(sitemapXml("https://coder.com/beta-docs-x/")), false);
+  assert.equal(
+    smokeTargets({
+      plan: line,
+      basePath: "/beta-docs",
+      siteUrl: "https://coder.com/beta-docs",
+      index,
+    }).some((t) => t.url.endsWith("sitemap.xml")),
+    false,
+  );
+});
+
+test("probe holds a target to its own content type and body check", async () => {
+  const body = (text, type) => async () => ({
+    status: 200,
+    headers: new Headers({ "content-type": type }),
+    text: async () => text,
+  });
+  const target = () => ({
+    label: "sitemap",
+    url: "https://x/sitemap.xml",
+    contentType: "application/xml",
+    validate: hasSitemapEntry,
+  });
+  const run = (text, type) =>
+    probe([target()], {
+      fetch: body(text, type),
+      sleep: async () => {},
+      attempts: 1,
+      settleMs: 0,
+    });
+  assert.equal(
+    (await run(sitemapXml("https://x/"), "application/xml; charset=utf-8")).rounds[0][0].ok,
+    true,
+  );
+  assert.equal((await run(sitemapXml(), "application/xml")).rounds[0][0].ok, false);
+  assert.equal((await run(sitemapXml("https://x/"), "text/html")).rounds[0][0].ok, false);
+});
+
+test("a failed body check is named in the result and in the final failure line", async () => {
+  const fetchEmpty = async () => ({
+    status: 200,
+    headers: new Headers({ "content-type": "application/xml" }),
+    text: async () => sitemapXml(),
+  });
+  const result = await probe(
+    [
+      {
+        label: "sitemap",
+        url: "https://x/sitemap.xml",
+        contentType: "application/xml",
+        validate: hasSitemapEntry,
+      },
+    ],
+    { fetch: fetchEmpty, sleep: async () => {}, attempts: 1 },
+  );
+  const [r] = result.rounds[0];
+  assert.equal(r.valid, false);
+  assert.match(
+    failureLine(r),
+    /^FAIL sitemap: https:\/\/x\/sitemap\.xml -> 200 \(body check failed\)$/,
+  );
+  assert.equal(
+    failureLine({ label: "page", url: "https://x/a", status: 404, type: "", valid: true }),
+    "FAIL page: https://x/a -> 404",
+  );
 });

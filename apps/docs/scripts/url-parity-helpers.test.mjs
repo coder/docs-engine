@@ -10,6 +10,7 @@ import {
   destinationSamples,
   followRedirects,
   groupByKind,
+  INFO_KINDS,
   manifestPages,
   pageIds,
   parseClassicDocsPath,
@@ -284,10 +285,11 @@ test("versionFormPaths lists every version prefix the classic site accepts for a
     { path: "/@v2.36/admin", kind: "version-url-form-classic" },
     { path: "/@v2.36.6/admin", kind: "version-url-form" },
     { path: "/@release%2F2.36/admin", kind: "version-url-form-classic" },
+    { path: "/@release/2.36/admin", kind: "version-url-form-classic" },
   ]);
   assert.deepEqual(
     versionFormPaths({ id: "2.36" }, "").map((form) => form.path),
-    ["/v2.36", "/@v2.36", "/@release%2F2.36"],
+    ["/v2.36", "/@v2.36", "/@release%2F2.36", "/@release/2.36"],
   );
 });
 
@@ -319,4 +321,11 @@ test("groupByKind counts mismatches per kind, largest first", () => {
       ["a", 1],
     ],
   );
+});
+
+test("only redirect-unchecked is informational; every version form fails the check", () => {
+  assert.deepEqual([...INFO_KINDS], ["redirect-unchecked"]);
+  for (const kind of ["version-url-form", "version-url-form-classic"]) {
+    assert.equal(INFO_KINDS.has(kind), false, kind);
+  }
 });

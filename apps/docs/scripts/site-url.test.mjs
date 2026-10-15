@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { siteUrlForEnv } from "./site-url.mjs";
+import { canonicalSiteUrlForEnv, siteUrlForEnv } from "./site-url.mjs";
 
 const SITE_URL = "https://coder.com/beta-docs";
 
@@ -45,4 +45,21 @@ test("siteUrlForEnv falls back to the configured site url off Vercel", () => {
 test("siteUrlForEnv yields nothing when no site url is configured", () => {
   assert.equal(siteUrlForEnv({}), undefined);
   assert.equal(siteUrlForEnv({ DOCS_SITE_URL: "" }), undefined);
+});
+
+test("canonicalSiteUrlForEnv names the public site even on a preview", () => {
+  assert.equal(
+    canonicalSiteUrlForEnv({
+      VERCEL_ENV: "preview",
+      VERCEL_URL: "docs-abc.vercel.app",
+      DOCS_SITE_URL: SITE_URL,
+    }),
+    SITE_URL,
+  );
+  assert.equal(canonicalSiteUrlForEnv({ DOCS_SITE_URL: SITE_URL }), SITE_URL);
+});
+
+test("canonicalSiteUrlForEnv yields nothing when no site url is configured", () => {
+  assert.equal(canonicalSiteUrlForEnv({}), undefined);
+  assert.equal(canonicalSiteUrlForEnv({ DOCS_SITE_URL: "" }), undefined);
 });

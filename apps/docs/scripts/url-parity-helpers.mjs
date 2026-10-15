@@ -385,10 +385,10 @@ export function sitePagePath(line, mainline, slug) {
 /**
  * The version prefixes the classic site accepts for one line, applied to a
  * slug: the pretty `vX.Y` alias its sidebar links use, `@vX.Y`, the `@vX.Y.Z`
- * tag its version switcher links use, and the release branch. The `vX.Y` and
- * `@vX.Y.Z` forms are this site's own and must resolve (`version-url-form`);
- * `@vX.Y` and the release branch are a known gap until cutover
- * (`version-url-form-classic`), reported without failing the run.
+ * tag its version switcher links use, and the release branch, encoded or not.
+ * The `vX.Y` and `@vX.Y.Z` forms are this site's own (`version-url-form`); the
+ * router redirects `@vX.Y` and the release branch to `vX.Y`
+ * (`version-url-form-classic`). Both must resolve.
  *
  * @param {{ id: string; tag?: string }} line
  * @param {string} slug
@@ -401,8 +401,12 @@ export function versionFormPaths(line, slug) {
   ];
   if (line.tag) forms.push({ prefix: versionSegment(line.tag), kind: "version-url-form" });
   forms.push({ prefix: `@release%2F${line.id}`, kind: "version-url-form-classic" });
+  forms.push({ prefix: `@release/${line.id}`, kind: "version-url-form-classic" });
   return forms.map(({ prefix, kind }) => ({ path: `/${prefix}${slug ? `/${slug}` : ""}`, kind }));
 }
+
+/** Mismatch kinds reported without failing the run. */
+export const INFO_KINDS = new Set(["redirect-unchecked"]);
 
 const approvalKey = (entry) => `${entry.kind}|${entry.url}|${entry.anchor ?? ""}`;
 

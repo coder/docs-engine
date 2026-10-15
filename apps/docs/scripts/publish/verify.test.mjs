@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { checkAssetPrefix, expectedPrefixes, verifyPrefix } from "./verify.mjs";
+import {
+  checkAssetPrefix,
+  checkSitemap,
+  expectedPrefixes,
+  hasSitemapEntry,
+  verifyPrefix,
+} from "./verify.mjs";
 
 const line = (id, root) => ({ id, label: `v${id}`, ref: `release/${id}`, root });
 const index = (...paths) => ({
@@ -168,4 +174,120 @@ test("a prefix with no _publish.json fails as an incomplete upload", async () =>
   assert.equal(checks.length, 1);
   assert.equal(checks[0].ok, false);
   assert.match(checks[0].error, /_publish\.json is missing/);
+});
+
+test("a root plan must index the sitemap at the base path; other versions need none", () => {
+  const root = line("2.37", true);
+  assert.deepEqual(checkSitemap(index("beta-docs/sitemap.xml"), root, "/beta-docs"), {
+    ok: true,
+    expected: "beta-docs/sitemap.xml",
+  });
+  assert.equal(checkSitemap(index("beta-docs/index.html"), root, "/beta-docs").ok, false);
+  assert.equal(checkSitemap(index("beta-docs/v2.36/sitemap.xml"), root, "/beta-docs").ok, false);
+  assert.equal(checkSitemap(index("sitemap.xml"), root, "").ok, true);
+  assert.equal(
+    checkSitemap(index("beta-docs/index.html"), line("2.36", false), "/beta-docs"),
+    null,
+  );
+});
+
+const sitemapXml = (...locs) =>
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locs
+    .map((loc) => `<url><loc>${loc}</loc></url>`)
+    .join("")}</urlset>`;
+
+test("verifyPrefix fails a root publish whose index lacks the sitemap", async () => {
+  const rootPlan = line("2.37", true);
+  const rootPrefix = `versions/2.37/${sha}`;
+  const populated = sitemapXml("https://coder.com/beta-docs/");
+  const build = (withSitemap, sitemap = populated) => {
+    const page = "<!doctype html>";
+    const search = "[]";
+    const files = [
+      { path: "beta-docs/index.html", sha256: hash(page), bytes: page.length },
+      { path: "beta-docs/api/search", sha256: hash(search), bytes: search.length },
+      { path: "beta-docs/_next/static/chunks/a.js", sha256: hash("export {};"), bytes: 10 },
+      ...(withSitemap
+        ? [{ path: "beta-docs/sitemap.xml", sha256: hash(sitemap), bytes: sitemap.length }]
+        : []),
+    ];
+    const store = new Map([
+      [`${rootPrefix}/beta-docs/index.html`, page],
+      [`${rootPrefix}/beta-docs/api/search`, search],
+      ...(withSitemap ? [[`${rootPrefix}/beta-docs/sitemap.xml`, sitemap]] : []),
+      [`${rootPrefix}/_publish.json`, JSON.stringify({ version: 1, files })],
+    ]);
+    return async (key) => {
+      const body = store.get(key);
+      return body === undefined ? null : { stream: new Response(body).body };
+    };
+  };
+  const run = (withSitemap, sitemap) =>
+    verifyPrefix({
+      prefix: rootPrefix,
+      plan: rootPlan,
+      basePath: "/beta-docs",
+      token: "t",
+      blobGet: build(withSitemap, sitemap),
+    });
+  assert.equal(
+    (await run(true)).checks.every((check) => check.ok),
+    true,
+  );
+  const failed = (await run(false)).checks.filter((check) => !check.ok);
+  assert.equal(failed.length, 1);
+  assert.match(failed[0].error, /beta-docs\/sitemap\.xml/);
+});
+
+test("verifyPrefix fails a root publish whose sitemap is empty, before any manifest write", async () => {
+  const rootPrefix = `versions/2.37/${sha}`;
+  const empty = sitemapXml();
+  const page = "<!doctype html>";
+  const files = [
+    { path: "beta-docs/index.html", sha256: hash(page), bytes: page.length },
+    { path: "beta-docs/api/search", sha256: hash("[]"), bytes: 2 },
+    { path: "beta-docs/_next/static/chunks/a.js", sha256: hash("export {};"), bytes: 10 },
+    { path: "beta-docs/sitemap.xml", sha256: hash(empty), bytes: empty.length },
+  ];
+  const store = new Map([
+    [`${rootPrefix}/beta-docs/index.html`, page],
+    [`${rootPrefix}/beta-docs/api/search`, "[]"],
+    [`${rootPrefix}/beta-docs/sitemap.xml`, empty],
+    [`${rootPrefix}/_publish.json`, JSON.stringify({ version: 1, files })],
+  ]);
+  const { checks } = await verifyPrefix({
+    prefix: rootPrefix,
+    plan: line("2.37", true),
+    basePath: "/beta-docs",
+    token: "t",
+    blobGet: async (key) => {
+      const body = store.get(key);
+      return body === undefined ? null : { stream: new Response(body).body };
+    },
+  });
+  const failed = checks.filter((check) => !check.ok);
+  assert.equal(failed.length, 1);
+  assert.match(failed[0].error, /sitemap.*no <loc>/);
+});
+
+test("hasSitemapEntry needs a <loc> inside a sitemap urlset, parsed rather than matched", () => {
+  assert.equal(hasSitemapEntry(sitemapXml("https://coder.com/docs/")), true);
+  assert.equal(hasSitemapEntry(sitemapXml()), false);
+  assert.equal(hasSitemapEntry("<html><body>Not found</body></html>"), false);
+  assert.equal(hasSitemapEntry("<urlset><url><loc>"), false);
+  assert.equal(
+    hasSitemapEntry(
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><!-- <loc>x</loc> --></urlset>`,
+    ),
+    false,
+  );
+});
+
+test("hasSitemapEntry, given a prefix, needs every <loc> to sit under it", () => {
+  const under = "https://coder.com/docs/";
+  assert.equal(hasSitemapEntry(sitemapXml(`${under}`, `${under}admin/`), under), true);
+  assert.equal(
+    hasSitemapEntry(sitemapXml(`${under}admin/`, "https://coder.com/beta-docs/"), under),
+    false,
+  );
 });
