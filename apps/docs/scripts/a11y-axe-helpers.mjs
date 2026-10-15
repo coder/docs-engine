@@ -3,6 +3,8 @@ import path from "node:path";
 
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
 export const BEST_PRACTICE_TAGS = ["best-practice"];
+// Best-practice rules the pass fails on like WCAG ones.
+export const ENFORCED_BEST_PRACTICE_RULES = ["landmark-unique"];
 export const DEFAULT_PAGES = [
   "/",
   "/admin/users",
@@ -71,7 +73,8 @@ export const idOf = (v) => violationId(v.mode, v.page, v.rule);
 export const colorSchemeOf = (mode) => mode.replace(/^mobile-/, "");
 
 export function splitBestPractice(violations) {
-  const isWcag = (v) => v.tags.some((tag) => WCAG_TAGS.includes(tag));
+  const isWcag = (v) =>
+    ENFORCED_BEST_PRACTICE_RULES.includes(v.rule) || v.tags.some((tag) => WCAG_TAGS.includes(tag));
   return {
     wcag: violations.filter(isWcag),
     bestPractice: violations.filter((v) => !isWcag(v)),

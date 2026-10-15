@@ -103,6 +103,21 @@ test("splitBestPractice keeps any rule with a WCAG tag as a failure candidate", 
   );
 });
 
+test("splitBestPractice fails on landmark-unique, a best-practice rule the pass enforces", () => {
+  const { wcag, bestPractice } = splitBestPractice([
+    { rule: "landmark-unique", tags: ["cat.semantics", "best-practice"] },
+    { rule: "empty-table-header", tags: ["cat.name-role-value", "best-practice"] },
+  ]);
+  assert.deepEqual(
+    wcag.map((v) => v.rule),
+    ["landmark-unique"],
+  );
+  assert.deepEqual(
+    bestPractice.map((v) => v.rule),
+    ["empty-table-header"],
+  );
+});
+
 test("applyAllowlist accepts tracked entries, rejects ownerless ones, and checks mobile entries against the mobile pages", () => {
   const violations = [
     { mode: "light", page: "/tabs", rule: "aria-valid-attr-value" },
