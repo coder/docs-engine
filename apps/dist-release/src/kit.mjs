@@ -49,11 +49,7 @@ async function pruneToAllowlist(dir, rel = "") {
   }
 }
 
-const packageNameOf = (specifier) =>
-  specifier
-    .split("/")
-    .slice(0, specifier.startsWith("@") ? 2 : 1)
-    .join("/");
+const packageNameOf = (specifier) => specifier.match(/^(?:@[^/]+\/)?[^/]+/)[0];
 
 export function checkVendoredImports(kitDir, manifest) {
   const out = structuredClone(manifest);
