@@ -48,6 +48,7 @@ Each listed `<img>` gets the `width` and `height` it lacks, so the page reserves
 `coderMdxOptions` is the same pipeline pre-built with no `renderContext` and no `linkPrefix`, exported for a consumer that only ever needs the runtime pipeline.
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
+Inline code is highlighted only when it ends in a language marker, as in `` `kubectl get pods{:sh}` ``; plain inline code stays plain.
 
 It lives on a subpath rather than in the package barrel so the base package stays plugin-only: `fumadocs-mdx` is a peer dependency, pulled in only by consumers that run a Fumadocs MDX build.
 `rehype-raw` is a runtime dependency; the `fumadocs-mdx/config` import is type-only and erased at build.

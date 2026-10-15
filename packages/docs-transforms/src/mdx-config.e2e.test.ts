@@ -954,6 +954,17 @@ test("e2e: prose ✅ compiles to an icon with an equivalent screen-reader label"
   assert.doesNotMatch(collectText(rendered), /✅/);
 });
 
+test("e2e: inline code with a {:lang} marker is highlighted and plain inline code is not", async () => {
+  const tree = await renderMd("Run `kubectl get pods{:sh}`, then check `status`.\n");
+  const [highlighted, plain] = findAll(tree, "code");
+  assert.ok(highlighted && plain);
+  assert.match(String(highlighted.props.className), /\bshiki\b/);
+  assert.equal(collectText(highlighted), "kubectl get pods");
+  assert.ok(findAll(highlighted.props.children, "span").some((span) => span.props.style));
+  assert.equal(plain.props.className, undefined);
+  assert.equal(plain.props.children, "status");
+});
+
 test("e2e: inline code and a fenced code block keep the literal emoji", async () => {
   const out = await compileMd("Use `✅` as a marker.\n\n```\n- [x] ✅ done\n```\n");
   assert.doesNotMatch(out, /docs-emoji-check/);
