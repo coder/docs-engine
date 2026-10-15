@@ -22,8 +22,10 @@ export const PACKAGE_ALLOW = {
 
 export const KIT_NAME = "coder-docs-builder";
 
+export const releaseTag = (version) => `v${version}`;
+
 export const releaseBaseUrl = (version) =>
-  `https://github.com/${DIST_REPO}/releases/download/v${version}/`;
+  `https://github.com/${DIST_REPO}/releases/download/${releaseTag(version)}/`;
 
 export const packageTarballName = (pkg, version) => `coder-${pkg}-${version}.tgz`;
 
