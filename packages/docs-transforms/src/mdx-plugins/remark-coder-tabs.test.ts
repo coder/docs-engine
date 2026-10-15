@@ -350,3 +350,42 @@ test("one node closing both a nested and an outer block splits at each depth", (
   assert.match(raw.value as string, /inner tail/);
   assert.doesNotMatch(raw.value as string, /<\/div>/);
 });
+
+test('a <div class="tab"> typo is left alone and warned about with its file and line', (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  // Shape of coder/coder docs/user-guides/workspace-access/remote-desktops.md, where an
+  // inner tab set was opened with `class="tab"` and its headings stayed real headings.
+  const typo = html('<div class="tab">');
+  typo.position = { start: { line: 150, column: 1 }, end: { line: 150, column: 18 } };
+  const tree: MdastNode = {
+    type: "root",
+    children: [
+      typo,
+      heading(4, "Coder Desktop"),
+      para("desktop"),
+      heading(4, "CLI"),
+      para("cli"),
+      html("</div>"),
+    ],
+  };
+  remarkCoderTabs()(tree, { path: "docs/user-guides/workspace-access/remote-desktops.md" });
+  assert.equal(at(tree).type, "html");
+  assert.equal(warn.mock.callCount(), 1);
+  const message = String(warn.mock.calls[0]?.arguments[0]);
+  assert.ok(message.includes("docs/user-guides/workspace-access/remote-desktops.md:150"), message);
+  assert.ok(message.includes('class="tabs"'), message);
+});
+
+test("only a div whose class list holds `tab` is warned about", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  run([
+    html('<div class="tabs">'),
+    heading(3, "UI"),
+    html("<div class='callout tab'>x</div>"),
+    html('<div class="tabular">y</div>'),
+    html('<span class="tab">z</span>'),
+    html("</div>"),
+  ]);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.ok(String(warn.mock.calls[0]?.arguments[0]).includes("<unknown file>"));
+});
