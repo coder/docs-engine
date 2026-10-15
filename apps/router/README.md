@@ -44,6 +44,7 @@ A version's rules are its `docs/redirects.json` from the `coder/coder` commit it
 `parseVersionRedirectsArtifact` in `@coder/docs-manifest` reads it back as strictly as the publisher wrote it, because the build job that produced it compiles untrusted content; an object that fails the check is logged and treated as absent.
 The object is `{"version":1,"rules":[{"source","destination","permanent"}]}`, with routes relative to the version's docs root.
 A request path is matched relative to that root, ignoring one trailing slash: `/v2.38/a/b` and `/@main/a/b` match `a/b`, and so does `/a/b` on the mainline served at the root.
+Matching is case-insensitive, as for the static rules, so `/v2.38/A/B` matches `a/b` too; the part a wildcard matched keeps the request's case.
 A rule applies only on a miss, after the archive has been asked for the page, so a page always wins over a rule.
 Rules are tried in file order and the first match wins.
 A source ending in `/*` matches the prefix itself and everything beneath it; a destination ending in `/*` takes the part the source's `*` matched, and an empty match gives the destination prefix.
@@ -52,12 +53,14 @@ A non-wildcard route destination may end in one `#fragment`, which stays in the 
 Chained rules are followed for up to three hops, a loop or a longer chain is not followed, and a chain is temporary when any of its rules is.
 The status is 308 for a permanent rule and 307 otherwise.
 An internal destination redirects only when that version's archive has the page, probed as for the static rules below; the docs root always exists and is not probed.
-An external destination is not probed.
+An external destination is not probed, and its `Location` drops the request's query, since an allowlisted URL carries none.
 The path checks (`//`, a backslash, an unsafe segment) run before any matching, and a path with a segment outside `[A-Za-z0-9._-]` matches no rule.
-Order on a miss: the archive page, the version's own rules, then, under a version prefix, the static rules below.
+Order on a miss under a version prefix: the archive page, the version's own rules, then the static rules below.
+For the mainline served at the root, Next answers the static rules before the handler runs, so the order there is the static rules, the archive page, then the version's own rules.
+Where both sets have a rule for the same source and disagree, the two URL forms of a mainline page can then land in different places, until the static content rules are removed.
 A version whose own rule matched but whose destination page is missing gets its not-found page, without trying the static rules.
 
-The router loads the object once per archive prefix and keeps it for the life of the instance, since a key under `versions/<id>/<sha>/` never changes content.
+The router loads the object once per archive prefix and keeps it for ten minutes, which bounds how long a warm instance serves old rules after a forced tag republish rewrites the prefix in place.
 A prefix with no object (published before this existed) is asked again after a minute, so a republish that adds one is picked up; until then the version behaves as before, with only the static rules.
 A store failure while reading the object is not cached: the reader gets the version's not-found page with `cache-control: no-store`, as for a failed probe, and the static rules still run.
 `lib/version-redirects.test.ts` covers it.

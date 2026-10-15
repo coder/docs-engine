@@ -183,6 +183,27 @@ test("the root destination, 307, and external destinations carry their own statu
   });
 });
 
+test("a source matches in any case, and a wildcard keeps the request's case", () => {
+  const mixed = [rule("contributing/CONTRIBUTING", "about"), rule("Old/*", "new/*")];
+  for (const path of ["/contributing/CONTRIBUTING", "/Contributing/contributing/"]) {
+    assert.deepEqual(matchVersionRedirect(mixed, path), {
+      kind: "route",
+      route: "about",
+      status: 308,
+    });
+  }
+  assert.deepEqual(matchVersionRedirect(mixed, "/old/Page/X"), {
+    kind: "route",
+    route: "new/Page/X",
+    status: 308,
+  });
+  assert.deepEqual(matchVersionRedirect(rules, "/Templates"), {
+    kind: "route",
+    route: "admin/templates",
+    status: 308,
+  });
+});
+
 test("the first matching rule wins", () => {
   const ordered = [rule("a/b", "first"), rule("a/*", "second/*")];
   assert.equal((matchVersionRedirect(ordered, "/a/b") as { route: string }).route, "first");

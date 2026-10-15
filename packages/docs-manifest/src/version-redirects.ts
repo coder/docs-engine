@@ -181,8 +181,10 @@ export function parseVersionRedirectsArtifact(text: string): VersionRedirect[] {
 
 /**
  * The first rule matching `path`, a request path relative to the version's
- * docs root (`/a/b`, one trailing slash ignored). Null for the root, for a
- * path with any segment outside the route alphabet, and when no rule matches.
+ * docs root (`/a/b`, one trailing slash ignored), compared case-insensitively
+ * as Next's matcher does; a wildcard keeps the request's case. Null for the
+ * root, for a path with any segment outside the route alphabet, and when no
+ * rule matches.
  */
 export function matchVersionRedirect(
   rules: readonly VersionRedirect[],
@@ -190,12 +192,13 @@ export function matchVersionRedirect(
 ): VersionRedirectTarget | null {
   const route = path.replace(/^\//, "").replace(/\/$/, "");
   if (!isRoute(route)) return null;
+  const folded = route.toLowerCase();
   for (const rule of rules) {
     const wildcard = rule.source.endsWith("/*");
-    const prefix = wildcard ? rule.source.slice(0, -2) : rule.source;
+    const prefix = (wildcard ? rule.source.slice(0, -2) : rule.source).toLowerCase();
     let rest: string;
-    if (route === prefix) rest = "";
-    else if (wildcard && route.startsWith(`${prefix}/`)) rest = route.slice(prefix.length + 1);
+    if (folded === prefix) rest = "";
+    else if (wildcard && folded.startsWith(`${prefix}/`)) rest = route.slice(prefix.length + 1);
     else continue;
     const status = rule.permanent ? 308 : 307;
     if (rule.destination.startsWith("https://")) {

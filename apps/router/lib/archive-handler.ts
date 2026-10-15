@@ -40,7 +40,7 @@ export interface ArchiveHandlerDeps {
   releases?: () => Promise<Response>;
   /** `redirects.json`, also applied to a miss under a version prefix. */
   redirects?: readonly DocsRedirect[];
-  /** Test seam: the clock the version redirects cache expires absent entries by. */
+  /** Test seam: the clock the version redirects cache expires entries by. */
   now?: () => number;
 }
 
@@ -170,8 +170,7 @@ export function createArchiveHandler(
       );
     };
 
-    // The version's own rules first, then the engine's static ones (which only
-    // reach a prefixed version, since Next answers them at the root itself).
+    // Own rules, then the static ones, which Next answers itself at the root.
     const movedPage = async (): Promise<Response | null> => {
       if (relative === null) return null;
       const firstSlash = relative.indexOf("/", 1);

@@ -12,7 +12,7 @@ import {
 } from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
 import type { DocsRedirect } from "./redirects.js";
-import { ABSENT_TTL_MS } from "./version-rules.js";
+import { ABSENT_TTL_MS, PRESENT_TTL_MS } from "./version-rules.js";
 
 const STORE = "https://abc123.private.blob.vercel-storage.com";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -416,6 +416,24 @@ test("a rules object is read once per prefix, an absent one again after its TTL"
   assert.equal(reads("2.38.1"), 2);
   assert.equal(late.response.status, 308);
   assert.equal(location(late.response), "/beta-docs/@v2.38.1/admin/templates");
+});
+
+test("a present rules object is read again after its TTL, so a forced republish lands", async () => {
+  const objects = { ...store };
+  let clock = 0;
+  const { fetch, calls } = serve({ objects, now: () => clock });
+  const reads = () => calls.filter((key) => key === `${prefix("2.38")}/_redirects.json`).length;
+
+  await fetch("/v2.38/nothing");
+  objects[`${prefix("2.38")}/_redirects.json`] = artifact(rule("nothing", "admin/templates"));
+  clock += PRESENT_TTL_MS - 1;
+  assert.equal((await fetch("/v2.38/nothing")).response.status, 404);
+  assert.equal(reads(), 1);
+  clock += 1;
+  const republished = await fetch("/v2.38/nothing");
+  assert.equal(reads(), 2);
+  assert.equal(republished.response.status, 308);
+  assert.equal(location(republished.response), "/beta-docs/v2.38/admin/templates");
 });
 
 test("a request outside any version's miss path never reads the rules object", async () => {
