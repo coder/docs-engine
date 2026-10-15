@@ -12,7 +12,8 @@ A dry run stamps every manifest `UNLICENSED` and replaces each `LICENSE` with a 
 `--release` does the same but stamps the configured license id into each manifest and writes the configured license text as each `LICENSE`, and it refuses to run until both are set.
 
 The build deletes each published package's `dist/` and rebuilds it without source maps, so a tarball holds only what that build produced.
-Each tarball is repacked with `pnpm pack`, which fixes owners, timestamps and entry order, so rebuilding the same tag reproduces the hashes in `SHA256SUMS`.
+Each package tarball is repacked with `pnpm pack`, which fixes owners, timestamps and entry order, so rebuilding the same tag reproduces its hash in `SHA256SUMS`.
+The kit tarball is still written by the system `tar`, so its hash can differ between builds.
 
 Each package tarball may hold only `package.json`, `README.md`, `LICENSE` and the paths that `PACKAGE_ALLOW` in `src/config.mjs` names for that package, whatever the package's own `files` field says.
 TypeScript source files other than declarations fail the pack wherever they are, as do `.map` files, `sourceMappingURL` comments, and entries that are not regular files or directories.
