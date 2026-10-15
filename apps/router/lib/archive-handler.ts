@@ -1,6 +1,9 @@
 import {
   type ManifestReader,
   classicVersionRedirect,
+  hasUnsafePathSegment,
+  resolveVersionRedirect,
+  versionSegment,
   normalizeRouterBasePath,
   isVersionShapedSegment,
   resolveRoute,
@@ -13,6 +16,7 @@ import {
   setCacheRule,
 } from "./archive";
 import {
+  externalRedirectResponse,
   notFoundResponse,
   placeholderResponse,
   redirectResponse,
@@ -21,6 +25,7 @@ import {
 import { routerOwnRoute, stripRouterBasePath } from "./paths";
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
 import { versionedRedirectPath } from "./versioned-redirects";
+import { createVersionRules } from "./version-rules";
 import { createVersionsHandler } from "./versions-handler";
 
 export interface ArchiveHandlerDeps {
@@ -35,6 +40,8 @@ export interface ArchiveHandlerDeps {
   releases?: () => Promise<Response>;
   /** `redirects.json`, also applied to a miss under a version prefix. */
   redirects?: readonly DocsRedirect[];
+  /** Test seam: the clock the version redirects cache expires entries by. */
+  now?: () => number;
 }
 
 /** A target `redirectResponse` refuses is answered as a miss, never as a 500. */
@@ -65,6 +72,10 @@ export function createArchiveHandler(
   const basePath = normalizeRouterBasePath(deps.basePath);
   const versions = createVersionsHandler(deps.getReader);
   const matchRedirect = redirectMatcher(docsRedirects(deps.redirects ?? [], basePath));
+  const versionRules = createVersionRules({
+    archive: () => ({ get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs }),
+    now: deps.now,
+  });
   return async (request) => {
     // The archive only ever answers reads; refuse anything else before the
     // manifest or the store is consulted.
@@ -135,18 +146,8 @@ export function createArchiveHandler(
     const archiveDeps = { get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs };
     // A moved page redirects within its version, only to a page that version has.
     let probeFailed = false;
-    const movedPage = async (): Promise<Response | null> => {
-      const firstSlash = relative?.indexOf("/", 1) ?? -1;
-      if (relative === null || firstSlash === -1) return null;
-      if (!isVersionShapedSegment(relative.slice(1, firstSlash))) return null;
-      const redirect = versionedRedirectPath(
-        matchRedirect,
-        basePath,
-        target.versionId,
-        relative.slice(firstSlash),
-      );
-      if (!redirect) return null;
-      const [path = "", fragment] = redirect.location.split("#");
+    const redirectIfPage = async (location: string, status: number): Promise<Response | null> => {
+      const [path = "", fragment] = location.split("#");
       const moved = resolveRoute(path, manifest, { basePath });
       if (!moved || !isArchiveDeployment(moved.deployment)) return null;
       const probe = new Request(new URL(path, request.url), {
@@ -165,8 +166,56 @@ export function createArchiveHandler(
       return redirectOrNotFound(
         `${path}${search}${fragment === undefined ? "" : `#${fragment}`}`,
         () => notFound(target.deployment),
-        redirect.status,
+        status,
       );
+    };
+
+    // Own rules, then the static ones, which Next answers itself at the root.
+    const movedPage = async (): Promise<Response | null> => {
+      if (relative === null) return null;
+      const firstSlash = relative.indexOf("/", 1);
+      const prefixed = isVersionShapedSegment(
+        relative.slice(1, firstSlash === -1 ? undefined : firstSlash),
+      );
+      if (prefixed && firstSlash === -1) return null;
+      const rest = prefixed ? relative.slice(firstSlash) : relative;
+      if (rest.includes("//") || hasUnsafePathSegment(rest)) return null;
+      const root = prefixed ? `${basePath}/${versionSegment(target.versionId)}` : basePath;
+
+      let ownRules: Awaited<ReturnType<typeof versionRules>> = null;
+      try {
+        ownRules = await versionRules(target.deployment);
+      } catch (error) {
+        if (!request.signal.aborted)
+          console.error("docs-router: version redirects read failed", error);
+        probeFailed = true;
+      }
+      const version = ownRules === null ? null : resolveVersionRedirect(ownRules, rest);
+      if (version?.kind === "external") {
+        try {
+          return externalRedirectResponse(version.url, version.status);
+        } catch (error) {
+          console.error("docs-router: redirect target refused", error);
+          return notFound(target.deployment);
+        }
+      }
+      if (version?.kind === "route") {
+        if (version.route === "") {
+          return redirectOrNotFound(
+            `${root || "/"}${search}`,
+            () => notFound(target.deployment),
+            version.status,
+          );
+        }
+        return redirectIfPage(
+          `${root}/${version.route}${version.fragment === undefined ? "" : `#${version.fragment}`}`,
+          version.status,
+        );
+      }
+
+      if (!prefixed) return null;
+      const redirect = versionedRedirectPath(matchRedirect, basePath, target.versionId, rest);
+      return redirect ? redirectIfPage(redirect.location, redirect.status) : null;
     };
 
     try {

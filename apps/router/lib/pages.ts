@@ -1,3 +1,4 @@
+import { isAllowedExternalRedirect } from "@coder/docs-manifest";
 import { SHORT_LIVED, setCacheRule } from "./archive";
 
 /**
@@ -70,6 +71,20 @@ export function redirectResponse(location: string, status = 301): Response {
   }
   const headers = setCacheRule(new Headers({ location }), SHORT_LIVED);
   return new Response(null, { status, headers });
+}
+
+/**
+ * A redirect to an external URL a version's rules may name (`https://github.com/coder/` or
+ * `https://coder.com/`), the one place a `Location` leaves this site; anything else throws.
+ */
+export function externalRedirectResponse(url: string, status: number): Response {
+  if (!isAllowedExternalRedirect(url)) {
+    throw new Error(`redirect target is not an allowed external URL: ${url}`);
+  }
+  return new Response(null, {
+    status,
+    headers: setCacheRule(new Headers({ location: url }), SHORT_LIVED),
+  });
 }
 
 /** The root before any mainline is published. */

@@ -2,6 +2,7 @@ import { analyticsEnabled, docsContentSecurityPolicy } from "@coder/docs-config"
 import {
   type ObjectPath,
   type RouteTarget,
+  VERSION_REDIRECTS_KEY,
   hasUnsafePathSegment,
   objectPath,
 } from "@coder/docs-manifest";
@@ -230,6 +231,23 @@ export async function serveNotFoundPage(
     return new Response(null, { status: 404, headers });
   }
   return new Response(result.stream, { status: 404, headers });
+}
+
+/**
+ * The version's own redirects object, `_redirects.json` beside `_publish.json`
+ * under the deployment's archive prefix, as text; null when the prefix has none
+ * (published before the object existed). A store failure throws.
+ */
+export async function readVersionRedirectsText(
+  deployment: string,
+  request: Request,
+  deps: ArchiveDeps,
+): Promise<string | null> {
+  const prefix = prefixFor({ deployment, path: "/", versionId: "" });
+  const key = prefix ? `${prefix}/${VERSION_REDIRECTS_KEY}` : VERSION_REDIRECTS_KEY;
+  const result = await readObject(key, { access: "private" }, request, deps);
+  if (!result?.stream) return null;
+  return new Response(result.stream).text();
 }
 
 /**
