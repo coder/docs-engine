@@ -38,7 +38,10 @@ export function PageActions({
   if (options === false) return null;
   return (
     <div className={["flex flex-row items-center gap-2", className].filter(Boolean).join(" ")}>
-      <MarkdownCopyButton markdownUrl={markdownUrl} />
+      <MarkdownCopyButton
+        markdownUrl={markdownUrl}
+        className="border-0 bg-transparent text-fd-muted-foreground"
+      />
       {options.viewOptions === false ? undefined : <ViewOptions markdownUrl={markdownUrl} />}
     </div>
   );

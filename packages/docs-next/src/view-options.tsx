@@ -6,7 +6,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "fumadocs-ui/components/
 import { type ReactElement, useEffect, useState } from "react";
 import { type ViewOptionLink, pageUrlFrom, viewOptionLinks } from "./view-option-links.js";
 
-const TRIGGER_CLASS = `${buttonVariants({ variant: "secondary", size: "sm" })} gap-2 data-[state=open]:bg-fd-accent data-[state=open]:text-fd-accent-foreground`;
+// Matches the Copy Markdown button beside it: secondary text, no outline, a filled hover.
+const TRIGGER_CLASS = `${buttonVariants({ variant: "ghost", size: "sm" })} gap-2 bg-transparent text-fd-muted-foreground data-[state=open]:bg-fd-accent data-[state=open]:text-fd-accent-foreground`;
 
 const ITEM_CLASS =
   "text-sm p-2 rounded-lg inline-flex items-center gap-2 hover:text-fd-accent-foreground hover:bg-fd-accent";

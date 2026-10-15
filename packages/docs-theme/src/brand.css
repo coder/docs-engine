@@ -51,7 +51,7 @@
 
   --docs-segment-selected: var(--color-fd-background);
 
-  /* Outline of bordered controls (search, version switcher, page actions): 3:1 on the page. */
+  /* Outline of bordered controls (search, version switcher): 3:1 on the page. */
   --docs-control-border: hsl(240 4% 54%);
 }
 
