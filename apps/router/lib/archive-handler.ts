@@ -207,10 +207,11 @@ export function createArchiveHandler(
             version.status,
           );
         }
-        return redirectIfPage(
+        const own = await redirectIfPage(
           `${root}/${version.route}${version.fragment === undefined ? "" : `#${version.fragment}`}`,
           version.status,
         );
+        if (own) return own;
       }
 
       if (!prefixed) return null;
