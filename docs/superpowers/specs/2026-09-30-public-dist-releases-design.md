@@ -66,7 +66,8 @@ A packed package that depends on another `@coder/*` package names it by the abso
 "@coder/docs-config": "https://github.com/coder/docs-engine-dist/releases/download/v0.1.0/coder-docs-config-0.1.0.tgz"
 ```
 
-A version range would make pnpm look for `@coder/docs-config` on the npm registry, where it does not exist and where anyone who registered the name could serve their own code.
+A version range would make pnpm look for `@coder/docs-config` on the npm registry, where it does not exist.
+The `@coder` npm scope belongs to Coder, so no outsider can register the name, but anything later published under it, by mistake or from a compromised account, would be installed in place of the release.
 The pack step rewrites every `workspace:` dependency to its URL, and the release fails if any `@coder/docs-*` dependency in a packed manifest is not a URL of the same release.
 
 Every consumer, `coder/coder` included, pins each URL to a fixed release tag, never `latest`, and commits the `pnpm-lock.yaml` that records each tarball's integrity hash.

@@ -190,7 +190,7 @@ Expected: PASS, 4 tests.
 
 - [ ] **Step 6: Add the package to the CI test matrix and write the README**
 
-In `.github/workflows/ci.yml`, add `- "@coder/dist-release"` to `jobs.test.strategy.matrix.package` after `"@coder/docs-ui"` (the list is sorted; `dist` sorts after `docs`).
+In `.github/workflows/ci.yml`, add `- "@coder/dist-release"` to `jobs.test.strategy.matrix.package` before `"@coder/docs-build"` (the list is sorted; `dist` sorts before `docs`).
 `README.md`: one paragraph saying what the app does, and the CLI usage from Task 4 Step 6 (add the usage line when Task 4 lands).
 
 - [ ] **Step 7: Lint and commit**
