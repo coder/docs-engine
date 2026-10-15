@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { init, parse } from "es-module-lexer";
 import { KIT_NAME, PUBLISHED_PACKAGES, kitTarballName, releaseBaseUrl } from "./config.mjs";
 import { checkEntries, listTarball, readTarballEntry } from "./contents.mjs";
-import { assertCoderDepsAreReleaseUrls, rewriteManifest } from "./manifest.mjs";
+import { assertReleaseDependencies, rewriteManifest } from "./manifest.mjs";
 
 const run = promisify(execFile);
 await init;
@@ -162,7 +162,7 @@ export async function assembleKit({ repoRoot, version, license, workDir }) {
     KIT_SCRIPTS.filter((s) => s in manifest.scripts).map((s) => [s, manifest.scripts[s]]),
   );
   manifest.scripts.build = "next build && node scripts/vendor/relocate-twins.mjs out";
-  assertCoderDepsAreReleaseUrls(manifest, version);
+  assertReleaseDependencies(manifest, version);
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
   await writeFile(path.join(kitDir, "README.md"), kitReadme(version));

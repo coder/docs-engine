@@ -1,4 +1,4 @@
-const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 export function parseReleaseTag(tag) {
   const match = TAG.exec(tag);

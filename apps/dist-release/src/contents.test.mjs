@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
   allowedEntriesFor,
   checkEntries,
+  checkEntryTypes,
   checkPackageEntries,
+  findSourceMapReferences,
   listTarball,
   readTarballEntry,
 } from "./contents.mjs";
@@ -112,6 +114,42 @@ test("reads one entry back out of a tarball, or null when it is absent", async (
   const file = tarballOf({ "package/LICENSE": "Apache License\n" });
   assert.equal(await readTarballEntry(file, "package/LICENSE"), "Apache License\n");
   assert.equal(await readTarballEntry(file, "package/NOTICE"), null);
+});
+
+test("a symlink or hardlink entry fails, naming it", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "contents-"));
+  mkdirSync(path.join(dir, "package", "dist"), { recursive: true });
+  writeFileSync(path.join(dir, "package", "dist", "index.js"), "export {};\n");
+  symlinkSync("/etc/hosts", path.join(dir, "package", "dist", "hosts.js"));
+  linkSync(
+    path.join(dir, "package", "dist", "index.js"),
+    path.join(dir, "package", "dist", "hard.js"),
+  );
+  const file = path.join(dir, "p.tgz");
+  execFileSync("tar", ["-czf", file, "-C", dir, "package"]);
+  const problems = await checkEntryTypes(file);
+  assert.equal(problems.length, 2, problems.join("\n"));
+  assert.ok(problems.some((p) => p.includes("package/dist/hosts.js")));
+  assert.ok(problems.some((p) => p.includes("package/dist/hard.js")));
+  assert.deepEqual(await checkEntryTypes(tarballOf({ "package/dist/index.js": "" })), []);
+});
+
+test("a sourceMappingURL comment fails even with no .map file beside it", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "contents-"));
+  mkdirSync(path.join(dir, "dist", "nested"), { recursive: true });
+  writeFileSync(path.join(dir, "dist", "index.js"), "export {};\n");
+  writeFileSync(
+    path.join(dir, "dist", "nested", "inline.js"),
+    "export {};\n//# sourceMappingURL=data:application/json;base64,e30=\n",
+  );
+  writeFileSync(
+    path.join(dir, "dist", "theme.css"),
+    "a{}\n/*# sourceMappingURL=theme.css.map */\n",
+  );
+  assert.deepEqual((await findSourceMapReferences(dir)).sort(), [
+    "source map reference: dist/nested/inline.js",
+    "source map reference: dist/theme.css",
+  ]);
 });
 
 test("checkEntries takes an explicit allowlist", () => {

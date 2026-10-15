@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { PUBLISHED_PACKAGES } from "./config.mjs";
+import { parseReleaseTag } from "./tag.mjs";
 
 const workflow = readFileSync(
   path.resolve(
@@ -106,4 +108,27 @@ test("the artifact actions share a major version", () => {
 test("gitleaks scans every built file, not only the unpacked tarballs", () => {
   const build = workflow.slice(workflow.indexOf("\n  build:"), workflow.indexOf("\n  publish:"));
   assert.match(build, /gitleaks dir [^\n]*"\$RUNNER_TEMP\/dist-out"/);
+});
+
+test("the workflow's tag check accepts what parseReleaseTag accepts", () => {
+  const check = workflow.match(/^\s*(\[\[ "\$TAG" =~ \S+ \]\])/m)?.[1];
+  assert.ok(check, "the workflow checks the tag's shape");
+  for (const tag of [
+    "v0.1.0",
+    "v10.0.34",
+    "v01.0.0",
+    "v0.01.0",
+    "v0.0.01",
+    "v0.1",
+    "v0.1.0-rc.1",
+  ]) {
+    const { status } = spawnSync("bash", ["-c", check], { env: { ...process.env, TAG: tag } });
+    let parsed = true;
+    try {
+      parseReleaseTag(tag);
+    } catch {
+      parsed = false;
+    }
+    assert.equal(status === 0, parsed, tag);
+  }
 });

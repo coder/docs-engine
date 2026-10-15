@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertCoderDepsAreReleaseUrls, rewriteManifest } from "./manifest.mjs";
+import { assertReleaseDependencies, rewriteManifest } from "./manifest.mjs";
 
 const base = "https://github.com/coder/docs-engine-dist/releases/download/v0.1.0/";
 
@@ -44,7 +44,7 @@ test("an unset license stamps UNLICENSED, and scripts can be kept", () => {
 
 test("a rewritten manifest passes the check", () => {
   const out = rewriteManifest(packed, { version: "0.1.0", license: { spdx: null } });
-  assert.doesNotThrow(() => assertCoderDepsAreReleaseUrls(out, "0.1.0"));
+  assert.doesNotThrow(() => assertReleaseDependencies(out, "0.1.0"));
 });
 
 test("a range, a workspace protocol, another release or a lookalike host fails, naming each", () => {
@@ -59,10 +59,34 @@ test("a range, a workspace protocol, another release or a lookalike host fails, 
     optionalDependencies: { "@coder/docs-build": "https://example.com/coder-docs-build-0.1.0.tgz" },
   };
   assert.throws(
-    () => assertCoderDepsAreReleaseUrls(bad, "0.1.0"),
+    () => assertReleaseDependencies(bad, "0.1.0"),
     (error) =>
       ["@coder/docs-config", "@coder/docs-ui", "@coder/docs-theme", "@coder/docs-build"].every(
         (n) => error.message.includes(n),
       ),
+  );
+});
+
+test("an @coder dependency that is not a published package fails after the rewrite", () => {
+  const out = rewriteManifest(
+    { ...packed, dependencies: { ...packed.dependencies, "@coder/docs-internal": "0.0.0" } },
+    { version: "0.1.0", license: { spdx: null } },
+  );
+  assert.throws(
+    () => assertReleaseDependencies(out, "0.1.0"),
+    /dependencies\.@coder\/docs-internal is not a published package/,
+  );
+});
+
+test("a local protocol fails in any dependency field, whatever the package", () => {
+  const bad = {
+    dependencies: { zod: "catalog:", "@coder/docs-ui": "workspace:*" },
+    peerDependencies: { react: "link:../react" },
+    optionalDependencies: { sharp: "file:../sharp" },
+  };
+  assert.throws(
+    () => assertReleaseDependencies(bad, "0.1.0"),
+    (error) =>
+      ["zod", "@coder/docs-ui", "react", "sharp"].every((n) => error.message.includes(`${n} = `)),
   );
 });
