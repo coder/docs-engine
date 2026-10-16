@@ -114,6 +114,33 @@ html > body[data-scroll-locked] {
   --docs-state-teal-fg: #99f6e4;
 }
 
+/* More contrast pills: off-palette, Tailwind *-900 on *-100 in light and *-100 on *-900 in dark. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]):not(.dark) {
+    --docs-state-sky-fg: #0c4a6e;
+    --docs-state-orange-fg: #7c2d12;
+    --docs-state-red-fg: #7f1d1d;
+    --docs-state-teal-fg: #134e4a;
+  }
+
+  :root:not([data-contrast="standard"]).dark {
+    --docs-state-orange-fg: #ffedd5;
+    --docs-state-red-fg: #fee2e2;
+  }
+}
+
+:root[data-contrast="more"]:not(.dark) {
+  --docs-state-sky-fg: #0c4a6e;
+  --docs-state-orange-fg: #7c2d12;
+  --docs-state-red-fg: #7f1d1d;
+  --docs-state-teal-fg: #134e4a;
+}
+
+:root[data-contrast="more"].dark {
+  --docs-state-orange-fg: #ffedd5;
+  --docs-state-red-fg: #fee2e2;
+}
+
 .docs-state-pill {
   display: inline-block;
   border-radius: 9999px;

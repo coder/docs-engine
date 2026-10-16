@@ -19,6 +19,7 @@
 // archive prefix is the design.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { VERSION_REDIRECTS_KEY } from "@coder/docs-manifest";
 import { versionSegment } from "@coder/docs-manifest/version-segment";
 import { get } from "@vercel/blob";
 import { JSDOM } from "jsdom";
@@ -166,7 +167,11 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
     });
   }
   const expected = new Map(index.files.map((f) => [f.path, f.sha256]));
-  for (const key of [join(pagePrefix, "index.html"), join(assetPrefix, "api/search")]) {
+  for (const key of [
+    join(pagePrefix, "index.html"),
+    join(assetPrefix, "api/search"),
+    VERSION_REDIRECTS_KEY,
+  ]) {
     const want = expected.get(key);
     const bytes = await read(key);
     const got = bytes ? createHash("sha256").update(bytes).digest("hex") : null;

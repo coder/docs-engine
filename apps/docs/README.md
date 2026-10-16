@@ -190,8 +190,9 @@ On the very first publish that previous state is an empty store, which is what r
 
 `publish:verify` is a consistency and liveness gate, not an integrity check.
 A green run proves three things: every object it reads back hashes to exactly what `_publish.json` says was uploaded, this version's build output landed under the asset prefix the plan implies, and, for the mainline, `sitemap.xml` is indexed and lists at least one page.
+The objects it reads back include `_redirects.json`, which the index must list, so a prefix without one fails even when the version has no rules.
 A mainline build that lost `DOCS_SITE_URL` still writes a sitemap, but an empty one, so verify reads it back and fails before the manifest write.
-It reads back a few keys (`_publish.json`, the version root, the search index and the sitemap), not the whole prefix, so it is a spot check rather than a survey.
+It reads back a few keys (`_publish.json`, the version root, the search index, `_redirects.json` and the sitemap), not the whole prefix, so it is a spot check rather than a survey.
 Completeness comes from a different guarantee: `upload.mjs` throws on the first object that fails to upload, and writes `_publish.json` last, so the index existing means every object above it was uploaded.
 It proves nothing about whether the content is trustworthy.
 `_publish.json` is written by the `build` job, which compiles untrusted `coder/coder` sources, so its hashes attest only to what that job built.
@@ -236,6 +237,20 @@ Variables, environment-scoped, for the same reason:
 | `DOCS_UPLOAD_REUSE`                  | Optional; `true` copies unchanged objects (see below).         |
 
 `DOCS_UPLOAD_CONCURRENCY` is a tuning knob, not a precondition: `publish:upload` refuses anything but a whole number of at least 1 and logs the elapsed upload time and the concurrency it ran at, so the way to try `32` or `64` against the archive store's rate limits is to set the variable, dispatch one publish, read the "Upload to the archive" step's timing line, and keep or unset it.
+
+### Version redirects
+
+Each version carries its own redirects, from the `docs/redirects.json` of the exact `coder/coder` commit it is built from.
+The format is the contract `coder/coder` owns: routes relative to the version's docs root, an optional trailing `/*` wildcard, `/` for the docs root, a non-wildcard route with an optional `#fragment`, an allowed `https://` URL, and `permanent` defaulting to `true`.
+The legacy form (`/docs/...` routes and a trailing `:name*` parameter) is accepted during the migration and normalized to the same rules.
+`scripts/version-redirects.mjs` reads and validates the file with `parseVersionRedirectsFile` from `@coder/docs-manifest`.
+`sync-docs.mjs` runs it before the build so an invalid file fails the version early, and `archive-layout.mjs` runs it again and writes the normalized rules to `.archive/_redirects.json` at the archive prefix root, beside `_publish.json`.
+The object is always written: a missing file or an empty array yields `{"version":1,"rules":[]}`, so the router can tell a version with no rules from one published before this existed.
+`_redirects.json` is listed in `_publish.json` and uploaded like any other object, so it is read back and hashed by `publish:verify`.
+One invalid rule fails the whole file, as it does for `apps/router/redirects.json`: the version's build fails, nothing is uploaded, and the previous publish keeps serving.
+The error names the rule; the fix is a commit to `docs/redirects.json` on that branch.
+The router applies the rules on a miss inside that version (`apps/router/README.md`, "Redirects"); the check that a destination exists belongs to `coder/coder`'s CI and to the router's probe, not to the publisher.
+A change to only `docs/redirects.json` changes the docs tree, so reconcile sees the version as behind and republishes it within the hourly cycle.
 
 `DOCS_UPLOAD_REUSE` is also opt-in.
 Every upload writes `_objects.json` beside `_publish.json`, recording the SHA-256 and size of each object as the publish job itself read it; the untrusted `build` job never writes it.
@@ -496,6 +511,8 @@ Unpause the project only after that setting is on `main`, or the next push to `m
 `scripts/a11y-axe.mjs` serves a built `out/` on a local port and runs axe-core with the WCAG 2.0 to 2.2 A and AA tags over the fixture pages, once with the browser in light mode and once in dark.
 The pages are `/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`, and the `/authoring` section, whose pages carry tabs (with labels of several words), fenced code in several languages with comments, wide tables (two of them under one heading), a table with an empty header cell and a ✅/❌ support matrix, every callout type, feature-state pills, a GFM task list, and an image with alt text.
 Two of them, `/` and `/authoring/tables`, are also scanned at a 390px mobile viewport with touch, in both modes, as `mobile-light` and `mobile-dark`.
+Every desktop page is also scanned with the Contrast setting on More, as `more-light` and `more-dark`, with axe's `color-contrast-enhanced` rule on, so More is held to WCAG AAA contrast (7:1 for text).
+The open search dialog is scanned in every mode, and the open display settings popover in the four desktop modes, as `/#search` and `/#settings`.
 
 It fails on any WCAG violation not listed in `.github/a11y-allowlist.json`.
 Each entry is `<owner> axe <mode> <page> <rule>`, where the owner is `pr-<number>` for the open pull request that fixes it, or `tracked-<topic>` for a known failure whose fix has no pull request yet.
@@ -581,6 +598,7 @@ It then asks the new site for each one and reports mismatches grouped by kind:
 | `path-changed`             | The page is served, but under the engine's slug for the file rather than the classic route.                                                                             |
 | `anchor-changed`           | A classic anchor is gone and a near-identical id exists (`reason` says whether a step prefix or punctuation changed).                                                   |
 | `anchor-missing`           | A classic anchor is gone (`reason=tab-label` when the heading became a tab label).                                                                                      |
+| `anchor-user-content`      | A classic raw-HTML anchor (`<a id="x">`) exists only as the sanitizer's `user-content-x`, which a `#x` link does not reach.                                             |
 | `version-url-form`         | A version prefix this site shares with the classic one (`v2.36`, `@v2.36.6`) does not resolve; live mode only.                                                          |
 | `version-url-form-classic` | A classic-only version prefix (`@v2.36`, `@release%2F2.36`, `@release/2.36`), which the router redirects to `v2.36`, does not resolve; live mode only.                  |
 | `redirect-target-missing`  | A redirect chain ends at a page the new site does not serve.                                                                                                            |

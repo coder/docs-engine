@@ -1,3 +1,4 @@
+import { coderSanitizeSchema } from "@coder/docs-transforms";
 import { VERSION_SIGIL, versionSegment } from "@coder/docs-manifest/version-segment";
 import rehypeRaw from "rehype-raw";
 import rehypeSlug from "rehype-slug";
@@ -103,37 +104,44 @@ export function pageIds(html) {
 
 const looseId = (id) => id.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+const CLOBBER_PREFIX = coderSanitizeSchema.clobberPrefix ?? "user-content-";
+
 /**
- * Classic anchors the new page lacks, each with the likeliest cause: a site id
- * that differs only in punctuation, one that drops a "Step N" or "N." prefix,
- * or a heading turned into a tab label (which carries no heading id).
+ * Classic anchors the new page lacks, each with its mismatch kind and the
+ * likeliest cause: a raw-HTML anchor the sanitizer prefixed
+ * (`anchor-user-content`), a site id that differs only in punctuation or drops
+ * a "Step N" or "N." prefix (`anchor-changed`), or a heading turned into a tab
+ * label (`anchor-missing`, `reason=tab-label`).
  *
  * @param {readonly string[]} classicIds
  * @param {Set<string>} siteIds
- * @returns {Array<{ anchor: string; renamedTo?: string; reason?: string }>}
+ * @returns {Array<{ anchor: string; kind: string; renamedTo?: string; reason?: string }>}
  */
 export function compareAnchors(classicIds, siteIds) {
   const byLoose = new Map();
   for (const id of siteIds) if (!byLoose.has(looseId(id))) byLoose.set(looseId(id), id);
   const tabValues = new Set(
     [...siteIds].flatMap((id) => {
-      const match = /-content-(.+)$/.exec(id);
+      const match = id.startsWith(CLOBBER_PREFIX) ? null : /-content-(.+)$/.exec(id);
       return match ? [match[1]] : [];
     }),
   );
   return classicIds
     .filter((id) => !siteIds.has(id))
     .map((anchor) => {
+      const prefixed = `${CLOBBER_PREFIX}${anchor}`;
+      if (siteIds.has(prefixed))
+        return { anchor, kind: "anchor-user-content", renamedTo: prefixed };
       const unnumbered = anchor.replace(/^(?:step-)?\d+-/, "");
       if (unnumbered !== anchor && siteIds.has(unnumbered)) {
-        return { anchor, renamedTo: unnumbered, reason: "step-prefix" };
+        return { anchor, kind: "anchor-changed", renamedTo: unnumbered, reason: "step-prefix" };
       }
       const renamedTo = byLoose.get(looseId(anchor));
-      if (renamedTo) return { anchor, renamedTo, reason: "punctuation" };
+      if (renamedTo) return { anchor, kind: "anchor-changed", renamedTo, reason: "punctuation" };
       if (tabValues.has(anchor) || tabValues.has(anchor.replace(/-\d+$/, ""))) {
-        return { anchor, reason: "tab-label" };
+        return { anchor, kind: "anchor-missing", reason: "tab-label" };
       }
-      return { anchor };
+      return { anchor, kind: "anchor-missing" };
     });
 }
 

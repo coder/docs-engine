@@ -261,11 +261,12 @@ test("a miss inside a known version is answered with that version's own not-foun
     assert.equal(response.headers.has("etag"), false, path);
     assert.equal(await response.text(), "<html>2.36 not found</html>", path);
   }
-  // The unsafe segment never asked the store for the page itself; both
-  // misses read the version's not-found object, and neither needed the
-  // mainline's.
+  // The unsafe segment never asked the store for the page itself or for the
+  // version's redirects; both misses read the version's not-found object, and
+  // neither needed the mainline's.
   assert.deepEqual(calls, [
     `${PREFIX}/@2.36/nope/index.html`,
+    `${PREFIX}/_redirects.json`,
     `${PREFIX}/_not-found/index.html`,
     `${PREFIX}/_not-found/index.html`,
   ]);
@@ -282,6 +283,7 @@ test("an unknown version and a miss on the mainline are answered with the mainli
   assert.deepEqual(calls, [
     `${MAINLINE_PREFIX}/_not-found/index.html`,
     `${MAINLINE_PREFIX}/nope/index.html`,
+    `${MAINLINE_PREFIX}/_redirects.json`,
     `${MAINLINE_PREFIX}/_not-found/index.html`,
     `${MAINLINE_PREFIX}/nope/index.html`,
     `${MAINLINE_PREFIX}/_not-found/index.html`,
@@ -310,6 +312,7 @@ test("a version whose archive has no not-found page falls back to the mainline's
   assert.equal(await response.text(), "<html>mainline not found</html>");
   assert.deepEqual(calls, [
     `${PREFIX}/@2.36/nope/index.html`,
+    `${PREFIX}/_redirects.json`,
     `${PREFIX}/_not-found/index.html`,
     `${MAINLINE_PREFIX}/_not-found/index.html`,
   ]);
@@ -330,6 +333,7 @@ test("the plain 404 remains when no archive carries a not-found page", async () 
   assert.deepEqual(calls, [
     `${MAINLINE_PREFIX}/_not-found/index.html`,
     `${PREFIX}/@2.36/nope/index.html`,
+    `${PREFIX}/_redirects.json`,
     `${PREFIX}/_not-found/index.html`,
     `${MAINLINE_PREFIX}/_not-found/index.html`,
     `${PREFIX}/_not-found/index.html`,
@@ -351,7 +355,7 @@ test("a store failure while reading the not-found page degrades to the plain 404
   const response = await handler(new Request("https://docs.example/@2.36/nope/"));
   assert.equal(response.status, 404);
   assert.match(await response.text(), /Version not found/);
-  assert.equal(reads, 3);
+  assert.equal(reads, 4);
 });
 
 test("an item that still names a Vercel deployment is unpublished, never fetched", async () => {
@@ -435,6 +439,7 @@ test("under a base path, the site lives beneath it and the literal root is the p
   assert.deepEqual(calls, [
     `${PREFIX}/beta-docs/@2.36/admin/index.html`,
     `${PREFIX}/beta-docs/@2.36/nope/index.html`,
+    `${PREFIX}/_redirects.json`,
     `${PREFIX}/beta-docs/_not-found/index.html`,
     `${MAINLINE_PREFIX}/beta-docs/_not-found/index.html`,
     `${MAINLINE_PREFIX}/beta-docs/_not-found/index.html`,
@@ -449,7 +454,7 @@ test("under a base path, the site lives beneath it and the literal root is the p
   assert.equal((await slashed.json()).schemaVersion, 1);
   const favicon = await based(new Request("https://docs.example/beta-docs/FAVICON.ico"));
   assert.equal(favicon.status, 404);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
 });
 
 test("under a base path, /releases.json goes to the releases handler, not the archive", async () => {

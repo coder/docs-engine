@@ -25,8 +25,13 @@ export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables"];
 export const SEARCH_PAGE = "/";
 export const SEARCH_QUERY = "code";
 export const SEARCH_LABEL = `${SEARCH_PAGE}#search`;
+// The display settings popover, scanned open on the search page.
+export const SETTINGS_LABEL = `${SEARCH_PAGE}#settings`;
 export const MODES = ["light", "dark"];
 export const MOBILE_MODES = MODES.map((mode) => `mobile-${mode}`);
+// The More contrast setting, held to WCAG AAA contrast.
+export const MORE_MODES = MODES.map((mode) => `more-${mode}`);
+const AAA_CONTRAST_RULE = "color-contrast-enhanced";
 export const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
 export function parseArgs(argv) {
@@ -70,11 +75,22 @@ export const violationId = (mode, page, rule) => `axe ${mode} ${page} ${rule}`;
 
 export const idOf = (v) => violationId(v.mode, v.page, v.rule);
 
-export const colorSchemeOf = (mode) => mode.replace(/^mobile-/, "");
+export const colorSchemeOf = (mode) => mode.replace(/^(?:mobile|more)-/, "");
+
+export const contrastOf = (mode) => (MORE_MODES.includes(mode) ? "more" : undefined);
+
+export function axeOptions(mode) {
+  return {
+    runOnly: { type: "tag", values: [...WCAG_TAGS, ...BEST_PRACTICE_TAGS] },
+    rules: contrastOf(mode) ? { [AAA_CONTRAST_RULE]: { enabled: true } } : undefined,
+  };
+}
 
 export function splitBestPractice(violations) {
   const isWcag = (v) =>
-    ENFORCED_BEST_PRACTICE_RULES.includes(v.rule) || v.tags.some((tag) => WCAG_TAGS.includes(tag));
+    ENFORCED_BEST_PRACTICE_RULES.includes(v.rule) ||
+    v.rule === AAA_CONTRAST_RULE ||
+    v.tags.some((tag) => WCAG_TAGS.includes(tag));
   return {
     wcag: violations.filter(isWcag),
     bestPractice: violations.filter((v) => !isWcag(v)),

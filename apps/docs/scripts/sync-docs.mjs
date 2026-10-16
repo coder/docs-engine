@@ -29,6 +29,7 @@ import {
   releaseSchedulePath,
   slugManifestPath,
 } from "./sync-helpers.mjs";
+import { readVersionRedirects } from "./version-redirects.mjs";
 
 const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -80,6 +81,8 @@ if (single) {
       "single-version mode (DOCS_VERSION_ID) needs DOCS_ROOT, the docs/ tree to sync",
     );
   }
+  // Fail before the build, not after it, when this commit's redirects are invalid.
+  await readVersionRedirects(docsRoot);
   provider = createLocalTreeProvider({ docsRoot, version: single });
   console.log(`[sync] corpus: local tree at ${docsRoot} as version ${single.id} (${single.ref})`);
 } else {

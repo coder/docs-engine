@@ -136,6 +136,9 @@ jobs:
         working-directory: engine
         env:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
+          # Read-only: the release schedule is public, and the job's own token
+          # only lifts the anonymous rate limit for the sync's GitHub fetch.
+          DOCS_GITHUB_TOKEN: ${{ github.token }}
         run: pnpm turbo run build --filter=@coder/offlinedocs
 
       - name: Lay the export out for the Build Output API

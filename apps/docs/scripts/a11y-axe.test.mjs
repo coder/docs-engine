@@ -6,12 +6,16 @@ import { test } from "node:test";
 import {
   DEFAULT_MOBILE_PAGES,
   DEFAULT_PAGES,
+  MORE_MODES,
   SEARCH_LABEL,
   SEARCH_PAGE,
   SEARCH_QUERY,
+  SETTINGS_LABEL,
   WCAG_TAGS,
   applyAllowlist,
+  axeOptions,
   colorSchemeOf,
+  contrastOf,
   idOf,
   parseArgs,
   resolveStaticFile,
@@ -152,4 +156,37 @@ test("the search dialog scan names a default page and gets its own allowlist lab
     DEFAULT_PAGES,
   );
   assert.equal(failures.length, 1);
+});
+
+test("More contrast modes scan both color schemes with the AAA contrast rule enabled", () => {
+  assert.deepEqual(MORE_MODES, ["more-light", "more-dark"]);
+  assert.deepEqual(MORE_MODES.map(colorSchemeOf), ["light", "dark"]);
+  assert.deepEqual(MORE_MODES.map(contrastOf), ["more", "more"]);
+  assert.equal(contrastOf("light"), undefined);
+  assert.equal(contrastOf("mobile-dark"), undefined);
+  assert.deepEqual(axeOptions("more-dark").rules, { "color-contrast-enhanced": { enabled: true } });
+  assert.equal(axeOptions("dark").rules, undefined);
+  assert.deepEqual(axeOptions("light").runOnly, axeOptions("more-light").runOnly);
+});
+
+test("splitBestPractice fails the AAA contrast rule", () => {
+  const { wcag } = splitBestPractice([
+    { rule: "color-contrast-enhanced", tags: ["cat.color", "wcag2aaa", "wcag146"] },
+  ]);
+  assert.deepEqual(
+    wcag.map((v) => v.rule),
+    ["color-contrast-enhanced"],
+  );
+});
+
+test("the display settings scan gets its own label and More entries are checked against the desktop pages", () => {
+  assert.notEqual(SETTINGS_LABEL, SEARCH_LABEL);
+  assert.ok(SETTINGS_LABEL.startsWith(SEARCH_PAGE));
+  const { stale } = applyAllowlist(
+    [],
+    ["tracked-x axe more-dark /tabs color-contrast-enhanced"],
+    ["/tabs"],
+    ["/"],
+  );
+  assert.deepEqual(stale, ["tracked-x axe more-dark /tabs color-contrast-enhanced"]);
 });
