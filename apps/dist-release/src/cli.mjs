@@ -22,15 +22,14 @@ if (positionals[0] !== "build" || !values.tag || !values.out) {
   console.error("usage: cli.mjs build --tag vX.Y.Z --out <dir> [--release]");
   process.exit(2);
 }
-let license;
+let license, version;
 try {
   license = licenseFor({ release: values.release, configured: LICENSE });
+  version = parseReleaseTag(values.tag);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
 }
-
-const version = parseReleaseTag(values.tag);
 const outDir = path.resolve(values.out);
 await mkdir(outDir, { recursive: true });
 if ((await readdir(outDir)).length) {

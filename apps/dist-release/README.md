@@ -11,9 +11,12 @@ The license stays unset until Legal decides it, and the release step refuses to 
 A dry run stamps every manifest `UNLICENSED` and replaces each `LICENSE` with a notice that the build is not a release.
 `--release` does the same but stamps the configured license id into each manifest and writes the configured license text as each `LICENSE`, and it refuses to run until both are set.
 
-The build deletes each published package's `dist/` and rebuilds it without source maps, so a tarball holds only what that build produced.
-Each tarball is repacked with `pnpm pack`, which fixes owners, timestamps and entry order, so rebuilding the same tag reproduces the hashes in `SHA256SUMS`.
+The build deletes each published package's `dist/` in this checkout and rebuilds it without source maps, so a tarball holds only what that build produced; rebuild with maps afterwards if you need them, and don't run it under `pnpm dev`.
+The tests never touch `packages/*/dist`: they pack throwaway workspaces under the system temporary directory.
+Each tarball is repacked with `pnpm pack`, which fixes owners, timestamps and entry order, and the dependency fields are sorted, so rebuilding the same tag with the same Node, pnpm and gzip reproduces the hashes in `SHA256SUMS`.
+Bytes such as gzip's OS field differ between toolchains, so the release workflow's runner is the only builder whose hashes count.
 
 Each package tarball may hold only `package.json`, `README.md`, `LICENSE` and the paths that `PACKAGE_ALLOW` in `src/config.mjs` names for that package, whatever the package's own `files` field says.
 TypeScript source files other than declarations fail the pack wherever they are, as do `.map` files, `sourceMappingURL` comments, and entries that are not regular files or directories.
-The tarball's own `package.json` is read back and must be private, with every `@coder` dependency a published package pinned to this release's URL and no `workspace:`, `catalog:`, `file:` or `link:` specifier left.
+The tarball's own `package.json` is read back and must be private, with this release's version and license, every `@coder` dependency a published package pinned to this release's URL, and every other dependency a plain registry range or tag.
+A `workspace:`, `catalog:`, `file:`, `link:` or `npm:` specifier, a git or GitHub spec, a URL or a path fails the pack.

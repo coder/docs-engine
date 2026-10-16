@@ -157,3 +157,25 @@ test("checkEntries takes an explicit allowlist", () => {
     "not in the allowlist: kit/x",
   ]);
 });
+
+test("a .. segment or an upper-case .map fails even under an allowed directory", () => {
+  assert.deepEqual(
+    checkPackageEntries("docs-ui", [
+      "package/dist/../../../etc/x.js",
+      "package/dist/..",
+      "package/dist/a.js.MAP",
+      "package/dist/a.d.ts.Map",
+      "package/dist/b.TS",
+    ]),
+    [
+      "path with a .. segment: package/dist/../../../etc/x.js",
+      "path with a .. segment: package/dist/..",
+      "source map: package/dist/a.js.MAP",
+      "source map: package/dist/a.d.ts.Map",
+      "TypeScript source: package/dist/b.TS",
+    ],
+  );
+  assert.deepEqual(checkEntries(["kit/app/../../x"], ["kit/app/"]), [
+    "path with a .. segment: kit/app/../../x",
+  ]);
+});

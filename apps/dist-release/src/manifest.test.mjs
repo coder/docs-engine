@@ -90,3 +90,44 @@ test("a local protocol fails in any dependency field, whatever the package", () 
       ["zod", "@coder/docs-ui", "react", "sharp"].every((n) => error.message.includes(`${n} = `)),
   );
 });
+
+test("dependency keys come out sorted, whatever order pnpm pack left them in", () => {
+  const rewrite = (dependencies) =>
+    JSON.stringify(
+      rewriteManifest({ ...packed, dependencies }, { version: "0.1.0", license: { spdx: null } }),
+    );
+  const forward = { "@coder/docs-config": "0.0.0", "@coder/docs-ui": "0.0.0", zod: "4.4.3" };
+  const reversed = { zod: "4.4.3", "@coder/docs-ui": "0.0.0", "@coder/docs-config": "0.0.0" };
+  assert.equal(rewrite(reversed), rewrite(forward));
+  assert.deepEqual(Object.keys(JSON.parse(rewrite(reversed)).dependencies), [
+    "@coder/docs-config",
+    "@coder/docs-ui",
+    "zod",
+  ]);
+});
+
+test("an npm alias, a git or GitHub spec, a URL or a path fails for any package", () => {
+  const specs = {
+    cfg: "npm:@coder/docs-config@^0.1.0",
+    lodash: "npm:lodash@4",
+    a: "github:coder/docs-engine",
+    b: "git+https://github.com/coder/docs-engine.git",
+    c: "git://github.com/coder/docs-engine.git",
+    d: "coder/docs-engine",
+    e: "https://example.com/e.tgz",
+    f: "../f",
+  };
+  assert.throws(
+    () => assertReleaseDependencies({ dependencies: specs }, "0.1.0"),
+    (error) =>
+      Object.keys(specs).every((n) =>
+        error.message.includes(`dependencies.${n} = ${JSON.stringify(specs[n])}`),
+      ),
+  );
+  assert.doesNotThrow(() =>
+    assertReleaseDependencies(
+      { dependencies: { a: "4.4.3", b: "^19.0.0", c: ">=1 <2 || 3.x", d: "latest", e: "*" } },
+      "0.1.0",
+    ),
+  );
+});
