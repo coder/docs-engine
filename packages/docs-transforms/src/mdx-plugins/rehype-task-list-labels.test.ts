@@ -80,3 +80,22 @@ test("a loose task item's checkbox is labelled inside its paragraph", () => {
 test("checkboxes outside task items are left alone", () => {
   assert.equal(findAll(render([element("p", [checkbox(), text(" stray")])]), "label").length, 0);
 });
+
+test("the label holds only phrasing content, stopping at any block or MDX flow node", () => {
+  const callout: HastNode = {
+    type: "mdxJsxFlowElement",
+    name: "Callout",
+    children: [text("note")],
+  };
+  const tree = render([
+    element("ul", [
+      task([checkbox(), text(" Check "), element("a", [text("this")]), callout, text(" after")]),
+      task([checkbox(), text(" Terms"), element("dl", [element("dt", [text("Term")])])]),
+    ]),
+  ]);
+  const [first, second] = findAll(tree, "label");
+  assert.equal(textOf(first).trim(), "Check this");
+  assert.equal(findAll(first as HastNode, "a").length, 1);
+  assert.equal(textOf(second).trim(), "Terms");
+  assert.equal(findAll(second as HastNode, "dl").length, 0);
+});

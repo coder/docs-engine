@@ -1108,3 +1108,15 @@ test("e2e: a GFM task item's checkbox is wrapped in a label with the item's text
   assert.equal(collectText(labels[0]).trim(), "POST /chats creates a chat");
   assert.equal(collectText(labels[1]).trim(), "Done");
 });
+
+test("e2e: a task item's label stops before a callout or other block nested under it", async () => {
+  const tree = await renderMd(
+    "- [ ] Check this\n  > [!NOTE]\n  > Read the note.\n- [ ] Define terms\n  <dl><dt>Term</dt><dd>Meaning</dd></dl>\n",
+  );
+  const labels = findAll(tree, "label");
+  assert.equal(labels.length, 2);
+  assert.equal(collectText(labels[0]).trim(), "Check this");
+  assert.equal(findAll(labels[0], "Callout").length, 0);
+  assert.equal(collectText(labels[1]).trim(), "Define terms");
+  assert.equal(findAll(labels[1], "dl").length, 0);
+});

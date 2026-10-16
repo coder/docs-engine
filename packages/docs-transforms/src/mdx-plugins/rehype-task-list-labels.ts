@@ -3,24 +3,44 @@
 
 import type { HastNode } from "./rehype-sanitize-coder-docs.js";
 
-const BLOCK_TAGS = new Set([
-  "ul",
-  "ol",
-  "p",
-  "div",
-  "pre",
-  "blockquote",
-  "table",
-  "details",
-  "figure",
-  "hr",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
+// HTML phrasing content, less the labelable and label elements a <label> must not contain.
+const PHRASING_TAGS = new Set([
+  "a",
+  "abbr",
+  "b",
+  "bdi",
+  "bdo",
+  "br",
+  "cite",
+  "code",
+  "data",
+  "del",
+  "dfn",
+  "em",
+  "i",
+  "img",
+  "ins",
+  "kbd",
+  "mark",
+  "q",
+  "s",
+  "samp",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "u",
+  "var",
+  "wbr",
 ]);
+
+const isPhrasing = (node: HastNode | undefined): boolean =>
+  node?.type === "text" ||
+  node?.type === "comment" ||
+  node?.type === "mdxJsxTextElement" ||
+  (node?.type === "element" && PHRASING_TAGS.has(node.tagName ?? ""));
 
 const isElement = (node: HastNode | undefined, tagName: string): boolean =>
   node?.type === "element" && node.tagName === tagName;
@@ -42,11 +62,7 @@ function labelIn(parent: HastNode): boolean {
   const start = firstElementIndex(children);
   if (start === -1 || !isCheckbox(children[start])) return false;
   let end = start + 1;
-  while (end < children.length) {
-    const child = children[end];
-    if (child?.type === "element" && BLOCK_TAGS.has(child.tagName ?? "")) break;
-    end++;
-  }
+  while (isPhrasing(children[end])) end++;
   const label: HastNode = {
     type: "element",
     tagName: "label",
