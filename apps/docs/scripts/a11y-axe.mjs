@@ -75,6 +75,7 @@ async function scan({ browser, base, page: pagePath, mode, axeSource, search, se
     ? { viewport: MOBILE_VIEWPORT, isMobile: true, hasTouch: true, deviceScaleFactor: 3 }
     : {};
   const context = await browser.newContext({ colorScheme: scheme, bypassCSP: true, ...mobile });
+  // The key is DISPLAY_PREFERENCES.contrast.storageKey in docs-next; the data-contrast check below catches a drift.
   if (contrast)
     await context.addInitScript((value) => localStorage.setItem("docs-contrast", value), contrast);
   try {

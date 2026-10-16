@@ -97,12 +97,54 @@ test("parseCodeOverrides maps each forced More code color to its replacement", (
 :root[data-contrast="more"] :is([style*="--shiki-light:#66707B" i], [style*="--shiki-light: #66707B" i]) {
   --shiki-light: #3f4750 !important;
 }
-:root[data-contrast="more"] [style*="--shiki-dark:#8B949E" i] { --shiki-dark: #BDC4CC !important; }
+:root[data-contrast="more"] :is([style*="--shiki-dark:#8B949E" i], [style*="--shiki-dark: #8B949E" i]) { --shiki-dark: #BDC4CC !important; }
 .shiki [style*="--shiki-dark:#FF7B72" i] { --shiki-dark: #fff !important; }`;
   assert.deepEqual(parseCodeOverrides(css), {
     light: { "#66707b": "#3f4750" },
     dark: { "#8b949e": "#bdc4cc" },
   });
+});
+
+test("parseCodeOverrides throws unless an override covers both spellings of one color", () => {
+  const rule = (a, b) =>
+    `:root[data-contrast="more"] :is([style*="--shiki-light:${a}" i], [style*="--shiki-light: ${b}" i]) { --shiki-light: #3f4750 !important; }`;
+  assert.throws(() => parseCodeOverrides(rule("#66707b", "#66707c")), /both its spaced/);
+  assert.throws(
+    () =>
+      parseCodeOverrides(
+        `:root[data-contrast="more"] [style*="--shiki-light:#66707b" i] { --shiki-light: #3f4750 !important; }`,
+      ),
+    /both its spaced/,
+  );
+  assert.doesNotThrow(() => parseCodeOverrides(rule("#66707b", "#66707B")));
+});
+
+test("parsePalettes applies a plain More block to both modes, under the mode-scoped blocks", () => {
+  const css = `:root { --color-fd-ring: #00f; --color-fd-primary: #00f; }
+.dark { --color-fd-ring: #9cf; --color-fd-primary: #9cf; }
+:root[data-contrast="more"] { --color-fd-ring: hsl(0 0% 90%); --color-fd-primary: #111; }
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) { --color-fd-ring: hsl(0 0% 90%); }
+}
+:root[data-contrast="more"].dark { --color-fd-primary: #eee; }`;
+  const { more } = parsePalettes(css);
+  assert.deepEqual(more.light, { ring: "hsl(0 0% 90%)", primary: "#111" });
+  assert.deepEqual(more.dark, { ring: "hsl(0 0% 90%)", primary: "#eee" });
+});
+
+test("a plain More block that drops the ring under 3:1 fails the check", () => {
+  const css = `${themeCss}\n:root[data-contrast="more"] { --color-fd-ring: hsl(0 0% 90%); }`;
+  const ring = checkPairs(parsePalettes(css).more, PAIRS, "more").find(
+    (r) => r.mode === "light" && r.name === "focus ring",
+  );
+  assert.equal(ring.aaaPass, false);
+});
+
+test("parsePalettes throws on a More rule that sets tokens under a selector it can't place", () => {
+  const css = `:root { --color-fd-ring: #00f; }
+.dark { --color-fd-ring: #9cf; }
+:root[data-contrast="more"] body { --color-fd-ring: #eee; }`;
+  assert.throws(() => parsePalettes(css), /sets theme tokens/);
 });
 
 test("checkCodeTokens measures a More override's replacement, not the theme color", () => {
@@ -286,6 +328,7 @@ test("formatResult prints both ratios' verdicts on one line", () => {
     formatResult({ ...r, pass: false }, { level: "aa", known: true }),
     /^known .* AA known/,
   );
+  assert.match(formatResult({ ...r, pass: false }, { level: "aaa", known: true }), /^FAIL /);
   assert.equal(
     formatResult({ ...r, palette: "more" }, { level: "aa", known: false }),
     "FAIL  more light  4.54:1  AA pass (4.5)  AAA fail (7)  muted text [#767676 on #fff]",

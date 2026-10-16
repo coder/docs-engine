@@ -114,6 +114,7 @@ html > body[data-scroll-locked] {
   --docs-state-teal-fg: #99f6e4;
 }
 
+/* More contrast pills: off-palette, Tailwind *-900 on *-100 in light and *-100 on *-900 in dark. */
 @media (prefers-contrast: more) {
   :root:not([data-contrast="standard"]):not(.dark) {
     --docs-state-sky-fg: #0c4a6e;

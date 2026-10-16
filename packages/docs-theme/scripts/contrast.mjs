@@ -94,26 +94,58 @@ export function parseThemeTokens(css) {
 
 const MORE = ':root[data-contrast="more"]';
 
+const TOKEN = /^--(?:color-fd-|docs-(?=state-))([\w-]+)$/;
+
+// Cascade order: a plain More block applies to both modes, and the mode-scoped blocks beat it.
+const MORE_LAYERS = [
+  [MORE, ["light", "dark"]],
+  [`${MORE}:not(.dark)`, ["light"]],
+  [`${MORE}.dark`, ["dark"]],
+];
+
 // The More palette is the standard one with the forced More overrides on top; the media twins must match them.
 export function parsePalettes(css) {
   const standard = parseThemeTokens(css);
-  return {
-    standard,
-    more: {
-      light: { ...standard.light, ...blockTokens(css, `${MORE}:not(.dark)`) },
-      dark: { ...standard.dark, ...blockTokens(css, `${MORE}.dark`) },
-    },
-  };
+  const layers = new Map(MORE_LAYERS.map(([selector]) => [selector, {}]));
+  postcss.parse(css).walkRules((rule) => {
+    if (rule.parent.type !== "root" || !rule.selector.startsWith(MORE)) return;
+    const tokens = {};
+    rule.walkDecls(TOKEN, (decl) => {
+      tokens[decl.prop.match(TOKEN)[1]] = decl.value.trim();
+    });
+    if (Object.keys(tokens).length === 0) return;
+    const layer = layers.get(rule.selector.replace(/\s+/g, " ").trim());
+    if (!layer)
+      throw new Error(
+        `${rule.selector} sets theme tokens, but the contrast check reads only ${[...layers.keys()].join(", ")}`,
+      );
+    Object.assign(layer, tokens);
+  });
+  const more = (mode) =>
+    Object.assign(
+      { ...standard[mode] },
+      ...MORE_LAYERS.filter(([, modes]) => modes.includes(mode)).map(([s]) => layers.get(s)),
+    );
+  return { standard, more: { light: more("light"), dark: more("dark") } };
 }
 
+// Shiki writes `--shiki-light:#abc` on the server and `--shiki-light: #abc` after client navigation.
 export function parseCodeOverrides(css) {
   const overrides = { light: {}, dark: {} };
   postcss.parse(css).walkRules((rule) => {
     if (rule.parent.type !== "root" || !rule.selector.startsWith(MORE)) return;
     rule.walkDecls(/^--shiki-(light|dark)$/, (decl) => {
       const mode = decl.prop.slice("--shiki-".length);
-      const from = rule.selector.match(new RegExp(`--shiki-${mode}:\\s?(#[0-9a-f]{6})`, "i"));
-      if (from) overrides[mode][from[1].toLowerCase()] = decl.value.toLowerCase();
+      const found = [
+        ...rule.selector.matchAll(new RegExp(`--shiki-${mode}:( ?)(#[0-9a-f]{6})`, "gi")),
+      ];
+      const colors = new Set(found.map((m) => m[2].toLowerCase()));
+      const spellings = new Set(found.map((m) => m[1]));
+      if (colors.size !== 1 || spellings.size !== 2)
+        throw new Error(
+          `${rule.selector} must match one --shiki-${mode} color in both its spaced and unspaced forms`,
+        );
+      overrides[mode][[...colors][0]] = decl.value.toLowerCase();
     });
   });
   return overrides;
@@ -248,7 +280,8 @@ export function formatResult(r, { level, known }) {
   const aa = r.pass ? "pass" : known ? "known" : "fail";
   const aaa = r.aaaPass ? "pass" : "fail";
   const ok = level === "aaa" ? r.aaaPass : meetsTarget(r);
-  const mark = ok ? "ok   " : known ? "known" : "FAIL ";
+  // --level aaa --enforce fails on every AAA miss, allowlisted or not, so nothing is "known" there.
+  const mark = ok ? "ok   " : known && level === "aa" ? "known" : "FAIL ";
   const detail = r.scopes ? ` (${r.scopes.slice(0, 3).join(", ")})` : ` [${r.fg} on ${r.bg}]`;
   const mode = r.palette === "more" ? `more ${r.mode}` : r.mode;
   return `${mark} ${mode.padEnd(10)} ${r.ratio.toFixed(2).padStart(5)}:1  AA ${aa} (${r.min})  AAA ${aaa} (${r.aaaMin})  ${r.name}${detail}`;

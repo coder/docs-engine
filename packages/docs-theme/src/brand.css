@@ -90,6 +90,7 @@
 }
 
 /* More contrast: every text token reaches 7:1 on the surfaces it is drawn on. */
+/* Off-palette: the brand has no shades dark or light enough, so these sit near Tailwind blue-800, zinc-700 and zinc-300. */
 @media (prefers-contrast: more) {
   :root:not([data-contrast="standard"]):not(.dark) {
     --color-fd-muted-foreground: hsl(240 5% 26%);
