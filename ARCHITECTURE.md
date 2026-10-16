@@ -7,7 +7,7 @@ Refer to the package READMEs for per-package detail.
 
 Documentation content lives in [`coder/coder`](https://github.com/coder/coder) under `docs/`.
 This repository is the engine that renders that content: the sync, the remark/rehype transforms, the theme, the UI components, and the Next.js adapter.
-The engine is implemented as seven `@coder/*` packages in a pnpm + Turborepo monorepo.
+The engine is implemented as eight `@coder/*` packages in a pnpm + Turborepo monorepo.
 The engine holds no content of its own, and nothing here is published to npm; compiled releases go only to `coder/docs-engine-dist` (see [Public releases](#public-releases-2026-10-08)).
 
 ## Package graph
