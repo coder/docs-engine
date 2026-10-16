@@ -7,8 +7,8 @@ Refer to the package READMEs for per-package detail.
 
 Documentation content lives in [`coder/coder`](https://github.com/coder/coder) under `docs/`.
 This repository is the engine that renders that content: the sync, the remark/rehype transforms, the theme, the UI components, and the Next.js adapter.
-The engine is implemented as seven `@coder/*` packages in a pnpm + Turborepo monorepo.
-The engine holds no content of its own, and because the repository license is still being finalized, nothing here is published to npm yet.
+The engine is implemented as eight `@coder/*` packages in a pnpm + Turborepo monorepo.
+The engine holds no content of its own, and nothing here is published to npm; compiled releases go only to `coder/docs-engine-dist` (see [Public releases](#public-releases-2026-10-08)).
 
 ## Package graph
 
@@ -203,6 +203,13 @@ The Releases page's release schedule is data, not content: coder/coder authors a
 The sync fetches the schedule once per build (`writeReleaseSchedule` in `@coder/docs-build`), a publish fails if it cannot, and `remarkReleasesTable` rewrites the marker into `ReleasesTable`, whose children carry the same rows as a Markdown table for search and the Markdown twin.
 A tag build is never rebuilt, so on the public site `ReleasesTable` refreshes from the router's `/releases.json`, which fetches GitHub at most once an hour per isolate; the offline export keeps its build-time table.
 Older refs carry a static table between `RELEASE_CALENDAR_START/END` comments; the sync strips comments, so `rewriteLegacyReleaseCalendar` turns that region into the marker first, line for line.
+
+### Public releases (2026-10-08)
+
+The compiled `@coder/*` packages are published only as GitHub release assets on the public repository `coder/docs-engine-dist`, never to the npm registry, and the source stays in this private repository.
+`apps/dist-release` packs them: every packed manifest keeps `"private": true`, so an accidental `npm publish` is refused.
+Each `@coder/*` dependency in a packed manifest is pinned to the exact URL of the same release's asset, never a version range, so pnpm never looks for an `@coder/docs-*` name on the registry.
+The design and Security's requirements are in `docs/superpowers/specs/2026-09-30-public-dist-releases-design.md`.
 
 ## Open decisions
 

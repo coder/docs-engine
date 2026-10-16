@@ -114,6 +114,7 @@ jobs:
       fail-fast: false
       matrix:
         package:
+          - "@coder/dist-release"
           - "@coder/docs-build"
           - "@coder/docs-config"
           - "@coder/docs-manifest"
