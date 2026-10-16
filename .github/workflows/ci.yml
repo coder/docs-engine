@@ -69,6 +69,11 @@ jobs:
       - name: Build packages
         run: pnpm turbo run build --filter=@coder/docs-site^...
       - name: Single-version e2e (apps/docs)
+        env:
+          # Read-only: the release schedule is public, and the job's own token
+          # only lifts the anonymous rate limit the sync's GitHub fetch shares
+          # with every other runner.
+          DOCS_GITHUB_TOKEN: ${{ github.token }}
         run: pnpm --filter @coder/docs-site test:e2e:single
 
   a11y:
@@ -94,6 +99,9 @@ jobs:
       - name: Keyboard and focus checks (apps/docs)
         if: ${{ !cancelled() }}
         run: pnpm --filter @coder/docs-site a11y:keyboard
+      - name: Raw-anchor fragments in a browser (apps/docs)
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @coder/docs-site test:e2e:anchors
 
   # One runner per package. Running the tsx-loaded suites side by side on one
   # machine starves them of CPU and they fail whole-file, which is why the

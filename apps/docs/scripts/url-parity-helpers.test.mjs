@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  anchorResolves,
   applyApprovals,
   classicAnchorIds,
   classicRoute,
@@ -9,6 +10,7 @@ import {
   destinationSamples,
   followRedirects,
   groupByKind,
+  INFO_KINDS,
   manifestPages,
   pageIds,
   parseClassicDocsPath,
@@ -89,6 +91,17 @@ test("pageIds collects every element id on a page", () => {
   assert.deepEqual([...pageIds(html)].toSorted(), ["roles", "tab-cli", "x&y"]);
 });
 
+test("pageIds reads ids from elements only, not from comments, scripts or attribute text", () => {
+  const html = [
+    '<h2 id="real">Real</h2>',
+    '<!-- <a id="commented"></a> -->',
+    "<script>el.innerHTML = '<b id=\"scripted\"></b>';</script>",
+    "<p title=' id=\"quoted\"'>Text</p>",
+    '<a id="slash&#x2F;ok"></a>',
+  ].join("");
+  assert.deepEqual([...pageIds(html)].toSorted(), ["real", "slash/ok"]);
+});
+
 test("compareAnchors reports classic anchors the site lacks, with a likely cause", () => {
   const missing = compareAnchors(
     ["roles", "built-in-roles", "step-1-install", "2-configure", "ui", "cli-1", "gone"],
@@ -103,13 +116,54 @@ test("compareAnchors reports classic anchors the site lacks, with a likely cause
     ]),
   );
   assert.deepEqual(missing, [
-    { anchor: "built-in-roles", renamedTo: "builtin-roles", reason: "punctuation" },
-    { anchor: "step-1-install", renamedTo: "install", reason: "step-prefix" },
-    { anchor: "2-configure", renamedTo: "configure", reason: "step-prefix" },
-    { anchor: "ui", reason: "tab-label" },
-    { anchor: "cli-1", reason: "tab-label" },
-    { anchor: "gone" },
+    {
+      anchor: "built-in-roles",
+      kind: "anchor-changed",
+      renamedTo: "builtin-roles",
+      reason: "punctuation",
+    },
+    {
+      anchor: "step-1-install",
+      kind: "anchor-changed",
+      renamedTo: "install",
+      reason: "step-prefix",
+    },
+    {
+      anchor: "2-configure",
+      kind: "anchor-changed",
+      renamedTo: "configure",
+      reason: "step-prefix",
+    },
+    { anchor: "ui", kind: "anchor-missing", reason: "tab-label" },
+    { anchor: "cli-1", kind: "anchor-missing", reason: "tab-label" },
+    { anchor: "gone", kind: "anchor-missing" },
   ]);
+});
+
+test("compareAnchors counts a raw-HTML anchor the sanitizer prefixed as resolving, not a tab label", () => {
+  const html = [
+    '<h2 id="roles">Roles</h2>',
+    '<a id="user-content-legacy-anchor"></a>',
+    '<a id="user-content-ui"></a>',
+    '<div role="tabpanel" id="radix-_R_1_-content-cli"></div>',
+  ].join("");
+  const missing = compareAnchors(
+    ["roles", "legacy-anchor", "ui", "cli", "user", "gone"],
+    pageIds(html),
+  );
+  assert.deepEqual(missing, [
+    { anchor: "cli", kind: "anchor-missing", reason: "tab-label" },
+    { anchor: "user", kind: "anchor-missing" },
+    { anchor: "gone", kind: "anchor-missing" },
+  ]);
+});
+
+test("anchorResolves accepts a page's own id or a raw anchor's prefixed id", () => {
+  const ids = pageIds('<h2 id="roles">Roles</h2><a id="user-content-configuring-sso"></a>');
+  assert.equal(anchorResolves("roles", ids), true);
+  assert.equal(anchorResolves("configuring-sso", ids), true);
+  assert.equal(anchorResolves("user-content-roles", ids), false);
+  assert.equal(anchorResolves("gone", ids), false);
 });
 
 test("compileRule matches Next.js redirect sources and fills the destination", () => {
@@ -217,11 +271,11 @@ test("parseClassicDocsPath reads the version segment the classic site accepts", 
   assert.equal(parseClassicDocsPath("/pricing"), null);
 });
 
-test("sitePagePath serves the mainline at the root and other lines under @id", () => {
+test("sitePagePath serves the mainline at the root and every other version under its segment", () => {
   assert.equal(sitePagePath("2.37", "2.37", ""), "/");
   assert.equal(sitePagePath("2.37", "2.37", "admin/users"), "/admin/users");
-  assert.equal(sitePagePath("2.36", "2.37", ""), "/@2.36");
-  assert.equal(sitePagePath("2.36", "2.37", "admin/users"), "/@2.36/admin/users");
+  assert.equal(sitePagePath("2.36", "2.37", ""), "/v2.36");
+  assert.equal(sitePagePath("2.36", "2.37", "admin/users"), "/v2.36/admin/users");
   assert.equal(sitePagePath("main", "2.37", "admin"), "/@main/admin");
 });
 
@@ -231,10 +285,11 @@ test("versionFormPaths lists every version prefix the classic site accepts for a
     { path: "/@v2.36/admin", kind: "version-url-form-classic" },
     { path: "/@v2.36.6/admin", kind: "version-url-form" },
     { path: "/@release%2F2.36/admin", kind: "version-url-form-classic" },
+    { path: "/@release/2.36/admin", kind: "version-url-form-classic" },
   ]);
   assert.deepEqual(
     versionFormPaths({ id: "2.36" }, "").map((form) => form.path),
-    ["/v2.36", "/@v2.36", "/@release%2F2.36"],
+    ["/v2.36", "/@v2.36", "/@release%2F2.36", "/@release/2.36"],
   );
 });
 
@@ -266,4 +321,11 @@ test("groupByKind counts mismatches per kind, largest first", () => {
       ["a", 1],
     ],
   );
+});
+
+test("only redirect-unchecked is informational; every version form fails the check", () => {
+  assert.deepEqual([...INFO_KINDS], ["redirect-unchecked"]);
+  for (const kind of ["version-url-form", "version-url-form-classic"]) {
+    assert.equal(INFO_KINDS.has(kind), false, kind);
+  }
 });

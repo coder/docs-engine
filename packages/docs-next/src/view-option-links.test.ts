@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { pageUrlFrom, viewOptionLinks } from "./view-option-links.js";
 
-const PAGE_URL = "https://coder.com/beta-docs/@2.36/admin/users/";
-const TWIN_URL = "https://coder.com/beta-docs/@2.36/admin/users.md";
-const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
+const PAGE_URL = "https://coder.com/beta-docs/v2.36/admin/users/";
+const TWIN_URL = "https://coder.com/beta-docs/v2.36/admin/users.md";
+const MARKDOWN_URL = "/beta-docs/v2.36/admin/users.md";
 
 const linksFor = () => viewOptionLinks({ pageUrl: PAGE_URL, markdownUrl: MARKDOWN_URL });
 
@@ -12,8 +12,8 @@ const hrefOf = (title: string) => linksFor().find((link) => link.title === title
 
 test("the page URL drops the query string and the fragment", () => {
   assert.equal(
-    pageUrlFrom("https://coder.com/beta-docs/@2.36/admin/users/?q=secret#roles"),
-    "https://coder.com/beta-docs/@2.36/admin/users/",
+    pageUrlFrom("https://coder.com/beta-docs/v2.36/admin/users/?q=secret#roles"),
+    "https://coder.com/beta-docs/v2.36/admin/users/",
   );
   assert.equal(pageUrlFrom(PAGE_URL), PAGE_URL);
 });
@@ -41,7 +41,7 @@ test("the prompt is percent-encoded into each assistant's own query parameter", 
 });
 
 test("the markdown item resolves the root-relative twin against the page", () => {
-  assert.equal(hrefOf("View as Markdown"), "https://coder.com/beta-docs/@2.36/admin/users.md");
+  assert.equal(hrefOf("View as Markdown"), "https://coder.com/beta-docs/v2.36/admin/users.md");
 });
 
 test("the dropdown lists the twin and the assistants, with no GitHub item", () => {

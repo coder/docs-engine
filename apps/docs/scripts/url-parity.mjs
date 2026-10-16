@@ -24,8 +24,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
+import { versionSegment } from "@coder/docs-manifest/version-segment";
 import { buildDirRoutes, mapMdPath } from "@coder/docs-transforms";
 import {
+  anchorResolves,
   applyApprovals,
   classicAnchorIds,
   compareAnchors,
@@ -33,6 +35,7 @@ import {
   destinationSamples,
   followRedirects,
   groupByKind,
+  INFO_KINDS,
   manifestPages,
   pageIds,
   parseClassicDocsPath,
@@ -42,8 +45,6 @@ import {
 
 const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-
-const INFO_KINDS = new Set(["redirect-unchecked", "version-url-form-classic"]);
 
 const { values: args } = parseArgs({
   // pnpm forwards the `--` separator itself.
@@ -183,7 +184,7 @@ async function readSitePage(sitePath) {
 }
 
 const classicUrl = (line, mainline, route) => {
-  const prefix = line.id === mainline ? "" : line.id === "main" ? "/@main" : `/v${line.id}`;
+  const prefix = line.id === mainline ? "" : `/${versionSegment(line.id)}`;
   return `/docs${prefix}${route ? `/${route}` : ""}`;
 };
 
@@ -222,9 +223,9 @@ async function checkLine(line, mainline, mismatches, stats) {
     const ids = await classicAnchorIds(markdown);
     classicAnchors.set(expected, new Set(ids));
     stats.anchors += ids.length;
-    for (const { anchor, renamedTo, reason } of compareAnchors(ids, pageIds(page.html))) {
+    for (const { anchor, kind, renamedTo, reason } of compareAnchors(ids, pageIds(page.html))) {
       mismatches.push({
-        kind: renamedTo ? "anchor-changed" : "anchor-missing",
+        kind,
         url,
         anchor,
         renamedTo,
@@ -299,7 +300,7 @@ async function checkRedirects(rules, lines, mainline, classicRoutes, mismatches,
           expected,
           status: page.status,
         });
-      } else if (parsed.anchor && !pageIds(page.html).has(parsed.anchor)) {
+      } else if (parsed.anchor && !anchorResolves(parsed.anchor, pageIds(page.html))) {
         mismatches.push({
           kind: "redirect-anchor-missing",
           url: sample.from,

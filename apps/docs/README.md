@@ -1,7 +1,7 @@
 # @coder/docs-site
 
 The public docs site preview: a multi-version Next.js static export consuming the `@coder/*` engine packages end to end.
-The `latest` (mainline) release serves at the site root and every other version lives under an `@<id>` prefix, with the version switcher in the sidebar.
+The `latest` (mainline) release serves at the site root and every other version lives under its version segment (`v2.36` for a line, `@v2.36.4` for a tag, `@main`), with the version switcher in the sidebar.
 
 ## How it builds
 
@@ -56,10 +56,10 @@ Every page is also served as Markdown, and every version root carries the two `l
 | The page index        | `<version base>/llms.txt`      | `text/plain; charset=utf-8`    |
 | Every page, inlined   | `<version base>/llms-full.txt` | `text/plain; charset=utf-8`    |
 
-A twin is addressed exactly as its page is, with `.md` in place of the trailing slash: `/beta-docs/admin/users/` is served as Markdown at `/beta-docs/admin/users.md`, and `/beta-docs/@2.36/` at `/beta-docs/@2.36/index.md`.
+A twin is addressed exactly as its page is, with `.md` in place of the trailing slash: `/beta-docs/admin/users/` is served as Markdown at `/beta-docs/admin/users.md`, and `/beta-docs/v2.36/` at `/beta-docs/v2.36/index.md`.
 That is coder.com's own convention for Markdown-for-agents copies, so a reader who knows one site knows the other.
 
-`<version base>` is the site's base path plus the version's own prefix: `/beta-docs/llms.txt` for the mainline, `/beta-docs/@2.36/llms.txt` for v2.36.
+`<version base>` is the site's base path plus the version's own prefix: `/beta-docs/llms.txt` for the mainline, `/beta-docs/v2.36/llms.txt` for v2.36.
 The version prefix comes first, so the router resolves the version from the leading segment and reads the file from that version's own archive prefix.
 
 The twin is the page's post-rendered Markdown (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
@@ -181,15 +181,18 @@ In order, it then: downloads `build`'s content artifact; for a tag, stops if `ta
 The manifest write is the last step a reader can reach: nothing a reader can see changes until the read-back verification above it has already proven the new prefix is intact, so a reader never sees a half-uploaded version and a failed run never corrupts anything already live.
 
 The post-write check exists because the first archive-backed publish passed every earlier step and then served 500 on every page: the archive was complete and verified, and the router's archive path had never carried real traffic.
-`publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and passes only when two consecutive rounds answer 200 `text/html` after the router's one-minute manifest cache has had time to refresh.
+`publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and, for the mainline, `sitemap.xml` too.
+It passes only when two consecutive rounds answer 200 after the router's one-minute manifest cache has had time to refresh: `text/html` for each page, and `application/xml` for the sitemap, whose body must parse and list at least one `<loc>`, every one under the site URL.
 On failure the run restores the store to its state before the write (`publish:rollback` snapshotted every key the write touches: its previous value, or `null` for a key the store did not hold, which the CLI writes as a delete) and fails, so readers see the previous state within about two minutes (the router refreshes its manifest once a minute, and the edge keeps a page copy for another) and the mirror is never refreshed with the bad one.
 On the very first publish that previous state is an empty store, which is what readers had; the version's archive prefix stays for inspection until cleanup's grace period.
 
 ### What read-back verification proves
 
 `publish:verify` is a consistency and liveness gate, not an integrity check.
-A green run proves two things: every object it reads back hashes to exactly what `_publish.json` says was uploaded, and this version's build output landed under the asset prefix the plan implies.
-It reads back two keys, not the whole prefix, so it is a spot check rather than a survey.
+A green run proves three things: every object it reads back hashes to exactly what `_publish.json` says was uploaded, this version's build output landed under the asset prefix the plan implies, and, for the mainline, `sitemap.xml` is indexed and lists at least one page.
+The objects it reads back include `_redirects.json`, which the index must list, so a prefix without one fails even when the version has no rules.
+A mainline build that lost `DOCS_SITE_URL` still writes a sitemap, but an empty one, so verify reads it back and fails before the manifest write.
+It reads back a few keys (`_publish.json`, the version root, the search index, `_redirects.json` and the sitemap), not the whole prefix, so it is a spot check rather than a survey.
 Completeness comes from a different guarantee: `upload.mjs` throws on the first object that fails to upload, and writes `_publish.json` last, so the index existing means every object above it was uploaded.
 It proves nothing about whether the content is trustworthy.
 `_publish.json` is written by the `build` job, which compiles untrusted `coder/coder` sources, so its hashes attest only to what that job built.
@@ -234,6 +237,20 @@ Variables, environment-scoped, for the same reason:
 | `DOCS_UPLOAD_REUSE`                  | Optional; `true` copies unchanged objects (see below).         |
 
 `DOCS_UPLOAD_CONCURRENCY` is a tuning knob, not a precondition: `publish:upload` refuses anything but a whole number of at least 1 and logs the elapsed upload time and the concurrency it ran at, so the way to try `32` or `64` against the archive store's rate limits is to set the variable, dispatch one publish, read the "Upload to the archive" step's timing line, and keep or unset it.
+
+### Version redirects
+
+Each version carries its own redirects, from the `docs/redirects.json` of the exact `coder/coder` commit it is built from.
+The format is the contract `coder/coder` owns: routes relative to the version's docs root, an optional trailing `/*` wildcard, `/` for the docs root, a non-wildcard route with an optional `#fragment`, an allowed `https://` URL, and `permanent` defaulting to `true`.
+The legacy form (`/docs/...` routes and a trailing `:name*` parameter) is accepted during the migration and normalized to the same rules.
+`scripts/version-redirects.mjs` reads and validates the file with `parseVersionRedirectsFile` from `@coder/docs-manifest`.
+`sync-docs.mjs` runs it before the build so an invalid file fails the version early, and `archive-layout.mjs` runs it again and writes the normalized rules to `.archive/_redirects.json` at the archive prefix root, beside `_publish.json`.
+The object is always written: a missing file or an empty array yields `{"version":1,"rules":[]}`, so the router can tell a version with no rules from one published before this existed.
+`_redirects.json` is listed in `_publish.json` and uploaded like any other object, so it is read back and hashed by `publish:verify`.
+One invalid rule fails the whole file, as it does for `apps/router/redirects.json`: the version's build fails, nothing is uploaded, and the previous publish keeps serving.
+The error names the rule; the fix is a commit to `docs/redirects.json` on that branch.
+The router applies the rules on a miss inside that version (`apps/router/README.md`, "Redirects"); the check that a destination exists belongs to `coder/coder`'s CI and to the router's probe, not to the publisher.
+A change to only `docs/redirects.json` changes the docs tree, so reconcile sees the version as behind and republishes it within the hourly cycle.
 
 `DOCS_UPLOAD_REUSE` is also opt-in.
 Every upload writes `_objects.json` beside `_publish.json`, recording the SHA-256 and size of each object as the publish job itself read it; the untrusted `build` job never writes it.
@@ -339,12 +356,24 @@ A build with no endpoint emits no card tags at all.
 
 ### Canonical links and indexing
 
-Every version serves the same page at the same slug, so a crawler sees `/@2.36/admin/users/` and `/@main/admin/users/` as copies of `/admin/users/`.
+Every version serves the same page at the same slug, so a crawler sees `/v2.36/admin/users/` and `/@main/admin/users/` as copies of `/admin/users/`.
 Each page therefore carries `<link rel="canonical">` naming the mainline, unprefixed URL for its slug, `${DOCS_SITE_URL}/<slug>/`, on every version including `main`, which is the rule the classic docs site follows.
 Every version that is not the root also carries `<meta name="robots" content="noindex, follow">`, so only the mainline enters the index while the links on every copy are still crawled.
 Unlike `og:url`, the canonical always names `DOCS_SITE_URL` itself, never a Vercel preview's own URL: a preview is a copy of the public site, and its canonical says so.
 Without `DOCS_SITE_URL` a page carries neither tag (`packages/docs-next/src/seo.ts`).
 That is what the offline export does: an air-gapped reader cannot reach coder.com, and a card pointing at an image they cannot load is worse than no card.
+
+### Sitemap
+
+The mainline build emits `<base path>/sitemap.xml` (`https://coder.com/beta-docs/sitemap.xml` today, `https://coder.com/docs/sitemap.xml` after the cutover), served as `application/xml; charset=utf-8`.
+It lists every mainline page at the same URL its canonical link names, `${DOCS_SITE_URL}/<slug>/`, and nothing else.
+The other versions are `noindex`, so they emit no sitemap: a non-root build writes an empty one at its export root, which `layoutPlan` drops, and the router reads `<base path>/sitemap.xml` from the mainline like any other unprefixed path.
+A build with no `DOCS_SITE_URL` writes an empty but well-formed sitemap, since it cannot form absolute URLs.
+There is no `<lastmod>`: the build has no per-page modification time, and a build date on every entry would tell crawlers that every page changed on every publish.
+
+The engine serves no `robots.txt`, because robots rules apply per host and coder.com owns its root.
+coder.com's `public/robots.txt` lists the classic renderer's `https://coder.com/docs-sitemap.xml`, which the cutover retires, so the cutover replaces that line with `Sitemap: https://coder.com/docs/sitemap.xml`.
+coder.com's own `sitemap.xml` also lists the docs pages, read from the classic renderer by `scripts/generate-sitemap.ts`, so the cutover drops them from it rather than keep a second list that goes stale.
 
 ### The link back to the main site
 
@@ -428,7 +457,7 @@ A publish is visible everywhere within a minute; inside that window a navigation
 The router serves archive objects from a route handler rather than middleware so that its own edge keeps the copy: Vercel's CDN never caches a middleware response.
 `vercel.json` carries the same two rules for a Vercel deployment of the export.
 The archive objects themselves are uploaded with a one-year store TTL, pages and payloads included, because every key lives under `versions/<id>/<sha>/` and a publish never changes the bytes behind one; the router reads through the store's CDN and sets the client-facing `Cache-Control` above itself, so the TTL only decides whether a miss at the router's edge is answered by the store's CDN or by origin storage.
-Only `_publish.json` and `_objects.json` keep a 60-second TTL: both are rewritten with new content when the previous mainline is republished under its `@<id>` layout, and only the publisher reads them.
+Only `_publish.json` and `_objects.json` keep a 60-second TTL: both are rewritten with new content when the previous mainline is republished under its version segment, and only the publisher reads them.
 The emergency tag republish (`republish-lines.yml` with `tags: true`) rewrites archive keys in place; Vercel propagates an overwrite through the store's cache within 60 seconds whatever the object's TTL, the same minute the edge rule already tolerates.
 
 ### Client-side navigation on a static host
@@ -482,6 +511,8 @@ Unpause the project only after that setting is on `main`, or the next push to `m
 `scripts/a11y-axe.mjs` serves a built `out/` on a local port and runs axe-core with the WCAG 2.0 to 2.2 A and AA tags over the fixture pages, once with the browser in light mode and once in dark.
 The pages are `/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`, and the `/authoring` section, whose pages carry tabs (with labels of several words), fenced code in several languages with comments, a wide table, a table with an empty header cell and a ✅/❌ support matrix, every callout type, feature-state pills, and an image with alt text.
 Two of them, `/` and `/authoring/tables`, are also scanned at a 390px mobile viewport with touch, in both modes, as `mobile-light` and `mobile-dark`.
+Every desktop page is also scanned with the Contrast setting on More, as `more-light` and `more-dark`, with axe's `color-contrast-enhanced` rule on, so More is held to WCAG AAA contrast (7:1 for text).
+The open search dialog is scanned in every mode, and the open display settings popover in the four desktop modes, as `/#search` and `/#settings`.
 
 It fails on any WCAG violation not listed in `.github/a11y-allowlist.json`.
 Each entry is `<owner> axe <mode> <page> <rule>`, where the owner is `pr-<number>` for the open pull request that fixes it, or `tracked-<topic>` for a known failure whose fix has no pull request yet.
@@ -543,12 +574,14 @@ It then asks the new site for each one and reports mismatches grouped by kind:
 | `anchor-changed`           | A classic anchor is gone and a near-identical id exists (`reason` says whether a step prefix or punctuation changed).                                                   |
 | `anchor-missing`           | A classic anchor is gone (`reason=tab-label` when the heading became a tab label).                                                                                      |
 | `version-url-form`         | A version prefix this site shares with the classic one (`v2.36`, `@v2.36.6`) does not resolve; live mode only.                                                          |
-| `version-url-form-classic` | A classic-only version prefix (`@v2.36`, `@release%2F2.36`) does not resolve; a known gap until cutover, listed for a reviewer and never fails the run; live mode only. |
+| `version-url-form-classic` | A classic-only version prefix (`@v2.36`, `@release%2F2.36`, `@release/2.36`), which the router redirects to `v2.36`, does not resolve; live mode only.                  |
 | `redirect-target-missing`  | A redirect chain ends at a page the new site does not serve.                                                                                                            |
 | `redirect-anchor-missing`  | A redirect chain ends at a fragment the target page lacks (`classic=missing too` when the classic page lacks it as well).                                               |
 | `redirect-target-outside`  | A redirect chain ends at docs this engine does not serve (code-server, v1).                                                                                             |
 | `redirect-loop`            | A redirect chain never settles.                                                                                                                                         |
 | `redirect-unchecked`       | A pattern rule the checker cannot sample; listed for a reviewer and never fails the run.                                                                                |
+
+A raw-HTML anchor (`<a id="x">`) that the sanitizer renders as `user-content-x` counts as resolving, for a page's own anchors and for a redirect's fragment alike, because the engine's client sends `#x` to it.
 
 Build mode checks an export, with the lines from `lib/versions.ts` and the corpus from `DOCS_REPO` (or the fixture repo the sync generates).
 CI runs it against the stitched fixture with `fixtures/redirects.json`, and `fixtures/url-parity-approved.json` approves the fixture's known deltas.

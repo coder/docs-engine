@@ -1,16 +1,17 @@
 import type { DocVersion } from "@coder/docs-config";
+import { isVersionShapedSegment, versionUrlPrefix } from "@coder/docs-manifest/version-segment";
 import type { VersionSwitcherOption } from "@coder/docs-ui";
 
 /**
  * Pure URL logic for multi-version docs routing. The engine renders every
  * version from one catch-all route: the mainline (`latest`) version is served at
- * the site root with no prefix, and every other version lives under an
- * `@`-prefixed segment built from its id. A version id may contain a slash (a
- * branch like `nick/my-branch`), which stays a real path separator so the URL is
- * `/@nick/my-branch/...` rather than a percent-encoded segment.
+ * the site root with no prefix, and every other version lives under the prefix
+ * `versionUrlPrefix` in `@coder/docs-manifest` gives it: `v2.38` for a line,
+ * `@v2.38.1` for a tag, `@main` for main, and `@<id>` for any other build id. A
+ * branch id may contain a slash (`nick/my-branch`), which stays a real path
+ * separator so the URL is `/@nick/my-branch/...` rather than a percent-encoded
+ * segment.
  */
-
-const VERSION_SIGIL = "@";
 
 /**
  * Normalize a `basePath` accepted by `versionHref`, `switchHref`, and
@@ -47,12 +48,12 @@ export function normalizeBasePath(basePath: string | undefined): string {
 
 /**
  * The URL prefix segments a version lives under: `[]` for the mainline
- * (`latest`) version, otherwise `@<id>` split on `/` (so a slashed branch id
- * spans multiple segments).
+ * (`latest`) version, otherwise its `versionUrlPrefix` split on `/` (so a
+ * slashed branch id spans multiple segments).
  */
 export function versionPrefix(version: DocVersion): string[] {
   if (version.latest) return [];
-  return `${VERSION_SIGIL}${version.id}`.split("/");
+  return versionUrlPrefix(version.id).split("/");
 }
 
 /**
@@ -97,8 +98,8 @@ export interface ResolvedSlug {
 }
 
 // Next.js URL-encodes dynamic route params during static generation, so a
-// prerendered page receives ["%402.36", ...] for the /@2.36 prefix even though
-// generateStaticParams emitted "@2.36" raw. A malformed sequence stays as-is,
+// prerendered page receives ["%40v2.36.4", ...] for the /@v2.36.4 prefix even though
+// generateStaticParams emitted "@v2.36.4" raw. A malformed sequence stays as-is,
 // and so does one whose decoded form contains "/": an encoded slash (%2F) must
 // not smuggle a path separator into version matching, where it would alias
 // every versioned page at extra URLs in `mode: "server"`.
@@ -113,13 +114,15 @@ function decodeSegment(segment: string): string {
 
 /**
  * Resolve a catch-all slug to its version and the page slug within it. A slug
- * whose first segment starts with `@` is versioned: the leading segments are
- * matched longest-first against the known non-mainline version ids, so a branch
- * id with a slash matches across segments. A slug with no `@` prefix is the
- * mainline (`latest`) version at the site root. Returns undefined when an
- * `@`-prefixed slug matches no version (including an `@`-aliased mainline, which
- * has no such URL). Segments are URL-decoded before matching, since Next passes
- * prerendered params percent-encoded ("@" arrives as "%40").
+ * whose leading segments are a non-mainline version's prefix resolves to that
+ * version, longest prefix first, so a branch id with a slash matches across
+ * segments. A slug whose first segment is not in version position (see
+ * `isVersionShapedSegment`) is the mainline (`latest`) version at the site
+ * root. Returns undefined for a version-shaped first segment that matches no
+ * prefix, which includes the mainline's own `v<id>` alias and beta's old
+ * `@<id>` forms: the router serves those, this build does not emit them.
+ * Segments are URL-decoded before matching, since Next passes prerendered
+ * params percent-encoded ("@" arrives as "%40").
  */
 export function resolveSlug(
   versions: DocVersion[],
@@ -127,17 +130,22 @@ export function resolveSlug(
 ): ResolvedSlug | undefined {
   const slug = rawSlug.map(decodeSegment);
   const first = slug[0];
-  if (first === undefined || !first.startsWith(VERSION_SIGIL)) {
+  if (first === undefined || !isVersionShapedSegment(first)) {
     const mainline = versions.find((version) => version.latest);
     return mainline ? { version: mainline, slug } : undefined;
   }
-  const candidate = [first.slice(VERSION_SIGIL.length), ...slug.slice(1)];
-  for (let length = candidate.length; length >= 1; length--) {
-    const id = candidate.slice(0, length).join("/");
-    const match = versions.find((version) => !version.latest && version.id === id);
-    if (match) return { version: match, slug: slug.slice(length) };
+  let match: ResolvedSlug | undefined;
+  let matched = 0;
+  for (const version of versions) {
+    if (version.latest) continue;
+    const prefix = versionPrefix(version);
+    if (prefix.length <= matched || prefix.length > slug.length) continue;
+    if (prefix.every((segment, index) => slug[index] === segment)) {
+      match = { version, slug: slug.slice(prefix.length) };
+      matched = prefix.length;
+    }
   }
-  return undefined;
+  return match;
 }
 
 /**

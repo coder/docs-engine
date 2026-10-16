@@ -2,6 +2,7 @@ import { analyticsEnabled, docsContentSecurityPolicy } from "@coder/docs-config"
 import {
   type ObjectPath,
   type RouteTarget,
+  VERSION_REDIRECTS_KEY,
   hasUnsafePathSegment,
   objectPath,
 } from "@coder/docs-manifest";
@@ -131,7 +132,7 @@ function securityHeadersFor(key: string): Headers {
 /**
  * Whether a key's `_next/static/` segment is the version's own build output —
  * immediately under the archive prefix, or under at most two more leading
- * segments (a configured router base path and the `@<id>` segment) — rather
+ * segments (a configured router base path and the version segment) — rather
  * than something a request path happened to name that way further down the
  * tree, which must not be cached as immutable.
  */
@@ -198,7 +199,7 @@ export function responseHeadersFor(key: string, contentType: string, prefix = ""
 /**
  * The docs site's own not-found page, as the archive under `deployment`
  * carries it: every version's export writes `_not-found/index.html` beside
- * its pages (under the base path, never under the `@<id>` segment), rendered
+ * its pages (under the base path, never under the version segment), rendered
  * inside that version's docs shell. Served with status 404 and the headers a
  * page gets, the short-lived cache rule included, so a probe for a missing
  * page is answered from the edge like the plain 404 was; a page published
@@ -230,6 +231,23 @@ export async function serveNotFoundPage(
     return new Response(null, { status: 404, headers });
   }
   return new Response(result.stream, { status: 404, headers });
+}
+
+/**
+ * The version's own redirects object, `_redirects.json` beside `_publish.json`
+ * under the deployment's archive prefix, as text; null when the prefix has none
+ * (published before the object existed). A store failure throws.
+ */
+export async function readVersionRedirectsText(
+  deployment: string,
+  request: Request,
+  deps: ArchiveDeps,
+): Promise<string | null> {
+  const prefix = prefixFor({ deployment, path: "/", versionId: "" });
+  const key = prefix ? `${prefix}/${VERSION_REDIRECTS_KEY}` : VERSION_REDIRECTS_KEY;
+  const result = await readObject(key, { access: "private" }, request, deps);
+  if (!result?.stream) return null;
+  return new Response(result.stream).text();
 }
 
 /**

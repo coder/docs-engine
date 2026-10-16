@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseManifestItems } from "@coder/docs-manifest";
+import { CANONICAL_LAYOUT, parseManifestItems } from "@coder/docs-manifest";
 import { buildPublishItems } from "./items.mjs";
 import { planPublish } from "./plan.mjs";
 import { archivePrefix } from "./upload.mjs";
@@ -32,8 +32,30 @@ test("a line writes its item with the prefixed deployment, engine, and the suppo
     engine,
     deployment,
     publishedAt,
+    layout: CANONICAL_LAYOUT,
   });
   assert.equal(parseManifestItems(items).lines.get("2.36")?.deployment, deployment);
+});
+
+test("every kind records the canonical storage layout its build was laid out in", () => {
+  const manifest = parseManifestItems({
+    ...buildPublishItems({
+      plan: planPublish("v2.36.4", versions),
+      sha,
+      engine,
+      deployment: `${store}/versions/2.36.4/${sha}`,
+      publishedAt,
+    }),
+    ...buildPublishItems({
+      plan: planPublish("main", versions),
+      sha,
+      engine,
+      deployment: `${store}/versions/main/${sha}`,
+      publishedAt,
+    }),
+  });
+  assert.equal(manifest.tags.get("2.36.4")?.layout, CANONICAL_LAYOUT);
+  assert.equal(manifest.dev?.layout, CANONICAL_LAYOUT);
 });
 
 test("the mainline line also writes mainline; a tag carries release metadata; main writes dev_main", () => {
@@ -71,6 +93,7 @@ test("the mainline line also writes mainline; a tag carries release metadata; ma
     engine,
     deployment: `${store}/versions/main/${sha}`,
     publishedAt,
+    layout: CANONICAL_LAYOUT,
   });
 });
 

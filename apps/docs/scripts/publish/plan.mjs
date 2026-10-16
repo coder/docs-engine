@@ -61,7 +61,7 @@ const desc = (a, b) => b.localeCompare(a, undefined, { numeric: true });
 
 /**
  * When the mainline moves, the previous mainline must be republished under
- * its prefix, because it was built at the root and every `/@X.Y/…` request
+ * its prefix, because it was built at the root and every `/vX.Y/…` request
  * to it 404s until it is rebuilt. The store answers that question directly:
  * whatever `mainline` says, as long as it differs from the new id.
  *

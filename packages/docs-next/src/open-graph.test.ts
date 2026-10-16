@@ -140,9 +140,9 @@ test("openGraphMetadata names the site root with a single trailing slash", () =>
 test("openGraphMetadata keeps a version prefix in the page's url", () => {
   const metadata = openGraphMetadata(
     { imageEndpoint: ENDPOINT, siteUrl: "https://coder.com/beta-docs" },
-    { title: "Users", segments: ["@2.19", "admin", "users"] },
+    { title: "Users", segments: ["v2.19", "admin", "users"] },
   );
-  assert.equal(metadata.openGraph?.url, "https://coder.com/beta-docs/@2.19/admin/users/");
+  assert.equal(metadata.openGraph?.url, "https://coder.com/beta-docs/v2.19/admin/users/");
 });
 
 test("openGraphMetadata omits the url when no site url is configured", () => {

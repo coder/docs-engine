@@ -8,8 +8,8 @@ import { renderToFragment } from "../test/dom.js";
 import { PageActions } from "./page-actions.js";
 import { ViewOptions } from "./view-options.js";
 
-const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
-const PAGE_PATH = "/beta-docs/@2.36/admin/users/";
+const MARKDOWN_URL = "/beta-docs/v2.36/admin/users.md";
+const PAGE_PATH = "/beta-docs/v2.36/admin/users/";
 const PAGE_URL = `https://coder.com${PAGE_PATH}`;
 
 // fumadocs' copy button reads the current pathname through `fumadocs-core`'s
@@ -18,7 +18,7 @@ const PAGE_URL = `https://coder.com${PAGE_PATH}`;
 // context themselves rather than standing up the whole shell.
 const withFramework = (children: ReactNode) => (
   <FrameworkProvider
-    usePathname={() => "/@2.36/admin/users"}
+    usePathname={() => "/v2.36/admin/users"}
     useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} })}
     useParams={() => ({})}
   >
@@ -177,7 +177,7 @@ test("opening the dropdown lists every item, addressed at the page the reader is
     items.map((item) => item.getAttribute("href")),
     [
       // The twin resolves against the page, so it keeps the base path.
-      "https://coder.com/beta-docs/@2.36/admin/users.md",
+      "https://coder.com/beta-docs/v2.36/admin/users.md",
       `https://scira.ai/?q=${encoded}`,
       `https://chatgpt.com/?prompt=${encoded}&hints=search`,
       `https://claude.ai/new?q=${encoded}`,

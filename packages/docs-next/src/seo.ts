@@ -4,7 +4,7 @@
  * resolved slug.
  *
  * Every version serves the same page at the same slug, so a crawler that
- * finds `/@2.36/admin/users/` and `/@main/admin/users/` sees copies of
+ * finds `/v2.36/admin/users/` and `/@main/admin/users/` sees copies of
  * `/admin/users/`. The canonical names the mainline, unprefixed URL for every
  * version, `main` included; the classic docs site follows the same rule
  * ("canonicalize to mainline"). Non-root versions add `noindex, follow`, so

@@ -43,9 +43,9 @@ test("root version under a base path: everything moves under it", () => {
 test("a non-root version puts _next and the search indexes under its own prefix", () => {
   const plan = layoutPlan({
     basePath: "/beta-docs",
-    assetPrefix: "/beta-docs/@2.36",
+    assetPrefix: "/beta-docs/v2.36",
     files: [
-      "@2.36/admin/index.html",
+      "v2.36/admin/index.html",
       "_next/static/chunks/a.js",
       "api/search",
       "api/search-semantic/meta.json",
@@ -53,10 +53,10 @@ test("a non-root version puts _next and the search indexes under its own prefix"
     ],
   });
   assert.deepEqual(plan.moves, [
-    { from: "@2.36/admin/index.html", to: "beta-docs/@2.36/admin/index.html" },
-    { from: "_next/static/chunks/a.js", to: "beta-docs/@2.36/_next/static/chunks/a.js" },
-    { from: "api/search", to: "beta-docs/@2.36/api/search" },
-    { from: "api/search-semantic/meta.json", to: "beta-docs/@2.36/api/search-semantic/meta.json" },
+    { from: "v2.36/admin/index.html", to: "beta-docs/v2.36/admin/index.html" },
+    { from: "_next/static/chunks/a.js", to: "beta-docs/v2.36/_next/static/chunks/a.js" },
+    { from: "api/search", to: "beta-docs/v2.36/api/search" },
+    { from: "api/search-semantic/meta.json", to: "beta-docs/v2.36/api/search-semantic/meta.json" },
     { from: "images/logo.svg", to: "beta-docs/images/logo.svg" },
   ]);
 });
@@ -64,12 +64,12 @@ test("a non-root version puts _next and the search indexes under its own prefix"
 test("without a base path a non-root version still prefixes its assets", () => {
   const plan = layoutPlan({
     basePath: "",
-    assetPrefix: "/@2.36",
-    files: ["_next/x.js", "api/search", "@2.36/index.html"],
+    assetPrefix: "/v2.36",
+    files: ["_next/x.js", "api/search", "v2.36/index.html"],
   });
   assert.deepEqual(
     plan.moves.map((m) => m.to),
-    ["@2.36/_next/x.js", "@2.36/api/search", "@2.36/index.html"],
+    ["v2.36/_next/x.js", "v2.36/api/search", "v2.36/index.html"],
   );
 });
 
@@ -78,8 +78,8 @@ test("two files cannot land on the same destination", () => {
     () =>
       layoutPlan({
         basePath: "",
-        assetPrefix: "/@2.36",
-        files: ["api/search", "@2.36/api/search"],
+        assetPrefix: "/v2.36",
+        files: ["api/search", "v2.36/api/search"],
       }),
     /collide/,
   );
@@ -87,7 +87,7 @@ test("two files cannot land on the same destination", () => {
 
 test("content types follow the extension, with the search index as JSON", () => {
   assert.equal(contentTypeFor("admin/index.html"), "text/html; charset=utf-8");
-  assert.equal(contentTypeFor("beta-docs/@2.36/api/search"), "application/json; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/v2.36/api/search"), "application/json; charset=utf-8");
   assert.equal(contentTypeFor("_next/static/chunks/a.js"), "text/javascript; charset=utf-8");
   assert.equal(contentTypeFor("images/logo.svg"), "image/svg+xml");
   assert.equal(contentTypeFor("fonts/x.woff2"), "font/woff2");
@@ -138,10 +138,10 @@ test("the publish index records every file with its hash and type", () => {
 });
 
 test("the markdown twins and the llms index files are served as plain text", () => {
-  assert.equal(contentTypeFor("beta-docs/@2.36/admin/users.md"), "text/markdown; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/v2.36/admin/users.md"), "text/markdown; charset=utf-8");
   assert.equal(contentTypeFor("beta-docs/index.md"), "text/markdown; charset=utf-8");
-  assert.equal(contentTypeFor("beta-docs/@2.36/llms.txt"), "text/plain; charset=utf-8");
-  assert.equal(contentTypeFor("beta-docs/@2.36/llms-full.txt"), "text/plain; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/v2.36/llms.txt"), "text/plain; charset=utf-8");
+  assert.equal(contentTypeFor("beta-docs/v2.36/llms-full.txt"), "text/plain; charset=utf-8");
 });
 
 test("a build publishes only its own version's plain-text files", () => {
@@ -149,10 +149,10 @@ test("a build publishes only its own version's plain-text files", () => {
   // static export forces, and no request from the archive can reach them.
   const nonRoot = layoutPlan({
     basePath: "/beta-docs",
-    assetPrefix: "/beta-docs/@0.1",
+    assetPrefix: "/beta-docs/v0.1",
     files: [
-      "@0.1/llms.txt",
-      "@0.1/llms.mdx/index.md",
+      "v0.1/llms.txt",
+      "v0.1/llms.mdx/index.md",
       "llms.txt",
       "llms-full.txt",
       "llms.mdx/index.md",
@@ -162,7 +162,7 @@ test("a build publishes only its own version's plain-text files", () => {
   assert.deepEqual(nonRoot.dropped, ["llms.txt", "llms-full.txt", "llms.mdx/index.md"]);
   assert.deepEqual(
     nonRoot.moves.map((m) => m.to),
-    ["beta-docs/@0.1/llms.txt", "beta-docs/@0.1/index.md", "beta-docs/index.html"],
+    ["beta-docs/v0.1/llms.txt", "beta-docs/v0.1/index.md", "beta-docs/index.html"],
   );
   // Root build: the `@<id>` copies duplicate files already served at the base
   // path, so only the base path's own are published.
@@ -170,18 +170,42 @@ test("a build publishes only its own version's plain-text files", () => {
     basePath: "/beta-docs",
     assetPrefix: "/beta-docs",
     files: [
-      "@0.2/llms.txt",
-      "@0.2/llms-full.txt",
-      "@0.2/llms.mdx/index.md",
+      "v0.2/llms.txt",
+      "v0.2/llms-full.txt",
+      "v0.2/llms.mdx/index.md",
       "llms.txt",
       "llms.mdx/admin.md",
     ],
   });
-  assert.deepEqual(root.dropped, ["@0.2/llms.txt", "@0.2/llms-full.txt", "@0.2/llms.mdx/index.md"]);
+  assert.deepEqual(root.dropped, ["v0.2/llms.txt", "v0.2/llms-full.txt", "v0.2/llms.mdx/index.md"]);
   assert.deepEqual(
     root.moves.map((m) => m.to),
     ["beta-docs/llms.txt", "beta-docs/admin.md"],
   );
+});
+
+test("only the root build publishes the sitemap, at the base path, as XML", () => {
+  const nonRoot = layoutPlan({
+    basePath: "/beta-docs",
+    assetPrefix: "/beta-docs/v0.1",
+    files: ["v0.1/index.html", "sitemap.xml"],
+  });
+  assert.deepEqual(nonRoot.dropped, ["sitemap.xml"]);
+  assert.deepEqual(
+    nonRoot.moves.map((m) => m.to),
+    ["beta-docs/v0.1/index.html"],
+  );
+  const root = layoutPlan({
+    basePath: "/beta-docs",
+    assetPrefix: "/beta-docs",
+    files: ["index.html", "sitemap.xml"],
+  });
+  assert.deepEqual(root.dropped, []);
+  assert.deepEqual(
+    root.moves.map((m) => m.to),
+    ["beta-docs/index.html", "beta-docs/sitemap.xml"],
+  );
+  assert.equal(contentTypeFor("beta-docs/sitemap.xml"), "application/xml; charset=utf-8");
 });
 
 test("the same files are dropped when the build already relocated its twins", () => {
@@ -191,9 +215,9 @@ test("the same files are dropped when the build already relocated its twins", ()
   const plan = layoutPlan({
     basePath: "/beta-docs",
     assetPrefix: "/beta-docs",
-    files: ["@0.2/index.md", "@0.2/llms.txt", "index.md", "admin/users.md", "llms.txt"],
+    files: ["v0.2/index.md", "v0.2/llms.txt", "index.md", "admin/users.md", "llms.txt"],
   });
-  assert.deepEqual(plan.dropped, ["@0.2/index.md", "@0.2/llms.txt"]);
+  assert.deepEqual(plan.dropped, ["v0.2/index.md", "v0.2/llms.txt"]);
   assert.deepEqual(
     plan.moves.map((m) => m.to),
     ["beta-docs/index.md", "beta-docs/admin/users.md", "beta-docs/llms.txt"],
@@ -203,19 +227,19 @@ test("the same files are dropped when the build already relocated its twins", ()
 test("the markdown twins and llms index files lay out under the page prefix, not the asset prefix", () => {
   const plan = layoutPlan({
     basePath: "/beta-docs",
-    assetPrefix: "/beta-docs/@2.36",
+    assetPrefix: "/beta-docs/v2.36",
     files: [
-      "@2.36/llms.mdx/admin/users.md",
-      "@2.36/llms.txt",
-      "@2.36/llms-full.txt",
+      "v2.36/llms.mdx/admin/users.md",
+      "v2.36/llms.txt",
+      "v2.36/llms-full.txt",
       "_next/static/chunks/a.js",
     ],
   });
   assert.deepEqual(plan.moves, [
-    { from: "@2.36/llms.mdx/admin/users.md", to: "beta-docs/@2.36/admin/users.md" },
-    { from: "@2.36/llms.txt", to: "beta-docs/@2.36/llms.txt" },
-    { from: "@2.36/llms-full.txt", to: "beta-docs/@2.36/llms-full.txt" },
-    { from: "_next/static/chunks/a.js", to: "beta-docs/@2.36/_next/static/chunks/a.js" },
+    { from: "v2.36/llms.mdx/admin/users.md", to: "beta-docs/v2.36/admin/users.md" },
+    { from: "v2.36/llms.txt", to: "beta-docs/v2.36/llms.txt" },
+    { from: "v2.36/llms-full.txt", to: "beta-docs/v2.36/llms-full.txt" },
+    { from: "_next/static/chunks/a.js", to: "beta-docs/v2.36/_next/static/chunks/a.js" },
   ]);
 });
 
@@ -230,29 +254,29 @@ test("the root version's own alias copies of the plain-text channel are dropped"
     "llms-full.txt",
     "llms.mdx/index.md",
     "llms.mdx/admin.md",
-    "@0.2/llms.txt",
-    "@0.2/llms-full.txt",
-    "@0.2/llms.mdx/index.md",
-    "@0.1/llms.txt",
-    "@0.1/llms.mdx/admin.md",
-    "@0.1/admin/index.html",
+    "v0.2/llms.txt",
+    "v0.2/llms-full.txt",
+    "v0.2/llms.mdx/index.md",
+    "v0.1/llms.txt",
+    "v0.1/llms.mdx/admin.md",
+    "v0.1/admin/index.html",
   ];
   assert.deepEqual(aliasPlainTextPaths(exported, "0.2"), [
-    "@0.2/llms.txt",
-    "@0.2/llms-full.txt",
-    "@0.2/llms.mdx/index.md",
+    "v0.2/llms.txt",
+    "v0.2/llms-full.txt",
+    "v0.2/llms.mdx/index.md",
   ]);
   // Another version's real files, and the root's own, are never touched.
   assert.deepEqual(aliasPlainTextPaths(exported, "0.3"), []);
   for (const file of aliasPlainTextPaths(exported, "0.2")) {
-    assert.ok(!file.startsWith("@0.1/"), `${file} belongs to another version`);
+    assert.ok(!file.startsWith("v0.1/"), `${file} belongs to another version`);
   }
 });
 
 test("a version id that prefixes another is not matched by mistake", () => {
-  // `@2.3` must not sweep `@2.36`'s files: the alias is a whole segment.
-  const exported = ["@2.3/llms.txt", "@2.36/llms.txt", "@2.36/llms.mdx/index.md"];
-  assert.deepEqual(aliasPlainTextPaths(exported, "2.3"), ["@2.3/llms.txt"]);
+  // `v2.3` must not sweep `v2.36`'s files: the alias is a whole segment.
+  const exported = ["v2.3/llms.txt", "v2.36/llms.txt", "v2.36/llms.mdx/index.md"];
+  assert.deepEqual(aliasPlainTextPaths(exported, "2.3"), ["v2.3/llms.txt"]);
 });
 
 test("relocating a twin drops the staging segment and keeps everything else", () => {
@@ -262,8 +286,8 @@ test("relocating a twin drops the staging segment and keeps everything else", ()
       "llms.mdx/index.md",
       "llms.mdx/admin.md",
       "llms.mdx/admin/users.md",
-      "@2.36/llms.mdx/index.md",
-      "@2.36/llms.mdx/admin/users/roles.md",
+      "v2.36/llms.mdx/index.md",
+      "v2.36/llms.mdx/admin/users/roles.md",
       "llms.txt",
       "images/logo.svg",
     ]),
@@ -271,8 +295,8 @@ test("relocating a twin drops the staging segment and keeps everything else", ()
       { from: "llms.mdx/index.md", to: "index.md" },
       { from: "llms.mdx/admin.md", to: "admin.md" },
       { from: "llms.mdx/admin/users.md", to: "admin/users.md" },
-      { from: "@2.36/llms.mdx/index.md", to: "@2.36/index.md" },
-      { from: "@2.36/llms.mdx/admin/users/roles.md", to: "@2.36/admin/users/roles.md" },
+      { from: "v2.36/llms.mdx/index.md", to: "v2.36/index.md" },
+      { from: "v2.36/llms.mdx/admin/users/roles.md", to: "v2.36/admin/users/roles.md" },
     ],
   );
   // Already relocated, or not a twin at all: nothing to do.
@@ -294,7 +318,7 @@ test("the relocation empties the staging directory on disk", async () => {
       "admin/users/index.html",
       "llms.mdx/index.md",
       "llms.mdx/admin/users.md",
-      "@2.36/llms.mdx/index.md",
+      "v2.36/llms.mdx/index.md",
     ]) {
       await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
       await writeFile(path.join(dir, file), file);
@@ -305,11 +329,11 @@ test("the relocation empties the staging directory on disk", async () => {
       .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
       .toSorted();
     assert.deepEqual(left, [
-      path.join("@2.36", "index.md"),
       path.join("admin", "users.md"),
       path.join("admin", "users", "index.html"),
       "index.html",
       "index.md",
+      path.join("v2.36", "index.md"),
     ]);
     // The staging directories go with their files: nothing publishes them.
     const dirs = (await readdir(dir, { recursive: true, withFileTypes: true }))
@@ -355,11 +379,11 @@ test("a staging directory with no twin in it is still refused, not published", a
   // one carrying a twin cannot mask the one that does not.
   const dir = await mkdtemp(path.join(tmpdir(), "twin-relocation-"));
   try {
-    for (const file of ["llms.mdx/index.md", "@2.36/llms.mdx/unexpected.json"]) {
+    for (const file of ["llms.mdx/index.md", "v2.36/llms.mdx/unexpected.json"]) {
       await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
       await writeFile(path.join(dir, file), file);
     }
-    await assert.rejects(relocateMarkdownTwins(dir), /@2.36\/llms.mdx\/ holds a file/);
+    await assert.rejects(relocateMarkdownTwins(dir), /v2.36\/llms.mdx\/ holds a file/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -370,7 +394,7 @@ test("an empty staging directory is removed rather than published", async () => 
   // derive it from, and leaving it behind would publish `llms.mdx/`.
   const dir = await mkdtemp(path.join(tmpdir(), "twin-relocation-"));
   try {
-    await mkdir(path.join(dir, "@2.36", "llms.mdx", "admin"), { recursive: true });
+    await mkdir(path.join(dir, "v2.36", "llms.mdx", "admin"), { recursive: true });
     await mkdir(path.join(dir, "llms.mdx"), { recursive: true });
     await writeFile(path.join(dir, "llms.mdx", "index.md"), "root twin");
     assert.equal(await relocateMarkdownTwins(dir), 1);

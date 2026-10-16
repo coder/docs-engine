@@ -46,10 +46,10 @@ function own(id: string, label: string, href: string, channel?: string): Version
 
 test("runtimeVersionHref joins base path, version prefix, and slug like versionHref", () => {
   assert.equal(runtimeVersionHref([], slug, base), "/beta-docs/admin/users");
-  assert.equal(runtimeVersionHref(["@2.36"], slug, base), "/beta-docs/@2.36/admin/users");
+  assert.equal(runtimeVersionHref(["v2.36"], slug, base), "/beta-docs/v2.36/admin/users");
   assert.equal(runtimeVersionHref(["@main"], [], base), "/beta-docs/@main");
   assert.equal(runtimeVersionHref([], [], base), "/beta-docs/");
-  assert.equal(runtimeVersionHref(["@2.36"], slug), "/@2.36/admin/users");
+  assert.equal(runtimeVersionHref(["v2.36"], slug), "/v2.36/admin/users");
   // A trailing slash on the base path does not double up.
   assert.equal(runtimeVersionHref([], slug, "/beta-docs/"), "/beta-docs/admin/users");
 });
@@ -76,14 +76,14 @@ test("versionSwitcherOptionsFromDocument lists every line then main, same slug, 
       {
         id: "2.36",
         label: "v2.36",
-        href: "/beta-docs/@2.36/admin/users",
+        href: "/beta-docs/v2.36/admin/users",
         channel: "stable",
         current: false,
       },
       {
         id: "2.29",
         label: "v2.29",
-        href: "/beta-docs/@2.29/admin/users",
+        href: "/beta-docs/v2.29/admin/users",
         channel: "esr",
         current: false,
       },
@@ -103,12 +103,12 @@ test("versionSwitcherOptionsFromDocument nests each line's tags under it, newest
   assert.ok(options);
   const tagsOf = (id: string) => options.find((option) => option.id === id)?.tags;
   assert.deepEqual(tagsOf("2.36"), [
-    { id: "2.36.10", label: "v2.36.10", href: "/beta-docs/@2.36.10/admin/users", current: false },
-    { id: "2.36.4", label: "v2.36.4", href: "/beta-docs/@2.36.4/admin/users", current: false },
-    { id: "2.36.3", label: "v2.36.3", href: "/beta-docs/@2.36.3/admin/users", current: false },
+    { id: "2.36.10", label: "v2.36.10", href: "/beta-docs/@v2.36.10/admin/users", current: false },
+    { id: "2.36.4", label: "v2.36.4", href: "/beta-docs/@v2.36.4/admin/users", current: false },
+    { id: "2.36.3", label: "v2.36.3", href: "/beta-docs/@v2.36.3/admin/users", current: false },
   ]);
   assert.deepEqual(tagsOf("2.37"), [
-    { id: "2.37.0", label: "v2.37.0", href: "/beta-docs/@2.37.0/admin/users", current: false },
+    { id: "2.37.0", label: "v2.37.0", href: "/beta-docs/@v2.37.0/admin/users", current: false },
   ]);
   assert.equal(tagsOf("2.29"), undefined);
   assert.equal(tagsOf("main"), undefined);
@@ -133,7 +133,7 @@ test("versionSwitcherOptionsFromDocument marks a tag build's own entry current u
     document,
     "2.36.4",
     ["install"],
-    own("2.36.4", "v2.36.4", "/beta-docs/@2.36.4/install", "stable"),
+    own("2.36.4", "v2.36.4", "/beta-docs/@v2.36.4/install", "stable"),
     base,
   );
   assert.ok(options);
@@ -141,8 +141,8 @@ test("versionSwitcherOptionsFromDocument marks a tag build's own entry current u
     options.map((option) => [option.id, option.href, option.current]),
     [
       ["2.37", "/beta-docs/install", false],
-      ["2.36", "/beta-docs/@2.36/install", false],
-      ["2.29", "/beta-docs/@2.29/install", false],
+      ["2.36", "/beta-docs/v2.36/install", false],
+      ["2.29", "/beta-docs/v2.29/install", false],
       ["main", "/beta-docs/@main/install", false],
     ],
   );
@@ -150,7 +150,7 @@ test("versionSwitcherOptionsFromDocument marks a tag build's own entry current u
   assert.deepEqual(current, {
     id: "2.36.4",
     label: "v2.36.4",
-    href: "/beta-docs/@2.36.4/install",
+    href: "/beta-docs/@v2.36.4/install",
     channel: "stable",
     current: true,
   });
@@ -298,9 +298,9 @@ test("RuntimeVersionSwitcher lists the document's versions once /versions.json a
     links.map((link) => link.getAttribute("href")),
     [
       "/beta-docs/admin/users",
-      "/beta-docs/@2.37.0/admin/users",
-      "/beta-docs/@2.36/admin/users",
-      "/beta-docs/@2.29/admin/users",
+      "/beta-docs/@v2.37.0/admin/users",
+      "/beta-docs/v2.36/admin/users",
+      "/beta-docs/v2.29/admin/users",
       "/beta-docs/@main/admin/users",
     ],
   );
@@ -330,4 +330,25 @@ test("RuntimeVersionSwitcher keeps the build's options when the document does no
     links.map((link) => link.getAttribute("href")),
     ["/beta-docs/admin/users"],
   );
+});
+
+test("versionSwitcherOptionsFromDocument skips an entry whose id is not a version id", () => {
+  const options = versionSwitcherOptionsFromDocument(
+    {
+      ...document,
+      lines: [...document.lines, { id: "../2.35", label: "v2.35", root: false }],
+      tags: [
+        { id: "2.36.4", line: "2.36" },
+        { id: "2.36.x", line: "2.36" },
+      ],
+      development: { id: "nick/preview", label: "nick/preview" },
+    },
+    "2.37",
+    slug,
+    undefined,
+    base,
+  );
+  assert.ok(options);
+  const ids = options.flatMap((option) => [option.id, ...(option.tags ?? []).map((t) => t.id)]);
+  for (const id of ["../2.35", "2.36.x", "nick/preview"]) assert.ok(!ids.includes(id), id);
 });

@@ -25,6 +25,7 @@ An operating-system set, which renders as a separate tab group:
 ## Linux/macOS
 
 ```sh
+# Install the latest release.
 curl -L https://coder.com/install.sh | sh
 ```
 
@@ -35,6 +36,9 @@ winget install Coder.Coder
 ```
 
 </div>
+
+> [!NOTE]
+> The installer puts `coder` on your `PATH`.
 
 ## Next steps
 

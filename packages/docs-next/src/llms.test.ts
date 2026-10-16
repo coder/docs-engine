@@ -30,10 +30,10 @@ test("markdownTwinUrl is the page's own URL with .md in place of the trailing sl
   assert.equal(markdownTwinUrl([], ["admin", "users"], "/beta-docs"), "/beta-docs/admin/users.md");
   assert.equal(markdownTwinUrl([], [], "/beta-docs"), "/beta-docs/index.md");
   assert.equal(
-    markdownTwinUrl(["@2.36"], ["admin", "users"], "/beta-docs"),
-    "/beta-docs/@2.36/admin/users.md",
+    markdownTwinUrl(["v2.36"], ["admin", "users"], "/beta-docs"),
+    "/beta-docs/v2.36/admin/users.md",
   );
-  assert.equal(markdownTwinUrl(["@2.36"], [], "/beta-docs/"), "/beta-docs/@2.36/index.md");
+  assert.equal(markdownTwinUrl(["v2.36"], [], "/beta-docs/"), "/beta-docs/v2.36/index.md");
 });
 
 test("renderPageMarkdown puts the title first and the processed body once", async () => {
@@ -59,8 +59,8 @@ test("renderLlmsIndex writes the llmstxt.org shape with base-path-prefixed links
     description: "Documentation for Coder v2.36.",
     basePath: "/beta-docs",
     pages: [
-      { title: "Home", url: "/@2.36" },
-      { title: "Admin", url: "/@2.36/admin", description: "Administer a deployment." },
+      { title: "Home", url: "/v2.36" },
+      { title: "Admin", url: "/v2.36/admin", description: "Administer a deployment." },
     ],
   });
   assert.equal(
@@ -72,8 +72,8 @@ test("renderLlmsIndex writes the llmstxt.org shape with base-path-prefixed links
       "",
       "## Pages",
       "",
-      "- [Home](/beta-docs/@2.36/)",
-      "- [Admin](/beta-docs/@2.36/admin/): Administer a deployment.",
+      "- [Home](/beta-docs/v2.36/)",
+      "- [Admin](/beta-docs/v2.36/admin/): Administer a deployment.",
       "",
     ].join("\n"),
   );
@@ -123,21 +123,21 @@ test("a backslash before the bracket cannot undo the escape", () => {
 test("renderLlmsFull concatenates the bodies under title-and-URL headings, separated by ---", () => {
   const rendered = renderLlmsFull(
     [
-      { title: "Home", url: "/@2.36", markdown: "Welcome.\n" },
-      { title: "Admin", url: "/@2.36/admin", markdown: "Admin body.\n" },
+      { title: "Home", url: "/v2.36", markdown: "Welcome.\n" },
+      { title: "Admin", url: "/v2.36/admin", markdown: "Admin body.\n" },
     ],
     "/beta-docs",
   );
   assert.equal(
     rendered,
     [
-      "# Home (/beta-docs/@2.36/)",
+      "# Home (/beta-docs/v2.36/)",
       "",
       "Welcome.",
       "",
       "---",
       "",
-      "# Admin (/beta-docs/@2.36/admin/)",
+      "# Admin (/beta-docs/v2.36/admin/)",
       "",
       "Admin body.",
       "",

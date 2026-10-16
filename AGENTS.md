@@ -15,7 +15,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - The repository is private. Never publish a package to the public npm registry.
 - The public site's Content Security Policy is `script-src 'self' 'unsafe-inline'`. Adding any third-party origin (script, frame, or connect) needs sign-off from Security (Lisa or JD). Write such a change behind a flag and mark it "needs security sign-off" in the PR.
 - No layout shift. Any change to the page chrome must keep cumulative layout shift at 0 through load, hydration, hover, and toggling.
-- The site is served under a base path in production (`/beta-docs`, and `/beta-docs/@vX.Y` for archived versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
+- The site is served under a base path in production (`/beta-docs`, and `/beta-docs/vX.Y`, `/beta-docs/@vX.Y.Z` or `/beta-docs/@main` for the other versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
 - Never import a client component into `apps/docs/lib/sources.ts`, and keep the generated-collection imports after the package imports there. Doing otherwise once doubled a 60 MB server chunk.
   `apps/docs/scripts/source-import-order.test.mjs` pins the order, so keep Oxfmt's `sortImports` off and add no import-sorting lint rule.
 - Public docs use the Coder brand palette (brand.coder.com/brand). In-product docs may use Coder Kit tokens instead.
@@ -91,6 +91,7 @@ The number after each rule is the PR where it was raised.
 - Export shared constants and helpers from one place and import them everywhere, instead of keeping private copies. (#28, #44, #52)
 - Keep async behaviour consistent: a function never resolves synchronously for some inputs and asynchronously for others. (#131)
 - Avoid `as unknown as` and other casts that throw away type information, in code and tests. (#131, #161)
+- Build or recognise a version URL segment only through `versionSegment`, `versionUrlPrefix` and `isVersionShapedSegment` from `@coder/docs-manifest/version-segment`; `version-segment-scan.test.ts` fails on a hand-built one. (#201)
 
 ### Tests
 
