@@ -113,7 +113,7 @@ Clobber-prefixing is a fixed transform, so a raw id can land exactly on a value 
 It also rewrites an in-page `#fragment` link that targeted a raw id to its new (now-unique) prefixed form, but only when the bare fragment would otherwise resolve to nothing, so a colliding raw id can never hijack a link that already resolves to a heading or footnote.
 Markdown heading ids, including the explicit `[#id]` syntax, remain author-controlled and are **not** deduplicated by any of this: a heading may duplicate a generated footnote id, duplicate another heading, or emit a bare id with no `user-content-` prefix at all, since deduping a trusted id would change the anchor content already links to.
 Deep links from other pages or from outside the corpus into a raw-HTML anchor are not rewritten.
-Instead, `UserContentAnchors` in `@coder/docs-next`, which `DocsShell` mounts, sends a `#x` fragment that matches no element's own id or name to `user-content-x` in the browser, opening the tab or `<details>` it sits in first.
+Instead, `UserContentAnchors` in `@coder/docs-next`, which `DocsShell` mounts, sends a `#x` fragment that matches no element's own id and no `<a name>` to `user-content-x` in the browser, opening the tab or `<details>` it sits in first, without saving that tab as the reader's choice.
 The prefix itself is `USER_CONTENT_PREFIX` from `@coder/docs-config`, which the schema's `clobberPrefix` and that component share.
 Both `rehypeSanitizeCoderDocs` and `coderSanitizeSchema` are exported from the package.
 Refer to the source comments for the per-attribute reasoning (`data-fd-step` and the rest).

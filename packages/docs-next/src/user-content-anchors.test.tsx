@@ -108,6 +108,22 @@ test("an element with the fragment's exact name wins over the prefixed anchor", 
   assert.equal(scrolls.length, 0);
 });
 
+test("a non-anchor element with the fragment's name doesn't block the prefixed anchor", async () => {
+  const meta = document.createElement("meta");
+  meta.name = "description";
+  document.head.append(meta);
+  try {
+    await mount(
+      <Markup html={`<a id="user-content-description"></a>`} />,
+      "/docs/page#description",
+    );
+  } finally {
+    meta.remove();
+  }
+  assert.equal(scrolls.length, 1);
+  assert.equal(scrolls[0]?.target.id, "user-content-description");
+});
+
 test("a fragment that matches only the prefixed id scrolls to that anchor", async () => {
   await mount(
     <Markup
@@ -201,6 +217,52 @@ test("a prefixed anchor inside a hidden tab panel opens that tab first", async (
   assert.equal(byId("t-panel-cli")?.hidden, true);
   assert.equal(scrolls.length, 1);
   assert.equal(scrolls[0]?.target.id, "user-content-disabling-the-template-builder");
+});
+
+// The OS tabs' shape: an uncontrolled, persisted group whose panels all stay mounted.
+function PersistedTabs() {
+  const items = ["linux", "macos"];
+  return (
+    <TabsRoot defaultValue="linux" groupId="os" persist>
+      <TabsList>
+        {items.map((v) => (
+          <TabsTrigger key={v} value={v} id={`p-tab-${v}`} aria-controls={`p-panel-${v}`}>
+            {v}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {items.map((v) => (
+        <TabsContent
+          key={v}
+          value={v}
+          id={`p-panel-${v}`}
+          aria-labelledby={`p-tab-${v}`}
+          forceMount
+        >
+          {v === "macos" ? (
+            <Markup html={`<a id="user-content-install-with-brew"></a>`} />
+          ) : (
+            <p>curl -L https://coder.com/install.sh | sh</p>
+          )}
+        </TabsContent>
+      ))}
+    </TabsRoot>
+  );
+}
+
+test("opening a persisted tab for a deep link leaves the reader's stored choice alone", async () => {
+  localStorage.setItem("os", "linux");
+  sessionStorage.removeItem("os");
+  try {
+    await mount(<PersistedTabs />, "/docs/page#install-with-brew");
+    assert.equal(byId("p-tab-macos")?.getAttribute("aria-selected"), "true");
+    assert.equal(scrolls[0]?.target.id, "user-content-install-with-brew");
+    assert.equal(localStorage.getItem("os"), "linux");
+    assert.equal(sessionStorage.getItem("os"), null);
+  } finally {
+    localStorage.removeItem("os");
+    sessionStorage.removeItem("os");
+  }
 });
 
 test("a prefixed anchor inside a closed details element opens it", async () => {

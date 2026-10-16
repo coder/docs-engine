@@ -23,6 +23,15 @@ function byIdOrName(doc: Document, value: string): Element | null {
   return doc.getElementById(value) ?? doc.getElementsByName(value)[0] ?? null;
 }
 
+// The browser's own fragment lookup: an id, or else only an `<a name>`.
+function indicatedElement(doc: Document, value: string): Element | null {
+  return (
+    doc.getElementById(value) ??
+    [...doc.getElementsByName(value)].find((element) => element.localName === "a") ??
+    null
+  );
+}
+
 /**
  * The sanitizer-prefixed raw-HTML anchor a URL fragment names, or null when
  * the fragment already resolves to an element of its own (a heading or tab
@@ -30,12 +39,45 @@ function byIdOrName(doc: Document, value: string): Element | null {
  */
 export function userContentTarget(hash: string, doc: Document = document): Element | null {
   const candidates = fragmentCandidates(hash);
-  if (candidates.some((value) => byIdOrName(doc, value))) return null;
+  if (candidates.some((value) => indicatedElement(doc, value))) return null;
   for (const value of candidates) {
     const target = byIdOrName(doc, USER_CONTENT_PREFIX + value);
     if (target) return target;
   }
   return null;
+}
+
+function storageSnapshot(storage: Storage): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key !== null) entries.set(key, storage.getItem(key) ?? "");
+  }
+  return entries;
+}
+
+function restoreStorage(storage: Storage, snapshot: Map<string, string>): void {
+  for (const key of storageSnapshot(storage).keys()) {
+    if (!snapshot.has(key)) storage.removeItem(key);
+  }
+  for (const [key, value] of snapshot) {
+    if (storage.getItem(key) !== value) storage.setItem(key, value);
+  }
+}
+
+// Tabs save a click as the reader's choice; a deep link's reveal is one-off.
+function withoutSavingChoice(win: Window, activate: () => void): void {
+  let stores: [Storage, Map<string, string>][] = [];
+  try {
+    stores = [win.sessionStorage, win.localStorage].map((storage) => [
+      storage,
+      storageSnapshot(storage),
+    ]);
+  } catch {}
+  activate();
+  try {
+    for (const [storage, snapshot] of stores) restoreStorage(storage, snapshot);
+  } catch {}
 }
 
 function isHiddenTabPanel(element: Element): boolean {
@@ -72,11 +114,14 @@ export function revealTarget(target: Element, doc: Document = document): void {
       element.open = true;
     } else if (isHiddenTabPanel(element)) {
       const tab = tabFor(element, doc);
-      // Radix triggers activate on mousedown; other tab widgets on click.
-      tab?.dispatchEvent(
-        new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
-      );
-      tab?.click();
+      if (!tab) continue;
+      withoutSavingChoice(doc.defaultView ?? window, () => {
+        // Radix triggers activate on mousedown; other tab widgets on click.
+        tab.dispatchEvent(
+          new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
+        );
+        tab.click();
+      });
     }
   }
 }
