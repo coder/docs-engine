@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { linkSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { linkSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -13,6 +12,7 @@ import {
   listTarball,
   readTarballEntry,
 } from "./contents.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 test("a clean package passes", () => {
   assert.deepEqual(
@@ -91,7 +91,7 @@ test("the allowlist comes from config, not from the package's files field", () =
 });
 
 function tarballOf(files) {
-  const dir = mkdtempSync(path.join(tmpdir(), "contents-"));
+  const dir = tempDir("contents-");
   for (const [name, body] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     writeFileSync(path.join(dir, name), body);
@@ -117,7 +117,7 @@ test("reads one entry back out of a tarball, or null when it is absent", async (
 });
 
 test("a symlink or hardlink entry fails, naming it", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "contents-"));
+  const dir = tempDir("contents-");
   mkdirSync(path.join(dir, "package", "dist"), { recursive: true });
   writeFileSync(path.join(dir, "package", "dist", "index.js"), "export {};\n");
   symlinkSync("/etc/hosts", path.join(dir, "package", "dist", "hosts.js"));
@@ -135,7 +135,7 @@ test("a symlink or hardlink entry fails, naming it", async () => {
 });
 
 test("a sourceMappingURL comment fails even with no .map file beside it", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "contents-"));
+  const dir = tempDir("contents-");
   mkdirSync(path.join(dir, "dist", "nested"), { recursive: true });
   writeFileSync(path.join(dir, "dist", "index.js"), "export {};\n");
   writeFileSync(

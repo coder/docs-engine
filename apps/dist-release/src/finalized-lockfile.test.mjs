@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { checkFinalizedLockfile } from "./smoke.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const lockfile = `lockfileVersion: '9.0'
 
@@ -31,7 +31,7 @@ snapshots:
 `;
 
 function fixtureKit(isNumber) {
-  const dir = mkdtempSync(path.join(tmpdir(), "finalized-kit-"));
+  const dir = tempDir("finalized-kit-");
   const manifest = {
     name: "fixture-kit",
     private: true,
@@ -45,7 +45,7 @@ function fixtureKit(isNumber) {
   return dir;
 }
 
-const scratch = () => path.join(mkdtempSync(path.join(tmpdir(), "finalized-")), "kit");
+const scratch = () => path.join(tempDir("finalized-"), "kit");
 
 test("a finalized lockfile that matches the manifest passes", async () => {
   await checkFinalizedLockfile(fixtureKit("7.0.0"), scratch());

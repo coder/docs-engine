@@ -106,7 +106,7 @@ test("dependency keys come out sorted, whatever order pnpm pack left them in", (
   ]);
 });
 
-test("an npm alias, a git or GitHub spec, a URL or a path fails for any package", () => {
+test("an npm alias, a git or GitHub spec, a URL, a path or a tarball fails for any package", () => {
   const specs = {
     cfg: "npm:@coder/docs-config@^0.1.0",
     lodash: "npm:lodash@4",
@@ -116,6 +116,13 @@ test("an npm alias, a git or GitHub spec, a URL or a path fails for any package"
     d: "coder/docs-engine",
     e: "https://example.com/e.tgz",
     f: "../f",
+    g: "..",
+    h: ".",
+    i: "./vendor",
+    j: "vendor.tgz",
+    k: "vendor.TAR",
+    l: "vendor.tar.gz",
+    m: "~/vendor",
   };
   assert.throws(
     () => assertReleaseDependencies({ dependencies: specs }, "0.1.0"),
@@ -126,7 +133,17 @@ test("an npm alias, a git or GitHub spec, a URL or a path fails for any package"
   );
   assert.doesNotThrow(() =>
     assertReleaseDependencies(
-      { dependencies: { a: "4.4.3", b: "^19.0.0", c: ">=1 <2 || 3.x", d: "latest", e: "*" } },
+      {
+        dependencies: {
+          a: "4.4.3",
+          b: "^19.0.0",
+          c: ">=1 <2 || 3.x",
+          d: "latest",
+          e: "*",
+          f: "~1.2.3",
+          g: "1.2.3-tgz",
+        },
+      },
       "0.1.0",
     ),
   );

@@ -1,13 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -19,6 +11,7 @@ import {
   packKit,
 } from "./kit.mjs";
 import { DRY_RUN_LICENSE } from "./license.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -30,7 +23,7 @@ test(
       repoRoot,
       version: "0.1.0",
       license: DRY_RUN_LICENSE,
-      workDir: mkdtempSync(path.join(tmpdir(), "kit-")),
+      workDir: tempDir("kit-"),
     });
     const manifest = JSON.parse(readFileSync(path.join(kitDir, "package.json"), "utf8"));
     assert.equal(manifest.name, "coder-docs-builder");
@@ -63,7 +56,7 @@ test(
 );
 
 function kitImporting(specifier) {
-  const kitDir = mkdtempSync(path.join(tmpdir(), "kit-imports-"));
+  const kitDir = tempDir("kit-imports-");
   mkdirSync(path.join(kitDir, "scripts/vendor"), { recursive: true });
   writeFileSync(
     path.join(kitDir, "scripts/vendor/x.mjs"),
@@ -110,7 +103,7 @@ test("an @coder dependency that is not published fails, naming it", () => {
 });
 
 test("a vendored script that reads import.meta passes", () => {
-  const kitDir = mkdtempSync(path.join(tmpdir(), "kit-imports-"));
+  const kitDir = tempDir("kit-imports-");
   mkdirSync(path.join(kitDir, "scripts/vendor"), { recursive: true });
   writeFileSync(
     path.join(kitDir, "scripts/vendor/x.mjs"),
@@ -135,7 +128,7 @@ test("an @coder devDependency fails, naming it, because the kit would resolve it
 });
 
 function kitWorkDir(licenseText) {
-  const workDir = mkdtempSync(path.join(tmpdir(), "kit-pack-"));
+  const workDir = tempDir("kit-pack-");
   mkdirSync(path.join(workDir, "coder-docs-builder"));
   writeFileSync(path.join(workDir, "coder-docs-builder", "package.json"), "{}");
   writeFileSync(path.join(workDir, "coder-docs-builder", "LICENSE"), licenseText);
@@ -143,7 +136,7 @@ function kitWorkDir(licenseText) {
 }
 
 test("the kit pack fails, leaving no tarball, when its LICENSE is not the configured text", async () => {
-  const outDir = mkdtempSync(path.join(tmpdir(), "kit-out-"));
+  const outDir = tempDir("kit-out-");
   await assert.rejects(
     packKit({
       workDir: kitWorkDir("Proprietary License. All rights reserved.\n"),
@@ -161,7 +154,7 @@ test("the kit pack passes when its LICENSE is the configured text", async () => 
     workDir: kitWorkDir("Apache License\n"),
     version: "0.1.0",
     license: { spdx: "Apache-2.0", text: "Apache License\n" },
-    outDir: mkdtempSync(path.join(tmpdir(), "kit-out-")),
+    outDir: tempDir("kit-out-"),
   });
   assert.equal(path.basename(file), "coder-docs-builder-0.1.0.tgz");
 });
