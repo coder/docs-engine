@@ -42,18 +42,30 @@ function nameWrappers(doc: Document) {
     if (captionOf(node)) continue;
     const scope = node.closest("article") ?? doc;
     const [heading, parent] = open.filter((h) => scope.contains(h)).reverse();
-    const plain = heading ? tableName(textOf(heading)) : `Table ${index}`;
-    const qualified = heading && parent ? `${plain} in ${textOf(parent)}` : plain;
+    const text = heading ? textOf(heading) : "";
+    const plain = text ? tableName(text) : `Table ${index}`;
+    const parentText = text && parent ? textOf(parent) : "";
+    const qualified = parentText ? `${plain} in ${parentText}` : plain;
     found.push({ wrapper: node, plain, qualified });
   }
   const plainCount = new Map<string, number>();
   for (const { plain } of found) plainCount.set(plain, (plainCount.get(plain) ?? 0) + 1);
-  const seen = new Map<string, number>();
+  // A wrapper keeps the name it already has; a newcomer takes the next one not in use.
+  const used = new Set<string>();
+  for (const { wrapper } of found) {
+    const name = names.get(wrapper);
+    if (name) used.add(name);
+  }
+  const next = new Map<string, number>();
   for (const { wrapper, plain, qualified } of found) {
+    if (names.has(wrapper)) continue;
     const base = (plainCount.get(plain) ?? 0) > 1 ? qualified : plain;
-    const nth = (seen.get(base) ?? 0) + 1;
-    seen.set(base, nth);
-    names.set(wrapper, nth > 1 ? `${base} (${nth})` : base);
+    let nth = next.get(base) ?? 1;
+    while (used.has(nth > 1 ? `${base} (${nth})` : base)) nth++;
+    const name = nth > 1 ? `${base} (${nth})` : base;
+    next.set(base, nth + 1);
+    used.add(name);
+    names.set(wrapper, name);
   }
 }
 

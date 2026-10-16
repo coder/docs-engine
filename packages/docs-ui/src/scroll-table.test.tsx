@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
-import { type ReactNode, act } from "react";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { type ReactNode, act, useState } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { ScrollTable } from "./scroll-table.js";
 
@@ -151,6 +152,23 @@ test("tables with no heading before them are numbered by position on the page", 
   assert.deepEqual(wrappers.map(accessibleName), ["Table 1", "Table 2", "Later table"]);
 });
 
+test("a heading with no text falls back to the table's position on the page", async () => {
+  const wrappers = await mount(
+    <>
+      <h2>Install</h2>
+      <ScrollTable>{body}</ScrollTable>
+      <h2>
+        <svg aria-hidden="true" />
+      </h2>
+      <ScrollTable>{body}</ScrollTable>
+      <h2>Ports</h2>
+      <h3> </h3>
+      <ScrollTable>{body}</ScrollTable>
+    </>,
+  );
+  assert.deepEqual(wrappers.map(accessibleName), ["Install table", "Table 2", "Table 3"]);
+});
+
 test("a heading that already ends in the word table is not given a second one", async () => {
   const wrappers = await mount(
     <>
@@ -256,5 +274,72 @@ test("a resize adds the region when the table starts to overflow and removes it 
     assert.equal(accessibleName(wrapper), null);
   } finally {
     globalThis.ResizeObserver = RealResizeObserver;
+  }
+});
+
+test("a table that mounts before a named one gets a free name and leaves the other's alone", async () => {
+  let reveal = () => {};
+  function Late() {
+    const [shown, setShown] = useState(false);
+    reveal = () => setShown(true);
+    return shown ? <ScrollTable>{body}</ScrollTable> : null;
+  }
+  const unpin = pinWidths(
+    () => 1200,
+    () => 600,
+  );
+  try {
+    const [later] = await mount(
+      <>
+        <h2>Ports</h2>
+        <Late />
+        <ScrollTable>{body}</ScrollTable>
+      </>,
+    );
+    assert.ok(later);
+    assert.equal(accessibleName(later), "Ports table");
+    await act(async () => reveal());
+    const wrappers = [...document.querySelectorAll<HTMLElement>("[data-scroll-table]")];
+    assert.equal(wrappers.length, 2);
+    assert.equal(accessibleName(later), "Ports table");
+    assert.deepEqual(wrappers.map(accessibleName), ["Ports table (2)", "Ports table"]);
+  } finally {
+    unpin();
+  }
+});
+
+test("a table in a fumadocs tab that opens later keeps every region name unique", async () => {
+  const unpin = pinWidths(
+    () => 1200,
+    () => 600,
+  );
+  try {
+    await mount(
+      <>
+        <h2>Ports</h2>
+        <Tabs items={["Linux", "macOS"]}>
+          <Tab value="Linux">No table here.</Tab>
+          <Tab value="macOS">
+            <ScrollTable>{body}</ScrollTable>
+          </Tab>
+        </Tabs>
+        <ScrollTable>{body}</ScrollTable>
+      </>,
+    );
+    const regions = () => [...document.querySelectorAll<HTMLElement>("[role=region]")];
+    assert.deepEqual(regions().map(accessibleName), ["Ports table"]);
+    const trigger = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find(
+      (tab) => tab.textContent === "macOS",
+    );
+    assert.ok(trigger);
+    await act(async () => {
+      trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    });
+    const names = regions().map(accessibleName);
+    assert.equal(names.length, 2);
+    assert.equal(new Set(names).size, 2);
+    assert.equal(names[1], "Ports table");
+  } finally {
+    unpin();
   }
 });
