@@ -77,10 +77,10 @@ export function liveRuns(urls, { modes, contrasts }) {
   );
 }
 
-/** The Vercel protection bypass headers, for requests to the scanned site's own origin only. */
+/** The Vercel protection bypass header, for requests to the scanned site's own origin only. */
 export function bypassHeaders(requestUrl, base, secret) {
   if (!secret || new URL(requestUrl).origin !== new URL(base).origin) return undefined;
-  return { "x-vercel-protection-bypass": secret, "x-vercel-set-bypass-cookie": "true" };
+  return { "x-vercel-protection-bypass": secret };
 }
 
 const MAX_REDIRECTS = 5;
@@ -108,7 +108,7 @@ export function bypassRoute(base, secret) {
     const extra = bypassHeaders(request.url(), base, secret);
     if (!extra) return route.continue();
     const response = await route.fetch({
-      headers: { ...request.headers(), ...extra },
+      headers: { ...request.headers(), ...extra, "x-vercel-set-bypass-cookie": "true" },
       maxRedirects: 0,
     });
     return route.fulfill({ response });

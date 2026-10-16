@@ -573,7 +573,8 @@ pnpm --filter @coder/docs-site a11y:live --base https://coder.com/beta-docs/@mai
 `--contrast standard,more` adds a run with `prefers-contrast: more`, which the site follows while the reader's Contrast setting is System, and `--aaa` adds the `wcag2aaa` tag, so More contrast can be checked at AAA.
 
 A preview needs a Vercel login, so the sweep reads the project's Protection Bypass for Automation secret from `VERCEL_AUTOMATION_BYPASS_SECRET` and sends it only on requests to the scanned site's own origin.
-Redirects aren't followed with the header attached: the browser follows them without it, and the sitemap fetch decides again for each hop, so a redirect to another site never carries the secret, while a same-site redirect carries the bypass cookie Vercel sets.
+Redirects aren't followed with the header attached: the browser follows them without it, and the sitemap fetch decides again for each hop, so a redirect to another site never carries the secret.
+The browser also asks Vercel for its bypass cookie, which a same-site redirect then carries; the sitemap fetch doesn't, because Node's `fetch` keeps no cookies.
 Keep the secret out of files and shell history, for example in the macOS Keychain:
 
 ```sh

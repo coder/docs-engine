@@ -244,7 +244,6 @@ test("bypassHeaders sends the Vercel bypass only to the scanned site's own origi
   const secret = "s3cret";
   assert.deepEqual(bypassHeaders("https://preview.example.app/get-started/", base, secret), {
     "x-vercel-protection-bypass": "s3cret",
-    "x-vercel-set-bypass-cookie": "true",
   });
   assert.equal(bypassHeaders("https://www.googletagmanager.com/gtag.js", base, secret), undefined);
   assert.equal(bypassHeaders("https://preview.example.app.evil.test/", base, secret), undefined);
@@ -276,6 +275,7 @@ function fakeFetch(answers) {
     calls.push({
       url,
       secret: init?.headers?.["x-vercel-protection-bypass"],
+      cookie: init?.headers?.["x-vercel-set-bypass-cookie"],
       redirect: init?.redirect,
     });
     const location = answers[url];
@@ -286,6 +286,7 @@ function fakeFetch(answers) {
   return { fetch, calls };
 }
 
+// Node's fetch keeps no cookies, so asking Vercel to set one would only add a redirect.
 test("the sitemap fetch never forwards the secret across a redirect to another origin", async () => {
   const { fetch, calls } = fakeFetch({
     [`${BASE}/sitemap.xml`]: "/beta-docs/sitemap.xml",
@@ -298,9 +299,14 @@ test("the sitemap fetch never forwards the secret across a redirect to another o
   });
   assert.equal(response.status, 200);
   assert.deepEqual(calls, [
-    { url: `${BASE}/sitemap.xml`, secret: SECRET, redirect: "manual" },
-    { url: `${BASE}/beta-docs/sitemap.xml`, secret: SECRET, redirect: "manual" },
-    { url: "https://evil.test/sitemap.xml", secret: undefined, redirect: "manual" },
+    { url: `${BASE}/sitemap.xml`, secret: SECRET, cookie: undefined, redirect: "manual" },
+    { url: `${BASE}/beta-docs/sitemap.xml`, secret: SECRET, cookie: undefined, redirect: "manual" },
+    {
+      url: "https://evil.test/sitemap.xml",
+      secret: undefined,
+      cookie: undefined,
+      redirect: "manual",
+    },
   ]);
 });
 
