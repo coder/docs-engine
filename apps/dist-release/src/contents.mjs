@@ -5,8 +5,8 @@ import { promisify } from "node:util";
 import { PACKAGE_ALLOW } from "./config.mjs";
 
 const run = promisify(execFile);
-const TS_SOURCE = /\.(ts|tsx|mts|cts)$/;
-const TS_DECLARATION = /\.d\.(ts|mts|cts)$/;
+const TS_SOURCE = /\.(ts|tsx|mts|cts)$/i;
+const TS_DECLARATION = /\.d\.(ts|mts|cts)$/i;
 const LIST_BUFFER = 64 * 1024 * 1024;
 
 export function allowedEntriesFor(pkg) {
@@ -21,7 +21,11 @@ export function allowedEntriesFor(pkg) {
 export function checkEntries(entries, allowed) {
   const problems = [];
   for (const entry of entries) {
-    if (entry.endsWith(".map")) {
+    if (entry.split("/").includes("..")) {
+      problems.push(`path with a .. segment: ${entry}`);
+      continue;
+    }
+    if (entry.toLowerCase().endsWith(".map")) {
       problems.push(`source map: ${entry}`);
       continue;
     }

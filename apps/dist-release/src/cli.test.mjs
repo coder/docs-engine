@@ -28,3 +28,13 @@ test("a non-empty --out is refused before anything is built", () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /is not empty/);
 });
+
+test("a bad tag is refused with one line and no stack trace", () => {
+  const result = spawnSync(
+    process.execPath,
+    [cli, "build", "--tag", "v01.0.0", "--out", mkdtempSync(path.join(tmpdir(), "cli-"))],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr, 'not a release tag (want vMAJOR.MINOR.PATCH): "v01.0.0"\n');
+});

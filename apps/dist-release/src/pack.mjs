@@ -15,11 +15,15 @@ import { assertReleaseDependencies, rewriteManifest } from "./manifest.mjs";
 
 const run = promisify(execFile);
 
-export async function buildPackagesWithoutMaps(repoRoot) {
-  // tsc never deletes earlier output, so a renamed source or an earlier map build would ship.
+// tsc never deletes earlier output, so a renamed source or an earlier map build would ship.
+export async function removePublishedDist(repoRoot) {
   for (const pkg of PUBLISHED_PACKAGES) {
     await rm(path.join(repoRoot, "packages", pkg, "dist"), { recursive: true, force: true });
   }
+}
+
+export async function buildPackagesWithoutMaps(repoRoot) {
+  await removePublishedDist(repoRoot);
   await run(
     "pnpm",
     [
@@ -46,7 +50,7 @@ async function pnpmPack(cwd, destination) {
   return path.join(destination, packed);
 }
 
-async function checkTarball(pkg, file, { version, license }) {
+export async function checkTarball(pkg, file, { version, license }) {
   const problems = [
     ...checkPackageEntries(pkg, await listTarball(file)),
     ...(await checkEntryTypes(file)),
@@ -56,6 +60,16 @@ async function checkTarball(pkg, file, { version, license }) {
   }
   const manifest = JSON.parse((await readTarballEntry(file, "package/package.json")) ?? "{}");
   if (manifest.private !== true) problems.push("package/package.json is not private");
+  for (const [field, expected] of [
+    ["version", version],
+    ["license", license.spdx ?? "UNLICENSED"],
+  ]) {
+    if (manifest[field] !== expected) {
+      problems.push(
+        `package/package.json ${field} is ${JSON.stringify(manifest[field])}, not ${JSON.stringify(expected)}`,
+      );
+    }
+  }
   try {
     assertReleaseDependencies(manifest, version);
   } catch (error) {
@@ -78,7 +92,7 @@ export async function packPackage({ repoRoot, pkg, version, license, outDir }) {
     });
     await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     await writeFile(path.join(packageDir, "LICENSE"), license.text);
-    // pnpm pack fixes owners, mtimes and order, so a rebuild of the same tag gives the same bytes.
+    // pnpm pack fixes owners, mtimes and entry order, so the same tool versions give the same bytes.
     const file = await pnpmPack(packageDir, path.join(work, "final"));
     const problems = [
       ...(await findSourceMapReferences(packageDir)),
