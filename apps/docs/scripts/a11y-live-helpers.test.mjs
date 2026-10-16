@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isWcagViolation } from "./a11y-axe-helpers.mjs";
 import {
   DEFAULT_LIVE_BASE,
   bypassHeaders,
-  isWcagRule,
+  bypassRoute,
+  fetchWithBypass,
   liveRuns,
   liveTags,
   parseLiveArgs,
@@ -124,6 +126,7 @@ test("renderMarkdown reports WCAG rules apart from best-practice ones", () => {
   const md = renderMarkdown({
     base: "https://x",
     sitemap: "https://x/sitemap.xml",
+    pages: 1,
     scanned: 1,
     errors: [{ url: "https://x/b/", mode: "light", error: "HTTP 404" }],
     rules,
@@ -170,9 +173,54 @@ test("liveTags adds wcag2aaa only when asked", () => {
   assert.deepEqual(liveTags({ aaa: true }).slice(-2), ["wcag2aaa", "best-practice"]);
 });
 
-test("isWcagRule counts an AAA-only rule as WCAG, not best practice", () => {
-  assert.equal(isWcagRule({ tags: ["cat.color", "wcag2aaa", "wcag146"] }), true);
-  assert.equal(isWcagRule({ tags: ["cat.semantics", "best-practice"] }), false);
+test("isWcagViolation counts an AAA-only rule as WCAG, not best practice", () => {
+  assert.equal(
+    isWcagViolation({
+      rule: "color-contrast-enhanced",
+      tags: ["cat.color", "wcag2aaa", "wcag146"],
+    }),
+    true,
+  );
+  assert.equal(
+    isWcagViolation({ rule: "region", tags: ["cat.semantics", "best-practice"] }),
+    false,
+  );
+});
+
+test("liveTags checks the same WCAG and best-practice tags as the fixture pass", () => {
+  assert.deepEqual(liveTags({ aaa: false }), [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa",
+    "wcag22a",
+    "wcag22aa",
+    "best-practice",
+  ]);
+});
+
+test("the live report files landmark-unique under WCAG, as the fixture pass fails on it", () => {
+  const rules = summarize([
+    {
+      url: "https://x/a/",
+      mode: "light",
+      violations: [violation("landmark-unique", ["div"], ["cat.semantics", "best-practice"])],
+    },
+  ]);
+  const md = renderMarkdown({
+    base: "https://x",
+    sitemap: "https://x/sitemap.xml",
+    pages: 1,
+    scanned: 1,
+    errors: [],
+    rules,
+    tags: ["wcag2a"],
+    modes: ["light"],
+    date: "2026-10-15",
+  });
+  const landmark = md.indexOf("| landmark-unique |");
+  assert.ok(landmark > md.indexOf("## WCAG violations"));
+  assert.ok(landmark < md.indexOf("## Best-practice findings"));
 });
 
 test("liveRuns crosses every page with each theme and contrast, labelling More runs", () => {
@@ -196,8 +244,111 @@ test("bypassHeaders sends the Vercel bypass only to the scanned site's own origi
   const secret = "s3cret";
   assert.deepEqual(bypassHeaders("https://preview.example.app/get-started/", base, secret), {
     "x-vercel-protection-bypass": "s3cret",
+    "x-vercel-set-bypass-cookie": "true",
   });
   assert.equal(bypassHeaders("https://www.googletagmanager.com/gtag.js", base, secret), undefined);
   assert.equal(bypassHeaders("https://preview.example.app.evil.test/", base, secret), undefined);
   assert.equal(bypassHeaders("https://preview.example.app/x", base, undefined), undefined);
+});
+
+test("renderMarkdown counts pages apart from the theme and contrast runs over them", () => {
+  const md = renderMarkdown({
+    base: "https://x",
+    sitemap: "https://x/sitemap.xml",
+    pages: 3,
+    scanned: 12,
+    errors: [],
+    rules: [],
+    tags: ["wcag2a"],
+    modes: ["light", "light+more", "dark", "dark+more"],
+    date: "2026-10-15",
+  });
+  assert.ok(md.includes("Scanned 3 pages in 12 runs"), md);
+});
+
+const SECRET = "s3cret";
+const BASE = "https://preview.example.app";
+
+// Records each request's URL and whether it carried the secret, answering from `answers`.
+function fakeFetch(answers) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({
+      url,
+      secret: init?.headers?.["x-vercel-protection-bypass"],
+      redirect: init?.redirect,
+    });
+    const location = answers[url];
+    return location
+      ? new Response(null, { status: 302, headers: { location } })
+      : new Response("<urlset/>", { status: 200 });
+  };
+  return { fetch, calls };
+}
+
+test("the sitemap fetch never forwards the secret across a redirect to another origin", async () => {
+  const { fetch, calls } = fakeFetch({
+    [`${BASE}/sitemap.xml`]: "/beta-docs/sitemap.xml",
+    [`${BASE}/beta-docs/sitemap.xml`]: "https://evil.test/sitemap.xml",
+  });
+  const response = await fetchWithBypass(`${BASE}/sitemap.xml`, {
+    base: BASE,
+    secret: SECRET,
+    fetch,
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [
+    { url: `${BASE}/sitemap.xml`, secret: SECRET, redirect: "manual" },
+    { url: `${BASE}/beta-docs/sitemap.xml`, secret: SECRET, redirect: "manual" },
+    { url: "https://evil.test/sitemap.xml", secret: undefined, redirect: "manual" },
+  ]);
+});
+
+test("the sitemap fetch gives up on a redirect loop", async () => {
+  const { fetch } = fakeFetch({ [`${BASE}/a`]: `${BASE}/b`, [`${BASE}/b`]: `${BASE}/a` });
+  await assert.rejects(
+    fetchWithBypass(`${BASE}/a`, { base: BASE, secret: SECRET, fetch }),
+    /too many redirects/,
+  );
+});
+
+// A stand-in for Playwright's Route that records what the handler asked of it.
+function fakeRoute(url) {
+  const calls = [];
+  const response = { status: () => 302 };
+  return {
+    calls,
+    route: {
+      request: () => ({ url: () => url, headers: () => ({ accept: "text/html" }) }),
+      fetch: async (options) => {
+        calls.push(["fetch", options]);
+        return response;
+      },
+      fulfill: async (options) => calls.push(["fulfill", options.response === response]),
+      continue: async (options) => calls.push(["continue", options]),
+    },
+  };
+}
+
+test("the browser route adds the secret per request and lets the browser follow redirects", async () => {
+  const handler = bypassRoute(BASE, SECRET);
+  const own = fakeRoute(`${BASE}/get-started/`);
+  await handler(own.route);
+  assert.deepEqual(own.calls, [
+    [
+      "fetch",
+      {
+        headers: {
+          accept: "text/html",
+          "x-vercel-protection-bypass": SECRET,
+          "x-vercel-set-bypass-cookie": "true",
+        },
+        maxRedirects: 0,
+      },
+    ],
+    ["fulfill", true],
+  ]);
+  const foreign = fakeRoute("https://evil.test/redirected/");
+  await handler(foreign.route);
+  assert.deepEqual(foreign.calls, [["continue", undefined]]);
 });

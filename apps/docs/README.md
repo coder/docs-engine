@@ -557,9 +557,10 @@ pnpm --filter @coder/docs-site a11y:keyboard
 ### Live sweep
 
 The fixture pass only sees the fixture corpus, so failures that come from real content never reach it.
-`scripts/a11y-live.mjs` reads a deployed site's `sitemap.xml`, visits every page in Chromium, and runs axe-core with the WCAG 2.0 to 2.2 A and AA tags and the `best-practice` tag.
-It writes `axe-live.json` and `axe-live.md`, which groups the failures by rule, WCAG rules apart from best-practice ones, ranked by the number of pages each affects, with example URLs and selectors.
-It only reports and never fails, and no CI job runs it.
+`scripts/a11y-live.mjs` reads a deployed site's `sitemap.xml`, visits every page in Chromium, and runs axe-core with the same WCAG 2.0 to 2.2 A and AA tags and `best-practice` tag as the fixture pass.
+It writes `axe-live.json` and `axe-live.md` to `--out` (`a11y-live/` by default, which Git ignores).
+The Markdown groups the failures by rule, ranked by the number of pages each affects, with example URLs and selectors, and files WCAG rules and the best-practice rules the fixture pass enforces (`landmark-unique`) apart from the rest.
+Findings never fail it, and no CI job runs it; it exits non-zero only when it can't read the sitemap or can't scan a single page.
 
 ```sh
 pnpm --filter @coder/docs-site a11y:live --out /tmp/axe-live
@@ -571,7 +572,8 @@ pnpm --filter @coder/docs-site a11y:live --base https://coder.com/beta-docs/@mai
 `--concurrency <n>` (4) and `--delay <ms>` (250) keep the load polite, `--limit <n>` scans only the first pages, `--modes light,dark` adds dark mode, and `--chromium` and `--axe` work as for the fixture pass.
 `--contrast standard,more` adds a run with `prefers-contrast: more`, which the site follows while the reader's Contrast setting is System, and `--aaa` adds the `wcag2aaa` tag, so More contrast can be checked at AAA.
 
-A preview needs a Vercel login, so the sweep reads the project's Protection Bypass for Automation secret from `VERCEL_AUTOMATION_BYPASS_SECRET` and sends it only to the scanned site's own origin.
+A preview needs a Vercel login, so the sweep reads the project's Protection Bypass for Automation secret from `VERCEL_AUTOMATION_BYPASS_SECRET` and sends it only on requests to the scanned site's own origin.
+Redirects aren't followed with the header attached: the browser follows them without it, and the sitemap fetch decides again for each hop, so a redirect to another site never carries the secret, while a same-site redirect carries the bypass cookie Vercel sets.
 Keep the secret out of files and shell history, for example in the macOS Keychain:
 
 ```sh

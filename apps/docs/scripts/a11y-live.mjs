@@ -1,8 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
-  bypassHeaders,
+  bypassRoute,
+  fetchWithBypass,
   liveRuns,
   liveTags,
   parseLiveArgs,
@@ -12,25 +12,14 @@ import {
   renderMarkdown,
   summarize,
 } from "./a11y-live-helpers.mjs";
-import { loadPlaywright } from "./a11y-browser.mjs";
+import { loadAxeSource, loadPlaywright } from "./a11y-browser.mjs";
 
 // Scans a deployed site page by page from its sitemap. Report-only: it never fails on findings.
-async function loadAxeSource(explicit) {
-  const file = explicit ?? process.env.AXE_CORE_PATH;
-  return readFile(file ?? createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-}
 
 async function scanPage(browser, axeSource, { url, label: mode, colorScheme, contrast }, scan) {
   const context = await browser.newContext({ colorScheme, contrast, bypassCSP: true });
   try {
-    if (scan.secret) {
-      await context.route("**/*", (route) => {
-        const extra = bypassHeaders(route.request().url(), scan.base, scan.secret);
-        return extra
-          ? route.continue({ headers: { ...route.request().headers(), ...extra } })
-          : route.continue();
-      });
-    }
+    if (scan.secret) await context.route("**/*", bypassRoute(scan.base, scan.secret));
     const page = await context.newPage();
     const response = await page.goto(url, { waitUntil: "load", timeout: 60_000 });
     if (!response?.ok()) return { url, mode, error: `HTTP ${response?.status()}` };
@@ -65,10 +54,7 @@ async function main() {
   // Read from the environment only, so the secret never lands in a file or a shell history.
   const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined;
   const tags = liveTags(options);
-  const response = await fetch(options.sitemap, {
-    headers: bypassHeaders(options.sitemap, options.base, secret),
-    signal: AbortSignal.timeout(30_000),
-  });
+  const response = await fetchWithBypass(options.sitemap, { base: options.base, secret });
   if (!response.ok) throw new Error(`${options.sitemap} answered ${response.status}`);
   let urls = parseSitemap(await response.text())
     .map((loc) => rebase(loc, options.sitemap, options.base))
@@ -99,6 +85,7 @@ async function main() {
   }
 
   const errors = results.filter((r) => r.error);
+  const scanned = results.filter((r) => !r.error);
   const rules = summarize(results);
   const report = {
     base: options.base,
@@ -106,17 +93,23 @@ async function main() {
     date: new Date().toISOString(),
     tags,
     modes: [...new Set(runs.map((run) => run.label))],
-    scanned: results.length - errors.length,
+    pages: new Set(scanned.map((r) => r.url)).size,
+    scanned: scanned.length,
     errors,
     rules,
-    results: results.filter((r) => !r.error),
+    results: scanned,
   };
   await mkdir(out, { recursive: true });
   await writeFile(path.join(out, "axe-live.json"), `${JSON.stringify(report, null, 2)}\n`);
   await writeFile(path.join(out, "axe-live.md"), renderMarkdown(report));
   console.log(
-    `\n${report.scanned} pages scanned, ${errors.length} errors, ${rules.length} rules failed. Report in ${out}`,
+    `\n${report.pages} pages scanned in ${report.scanned} runs, ${errors.length} runs failed, ${rules.length} rules failed. Report in ${out}`,
   );
+  // Findings never fail the sweep, but a sweep that scanned nothing must not pass as clean.
+  if (report.scanned === 0) {
+    console.error("No page could be scanned.");
+    process.exitCode = 1;
+  }
 }
 
 await main();

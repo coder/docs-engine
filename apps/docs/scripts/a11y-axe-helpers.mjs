@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+export const AAA_TAG = "wcag2aaa";
 export const BEST_PRACTICE_TAGS = ["best-practice"];
 // Best-practice rules the pass fails on like WCAG ones.
 export const ENFORCED_BEST_PRACTICE_RULES = ["landmark-unique"];
@@ -86,14 +87,15 @@ export function axeOptions(mode) {
   };
 }
 
+/** Whether a violation fails a pass: any WCAG tag, AAA included, or an enforced best-practice rule. */
+export const isWcagViolation = (v) =>
+  ENFORCED_BEST_PRACTICE_RULES.includes(v.rule) ||
+  v.tags.some((tag) => tag === AAA_TAG || WCAG_TAGS.includes(tag));
+
 export function splitBestPractice(violations) {
-  const isWcag = (v) =>
-    ENFORCED_BEST_PRACTICE_RULES.includes(v.rule) ||
-    v.rule === AAA_CONTRAST_RULE ||
-    v.tags.some((tag) => WCAG_TAGS.includes(tag));
   return {
-    wcag: violations.filter(isWcag),
-    bestPractice: violations.filter((v) => !isWcag(v)),
+    wcag: violations.filter(isWcagViolation),
+    bestPractice: violations.filter((v) => !isWcagViolation(v)),
   };
 }
 

@@ -1,14 +1,12 @@
 import { JSDOM } from "jsdom";
+import { AAA_TAG, BEST_PRACTICE_TAGS, WCAG_TAGS, isWcagViolation } from "./a11y-axe-helpers.mjs";
 
-export const LIVE_WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-export const LIVE_TAGS = [...LIVE_WCAG_TAGS, "best-practice"];
-
-export const isWcagRule = (rule) =>
-  rule.tags.some((tag) => tag === "wcag2aaa" || LIVE_WCAG_TAGS.includes(tag));
-
-/** The axe tags a run checks: AA and best practice, plus AAA with `--aaa`. */
-export const liveTags = ({ aaa }) =>
-  aaa ? [...LIVE_WCAG_TAGS, "wcag2aaa", "best-practice"] : LIVE_TAGS;
+/** The axe tags a run checks: the fixture pass's tags, plus AAA with `--aaa`. */
+export const liveTags = ({ aaa }) => [
+  ...WCAG_TAGS,
+  ...(aaa ? [AAA_TAG] : []),
+  ...BEST_PRACTICE_TAGS,
+];
 export const DEFAULT_LIVE_BASE = "https://coder.com/beta-docs";
 
 export function parseLiveArgs(argv, env = {}) {
@@ -79,10 +77,42 @@ export function liveRuns(urls, { modes, contrasts }) {
   );
 }
 
-/** The Vercel protection bypass header, for requests to the scanned site's own origin only. */
+/** The Vercel protection bypass headers, for requests to the scanned site's own origin only. */
 export function bypassHeaders(requestUrl, base, secret) {
   if (!secret || new URL(requestUrl).origin !== new URL(base).origin) return undefined;
-  return { "x-vercel-protection-bypass": secret };
+  return { "x-vercel-protection-bypass": secret, "x-vercel-set-bypass-cookie": "true" };
+}
+
+const MAX_REDIRECTS = 5;
+
+/** Fetches `url`, following redirects by hand so the bypass header is decided for each hop. */
+export async function fetchWithBypass(url, { base, secret, fetch = globalThis.fetch }) {
+  let next = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const response = await fetch(next, {
+      headers: bypassHeaders(next, base, secret),
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+    });
+    const location = response.headers.get("location");
+    if (response.status < 300 || response.status >= 400 || !location) return response;
+    next = new URL(location, next).href;
+  }
+  throw new Error(`${url}: too many redirects`);
+}
+
+// Redirects go back to the browser unfollowed, so only the site's own bypass cookie crosses them.
+export function bypassRoute(base, secret) {
+  return async (route) => {
+    const request = route.request();
+    const extra = bypassHeaders(request.url(), base, secret);
+    if (!extra) return route.continue();
+    const response = await route.fetch({
+      headers: { ...request.headers(), ...extra },
+      maxRedirects: 0,
+    });
+    return route.fulfill({ response });
+  };
 }
 
 /** Returns every `<loc>` in a sitemap urlset, in document order. */
@@ -173,14 +203,24 @@ function ruleDetails(r) {
   return lines;
 }
 
-export function renderMarkdown({ base, sitemap, scanned, errors, rules, tags, modes, date }) {
-  const wcag = rules.filter(isWcagRule);
-  const bestPractice = rules.filter((r) => !isWcagRule(r));
+export function renderMarkdown({
+  base,
+  sitemap,
+  pages,
+  scanned,
+  errors,
+  rules,
+  tags,
+  modes,
+  date,
+}) {
+  const wcag = rules.filter(isWcagViolation);
+  const bestPractice = rules.filter((r) => !isWcagViolation(r));
   const lines = [
     `# Live axe sweep of ${base}`,
     "",
-    `Scanned ${scanned} pages from ${sitemap} on ${date}, in ${modes.join(" and ")} mode, with the tags ${tags.join(", ")}.`,
-    `${wcag.length} WCAG rules and ${bestPractice.length} best-practice rules failed; ${errors.length} pages could not be scanned.`,
+    `Scanned ${pages} pages in ${scanned} runs from ${sitemap} on ${date}, in ${modes.join(" and ")} mode, with the tags ${tags.join(", ")}.`,
+    `${wcag.length} WCAG rules and ${bestPractice.length} best-practice rules failed; ${errors.length} runs could not be scanned.`,
   ];
   for (const [title, group] of [
     ["WCAG violations", wcag],
