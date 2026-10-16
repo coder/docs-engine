@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,6 +9,7 @@ import {
   assertNoCoderDevDependencies,
   checkVendoredImports,
 } from "./kit.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -21,7 +21,7 @@ test(
       repoRoot,
       version: "0.1.0",
       license: { spdx: null, text: null },
-      workDir: mkdtempSync(path.join(tmpdir(), "kit-")),
+      workDir: tempDir("kit-"),
     });
     const manifest = JSON.parse(readFileSync(path.join(kitDir, "package.json"), "utf8"));
     assert.equal(manifest.name, "coder-docs-builder");
@@ -53,7 +53,7 @@ test(
 );
 
 function kitImporting(specifier) {
-  const kitDir = mkdtempSync(path.join(tmpdir(), "kit-imports-"));
+  const kitDir = tempDir("kit-imports-");
   mkdirSync(path.join(kitDir, "scripts/vendor"), { recursive: true });
   writeFileSync(
     path.join(kitDir, "scripts/vendor/x.mjs"),
@@ -100,7 +100,7 @@ test("an @coder dependency that is not published fails, naming it", () => {
 });
 
 test("a vendored script that reads import.meta passes", () => {
-  const kitDir = mkdtempSync(path.join(tmpdir(), "kit-imports-"));
+  const kitDir = tempDir("kit-imports-");
   mkdirSync(path.join(kitDir, "scripts/vendor"), { recursive: true });
   writeFileSync(
     path.join(kitDir, "scripts/vendor/x.mjs"),
