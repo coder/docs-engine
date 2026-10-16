@@ -65,6 +65,9 @@ importers:
       '@types/node':
         specifier: ^22
         version: 22.20.1
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   apps/docs:
     dependencies:

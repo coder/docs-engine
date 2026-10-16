@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { LICENSE, PUBLISHED_PACKAGES, releaseTarballNames } from "./config.mjs";
 import { licenseFor } from "./license.mjs";
-import { buildPackagesWithoutMaps, packPackage } from "./pack.mjs";
+import { buildPackagesForRelease, packPackage } from "./pack.mjs";
 import { writeSha256Sums } from "./sums.mjs";
 import { parseReleaseTag } from "./tag.mjs";
 
@@ -36,7 +36,7 @@ if ((await readdir(outDir)).length) {
   console.error(`refusing to build: ${outDir} is not empty`);
   process.exit(1);
 }
-await buildPackagesWithoutMaps(repoRoot);
+await buildPackagesForRelease(repoRoot);
 for (const pkg of PUBLISHED_PACKAGES) {
   console.log(
     `packed ${path.basename(await packPackage({ repoRoot, pkg, version, license, outDir }))}`,
