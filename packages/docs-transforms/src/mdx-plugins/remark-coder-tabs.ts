@@ -2,7 +2,6 @@
 // Handles nested tabs, splits bundled OS labels (e.g. `Linux/macOS`) into one
 // tab per OS, and emits OS-only sets as `OSTab` and other sets as grouped `Tabs`.
 
-import { parseFragment } from "parse5";
 import { divDelta, splitAtClosingDiv } from "./html-delimiters.js";
 import { isHtml, type MdastNode } from "./mdast.js";
 
@@ -309,35 +308,8 @@ function transformList(nodes: MdastNode[]): MdastNode[] {
   return out;
 }
 
-type ParsedNode = {
-  nodeName: string;
-  attrs?: { name: string; value: string }[];
-  childNodes?: ParsedNode[];
-};
-
-function hasTabDiv(nodes: ParsedNode[] = []): boolean {
-  return nodes.some(
-    (node) =>
-      (node.nodeName === "div" &&
-        node.attrs?.some((a) => a.name === "class" && a.value.split(/\s+/).includes("tab"))) ||
-      hasTabDiv(node.childNodes),
-  );
-}
-
-// `<div class="tab">` is a common typo for the tabs opener; it renders its headings as headings.
-function warnTabTypos(node: MdastNode, path: string): void {
-  if (isHtml(node) && hasTabDiv(parseFragment(node.value).childNodes as ParsedNode[])) {
-    const line = node.position?.start?.line ?? "?";
-    console.warn(
-      `${path}:${line}: <div class="tab"> is not a tab set and renders as plain HTML; did you mean <div class="tabs">?`,
-    );
-  }
-  for (const child of node.children ?? []) warnTabTypos(child, path);
-}
-
 export function remarkCoderTabs() {
-  return (tree: MdastNode, file?: { path?: string }): void => {
-    warnTabTypos(tree, file?.path ?? "<unknown file>");
+  return (tree: MdastNode): void => {
     if (tree.children) tree.children = transformList(tree.children);
   };
 }
