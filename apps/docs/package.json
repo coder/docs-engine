@@ -20,6 +20,7 @@
     "test:e2e": "pnpm run test:e2e:stitch && pnpm run test:e2e:single",
     "test:e2e:stitch": "node --test scripts/stitch-parity.e2e.mjs",
     "test:e2e:single": "node --import tsx scripts/single-version.e2e.mjs",
+    "test:e2e:anchors": "node scripts/user-content-anchors.e2e.mjs",
     "lint": "oxlint . && oxfmt --check .",
     "perf:probe": "node scripts/perf-probe.mjs",
     "a11y:axe": "node scripts/a11y-axe.mjs",

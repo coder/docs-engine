@@ -99,6 +99,9 @@ jobs:
       - name: Keyboard and focus checks (apps/docs)
         if: ${{ !cancelled() }}
         run: pnpm --filter @coder/docs-site a11y:keyboard
+      - name: Raw-anchor fragments in a browser (apps/docs)
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @coder/docs-site test:e2e:anchors
 
   # One runner per package. Running the tsx-loaded suites side by side on one
   # machine starves them of CPU and they fail whole-file, which is why the

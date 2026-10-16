@@ -117,6 +117,29 @@ test("a: C0-control-prefixed javascript: href is neutralized", () => {
   assert.ok(!anyAttributeIncludes(el, "alert") && !el.textContent?.toLowerCase().includes("alert"));
 });
 
+test("a: a raw-HTML anchor with no href stays a bare target, not a link to #", () => {
+  // fumadocs' Link defaults a missing href to "#", which made every corpus
+  // `<a id="x"></a>` an empty, focusable link back to the top of the page.
+  function DefaultingLink({
+    href = "#",
+    children,
+    ...props
+  }: AnchorHTMLAttributes<HTMLAnchorElement>) {
+    return (
+      <a data-internal="true" href={href} {...props}>
+        {children}
+      </a>
+    );
+  }
+  const A = getMDXComponents({ a: DefaultingLink }).a as ElementType;
+  const root = renderToFragment(<A id="user-content-working-hours" />);
+  const element = root.firstElementChild;
+  assert.equal(element?.tagName, "A");
+  assert.equal(element?.id, "user-content-working-hours");
+  assert.equal(element?.hasAttribute("href"), false);
+  assert.equal(element?.getAttribute("data-internal"), null);
+});
+
 test("a: a neutralized link renders as a <span>, not an href-less <a>", () => {
   // An <a> without href is not a link and not focusable; a span is honest
   // about what shipped.

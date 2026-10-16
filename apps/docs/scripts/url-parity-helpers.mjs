@@ -1,4 +1,4 @@
-import { coderSanitizeSchema } from "@coder/docs-transforms";
+import { USER_CONTENT_PREFIX } from "@coder/docs-config";
 import { VERSION_SIGIL, versionSegment } from "@coder/docs-manifest/version-segment";
 import rehypeRaw from "rehype-raw";
 import rehypeSlug from "rehype-slug";
@@ -104,14 +104,24 @@ export function pageIds(html) {
 
 const looseId = (id) => id.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const CLOBBER_PREFIX = coderSanitizeSchema.clobberPrefix ?? "user-content-";
+/**
+ * Whether a fragment reaches an element on the page: its own id, or the
+ * sanitizer-prefixed id of a raw-HTML anchor, which the engine's client maps
+ * `#x` to.
+ *
+ * @param {string} anchor
+ * @param {Set<string>} siteIds
+ */
+export function anchorResolves(anchor, siteIds) {
+  return siteIds.has(anchor) || siteIds.has(`${USER_CONTENT_PREFIX}${anchor}`);
+}
 
 /**
  * Classic anchors the new page lacks, each with its mismatch kind and the
- * likeliest cause: a raw-HTML anchor the sanitizer prefixed
- * (`anchor-user-content`), a site id that differs only in punctuation or drops
- * a "Step N" or "N." prefix (`anchor-changed`), or a heading turned into a tab
- * label (`anchor-missing`, `reason=tab-label`).
+ * likeliest cause: a site id that differs only in punctuation or drops a
+ * "Step N" or "N." prefix (`anchor-changed`), or a heading turned into a tab
+ * label (`anchor-missing`, `reason=tab-label`). A raw-HTML anchor the
+ * sanitizer prefixed resolves (see `anchorResolves`).
  *
  * @param {readonly string[]} classicIds
  * @param {Set<string>} siteIds
@@ -122,16 +132,13 @@ export function compareAnchors(classicIds, siteIds) {
   for (const id of siteIds) if (!byLoose.has(looseId(id))) byLoose.set(looseId(id), id);
   const tabValues = new Set(
     [...siteIds].flatMap((id) => {
-      const match = id.startsWith(CLOBBER_PREFIX) ? null : /-content-(.+)$/.exec(id);
+      const match = id.startsWith(USER_CONTENT_PREFIX) ? null : /-content-(.+)$/.exec(id);
       return match ? [match[1]] : [];
     }),
   );
   return classicIds
-    .filter((id) => !siteIds.has(id))
+    .filter((id) => !anchorResolves(id, siteIds))
     .map((anchor) => {
-      const prefixed = `${CLOBBER_PREFIX}${anchor}`;
-      if (siteIds.has(prefixed))
-        return { anchor, kind: "anchor-user-content", renamedTo: prefixed };
       const unnumbered = anchor.replace(/^(?:step-)?\d+-/, "");
       if (unnumbered !== anchor && siteIds.has(unnumbered)) {
         return { anchor, kind: "anchor-changed", renamedTo: unnumbered, reason: "step-prefix" };
