@@ -1120,3 +1120,16 @@ test("e2e: a task item's label stops before a callout or other block nested unde
   assert.equal(collectText(labels[1]).trim(), "Define terms");
   assert.equal(findAll(labels[1], "dl").length, 0);
 });
+
+test("e2e: a task item's label keeps an emoji icon and the text on both sides of it", async () => {
+  const tree = await renderMd(
+    "- [x] ✅ Supported on Linux\n- [ ] Works ❌ not on Windows\n- [ ] <strike>Old</strike> and <tt>new</tt> flags\n",
+  );
+  const labels = findAll(tree, "label");
+  assert.equal(labels.length, 3);
+  assert.equal(findAll(labels[0], "svg").length, 1);
+  assert.equal(collectText(labels[0]).trim(), "Check mark Supported on Linux");
+  assert.equal(findAll(labels[1], "svg").length, 1);
+  assert.equal(collectText(labels[1]).trim(), "Works Cross mark not on Windows");
+  assert.equal(collectText(labels[2]).trim(), "Old and new flags");
+});

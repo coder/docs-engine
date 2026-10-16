@@ -99,3 +99,28 @@ test("the label holds only phrasing content, stopping at any block or MDX flow n
   assert.equal(textOf(second).trim(), "Terms");
   assert.equal(findAll(second as HastNode, "dl").length, 0);
 });
+
+test("the label keeps inline SVG icons and the other phrasing elements the sanitizer admits", () => {
+  const icon = element("svg", [element("path")], { ariaHidden: "true" });
+  const tree = render([
+    element("ul", [
+      task([
+        checkbox(),
+        text(" "),
+        icon,
+        element("span", [text("Check mark")]),
+        text(" Works "),
+        element("strike", [text("old")]),
+        text(" "),
+        element("tt", [text("flag")]),
+        text(" "),
+        element("picture", [element("img", [], { alt: "logo" })]),
+        element("ruby", [text("漢"), element("rt", [text("kan")])]),
+      ]),
+    ]),
+  ]);
+  const [label] = findAll(tree, "label");
+  assert.ok(label);
+  assert.equal(label.children?.length, 11);
+  assert.equal(textOf(label).trim(), "Check mark Works old flag 漢kan");
+});
