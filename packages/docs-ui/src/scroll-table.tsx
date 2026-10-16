@@ -7,17 +7,7 @@ const HEADINGS = "h2, h3, h4, h5, h6";
 
 type RegionName = { "aria-labelledby": string } | { "aria-label": string };
 
-const precedes = (a: Node, b: Node) =>
-  Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-
-const scopeOf = (wrapper: Element): ParentNode =>
-  wrapper.closest("article") ?? wrapper.ownerDocument;
-
-function headingBefore(wrapper: Element): Element | undefined {
-  return [...scopeOf(wrapper).querySelectorAll(HEADINGS)]
-    .filter((heading) => precedes(heading, wrapper))
-    .at(-1);
-}
+const captionOf = (wrapper: Element) => wrapper.querySelector(":scope > table > caption");
 
 // The heading's own text, without its copy-link button's screen-reader label.
 function headingText(heading: Element): string {
@@ -26,22 +16,55 @@ function headingText(heading: Element): string {
   return copy.textContent?.trim() ?? "";
 }
 
-// Landmark names must be unique on the page, so names repeat-count across every wrapper.
+const tableName = (text: string) => (/\btable$/i.test(text) ? text : `${text} table`);
+
+const names = new WeakMap<Element, string>();
+
+// Landmark names must be unique on the page, so one document-order pass names every wrapper.
+function nameWrappers(doc: Document) {
+  const texts = new Map<Element, string>();
+  const textOf = (heading: Element) => {
+    if (!texts.has(heading)) texts.set(heading, headingText(heading));
+    return texts.get(heading) ?? "";
+  };
+  const level = (heading: Element) => Number(heading.tagName.slice(1));
+  const open: Element[] = [];
+  const found: { wrapper: Element; plain: string; qualified: string }[] = [];
+  let index = 0;
+  for (const node of doc.querySelectorAll(`${HEADINGS}, ${WRAPPER}`)) {
+    if (!node.matches(WRAPPER)) {
+      const closed = open.findIndex((heading) => level(heading) >= level(node));
+      if (closed >= 0) open.length = closed;
+      open.push(node);
+      continue;
+    }
+    index++;
+    if (captionOf(node)) continue;
+    const scope = node.closest("article") ?? doc;
+    const [heading, parent] = open.filter((h) => scope.contains(h)).reverse();
+    const plain = heading ? tableName(textOf(heading)) : `Table ${index}`;
+    const qualified = heading && parent ? `${plain} in ${textOf(parent)}` : plain;
+    found.push({ wrapper: node, plain, qualified });
+  }
+  const plainCount = new Map<string, number>();
+  for (const { plain } of found) plainCount.set(plain, (plainCount.get(plain) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  for (const { wrapper, plain, qualified } of found) {
+    const base = (plainCount.get(plain) ?? 0) > 1 ? qualified : plain;
+    const nth = (seen.get(base) ?? 0) + 1;
+    seen.set(base, nth);
+    names.set(wrapper, nth > 1 ? `${base} (${nth})` : base);
+  }
+}
+
 function regionName(wrapper: HTMLElement, captionId: string): RegionName {
-  const caption = wrapper.querySelector(":scope > table > caption");
+  const caption = captionOf(wrapper);
   if (caption) {
     caption.id ||= captionId;
     return { "aria-labelledby": caption.id };
   }
-  const wrappers = [...wrapper.ownerDocument.querySelectorAll(WRAPPER)];
-  const heading = headingBefore(wrapper);
-  if (!heading) return { "aria-label": `Table ${wrappers.indexOf(wrapper) + 1}` };
-  const text = headingText(heading);
-  const base = /\btable$/i.test(text) ? text : `${text} table`;
-  const nth = wrappers
-    .slice(0, wrappers.indexOf(wrapper) + 1)
-    .filter((other) => headingBefore(other) === heading).length;
-  return { "aria-label": nth > 1 ? `${base} (${nth})` : base };
+  if (!names.has(wrapper)) nameWrappers(wrapper.ownerDocument);
+  return { "aria-label": names.get(wrapper) ?? "Table" };
 }
 
 // fumadocs-ui 16.15.14 `Table` (src/mdx.tsx), made keyboard-scrollable when it overflows.
@@ -52,8 +75,14 @@ export function ScrollTable(props: TableHTMLAttributes<HTMLTableElement>) {
   useEffect(() => {
     const wrapper = ref.current;
     if (!wrapper) return;
+    let named: RegionName | undefined;
+    // The name is reused, so a resize that keeps the overflow state renders nothing new.
     const measure = () =>
-      setName(wrapper.scrollWidth > wrapper.clientWidth ? regionName(wrapper, captionId) : null);
+      setName(
+        wrapper.scrollWidth > wrapper.clientWidth
+          ? (named ??= regionName(wrapper, captionId))
+          : null,
+      );
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(wrapper);

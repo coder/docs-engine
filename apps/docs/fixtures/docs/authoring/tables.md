@@ -1,6 +1,6 @@
 # Tables
 
-Wide tables that have to scroll, two of them under one heading, a table whose first header cell is empty, and a support matrix drawn with ✅ and ❌.
+Wide tables that have to scroll, two of them under one heading, two under headings that share text, a table whose first header cell is empty, and a support matrix drawn with ✅ and ❌.
 
 ## Wide table
 
@@ -31,6 +31,26 @@ Two wide tables under one heading, so their scroll regions need distinct names.
 | --------------------- | ----------------------------------------- | ------------------------------------- | ------- | -------- | -------- | ---------------------------------------------------------------------------- |
 | Provisioner daemons   | `CODER_PROVISIONER_DAEMONS`               | `--provisioner-daemons`               | `3`     | int      | no       | The number of built-in provisioner daemons the server runs alongside itself. |
 | Force cancel interval | `CODER_PROVISIONER_FORCE_CANCEL_INTERVAL` | `--provisioner-force-cancel-interval` | `10m`   | duration | no       | How long a canceled job may run before the server marks it failed.           |
+
+## codersdk.WorkspaceAgentHealth
+
+Two schemas whose property tables sit under headings with the same text, as in the API reference.
+
+### Properties
+
+| Name      | Type    | Required | Restrictions | Description                                                                                    |
+| --------- | ------- | -------- | ------------ | ---------------------------------------------------------------------------------------------- |
+| `healthy` | boolean | false    |              | Healthy is true if the agent is healthy, and false if it is unhealthy or has not yet reported. |
+| `reason`  | string  | false    |              | Reason is a human-readable explanation of the agent's health, set only when it is unhealthy.   |
+
+## codersdk.WorkspaceProxyStatus
+
+### Properties
+
+| Name         | Type   | Required | Restrictions | Description                                                                                    |
+| ------------ | ------ | -------- | ------------ | ---------------------------------------------------------------------------------------------- |
+| `checked_at` | string | false    |              | Checked at is the time the primary deployment last checked the workspace proxy's health.       |
+| `status`     | string | false    |              | Status is the workspace proxy's health as the primary deployment last saw it: ok or unhealthy. |
 
 ## Empty header cell
 

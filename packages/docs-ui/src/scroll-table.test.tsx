@@ -23,18 +23,28 @@ const body = (
 );
 
 // jsdom does no layout, so each case pins every element's scroll and client widths.
-async function mount(
-  tree: ReactNode,
-  scrollWidth = 1200,
-  clientWidth = 600,
-): Promise<HTMLElement[]> {
+function pinWidths(scrollWidth: () => number, clientWidth: () => number): () => void {
   const proto = HTMLElement.prototype;
   const restore = ["scrollWidth", "clientWidth"].map((key) => {
     const own = Object.getOwnPropertyDescriptor(proto, key);
     return () => (own ? Object.defineProperty(proto, key, own) : delete (proto as never)[key]);
   });
-  Object.defineProperty(proto, "scrollWidth", { configurable: true, get: () => scrollWidth });
-  Object.defineProperty(proto, "clientWidth", { configurable: true, get: () => clientWidth });
+  Object.defineProperty(proto, "scrollWidth", { configurable: true, get: scrollWidth });
+  Object.defineProperty(proto, "clientWidth", { configurable: true, get: clientWidth });
+  return () => {
+    for (const undo of restore) undo();
+  };
+}
+
+async function mount(
+  tree: ReactNode,
+  scrollWidth = 1200,
+  clientWidth = 600,
+): Promise<HTMLElement[]> {
+  const unpin = pinWidths(
+    () => scrollWidth,
+    () => clientWidth,
+  );
   const host = document.createElement("article");
   document.body.append(host);
   const root = createRoot(host);
@@ -42,7 +52,7 @@ async function mount(
   try {
     await act(async () => root.render(tree));
   } finally {
-    for (const undo of restore) undo();
+    unpin();
   }
   return [...host.querySelectorAll<HTMLElement>("div:has(> table)")];
 }
@@ -159,4 +169,92 @@ test("a heading that already ends in the word table is not given a second one", 
     "Port forwarding TABLE",
     "Notable table",
   ]);
+});
+
+test("tables under headings that share text are told apart by their parent section", async () => {
+  const wrappers = await mount(
+    <>
+      <h2>codersdk.Workspace</h2>
+      <h3>Properties</h3>
+      <ScrollTable>{body}</ScrollTable>
+      <h2>codersdk.Template</h2>
+      <h3>Properties</h3>
+      <ScrollTable>{body}</ScrollTable>
+      <h2>Parameters</h2>
+      <ScrollTable>{body}</ScrollTable>
+      <h2>Parameters</h2>
+      <ScrollTable>{body}</ScrollTable>
+    </>,
+  );
+  assert.deepEqual(wrappers.map(accessibleName), [
+    "Properties table in codersdk.Workspace",
+    "Properties table in codersdk.Template",
+    "Parameters table",
+    "Parameters table (2)",
+  ]);
+});
+
+test("naming hundreds of tables on one page stays linear", { timeout: 10_000 }, async () => {
+  const sections = Array.from({ length: 700 }, (_, i) => (
+    <section key={i}>
+      <h2>{`codersdk.Type${i}`}</h2>
+      <h3>Properties</h3>
+      <ScrollTable>{body}</ScrollTable>
+    </section>
+  ));
+  const wrappers = await mount(<>{sections}</>);
+  const names = wrappers.map(accessibleName);
+  assert.equal(names.length, 700);
+  assert.equal(new Set(names).size, 700);
+  assert.equal(names[699], "Properties table in codersdk.Type699");
+});
+
+test("a resize adds the region when the table starts to overflow and removes it when it fits", async () => {
+  const callbacks: ResizeObserverCallback[] = [];
+  const RealResizeObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class implements ResizeObserver {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  let clientWidth = 1200;
+  const resize = (width: number) => {
+    clientWidth = width;
+    const unpin = pinWidths(
+      () => 1200,
+      () => clientWidth,
+    );
+    try {
+      act(() => {
+        for (const callback of callbacks) callback([], new RealResizeObserver(() => {}));
+      });
+    } finally {
+      unpin();
+    }
+  };
+  try {
+    const [wrapper] = await mount(
+      <>
+        <h2>Settings</h2>
+        <ScrollTable>{body}</ScrollTable>
+      </>,
+      1200,
+      1200,
+    );
+    assert.ok(wrapper);
+    assert.equal(wrapper.hasAttribute("role"), false);
+    resize(600);
+    assert.equal(wrapper.tabIndex, 0);
+    assert.equal(wrapper.getAttribute("role"), "region");
+    assert.equal(accessibleName(wrapper), "Settings table");
+    resize(1200);
+    assert.equal(wrapper.hasAttribute("tabindex"), false);
+    assert.equal(wrapper.hasAttribute("role"), false);
+    assert.equal(accessibleName(wrapper), null);
+  } finally {
+    globalThis.ResizeObserver = RealResizeObserver;
+  }
 });
