@@ -4,21 +4,20 @@ import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { listTarball, readTarballEntry } from "./contents.mjs";
 import { checkTarball, packPackage, removePublishedDist } from "./pack.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const apache = { spdx: "Apache-2.0", text: "Apache License\n" };
 const base = "https://github.com/coder/docs-engine-dist/releases/download/v0.1.0/";
-const newOutDir = () => mkdtempSync(path.join(tmpdir(), "pack-"));
+const newOutDir = () => tempDir("pack-");
 const packedManifest = async (file) =>
   JSON.parse(await readTarballEntry(file, "package/package.json"));
 const sha = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -36,7 +35,7 @@ function fakeRepo(
     dependencies = { "@coder/docs-config": "workspace:*", "@coder/docs-theme": "workspace:*" },
   } = {},
 ) {
-  const root = mkdtempSync(path.join(tmpdir(), "fake-repo-"));
+  const root = tempDir("fake-repo-");
   writeJson(path.join(root, "package.json"), { name: "fake-root", private: true });
   writeFileSync(
     path.join(root, "pnpm-workspace.yaml"),
@@ -166,7 +165,7 @@ test("the order of a package's dependencies does not change the bytes", async ()
 });
 
 function tarballWith(manifest) {
-  const dir = mkdtempSync(path.join(tmpdir(), "check-"));
+  const dir = tempDir("check-");
   mkdirSync(path.join(dir, "package", "dist"), { recursive: true });
   writeFileSync(path.join(dir, "package", "package.json"), JSON.stringify(manifest));
   writeFileSync(path.join(dir, "package", "LICENSE"), apache.text);

@@ -2,8 +2,8 @@ import { PUBLISHED_PACKAGES, packageTarballName, releaseBaseUrl } from "./config
 
 const DEP_FIELDS = ["dependencies", "peerDependencies", "optionalDependencies"];
 const SCOPE = "@coder/";
-// A registry range or tag never holds these; protocols, aliases, URLs, paths and git specs all do.
-const NOT_A_REGISTRY_RANGE = /[:/\\]/;
+// npm reads a spec matching any of these as a protocol, URL, git repo, path or tarball, not a registry range.
+const NOT_A_REGISTRY_RANGE = [/[:/\\]/, /^\./, /\.(tgz|tar|tar\.gz)$/i];
 
 const releaseUrlFor = (name, version) =>
   releaseBaseUrl(version) + packageTarballName(name.slice(SCOPE.length), version);
@@ -36,7 +36,10 @@ export function assertReleaseDependencies(manifest, version) {
     for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
       const where = `${field}.${name} = ${JSON.stringify(spec)}`;
       if (!name.startsWith(SCOPE)) {
-        if (typeof spec !== "string" || NOT_A_REGISTRY_RANGE.test(spec)) {
+        if (
+          typeof spec !== "string" ||
+          NOT_A_REGISTRY_RANGE.some((pattern) => pattern.test(spec))
+        ) {
           offenders.push(`${where} is not a registry version range`);
         }
       } else if (!PUBLISHED_PACKAGES.includes(name.slice(SCOPE.length))) {

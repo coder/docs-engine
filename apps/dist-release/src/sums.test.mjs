@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { writeSha256Sums } from "./sums.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 function dirWith(...names) {
-  const dir = mkdtempSync(path.join(tmpdir(), "sums-"));
+  const dir = tempDir("sums-");
   for (const name of names) writeFileSync(path.join(dir, name), name);
   return dir;
 }
