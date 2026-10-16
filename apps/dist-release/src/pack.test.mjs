@@ -143,6 +143,17 @@ test("an inline sourceMappingURL fails the pack", async () => {
   );
 });
 
+test("a comment in shipped JavaScript fails the pack, but // inside a string does not", async () => {
+  await assert.rejects(
+    packFake(fakeRepo(["dist"], { extra: { "dist/index.js": "// note\nexport {};\n" } })),
+    /comment: dist\/index\.js/,
+  );
+  const file = await packFake(
+    fakeRepo(["dist"], { extra: { "dist/index.js": 'export const u = "https://x.test/";\n' } }),
+  );
+  assert.ok((await listTarball(file)).includes("package/dist/index.js"));
+});
+
 test("packing the same input twice gives the same bytes", async () => {
   const repo = fakeRepo(["dist"]);
   const first = sha(await packFake(repo));
