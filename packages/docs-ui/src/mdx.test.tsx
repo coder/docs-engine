@@ -378,7 +378,20 @@ test("the numbering starts over for each page's component map", () => {
   assert.equal(label(second), "Code block 1");
 });
 
-test("the MDX map renders tables through the keyboard-scrollable wrapper", async () => {
-  const { ScrollTable } = await import("./scroll-table");
-  assert.equal(getMDXComponents().table, ScrollTable);
+test("the MDX map renders tables through the keyboard-scrollable wrapper", () => {
+  const Table = getMDXComponents().table as ElementType;
+  const root = renderToFragment(
+    <Table>
+      <tbody>
+        <tr>
+          <td>cell</td>
+        </tr>
+      </tbody>
+    </Table>,
+  );
+  const wrapper = root.firstElementChild;
+  assert.ok(wrapper);
+  assert.ok(wrapper.hasAttribute("data-scroll-table"));
+  assert.ok(wrapper.classList.contains("overflow-auto"));
+  assert.equal(wrapper.querySelector(":scope > table td")?.textContent, "cell");
 });
