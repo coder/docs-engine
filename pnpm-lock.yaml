@@ -71,6 +71,9 @@ importers:
       jsdom:
         specifier: 25.0.1
         version: 25.0.1
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   apps/docs:
     dependencies:

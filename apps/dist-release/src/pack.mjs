@@ -7,6 +7,7 @@ import { PUBLISHED_PACKAGES, packageTarballName } from "./config.mjs";
 import {
   checkEntryTypes,
   checkPackageEntries,
+  findComments,
   findSourceMapReferences,
   listTarball,
   readTarballEntry,
@@ -22,7 +23,7 @@ export async function removePublishedDist(repoRoot) {
   }
 }
 
-export async function buildPackagesWithoutMaps(repoRoot) {
+export async function buildPackagesForRelease(repoRoot) {
   await removePublishedDist(repoRoot);
   await run(
     "pnpm",
@@ -37,6 +38,8 @@ export async function buildPackagesWithoutMaps(repoRoot) {
       "false",
       "--declarationMap",
       "false",
+      "--removeComments",
+      "true",
     ],
     { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 },
   );
@@ -96,6 +99,7 @@ export async function packPackage({ repoRoot, pkg, version, license, outDir }) {
     const file = await pnpmPack(packageDir, path.join(work, "final"));
     const problems = [
       ...(await findSourceMapReferences(packageDir)),
+      ...(await findComments(packageDir)),
       ...(await checkTarball(pkg, file, { version, license })),
     ];
     if (problems.length) throw new Error(`${pkg}:\n  ${problems.join("\n  ")}`);

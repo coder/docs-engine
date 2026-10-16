@@ -8,6 +8,7 @@ import {
   checkEntries,
   checkEntryTypes,
   checkPackageEntries,
+  findComments,
   findSourceMapReferences,
   listTarball,
   readTarballEntry,
@@ -178,4 +179,45 @@ test("a .. segment or an upper-case .map fails even under an allowed directory",
   assert.deepEqual(checkEntries(["kit/app/../../x"], ["kit/app/"]), [
     "path with a .. segment: kit/app/../../x",
   ]);
+});
+
+test("a comment in shipped JavaScript or a declaration fails, naming the file", async () => {
+  const dir = tempDir("comments-");
+  mkdirSync(path.join(dir, "dist", "nested"), { recursive: true });
+  const files = {
+    "dist/line.js": "export const a = 1; // why\n",
+    "dist/block.mjs": "/* header */\nexport {};\n",
+    "dist/nested/doc.d.ts": "/** The answer. */\nexport declare const a: number;\n",
+    "dist/inner.cjs": "module.exports = f(/* x */ 1);\n",
+    "dist/template.js": "export const t = `${a}`; // after a template\n",
+    "dist/clean.js": "export const a = 1;\n",
+  };
+  for (const [name, body] of Object.entries(files)) writeFileSync(path.join(dir, name), body);
+  assert.deepEqual((await findComments(dir)).sort(), [
+    "comment: dist/block.mjs",
+    "comment: dist/inner.cjs",
+    "comment: dist/line.js",
+    "comment: dist/nested/doc.d.ts",
+    "comment: dist/template.js",
+  ]);
+});
+
+test("comment markers inside strings, templates and regular expressions are not comments", async () => {
+  const dir = tempDir("comments-");
+  mkdirSync(path.join(dir, "dist"), { recursive: true });
+  writeFileSync(
+    path.join(dir, "dist", "index.js"),
+    [
+      'export const url = "https://example.com/a";',
+      "export const glob = '/* not a comment */';",
+      "export const t = `${url}// still text /* and this */`;",
+      "export const re = /a\\/\\/b/;",
+      "export const re2 = /[/*]/;",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(path.join(dir, "dist", "index.d.ts"), 'export declare const url: "//x";\n');
+  writeFileSync(path.join(dir, "README.md"), "<!-- kept: READMEs ship as written -->\n");
+  writeFileSync(path.join(dir, "dist", "theme.css"), "/* CSS is not checked */\n");
+  assert.deepEqual(await findComments(dir), []);
 });
