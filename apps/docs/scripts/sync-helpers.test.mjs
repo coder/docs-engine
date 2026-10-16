@@ -7,6 +7,7 @@ import { DOCS_CONTENT_SECURITY_POLICY } from "@coder/docs-config";
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
+  formatSyncIssue,
   githubBlobSourceLink,
   latestLastSyncOrder,
   redactRepoUrl,
@@ -183,4 +184,26 @@ test("slugManifestPath lives under the gitignored .generated directory", async (
   assert.equal(path.relative(appDir, manifest), path.join(".generated", "slug-manifest.json"));
   const ignore = await readFile(path.join(appDir, ".gitignore"), "utf8");
   assert.match(ignore, /^\/\.generated\/$/m);
+});
+
+test("formatSyncIssue prints a tab class typo as a sentence with the fix", () => {
+  assert.equal(
+    formatSyncIssue("latest", "tabClassTypos", { source: "remote-desktops.md", line: 144 }),
+    '[sync] latest tabClassTypos: remote-desktops.md:144: <div class="tab"> is not a tab set and renders as plain HTML; did you mean <div class="tabs">?',
+  );
+  assert.equal(
+    formatSyncIssue("latest", "tabClassTypos", {
+      source: "snippets/tabs.md",
+      line: 3,
+      via: "install.md",
+    }),
+    '[sync] latest tabClassTypos: snippets/tabs.md:3 (included from install.md): <div class="tab"> is not a tab set and renders as plain HTML; did you mean <div class="tabs">?',
+  );
+});
+
+test("formatSyncIssue prints any other group's entry as JSON", () => {
+  assert.equal(
+    formatSyncIssue("v2.30", "imageCollisions", { path: "a.png", source: "b.md" }),
+    '[sync] v2.30 imageCollisions: {"path":"a.png","source":"b.md"}',
+  );
 });
