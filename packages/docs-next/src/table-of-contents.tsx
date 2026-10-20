@@ -222,7 +222,7 @@ const ENTRY_CLASS =
 const STEP_ENTRY_CLASS = "group flex items-start gap-1.5";
 
 const STEP_NUMBER_CLASS =
-  "mt-0.5 inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-0.5 bg-fd-muted text-fd-muted-foreground font-mono text-xs leading-none font-medium group-data-[active=true]:bg-fd-primary group-data-[active=true]:text-fd-primary-foreground";
+  "mt-0.5 inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-0.5 bg-fd-accent text-fd-muted-foreground font-mono text-xs leading-none font-medium group-data-[active=true]:bg-fd-primary group-data-[active=true]:text-fd-primary-foreground";
 
 /**
  * The docs page's `slots.toc.main`: the desktop table of contents. Takes the
