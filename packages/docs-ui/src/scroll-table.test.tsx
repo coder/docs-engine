@@ -140,6 +140,20 @@ test("tables under the same heading get distinct names", async () => {
   ]);
 });
 
+test("an uncaptioned table doesn't take a name a captioned table already has", async () => {
+  const wrappers = await mount(
+    <>
+      <h2>Ports</h2>
+      <ScrollTable>
+        <caption>Ports table</caption>
+        {body}
+      </ScrollTable>
+      <ScrollTable>{body}</ScrollTable>
+    </>,
+  );
+  assert.deepEqual(wrappers.map(accessibleName), ["Ports table", "Ports table (2)"]);
+});
+
 test("tables with no heading before them are numbered by position on the page", async () => {
   const wrappers = await mount(
     <>

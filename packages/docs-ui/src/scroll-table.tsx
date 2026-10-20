@@ -30,6 +30,7 @@ function nameWrappers(doc: Document) {
   const level = (heading: Element) => Number(heading.tagName.slice(1));
   const open: Element[] = [];
   const found: { wrapper: Element; plain: string; qualified: string }[] = [];
+  const captions: string[] = [];
   let index = 0;
   for (const node of doc.querySelectorAll(`${HEADINGS}, ${WRAPPER}`)) {
     if (!node.matches(WRAPPER)) {
@@ -39,7 +40,11 @@ function nameWrappers(doc: Document) {
       continue;
     }
     index++;
-    if (captionOf(node)) continue;
+    const caption = captionOf(node);
+    if (caption) {
+      captions.push(caption.textContent?.replace(/\s+/g, " ").trim() ?? "");
+      continue;
+    }
     const scope = node.closest("article") ?? doc;
     const [heading, parent] = open.filter((h) => scope.contains(h)).reverse();
     const text = heading ? textOf(heading) : "";
@@ -50,8 +55,9 @@ function nameWrappers(doc: Document) {
   }
   const plainCount = new Map<string, number>();
   for (const { plain } of found) plainCount.set(plain, (plainCount.get(plain) ?? 0) + 1);
-  // A wrapper keeps the name it already has; a newcomer takes the next one not in use.
-  const used = new Set<string>();
+  // A wrapper keeps the name it already has; a newcomer takes the next one not in use,
+  // including names that captioned tables take from their captions.
+  const used = new Set<string>(captions);
   for (const { wrapper } of found) {
     const name = names.get(wrapper);
     if (name) used.add(name);
