@@ -22,6 +22,7 @@ import { assertPublishInputs, singleVersionFromEnv } from "./single-version.mjs"
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
+  formatSyncIssue,
   githubBlobSourceLink,
   imageSizesPath,
   latestLastSyncOrder,
@@ -135,7 +136,7 @@ for (const version of latestLastSyncOrder(versions)) {
   );
   for (const [group, entries] of Object.entries(result.issues)) {
     for (const entry of entries) {
-      console.warn(`[sync] ${version.id} ${group}: ${JSON.stringify(entry)}`);
+      console.warn(formatSyncIssue(version.id, group, entry));
     }
   }
 }

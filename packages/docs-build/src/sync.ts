@@ -13,6 +13,7 @@ import {
   extractTitle,
   findConditionalMarkerDefects,
   findFeatureFlags,
+  findTabClassTypos,
   findUnbackedManifestRoutes,
   flattenLoneIndexPages,
   normalizeFences,
@@ -197,6 +198,11 @@ export interface SyncIssues {
    */
   invalidManifestNodes: ManifestIssue[];
   /**
+   * `<div class="tab">`, a typo for the `tabs` opener that renders its tab headings as real
+   * headings. Advisory only, like `imageCollisions`: published versions already carry it.
+   */
+  tabClassTypos: ({ source: string; line: number } & IncludedVia)[];
+  /**
    * Conditional-content markers the MDX pipeline will not rewrite. Left alone
    * they are hidden from every reader by the theme's fail-closed rule, so the
    * page silently loses a section. Strict (fatal) on every version including
@@ -300,6 +306,7 @@ function emptyIssues(): SyncIssues {
     missingManifestRoutes: [],
     imageCollisions: [],
     invalidManifestNodes: [],
+    tabClassTypos: [],
     conditionalMarkers: [],
     unknownExperiments: [],
     invalidPremiumCallout: [],
@@ -308,7 +315,7 @@ function emptyIssues(): SyncIssues {
   };
 }
 
-// imageCollisions and invalidManifestNodes are deliberately absent: both are
+// imageCollisions, invalidManifestNodes and tabClassTypos are deliberately absent: all are
 // advisory only (see SyncIssues).
 function hasIssues(i: SyncIssues): boolean {
   return (
@@ -695,6 +702,9 @@ export async function syncDocSource(
     // lines still point at the file the author edits.
     for (const defect of findConditionalMarkerDefects(scanned.content)) {
       issues.conditionalMarkers.push({ ...defect, ...locate(defect.line) });
+    }
+    for (const { line } of findTabClassTypos(scanned.content)) {
+      issues.tabClassTypos.push(locate(line));
     }
 
     // Flags a page names must exist for this version, or the in-product

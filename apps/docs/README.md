@@ -509,7 +509,7 @@ Unpause the project only after that setting is on `main`, or the next push to `m
 ## Accessibility pass
 
 `scripts/a11y-axe.mjs` serves a built `out/` on a local port and runs axe-core with the WCAG 2.0 to 2.2 A and AA tags over the fixture pages, once with the browser in light mode and once in dark.
-The pages are `/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`, and the `/authoring` section, whose pages carry tabs (with labels of several words), fenced code in several languages with comments, a wide table, a table with an empty header cell and a ✅/❌ support matrix, every callout type, feature-state pills, and an image with alt text.
+The pages are `/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`, and the `/authoring` section, whose pages carry tabs (with labels of several words), fenced code in several languages with comments, wide tables (two of them under one heading), a table with an empty header cell and a ✅/❌ support matrix, every callout type, feature-state pills, a GFM task list, and an image with alt text.
 Two of them, `/` and `/authoring/tables`, are also scanned at a 390px mobile viewport with touch, in both modes, as `mobile-light` and `mobile-dark`.
 Every desktop page is also scanned with the Contrast setting on More, as `more-light` and `more-dark`, with axe's `color-contrast-enhanced` rule on, so More is held to WCAG AAA contrast (7:1 for text).
 The open search dialog is scanned in every mode, and the open display settings popover in the four desktop modes, as `/#search` and `/#settings`.
@@ -517,7 +517,7 @@ The open search dialog is scanned in every mode, and the open display settings p
 It fails on any WCAG violation not listed in `.github/a11y-allowlist.json`.
 Each entry is `<owner> axe <mode> <page> <rule>`, where the owner is `pr-<number>` for the open pull request that fixes it, or `tracked-<topic>` for a known failure whose fix has no pull request yet.
 It prints an entry that no longer matches as stale, so it can be removed.
-axe's best-practice rules are reported on their own `best-practice` lines and never fail the run.
+axe's best-practice rules are reported on their own `best-practice` lines and never fail the run, except `landmark-unique`, which fails like a WCAG rule because every wide table's scroll region is a named landmark.
 
 CI runs the pass on every pull request in the `axe accessibility pass` job, so new UI must pass it, or its failure must be allowlisted under an owner as above.
 To run it locally, install Chromium once per machine, build the fixture, then run the pass:
@@ -553,6 +553,34 @@ pnpm --filter @coder/docs-site a11y:keyboard
 ```
 
 `--page <path>` checks another page, `--browsers <chromium,firefox>` limits the browsers, and `--out <dir>` picks another export.
+
+### Live sweep
+
+The fixture pass only sees the fixture corpus, so failures that come from real content never reach it.
+`scripts/a11y-live.mjs` reads a deployed site's `sitemap.xml`, visits every page in Chromium, and runs axe-core with the same WCAG 2.0 to 2.2 A and AA tags and `best-practice` tag as the fixture pass.
+It writes `axe-live.json` and `axe-live.md` to `--out` (`a11y-live/` by default, which Git ignores).
+The Markdown groups the failures by rule, ranked by the number of pages each affects, with example URLs and selectors, and files WCAG rules and the best-practice rules the fixture pass enforces (`landmark-unique`) apart from the rest.
+Findings never fail it, and no CI job runs it; it exits non-zero only when it can't read the sitemap or can't scan a single page.
+
+```sh
+pnpm --filter @coder/docs-site a11y:live --out /tmp/axe-live
+pnpm --filter @coder/docs-site a11y:live --base https://coder.com/beta-docs/@main --sitemap https://coder.com/beta-docs/sitemap.xml --out /tmp/axe-live-main
+```
+
+`--base <url>` (or `A11Y_LIVE_BASE`) picks the site, `https://coder.com/beta-docs` by default.
+`--sitemap <url>` reads another site's sitemap and maps its URLs onto the base, since only the default version publishes one.
+`--concurrency <n>` (4) and `--delay <ms>` (250) keep the load polite, `--limit <n>` scans only the first pages, `--modes light,dark` adds dark mode, and `--chromium` and `--axe` work as for the fixture pass.
+`--contrast standard,more` adds a run with `prefers-contrast: more`, which the site follows while the reader's Contrast setting is System, and `--aaa` adds the `wcag2aaa` tag, so More contrast can be checked at AAA.
+
+A preview needs a Vercel login, so the sweep reads the project's Protection Bypass for Automation secret from `VERCEL_AUTOMATION_BYPASS_SECRET` and sends it only on requests to the scanned site's own origin.
+Redirects aren't followed with the header attached: the browser follows them without it, and the sitemap fetch decides again for each hop, so a redirect to another site never carries the secret.
+The browser also asks Vercel for its bypass cookie, which a same-site redirect then carries; the sitemap fetch doesn't, because Node's `fetch` keeps no cookies.
+Keep the secret out of files and shell history, for example in the macOS Keychain:
+
+```sh
+VERCEL_AUTOMATION_BYPASS_SECRET="$(security find-generic-password -s vercel-coder-docs-bypass -w)" \
+  pnpm --filter @coder/docs-site a11y:live --base https://coder-docs-git-<branch-slug>.coderite.app --sitemap https://coder.com/beta-docs/sitemap.xml --modes light,dark --contrast standard,more --aaa --out /tmp/axe-preview
+```
 
 ## URL and anchor parity
 
