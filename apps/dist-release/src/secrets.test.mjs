@@ -108,7 +108,8 @@ test("a fatal gitleaks error is thrown with gitleaks' own message", needsGitleak
 });
 
 test("an inline gitleaks:allow marker does not hide a secret", needsGitleaks, async () => {
-  const body = plantedKey().replace("\n", " # gitleaks:allow\n");
+  const [first, ...rest] = plantedKey().split("\n");
+  const body = [`${first} # gitleaks:allow`, ...rest].join("\n");
   assert.deepEqual(await findSecrets(packageWith("config.env", body)), [
     "secret (aws-access-token): dist/config.env:1",
   ]);
