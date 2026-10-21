@@ -97,9 +97,11 @@ type RemarkPluginList = Parameters<Extract<DefaultMDXOptions["remarkPlugins"], F
 // after `remarkHeading`. Throws when the default list has no `remarkHeading`,
 // so a Fumadocs change that moves it fails the build, not the guard.
 function withSafeHeadingIds(defaults: RemarkPluginList): RemarkPluginList {
-  const at = defaults.findIndex((entry) =>
-    Array.isArray(entry) ? entry[0] === remarkHeading : entry === remarkHeading,
-  );
+  // By name: the app's own copy of fumadocs-core is not always the instance
+  // this package imports, so the function identity can differ.
+  const isHeading = (plugin: unknown) =>
+    typeof plugin === "function" && plugin.name === remarkHeading.name;
+  const at = defaults.findIndex((entry) => isHeading(Array.isArray(entry) ? entry[0] : entry));
   if (at === -1) {
     throw new Error("@coder/docs-transforms: remarkHeading is missing from the default plugins");
   }
