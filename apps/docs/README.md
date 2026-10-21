@@ -166,10 +166,12 @@ A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the 
 
 `build` carries no `environment:` and holds only the optional `DOCS_ENGINE_READ_TOKEN`.
 It first compiles the engine's workspace packages from its engine-only checkout, records a digest of every `packages/*/dist` file as a step output, and uploads those `dist/` directories as a workflow artifact, all before any untrusted content is on disk.
-It then resolves the ref to a commit, checks out `docs/` sparsely at that commit, restores that version's Turbopack cache, runs the engine's `next build` and `archive:layout` over it, and uploads the laid-out export as a second, plain workflow artifact — content only, never `plan.json` or anything else that decides what the manifest write will say.
+It then resolves the ref to a commit, checks out `docs/` sparsely at that commit, runs the engine's `next build` and `archive:layout` over it, and uploads the laid-out export as a second, plain workflow artifact — content only, never `plan.json` or anything else that decides what the manifest write will say.
 
-The Turbopack cache (`apps/docs/.next/cache`) is kept in `actions/cache` under a key of the version id, the content commit, and the engine commit, and the only fallback on a miss is an earlier cache of the same version id, so no version ever builds on another version's cache and a frozen tag can never pick up a line's.
-`build-versions.mjs` keeps `.next/cache` across a single-version build for this reason; a multi-version build still starts every pass cold, because a cache from a different graph costs more than it saves.
+`build` neither restores nor saves any `actions/cache` entry.
+Code that runs during `next build` shares a runner user and the cache service token with the actions that follow it, so it could write an entry under any key in the repository's default scope, and every later job that restores a matching key would then trust it.
+The build starts with a cold Turbopack cache for that reason, and the CI workflow keeps no cache that a job executes from (no Turbo, actionlint or Playwright cache).
+`build-versions.mjs` still keeps `.next/cache` across a single-version build, and a multi-version build starts every pass cold.
 
 `publish` needs `build` and is bound to the `docs-publish` environment, where every write-scoped secret lives.
 It checks out only the engine, never the untrusted content, at the workflow's own commit, and regenerates the plan itself from that checkout rather than trusting a copy that sat on disk in `build` while `next build` ran over untrusted input in that same job.
@@ -231,7 +233,7 @@ Variables, environment-scoped, for the same reason:
 
 | Variable                             | Value                                                          |
 | ------------------------------------ | -------------------------------------------------------------- |
-| `VERCEL_TEAM_ID`                     | The team id, for example `team_tGkWfhEGGelkkqUUm9nXq17r`.      |
+| `VERCEL_TEAM_ID`                     | The team id, for example `team_...`.      |
 | `DOCS_VERSIONS_GLOBAL_CONFIG_ID`     | The `docs-versions` Global Config store id.                    |
 | `DOCS_UPLOAD_CONCURRENCY`            | Optional; how many archive puts run at once (default `16`).    |
 | `DOCS_UPLOAD_REUSE`                  | Optional; `true` copies unchanged objects (see below).         |
@@ -321,6 +323,13 @@ Any experiment with `DOCS_UPLOAD_CONCURRENCY` above `16` must be a single publis
 
 `publish:cleanup` deletes an archive prefix once the manifest no longer references it and it has stayed unreferenced for at least seven days, giving an in-flight reader time to finish against a prefix the manifest just stopped pointing at.
 A tag prefix (`versions/<id>/<sha>/` for a `vX.Y.Z` tag) is never deleted by the pipeline, whatever the manifest says, since a tag is frozen forever once published.
+
+Every upload writes a small `_uploading.json` marker at the prefix root before any other object, and `_publish.json` last.
+A re-upload of the same commit leaves the old `_publish.json` in place until its final put, so cleanup takes the newer of the two as the prefix's last activity and keeps any prefix whose last activity falls inside the grace period.
+The listing ages each prefix by `_publish.json` alone to pick candidates; the check that decides is a re-read of both objects, made after the candidate's objects have been listed and immediately before each delete call, including a delete retried after a rate limit.
+A prefix without `_publish.json` is never deleted: at listing time it is an upload in flight, and at delete time it is already gone.
+A skipped candidate is logged with the reason, either `saw upload activity at <time>` or `its _publish.json is gone`.
+The one window left is between that re-read and the store acting on the delete.
 
 ### coder/coder trigger
 
@@ -458,7 +467,7 @@ A publish is visible everywhere within a minute; inside that window a navigation
 The router serves archive objects from a route handler rather than middleware so that its own edge keeps the copy: Vercel's CDN never caches a middleware response.
 `vercel.json` carries the same two rules for a Vercel deployment of the export.
 The archive objects themselves are uploaded with a one-year store TTL, pages and payloads included, because every key lives under `versions/<id>/<sha>/` and a publish never changes the bytes behind one; the router reads through the store's CDN and sets the client-facing `Cache-Control` above itself, so the TTL only decides whether a miss at the router's edge is answered by the store's CDN or by origin storage.
-Only `_publish.json` and `_objects.json` keep a 60-second TTL: both are rewritten with new content when the previous mainline is republished under its version segment, and only the publisher reads them.
+Only `_publish.json`, `_objects.json` and `_uploading.json` keep a 60-second TTL: the first two are rewritten with new content when the previous mainline is republished under its version segment, the marker is rewritten by every upload, and only the publish pipeline reads them.
 The emergency tag republish (`republish-lines.yml` with `tags: true`) rewrites archive keys in place; Vercel propagates an overwrite through the store's cache within 60 seconds whatever the object's TTL, the same minute the edge rule already tolerates.
 
 ### Client-side navigation on a static host
@@ -477,7 +486,7 @@ A page opened by its raw deployment URL, or a preview with no router, keeps the 
 coder.com serves the docs at `/beta-docs` by rewriting to the router, which serves every version from the archive.
 This is how that path is wired, and what to recheck if it is ever rebuilt.
 
-1. Set `ROUTER_BASE_PATH=/beta-docs` on the `coder-docs-router` project and redeploy; confirm `https://coder-docs-router.coderite.app/beta-docs/versions.json` and a versioned page answer through the router.
+1. Set `ROUTER_BASE_PATH=/beta-docs` on the `coder-docs-router` project and redeploy; confirm `<router host>/beta-docs/versions.json` and a versioned page answer through the router.
    The publisher builds every version with the repository variable `DOCS_BASE_PATH` set to `/beta-docs`, so its pages reference `/beta-docs/...` assets.
 2. Switch the router project's Vercel Authentication from "All deployments" to "Standard protection", so its production custom domain is public while every preview and `.vercel.app` URL stays behind login.
 3. Add the rewrite to coder.com's `next.config.js`, following Vercel's guidance for rewrites: a literal destination host and an allowlisted path pattern.
@@ -485,10 +494,10 @@ This is how that path is wired, and what to recheck if it is ever rebuilt.
    ```js
    rewrites() {
      return [
-       { source: "/beta-docs", destination: "https://coder-docs-router.coderite.app/beta-docs" },
+       { source: "/beta-docs", destination: "https://<router host>/beta-docs" },
        {
          source: "/beta-docs/:path([A-Za-z0-9@._/-]*)",
-         destination: "https://coder-docs-router.coderite.app/beta-docs/:path",
+         destination: "https://<router host>/beta-docs/:path",
        },
      ];
    }
@@ -580,7 +589,7 @@ Keep the secret out of files and shell history, for example in the macOS Keychai
 
 ```sh
 VERCEL_AUTOMATION_BYPASS_SECRET="$(security find-generic-password -s vercel-coder-docs-bypass -w)" \
-  pnpm --filter @coder/docs-site a11y:live --base https://coder-docs-git-<branch-slug>.coderite.app --sitemap https://coder.com/beta-docs/sitemap.xml --modes light,dark --contrast standard,more --aaa --out /tmp/axe-preview
+  pnpm --filter @coder/docs-site a11y:live --base https://<preview host> --sitemap https://coder.com/beta-docs/sitemap.xml --modes light,dark --contrast standard,more --aaa --out /tmp/axe-preview
 ```
 
 ## URL and anchor parity

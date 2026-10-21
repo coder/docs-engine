@@ -153,15 +153,22 @@ await writeFile(imageSizesPath(appDir), `${JSON.stringify(imageSizes)}\n`);
 // The fixture corpus renders the committed schedule, so CI needs no network;
 // a publish must not ship the Releases page without its table.
 const fixtureCorpus = !single && !process.env.DOCS_REPO;
+// A schedule fetched earlier by a step that held the token, so the build that
+// compiles the corpus never needs one.
+const scheduleFile = process.env.DOCS_RELEASE_SCHEDULE_FILE;
 const schedule = await writeReleaseSchedule({
   outFile: releaseSchedulePath(appDir),
   token: process.env.DOCS_GITHUB_TOKEN || undefined,
   required: process.env.DOCS_PUBLISH === "1",
-  schedule: fixtureCorpus
-    ? parseReleaseSchedule(
-        JSON.parse(await readFile(path.join(appDir, "fixtures", "release-schedule.json"), "utf8")),
-      )
-    : undefined,
+  schedule: scheduleFile
+    ? parseReleaseSchedule(JSON.parse(await readFile(scheduleFile, "utf8")))
+    : fixtureCorpus
+      ? parseReleaseSchedule(
+          JSON.parse(
+            await readFile(path.join(appDir, "fixtures", "release-schedule.json"), "utf8"),
+          ),
+        )
+      : undefined,
 });
 console.log(`[sync] release schedule: ${schedule ? schedule.generatedAt : "unavailable"}`);
 
