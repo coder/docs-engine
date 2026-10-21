@@ -339,35 +339,6 @@ jobs:
           sparse-checkout-cone-mode: true
           persist-credentials: false
 
-      - name: Restore this version's Turbopack cache
-        # `next build` keeps Turbopack's persistent cache under .next/cache,
-        # and build-versions.mjs keeps that directory across a single-version
-        # build (only there: a multi-pass build still starts each pass cold).
-        # Safe to restore because: the cache is written and read by this same
-        # job, in this same repository, for this same version id — the key
-        # carries the version id, the content commit, and the engine commit,
-        # and the only fallback is an earlier cache of the SAME version id
-        # (`next-<id>-`, where the trailing dash keeps `2.3-` from matching
-        # `2.37-`), so no version ever builds on another version's cache and
-        # a frozen tag can never pick up a line's. A cache poisoned by
-        # untrusted content could therefore only affect later builds of the
-        # version that content already authors, which is the design (see
-        # apps/docs/README.md, "What read-back verification proves"). No
-        # write-scoped secret is involved: the cache API uses the job's own
-        # runtime token. An exact key hit means this commit was built before
-        # and nothing is saved again; a fallback hit saves under the new key.
-        # Tags skip it: a tag is built once, so a cache saved for it would
-        # never be read, and a backfill of hundreds of tags would evict the
-        # caches main and the lines do reuse (the repository shares a 10 GB
-        # cache budget, LRU-evicted).
-        if: steps.plan.outputs.kind != 'tag'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: engine/apps/docs/.next/cache
-          key: next-${{ steps.plan.outputs.id }}-${{ steps.resolve.outputs.sha }}-${{ github.workflow_sha }}
-          restore-keys: |
-            next-${{ steps.plan.outputs.id }}-
-
       - name: Build and lay out the version
         working-directory: engine
         env:

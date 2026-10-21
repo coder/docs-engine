@@ -166,10 +166,12 @@ A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the 
 
 `build` carries no `environment:` and holds only the optional `DOCS_ENGINE_READ_TOKEN`.
 It first compiles the engine's workspace packages from its engine-only checkout, records a digest of every `packages/*/dist` file as a step output, and uploads those `dist/` directories as a workflow artifact, all before any untrusted content is on disk.
-It then resolves the ref to a commit, checks out `docs/` sparsely at that commit, restores that version's Turbopack cache, runs the engine's `next build` and `archive:layout` over it, and uploads the laid-out export as a second, plain workflow artifact — content only, never `plan.json` or anything else that decides what the manifest write will say.
+It then resolves the ref to a commit, checks out `docs/` sparsely at that commit, runs the engine's `next build` and `archive:layout` over it, and uploads the laid-out export as a second, plain workflow artifact — content only, never `plan.json` or anything else that decides what the manifest write will say.
 
-The Turbopack cache (`apps/docs/.next/cache`) is kept in `actions/cache` under a key of the version id, the content commit, and the engine commit, and the only fallback on a miss is an earlier cache of the same version id, so no version ever builds on another version's cache and a frozen tag can never pick up a line's.
-`build-versions.mjs` keeps `.next/cache` across a single-version build for this reason; a multi-version build still starts every pass cold, because a cache from a different graph costs more than it saves.
+`build` neither restores nor saves any `actions/cache` entry.
+Code that runs during `next build` shares a runner user and the cache service token with the actions that follow it, so it could write an entry under any key in the repository's default scope, and every later job that restores a matching key would then trust it.
+The build starts with a cold Turbopack cache for that reason, and the CI workflow keeps no cache that a job executes from (no Turbo, actionlint or Playwright cache).
+`build-versions.mjs` still keeps `.next/cache` across a single-version build, and a multi-version build starts every pass cold.
 
 `publish` needs `build` and is bound to the `docs-publish` environment, where every write-scoped secret lives.
 It checks out only the engine, never the untrusted content, at the workflow's own commit, and regenerates the plan itself from that checkout rather than trusting a copy that sat on disk in `build` while `next build` ran over untrusted input in that same job.
