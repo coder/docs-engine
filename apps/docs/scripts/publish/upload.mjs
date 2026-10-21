@@ -136,7 +136,12 @@ async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
       MAX_RECORDED_OBJECTS_BYTES,
     );
     if (text === null) throw new Error(`larger than ${MAX_RECORDED_OBJECTS_BYTES} bytes`);
-    const recorded = JSON.parse(text);
+    let recorded;
+    try {
+      recorded = JSON.parse(text);
+    } catch {
+      throw new Error("not valid JSON");
+    }
     if (recorded?.version !== 1 || typeof recorded.files !== "object" || recorded.files === null) {
       throw new Error("unrecognised format");
     }

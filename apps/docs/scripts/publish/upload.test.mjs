@@ -725,6 +725,33 @@ test("a recorded _objects.json that reports a size over the limit is not read, a
   assert.match(skipped[0], /larger than/);
 });
 
+test("an unparsable recorded _objects.json skips reuse without quoting its text", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const store = recordingStore();
+  const body = new TextEncoder().encode('{"files": ##[error]x\n::error::y');
+  store.blobGet = async () => ({
+    blob: { size: body.byteLength },
+    stream: new ReadableStream({
+      start(controller) {
+        controller.enqueue(body);
+        controller.close();
+      },
+    }),
+  });
+  const skipped = [];
+  await uploadDir({
+    dir,
+    prefix: `versions/2.36/${sha}`,
+    token: "t",
+    concurrency: 1,
+    reuseFrom: previous,
+    onReuseSkipped: (info) => skipped.push(info.reason),
+    ...store,
+  });
+  assert.equal(skipped.length, 1);
+  assert.doesNotMatch(skipped[0], /##\[|::|[\r\n]/);
+});
+
 test("the upload marker is written before any object, so a cleanup sweep sees the prefix as in flight", async () => {
   const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
   const prefix = `versions/main/${sha}`;
