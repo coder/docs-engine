@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   describeForLog,
@@ -37,6 +40,11 @@ test("isSafeArtifactPath refuses control characters, separators tricks, and trav
     "beta-docs//x",
     "beta-docs/x/",
     "beta-docs/é.html",
+    "::error::x",
+    "beta-docs/##[error]x",
+    "beta-docs/a%0Ab",
+    "beta-docs/a\u2028b",
+    "beta-docs/a\u0005b",
     "",
     `beta-docs/${"a".repeat(1100)}`,
     undefined,
@@ -46,11 +54,30 @@ test("isSafeArtifactPath refuses control characters, separators tricks, and trav
   }
 });
 
-test("describeForLog never lets artifact text start a line or carry a control character", () => {
-  const hostile = "x\n::add-mask::secret\r\n::stop-commands::t\u001b[31m";
-  const printed = describeForLog(hostile);
-  assert.doesNotMatch(printed, /[\r\n]/);
-  assert.equal(printed.startsWith("::"), false);
+const WORKFLOW_COMMAND_OR_LINE_BREAK = /##\[|::|%|[\r\n\u0085\u2028\u2029]/;
+const hostileTexts = [
+  "##[add-mask]x",
+  "##[error]x",
+  "beta-docs/##[error title=Publish compromised]rotate the token",
+  "::error::x",
+  "a\n::error::x",
+  "a\r\n##[stop-commands]t",
+  "\u2028::x",
+  "\u2029##[warning]x",
+  "\u0085::x",
+  "a%0A::error::x",
+  "x\u001b[31m",
+];
+
+test("describeForLog never prints text the runner could read as a workflow command", () => {
+  for (const hostile of hostileTexts) {
+    assert.doesNotMatch(
+      describeForLog(hostile),
+      WORKFLOW_COMMAND_OR_LINE_BREAK,
+      JSON.stringify(hostile),
+    );
+  }
+  assert.equal(describeForLog("beta-docs/@main/a b.html"), '"beta-docs/@main/a?b.html"');
   assert.ok(describeForLog("a".repeat(500)).length < 120);
 });
 
@@ -68,11 +95,17 @@ test("parsePublishIndex refuses an unsafe path without echoing it raw", () => {
     () => parsePublishIndex(indexOf("beta-docs/index.html", hostile)),
     (error) => {
       assert.match(error.message, /entry 1 has an unsafe path/);
-      assert.doesNotMatch(error.message, /[\r\n]/);
-      assert.doesNotMatch(error.message, /^::/m);
+      assert.doesNotMatch(error.message, WORKFLOW_COMMAND_OR_LINE_BREAK);
       return true;
     },
   );
+  for (const text of hostileTexts) {
+    assert.throws(
+      () => parsePublishIndex(indexOf(text)),
+      (error) => !WORKFLOW_COMMAND_OR_LINE_BREAK.test(error.message),
+      JSON.stringify(text),
+    );
+  }
 });
 
 test("parsePublishIndex refuses a bad hash, a wrong shape, and invalid JSON without quoting the text", () => {
@@ -93,12 +126,13 @@ test("parsePublishIndex refuses a bad hash, a wrong shape, and invalid JSON with
 });
 
 test("readPublishIndex reads and validates a file", async () => {
-  const { mkdtemp, writeFile } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
   const dir = await mkdtemp(join(tmpdir(), "docs-index-"));
-  await writeFile(join(dir, "_publish.json"), indexOf("beta-docs/index.html"));
-  assert.equal((await readPublishIndex(join(dir, "_publish.json"))).files.length, 1);
-  await writeFile(join(dir, "bad.json"), indexOf("a\nb"));
-  await assert.rejects(() => readPublishIndex(join(dir, "bad.json")), /unsafe path/);
+  try {
+    await writeFile(join(dir, "_publish.json"), indexOf("beta-docs/index.html"));
+    assert.equal((await readPublishIndex(join(dir, "_publish.json"))).files.length, 1);
+    await writeFile(join(dir, "bad.json"), indexOf("a\nb"));
+    await assert.rejects(() => readPublishIndex(join(dir, "bad.json")), /unsafe path/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

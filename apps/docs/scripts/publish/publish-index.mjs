@@ -1,24 +1,23 @@
-// The publish job treats the export artifact as data. Everything it prints or
-// uploads from `_publish.json` goes through here first, because GitHub Actions
-// reads `::command::` lines out of any step's output.
+// Keeps artifact text from forming a `::cmd::` or `##[cmd]` workflow command in the publish job's output.
 import { readFile } from "node:fs/promises";
 import { hasUnsafePathSegment } from "@coder/docs-manifest";
 
-// `$` is in the set because Next names its dynamic-route payloads
-// `__next.$oc$slug.txt`.
-const SAFE_ARTIFACT_PATH = /^[A-Za-z0-9._/@$-]+$/;
+// Next names dynamic-route payloads `__next.$oc$slug.txt`.
+const SAFE_PATH_CHARS = "A-Za-z0-9._/@$-";
+const SAFE_ARTIFACT_PATH = new RegExp(`^[${SAFE_PATH_CHARS}]+$`);
+const UNSAFE_PATH_CHAR = new RegExp(`[^${SAFE_PATH_CHARS}]`, "g");
 const MAX_ARTIFACT_PATH_LENGTH = 1024;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 /**
- * Quote artifact-derived text for a log line: printable ASCII only and
- * truncated, so it can neither end the line it sits in nor start a new one.
+ * Quote artifact-derived text for a log line, truncated and with every
+ * character outside the path allowlist replaced by `?`.
  *
  * @param {unknown} value
  * @param {number} [max]
  */
 export function describeForLog(value, max = 80) {
-  const text = String(value).replace(/[^\x20-\x7e]/g, "?");
+  const text = String(value).replace(UNSAFE_PATH_CHAR, "?");
   return JSON.stringify(text.length > max ? `${text.slice(0, max)}...` : text);
 }
 

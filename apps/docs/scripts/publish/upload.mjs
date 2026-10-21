@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import { DEV_KEY, lineKey, tagKey } from "@coder/docs-manifest";
+import { DEV_KEY, VERSION_REDIRECTS_KEY, lineKey, tagKey } from "@coder/docs-manifest";
 import { copy, get, put } from "@vercel/blob";
 import { contentTypeFor } from "../archive-layout-helpers.mjs";
 import { logBlobRetry, withBlobRetry } from "./blob-retry.mjs";
@@ -110,7 +110,6 @@ export function liveArchivePrefix({ items, plan }) {
 // prefix. That is what makes it safe to copy from on the next publish:
 // `_publish.json` hashes are the untrusted build's claims.
 const OBJECTS_KEY = "_objects.json";
-const REDIRECTS_FILE = "_redirects.json";
 
 async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
   try {
@@ -186,8 +185,8 @@ export async function uploadDir({
         `upload: the artifact has a file with an unsafe path: ${describeForLog(file)}`,
       );
     }
-    // The publisher writes every other underscore-prefixed root file itself.
-    if (!file.includes("/") && file.startsWith("_") && file !== REDIRECTS_FILE) {
+    // Underscore-prefixed root keys are reserved for the publisher.
+    if (!file.includes("/") && file.startsWith("_") && file !== VERSION_REDIRECTS_KEY) {
       throw new Error(`upload: the artifact carries a reserved root file: ${describeForLog(file)}`);
     }
   }

@@ -611,6 +611,15 @@ test("a file on disk with an unsafe name stops the upload, named without control
   );
 });
 
+test("a file on disk named as a legacy workflow command is refused without printing the command", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  await writeFile(path.join(dir, "##[error title=Publish compromised]rotate the token"), "x");
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    (error) => /unsafe path/.test(error.message) && !/##\[|::/.test(error.message),
+  );
+});
+
 test("an artifact cannot ship publisher-owned root files such as _objects.json", async () => {
   const dir = await archiveFixture([
     entry("index.html"),
