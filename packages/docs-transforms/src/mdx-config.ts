@@ -3,7 +3,11 @@ import {
   type ReleaseSchedule,
   type StaticDocsRenderContext,
 } from "@coder/docs-config";
-import { remarkSteps, remarkStructureDefaultOptions } from "fumadocs-core/mdx-plugins";
+import {
+  remarkHeading,
+  remarkSteps,
+  remarkStructureDefaultOptions,
+} from "fumadocs-core/mdx-plugins";
 import { pageSchema } from "fumadocs-core/source/schema";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
@@ -26,6 +30,7 @@ import {
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
+import { remarkSafeHeadingIds } from "./mdx-plugins/remark-safe-heading-ids.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
 export type { ImageDimensions, ImageSizes } from "./mdx-plugins/rehype-image-size.js";
@@ -85,6 +90,21 @@ export const coderPageSchema = pageSchema.extend({
   state: z.array(z.enum(DOC_STATE_IDS)).optional(),
   nav_title: z.string().optional(),
 });
+
+type RemarkPluginList = Parameters<Extract<DefaultMDXOptions["remarkPlugins"], Function>>[0];
+
+// Fumadocs' default remark plugins with `remarkSafeHeadingIds` placed right
+// after `remarkHeading`. Throws when the default list has no `remarkHeading`,
+// so a Fumadocs change that moves it fails the build, not the guard.
+function withSafeHeadingIds(defaults: RemarkPluginList): RemarkPluginList {
+  const at = defaults.findIndex((entry) =>
+    Array.isArray(entry) ? entry[0] === remarkHeading : entry === remarkHeading,
+  );
+  if (at === -1) {
+    throw new Error("@coder/docs-transforms: remarkHeading is missing from the default plugins");
+  }
+  return [...defaults.slice(0, at + 1), remarkSafeHeadingIds, ...defaults.slice(at + 1)];
+}
 
 export interface CoderMdxOptionsInput {
   /**
@@ -174,7 +194,7 @@ export function createCoderMdxOptions({
       remarkCoderTabs,
       remarkDetailsAccordion,
       remarkSteps,
-      ...v,
+      ...withSafeHeadingIds(v),
     ],
     // The search index is built from `remarkStructure`'s structuredData after
     // the plugins above run. A runtime `Experimental` block is hidden unless
@@ -214,6 +234,9 @@ export function createCoderMdxOptions({
     // image to inject width/height and hard-fails on any missing file; images
     // render as plain <img> and the bundle is served unoptimized.
     remarkImageOptions: false,
+    // No author-chosen ids: `## Title [#id]` would emit any string, bare, as an
+    // element id. Heading ids come from the title's slug alone.
+    remarkHeadingOptions: { customId: false },
     // The corpus is emitted as plain Markdown (.md), which Fumadocs compiles with
     // NO JSX/expression parsing and by default DROPS raw HTML blocks (the corpus
     // has <table>, <details>, etc.). Keep raw HTML and parse it with rehype-raw so
@@ -261,11 +284,11 @@ export function createCoderMdxOptions({
       // `user-content-` form, but only when the bare fragment would otherwise
       // dangle, so a colliding raw id/name can never hijack a link that
       // already resolves to a heading, footnote, or other trusted target.
-      // Markdown heading ids (including the explicit `[#id]` syntax) remain
-      // author-controlled and are NOT deduplicated by any of this: a heading
-      // may duplicate a generated footnote id, another heading, or emit a bare
-      // id with no `user-content-` prefix at all — out of scope here since
-      // deduping a trusted id would change the anchor content already links to.
+      // Markdown heading ids (slugs of the title; the explicit `[#id]` syntax
+      // is off) are NOT deduplicated by any of this: a heading may duplicate a
+      // generated footnote id or another heading, or emit a bare id with no
+      // `user-content-` prefix at all — out of scope here since deduping a
+      // trusted id would change the anchor content already links to.
       rehypeRestoreTrustedIds,
       // After the sanitizer, which admits width/height on img.
       [rehypeImageSize, { sizes: imageSizes }],
