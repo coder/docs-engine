@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { SortedResult } from "fumadocs-core/search";
-import { hybridSearchClient, preloadSemanticIndex } from "./hybrid-search.js";
+import { FrameworkProvider } from "fumadocs-core/framework";
+import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { CORPUS_PARAGRAPHS, FORBIDDEN_ELEMENTS } from "../test/search-xss.js";
+import HybridSearchDialog, { hybridSearchClient, preloadSemanticIndex } from "./hybrid-search.js";
+import { createDocsSearchRoute } from "./search.js";
+import type { DocsPageData } from "./types.js";
 
 const KEYWORD: SortedResult[] = [{ id: "/k", type: "page", url: "/k", content: "Keyword" }];
 const keyword = { search: async () => KEYWORD };
@@ -30,7 +37,7 @@ afterEach(() => {
 function serve(files: Record<string, BodyInit>) {
   const requested: string[] = [];
   globalThis.fetch = (async (input: URL | RequestInfo) => {
-    const { pathname } = new URL(String(input));
+    const { pathname } = new URL(String(input), document.baseURI);
     requested.push(pathname);
     const body = files[pathname];
     return body === undefined ? new Response(null, { status: 404 }) : new Response(body);
@@ -63,4 +70,71 @@ test("search fuses the semantic index, resolving its tables relative to meta.jso
     ["/v", "/k"],
   );
   assert.deepEqual(requested.sort(), Object.keys(FILES).sort());
+});
+
+async function corpusIndex(): Promise<string> {
+  const files: VirtualFile<{
+    pageData: DocsPageData & { structuredData: unknown };
+    metaData: MetaData;
+  }>[] = CORPUS_PARAGRAPHS.map((content, i) => ({
+    type: "page",
+    path: `guide-${i}.md`,
+    data: {
+      title: `Guide ${i}`,
+      body: () => createElement("p"),
+      toc: [],
+      structuredData: { headings: [], contents: [{ heading: undefined, content }] },
+    },
+  }));
+  const route = createDocsSearchRoute(loader({ baseUrl: "/", source: { files } }) as never);
+  return await (await route.GET()).text();
+}
+
+test("the hybrid dialog renders corpus-shaped hits as text and still highlights the match", async (t) => {
+  serve({ "/api/search": await corpusIndex() });
+  const warn = console.warn;
+  console.warn = () => {};
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    console.warn = warn;
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  await act(async () => {
+    root.render(
+      <FrameworkProvider
+        usePathname={() => "/"}
+        useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
+        useParams={() => ({})}
+      >
+        <HybridSearchDialog open onOpenChange={() => {}} />
+      </FrameworkProvider>,
+    );
+  });
+  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
+  assert.ok(input, "expected the search input to render");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      "workspace",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const hits = () => document.querySelectorAll('[role="dialog"] [role="option"]').length;
+  for (let i = 0; i < 40 && hits() < CORPUS_PARAGRAPHS.length * 2; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  }
+  const dialog = document.querySelector('[role="dialog"]');
+  assert.equal(
+    hits(),
+    CORPUS_PARAGRAPHS.length * 2,
+    "expected a page and a text hit per paragraph",
+  );
+  assert.ok(dialog?.querySelector("span.text-fd-primary"), "expected highlighted hits");
+  assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
+  assert.equal(document.head.querySelector("meta[http-equiv]"), null);
 });
