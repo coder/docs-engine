@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DOCS_CONTENT_SECURITY_POLICY } from "@coder/docs-config";
-import { compileVercelHeaders, headersForPath } from "./vercel-headers.mjs";
+import { SVG_PATH_SPELLINGS, compileVercelHeaders, headersForPath } from "./vercel-headers.mjs";
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
@@ -112,9 +112,9 @@ test("vercel.json sets the global security headers on every path", async () => {
   }
 });
 
-// Sync keeps the corpus's original file names, so every case of `.svg` must be sandboxed.
-test("vercel.json serves synced SVGs sandboxed in any letter case", async () => {
-  for (const urlPath of ["/a.svg", "/x/y/B.SVG", "/z.Svg"]) {
+// Sync keeps the corpus's original file names, so every case of `.svg` must be sandboxed too.
+test("vercel.json serves synced SVGs sandboxed however the path is spelled", async () => {
+  for (const urlPath of SVG_PATH_SPELLINGS) {
     const headers = await vercelHeadersFor(urlPath);
     assert.equal(headers["content-security-policy"], "sandbox; frame-ancestors 'self'", urlPath);
     assert.equal(headers["x-content-type-options"], "nosniff", urlPath);
