@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { renderToFragment } from "../test/dom.js";
-import { DisplayPreferencesScript } from "./display-preferences.js";
+import {
+  DISPLAY_PREFERENCES,
+  DisplayPreferencesScript,
+  THEME_PREFERENCE,
+} from "./display-preferences.js";
 
 const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 
@@ -109,4 +113,21 @@ test("a bad stored theme does not stop the other preferences being applied", () 
   localStorage.setItem("theme", "hidden");
   localStorage.setItem("docs-motion", "reduced");
   assert.equal(runRenderedScript().getAttribute("data-motion"), "reduced");
+});
+
+test("the head script matches the exported preference constants", () => {
+  for (const { storageKey, attribute, values } of Object.values(DISPLAY_PREFERENCES)) {
+    for (const value of values) {
+      localStorage.clear();
+      localStorage.setItem(storageKey, value);
+      assert.equal(runRenderedScript().getAttribute(attribute), value);
+      document.documentElement.removeAttribute(attribute);
+    }
+  }
+  for (const value of THEME_PREFERENCE.values) {
+    localStorage.clear();
+    localStorage.setItem(THEME_PREFERENCE.storageKey, value);
+    runRenderedScript();
+    assert.equal(localStorage.getItem(THEME_PREFERENCE.storageKey), value);
+  }
 });
