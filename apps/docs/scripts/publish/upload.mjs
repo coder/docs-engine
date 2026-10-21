@@ -14,6 +14,7 @@ import {
 import { copy, get, put } from "@vercel/blob";
 import { contentTypeFor } from "../archive-layout-helpers.mjs";
 import { logBlobRetry, withBlobRetry } from "./blob-retry.mjs";
+import { describeForLog, isSafeArtifactPath, readPublishIndex } from "./publish-index.mjs";
 
 const ARCHIVE_PREFIX = /^versions\/(\d+\.\d+(\.\d+)?|main)\/[0-9a-f]{40}$/;
 
@@ -135,7 +136,12 @@ async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
       MAX_RECORDED_OBJECTS_BYTES,
     );
     if (text === null) throw new Error(`larger than ${MAX_RECORDED_OBJECTS_BYTES} bytes`);
-    const recorded = JSON.parse(text);
+    let recorded;
+    try {
+      recorded = JSON.parse(text);
+    } catch {
+      throw new Error("not valid JSON");
+    }
     if (recorded?.version !== 1 || typeof recorded.files !== "object" || recorded.files === null) {
       throw new Error("unrecognised format");
     }
@@ -187,13 +193,24 @@ export async function uploadDir({
 }) {
   assertArchivePrefix(prefix);
   if (reuseFrom !== undefined) assertArchivePrefix(reuseFrom);
-  const index = JSON.parse(await readFile(path.join(dir, "_publish.json"), "utf8"));
+  const index = await readPublishIndex(path.join(dir, "_publish.json"));
   const byPath = new Map(index.files.map((file) => [file.path, file]));
   const files = (await readdir(dir, { recursive: true, withFileTypes: true }))
     .filter((e) => e.isFile())
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
     .filter((p) => p !== "_publish.json")
     .toSorted();
+  for (const file of files) {
+    if (!isSafeArtifactPath(file)) {
+      throw new Error(
+        `upload: the artifact has a file with an unsafe path: ${describeForLog(file)}`,
+      );
+    }
+    // Underscore-prefixed root keys are reserved for the publisher.
+    if (!file.includes("/") && file.startsWith("_") && file !== VERSION_REDIRECTS_KEY) {
+      throw new Error(`upload: the artifact carries a reserved root file: ${describeForLog(file)}`);
+    }
+  }
   if (files.length === 0)
     throw new Error(`upload: ${dir} has no files to upload (besides _publish.json)`);
   if (files.includes(VERSION_REDIRECTS_KEY)) {

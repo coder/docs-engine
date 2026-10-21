@@ -610,6 +610,66 @@ test("liveArchivePrefix finds the prefix the manifest serves this version from",
   assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.35" } }), undefined);
 });
 
+test("an artifact path with a newline stops the upload before any put, without echoing it", async () => {
+  const hostile = "beta-docs/v2.38/\n::error title=pwned::injected\n::stop-commands::x/index.html";
+  const dir = await archiveFixture([entry("index.html"), entry(hostile)]);
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    (error) => /unsafe path/.test(error.message) && !/[\r\n]/.test(error.message),
+  );
+});
+
+test("a file on disk with an unsafe name stops the upload, named without control characters", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  await writeFile(path.join(dir, "bad\n::error::x.html"), "x");
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    (error) => /unsafe path/.test(error.message) && !/[\r\n]/.test(error.message),
+  );
+});
+
+test("a file on disk named as a legacy workflow command is refused without printing the command", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  await writeFile(path.join(dir, "##[error title=Publish compromised]rotate the token"), "x");
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    (error) => /unsafe path/.test(error.message) && !/##\[|::/.test(error.message),
+  );
+});
+
+test("an artifact cannot ship publisher-owned root files such as _objects.json", async () => {
+  const dir = await archiveFixture([
+    entry("index.html"),
+    entry("_next/static/chunks/a.js"),
+    entry("_objects.json"),
+  ]);
+  await writeFile(
+    path.join(dir, "_objects.json"),
+    JSON.stringify({ version: 1, files: { "index.html": { sha256: "b".repeat(64), bytes: 1 } } }),
+  );
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    /reserved root file/,
+  );
+});
+
+test("_redirects.json is the one underscore-prefixed root file an artifact may carry", async () => {
+  const dir = await archiveFixture([
+    entry("index.html"),
+    entry("_next/static/chunks/a.js"),
+    entry("_redirects.json"),
+  ]);
+  await writeFile(path.join(dir, "_redirects.json"), "{}");
+  const result = await uploadDir({
+    dir,
+    prefix: `versions/main/${sha}`,
+    token: "t",
+    concurrency: 1,
+    blobPut: acceptingBlobPut,
+  });
+  assert.equal(result.count, 3);
+});
+
 test("a _redirects.json over the cap fails the upload before anything is put", async () => {
   const dir = await archiveFixture([entry("index.html"), entry("_redirects.json")]);
   await writeFile(path.join(dir, "_redirects.json"), "x".repeat(MAX_VERSION_REDIRECTS_BYTES + 1));
@@ -663,6 +723,33 @@ test("a recorded _objects.json that reports a size over the limit is not read, a
   assert.equal(result.copied, 0);
   assert.equal(skipped.length, 1);
   assert.match(skipped[0], /larger than/);
+});
+
+test("an unparsable recorded _objects.json skips reuse without quoting its text", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const store = recordingStore();
+  const body = new TextEncoder().encode('{"files": ##[error]x\n::error::y');
+  store.blobGet = async () => ({
+    blob: { size: body.byteLength },
+    stream: new ReadableStream({
+      start(controller) {
+        controller.enqueue(body);
+        controller.close();
+      },
+    }),
+  });
+  const skipped = [];
+  await uploadDir({
+    dir,
+    prefix: `versions/2.36/${sha}`,
+    token: "t",
+    concurrency: 1,
+    reuseFrom: previous,
+    onReuseSkipped: (info) => skipped.push(info.reason),
+    ...store,
+  });
+  assert.equal(skipped.length, 1);
+  assert.doesNotMatch(skipped[0], /##\[|::|[\r\n]/);
 });
 
 test("the upload marker is written before any object, so a cleanup sweep sees the prefix as in flight", async () => {
