@@ -110,6 +110,9 @@ export function liveArchivePrefix({ items, plan }) {
 // `_publish.json` hashes are the untrusted build's claims.
 const OBJECTS_KEY = "_objects.json";
 
+/** Written first by every upload, so cleanup can tell a prefix being re-uploaded from an idle orphan. */
+export const UPLOADING_KEY = "_uploading.json";
+
 async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
   try {
     const result = await withBlobRetry(
@@ -264,6 +267,14 @@ export async function uploadDir({
       storeOrigin ??= new URL(result.url).origin;
     }
   }
+  await putWithRetry(`${prefix}/${UPLOADING_KEY}`, JSON.stringify({ version: 1 }), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: "application/json; charset=utf-8",
+    cacheControlMaxAge: 60,
+    token,
+  });
   await Promise.all(Array.from({ length: concurrency }, (_, id) => worker(id)));
   const recordedFiles = Object.fromEntries(
     Object.entries(recorded).toSorted(([a], [b]) => (a < b ? -1 : 1)),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { planCleanup, referencedPrefixes } from "./cleanup.mjs";
+import { lastActivity, planCleanup, referencedPrefixes, stillDeletable } from "./cleanup.mjs";
 
 const day = 24 * 60 * 60 * 1000;
 const now = new Date("2026-09-20T00:00:00Z");
@@ -133,4 +133,56 @@ test("a version served from a Vercel deployment has no archive prefix to protect
     mainline: "2.36",
   });
   assert.deepEqual([...refs], [`versions/2.35/${"b".repeat(40)}`]);
+});
+
+// A fake store listing: `blobs` maps a full key to its upload time.
+function fakeListing(blobs) {
+  return async ({ prefix }) => ({
+    blobs: Object.entries(blobs)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([pathname, uploadedAt]) => ({ pathname, uploadedAt })),
+  });
+}
+
+const orphan = `versions/2.36/${"c".repeat(40)}`;
+
+test("a prefix's last activity is the newer of its index and its upload marker", async () => {
+  const old = new Date(now.getTime() - 30 * day);
+  const recent = new Date(now.getTime() - 1 * day);
+  assert.deepEqual(
+    await lastActivity(orphan, fakeListing({ [`${orphan}/_publish.json`]: old })),
+    old,
+  );
+  assert.deepEqual(
+    await lastActivity(
+      orphan,
+      fakeListing({ [`${orphan}/_publish.json`]: old, [`${orphan}/_uploading.json`]: recent }),
+    ),
+    recent,
+  );
+  assert.equal(await lastActivity(orphan, fakeListing({})), undefined);
+});
+
+test("an in-place re-upload that started after the age check keeps its prefix from being deleted", async () => {
+  // The index is old because the re-upload has not reached its last put yet;
+  // only the marker written when the upload started says it is in flight.
+  const old = new Date(now.getTime() - 30 * day);
+  const idle = fakeListing({ [`${orphan}/_publish.json`]: old });
+  assert.equal(
+    await stillDeletable({ prefix: orphan, listPage: idle, now, graceMs: 7 * day }),
+    true,
+  );
+  const uploading = fakeListing({
+    [`${orphan}/_publish.json`]: old,
+    [`${orphan}/_uploading.json`]: new Date(now.getTime() - 1000),
+  });
+  assert.equal(
+    await stillDeletable({ prefix: orphan, listPage: uploading, now, graceMs: 7 * day }),
+    false,
+  );
+});
+
+test("a prefix whose index has gone missing is not deleted", async () => {
+  const listPage = fakeListing({});
+  assert.equal(await stillDeletable({ prefix: orphan, listPage, now, graceMs: 0 }), false);
 });

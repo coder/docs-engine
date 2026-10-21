@@ -5,7 +5,7 @@ import { del, list } from "@vercel/blob";
 import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
 import { withBlobRetry } from "./blob-retry.mjs";
 import { need } from "./env.mjs";
-import { assertArchivePrefix, isArchivePrefix } from "./upload.mjs";
+import { UPLOADING_KEY, assertArchivePrefix, isArchivePrefix } from "./upload.mjs";
 
 const TAG_PREFIX = /^versions\/\d+\.\d+\.\d+\//;
 
@@ -74,25 +74,49 @@ async function* foldedFolders(prefix, token) {
   } while (cursor);
 }
 
-async function listPrefixes(token) {
+/**
+ * When a prefix last saw upload activity: the newer of its `_publish.json`
+ * (written last) and its `_uploading.json` (written first). A same-commit
+ * re-upload keeps the old index until its final put, so the index alone would
+ * age an in-flight upload out from under it. Undefined when there is no index.
+ *
+ * @param {string} prefix - without a trailing slash
+ * @param {(options: { prefix: string; limit: number }) => Promise<{ blobs: { uploadedAt: Date | string }[] }>} listPage
+ */
+export async function lastActivity(prefix, listPage) {
+  const [index] = (await listPage({ prefix: `${prefix}/_publish.json`, limit: 1 })).blobs;
+  if (!index) return undefined;
+  const [marker] = (await listPage({ prefix: `${prefix}/${UPLOADING_KEY}`, limit: 1 })).blobs;
+  return new Date(Math.max(new Date(index.uploadedAt), marker ? new Date(marker.uploadedAt) : 0));
+}
+
+/**
+ * Re-read a prefix's activity immediately before deleting it, because the
+ * listing that chose it can be minutes old by the time its turn comes.
+ *
+ * @param {{ prefix: string; listPage: Parameters<typeof lastActivity>[1]; now: Date; graceMs: number }} input
+ */
+export async function stillDeletable({ prefix, listPage, now, graceMs }) {
+  const latest = await lastActivity(prefix, listPage);
+  return latest !== undefined && now.getTime() - latest.getTime() >= graceMs;
+}
+
+async function listPrefixes(token, listPage) {
   // versions/<id>/<sha>/... : fold twice to enumerate prefixes, then read the
   // upload time from each prefix's _publish.json object.
   const prefixes = [];
   for await (const idFolder of foldedFolders("versions/", token)) {
     for await (const shaFolder of foldedFolders(idFolder, token)) {
-      const page = await listWithRetry({ prefix: `${shaFolder}_publish.json`, limit: 1, token });
-      const indexBlob = page.blobs[0];
-      if (!indexBlob) {
+      const prefix = shaFolder.replace(/\/$/, "");
+      const uploadedAt = await lastActivity(prefix, listPage);
+      if (!uploadedAt) {
         // upload.mjs writes _publish.json last, so a prefix without one is an
         // upload still in flight (or one that failed and will be retried), not
         // an old orphan. Never judge its age; leave it for a later run.
         console.log(`cleanup: ${shaFolder} has no _publish.json yet; skipping`);
         continue;
       }
-      prefixes.push({
-        prefix: shaFolder.replace(/\/$/, ""),
-        uploadedAt: new Date(indexBlob.uploadedAt),
-      });
+      prefixes.push({ prefix, uploadedAt });
     }
   }
   return prefixes;
@@ -107,17 +131,23 @@ if (process.argv[1]?.endsWith("cleanup.mjs")) {
     configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID"),
   });
   const referenced = referencedPrefixes(items);
-  const prefixes = await listPrefixes(token);
+  const listPage = (options) => listWithRetry({ ...options, token });
+  const prefixes = await listPrefixes(token, listPage);
+  const graceMs = 7 * 24 * 60 * 60 * 1000;
   const doomed = planCleanup({
     prefixes,
     referenced,
     now: new Date(),
-    graceMs: 7 * 24 * 60 * 60 * 1000,
+    graceMs,
   });
   for (const prefix of doomed) {
     // Last gate before a destructive call: planCleanup already filtered on
     // the shape, so this can only fail if that filter is ever loosened.
     assertArchivePrefix(prefix);
+    if (!(await stillDeletable({ prefix, listPage, now: new Date(), graceMs }))) {
+      console.log(`cleanup: ${prefix} saw upload activity since it was listed; skipping`);
+      continue;
+    }
     const urls = [];
     let cursor;
     do {

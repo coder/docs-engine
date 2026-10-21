@@ -334,6 +334,16 @@ jobs:
           node -e 'const p=require(process.argv[1]); for (const k of ["kind","id","root"]) console.log(`${k}=${p[k]}`)' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/plan.json"
 
+      - name: Fetch the release schedule
+        # Before any content is on disk: this is the only step that holds the
+        # job's token, and the build reads the result from a file.
+        working-directory: engine/apps/docs
+        env:
+          DOCS_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pnpm run --silent publish:release-schedule -- --out "$RUNNER_TEMP/release-schedule.json"
+
       - name: Check out the content tree at the resolved commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -401,9 +411,8 @@ jobs:
           # variable is "1": it builds the semantic index and turns on the
           # hybrid search dialog.
           DOCS_SEMANTIC_SEARCH: ${{ vars.DOCS_SEMANTIC_SEARCH }}
-          # Read-only: the release schedule is public, and the job's own token
-          # only lifts the anonymous rate limit for the sync's GitHub fetch.
-          DOCS_GITHUB_TOKEN: ${{ github.token }}
+          # Fetched above, before the content checkout.
+          DOCS_RELEASE_SCHEDULE_FILE: ${{ runner.temp }}/release-schedule.json
         run: |
           set -euo pipefail
           pnpm turbo run build --filter=@coder/docs-site
