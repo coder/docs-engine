@@ -249,6 +249,7 @@ The object is always written: a missing file or an empty array yields `{"version
 `_redirects.json` is listed in `_publish.json` and uploaded like any other object, so it is read back and hashed by `publish:verify`.
 One invalid rule fails the whole file, as it does for `apps/router/redirects.json`: the version's build fails, nothing is uploaded, and the previous publish keeps serving.
 The error names the rule; the fix is a commit to `docs/redirects.json` on that branch.
+The normalized `_redirects.json` must be at most 1 MiB (`MAX_VERSION_REDIRECTS_BYTES`), which the router will not read past; `sync-docs.mjs` and `archive-layout.mjs` check its serialized size, and the upload checks the file again and fails the publish before anything is put.
 The router applies the rules on a miss inside that version (`apps/router/README.md`, "Redirects"); the check that a destination exists belongs to `coder/coder`'s CI and to the router's probe, not to the publisher.
 A change to only `docs/redirects.json` changes the docs tree, so reconcile sees the version as behind and republishes it within the hourly cycle.
 
@@ -256,7 +257,7 @@ A change to only `docs/redirects.json` changes the docs tree, so reconcile sees 
 Every upload writes `_objects.json` beside `_publish.json`, recording the SHA-256 and size of each object as the publish job itself read it; the untrusted `build` job never writes it.
 With the variable set to `true`, the publish job reads the manifest before uploading, finds the prefix this version is served from now, and copies each object whose bytes hash to what that prefix's `_objects.json` recorded with a server-side `copy()` instead of uploading it again.
 The storage layout does not change: every prefix still holds a full copy of its version, so the router, cleanup, and rollback are untouched.
-A missing record, a failed manifest read, or a failed copy falls back to a plain upload, and the "Upload to the archive" step's log line reports how many objects were copied and how many megabytes were sent.
+A missing record, a record over 16 MiB (which is not read), a failed manifest read, or a failed copy falls back to a plain upload, and the "Upload to the archive" step's log line reports how many objects were copied and how many megabytes were sent.
 
 Three settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
 
