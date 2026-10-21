@@ -321,6 +321,13 @@ Any experiment with `DOCS_UPLOAD_CONCURRENCY` above `16` must be a single publis
 `publish:cleanup` deletes an archive prefix once the manifest no longer references it and it has stayed unreferenced for at least seven days, giving an in-flight reader time to finish against a prefix the manifest just stopped pointing at.
 A tag prefix (`versions/<id>/<sha>/` for a `vX.Y.Z` tag) is never deleted by the pipeline, whatever the manifest says, since a tag is frozen forever once published.
 
+Every upload writes a small `_uploading.json` marker at the prefix root before any other object, and `_publish.json` last.
+A re-upload of the same commit leaves the old `_publish.json` in place until its final put, so cleanup takes the newer of the two as the prefix's last activity and keeps any prefix whose last activity falls inside the grace period.
+The listing ages each prefix by `_publish.json` alone to pick candidates; the check that decides is a re-read of both objects, made after the candidate's objects have been listed and immediately before each delete call, including a delete retried after a rate limit.
+A prefix without `_publish.json` is never deleted: at listing time it is an upload in flight, and at delete time it is already gone.
+A skipped candidate is logged with the reason, either `saw upload activity at <time>` or `its _publish.json is gone`.
+The one window left is between that re-read and the store acting on the delete.
+
 ### coder/coder trigger
 
 `docs/superpowers/upstream/coder-coder-docs-publish-branches.yml` and `docs/superpowers/upstream/coder-coder-docs-publish-tags.yml` are the templates for the two workflows that land in coder/coder as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
@@ -457,7 +464,7 @@ A publish is visible everywhere within a minute; inside that window a navigation
 The router serves archive objects from a route handler rather than middleware so that its own edge keeps the copy: Vercel's CDN never caches a middleware response.
 `vercel.json` carries the same two rules for a Vercel deployment of the export.
 The archive objects themselves are uploaded with a one-year store TTL, pages and payloads included, because every key lives under `versions/<id>/<sha>/` and a publish never changes the bytes behind one; the router reads through the store's CDN and sets the client-facing `Cache-Control` above itself, so the TTL only decides whether a miss at the router's edge is answered by the store's CDN or by origin storage.
-Only `_publish.json` and `_objects.json` keep a 60-second TTL: both are rewritten with new content when the previous mainline is republished under its version segment, and only the publisher reads them.
+Only `_publish.json`, `_objects.json` and `_uploading.json` keep a 60-second TTL: the first two are rewritten with new content when the previous mainline is republished under its version segment, the marker is rewritten by every upload, and only the publish pipeline reads them.
 The emergency tag republish (`republish-lines.yml` with `tags: true`) rewrites archive keys in place; Vercel propagates an overwrite through the store's cache within 60 seconds whatever the object's TTL, the same minute the edge rule already tolerates.
 
 ### Client-side navigation on a static host
