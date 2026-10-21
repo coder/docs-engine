@@ -53,6 +53,12 @@ const deploymentUrl = z.url({ protocol: /^https$/ }).refine((value) => {
   );
 }, "deployment must be an https origin, optionally with a path prefix, and no trailing slash");
 
+/** Whether a URL's authority is exactly `host`: no userinfo, no port, no look-alike suffix. */
+function isPlainHost(value: string, host: string): boolean {
+  const url = new URL(value);
+  return url.host === host && url.username === "" && url.password === "";
+}
+
 const engineSha = z.string().regex(SHA).optional();
 const layout = z.literal(CANONICAL_LAYOUT).optional();
 
@@ -78,7 +84,10 @@ export const tagItemSchema = z.looseObject({
   deployment: deploymentUrl,
   publishedAt: z.iso.datetime(),
   releasedAt: z.iso.datetime().optional(),
-  releaseUrl: z.url({ protocol: /^https$/ }).optional(),
+  releaseUrl: z
+    .url({ protocol: /^https$/ })
+    .refine((value) => isPlainHost(value, "github.com"), "releaseUrl must be on github.com")
+    .optional(),
   engine: engineSha,
   layout,
 });
@@ -123,13 +132,13 @@ const bannerBase = z.string().refine((value) => {
   }
   return (
     url.protocol === "https:" &&
-    url.hostname.length > 0 &&
+    isPlainHost(value, "coder.com") &&
     url.search === "" &&
     url.hash === "" &&
     !value.endsWith("/") &&
     url.pathname.length > 1
   );
-}, "base must be an https URL with a path, and no surrounding whitespace, trailing slash, empty segment, query, or fragment");
+}, "base must be an https://coder.com URL with a path, and no surrounding whitespace, trailing slash, empty segment, query, or fragment");
 
 /**
  * The beta banner switch. Runtime-fed on purpose: frozen tag builds cannot be
@@ -193,6 +202,14 @@ function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
   return result.data;
 }
 
+export interface ParseManifestItemsOptions {
+  /**
+   * Readers pass this to skip a malformed item and keep the rest; without it
+   * the first malformed item throws, which is what writers and publishers want.
+   */
+  onInvalidItem?: (key: string, error: unknown) => void;
+}
+
 /**
  * Turn the raw item map a Global Config store returns into a typed manifest.
  * Unknown keys are ignored so the store can grow; a known key whose value does
@@ -201,34 +218,44 @@ function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
  * `banner`: it is cosmetic and can drop nothing, so a malformed value leaves
  * `manifest.banner` undefined instead of failing the parse.
  */
-export function parseManifestItems(items: Record<string, unknown>): Manifest {
+export function parseManifestItems(
+  items: Record<string, unknown>,
+  options: ParseManifestItemsOptions = {},
+): Manifest {
   const manifest = emptyManifest();
   for (const [key, value] of Object.entries(items)) {
-    if (key.startsWith(LINE_KEY_PREFIX)) {
-      const item = parseOrThrow(lineItemSchema, value, key);
-      if (lineKey(item.id) !== key)
-        throw new ManifestParseError(`item ${key} carries id ${item.id}`);
-      manifest.lines.set(item.id, item);
-    } else if (key.startsWith(TAG_KEY_PREFIX)) {
-      const item = parseOrThrow(tagItemSchema, value, key);
-      if (tagKey(item.id) !== key)
-        throw new ManifestParseError(`item ${key} carries id ${item.id}`);
-      manifest.tags.set(item.id, item);
-    } else if (key === DEV_KEY) {
-      manifest.dev = parseOrThrow(devItemSchema, value, key);
-    } else if (key === MAINLINE_KEY) {
-      manifest.mainline = parseOrThrow(mainlineSchema, value, key);
-    } else if (key === SUPPORT_KEY) {
-      manifest.support = parseOrThrow(supportMatrixSchema, value, key);
-    } else if (key === BANNER_KEY) {
-      // Tolerated, not thrown: a reader with no prior snapshot rethrows a parse
-      // failure and the router turns that into a 503 for every documentation
-      // path, so a mistyped cosmetic switch must not be able to take the site
-      // down. Hidden is the banner's only failure mode. Writers stay strict
-      // through `parseBannerItem`, so the typo is caught where it is made.
-      const banner = bannerItemSchema.safeParse(value);
-      manifest.banner = banner.success ? banner.data : undefined;
+    try {
+      applyItem(manifest, key, value);
+    } catch (error) {
+      if (!options.onInvalidItem) throw error;
+      options.onInvalidItem(key, error);
     }
   }
   return manifest;
+}
+
+function applyItem(manifest: Manifest, key: string, value: unknown): void {
+  if (key.startsWith(LINE_KEY_PREFIX)) {
+    const item = parseOrThrow(lineItemSchema, value, key);
+    if (lineKey(item.id) !== key) throw new ManifestParseError(`item ${key} carries id ${item.id}`);
+    manifest.lines.set(item.id, item);
+  } else if (key.startsWith(TAG_KEY_PREFIX)) {
+    const item = parseOrThrow(tagItemSchema, value, key);
+    if (tagKey(item.id) !== key) throw new ManifestParseError(`item ${key} carries id ${item.id}`);
+    manifest.tags.set(item.id, item);
+  } else if (key === DEV_KEY) {
+    manifest.dev = parseOrThrow(devItemSchema, value, key);
+  } else if (key === MAINLINE_KEY) {
+    manifest.mainline = parseOrThrow(mainlineSchema, value, key);
+  } else if (key === SUPPORT_KEY) {
+    manifest.support = parseOrThrow(supportMatrixSchema, value, key);
+  } else if (key === BANNER_KEY) {
+    // Tolerated, not thrown: a reader with no prior snapshot rethrows a parse
+    // failure and the router turns that into a 503 for every documentation
+    // path, so a mistyped cosmetic switch must not be able to take the site
+    // down. Hidden is the banner's only failure mode. Writers stay strict
+    // through `parseBannerItem`, so the typo is caught where it is made.
+    const banner = bannerItemSchema.safeParse(value);
+    manifest.banner = banner.success ? banner.data : undefined;
+  }
 }

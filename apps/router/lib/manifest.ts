@@ -17,6 +17,9 @@ export function getManifestReader(): ManifestReader {
     reader = createManifestReader({
       getAll: () => client.getAll<Record<string, unknown>>(),
       ttlMs: 60_000,
+      onInvalidItem: (key, error) => {
+        console.error(`docs-router: skipping malformed manifest item ${key}`, error);
+      },
       onError: (error) => {
         console.error("docs-router: manifest refresh failed, serving the last good copy", error);
       },

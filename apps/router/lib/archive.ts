@@ -30,6 +30,16 @@ export const STORE_HEADERS_TIMEOUT_MS = 10_000;
 type GetOptions = Parameters<Getter>[1];
 export type ArchiveDeps = { get: Getter; headersTimeoutMs?: number };
 
+// Refusals about the router (credentials, quota, timeouts) stay failures; any other 4xx is about the path asked for.
+const ROUTER_SIDE_STATUSES = new Set([401, 403, 408, 429]);
+
+/** Whether the store refused the key itself (a malformed path such as one carrying `%00`), so the object is simply not there. */
+function isStoreClientError(error: unknown): boolean {
+  const match =
+    error instanceof Error ? /Failed to fetch blob: (4\d\d)\b/.exec(error.message) : null;
+  return match !== null && !ROUTER_SIDE_STATUSES.has(Number(match[1]));
+}
+
 /**
  * `get`, cancelled when the client disconnects (for the whole read, body
  * included) or when the store has not answered within the headers timeout.
@@ -60,6 +70,9 @@ async function readObject(
       }),
       timedOut,
     ]);
+  } catch (error) {
+    if (isStoreClientError(error)) return null;
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -274,6 +287,9 @@ export async function serveArchive(
   // so the invariant does not come to depend solely on that call site never
   // changing.
   if (prefix !== "" && !mapped.key.startsWith(`${prefix}/`)) return null;
+  // The publisher's and build's own bookkeeping objects sit at the prefix root.
+  const relativeKey = prefix === "" ? mapped.key : mapped.key.slice(prefix.length + 1);
+  if (relativeKey.startsWith("_") && !relativeKey.includes("/")) return null;
 
   const ifNoneMatch = request.headers.get("if-none-match") ?? undefined;
   // The read goes through the Blob store's own CDN cache (the SDK's default;

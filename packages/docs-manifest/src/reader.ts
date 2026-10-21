@@ -22,6 +22,8 @@ export interface ManifestReaderOptions {
   now?: () => number;
   /** Called when a refresh fails while a previous snapshot is still served. */
   onError?: (error: unknown) => void;
+  /** Called for each malformed item, which is skipped so the others still route. */
+  onInvalidItem?: (key: string, error: unknown) => void;
 }
 
 export interface ManifestReader {
@@ -49,7 +51,10 @@ export function createManifestReader(options: ManifestReaderOptions): ManifestRe
   async function refresh(): Promise<ManifestSnapshot> {
     try {
       const items = await options.getAll();
-      const fresh = { manifest: parseManifestItems(items), fetchedAt: now() };
+      const fresh = {
+        manifest: parseManifestItems(items, { onInvalidItem: options.onInvalidItem }),
+        fetchedAt: now(),
+      };
       snapshot = fresh;
       lastFailure = undefined;
       return fresh;
