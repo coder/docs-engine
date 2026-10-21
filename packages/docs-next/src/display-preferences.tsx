@@ -21,11 +21,19 @@ export const THEME_PREFERENCE = {
   values: ["system", "light", "dark"],
 } as const;
 
-const scriptEntries = JSON.stringify(
+/** JSON for embedding in inline script source, with the characters that could end the script or the string escaped. */
+function toScriptLiteral(value: unknown): string {
+  return JSON.stringify(value).replace(
+    /[<>\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+const scriptEntries = toScriptLiteral(
   Object.values(DISPLAY_PREFERENCES).map((p) => [p.storageKey, p.attribute, p.values]),
 );
 
-const themeEntry = JSON.stringify([THEME_PREFERENCE.storageKey, THEME_PREFERENCE.values]);
+const themeEntry = toScriptLiteral([THEME_PREFERENCE.storageKey, THEME_PREFERENCE.values]);
 
 /** Clears an unrecognised stored theme, then copies the stored preferences onto `<html>` before first paint; a storage error means follow the system. */
 export const DISPLAY_PREFERENCES_SCRIPT = `(function(){var d=document.documentElement;var t=${themeEntry};try{var s=localStorage.getItem(t[0]);if(s!==null&&t[1].indexOf(s)<0)localStorage.removeItem(t[0])}catch(e){}${scriptEntries}.forEach(function(p){try{var v=localStorage.getItem(p[0]);if(p[2].indexOf(v)>=0)d.setAttribute(p[1],v)}catch(e){}})})()`;
