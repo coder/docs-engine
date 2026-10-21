@@ -84,8 +84,8 @@ function rebase(content: string, fragment: string, includer: string): string {
  * inside the synced docs tree. An include that is unsafe, missing, cyclic, or
  * nested deeper than `MAX_INCLUDE_DEPTH` is reported and its line blanked.
  * Expansion stops once the page reaches `MAX_EXPANDED_LINES` lines or
- * `MAX_EXPANDED_BYTES` bytes, so fan-out cannot amplify a small page into an
- * unbounded one.
+ * `MAX_EXPANDED_BYTES` bytes, indentation included, so neither fan-out nor a
+ * long include indent can amplify a small page into an unbounded one.
  */
 export function expandIncludes(
   page: string,
@@ -93,30 +93,34 @@ export function expandIncludes(
   files: ReadonlyMap<string, string>,
 ): ExpandedPage {
   const problems: IncludeProblem[] = [];
-  // Counts only lines produced from source text (raw copies and refuse
-  // placeholders), so re-inserting an already-counted fragment into its
-  // parent doesn't count the same output line twice.
+  // Each output line is counted once, when produced; includes charge only what they add.
   let totalLines = 0;
   let totalBytes = 0;
   let budgetExceeded = false;
 
-  const emit = (outLines: string[], origins: LineOrigin[], line: string, origin: LineOrigin) => {
-    outLines.push(line);
-    origins.push(origin);
-    totalLines++;
-    totalBytes += Buffer.byteLength(line) + 1;
+  // Returns true once the page is over budget; only the first crossing is reported.
+  const charge = (lines: number, bytes: number, origin: LineOrigin, target: string): boolean => {
+    totalLines += lines;
+    totalBytes += bytes;
     if (!budgetExceeded && (totalLines > MAX_EXPANDED_LINES || totalBytes > MAX_EXPANDED_BYTES)) {
       budgetExceeded = true;
       problems.push({
         file: origin.file,
         line: origin.line,
-        target: "",
+        target,
         reason:
           totalLines > MAX_EXPANDED_LINES
             ? `expanded page exceeds ${MAX_EXPANDED_LINES} lines`
             : `expanded page exceeds ${MAX_EXPANDED_BYTES} bytes`,
       });
     }
+    return budgetExceeded;
+  };
+
+  const emit = (outLines: string[], origins: LineOrigin[], line: string, origin: LineOrigin) => {
+    outLines.push(line);
+    origins.push(origin);
+    charge(1, Buffer.byteLength(line) + 1, origin, "");
   };
 
   const expand = (file: string, text: string, from: number, stack: string[]) => {
@@ -159,12 +163,22 @@ export function expandIncludes(
       const inner = expand(resolved.rel, fragment, skip, [...stack, resolved.rel]);
       // A frontmatter-only fragment has no body lines, so there is nothing to emit.
       if (inner.lines.length === 0) continue;
-      const rebased = rebase(inner.lines.join("\n"), resolved.rel, file).split("\n");
+      const joined = inner.lines.join("\n");
+      const rebasedText = rebase(joined, resolved.rel, file);
+      const rebased = rebasedText.split("\n");
       if (rebased.length > 1 && rebased[rebased.length - 1] === "") {
         rebased.pop();
         inner.origins.pop();
       }
-      // Already counted while `inner` was built, so append without re-emitting.
+      // Charge the rebase and indent bytes before building the indented lines.
+      const indentBytes = Buffer.byteLength(d.indent);
+      let added = Buffer.byteLength(rebasedText) - Buffer.byteLength(joined);
+      if (indentBytes > 0) for (const line of rebased) if (line !== "") added += indentBytes;
+      if (charge(0, added, { file, line: i + 1 }, d.target)) {
+        outLines.push("");
+        origins.push({ file, line: i + 1 });
+        continue;
+      }
       for (let k = 0; k < rebased.length; k++) {
         const line = rebased[k] as string;
         outLines.push(line === "" ? "" : `${d.indent}${line}`);
