@@ -18,12 +18,7 @@ import type { DocsSource } from "./types.js";
 // vocabulary far more often than they are markup in docs prose. The
 // classification is cosmetic, not load-bearing for security: every angle
 // bracket that survives stripping is replaced with an inert character.
-function isHtmlMarkup(tagLike: string): boolean {
-  if (tagLike.startsWith("<!") || tagLike.startsWith("<?")) return true;
-  if (tagLike.startsWith("</")) return true;
-  if (tagLike.endsWith("/>")) return true;
-  return /^<[a-zA-Z][^\s/>]*\s[^>]*>$/.test(tagLike);
-}
+// `stripHtmlTagsOnce` applies this classification.
 
 const NAMED_ENTITIES: Record<string, string> = {
   lt: "<",
@@ -67,13 +62,31 @@ function decodeEntities(value: string): string {
 // whose span is not markup is kept and scanning resumes right after it, so a
 // real tag later in the same span (`a < b <iframe x>`) is still found.
 function stripHtmlTagsOnce(value: string): string {
+  const n = value.length;
+  // Per-index lookahead tables keep classifying each `<` constant time.
+  const nextGt = new Int32Array(n + 1).fill(n);
+  const nextSpace = new Int32Array(n + 1).fill(n);
+  const nextNameStop = new Int32Array(n + 1).fill(n);
+  for (let k = n - 1; k >= 0; k--) {
+    const c = value[k] as string;
+    nextGt[k] = c === ">" ? k : (nextGt[k + 1] as number);
+    nextSpace[k] = /\s/.test(c) ? k : (nextSpace[k + 1] as number);
+    nextNameStop[k] = c === ">" || c === "/" ? k : (nextNameStop[k + 1] as number);
+  }
+  const isMarkupAt = (start: number, end: number): boolean => {
+    const c = value[start + 1] as string;
+    if (c === "!" || c === "?" || c === "/") return true;
+    if (end - 1 > start && value[end - 1] === "/") return true;
+    if (!/[a-zA-Z]/.test(c)) return false;
+    return (nextSpace[start + 2] as number) < (nextNameStop[start + 2] as number);
+  };
   let out = "";
   let i = 0;
-  while (i < value.length) {
+  while (i < n) {
     if (value[i] === "<") {
-      const end = value.indexOf(">", i);
-      if (end === -1) return out + value.slice(i);
-      if (isHtmlMarkup(value.slice(i, end + 1))) {
+      const end = nextGt[i] as number;
+      if (end === n) return out + value.slice(i);
+      if (isMarkupAt(i, end)) {
         out += " ";
         i = end + 1;
         continue;

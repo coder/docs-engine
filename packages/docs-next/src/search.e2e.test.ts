@@ -346,6 +346,13 @@ test("toSearchText finds a real tag after a leading non-tag `<`", () => {
   assert.equal(toSearchText('a <iframe\r\nsrc="x"> b'), "a b");
 });
 
+test("toSearchText stays linear on a long line of unclosed tag-shaped spans", () => {
+  const started = performance.now();
+  toSearchText(`${"<a".repeat(100_000)}>`);
+  toSearchText(`${"< ".repeat(200_000)}>`);
+  assert.ok(performance.now() - started < 5_000);
+});
+
 test("the highlighted indexed text holds no `<` other than the highlighter's mark", () => {
   const highlighter = createContentHighlighter("workspace");
   for (const paragraph of CORPUS_PARAGRAPHS) {
