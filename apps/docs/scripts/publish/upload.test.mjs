@@ -611,13 +611,22 @@ test("liveArchivePrefix finds the prefix the manifest serves this version from",
 
 test("the upload marker is written before any object, so a cleanup sweep sees the prefix as in flight", async () => {
   const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const prefix = `versions/main/${sha}`;
+  const marker = `${prefix}/_uploading.json`;
   const keys = [];
+  let releaseMarker;
+  const markerHeld = new Promise((resolve) => {
+    releaseMarker = resolve;
+  });
   const blobPut = async (key) => {
     keys.push(key);
+    if (key === marker) await markerHeld;
     return { url: `https://store.private.blob.vercel-storage.com/${key}` };
   };
-  const prefix = `versions/main/${sha}`;
-  await uploadDir({ dir, prefix, token: "t", concurrency: 1, blobPut });
-  assert.equal(keys[0], `${prefix}/_uploading.json`);
+  const upload = uploadDir({ dir, prefix, token: "t", concurrency: 4, blobPut });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(keys, [marker]);
+  releaseMarker();
+  await upload;
   assert.deepEqual(keys.slice(-2), [`${prefix}/_objects.json`, `${prefix}/_publish.json`]);
 });
