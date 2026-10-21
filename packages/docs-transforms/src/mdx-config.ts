@@ -214,6 +214,9 @@ export function createCoderMdxOptions({
     // image to inject width/height and hard-fails on any missing file; images
     // render as plain <img> and the bundle is served unoptimized.
     remarkImageOptions: false,
+    // The engine has its own tab syntax; Fumadocs' fence `tab`/`tab-group` meta would
+    // persist the author-chosen group as a raw browser storage key.
+    remarkCodeTabOptions: false,
     // The corpus is emitted as plain Markdown (.md), which Fumadocs compiles with
     // NO JSX/expression parsing and by default DROPS raw HTML blocks (the corpus
     // has <table>, <details>, etc.). Keep raw HTML and parse it with rehype-raw so
