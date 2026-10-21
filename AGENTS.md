@@ -108,7 +108,7 @@ The number after each rule is the PR where it was raised.
 ### Security and content handling
 
 - Fail closed: reject ambiguous or unsafe input, and throw when a size or shape can't be determined, instead of assuming it's safe. (#28, #51)
-- Map an upstream error to a miss only for the specific statuses known to mean one (an allowlist, never a denylist), and never let such a miss be cached. (#232)
+- Refuse up front the input an upstream is known to reject, and treat its error statuses as failures (503) rather than misses (404): a crawler reads a 404 as gone and a 503 as try again. Never let a response produced from an error be cached. (#232)
 - When a reader tolerates one bad item, it keeps that item's last good value instead of dropping it, and refuses the refresh when nothing good is left for an item the site depends on. (#232)
 - CSS alone never gates or hides content. If gating is incomplete, say so. (#28, #49)
 - Surface authoring defects at sync or build time rather than swallowing errors at runtime. (#28, #44)
