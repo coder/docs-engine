@@ -18,6 +18,7 @@ jobs:
   lint:
     name: lint & typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
@@ -31,6 +32,7 @@ jobs:
   build:
     name: build & export checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
@@ -50,6 +52,7 @@ jobs:
   e2e-stitch:
     name: stitch parity e2e
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
@@ -62,6 +65,7 @@ jobs:
   e2e-single:
     name: single-version e2e
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
@@ -79,6 +83,7 @@ jobs:
   a11y:
     name: axe accessibility pass
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
@@ -110,6 +115,7 @@ jobs:
   test:
     name: test (${{ matrix.package }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -135,6 +141,7 @@ jobs:
   test-matrix-guard:
     name: test matrix covers every package
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install pnpm
@@ -158,6 +165,7 @@ jobs:
   actionlint:
     name: actionlint
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
@@ -196,6 +204,7 @@ jobs:
     if: always()
     needs: [lint, build, e2e-stitch, e2e-single, a11y, test, test-matrix-guard, actionlint]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # A skipped job passes, so a job can later skip itself when its paths
       # didn't change; a failed or cancelled job fails the check.
