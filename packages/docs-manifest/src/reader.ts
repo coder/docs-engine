@@ -22,7 +22,7 @@ export interface ManifestReaderOptions {
   now?: () => number;
   /** Called when a refresh fails while a previous snapshot is still served. */
   onError?: (error: unknown) => void;
-  /** Called for each malformed item, which is skipped so the others still route. */
+  /** Called for each malformed item, which keeps its last good value, or is skipped on a cold start. */
   onInvalidItem?: (key: string, error: unknown) => void;
 }
 
@@ -36,6 +36,7 @@ export interface ManifestReader {
  * it, shared by every concurrent caller. A failed refresh keeps serving the
  * last good snapshot so a store outage degrades to stale routing, never to a
  * site-wide 404; only a failure before any snapshot exists propagates.
+ * Likewise one malformed item keeps its value from the last good snapshot.
  * After a failed refresh, no new refresh is attempted until `retryAfterMs`
  * has passed, so a store outage costs one failing fetch per `retryAfterMs`
  * rather than one per request.
@@ -52,7 +53,10 @@ export function createManifestReader(options: ManifestReaderOptions): ManifestRe
     try {
       const items = await options.getAll();
       const fresh = {
-        manifest: parseManifestItems(items, { onInvalidItem: options.onInvalidItem }),
+        manifest: parseManifestItems(items, {
+          onInvalidItem: options.onInvalidItem,
+          previous: snapshot?.manifest,
+        }),
         fetchedAt: now(),
       };
       snapshot = fresh;

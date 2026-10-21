@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPlainHost, isSafeBannerBase } from "./safe-urls.js";
 import {
   CANONICAL_LAYOUT,
   LINE_ID_PATTERN as LINE_ID,
@@ -47,17 +48,12 @@ export function tagKey(id: string): string {
  * append the request path directly.
  */
 const deploymentUrl = z.url({ protocol: /^https$/ }).refine((value) => {
+  if (!URL.canParse(value)) return false;
   const url = new URL(value);
   return (
     url.search === "" && url.hash === "" && !value.endsWith("/") && !url.pathname.includes("//")
   );
 }, "deployment must be an https origin, optionally with a path prefix, and no trailing slash");
-
-/** Whether a URL's authority is exactly `host`: no userinfo, no port, no look-alike suffix. */
-function isPlainHost(value: string, host: string): boolean {
-  const url = new URL(value);
-  return url.host === host && url.username === "" && url.password === "";
-}
 
 const engineSha = z.string().regex(SHA).optional();
 const layout = z.literal(CANONICAL_LAYOUT).optional();
@@ -107,38 +103,14 @@ export type SupportLevel = (typeof supportLevels)[number];
 export const supportMatrixSchema = z.record(z.string().regex(LINE_ID), z.enum(supportLevels));
 export const mainlineSchema = z.string().regex(LINE_ID);
 
-// A base is an https URL with a path and nothing after it, so a page path can
-// be appended directly: `${legacyBase}/v2.36/install`.
-//
-// The first three checks read the raw string rather than the parsed URL, because
-// `new URL` hides exactly the shapes that break that concatenation: it trims
-// surrounding whitespace (which the client-side guard then rejects, so the
-// banner would never render), and it reports an empty `search`/`hash` for a
-// bare trailing `?` or `#` (which would swallow the appended page path). An
-// empty segment (`//`) anywhere after the scheme is rejected for the same
-// reason the deployment URLs reject it: the appended path must resolve.
-// Deliberately not `z.url()`: that normalises its output (trimming whitespace
-// away), and the value served to the client must be the value written, so this
-// schema and `isSafeLegacyBase` in @coder/docs-ui judge the same string.
-const bannerBase = z.string().refine((value) => {
-  if (value !== value.trim()) return false;
-  if (value.includes("?") || value.includes("#")) return false;
-  if (value.includes("//", value.indexOf("://") + 3)) return false;
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  return (
-    url.protocol === "https:" &&
-    isPlainHost(value, "coder.com") &&
-    url.search === "" &&
-    url.hash === "" &&
-    !value.endsWith("/") &&
-    url.pathname.length > 1
+// Deliberately not `z.url()`: that normalises its output, and the value served
+// to the client must be the value written.
+const bannerBase = z
+  .string()
+  .refine(
+    isSafeBannerBase,
+    "base must be an https://coder.com URL with a path, and no surrounding whitespace, trailing slash, empty segment, query, or fragment",
   );
-}, "base must be an https://coder.com URL with a path, and no surrounding whitespace, trailing slash, empty segment, query, or fragment");
 
 /**
  * The beta banner switch. Runtime-fed on purpose: frozen tag builds cannot be
@@ -204,34 +176,72 @@ function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
 
 export interface ParseManifestItemsOptions {
   /**
-   * Readers pass this to skip a malformed item and keep the rest; without it
-   * the first malformed item throws, which is what writers and publishers want.
+   * Readers pass this to report a malformed item and carry on; without it the
+   * first malformed item throws, which is what writers and publishers want.
    */
   onInvalidItem?: (key: string, error: unknown) => void;
+  /** The last good manifest: a malformed item keeps its value from here, and is dropped only when this has none. */
+  previous?: Manifest;
 }
 
 /**
  * Turn the raw item map a Global Config store returns into a typed manifest.
- * Unknown keys are ignored so the store can grow; a known key whose value does
- * not match its schema, or whose embedded id disagrees with the key, fails
- * loudly rather than silently dropping a version. The one exception is
- * `banner`: it is cosmetic and can drop nothing, so a malformed value leaves
- * `manifest.banner` undefined instead of failing the parse.
+ * Unknown keys are ignored so the store can grow. By default a known key whose
+ * value does not match its schema, or whose embedded id disagrees with the key,
+ * fails loudly. With `onInvalidItem` (readers) it is reported instead and keeps
+ * its value from `previous`, or is dropped when there is none; the parse still
+ * throws if that leaves the mainline, or the line it names, unservable, so the
+ * root is never routed to a line that is not there. `banner` is always
+ * tolerated: it is cosmetic, so a malformed value leaves it undefined.
  */
 export function parseManifestItems(
   items: Record<string, unknown>,
   options: ParseManifestItemsOptions = {},
 ): Manifest {
   const manifest = emptyManifest();
+  const dropped = new Set<string>();
   for (const [key, value] of Object.entries(items)) {
     try {
       applyItem(manifest, key, value);
     } catch (error) {
       if (!options.onInvalidItem) throw error;
       options.onInvalidItem(key, error);
+      if (!options.previous || !keepPrevious(manifest, options.previous, key)) dropped.add(key);
     }
   }
+  if (dropped.has(MAINLINE_KEY) || (manifest.mainline && dropped.has(lineKey(manifest.mainline)))) {
+    throw new ManifestParseError(
+      "the mainline or its line is malformed and there is no last good value to serve",
+    );
+  }
   return manifest;
+}
+
+/** Copy `key`'s value from `previous` into `manifest`; false when `previous` has none. */
+function keepPrevious(manifest: Manifest, previous: Manifest, key: string): boolean {
+  if (key.startsWith(LINE_KEY_PREFIX)) {
+    const item = [...previous.lines.values()].find((line) => lineKey(line.id) === key);
+    if (item) manifest.lines.set(item.id, item);
+    return item !== undefined;
+  }
+  if (key.startsWith(TAG_KEY_PREFIX)) {
+    const item = [...previous.tags.values()].find((tag) => tagKey(tag.id) === key);
+    if (item) manifest.tags.set(item.id, item);
+    return item !== undefined;
+  }
+  if (key === DEV_KEY) {
+    manifest.dev = previous.dev;
+    return previous.dev !== undefined;
+  }
+  if (key === MAINLINE_KEY) {
+    manifest.mainline = previous.mainline;
+    return previous.mainline !== undefined;
+  }
+  if (key === SUPPORT_KEY) {
+    manifest.support = previous.support;
+    return true;
+  }
+  return false;
 }
 
 function applyItem(manifest: Manifest, key: string, value: unknown): void {
