@@ -1,5 +1,7 @@
 # Publish one coder/coder ref (main, release/X.Y, or vX.Y.Z) into the private
 # Blob archive under versions/<id>/<sha>/ and point the manifest at it.
+# The content repository is fixed to coder/coder; the workflow takes no input
+# to change it, so a dispatch naming another repository is rejected.
 #
 # Two jobs, split so the job that compiles untrusted content never holds a
 # write-scoped secret, behind a secret-free gate:
@@ -92,10 +94,6 @@ on:
         description: main, release/X.Y, or vX.Y.Z
         type: string
         required: true
-      content_repository:
-        description: The repository holding docs/, as owner/name
-        type: string
-        default: coder/coder
       runner:
         description: runs-on label for the build job; needs 16 GB of memory
         type: string
@@ -121,10 +119,6 @@ on:
         description: main, release/X.Y, or vX.Y.Z
         type: string
         required: true
-      content_repository:
-        description: The repository holding docs/, as owner/name
-        type: string
-        default: coder/coder
       runner:
         description: runs-on label for the build job; needs 16 GB of memory
         type: string
@@ -141,8 +135,13 @@ on:
 permissions:
   contents: read
 
+# The content repository is fixed, not an input: whoever can start this
+# workflow chooses a ref of coder/coder, never a different repository.
+env:
+  CONTENT_REPOSITORY: coder/coder
+
 concurrency:
-  group: publish-${{ inputs.content_repository }}-${{ inputs.ref }}
+  group: publish-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -223,7 +222,6 @@ jobs:
         shell: bash
         env:
           REF: ${{ inputs.ref }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           RUNNER: ${{ inputs.runner }}
         run: |
           set -euo pipefail
@@ -233,10 +231,6 @@ jobs:
           # above and apps/docs/README.md, "GitHub environment docs-publish".
           [[ -n "${DOCS_BASE_PATH:-}" ]] || { echo "vars.DOCS_BASE_PATH is empty; set it as a repository variable (see apps/docs/README.md, \"GitHub environment docs-publish\")" >&2; exit 1; }
           [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ref must be main, release/X.Y, or vX.Y.Z" >&2; exit 1; }
-          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
-          case "${CONTENT_REPOSITORY#*/}" in
-            .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
-          esac
           case "$RUNNER" in
             ubuntu-latest|depot-ubuntu-22.04-4) ;;
             *) echo "runner must be ubuntu-latest or depot-ubuntu-22.04-4" >&2; exit 1;;
@@ -247,7 +241,6 @@ jobs:
         shell: bash
         env:
           REF: ${{ inputs.ref }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
         run: |
           set -euo pipefail
           if [[ "$REF" == v* ]]; then full="refs/tags/$REF"; else full="refs/heads/$REF"; fi
@@ -337,7 +330,7 @@ jobs:
       - name: Check out the content tree at the resolved commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: ${{ inputs.content_repository }}
+          repository: ${{ env.CONTENT_REPOSITORY }}
           ref: ${{ steps.resolve.outputs.sha }}
           path: content
           sparse-checkout: docs
@@ -377,7 +370,7 @@ jobs:
         working-directory: engine
         env:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
-          DOCS_SOURCE_REPO: https://github.com/${{ inputs.content_repository }}
+          DOCS_SOURCE_REPO: https://github.com/${{ env.CONTENT_REPOSITORY }}
           DOCS_ENGINE_SHA: ${{ github.workflow_sha }}
           # The build id is a hash of the engine commit and the version id,
           # so unchanged pages stay byte-identical from publish to publish;
@@ -654,14 +647,12 @@ jobs:
           pnpm run --silent publish:verify -- --prefix "$PREFIX" --plan "$RUNNER_TEMP/plan.json"
 
       - name: Look up the GitHub release for a tag
-        # A 404 also covers "this token cannot see content_repository at
-        # all" (a private or renamed repo), indistinguishable here from "no
-        # release for this tag" — harmless while coder/coder is public;
-        # revisit if content_repository is ever pointed at a private fork.
+        # A 404 also covers "this token cannot see the repository at all",
+        # indistinguishable here from "no release for this tag" — harmless
+        # while coder/coder is public.
         if: steps.existing.outputs.skipped != 'true' && needs.build.outputs.kind == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
@@ -788,8 +779,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ steps.previous-mainline.outputs.previous_mainline }}
           NEW_MAINLINE: ${{ needs.build.outputs.id }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
         run: |
           set -euo pipefail
           echo "mainline moved from $PREVIOUS to $NEW_MAINLINE; republishing release/$PREVIOUS under its prefix"
-          gh workflow run publish-version.yml -R coder/docs-engine -f ref="release/$PREVIOUS" -f content_repository="$CONTENT_REPOSITORY"
+          gh workflow run publish-version.yml -R coder/docs-engine -f ref="release/$PREVIOUS"
