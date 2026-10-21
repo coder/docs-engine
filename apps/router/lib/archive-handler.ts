@@ -11,6 +11,7 @@ import {
 import {
   type Getter,
   isArchiveDeployment,
+  isStoreKeyRefusal,
   serveArchive,
   serveNotFoundPage,
   setCacheRule,
@@ -76,6 +77,8 @@ export function createArchiveHandler(
     archive: () => ({ get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs }),
     now: deps.now,
   });
+  const now = deps.now ?? Date.now;
+  let keyRefusalLoggedAt = Number.NEGATIVE_INFINITY;
   return async (request) => {
     // The archive only ever answers reads; refuse anything else before the
     // manifest or the store is consulted.
@@ -219,12 +222,25 @@ export function createArchiveHandler(
     };
 
     try {
-      const served = await serveArchive(target, request, archiveDeps);
+      let served: Response | null;
+      let keyRefused = false;
+      try {
+        served = await serveArchive(target, request, archiveDeps);
+      } catch (error) {
+        if (!isStoreKeyRefusal(error)) throw error;
+        // A broken token can answer 400 too, so the miss is never cached, and is logged once a minute.
+        keyRefused = true;
+        served = null;
+        if (now() - keyRefusalLoggedAt >= 60_000) {
+          keyRefusalLoggedAt = now();
+          console.error("docs-router: the store refused a key (logged once a minute)", error);
+        }
+      }
       // A miss, or a path with an unsafe segment, is answered with the
       // not-found page of the version the path named.
       const response = served ?? (await movedPage()) ?? (await notFound(target.deployment));
       // A store blip must not pin a not-found page at the edge for a page that redirects.
-      if (probeFailed) setCacheRule(response.headers, "no-store");
+      if (probeFailed || keyRefused) setCacheRule(response.headers, "no-store");
       return response;
     } catch (error) {
       // A store outage or an expired OIDC token must not 500 every archived

@@ -3,6 +3,7 @@ import { mock, test } from "node:test";
 import { DOCS_CONTENT_SECURITY_POLICY, docsContentSecurityPolicy } from "@coder/docs-config";
 import { type ManifestReader, lineKey, parseManifestItems } from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
+import type { Getter } from "./archive.js";
 
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
 const PREFIX = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
@@ -100,14 +101,20 @@ const storeWithoutNotFound = Object.fromEntries(
 );
 
 function handlerWith(
-  getter = fakeGet(store),
-  overrides: { reader?: ManifestReader; basePath?: string; headersTimeoutMs?: number } = {},
+  getter: { get: Getter; calls: string[] } = fakeGet(store),
+  overrides: {
+    reader?: ManifestReader;
+    basePath?: string;
+    headersTimeoutMs?: number;
+    now?: () => number;
+  } = {},
 ) {
   const handler = createArchiveHandler({
     getReader: () => overrides.reader ?? reader,
     get: () => getter.get,
     basePath: overrides.basePath,
     headersTimeoutMs: overrides.headersTimeoutMs,
+    now: overrides.now,
   });
   return { handler, calls: getter.calls };
 }
@@ -494,6 +501,78 @@ test("a store failure degrades to a 503 that is never cached", async () => {
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("access-control-allow-origin"), "*");
   assert.equal(await response.text(), "Documentation is temporarily unavailable.");
+});
+
+/** A store that refuses `refused` keys with `status` and holds nothing else. */
+function refusingGet(status: string, refused: (key: string) => boolean) {
+  const calls: string[] = [];
+  const get: Getter = async (pathname) => {
+    calls.push(pathname);
+    if (refused(pathname)) throw new Error(`Vercel Blob: Failed to fetch blob: ${status}`);
+    return null;
+  };
+  return { get, calls };
+}
+
+test("a store refusal of the key itself (400, 414) is a miss that is never cached, logged at most once a minute", async () => {
+  for (const status of ["400 Bad Request", "414 URI Too Long"]) {
+    const error = mock.method(console, "error", () => {});
+    try {
+      let now = 0;
+      const { handler } = handlerWith(
+        refusingGet(status, (key) => key.includes("%00")),
+        { now: () => now },
+      );
+      const request = () => new Request("https://docs.example/admin%00x/");
+      const first = await handler(request());
+      assert.equal(first.status, 404, status);
+      assert.equal(first.headers.get("cache-control"), "no-store", status);
+      await handler(request());
+      assert.equal(error.mock.callCount(), 1, status);
+      now += 60_000;
+      await handler(request());
+      assert.equal(error.mock.callCount(), 2, status);
+    } finally {
+      error.mock.restore();
+    }
+  }
+});
+
+test("any other 4xx from the store is a 503 that is never cached, not a miss", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    for (const status of [
+      "401 Unauthorized",
+      "402 Payment Required",
+      "403 Forbidden",
+      "408 Request Timeout",
+      "410 Gone",
+      "429 Too Many Requests",
+      "451 Unavailable For Legal Reasons",
+    ]) {
+      const { handler } = handlerWith(refusingGet(status, () => true));
+      const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+      assert.equal(response.status, 503, status);
+      assert.equal(response.headers.get("cache-control"), "no-store", status);
+    }
+  } finally {
+    error.mock.restore();
+  }
+});
+
+test("a store refusal of a version's redirects object is logged and the miss is never cached", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    const { handler } = handlerWith(
+      refusingGet("400 Bad Request", (key) => key.endsWith("/_redirects.json")),
+    );
+    const response = await handler(new Request("https://docs.example/@2.36/gone/"));
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.ok(error.mock.callCount() >= 1);
+  } finally {
+    error.mock.restore();
+  }
 });
 
 test("a manifest failure degrades to the same 503", async () => {

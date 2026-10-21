@@ -30,14 +30,14 @@ export const STORE_HEADERS_TIMEOUT_MS = 10_000;
 type GetOptions = Parameters<Getter>[1];
 export type ArchiveDeps = { get: Getter; headersTimeoutMs?: number };
 
-// Refusals about the router (credentials, quota, timeouts) stay failures; any other 4xx is about the path asked for.
-const ROUTER_SIDE_STATUSES = new Set([401, 403, 408, 429]);
+// The statuses the store answers for a key it cannot take (an encoded NUL, an overlong path); every other status stays a failure.
+const KEY_REFUSAL_STATUSES = new Set([400, 414]);
 
-/** Whether the store refused the key itself (a malformed path such as one carrying `%00`), so the object is simply not there. */
-function isStoreClientError(error: unknown): boolean {
+/** Whether the store refused the requested key itself; the SDK carries the status only in the message. */
+export function isStoreKeyRefusal(error: unknown): boolean {
   const match =
-    error instanceof Error ? /Failed to fetch blob: (4\d\d)\b/.exec(error.message) : null;
-  return match !== null && !ROUTER_SIDE_STATUSES.has(Number(match[1]));
+    error instanceof Error ? /Failed to fetch blob: (\d{3})\b/.exec(error.message) : null;
+  return match !== null && KEY_REFUSAL_STATUSES.has(Number(match[1]));
 }
 
 /**
@@ -70,9 +70,6 @@ async function readObject(
       }),
       timedOut,
     ]);
-  } catch (error) {
-    if (isStoreClientError(error)) return null;
-    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -263,6 +260,15 @@ export async function readVersionRedirectsText(
   return new Response(result.stream).text();
 }
 
+/** The key as a store that percent-decodes it would read it; null when it does not decode. */
+function decodedKey(key: string): string | null {
+  try {
+    return decodeURIComponent(key);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Serve a request from the private archive. Returns null on a miss, or on a
  * request whose path this router will not resolve against the store at all,
@@ -288,8 +294,10 @@ export async function serveArchive(
   // changing.
   if (prefix !== "" && !mapped.key.startsWith(`${prefix}/`)) return null;
   // The publisher's and build's own bookkeeping objects sit at the prefix root.
-  const relativeKey = prefix === "" ? mapped.key : mapped.key.slice(prefix.length + 1);
-  if (relativeKey.startsWith("_") && !relativeKey.includes("/")) return null;
+  const relativeKey = decodedKey(prefix === "" ? mapped.key : mapped.key.slice(prefix.length + 1));
+  if (relativeKey === null || (relativeKey.startsWith("_") && !relativeKey.includes("/"))) {
+    return null;
+  }
 
   const ifNoneMatch = request.headers.get("if-none-match") ?? undefined;
   // The read goes through the Blob store's own CDN cache (the SDK's default;
