@@ -6,7 +6,7 @@ import {
   VERSION_REDIRECTS_KEY,
   hasUnsafePathSegment,
   objectPath,
-  readTextWithLimit,
+  readBlobTextWithLimit,
 } from "@coder/docs-manifest";
 import { get as blobGet } from "@vercel/blob";
 
@@ -238,7 +238,7 @@ export async function serveNotFoundPage(
 /** What the store holds at a version's `_redirects.json`. */
 export type VersionRedirectsRead =
   | { kind: "absent" }
-  | { kind: "too-large" }
+  | { kind: "too-large"; reportedSize: number }
   | { kind: "text"; text: string };
 
 /**
@@ -257,12 +257,12 @@ export async function readVersionRedirectsText(
   const key = prefix ? `${prefix}/${VERSION_REDIRECTS_KEY}` : VERSION_REDIRECTS_KEY;
   const result = await readObject(key, { access: "private" }, request, deps);
   if (!result?.stream) return { kind: "absent" };
-  if (result.blob.size > MAX_VERSION_REDIRECTS_BYTES) {
-    void result.stream.cancel().catch(() => {});
-    return { kind: "too-large" };
-  }
-  const text = await readTextWithLimit(result.stream, MAX_VERSION_REDIRECTS_BYTES);
-  return text === null ? { kind: "too-large" } : { kind: "text", text };
+  const { stream, blob } = result;
+  const text = await readBlobTextWithLimit(
+    { stream, size: blob.size },
+    MAX_VERSION_REDIRECTS_BYTES,
+  );
+  return text === null ? { kind: "too-large", reportedSize: blob.size } : { kind: "text", text };
 }
 
 /**

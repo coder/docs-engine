@@ -464,7 +464,8 @@ test("a destination fragment is kept after the query, and only the route is prob
 
 const TOO_LARGE = MAX_VERSION_REDIRECTS_BYTES + 1;
 
-function oversizedGetter(options: { reportSize: boolean }, pulled: { bytes: number }): Getter {
+// The size @vercel/blob reports: Content-Length, 0 when it is missing, NaN when it is not a number.
+function oversizedGetter(size: number, pulled: { bytes: number }): Getter {
   const working = storeGetter(store);
   return async (pathname) => {
     if (!pathname.endsWith(`${prefix("2.38")}/_redirects.json`)) return working(pathname);
@@ -481,38 +482,71 @@ function oversizedGetter(options: { reportSize: boolean }, pulled: { bytes: numb
         },
         { highWaterMark: 0 },
       ),
-      blob: {
-        contentType: "application/json",
-        etag: '"e"',
-        ...(options.reportSize ? { size: 16 * TOO_LARGE } : {}),
-      },
+      blob: { contentType: "application/json", etag: '"e"', size },
     };
   };
 }
 
+async function quietly<T>(run: () => Promise<T>): Promise<T> {
+  const error = mock.method(console, "error", () => {});
+  try {
+    return await run();
+  } finally {
+    error.mock.restore();
+  }
+}
+
 test("a rules object whose reported size is over the cap is never streamed", async () => {
   const pulled = { bytes: 0 };
-  const { response } = await serve({
-    get: oversizedGetter({ reportSize: true }, pulled),
-  }).fetch("/v2.38/templates");
+  const { response } = await quietly(() =>
+    serve({ get: oversizedGetter(16 * TOO_LARGE, pulled) }).fetch("/v2.38/templates"),
+  );
   assert.equal(response.status, 404);
   assert.equal(response.headers.has("location"), false);
   assert.equal(pulled.bytes, 0);
 });
 
-test("a rules object with no reported size is cut off once it passes the cap", async () => {
-  const pulled = { bytes: 0 };
+test("a rules object reported as 0 or NaN bytes is cut off once it passes the cap", async () => {
+  for (const size of [0, Number.NaN]) {
+    const pulled = { bytes: 0 };
+    const { response } = await quietly(() =>
+      serve({ get: oversizedGetter(size, pulled) }).fetch("/v2.38/templates"),
+    );
+    assert.equal(response.status, 404, String(size));
+    assert.equal(
+      pulled.bytes < 2 * TOO_LARGE,
+      true,
+      `size ${size}: streamed ${pulled.bytes} bytes`,
+    );
+  }
+});
+
+test("a rules object reported at exactly the cap is read and applied", async () => {
+  const body = artifact(...rules238).trimEnd();
+  const padded = body + " ".repeat(MAX_VERSION_REDIRECTS_BYTES - body.length);
   const { response } = await serve({
-    get: oversizedGetter({ reportSize: false }, pulled),
+    objects: { ...store, [`${prefix("2.38")}/_redirects.json`]: padded },
   }).fetch("/v2.38/templates");
-  assert.equal(response.status, 404);
-  assert.equal(pulled.bytes < 2 * TOO_LARGE, true, `streamed ${pulled.bytes} bytes`);
+  assert.equal(response.status, 308);
+  assert.equal(location(response), "/beta-docs/v2.38/admin/templates");
+});
+
+test("an oversized rules object is logged with its archive prefix and reported size", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    await serve({ get: oversizedGetter(16 * TOO_LARGE, { bytes: 0 }) }).fetch("/v2.38/templates");
+    const logged = error.mock.calls.map((call) => call.arguments.join(" ")).join("\n");
+    assert.match(logged, new RegExp(`over the size cap.*/${prefix("2.38")}`));
+    assert.match(logged, new RegExp(`${16 * TOO_LARGE}`));
+  } finally {
+    error.mock.restore();
+  }
 });
 
 test("an oversized rules object is remembered as long as a valid one, not re-fetched every minute", async () => {
   const objects = { ...store };
   const calls: string[] = [];
-  const oversized = oversizedGetter({ reportSize: true }, { bytes: 0 });
+  const oversized = oversizedGetter(16 * TOO_LARGE, { bytes: 0 });
   const get: Getter = async (pathname) => {
     calls.push(pathname);
     return oversized(pathname);
@@ -521,11 +555,13 @@ test("an oversized rules object is remembered as long as a valid one, not re-fet
   const { fetch } = serve({ get, objects, now: () => clock });
   const reads = () => calls.filter((key) => key === `${prefix("2.38")}/_redirects.json`).length;
 
-  await fetch("/v2.38/nothing");
-  clock += ABSENT_TTL_MS + 1;
-  await fetch("/v2.38/nothing");
-  assert.equal(reads(), 1);
-  clock += PRESENT_TTL_MS;
-  await fetch("/v2.38/nothing");
-  assert.equal(reads(), 2);
+  await quietly(async () => {
+    await fetch("/v2.38/nothing");
+    clock += ABSENT_TTL_MS + 1;
+    await fetch("/v2.38/nothing");
+    assert.equal(reads(), 1);
+    clock += PRESENT_TTL_MS;
+    await fetch("/v2.38/nothing");
+    assert.equal(reads(), 2);
+  });
 });

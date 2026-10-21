@@ -8,7 +8,7 @@ import {
   MAX_VERSION_REDIRECTS_BYTES,
   VERSION_REDIRECTS_KEY,
   lineKey,
-  readTextWithLimit,
+  readBlobTextWithLimit,
   tagKey,
 } from "@coder/docs-manifest";
 import { copy, get, put } from "@vercel/blob";
@@ -127,11 +127,10 @@ async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
       { key: `${prefix}/${OBJECTS_KEY}` },
     );
     if (!result?.stream) throw new Error("not found");
-    if (result.blob?.size > MAX_RECORDED_OBJECTS_BYTES) {
-      void result.stream.cancel().catch(() => {});
-      throw new Error(`larger than ${MAX_RECORDED_OBJECTS_BYTES} bytes`);
-    }
-    const text = await readTextWithLimit(result.stream, MAX_RECORDED_OBJECTS_BYTES);
+    const text = await readBlobTextWithLimit(
+      { stream: result.stream, size: result.blob?.size },
+      MAX_RECORDED_OBJECTS_BYTES,
+    );
     if (text === null) throw new Error(`larger than ${MAX_RECORDED_OBJECTS_BYTES} bytes`);
     const recorded = JSON.parse(text);
     if (recorded?.version !== 1 || typeof recorded.files !== "object" || recorded.files === null) {

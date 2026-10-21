@@ -32,7 +32,9 @@ export function createVersionRules(deps: {
     );
     if (read.kind === "absent") return { rules: null, expires: now() + ABSENT_TTL_MS };
     if (read.kind === "too-large") {
-      console.error("docs-router: version redirects object is over the size cap");
+      console.error(
+        `docs-router: version redirects object is over the size cap at ${new URL(deployment).pathname} (reported size ${read.reportedSize})`,
+      );
       return { rules: null, expires: now() + PRESENT_TTL_MS };
     }
     try {
