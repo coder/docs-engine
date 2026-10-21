@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { DOCS_CONTENT_SECURITY_POLICY, docsContentSecurityPolicy } from "@coder/docs-config";
-import { type ManifestReader, lineKey, parseManifestItems } from "@coder/docs-manifest";
+import {
+  type ManifestReader,
+  createManifestReader,
+  lineKey,
+  parseManifestItems,
+} from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
 import type { Getter } from "./archive.js";
 
@@ -12,7 +17,7 @@ const MAINLINE_PREFIX = `versions/2.37/${"a".repeat(40)}`;
 const MAINLINE_DEPLOYMENT = `https://abc123.private.blob.vercel-storage.com/${MAINLINE_PREFIX}`;
 const SHORT_LIVED = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
 
-const manifest = parseManifestItems({
+const items: Record<string, unknown> = {
   [lineKey("2.37")]: {
     id: "2.37",
     label: "v2.37",
@@ -38,7 +43,8 @@ const manifest = parseManifestItems({
     publishedAt: "2026-09-04T10:17:00Z",
   },
   mainline: "2.37",
-});
+};
+const manifest = parseManifestItems(items);
 const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
 
 type Stored = { body: string; contentType: string; etag: string };
@@ -514,21 +520,24 @@ function refusingGet(status: string, refused: (key: string) => boolean) {
   return { get, calls };
 }
 
-test("a store refusal of the key itself (400, 414) is a miss that is never cached, logged at most once a minute", async () => {
+test("a store 400 or 414 on an ordinary key is a 503 that is never cached, logged once a minute with the key's shape", async () => {
   for (const status of ["400 Bad Request", "414 URI Too Long"]) {
     const error = mock.method(console, "error", () => {});
     try {
       let now = 0;
       const { handler } = handlerWith(
-        refusingGet(status, (key) => key.includes("%00")),
+        refusingGet(status, () => true),
         { now: () => now },
       );
-      const request = () => new Request("https://docs.example/admin%00x/");
+      const request = () => new Request("https://docs.example/@2.36/admin/");
       const first = await handler(request());
-      assert.equal(first.status, 404, status);
+      assert.equal(first.status, 503, status);
       assert.equal(first.headers.get("cache-control"), "no-store", status);
       await handler(request());
       assert.equal(error.mock.callCount(), 1, status);
+      const logged = error.mock.calls[0]?.arguments.map(String).join(" ") ?? "";
+      assert.match(logged, /length \d+/, status);
+      assert.doesNotMatch(logged, /admin/, status);
       now += 60_000;
       await handler(request());
       assert.equal(error.mock.callCount(), 2, status);
@@ -700,4 +709,29 @@ test("the sitemap is served from the mainline at the base path, as XML, and from
     calls.includes(`${PREFIX}/docs/@2.36/sitemap.xml`),
     "the request went to 2.36's own archive, not the mainline's",
   );
+});
+
+test("a version a cold reader dropped as malformed gets a not-found page that is never cached", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    const cold = createManifestReader({
+      getAll: async () => ({
+        ...items,
+        [lineKey("2.36")]: { ...(items[lineKey("2.36")] as object), sha: "not-a-sha" },
+      }),
+      onInvalidItem: () => {},
+    });
+    const { handler } = handlerWith(fakeGet(store), { reader: cold });
+    const dropped = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(dropped.status, 404);
+    assert.equal(dropped.headers.get("cache-control"), "no-store");
+    const unknown = await handler(new Request("https://docs.example/@2.30/admin/"));
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.headers.get("cache-control"), SHORT_LIVED);
+    const mainline = await handler(new Request("https://docs.example/"));
+    assert.equal(mainline.status, 200);
+    assert.equal(mainline.headers.get("cache-control"), SHORT_LIVED);
+  } finally {
+    error.mock.restore();
+  }
 });

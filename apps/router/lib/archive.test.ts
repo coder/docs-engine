@@ -383,3 +383,19 @@ test("the publisher's and build's root objects are never served, however the nam
   );
   assert.equal(asset?.status, 200);
 });
+
+test("a key the store would refuse (a control character, or over its 950-character limit) is refused before any store call", async () => {
+  const { get, calls } = fakeGet({});
+  const longest = (length: number) => {
+    const base = archiveKey({ deployment, path: "/.js", versionId: "2.36" }).key.length;
+    return `/${"a".repeat(length - base)}.js`;
+  };
+  for (const path of ["/a%00b/", "/a%0Ab/", "/a%1Fb.js", "/a%7Fb.js", longest(951)]) {
+    const target = { deployment, path, versionId: "2.36" };
+    assert.equal(await serveArchive(target, new Request("https://docs.example/x"), { get }), null);
+  }
+  assert.deepEqual(calls, []);
+  const target = { deployment, path: longest(950), versionId: "2.36" };
+  assert.equal(await serveArchive(target, new Request("https://docs.example/x"), { get }), null);
+  assert.equal(calls.length, 1);
+});

@@ -6,6 +6,7 @@ import {
   versionSegment,
   normalizeRouterBasePath,
   isVersionShapedSegment,
+  namesDegradedVersion,
   resolveRoute,
 } from "@coder/docs-manifest";
 import {
@@ -43,6 +44,12 @@ export interface ArchiveHandlerDeps {
   redirects?: readonly DocsRedirect[];
   /** Test seam: the clock the version redirects cache expires entries by. */
   now?: () => number;
+}
+
+/** A path's shape for a log line, without the path itself. */
+function keyShape(path: string): string {
+  const encoded = (path.match(/%[0-9A-Fa-f]{2}/g) ?? []).length;
+  return `length ${path.length}, ${path.split("/").length - 1} segments, ${encoded} percent-escapes`;
 }
 
 /** A target `redirectResponse` refuses is answered as a miss, never as a 500. */
@@ -140,7 +147,15 @@ export function createArchiveHandler(
     // The literal root with nothing to serve there (no mainline published, or
     // a base path that puts the site elsewhere) keeps its placeholder; any
     // other unresolved path is an unknown version.
-    if (!target) return pathname === "/" ? placeholderResponse() : notFound();
+    if (!target) {
+      if (pathname === "/") return placeholderResponse();
+      const response = await notFound();
+      // Other isolates may still serve a version this one dropped as malformed.
+      if (namesDegradedVersion(pathname, manifest, { basePath })) {
+        setCacheRule(response.headers, "no-store");
+      }
+      return response;
+    }
     // An item written before every version moved to the archive may still name
     // a Vercel deployment; the router fetches from no such origin, so it is
     // treated as unpublished.
@@ -222,27 +237,25 @@ export function createArchiveHandler(
     };
 
     try {
-      let served: Response | null;
-      let keyRefused = false;
-      try {
-        served = await serveArchive(target, request, archiveDeps);
-      } catch (error) {
-        if (!isStoreKeyRefusal(error)) throw error;
-        // A broken token can answer 400 too, so the miss is never cached, and is logged once a minute.
-        keyRefused = true;
-        served = null;
-        if (now() - keyRefusalLoggedAt >= 60_000) {
-          keyRefusalLoggedAt = now();
-          console.error("docs-router: the store refused a key (logged once a minute)", error);
-        }
-      }
+      const served = await serveArchive(target, request, archiveDeps);
       // A miss, or a path with an unsafe segment, is answered with the
       // not-found page of the version the path named.
       const response = served ?? (await movedPage()) ?? (await notFound(target.deployment));
       // A store blip must not pin a not-found page at the edge for a page that redirects.
-      if (probeFailed || keyRefused) setCacheRule(response.headers, "no-store");
+      if (probeFailed) setCacheRule(response.headers, "no-store");
       return response;
     } catch (error) {
+      if (isStoreKeyRefusal(error)) {
+        // One hostile key and a broken token look alike, so the line carries the key's shape, rate-limited.
+        if (now() - keyRefusalLoggedAt >= 60_000) {
+          keyRefusalLoggedAt = now();
+          console.error(
+            `docs-router: the store refused a key (${keyShape(target.path)}; logged once a minute)`,
+            error,
+          );
+        }
+        return unavailableResponse();
+      }
       // A store outage or an expired OIDC token must not 500 every archived
       // path; degrade to the same unavailable response a manifest outage
       // gets, but log it distinctly so an operator is not sent chasing the
