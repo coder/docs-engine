@@ -231,7 +231,7 @@ Variables, environment-scoped, for the same reason:
 
 | Variable                             | Value                                                          |
 | ------------------------------------ | -------------------------------------------------------------- |
-| `VERCEL_TEAM_ID`                     | The team id, for example `team_tGkWfhEGGelkkqUUm9nXq17r`.      |
+| `VERCEL_TEAM_ID`                     | The team id, for example `team_...`.      |
 | `DOCS_VERSIONS_GLOBAL_CONFIG_ID`     | The `docs-versions` Global Config store id.                    |
 | `DOCS_UPLOAD_CONCURRENCY`            | Optional; how many archive puts run at once (default `16`).    |
 | `DOCS_UPLOAD_REUSE`                  | Optional; `true` copies unchanged objects (see below).         |
@@ -476,7 +476,7 @@ A page opened by its raw deployment URL, or a preview with no router, keeps the 
 coder.com serves the docs at `/beta-docs` by rewriting to the router, which serves every version from the archive.
 This is how that path is wired, and what to recheck if it is ever rebuilt.
 
-1. Set `ROUTER_BASE_PATH=/beta-docs` on the `coder-docs-router` project and redeploy; confirm `https://coder-docs-router.coderite.app/beta-docs/versions.json` and a versioned page answer through the router.
+1. Set `ROUTER_BASE_PATH=/beta-docs` on the `coder-docs-router` project and redeploy; confirm `<router host>/beta-docs/versions.json` and a versioned page answer through the router.
    The publisher builds every version with the repository variable `DOCS_BASE_PATH` set to `/beta-docs`, so its pages reference `/beta-docs/...` assets.
 2. Switch the router project's Vercel Authentication from "All deployments" to "Standard protection", so its production custom domain is public while every preview and `.vercel.app` URL stays behind login.
 3. Add the rewrite to coder.com's `next.config.js`, following Vercel's guidance for rewrites: a literal destination host and an allowlisted path pattern.
@@ -484,10 +484,10 @@ This is how that path is wired, and what to recheck if it is ever rebuilt.
    ```js
    rewrites() {
      return [
-       { source: "/beta-docs", destination: "https://coder-docs-router.coderite.app/beta-docs" },
+       { source: "/beta-docs", destination: "https://<router host>/beta-docs" },
        {
          source: "/beta-docs/:path([A-Za-z0-9@._/-]*)",
-         destination: "https://coder-docs-router.coderite.app/beta-docs/:path",
+         destination: "https://<router host>/beta-docs/:path",
        },
      ];
    }
@@ -579,7 +579,7 @@ Keep the secret out of files and shell history, for example in the macOS Keychai
 
 ```sh
 VERCEL_AUTOMATION_BYPASS_SECRET="$(security find-generic-password -s vercel-coder-docs-bypass -w)" \
-  pnpm --filter @coder/docs-site a11y:live --base https://coder-docs-git-<branch-slug>.coderite.app --sitemap https://coder.com/beta-docs/sitemap.xml --modes light,dark --contrast standard,more --aaa --out /tmp/axe-preview
+  pnpm --filter @coder/docs-site a11y:live --base https://<preview host> --sitemap https://coder.com/beta-docs/sitemap.xml --modes light,dark --contrast standard,more --aaa --out /tmp/axe-preview
 ```
 
 ## URL and anchor parity

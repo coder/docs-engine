@@ -167,7 +167,7 @@ Export these once, in the shell every command below runs in.
 
 ```sh
 export VERCEL_TOKEN=...
-export VERCEL_TEAM_ID=team_tGkWfhEGGelkkqUUm9nXq17r
+export VERCEL_TEAM_ID=team_...
 export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output
 ```
 
