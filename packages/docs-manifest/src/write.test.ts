@@ -193,3 +193,17 @@ test("writeManifestItems rejects a malformed banner and never calls fetch", asyn
     assert.equal(calls.length, 0);
   }
 });
+
+test("a Global Config id that is not ecfg_ plus alphanumerics never reaches the API path", async () => {
+  const { fetchImpl, calls } = fakeFetch({ status: 200, body: {} });
+  for (const configId of ["ecfg_1/../../x", "ecfg_1?x=1", "ecfg_", "abc", "ecfg_1#", ""]) {
+    const bad = { ...target, configId, fetch: fetchImpl };
+    await assert.rejects(readManifestItems(bad), /configId/, configId);
+    await assert.rejects(
+      writeManifestItems(bad, [{ key: "mainline", value: "2.37" }]),
+      /configId/,
+      configId,
+    );
+  }
+  assert.deepEqual(calls, []);
+});

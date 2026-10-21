@@ -3,6 +3,7 @@ export * from "./items.js";
 export * from "./path-safety.js";
 export * from "./reader.js";
 export * from "./route.js";
+export * from "./safe-urls.js";
 export * from "./versions-document.js";
 export * from "./write.js";
 export * from "./version-segment.js";

@@ -14,6 +14,10 @@
       "types": "./dist/path-safety.d.ts",
       "default": "./dist/path-safety.js"
     },
+    "./safe-urls": {
+      "types": "./dist/safe-urls.d.ts",
+      "default": "./dist/safe-urls.js"
+    },
     "./version-segment": {
       "types": "./dist/version-segment.d.ts",
       "default": "./dist/version-segment.js"

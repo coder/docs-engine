@@ -103,10 +103,13 @@ The number after each rule is the PR where it was raised.
 - Base corpus-shaped tests on real markup from the docs, not simplified examples. (#13, #28)
 - Back every documented invariant with a test that pins it. (#48, #53, #54)
 - Run any change that widens strict validation against the real corpus in strict mode before merging. (#50)
+- Name a test file after the module it covers (`archive.test.ts`), never after the PR or the batch it came from. (#232)
 
 ### Security and content handling
 
 - Fail closed: reject ambiguous or unsafe input, and throw when a size or shape can't be determined, instead of assuming it's safe. (#28, #51)
+- Refuse up front the input an upstream is known to reject, and treat its error statuses as failures (503) rather than misses (404): a crawler reads a 404 as gone and a 503 as try again. Never let a response produced from an error be cached. (#232)
+- When a reader tolerates one bad item, it keeps that item's last good value instead of dropping it, and refuses the refresh when nothing good is left for an item the site depends on. (#232)
 - CSS alone never gates or hides content. If gating is incomplete, say so. (#28, #49)
 - Surface authoring defects at sync or build time rather than swallowing errors at runtime. (#28, #44)
 - When scanning HTML, treat raw-text elements (`script`, `style`, `textarea`, `title`) as text, and keep that list the same in every scanner. (#52, #53)

@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { DOCS_CONTENT_SECURITY_POLICY, docsContentSecurityPolicy } from "@coder/docs-config";
-import { type ManifestReader, lineKey, parseManifestItems } from "@coder/docs-manifest";
+import {
+  type ManifestReader,
+  createManifestReader,
+  lineKey,
+  parseManifestItems,
+} from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
+import type { Getter } from "./archive.js";
 
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
 const PREFIX = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
@@ -11,7 +17,7 @@ const MAINLINE_PREFIX = `versions/2.37/${"a".repeat(40)}`;
 const MAINLINE_DEPLOYMENT = `https://abc123.private.blob.vercel-storage.com/${MAINLINE_PREFIX}`;
 const SHORT_LIVED = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
 
-const manifest = parseManifestItems({
+const items: Record<string, unknown> = {
   [lineKey("2.37")]: {
     id: "2.37",
     label: "v2.37",
@@ -37,7 +43,8 @@ const manifest = parseManifestItems({
     publishedAt: "2026-09-04T10:17:00Z",
   },
   mainline: "2.37",
-});
+};
+const manifest = parseManifestItems(items);
 const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
 
 type Stored = { body: string; contentType: string; etag: string };
@@ -100,14 +107,20 @@ const storeWithoutNotFound = Object.fromEntries(
 );
 
 function handlerWith(
-  getter = fakeGet(store),
-  overrides: { reader?: ManifestReader; basePath?: string; headersTimeoutMs?: number } = {},
+  getter: { get: Getter; calls: string[] } = fakeGet(store),
+  overrides: {
+    reader?: ManifestReader;
+    basePath?: string;
+    headersTimeoutMs?: number;
+    now?: () => number;
+  } = {},
 ) {
   const handler = createArchiveHandler({
     getReader: () => overrides.reader ?? reader,
     get: () => getter.get,
     basePath: overrides.basePath,
     headersTimeoutMs: overrides.headersTimeoutMs,
+    now: overrides.now,
   });
   return { handler, calls: getter.calls };
 }
@@ -496,6 +509,81 @@ test("a store failure degrades to a 503 that is never cached", async () => {
   assert.equal(await response.text(), "Documentation is temporarily unavailable.");
 });
 
+/** A store that refuses `refused` keys with `status` and holds nothing else. */
+function refusingGet(status: string, refused: (key: string) => boolean) {
+  const calls: string[] = [];
+  const get: Getter = async (pathname) => {
+    calls.push(pathname);
+    if (refused(pathname)) throw new Error(`Vercel Blob: Failed to fetch blob: ${status}`);
+    return null;
+  };
+  return { get, calls };
+}
+
+test("a store 400 or 414 on an ordinary key is a 503 that is never cached, logged once a minute with the key's shape", async () => {
+  for (const status of ["400 Bad Request", "414 URI Too Long"]) {
+    const error = mock.method(console, "error", () => {});
+    try {
+      let now = 0;
+      const { handler } = handlerWith(
+        refusingGet(status, () => true),
+        { now: () => now },
+      );
+      const request = () => new Request("https://docs.example/@2.36/admin/");
+      const first = await handler(request());
+      assert.equal(first.status, 503, status);
+      assert.equal(first.headers.get("cache-control"), "no-store", status);
+      await handler(request());
+      assert.equal(error.mock.callCount(), 1, status);
+      const logged = error.mock.calls[0]?.arguments.map(String).join(" ") ?? "";
+      assert.match(logged, /length \d+/, status);
+      assert.doesNotMatch(logged, /admin/, status);
+      now += 60_000;
+      await handler(request());
+      assert.equal(error.mock.callCount(), 2, status);
+    } finally {
+      error.mock.restore();
+    }
+  }
+});
+
+test("any other 4xx from the store is a 503 that is never cached, not a miss", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    for (const status of [
+      "401 Unauthorized",
+      "402 Payment Required",
+      "403 Forbidden",
+      "408 Request Timeout",
+      "410 Gone",
+      "429 Too Many Requests",
+      "451 Unavailable For Legal Reasons",
+    ]) {
+      const { handler } = handlerWith(refusingGet(status, () => true));
+      const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+      assert.equal(response.status, 503, status);
+      assert.equal(response.headers.get("cache-control"), "no-store", status);
+    }
+  } finally {
+    error.mock.restore();
+  }
+});
+
+test("a store refusal of a version's redirects object is logged and the miss is never cached", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    const { handler } = handlerWith(
+      refusingGet("400 Bad Request", (key) => key.endsWith("/_redirects.json")),
+    );
+    const response = await handler(new Request("https://docs.example/@2.36/gone/"));
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.ok(error.mock.callCount() >= 1);
+  } finally {
+    error.mock.restore();
+  }
+});
+
 test("a manifest failure degrades to the same 503", async () => {
   const { handler } = handlerWith(fakeGet(store), {
     reader: {
@@ -621,4 +709,29 @@ test("the sitemap is served from the mainline at the base path, as XML, and from
     calls.includes(`${PREFIX}/docs/@2.36/sitemap.xml`),
     "the request went to 2.36's own archive, not the mainline's",
   );
+});
+
+test("a version a cold reader dropped as malformed gets a not-found page that is never cached", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    const cold = createManifestReader({
+      getAll: async () => ({
+        ...items,
+        [lineKey("2.36")]: { ...(items[lineKey("2.36")] as object), sha: "not-a-sha" },
+      }),
+      onInvalidItem: () => {},
+    });
+    const { handler } = handlerWith(fakeGet(store), { reader: cold });
+    const dropped = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(dropped.status, 404);
+    assert.equal(dropped.headers.get("cache-control"), "no-store");
+    const unknown = await handler(new Request("https://docs.example/@2.30/admin/"));
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.headers.get("cache-control"), SHORT_LIVED);
+    const mainline = await handler(new Request("https://docs.example/"));
+    assert.equal(mainline.status, 200);
+    assert.equal(mainline.headers.get("cache-control"), SHORT_LIVED);
+  } finally {
+    error.mock.restore();
+  }
 });
