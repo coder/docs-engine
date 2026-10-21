@@ -98,6 +98,11 @@ test("a tampered contentType in the publish index never reaches the uploaded obj
   // rewrites and reads back, keeps the short TTL.
   assert.deepEqual(puts, [
     {
+      key: `${prefix}/_uploading.json`,
+      contentType: "application/json; charset=utf-8",
+      maxAge: 60,
+    },
+    {
       key: `${prefix}/_next/static/chunks/a.js`,
       contentType: "text/javascript; charset=utf-8",
       maxAge: 31536000,
@@ -258,6 +263,7 @@ test("a rate-limited put is retried, logged with its key, and the file lands exa
     store.succeeded.toSorted(),
     [
       ...files.map((f) => `${prefix}/${f}`),
+      `${prefix}/_uploading.json`,
       `${prefix}/_objects.json`,
       `${prefix}/_publish.json`,
     ].toSorted(),
@@ -327,7 +333,12 @@ test("uploadDir sheds concurrency after a 429, down to the floor, and still uplo
     `${overlap} new files were in flight together after the run reached the floor`,
   );
   // Every key once, each refused key exactly twice, the index last.
-  const expected = [...sorted, `${prefix}/_objects.json`, `${prefix}/_publish.json`].toSorted();
+  const expected = [
+    ...sorted,
+    `${prefix}/_uploading.json`,
+    `${prefix}/_objects.json`,
+    `${prefix}/_publish.json`,
+  ].toSorted();
   assert.deepEqual(store.succeeded.toSorted(), expected);
   assert.ok([...store.attempts.values()].every((n) => n === 2));
   assert.equal(store.succeeded.at(-1), `${prefix}/_publish.json`);
@@ -500,7 +511,12 @@ test("with reuseFrom, an object whose recorded hash matches is copied instead of
   });
   assert.deepEqual(
     store.puts.map((p) => p.key),
-    [`${prefix}/_next/static/chunks/a.js`, `${prefix}/_objects.json`, `${prefix}/_publish.json`],
+    [
+      `${prefix}/_uploading.json`,
+      `${prefix}/_next/static/chunks/a.js`,
+      `${prefix}/_objects.json`,
+      `${prefix}/_publish.json`,
+    ],
   );
   assert.equal(result.count, 2);
   assert.equal(result.copied, 1);
@@ -529,7 +545,7 @@ test("a source prefix without a readable _objects.json means a full upload, not 
     });
     assert.equal(store.copies.length, 0);
     assert.equal(result.copied, 0);
-    assert.equal(store.puts.length, 4);
+    assert.equal(store.puts.length, 5);
   }
 });
 
@@ -591,4 +607,26 @@ test("liveArchivePrefix finds the prefix the manifest serves this version from",
   );
   assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.36" } }), undefined);
   assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.35" } }), undefined);
+});
+
+test("the upload marker is written before any object, so a cleanup sweep sees the prefix as in flight", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const prefix = `versions/main/${sha}`;
+  const marker = `${prefix}/_uploading.json`;
+  const keys = [];
+  let releaseMarker;
+  const markerHeld = new Promise((resolve) => {
+    releaseMarker = resolve;
+  });
+  const blobPut = async (key) => {
+    keys.push(key);
+    if (key === marker) await markerHeld;
+    return { url: `https://store.private.blob.vercel-storage.com/${key}` };
+  };
+  const upload = uploadDir({ dir, prefix, token: "t", concurrency: 4, blobPut });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(keys, [marker]);
+  releaseMarker();
+  await upload;
+  assert.deepEqual(keys.slice(-2), [`${prefix}/_objects.json`, `${prefix}/_publish.json`]);
 });
