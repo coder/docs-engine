@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DOCS_CONTENT_SECURITY_POLICY } from "@coder/docs-config";
+import { getTransformedRoutes } from "@vercel/routing-utils";
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
@@ -96,35 +97,50 @@ test("latestLastSyncOrder moves the latest version to the end, stably", () => {
   assert.equal(versions[0].id, "2.37");
 });
 
-const headersByKey = (rule) => Object.fromEntries(rule.headers.map((h) => [h.key, h.value]));
-
-// The deploy config must keep the security headers —
-// sandboxed SVG serving and the global nosniff/referrer/frame-ancestors set.
-test("vercel.json serves synced SVGs sandboxed and sets global security headers", async () => {
+// Vercel compiles `source` with path-to-regexp, not as a JS regex, so use its own compiler.
+const vercelHeadersFor = async (urlPath) => {
   const config = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
+  const { routes, error } = getTransformedRoutes({ headers: config.headers });
+  assert.equal(error, null);
+  const headers = {};
+  for (const route of routes) {
+    if (!route.headers || !new RegExp(route.src).test(urlPath)) continue;
+    for (const [key, value] of Object.entries(route.headers)) headers[key.toLowerCase()] = value;
+  }
+  return headers;
+};
 
-  const globalRule = config.headers.find((rule) => rule.source === "/(.*)");
-  const globalHeaders = headersByKey(globalRule);
-  assert.equal(globalHeaders["X-Content-Type-Options"], "nosniff");
-  assert.equal(globalHeaders["Referrer-Policy"], "strict-origin-when-cross-origin");
-  assert.match(globalHeaders["Content-Security-Policy"], /frame-ancestors 'self'/);
+test("vercel.json sets the global security headers on every path", async () => {
+  for (const urlPath of ["/", "/docs/install", "/a.png"]) {
+    const headers = await vercelHeadersFor(urlPath);
+    assert.equal(headers["x-content-type-options"], "nosniff", urlPath);
+    assert.equal(headers["referrer-policy"], "strict-origin-when-cross-origin", urlPath);
+    assert.match(headers["content-security-policy"], /frame-ancestors 'self'/, urlPath);
+    assert.doesNotMatch(headers["content-security-policy"], /^sandbox/, urlPath);
+  }
+});
 
-  // Match by what each source matches, not how it is spelled: sync keeps the
-  // corpus's original file names, so `.SVG` must be sandboxed as well. Exclude
-  // the catch-all rule, which also matches every sample.
-  const matchesEveryCase = (rule) =>
-    rule.source !== "/(.*)" &&
-    ["/foo.svg", "/foo.SVG", "/foo.Svg"].every((sample) =>
-      new RegExp(`^${rule.source}$`).test(sample),
-    );
-  const svgRule = config.headers.find(matchesEveryCase);
-  assert.ok(svgRule, "no header rule sandboxes every case of the .svg extension");
-  const svgHeaders = headersByKey(svgRule);
-  assert.match(svgHeaders["Content-Security-Policy"], /^sandbox/);
-  assert.equal(svgHeaders["X-Content-Type-Options"], "nosniff");
-  // Later rules win on same-key overlap, so the SVG sandbox must come after
-  // the global CSP rule.
-  assert.ok(config.headers.indexOf(svgRule) > config.headers.indexOf(globalRule));
+// Sync keeps the corpus's original file names, so every case of `.svg` must be sandboxed.
+test("vercel.json serves synced SVGs sandboxed in any letter case", async () => {
+  for (const urlPath of ["/a.svg", "/x/y/B.SVG", "/z.Svg"]) {
+    const headers = await vercelHeadersFor(urlPath);
+    assert.equal(headers["content-security-policy"], "sandbox; frame-ancestors 'self'", urlPath);
+    assert.equal(headers["x-content-type-options"], "nosniff", urlPath);
+  }
+});
+
+test("vercel.json types the Markdown twins and llms files and caches hashed assets", async () => {
+  const expected = [
+    ["/docs/install.md", "content-type", "text/markdown; charset=utf-8"],
+    ["/llms.txt", "content-type", "text/plain; charset=utf-8"],
+    ["/v2.24/llms-full.txt", "content-type", "text/plain; charset=utf-8"],
+    ["/_next/static/chunks/a.js", "cache-control", "public, max-age=31536000, immutable"],
+    ["/v2.24/_next/static/chunks/a.js", "cache-control", "public, max-age=31536000, immutable"],
+  ];
+  for (const [urlPath, key, value] of expected) {
+    assert.equal((await vercelHeadersFor(urlPath))[key], value, urlPath);
+  }
+  assert.doesNotMatch((await vercelHeadersFor("/docs/install"))["cache-control"], /immutable/);
 });
 
 // A static vercel.json cannot vary by environment, so the stitched deployment
