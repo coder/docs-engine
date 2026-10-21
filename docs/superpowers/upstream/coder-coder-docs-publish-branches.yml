@@ -1,6 +1,6 @@
 # Publish the docs of this branch with coder/docs-engine whenever a qualifying
 # push lands: main and release/X.Y when docs/ changed (outside docs/.style/).
-# The token can only start the publish workflow.
+# The token can start workflows in coder/docs-engine; the publish workflow only ever builds coder/coder.
 #
 # Tags live in docs-publish-tags.yml, not here. GitHub combines filters of
 # different kinds within one `push:` block with AND, so a `paths` filter beside
@@ -27,4 +27,4 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a publishable ref: $REF"; exit 0; }
-          gh workflow run publish-version.yml -R coder/docs-engine -f ref="$REF" -f content_repository="$GITHUB_REPOSITORY"
+          gh workflow run publish-version.yml -R coder/docs-engine -f ref="$REF"

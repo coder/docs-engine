@@ -639,7 +639,7 @@ Assisted-by: AI"
 
 This task changes external state (Vercel, GitHub settings).
 Run it with Nick's approval; every command is listed so it can be reviewed first.
-The Vercel CLI is authenticated as `ntv-coder` on team `codercom`.
+The Vercel CLI is authenticated for the docs team.
 
 **Files:** none in the repository.
 
@@ -676,7 +676,7 @@ gh api --method PUT repos/coder/docs-engine/environments/docs-preview \
 { "reviewers": [{ "type": "User", "id": ${nick_id} }], "prevent_self_review": false }
 EOF
 gh secret set VERCEL_TOKEN --env docs-preview --repo coder/docs-engine
-gh secret set VERCEL_ORG_ID --env docs-preview --repo coder/docs-engine --body team_tGkWfhEGGelkkqUUm9nXq17r
+gh secret set VERCEL_ORG_ID --env docs-preview --repo coder/docs-engine --body <team id>
 gh secret set VERCEL_PROJECT_ID --env docs-preview --repo coder/docs-engine --body <prj_id from Step 1>
 gh api --method PUT repos/coder/docs-engine/actions/permissions/access -f access_level=organization
 ```
@@ -747,7 +747,7 @@ gh api --method PUT repos/coder/coder/environments/docs-preview \
 { "reviewers": [{ "type": "Team", "id": ${docs_team_id} }], "prevent_self_review": true }
 EOF
 gh secret set VERCEL_TOKEN --env docs-preview --repo coder/coder
-gh secret set VERCEL_ORG_ID --env docs-preview --repo coder/coder --body team_tGkWfhEGGelkkqUUm9nXq17r
+gh secret set VERCEL_ORG_ID --env docs-preview --repo coder/coder --body <team id>
 gh secret set VERCEL_PROJECT_ID --env docs-preview --repo coder/coder --body <prj_id from Task 3>
 gh secret set DOCS_ENGINE_READ_TOKEN --env docs-preview --repo coder/coder
 ```

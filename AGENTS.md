@@ -12,7 +12,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 
 ## Hard constraints
 
-- The repository is private. Never publish a package to the public npm registry.
+- Never publish a package to the public npm registry. The `@coder/*` packages stay `private`; public releases go through `apps/dist-release` only.
 - The public site's Content Security Policy is `script-src 'self' 'unsafe-inline'`. Adding any third-party origin (script, frame, or connect) needs sign-off from Security (Lisa or JD). Write such a change behind a flag and mark it "needs security sign-off" in the PR.
 - No layout shift. Any change to the page chrome must keep cumulative layout shift at 0 through load, hydration, hover, and toggling.
 - The site is served under a base path in production (`/beta-docs`, and `/beta-docs/vX.Y`, `/beta-docs/@vX.Y.Z` or `/beta-docs/@main` for the other versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
@@ -28,7 +28,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - Stylelint checks the CSS in `packages/docs-theme` as part of that package's `lint` script, with `stylelint-config-recommended` only; formatting stays with Oxfmt, so add no Stylelint style rules.
 - For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.
 - Stop a dev server by its port (`kill $(lsof -ti tcp:<port>)`). Never use `pkill -f 'next dev'`, because other sessions run dev servers on the same machine.
-- Previews are behind Vercel SSO. Each branch has a stable alias, `https://coder-docs-git-<branch-slug>.coderite.app/` (the branch name with `/` replaced by `-`); router changes deploy to the `coder-docs-router` project's alias.
+- Previews are behind Vercel SSO. Each branch has a stable alias on the docs project, built from the branch name with `/` replaced by `-`, which the Vercel bot comment on the PR links; router changes deploy to the `coder-docs-router` project's alias.
 
 ## Code
 

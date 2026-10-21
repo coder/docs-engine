@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Version manifest for the per-version docs platform: Global Config item schemas, the /versions.json document, request routing, and the write client.",
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     ".": {

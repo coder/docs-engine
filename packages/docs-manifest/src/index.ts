@@ -1,3 +1,4 @@
+export * from "./bounded-read.js";
 export * from "./items.js";
 export * from "./path-safety.js";
 export * from "./reader.js";

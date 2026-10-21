@@ -8,7 +8,7 @@ const deployment =
 
 test("archive deployments are recognised by host", () => {
   assert.equal(isArchiveDeployment(deployment), true);
-  assert.equal(isArchiveDeployment("https://coder-docs-prod.coderite.app"), false);
+  assert.equal(isArchiveDeployment("https://docs.example.com"), false);
 });
 
 test("archiveKey joins the prefix and the object path", () => {
