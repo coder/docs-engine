@@ -3,6 +3,7 @@ import { mock, test } from "node:test";
 import {
   CANONICAL_LAYOUT,
   DEV_KEY,
+  MAX_VERSION_REDIRECTS_BYTES,
   type ManifestReader,
   type VersionRedirect,
   lineKey,
@@ -459,4 +460,72 @@ test("a destination fragment is kept after the query, and only the route is prob
   const missing = await fetch("/v2.38/frag-missing");
   assert.equal(missing.response.status, 404);
   assert.equal(missing.response.headers.has("location"), false);
+});
+
+const TOO_LARGE = MAX_VERSION_REDIRECTS_BYTES + 1;
+
+function oversizedGetter(options: { reportSize: boolean }, pulled: { bytes: number }): Getter {
+  const working = storeGetter(store);
+  return async (pathname) => {
+    if (!pathname.endsWith(`${prefix("2.38")}/_redirects.json`)) return working(pathname);
+    const chunk = new Uint8Array(64 * 1024);
+    return {
+      statusCode: 200,
+      stream: new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (pulled.bytes >= 16 * TOO_LARGE) return controller.close();
+            pulled.bytes += chunk.length;
+            controller.enqueue(chunk);
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+      blob: {
+        contentType: "application/json",
+        etag: '"e"',
+        ...(options.reportSize ? { size: 16 * TOO_LARGE } : {}),
+      },
+    };
+  };
+}
+
+test("a rules object whose reported size is over the cap is never streamed", async () => {
+  const pulled = { bytes: 0 };
+  const { response } = await serve({
+    get: oversizedGetter({ reportSize: true }, pulled),
+  }).fetch("/v2.38/templates");
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.has("location"), false);
+  assert.equal(pulled.bytes, 0);
+});
+
+test("a rules object with no reported size is cut off once it passes the cap", async () => {
+  const pulled = { bytes: 0 };
+  const { response } = await serve({
+    get: oversizedGetter({ reportSize: false }, pulled),
+  }).fetch("/v2.38/templates");
+  assert.equal(response.status, 404);
+  assert.equal(pulled.bytes < 2 * TOO_LARGE, true, `streamed ${pulled.bytes} bytes`);
+});
+
+test("an oversized rules object is remembered as long as a valid one, not re-fetched every minute", async () => {
+  const objects = { ...store };
+  const calls: string[] = [];
+  const oversized = oversizedGetter({ reportSize: true }, { bytes: 0 });
+  const get: Getter = async (pathname) => {
+    calls.push(pathname);
+    return oversized(pathname);
+  };
+  let clock = 0;
+  const { fetch } = serve({ get, objects, now: () => clock });
+  const reads = () => calls.filter((key) => key === `${prefix("2.38")}/_redirects.json`).length;
+
+  await fetch("/v2.38/nothing");
+  clock += ABSENT_TTL_MS + 1;
+  await fetch("/v2.38/nothing");
+  assert.equal(reads(), 1);
+  clock += PRESENT_TTL_MS;
+  await fetch("/v2.38/nothing");
+  assert.equal(reads(), 2);
 });

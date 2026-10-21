@@ -1,9 +1,16 @@
 #!/usr/bin/env node
 // Upload a laid-out version to the private archive under its immutable prefix.
 import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import { DEV_KEY, lineKey, tagKey } from "@coder/docs-manifest";
+import {
+  DEV_KEY,
+  MAX_VERSION_REDIRECTS_BYTES,
+  VERSION_REDIRECTS_KEY,
+  lineKey,
+  readTextWithLimit,
+  tagKey,
+} from "@coder/docs-manifest";
 import { copy, get, put } from "@vercel/blob";
 import { contentTypeFor } from "../archive-layout-helpers.mjs";
 import { logBlobRetry, withBlobRetry } from "./blob-retry.mjs";
@@ -110,6 +117,9 @@ export function liveArchivePrefix({ items, plan }) {
 // `_publish.json` hashes are the untrusted build's claims.
 const OBJECTS_KEY = "_objects.json";
 
+// Far above a real record (one short entry per file); refuses a runaway one.
+const MAX_RECORDED_OBJECTS_BYTES = 16 * 1024 * 1024;
+
 async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
   try {
     const result = await withBlobRetry(
@@ -117,9 +127,13 @@ async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
       { key: `${prefix}/${OBJECTS_KEY}` },
     );
     if (!result?.stream) throw new Error("not found");
-    const recorded = JSON.parse(
-      Buffer.from(await new Response(result.stream).arrayBuffer()).toString("utf8"),
-    );
+    if (result.blob?.size > MAX_RECORDED_OBJECTS_BYTES) {
+      void result.stream.cancel().catch(() => {});
+      throw new Error(`larger than ${MAX_RECORDED_OBJECTS_BYTES} bytes`);
+    }
+    const text = await readTextWithLimit(result.stream, MAX_RECORDED_OBJECTS_BYTES);
+    if (text === null) throw new Error(`larger than ${MAX_RECORDED_OBJECTS_BYTES} bytes`);
+    const recorded = JSON.parse(text);
     if (recorded?.version !== 1 || typeof recorded.files !== "object" || recorded.files === null) {
       throw new Error("unrecognised format");
     }
@@ -180,6 +194,14 @@ export async function uploadDir({
     .toSorted();
   if (files.length === 0)
     throw new Error(`upload: ${dir} has no files to upload (besides _publish.json)`);
+  if (files.includes(VERSION_REDIRECTS_KEY)) {
+    const { size } = await stat(path.join(dir, VERSION_REDIRECTS_KEY));
+    if (size > MAX_VERSION_REDIRECTS_BYTES) {
+      throw new Error(
+        `upload: ${VERSION_REDIRECTS_KEY} is larger than ${MAX_VERSION_REDIRECTS_BYTES} bytes (${size})`,
+      );
+    }
+  }
   const reusable =
     reuseFrom === undefined || reuseFrom === prefix
       ? new Map()

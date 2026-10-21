@@ -1,10 +1,12 @@
 import { analyticsEnabled, docsContentSecurityPolicy } from "@coder/docs-config";
 import {
+  MAX_VERSION_REDIRECTS_BYTES,
   type ObjectPath,
   type RouteTarget,
   VERSION_REDIRECTS_KEY,
   hasUnsafePathSegment,
   objectPath,
+  readTextWithLimit,
 } from "@coder/docs-manifest";
 import { get as blobGet } from "@vercel/blob";
 
@@ -233,21 +235,34 @@ export async function serveNotFoundPage(
   return new Response(result.stream, { status: 404, headers });
 }
 
+/** What the store holds at a version's `_redirects.json`. */
+export type VersionRedirectsRead =
+  | { kind: "absent" }
+  | { kind: "too-large" }
+  | { kind: "text"; text: string };
+
 /**
  * The version's own redirects object, `_redirects.json` beside `_publish.json`
- * under the deployment's archive prefix, as text; null when the prefix has none
- * (published before the object existed). A store failure throws.
+ * under the deployment's archive prefix. An object over the size cap is
+ * reported as `too-large` without its body being read: the store's reported
+ * size is checked first, and the read itself stops at the cap in case the
+ * size is missing or wrong. A store failure throws.
  */
 export async function readVersionRedirectsText(
   deployment: string,
   request: Request,
   deps: ArchiveDeps,
-): Promise<string | null> {
+): Promise<VersionRedirectsRead> {
   const prefix = prefixFor({ deployment, path: "/", versionId: "" });
   const key = prefix ? `${prefix}/${VERSION_REDIRECTS_KEY}` : VERSION_REDIRECTS_KEY;
   const result = await readObject(key, { access: "private" }, request, deps);
-  if (!result?.stream) return null;
-  return new Response(result.stream).text();
+  if (!result?.stream) return { kind: "absent" };
+  if (result.blob.size > MAX_VERSION_REDIRECTS_BYTES) {
+    void result.stream.cancel().catch(() => {});
+    return { kind: "too-large" };
+  }
+  const text = await readTextWithLimit(result.stream, MAX_VERSION_REDIRECTS_BYTES);
+  return text === null ? { kind: "too-large" } : { kind: "text", text };
 }
 
 /**
