@@ -35,7 +35,7 @@
       ]
     },
     {
-      "source": "/(.*)_next/static/(.*)",
+      "source": "/(|.*/)_next/static/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
@@ -53,14 +53,14 @@
       ]
     },
     {
-      "source": "/(.*)llms.txt",
+      "source": "/(|.*/)llms\\.txt",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
         { "key": "X-Content-Type-Options", "value": "nosniff" }
       ]
     },
     {
-      "source": "/(.*)llms-full.txt",
+      "source": "/(|.*/)llms-full\\.txt",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
         { "key": "X-Content-Type-Options", "value": "nosniff" }

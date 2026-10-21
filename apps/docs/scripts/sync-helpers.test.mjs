@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DOCS_CONTENT_SECURITY_POLICY } from "@coder/docs-config";
-import { getTransformedRoutes } from "@vercel/routing-utils";
+import { compileVercelHeaders, headersForPath } from "./vercel-headers.mjs";
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
@@ -97,17 +97,9 @@ test("latestLastSyncOrder moves the latest version to the end, stably", () => {
   assert.equal(versions[0].id, "2.37");
 });
 
-// Vercel compiles `source` with path-to-regexp, not as a JS regex, so use its own compiler.
 const vercelHeadersFor = async (urlPath) => {
   const config = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
-  const { routes, error } = getTransformedRoutes({ headers: config.headers });
-  assert.equal(error, null);
-  const headers = {};
-  for (const route of routes) {
-    if (!route.headers || !new RegExp(route.src).test(urlPath)) continue;
-    for (const [key, value] of Object.entries(route.headers)) headers[key.toLowerCase()] = value;
-  }
-  return headers;
+  return headersForPath(compileVercelHeaders(config.headers), urlPath);
 };
 
 test("vercel.json sets the global security headers on every path", async () => {
@@ -130,17 +122,27 @@ test("vercel.json serves synced SVGs sandboxed in any letter case", async () => 
 });
 
 test("vercel.json types the Markdown twins and llms files and caches hashed assets", async () => {
+  const markdown = "text/markdown; charset=utf-8";
+  const text = "text/plain; charset=utf-8";
+  const immutable = "public, max-age=31536000, immutable";
   const expected = [
-    ["/docs/install.md", "content-type", "text/markdown; charset=utf-8"],
-    ["/llms.txt", "content-type", "text/plain; charset=utf-8"],
-    ["/v2.24/llms-full.txt", "content-type", "text/plain; charset=utf-8"],
-    ["/_next/static/chunks/a.js", "cache-control", "public, max-age=31536000, immutable"],
-    ["/v2.24/_next/static/chunks/a.js", "cache-control", "public, max-age=31536000, immutable"],
+    ["/docs/install.md", "content-type", markdown],
+    ["/llms.txt", "content-type", text],
+    ["/v2.38/llms.txt", "content-type", text],
+    ["/llms-full.txt", "content-type", text],
+    ["/v2.38/llms-full.txt", "content-type", text],
+    ["/_next/static/chunks/a.js", "cache-control", immutable],
+    ["/v2.38/_next/static/chunks/a.js", "cache-control", immutable],
   ];
   for (const [urlPath, key, value] of expected) {
     assert.equal((await vercelHeadersFor(urlPath))[key], value, urlPath);
   }
-  assert.doesNotMatch((await vercelHeadersFor("/docs/install"))["cache-control"], /immutable/);
+  for (const urlPath of ["/xllms.txt", "/v2.38/xllms-full.txt"]) {
+    assert.equal((await vercelHeadersFor(urlPath))["content-type"], undefined, urlPath);
+  }
+  for (const urlPath of ["/docs/install", "/foo_next/static/a.js"]) {
+    assert.doesNotMatch((await vercelHeadersFor(urlPath))["cache-control"], /immutable/, urlPath);
+  }
 });
 
 // A static vercel.json cannot vary by environment, so the stitched deployment
