@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_EXPANDED_LINES, MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
+import {
+  MAX_EXPANDED_BYTES,
+  MAX_EXPANDED_LINES,
+  MAX_INCLUDE_DEPTH,
+  expandIncludes,
+} from "./includes.js";
 
 const files = (entries: Record<string, string>) => new Map(Object.entries(entries));
 
@@ -178,4 +183,29 @@ test("fan-out past the line budget is refused instead of amplifying without boun
   assert.equal(out.origins.length, out.content.split("\n").length);
   assert.ok(out.content.split("\n").length <= MAX_EXPANDED_LINES + 1);
   assert.ok(out.problems.some((p) => p.reason.includes("exceeds")));
+});
+
+test("a one-line fragment included many times is refused on the byte budget", () => {
+  const fragment = `${"x".repeat(1024 * 1024)}\n`;
+  const page = "<include>frag.md</include>\n".repeat(800);
+  const out = expandIncludes("page.md", page, files({ "frag.md": fragment }));
+  assert.ok(out.content.length <= MAX_EXPANDED_BYTES + 1024 * 1024);
+  assert.equal(out.origins.length, out.content.split("\n").length);
+  assert.equal(out.problems.length, 1);
+  assert.match(out.problems[0]?.reason ?? "", /exceeds \d+ bytes/);
+});
+
+test("medium fragments that stay under the line budget still hit the byte budget", () => {
+  const fragment = `${"y".repeat(500 * 1024)}\n`;
+  const page = "<include>frag.md</include>\n".repeat(400);
+  const out = expandIncludes("page.md", page, files({ "frag.md": fragment }));
+  assert.ok(out.content.length < 2 * MAX_EXPANDED_BYTES);
+  assert.ok(out.problems.some((p) => p.reason.includes("bytes")));
+});
+
+test("a page that stays under both budgets expands without a problem", () => {
+  const fragment = `${"z".repeat(100 * 1024)}\n`;
+  const page = "<include>frag.md</include>\n".repeat(20);
+  const out = expandIncludes("page.md", page, files({ "frag.md": fragment }));
+  assert.deepEqual(out.problems, []);
 });

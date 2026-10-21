@@ -13,6 +13,9 @@ export const MAX_INCLUDE_DEPTH = 8;
 /** Total expanded lines one page may reach; bounds include fan-out ("billion laughs"). */
 export const MAX_EXPANDED_LINES = 50_000;
 
+/** Total expanded size one page may reach, so a few huge lines cannot slip under the line budget. */
+export const MAX_EXPANDED_BYTES = 8 * 1024 * 1024;
+
 /** Where one expanded line came from: a docs-relative file and its 1-based line. */
 export interface LineOrigin {
   file: string;
@@ -80,8 +83,9 @@ function rebase(content: string, fragment: string, includer: string): string {
  * A path is relative to the file it is written in and must name a `.md` file
  * inside the synced docs tree. An include that is unsafe, missing, cyclic, or
  * nested deeper than `MAX_INCLUDE_DEPTH` is reported and its line blanked.
- * Expansion stops once the page reaches `MAX_EXPANDED_LINES`, so fan-out
- * cannot amplify a small page into an unbounded one.
+ * Expansion stops once the page reaches `MAX_EXPANDED_LINES` lines or
+ * `MAX_EXPANDED_BYTES` bytes, so fan-out cannot amplify a small page into an
+ * unbounded one.
  */
 export function expandIncludes(
   page: string,
@@ -93,19 +97,24 @@ export function expandIncludes(
   // placeholders), so re-inserting an already-counted fragment into its
   // parent doesn't count the same output line twice.
   let totalLines = 0;
+  let totalBytes = 0;
   let budgetExceeded = false;
 
   const emit = (outLines: string[], origins: LineOrigin[], line: string, origin: LineOrigin) => {
     outLines.push(line);
     origins.push(origin);
     totalLines++;
-    if (!budgetExceeded && totalLines > MAX_EXPANDED_LINES) {
+    totalBytes += Buffer.byteLength(line) + 1;
+    if (!budgetExceeded && (totalLines > MAX_EXPANDED_LINES || totalBytes > MAX_EXPANDED_BYTES)) {
       budgetExceeded = true;
       problems.push({
         file: origin.file,
         line: origin.line,
         target: "",
-        reason: `expanded page exceeds ${MAX_EXPANDED_LINES} lines`,
+        reason:
+          totalLines > MAX_EXPANDED_LINES
+            ? `expanded page exceeds ${MAX_EXPANDED_LINES} lines`
+            : `expanded page exceeds ${MAX_EXPANDED_BYTES} bytes`,
       });
     }
   };

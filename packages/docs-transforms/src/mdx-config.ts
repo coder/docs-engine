@@ -16,6 +16,7 @@ import {
   rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
+import { rehypeSafeCodeLanguage } from "./mdx-plugins/rehype-safe-code-language.js";
 import { rehypeTaskListLabels } from "./mdx-plugins/rehype-task-list-labels.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
@@ -275,6 +276,8 @@ export function createCoderMdxOptions({
       rehypeEmojiIcons,
       // After the sanitizer, which does not admit <label>.
       rehypeTaskListLabels,
+      // Before the highlighter in `...v`: see the plugin for the Shiki failure.
+      rehypeSafeCodeLanguage,
       ...v,
     ],
     // The corpus uses code-fence languages Shiki does not bundle (env, caddyfile,
