@@ -289,3 +289,13 @@ test("without onInvalidItem, as writers and publishers parse, a malformed item s
     /line_2-36/,
   );
 });
+
+test("with onInvalidItem, the keys dropped for want of a last good value are reported on the manifest", () => {
+  const previous = parseManifestItems(fixtureItems);
+  const items = { ...fixtureItems, [lineKey("2.36")]: badLine, [tagKey("2.36.4")]: { id: 1 } };
+  const cold = parseManifestItems(items, { onInvalidItem: () => {} });
+  assert.deepEqual([...cold.degraded], [lineKey("2.36"), tagKey("2.36.4")]);
+  const warm = parseManifestItems(items, { onInvalidItem: () => {}, previous });
+  assert.deepEqual([...warm.degraded], []);
+  assert.deepEqual([...parseManifestItems(fixtureItems).degraded], []);
+});

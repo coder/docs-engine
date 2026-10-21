@@ -153,6 +153,8 @@ export interface Manifest {
   support: SupportMatrix;
   /** The beta banner switch; undefined until written. */
   banner: BannerItem | undefined;
+  /** Keys a reader dropped as malformed with no last good value to keep; empty from a strict parse. */
+  degraded: Set<string>;
 }
 
 export function emptyManifest(): Manifest {
@@ -163,6 +165,7 @@ export function emptyManifest(): Manifest {
     mainline: undefined,
     support: {},
     banner: undefined,
+    degraded: new Set(),
   };
 }
 
@@ -199,7 +202,7 @@ export function parseManifestItems(
   options: ParseManifestItemsOptions = {},
 ): Manifest {
   const manifest = emptyManifest();
-  const dropped = new Set<string>();
+  const dropped = manifest.degraded;
   for (const [key, value] of Object.entries(items)) {
     try {
       applyItem(manifest, key, value);
