@@ -19,6 +19,8 @@ Bytes such as gzip's OS field differ between toolchains, so the release workflow
 Each package tarball may hold only `package.json`, `README.md`, `LICENSE` and the paths that `PACKAGE_ALLOW` in `src/config.mjs` names for that package, whatever the package's own `files` field says.
 TypeScript source files other than declarations fail the pack wherever they are, as do `.map` files, `sourceMappingURL` comments, and entries that are not regular files or directories.
 Any comment left in a shipped `.js`, `.mjs`, `.cjs` or `.d.ts` file fails the pack too; the files are parsed, so `//` inside a string is not a comment.
+Each finished tarball is unpacked and scanned with [gitleaks](https://github.com/gitleaks/gitleaks), and any finding fails the pack; findings name the rule, file and line, never the matched text.
+With `--release`, or when `CI` is set, a missing `gitleaks` on `PATH` fails the pack too; otherwise the scan is skipped.
 The package READMEs ship as written, because they are written for consumers.
 The tarball's own `package.json` is read back and must be private, with this release's version and license, every `@coder` dependency a published package pinned to this release's URL, and every other dependency a plain registry range or tag.
 A `workspace:`, `catalog:`, `file:`, `link:` or `npm:` specifier, a git or GitHub spec, a URL, a path (including one that starts with `.`) or a `.tgz`, `.tar` or `.tar.gz` file fails the pack.

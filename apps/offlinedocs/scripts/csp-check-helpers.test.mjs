@@ -55,6 +55,28 @@ test("extractScripts accepts single-quoted src attributes", () => {
   assert.deepEqual(extractScripts(html), [{ type: "src", src: "/a.js" }]);
 });
 
+test("extractScripts finds a src script that is never closed", () => {
+  assert.deepEqual(extractScripts('<html><body><script src="https://evil.example/x.js">'), [
+    { type: "src", src: "https://evil.example/x.js" },
+  ]);
+});
+
+test("extractScripts finds an unclosed inline script to the end of the document", () => {
+  assert.deepEqual(extractScripts("<p>hi</p><script>run()"), [{ type: "inline", body: "run()" }]);
+});
+
+test("extractScripts ignores script text inside a comment and a textarea", () => {
+  const html =
+    '<!-- <script src="//evil.example/x.js"></script> --><textarea><script>a()</script></textarea>';
+  assert.deepEqual(extractScripts(html), []);
+});
+
+test("extractScripts reads an unquoted src and the first of a repeated attribute", () => {
+  assert.deepEqual(extractScripts("<script src=/a.js src=//evil.example/b.js></script>"), [
+    { type: "src", src: "/a.js" },
+  ]);
+});
+
 test("extractScripts returns nothing for HTML with no script tags", () => {
   assert.deepEqual(extractScripts("<html><body>hi</body></html>"), []);
 });

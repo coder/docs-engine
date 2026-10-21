@@ -13,6 +13,7 @@ import {
   readTarballEntry,
 } from "./contents.mjs";
 import { assertReleaseDependencies, rewriteManifest } from "./manifest.mjs";
+import { findSecrets } from "./secrets.mjs";
 
 const run = promisify(execFile);
 
@@ -81,7 +82,7 @@ export async function checkTarball(pkg, file, { version, license }) {
   return problems;
 }
 
-export async function packPackage({ repoRoot, pkg, version, license, outDir }) {
+export async function packPackage({ repoRoot, pkg, version, license, outDir, secretScan = {} }) {
   if (!license.text?.trim()) throw new Error(`${pkg}: no license text to write as LICENSE`);
   const work = await mkdtemp(path.join(tmpdir(), `pack-${pkg}-`));
   try {
@@ -102,6 +103,11 @@ export async function packPackage({ repoRoot, pkg, version, license, outDir }) {
       ...(await findComments(packageDir)),
       ...(await checkTarball(pkg, file, { version, license })),
     ];
+    // Scan what the tarball holds, not the directory it was packed from.
+    const unpacked = path.join(work, "unpacked");
+    await mkdir(unpacked);
+    await run("tar", ["-xzf", file, "-C", unpacked]);
+    problems.push(...(await findSecrets(unpacked, secretScan)));
     if (problems.length) throw new Error(`${pkg}:\n  ${problems.join("\n  ")}`);
     const out = path.join(outDir, packageTarballName(pkg, version));
     await copyFile(file, out);

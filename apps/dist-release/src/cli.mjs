@@ -36,10 +36,12 @@ if ((await readdir(outDir)).length) {
   console.error(`refusing to build: ${outDir} is not empty`);
   process.exit(1);
 }
+// A release, or any CI run, fails when gitleaks is missing rather than skipping the scan.
+const secretScan = { required: values.release || Boolean(process.env.CI) };
 await buildPackagesForRelease(repoRoot);
 for (const pkg of PUBLISHED_PACKAGES) {
   console.log(
-    `packed ${path.basename(await packPackage({ repoRoot, pkg, version, license, outDir }))}`,
+    `packed ${path.basename(await packPackage({ repoRoot, pkg, version, license, outDir, secretScan }))}`,
   );
 }
 console.log(`wrote ${await writeSha256Sums(outDir, releaseTarballNames(version))}`);

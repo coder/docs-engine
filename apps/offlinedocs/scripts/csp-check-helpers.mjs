@@ -1,6 +1,7 @@
 // Pure helpers for scripts/csp-check.mjs, split out so the parsing and
 // per-script policy checks can be unit tested without a built export.
 import { createHash } from "node:crypto";
+import { JSDOM } from "jsdom";
 
 /**
  * Parse a `Content-Security-Policy` header value into a directive -> token
@@ -69,28 +70,21 @@ export function isJavaScriptScriptType(type) {
  * JavaScript MIME type (`application/json`, `importmap`,
  * `speculationrules`, ...) is a data block, not code — browsers never apply
  * script-src to it, so it is skipped.
- * Matching is a plain regex over the serialized HTML, not a full parse: it
- * is only asked to find `<script ...>...</script>` tags, which Next always
- * emits well-formed and un-nested.
+ * The document is parsed as a browser would, so an unterminated tag, a
+ * script inside a comment, and a script inside raw text are read as the
+ * browser reads them.
  *
  * @param {string} html
  * @returns {Array<{ type: "inline", body: string } | { type: "src", src: string }>}
  */
 export function extractScripts(html) {
   const scripts = [];
-  const scriptTag = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
-  let match = scriptTag.exec(html);
-  while (match !== null) {
-    const [, attrs, body] = match;
-    const typeMatch = attrs.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    const scriptType = typeMatch ? (typeMatch[1] ?? typeMatch[2]) : undefined;
-    if (isJavaScriptScriptType(scriptType)) {
-      const srcMatch = attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-      scripts.push(
-        srcMatch ? { type: "src", src: srcMatch[1] ?? srcMatch[2] } : { type: "inline", body },
-      );
-    }
-    match = scriptTag.exec(html);
+  for (const el of new JSDOM(html).window.document.querySelectorAll("script")) {
+    if (!isJavaScriptScriptType(el.getAttribute("type") ?? undefined)) continue;
+    const src = el.getAttribute("src");
+    scripts.push(
+      src === null ? { type: "inline", body: el.textContent ?? "" } : { type: "src", src },
+    );
   }
   return scripts;
 }

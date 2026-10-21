@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -117,6 +117,42 @@ test("adding src to a package's files fails the pack and leaves no tarball", asy
     (error) =>
       error.message.includes("not in the allowlist: package/src/index.ts") &&
       error.message.includes("TypeScript source: package/src/index.ts"),
+  );
+  assert.deepEqual(readdirSync(outDir), []);
+});
+
+const hasGitleaks = spawnSync("gitleaks", ["version"]).status === 0;
+
+test(
+  "a secret in dist fails the pack and leaves no tarball",
+  { skip: hasGitleaks ? false : "gitleaks is not on PATH" },
+  async () => {
+    const outDir = newOutDir();
+    // Built at run time so no secret-shaped string is committed.
+    const key = ["AKIA", "ABCDEFGHIJKLMNOP"].join("");
+    await assert.rejects(
+      packFake(
+        fakeRepo(["dist"], { extra: { "dist/leak.env": `AWS_ACCESS_KEY_ID=${key}\n` } }),
+        outDir,
+      ),
+      (error) => error.message.includes("secret (aws-access-token): package/dist/leak.env"),
+    );
+    assert.deepEqual(readdirSync(outDir), []);
+  },
+);
+
+test("a required secret scan fails the pack when gitleaks is missing", async () => {
+  const outDir = newOutDir();
+  await assert.rejects(
+    packPackage({
+      repoRoot: fakeRepo(["dist"]),
+      pkg: "docs-ui",
+      version: "0.1.0",
+      license: apache,
+      outDir,
+      secretScan: { command: "gitleaks-is-not-installed", required: true },
+    }),
+    /gitleaks is required but was not found/,
   );
   assert.deepEqual(readdirSync(outDir), []);
 });
