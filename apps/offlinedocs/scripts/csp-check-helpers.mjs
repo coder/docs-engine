@@ -70,23 +70,35 @@ export function isJavaScriptScriptType(type) {
  * JavaScript MIME type (`application/json`, `importmap`,
  * `speculationrules`, ...) is a data block, not code — browsers never apply
  * script-src to it, so it is skipped.
- * The document is parsed as a browser would, so an unterminated tag, a
- * script inside a comment, and a script inside raw text are read as the
- * browser reads them.
+ * Parsed by jsdom, including `<template>` content and SVG `<script href>`.
  *
  * @param {string} html
  * @returns {Array<{ type: "inline", body: string } | { type: "src", src: string }>}
  */
 export function extractScripts(html) {
   const scripts = [];
-  for (const el of new JSDOM(html).window.document.querySelectorAll("script")) {
+  for (const el of scriptElements(new JSDOM(html).window.document)) {
     if (!isJavaScriptScriptType(el.getAttribute("type") ?? undefined)) continue;
-    const src = el.getAttribute("src");
+    const src =
+      el.namespaceURI === SVG_NS
+        ? (el.getAttribute("href") ?? el.getAttributeNS(XLINK_NS, "href"))
+        : el.getAttribute("src");
     scripts.push(
       src === null ? { type: "inline", body: el.textContent ?? "" } : { type: "src", src },
     );
   }
   return scripts;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const XLINK_NS = "http://www.w3.org/1999/xlink";
+
+// Template content is a separate fragment that querySelectorAll does not enter.
+function* scriptElements(root) {
+  for (const el of root.querySelectorAll("script, template")) {
+    if (el.localName === "script") yield el;
+    else if (el.content) yield* scriptElements(el.content);
+  }
 }
 
 /**

@@ -71,6 +71,28 @@ test("extractScripts ignores script text inside a comment and a textarea", () =>
   assert.deepEqual(extractScripts(html), []);
 });
 
+test("extractScripts finds scripts inside template content, nested templates included", () => {
+  const html =
+    '<template><script src="https://evil.example/t.js"></script>' +
+    "<template><script>nested()</script></template></template><script>after()</script>";
+  assert.deepEqual(extractScripts(html), [
+    { type: "src", src: "https://evil.example/t.js" },
+    { type: "inline", body: "nested()" },
+    { type: "inline", body: "after()" },
+  ]);
+});
+
+test("extractScripts reads an SVG script's href and xlink:href as its src", () => {
+  const html =
+    '<svg><script href="https://evil.example/x.js"></script>' +
+    '<script xlink:href="https://evil.example/y.js"></script><script>inline()</script></svg>';
+  assert.deepEqual(extractScripts(html), [
+    { type: "src", src: "https://evil.example/x.js" },
+    { type: "src", src: "https://evil.example/y.js" },
+    { type: "inline", body: "inline()" },
+  ]);
+});
+
 test("extractScripts reads an unquoted src and the first of a repeated attribute", () => {
   assert.deepEqual(extractScripts("<script src=/a.js src=//evil.example/b.js></script>"), [
     { type: "src", src: "/a.js" },
