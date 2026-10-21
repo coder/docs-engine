@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { MAX_VERSION_REDIRECTS_BYTES } from "@coder/docs-manifest";
 import { BlobServiceRateLimited } from "@vercel/blob";
 import {
   DEFAULT_UPLOAD_CONCURRENCY,
@@ -607,6 +608,61 @@ test("liveArchivePrefix finds the prefix the manifest serves this version from",
   );
   assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.36" } }), undefined);
   assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.35" } }), undefined);
+});
+
+test("a _redirects.json over the cap fails the upload before anything is put", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_redirects.json")]);
+  await writeFile(path.join(dir, "_redirects.json"), "x".repeat(MAX_VERSION_REDIRECTS_BYTES + 1));
+  const store = recordingStore();
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/2.36/${sha}`, token: "t", concurrency: 1, ...store }),
+    /_redirects\.json is larger than/,
+  );
+  assert.equal(store.puts.length, 0);
+});
+
+test("a _redirects.json at the cap is uploaded", async () => {
+  const dir = await archiveFixture([
+    entry("index.html"),
+    entry("_next/static/chunks/a.js"),
+    entry("_redirects.json"),
+  ]);
+  await writeFile(path.join(dir, "_redirects.json"), "x".repeat(MAX_VERSION_REDIRECTS_BYTES));
+  const store = recordingStore();
+  await uploadDir({ dir, prefix: `versions/2.36/${sha}`, token: "t", concurrency: 1, ...store });
+  assert.ok(store.puts.some((p) => p.key.endsWith("/_redirects.json")));
+});
+
+test("a recorded _objects.json that reports a size over the limit is not read, and reuse is skipped", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const store = recordingStore();
+  let streamed = false;
+  store.blobGet = async () => ({
+    blob: { size: 10 * 1024 * 1024 * 1024 },
+    stream: new ReadableStream(
+      {
+        pull(controller) {
+          streamed = true;
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    ),
+  });
+  const skipped = [];
+  const result = await uploadDir({
+    dir,
+    prefix: `versions/2.36/${sha}`,
+    token: "t",
+    concurrency: 1,
+    reuseFrom: previous,
+    onReuseSkipped: (info) => skipped.push(info.reason),
+    ...store,
+  });
+  assert.equal(streamed, false);
+  assert.equal(result.copied, 0);
+  assert.equal(skipped.length, 1);
+  assert.match(skipped[0], /larger than/);
 });
 
 test("the upload marker is written before any object, so a cleanup sweep sees the prefix as in flight", async () => {

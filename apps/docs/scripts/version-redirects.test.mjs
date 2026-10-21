@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { parseVersionRedirectsArtifact } from "@coder/docs-manifest";
+import { MAX_VERSION_REDIRECTS_BYTES, parseVersionRedirectsArtifact } from "@coder/docs-manifest";
 import { readVersionRedirects } from "./version-redirects.mjs";
 
 async function withDocs(redirects, run) {
@@ -63,4 +63,14 @@ test("an invalid file fails the build and names the file and the rule", async ()
     /docs\/redirects\.json is invalid.*rule 1 \(source "a"\)/,
   );
   await assert.rejects(() => withDocs("{}", readVersionRedirects), /JSON array/);
+});
+
+test("a file under the cap whose normalized rules are over it fails the build", async () => {
+  const rules = Array.from({ length: 25_000 }, (_, i) => ({ source: `r${i}`, destination: "d" }));
+  const text = JSON.stringify(rules);
+  assert.equal(Buffer.byteLength(text) < MAX_VERSION_REDIRECTS_BYTES, true);
+  await assert.rejects(
+    () => withDocs(text, readVersionRedirects),
+    /docs\/redirects\.json is invalid.*larger than/,
+  );
 });
