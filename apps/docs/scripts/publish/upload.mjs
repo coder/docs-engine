@@ -7,6 +7,7 @@ import { DEV_KEY, lineKey, tagKey } from "@coder/docs-manifest";
 import { copy, get, put } from "@vercel/blob";
 import { contentTypeFor } from "../archive-layout-helpers.mjs";
 import { logBlobRetry, withBlobRetry } from "./blob-retry.mjs";
+import { describeForLog, isSafeArtifactPath, readPublishIndex } from "./publish-index.mjs";
 
 const ARCHIVE_PREFIX = /^versions\/(\d+\.\d+(\.\d+)?|main)\/[0-9a-f]{40}$/;
 
@@ -109,6 +110,7 @@ export function liveArchivePrefix({ items, plan }) {
 // prefix. That is what makes it safe to copy from on the next publish:
 // `_publish.json` hashes are the untrusted build's claims.
 const OBJECTS_KEY = "_objects.json";
+const REDIRECTS_FILE = "_redirects.json";
 
 async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
   try {
@@ -171,13 +173,24 @@ export async function uploadDir({
 }) {
   assertArchivePrefix(prefix);
   if (reuseFrom !== undefined) assertArchivePrefix(reuseFrom);
-  const index = JSON.parse(await readFile(path.join(dir, "_publish.json"), "utf8"));
+  const index = await readPublishIndex(path.join(dir, "_publish.json"));
   const byPath = new Map(index.files.map((file) => [file.path, file]));
   const files = (await readdir(dir, { recursive: true, withFileTypes: true }))
     .filter((e) => e.isFile())
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
     .filter((p) => p !== "_publish.json")
     .toSorted();
+  for (const file of files) {
+    if (!isSafeArtifactPath(file)) {
+      throw new Error(
+        `upload: the artifact has a file with an unsafe path: ${describeForLog(file)}`,
+      );
+    }
+    // The publisher writes every other underscore-prefixed root file itself.
+    if (!file.includes("/") && file.startsWith("_") && file !== REDIRECTS_FILE) {
+      throw new Error(`upload: the artifact carries a reserved root file: ${describeForLog(file)}`);
+    }
+  }
   if (files.length === 0)
     throw new Error(`upload: ${dir} has no files to upload (besides _publish.json)`);
   const reusable =
