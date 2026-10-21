@@ -1,4 +1,4 @@
-import type { ReleaseSchedule } from "@coder/docs-config";
+import { type ReleaseSchedule, parseReleaseSchedule } from "@coder/docs-config";
 
 const CACHEABLE = "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
 
@@ -38,7 +38,7 @@ export function createReleasesHandler(deps: ReleasesHandlerDeps): () => Promise<
     pending ??= deps
       .load()
       .then((schedule) => {
-        good = { schedule, fetchedAt: now() };
+        good = { schedule: parseReleaseSchedule(schedule), fetchedAt: now() };
       })
       .catch((error: unknown) => {
         failedAt = now();

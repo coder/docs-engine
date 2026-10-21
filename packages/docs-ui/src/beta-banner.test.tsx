@@ -112,7 +112,7 @@ test("betaBannerLinkLabel puts the lead in the link's accessible name", () => {
   assert.equal(betaBannerLinkLabel("  ", version, null), "Coder 2.36 docs");
 });
 
-test("isSafeLegacyBase accepts only an absolute https URL with no query, fragment, trailing slash, or masked whitespace", () => {
+test("isSafeLegacyBase accepts only an https://coder.com URL with no query, fragment, trailing slash, or masked whitespace", () => {
   assert.equal(isSafeLegacyBase("javascript:alert(1)"), false);
   assert.equal(isSafeLegacyBase("data:text/html,x"), false);
   assert.equal(isSafeLegacyBase("//evil.example/docs"), false);
@@ -122,6 +122,9 @@ test("isSafeLegacyBase accepts only an absolute https URL with no query, fragmen
   assert.equal(isSafeLegacyBase("https://coder.com/docs?"), false);
   assert.equal(isSafeLegacyBase("https://coder.com/docs#"), false);
   assert.equal(isSafeLegacyBase("https://coder.com//docs"), false);
+  assert.equal(isSafeLegacyBase("https://evil.example/docs"), false);
+  assert.equal(isSafeLegacyBase("https://coder.com.evil.example/docs"), false);
+  assert.equal(isSafeLegacyBase("https://user@coder.com/docs"), false);
   assert.equal(isSafeLegacyBase("https://coder.com/docs"), true);
 });
 

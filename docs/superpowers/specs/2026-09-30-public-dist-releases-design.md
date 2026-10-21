@@ -17,10 +17,10 @@ The source stays private, and nothing is published to the npm registry.
 ## Background
 
 - `coder/docs-engine` is private, so its release assets are private too.
-- The 2026-09-15 security review (SEC-868) decided on public packages with private source, kept exclusively in GitHub and Vercel, and never on public npm.
+- The 2026-09-15 security review decided on public packages with private source, kept exclusively in GitHub and Vercel, and never on public npm.
 - GitHub Packages' npm registry needs a token even for public packages, which would break every `pnpm install` by an outside contributor to `coder/coder`.
 - A public repository's GitHub Releases can be downloaded with a plain HTTPS request and no token, and pnpm installs a tarball from a URL.
-- Security (Lisa and JD) signed off on this design in `coder/security-assessments#280`, with the requirements recorded in [Security requirements](#security-requirements).
+- Security signed off on this design, with the requirements recorded in [Security requirements](#security-requirements).
 - Today `coder/coder` builds its own offline docs with a separate Next app (`offlinedocs/`) and attaches `build/coder_docs_<version>.tgz` to each GitHub release (`release.yaml`, "Generate offline docs").
 
 ## Design
@@ -35,13 +35,13 @@ Already configured:
 - Issues, wiki, projects, discussions and Actions are off; publishing runs in docs-engine.
 - Immutable releases are on, so a published release's tag and assets can never change.
 - The **Tag immutability** ruleset blocks moving, deleting and force-pushing any tag, with no bypass actors, including admins and the publishing app.
-- The **main** ruleset blocks deleting and force-pushing `main`, and requires a pull request with one approval and code-owner review; Nick and Ben may bypass through a pull request only.
+- The **main** ruleset blocks deleting and force-pushing `main`, and requires a pull request with one approval and code-owner review; maintainers may bypass through a pull request only.
 
 Still to configure:
 
 - The **Tag creation** ruleset restricts creating tags, with the publishing app as its only bypass actor, so only the app can publish a release.
   It is a separate ruleset because a bypass actor bypasses every rule in its ruleset, and the app must never be able to move or delete a tag.
-- `CODEOWNERS` names `@nickvigilante` until a docs team handle exists.
+- `CODEOWNERS` names an individual owner until a docs team handle exists.
 - Secret scanning and push protection.
 
 The README says the repository holds built releases for building Coder's documentation, that the engine is not a general-purpose docs framework and is not supported for other uses, and how a bad release is handled (section 7).
@@ -137,12 +137,12 @@ The first release waits for Legal's decision; nothing else does.
 
 `coder/coder`'s release replaces its "Generate offline docs" step with the builder kit, pinned in one file, for example `docs/.engine-version`.
 It writes `build/coder_docs_<version>.tgz`, so the existing publish step attaches it unchanged.
-Its `offlinedocs/` app, Makefile targets and CI job are deleted one release later, as DOCS-699 already plans.
+Its `offlinedocs/` app, Makefile targets and CI job are deleted one release later, as already planned.
 Garrett owns `release.yaml`, so this is a pull request for his review.
 
 ## Security requirements
 
-From Security's review in `coder/security-assessments#280`, each met by the section shown:
+From Security's review, each met by the section shown:
 
 | Requirement                                                                       | Section |
 | --------------------------------------------------------------------------------- | ------- |

@@ -246,10 +246,10 @@ The runner needs 16 GB for the same reason as the publisher.
 
 ## Security summary
 
-- Only `main`, `release/X.Y`, and non-pre-release `vX.Y.Z` refs of coder/coder are ever published, and only by the trigger workflow.
+- Only `main`, `release/X.Y`, and non-pre-release `vX.Y.Z` refs of coder/coder are ever published: the publish workflow hard-codes the content repository and has no input to change it, and it validates the ref. Any holder of the dispatch token can still start a publish of such a ref.
 - Untrusted pull request content is built only after a write-access approval and lands only in the isolated preview project.
 - The router and preview projects stay behind Deployment Protection until the security review passes; the archive store is private and readable only through the router, so the router alone decides public exposure.
-- Tokens are single-purpose: the router reads the archive through the store connected to its project (OIDC, no long-lived token), the publisher holds the archive store's read-write token and a Global Config write token, and the coder/coder trigger holds a dispatch token that can only start the publish workflow.
+- Tokens are single-purpose: the router reads the archive through the store connected to its project (OIDC, no long-lived token), the publisher holds the archive store's read-write token and a Global Config write token, and the coder/coder trigger holds a dispatch token that can start the publish workflow (and any other workflow in this repository that accepts a dispatch).
 
 ## Sequencing and cutover
 

@@ -4,6 +4,7 @@ import { FrameworkProvider } from "fumadocs-core/framework";
 import type { SearchItemType } from "fumadocs-ui/components/dialog/search";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { FORBIDDEN_ELEMENTS, highlightedIndexTexts } from "../test/search-xss.js";
 import { ComboboxSearchDialog } from "./search-dialog.js";
 
 const ITEMS: SearchItemType[] = [
@@ -256,4 +257,29 @@ test("an unchanged result count is announced again", async (t) => {
   observer.disconnect();
   assert.ok(changes.includes(""), "the region is cleared before the repeated message is written");
   assert.equal(status(), "3 results");
+});
+
+test("corpus-shaped hits render as text, never as live elements", async (t) => {
+  const items: SearchItemType[] = highlightedIndexTexts("workspace").map((content, i) => ({
+    id: String(i),
+    type: "text",
+    content,
+    url: `/guide#hit-${i}`,
+  }));
+  await mount(t, items, { search: "workspace" });
+  const dialog = document.querySelector('[role="dialog"]');
+  assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
+  assert.equal(
+    document.head.querySelector("meta[http-equiv]"),
+    null,
+    "no meta was hoisted into <head>",
+  );
+  assert.equal(dialog?.querySelectorAll("span.text-fd-primary").length, items.length);
+});
+
+test("a benign hit still highlights the matched word", async (t) => {
+  const [highlighted = ""] = highlightedIndexTexts("workspace");
+  await mount(t, [{ id: "a", type: "text", content: highlighted, url: "/guide" }]);
+  const mark = document.querySelector('[role="option"] span.text-fd-primary');
+  assert.equal(mark?.textContent, "workspace");
 });

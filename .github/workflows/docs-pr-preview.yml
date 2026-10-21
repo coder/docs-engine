@@ -67,7 +67,9 @@ permissions:
 jobs:
   preview:
     name: build & deploy preview
-    runs-on: ${{ inputs.runner }}
+    # An unlisted runner label falls back to ubuntu-latest, and the Validate
+    # inputs step then fails the run.
+    runs-on: ${{ contains(fromJSON('["ubuntu-latest","depot-ubuntu-22.04-4"]'), inputs.runner) && inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 30
     # The gate. Required reviewers and the Vercel secrets are configured on
     # this environment in the repository that runs the workflow.
@@ -84,6 +86,7 @@ jobs:
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           CONTENT_REF: ${{ inputs.content_ref }}
           PR_NUMBER: ${{ inputs.pr_number }}
+          RUNNER: ${{ inputs.runner }}
         run: |
           set -euo pipefail
           # Inputs arrive from the caller. Refuse anything that is not the shape
@@ -95,6 +98,10 @@ jobs:
           esac
           [[ "$CONTENT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "content_ref must be a full 40-hex commit SHA" >&2; exit 1; }
           [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "pr_number must be empty or numeric" >&2; exit 1; }
+          case "$RUNNER" in
+            ubuntu-latest|depot-ubuntu-22.04-4) ;;
+            *) echo "runner must be ubuntu-latest or depot-ubuntu-22.04-4" >&2; exit 1;;
+          esac
 
       - name: Check out docs-engine at the pinned workflow commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

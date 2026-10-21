@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Version manifest for the per-version docs platform: Global Config item schemas, the /versions.json document, request routing, and the write client.",
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     ".": {
@@ -12,6 +13,10 @@
     "./path-safety": {
       "types": "./dist/path-safety.d.ts",
       "default": "./dist/path-safety.js"
+    },
+    "./safe-urls": {
+      "types": "./dist/safe-urls.d.ts",
+      "default": "./dist/safe-urls.js"
     },
     "./version-segment": {
       "types": "./dist/version-segment.d.ts",

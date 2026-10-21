@@ -42,6 +42,7 @@ Its older content rules stay until each version's own file is live, and are then
 
 A version's rules are its `docs/redirects.json` from the `coder/coder` commit it was built from, validated at publish and stored as `_redirects.json` at its archive prefix root, beside `_publish.json` (`apps/docs/README.md`, "Version redirects").
 `parseVersionRedirectsArtifact` in `@coder/docs-manifest` reads it back as strictly as the publisher wrote it, because the build job that produced it compiles untrusted content; an object that fails the check is logged and treated as absent.
+An object over the 1 MiB cap (`MAX_VERSION_REDIRECTS_BYTES`) is not read past the cap: it is logged with its archive prefix and the size the store reported, and the version gets no rules of its own.
 The object is `{"version":1,"rules":[{"source","destination","permanent"}]}`, with routes relative to the version's docs root.
 A request path is matched relative to that root, ignoring one trailing slash: `/v2.38/a/b` and `/@main/a/b` match `a/b`, and so does `/a/b` on the mainline served at the root.
 Matching is case-insensitive, as for the static rules, so `/v2.38/A/B` matches `a/b` too; the part a wildcard matched keeps the request's case.
@@ -63,6 +64,7 @@ A version whose own rule matched but whose destination page is missing gets its 
 
 The router loads the object once per archive prefix and keeps it for ten minutes, which bounds how long a warm instance serves old rules after a forced tag republish rewrites the prefix in place.
 A prefix with no object (published before this existed) is asked again after a minute, so a republish that adds one is picked up; until then the version behaves as before, with only the static rules.
+An object that fails the check is also asked again after a minute, but one over the size cap is kept as no rules for the full ten minutes, so an oversized object is not fetched again every minute.
 A store failure while reading the object is not cached: the reader gets the version's not-found page with `cache-control: no-store`, as for a failed probe, and the static rules still run.
 `lib/version-redirects.test.ts` covers it.
 
@@ -167,7 +169,7 @@ Export these once, in the shell every command below runs in.
 
 ```sh
 export VERCEL_TOKEN=...
-export VERCEL_TEAM_ID=team_tGkWfhEGGelkkqUUm9nXq17r
+export VERCEL_TEAM_ID=team_...
 export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output
 ```
 
