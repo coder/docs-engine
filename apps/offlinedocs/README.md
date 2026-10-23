@@ -69,4 +69,7 @@ The static export contains no `eval`, and `csp:check` (above) already verifies t
 
 The workflow `.github/workflows/docs-pr-preview.yml` builds one commit of a content repository's `docs/` this way and deploys it to the `coder-docs-pr-preview` project.
 coder/coder calls it on pull requests; run it by hand from the Actions tab with a coder/coder commit SHA to test the pipeline.
-The job is bound to the `docs-preview` environment, so it waits for a required reviewer and the Vercel secrets are only available once approved.
+The workflow has two jobs.
+`build` compiles the content with no environment and no Vercel secret, and uploads `.vercel/output/` as an artifact.
+`deploy` is bound to the `docs-preview` environment, so it waits for a required reviewer, and only it can read the Vercel secrets.
+It checks out the engine only, checks the artifact's shape, and runs `pnpm exec vercel deploy --prebuilt` with the Vercel CLI version pinned in `pnpm-lock.yaml`.
