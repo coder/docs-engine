@@ -18,6 +18,7 @@
 // what the settle window in `probe` is for.
 import { readFile } from "node:fs/promises";
 import { normalizeBasePath } from "../single-version.mjs";
+import { readPublishIndex } from "./publish-index.mjs";
 import { expectedPrefixes, hasSitemapEntry } from "./verify.mjs";
 
 /**
@@ -175,7 +176,7 @@ if (process.argv[1]?.endsWith("smoke.mjs")) {
     process.exit(2);
   }
   const plan = JSON.parse(await readFile(planFile, "utf8"));
-  const index = JSON.parse(await readFile(indexFile, "utf8"));
+  const index = await readPublishIndex(indexFile);
   const targets = smokeTargets({ plan, basePath, siteUrl, index });
   for (const target of targets) console.log(`checking ${target.label}: ${target.url}`);
   const result = await probe(targets, {

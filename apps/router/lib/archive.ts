@@ -1,10 +1,12 @@
 import { analyticsEnabled, docsContentSecurityPolicy } from "@coder/docs-config";
 import {
+  MAX_VERSION_REDIRECTS_BYTES,
   type ObjectPath,
   type RouteTarget,
   VERSION_REDIRECTS_KEY,
   hasUnsafePathSegment,
   objectPath,
+  readBlobTextWithLimit,
 } from "@coder/docs-manifest";
 import { get as blobGet } from "@vercel/blob";
 
@@ -29,6 +31,18 @@ export const STORE_HEADERS_TIMEOUT_MS = 10_000;
 
 type GetOptions = Parameters<Getter>[1];
 export type ArchiveDeps = { get: Getter; headersTimeoutMs?: number };
+
+// The statuses the store answers for a key it cannot take; still failures, since a broken token gets a 400 too.
+const KEY_REFUSAL_STATUSES = new Set([400, 414]);
+// `@vercel/blob`'s MAXIMUM_PATHNAME_LENGTH, which it does not export: no stored key is longer.
+const MAX_KEY_LENGTH = 950;
+
+/** Whether the store refused the requested key itself; the SDK carries the status only in the message. */
+export function isStoreKeyRefusal(error: unknown): boolean {
+  const match =
+    error instanceof Error ? /Failed to fetch blob: (\d{3})\b/.exec(error.message) : null;
+  return match !== null && KEY_REFUSAL_STATUSES.has(Number(match[1]));
+}
 
 /**
  * `get`, cancelled when the client disconnects (for the whole read, body
@@ -233,21 +247,47 @@ export async function serveNotFoundPage(
   return new Response(result.stream, { status: 404, headers });
 }
 
+/** What the store holds at a version's `_redirects.json`. */
+export type VersionRedirectsRead =
+  | { kind: "absent" }
+  | { kind: "too-large"; reportedSize: number }
+  | { kind: "text"; text: string };
+
 /**
  * The version's own redirects object, `_redirects.json` beside `_publish.json`
- * under the deployment's archive prefix, as text; null when the prefix has none
- * (published before the object existed). A store failure throws.
+ * under the deployment's archive prefix. An object over the size cap is
+ * reported as `too-large` without its body being read: the store's reported
+ * size is checked first, and the read itself stops at the cap in case the
+ * size is missing or wrong. A store failure throws.
  */
 export async function readVersionRedirectsText(
   deployment: string,
   request: Request,
   deps: ArchiveDeps,
-): Promise<string | null> {
+): Promise<VersionRedirectsRead> {
   const prefix = prefixFor({ deployment, path: "/", versionId: "" });
   const key = prefix ? `${prefix}/${VERSION_REDIRECTS_KEY}` : VERSION_REDIRECTS_KEY;
   const result = await readObject(key, { access: "private" }, request, deps);
-  if (!result?.stream) return null;
-  return new Response(result.stream).text();
+  if (!result?.stream) return { kind: "absent" };
+  const { stream, blob } = result;
+  const text = await readBlobTextWithLimit(
+    { stream, size: blob.size },
+    MAX_VERSION_REDIRECTS_BYTES,
+  );
+  return text === null ? { kind: "too-large", reportedSize: blob.size } : { kind: "text", text };
+}
+
+function hasControlCharacter(value: string): boolean {
+  return [...value].some((char) => char.charCodeAt(0) < 0x20 || char === "\u007f");
+}
+
+/** The key as a store that percent-decodes it would read it; null when it does not decode. */
+function decodedKey(key: string): string | null {
+  try {
+    return decodeURIComponent(key);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -274,6 +314,17 @@ export async function serveArchive(
   // so the invariant does not come to depend solely on that call site never
   // changing.
   if (prefix !== "" && !mapped.key.startsWith(`${prefix}/`)) return null;
+  // The publisher's and build's own bookkeeping objects sit at the prefix root.
+  // Refused here rather than sent: the store would answer 400 or 414, which the handler treats as a failure.
+  const relativeKey = decodedKey(prefix === "" ? mapped.key : mapped.key.slice(prefix.length + 1));
+  if (
+    relativeKey === null ||
+    (relativeKey.startsWith("_") && !relativeKey.includes("/")) ||
+    hasControlCharacter(relativeKey) ||
+    (prefix === "" ? 0 : prefix.length + 1) + relativeKey.length > MAX_KEY_LENGTH
+  ) {
+    return null;
+  }
 
   const ifNoneMatch = request.headers.get("if-none-match") ?? undefined;
   // The read goes through the Blob store's own CDN cache (the SDK's default;

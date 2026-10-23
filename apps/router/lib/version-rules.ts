@@ -11,8 +11,9 @@ type Loaded = { rules: VersionRedirect[] | null; expires: number };
 
 /**
  * Loads a version's own redirects, once per archive prefix. A present object
- * is kept for `PRESENT_TTL_MS`; an absent or unreadable one (null) is asked
- * about again after `ABSENT_TTL_MS`. A store failure is not cached and
+ * is kept for `PRESENT_TTL_MS`, and so is an oversized one (null), so a bad
+ * object is not fetched again every minute; an absent or unparseable one (null)
+ * is asked about again after `ABSENT_TTL_MS`. A store failure is not cached and
  * rejects, so the caller can answer with a response the edge does not keep.
  */
 export function createVersionRules(deps: {
@@ -24,14 +25,20 @@ export function createVersionRules(deps: {
 
   async function load(deployment: string): Promise<Loaded> {
     // Not the request's own signal: the read is shared by every request that waits on it.
-    const text = await readVersionRedirectsText(
+    const read = await readVersionRedirectsText(
       deployment,
       new Request(new URL("/", deployment)),
       deps.archive(),
     );
-    if (text === null) return { rules: null, expires: now() + ABSENT_TTL_MS };
+    if (read.kind === "absent") return { rules: null, expires: now() + ABSENT_TTL_MS };
+    if (read.kind === "too-large") {
+      console.error(
+        `docs-router: version redirects object is over the size cap at ${new URL(deployment).pathname} (reported size ${read.reportedSize})`,
+      );
+      return { rules: null, expires: now() + PRESENT_TTL_MS };
+    }
     try {
-      return { rules: parseVersionRedirectsArtifact(text), expires: now() + PRESENT_TTL_MS };
+      return { rules: parseVersionRedirectsArtifact(read.text), expires: now() + PRESENT_TTL_MS };
     } catch (error) {
       console.error("docs-router: version redirects object is invalid", error);
       return { rules: null, expires: now() + ABSENT_TTL_MS };

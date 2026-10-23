@@ -12,6 +12,7 @@ import {
 import path from "node:path";
 import test from "node:test";
 import { listTarball, readTarballEntry } from "./contents.mjs";
+import { needsGitleaks } from "./gitleaks-probe.mjs";
 import { checkTarball, packPackage, removePublishedDist } from "./pack.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -66,7 +67,14 @@ function fakeRepo(
 }
 
 const packFake = (repo, outDir = newOutDir(), license = apache) =>
-  packPackage({ repoRoot: repo, pkg: "docs-ui", version: "0.1.0", license, outDir });
+  packPackage({
+    repoRoot: repo,
+    pkg: "docs-ui",
+    version: "0.1.0",
+    license,
+    outDir,
+    secretScan: { required: false },
+  });
 
 test("packs a workspace package with release URLs, catalog versions and the version", async () => {
   const file = await packFake(
@@ -117,6 +125,36 @@ test("adding src to a package's files fails the pack and leaves no tarball", asy
     (error) =>
       error.message.includes("not in the allowlist: package/src/index.ts") &&
       error.message.includes("TypeScript source: package/src/index.ts"),
+  );
+  assert.deepEqual(readdirSync(outDir), []);
+});
+
+test("a secret in dist fails the pack and leaves no tarball", needsGitleaks, async () => {
+  const outDir = newOutDir();
+  // Built at run time so no secret-shaped string is committed.
+  const key = ["AKIA", "ABCDEFGHIJKLMNOP"].join("");
+  await assert.rejects(
+    packFake(
+      fakeRepo(["dist"], { extra: { "dist/leak.env": `AWS_ACCESS_KEY_ID=${key}\n` } }),
+      outDir,
+    ),
+    (error) => error.message.includes("secret (aws-access-token): package/dist/leak.env"),
+  );
+  assert.deepEqual(readdirSync(outDir), []);
+});
+
+test("the secret scan is required by default, so a missing gitleaks fails the pack", async () => {
+  const outDir = newOutDir();
+  await assert.rejects(
+    packPackage({
+      repoRoot: fakeRepo(["dist"]),
+      pkg: "docs-ui",
+      version: "0.1.0",
+      license: apache,
+      outDir,
+      secretScan: { command: "gitleaks-is-not-installed" },
+    }),
+    /gitleaks is required but was not found/,
   );
   assert.deepEqual(readdirSync(outDir), []);
 });

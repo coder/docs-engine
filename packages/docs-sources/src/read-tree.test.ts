@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -72,6 +72,25 @@ test("readDocTree skips dot-directories by default and can include them", async 
 test("readDocTree throws when the manifest is missing", async () => {
   await write("index.md", "# Index\n");
   await assert.rejects(() => readDocTree(root));
+});
+
+// Creating a symlink needs a privilege a Windows runner may not hold.
+test(
+  "readDocTree refuses a docs root that is a symbolic link",
+  { skip: process.platform === "win32" },
+  async () => {
+    await write("real/index.md", "# Index\n");
+    await write("real/manifest.json", JSON.stringify({ versions: ["main"], routes: [] }));
+    const link = path.join(root, "link");
+    await symlink(path.join(root, "real"), link, "dir");
+    await assert.rejects(() => readDocTree(link), /is a symbolic link/);
+    assert.deepEqual((await readDocTree(path.join(root, "real"))).files.length, 1);
+  },
+);
+
+test("readDocTree refuses a docs root that is a file", async () => {
+  await write("file.md", "# Index\n");
+  await assert.rejects(() => readDocTree(path.join(root, "file.md")), /not a directory/);
 });
 
 test("readDocTree rejects a file over the per-file size cap, naming it", async () => {

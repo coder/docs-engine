@@ -122,9 +122,25 @@ jobs:
           - "@coder/docs-transforms"
           - "@coder/docs-ui"
           - "@coder/offlinedocs"
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
+      # Pinned like actionlint below; with CI set, the secret-scan tests fail without it.
+      - name: Install gitleaks
+        if: matrix.package == '@coder/dist-release'
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$tarball"
+          echo "$GITLEAKS_SHA256  $tarball" | sha256sum -c -
+          mkdir -p gitleaks-bin
+          tar -xzf "$tarball" -C gitleaks-bin gitleaks
+          echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
       - name: Test
         run: pnpm turbo run test --filter=${{ matrix.package }}
 

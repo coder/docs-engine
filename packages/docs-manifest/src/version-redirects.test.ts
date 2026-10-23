@@ -7,6 +7,7 @@ import {
   parseVersionRedirectsArtifact,
   parseVersionRedirectsFile,
   resolveVersionRedirect,
+  isAllowedExternalRedirect,
   serializeVersionRedirects,
 } from "./version-redirects.js";
 
@@ -317,4 +318,32 @@ test("a fragment is refused on a wildcard, the root, an empty or odd fragment, a
     parseVersionRedirectsFile(JSON.stringify([{ source: "/docs/a", destination: "/docs/b#c" }])),
     [rule("a", "b#c")],
   );
+});
+
+test("an external destination under the router's own base paths is refused", () => {
+  for (const url of [
+    "https://coder.com/docs",
+    "https://coder.com/docs/admin",
+    "https://coder.com/beta-docs",
+    "https://coder.com/beta-docs/v2.38/admin",
+    "https://coder.com/Docs/admin",
+  ]) {
+    assert.equal(isAllowedExternalRedirect(url), false, url);
+    assert.throws(
+      () => parseVersionRedirectsFile(JSON.stringify([{ source: "a", destination: url }])),
+      /redirects:/,
+      url,
+    );
+  }
+});
+
+test("other coder.com and github.com destinations, including look-alike prefixes, stay allowed", () => {
+  for (const url of [
+    "https://coder.com/pricing",
+    "https://coder.com/docs-archive/a",
+    "https://coder.com/documentation",
+    "https://github.com/coder/coder/blob/main/CONTRIBUTING.md",
+  ]) {
+    assert.equal(isAllowedExternalRedirect(url), true, url);
+  }
 });

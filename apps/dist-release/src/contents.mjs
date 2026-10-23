@@ -66,6 +66,12 @@ export async function checkEntryTypes(file) {
     .map((line) => `not a regular file or directory: ${line}`);
 }
 
+export async function extractTarball(file, dest) {
+  const problems = await checkEntryTypes(file);
+  if (problems.length) throw new Error(`${file}:\n  ${problems.join("\n  ")}`);
+  await run("tar", ["-xzf", file, "-C", dest]);
+}
+
 export async function findSourceMapReferences(dir) {
   const problems = [];
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
