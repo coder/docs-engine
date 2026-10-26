@@ -139,16 +139,18 @@ Connecting a store to a project is what supplies both `BLOB_STORE_ID` and the OI
 
 `ARCHIVE_PROTECTION_BYPASS_SECRET` is retired.
 It was the stitched `coder-docs` deployment's Protection Bypass for Automation secret, which the router sent upstream while seeded items still pointed at that deployment.
-Every version now serves from the archive, the router no longer reads the variable, and the `coder-docs` project is paused, so there is nothing left to rotate.
-Delete the variable from the router project if it is still set, and regenerate or revoke the bypass secret in the `coder-docs` project so the old value opens nothing if the project is ever resumed.
+Every version now serves from the archive, and the router no longer reads the variable.
+Delete the variable from the router project if it is still set.
+The `coder-docs` project is now the `/docs` router (`README.md`, "Vercel projects"), so regenerate its bypass secret before it serves, and the old value opens none of its previews.
 
 ## Environment
 
-| Variable                      | Purpose                                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- |
-| `DOCS_VERSIONS_GLOBAL_CONFIG` | Connection string of the `docs-versions` store, created when the store is connected to this project |
-| `ROUTER_BASE_PATH`            | Optional base path                                                                                  |
+| Variable                      | Purpose                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `DOCS_VERSIONS_GLOBAL_CONFIG` | Connection string of the `docs-versions` store, created when the store is connected to this project  |
+| `ROUTER_BASE_PATH`            | Optional base path                                                                                   |
 | `DOCS_GITHUB_TOKEN`           | Optional read-only GitHub token for `/releases.json`; without it, requests share the anonymous limit |
+| `DOCS_ANALYTICS`              | Optional; `1` widens a page's `Content-Security-Policy` for coder.com's analytics (the `/docs` site) |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
 
