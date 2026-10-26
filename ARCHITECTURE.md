@@ -64,6 +64,7 @@ The multi-version build (`pnpm build`, used locally and checked against the mono
 Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
 Alongside each version's pages the build emits that version's machine-readable outputs — a per-page Markdown twin at the page's own URL with `.md` in place of the trailing slash, plus `<version base>/llms.txt` and `<version base>/llms-full.txt` — served as plain text with `nosniff`, and every page links to its own twin through a `text/markdown` alternate and fumadocs' Copy Markdown and Open actions (`apps/docs/README.md`, "Markdown twins and llms.txt").
 The mainline build alone also emits `<base path>/sitemap.xml`, listing each mainline page at its canonical URL; the other versions are `noindex` and publish none (`apps/docs/README.md`, "Sitemap").
+Each entry's `<lastmod>` comes from git, not the clock: the providers read one `git log` over the docs tree into `DocSource.lastModified`, the sync takes the newest date among a page's own file and the files it includes, and a page with any undated source gets no `<lastmod>`.
 Preview deployments build only the latest version and `main`; production builds every listed version.
 
 The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced the stitched deployment: every version is built on its own and published to the archive, and the stitched `coder-docs` deployment is retired.

@@ -268,6 +268,12 @@ export interface SyncResult {
    * (the version switcher under the per-version build) matches the URLs.
    */
   pages: string[];
+  /**
+   * Each written page's last change, keyed by its `pages` route: the newest
+   * `DocSource.lastModified` date among its own file and every file it
+   * includes. A page with any undated source is left out.
+   */
+  lastModified: Record<string, string>;
   issues: SyncIssues;
   /**
    * Whether `data-feature` flags were checked against a real
@@ -600,7 +606,7 @@ export async function syncDocSource(
   // The version's known data-feature flags, computed once: see the flag
   // validation below, per page.
   const knownFlags = source.experiments ? new Set(source.experiments.map((e) => e.id)) : undefined;
-  const pageWrites: { outRel: string; route: string; out: string }[] = [];
+  const pageWrites: { outRel: string; route: string; out: string; modified?: string }[] = [];
   for (const rel of manifestMd) {
     const mapped = fileMap.get(rel);
     const authored = contentByRel.get(rel);
@@ -847,7 +853,11 @@ export async function syncDocSource(
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
-    pageWrites.push({ outRel, route, out });
+    const modified = newestDate(
+      new Set(expanded.origins.map((origin) => origin.file)),
+      source.lastModified,
+    );
+    pageWrites.push({ outRel, route, out, ...(modified === undefined ? {} : { modified }) });
   }
 
   // pass 4: meta.json per directory, still in memory. Both the flattening and
@@ -869,12 +879,14 @@ export async function syncDocSource(
 
   let pagesWritten = 0;
   const pages: string[] = [];
-  for (const { outRel, route, out } of pageWrites) {
+  const lastModified: Record<string, string> = {};
+  for (const { outRel, route, out, modified } of pageWrites) {
     const dest = path.join(contentDir, outRel);
     await mkdir(path.dirname(dest), { recursive: true });
     await writeFile(dest, out);
     pagesWritten++;
     pages.push(route);
+    if (modified !== undefined) lastModified[route] = modified;
   }
 
   let metaFilesWritten = 0;
@@ -921,7 +933,24 @@ export async function syncDocSource(
     imageSizes,
     skippedNonManifest: allMd.length - manifestMd.length,
     pages,
+    lastModified,
     issues,
     experimentsValidated: knownFlags !== undefined,
   };
+}
+
+/** The newest of `files`' dates, or undefined when any of them has none. */
+function newestDate(
+  files: Iterable<string>,
+  dates: ReadonlyMap<string, string> | undefined,
+): string | undefined {
+  if (!dates) return undefined;
+  let newest: { date: string; time: number } | undefined;
+  for (const file of files) {
+    const date = dates.get(file);
+    const time = date === undefined ? Number.NaN : Date.parse(date);
+    if (date === undefined || Number.isNaN(time)) return undefined;
+    if (!newest || time > newest.time) newest = { date, time };
+  }
+  return newest?.date;
 }

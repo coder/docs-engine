@@ -6,6 +6,7 @@ Per manifest page it writes Markdown with an injected frontmatter `title`/`descr
 It also writes a per-directory `meta.json` ordering derived from the manifest, and copies every image under `publicDir` (unless `imageRemote` serves them remotely).
 Each copied image's intrinsic size comes back on `SyncResult.imageSizes`, keyed by served path, for the MDX pipeline's `imageSizes` option.
 Only pages named by the manifest are emitted, so the generated sidebar mirrors `manifest.json` exactly.
+When the `DocSource` carries `lastModified` dates, `SyncResult.lastModified` maps each written page's route to the newest date among its own file and every file it includes; a page with any undated source is left out.
 
 With a `sourceLink` resolver the page's own source file is recorded as `source_url` frontmatter (the resolver's URL) and `source_path` (the repo-relative path it was given), which the rendered page turns into its "Edit on GitHub" link; the route mapping renames files, so nothing downstream can reconstruct that path.
 The path is what lets a renderer split the URL at its ref when the ref holds a slash, such as `release/2.36`.
