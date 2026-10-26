@@ -1,7 +1,11 @@
 [
   {
+    "from": "/docs/about",
+    "to": "/docs"
+  },
+  {
     "from": "/docs/about/architecture",
-    "to": "/docs/about"
+    "to": "/docs"
   },
   {
     "from": "/docs/@main/tutorials/quickstart",
@@ -1761,11 +1765,11 @@
   },
   {
     "from": "/docs/install/releases/esr-2.24-2.29-upgrade",
-    "to": "/docs/install/operate/upgrade/esr-2.24-2.29-upgrade"
+    "to": "/docs/install/operate/upgrade/esr-2-24-2-29-upgrade"
   },
   {
     "from": "/docs/install/releases/esr-2.29-2.34-upgrade",
-    "to": "/docs/install/operate/upgrade/esr-2.29-2.34-upgrade"
+    "to": "/docs/install/operate/upgrade/esr-2-29-2-34-upgrade"
   },
   {
     "from": "/docs/install/releases/feature-stages",
