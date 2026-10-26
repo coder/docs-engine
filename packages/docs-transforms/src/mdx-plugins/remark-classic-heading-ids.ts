@@ -3,13 +3,13 @@
 // `#fragment` links keep landing after the tabs and steps transforms rewrite
 // the headings. Runs before those transforms, which read `classicHeadingId`.
 
-import GithubSlugger from "github-slugger";
+import GithubSlugger, { slug } from "github-slugger";
 import { raw } from "hast-util-raw";
 import { toString as hastToString } from "hast-util-to-string";
 import { toHast } from "mdast-util-to-hast";
 import type { MdastNode } from "./mdast.js";
 
-const CUSTOM_ID = /\s*\[#([^\]]+)\]\s*(?:\[step\]\s*)?$/;
+const SYNC_STEP_ID = /\s*\[#(step-\d+(?:-[^\]]*)?)\]\s*\[step\]\s*$/;
 const STEP_TAG = /\s*\[step\]\s*$/;
 
 // The text rehype-slug saw, through the classic site's own remark-rehype and rehype-raw.
@@ -18,11 +18,16 @@ export function classicHeadingText(node: MdastNode): string {
   return hastToString(raw(hast));
 }
 
-// A `[#id]` the sync already wrote on a heading (step headings), else null.
-export function customHeadingId(heading: MdastNode): string | null {
+// Moves the sync's `[#step-n-title]` out of a step heading's text; any other `[#id]` stays text.
+export function takeSyncStepId(heading: MdastNode): string | null {
   const last = heading.children?.at(-1);
   if (last?.type !== "text") return null;
-  return CUSTOM_ID.exec(last.value ?? "")?.[1] ?? null;
+  const value = last.value ?? "";
+  const match = SYNC_STEP_ID.exec(value);
+  const id = match?.[1];
+  if (match === null || id === undefined || slug(id) !== id) return null;
+  last.value = `${value.slice(0, match.index)} [step]`;
+  return id;
 }
 
 // The id a heading carries, as set by `remarkClassicHeadingIds`.
@@ -46,7 +51,7 @@ export function remarkClassicHeadingIds() {
   return (tree: MdastNode): void => {
     const slugger = new GithubSlugger();
     visitHeadings(tree, (heading) => {
-      const custom = customHeadingId(heading);
+      const custom = takeSyncStepId(heading);
       const id = custom ?? slugger.slug(classicHeadingText(heading).replace(STEP_TAG, ""));
       if (custom) slugger.slug(custom);
       setClassicHeadingId(heading, id);
