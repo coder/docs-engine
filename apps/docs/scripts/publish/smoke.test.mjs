@@ -62,7 +62,7 @@ test("smokeTargets asks for the version root, its bare form, and one bare page (
         siteUrl: "https://coder.com/docs",
         index,
       }),
-    /does not end with the base path/,
+    /does not match DOCS_BASE_PATH/,
   );
   // The variable may carry a trailing slash; the URLs must not carry a double one.
   const slashed = smokeTargets({

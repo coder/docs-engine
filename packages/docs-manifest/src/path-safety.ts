@@ -89,3 +89,40 @@ export function normalizeConfiguredBasePath(value: string | undefined, label: st
   }
   return trimmed;
 }
+
+/**
+ * The origin of `DOCS_SITE_URL`, after checking that its path is
+ * `DOCS_BASE_PATH`. Both describe where the site is served, and the publisher
+ * reads them separately, so this is the one place they are compared.
+ *
+ * Throws when the URL is unset, is not plain `https`, carries credentials, a
+ * query or a fragment, or names a path other than the base path, both paths
+ * normalised by `normalizeConfiguredBasePath`.
+ */
+export function siteOriginFor(siteUrl: string | undefined, basePath: string | undefined): string {
+  if (!siteUrl) throw new Error("DOCS_SITE_URL must be set");
+  let url: URL;
+  try {
+    url = new URL(siteUrl);
+  } catch {
+    throw new Error(`DOCS_SITE_URL is not an absolute URL: ${siteUrl}`);
+  }
+  if (url.protocol !== "https:") throw new Error(`DOCS_SITE_URL must use https: ${siteUrl}`);
+  if (url.username || url.password) {
+    throw new Error("DOCS_SITE_URL cannot carry credentials");
+  }
+  if (url.search || url.hash || /[?#]/.test(siteUrl)) {
+    throw new Error(`DOCS_SITE_URL cannot carry a query or fragment: ${siteUrl}`);
+  }
+  const sitePath = normalizeConfiguredBasePath(
+    url.pathname === "/" ? "" : url.pathname,
+    "DOCS_SITE_URL path",
+  );
+  const base = normalizeConfiguredBasePath(basePath, "DOCS_BASE_PATH");
+  if (sitePath !== base) {
+    throw new Error(
+      `DOCS_SITE_URL path ${sitePath || "/"} does not match DOCS_BASE_PATH ${base || "(empty)"}`,
+    );
+  }
+  return url.origin;
+}

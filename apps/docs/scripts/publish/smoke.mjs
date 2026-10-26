@@ -17,6 +17,7 @@
 // 60-second manifest cache is time-based and no query reaches it, which is
 // what the settle window in `probe` is for.
 import { readFile } from "node:fs/promises";
+import { siteOriginFor } from "@coder/docs-manifest/path-safety";
 import { normalizeBasePath } from "../single-version.mjs";
 import { readPublishIndex } from "./publish-index.mjs";
 import { expectedPrefixes, hasSitemapEntry } from "./verify.mjs";
@@ -33,7 +34,7 @@ export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, index }) {
   // variable cannot build a double-slash URL that 404s and rolls back a
   // healthy version.
   const basePath = normalizeBasePath(rawBasePath);
-  const origin = originOf(siteUrl, basePath);
+  const origin = siteOriginFor(siteUrl, basePath);
   const { pagePrefix } = expectedPrefixes(plan, basePath);
   const at = (rel) => `${origin}/${pagePrefix}${rel}`;
   const targets = [{ label: "version root", url: at("/") }];
@@ -70,15 +71,6 @@ export function samplePage(index, pagePrefix) {
     .filter((p) => p !== "" && !p.split("/").at(-1).includes(".") && !p.startsWith("_next"));
   pages.sort((a, b) => a.length - b.length || a.localeCompare(b));
   return pages[0];
-}
-
-function originOf(siteUrl, basePath) {
-  const url = new URL(siteUrl);
-  const path = url.pathname.replace(/\/$/, "");
-  if (path !== basePath) {
-    throw new Error(`site URL ${siteUrl} does not end with the base path ${basePath}`);
-  }
-  return url.origin;
 }
 
 /** The line printed for a target still failing after the last round, with the reason a 200 failed. */

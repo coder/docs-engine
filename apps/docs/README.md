@@ -261,20 +261,23 @@ With the variable set to `true`, the publish job reads the manifest before uploa
 The storage layout does not change: every prefix still holds a full copy of its version, so the router, cleanup, and rollback are untouched.
 A missing record, a record over 16 MiB (which is not read), a failed manifest read, or a failed copy falls back to a plain upload, and the "Upload to the archive" step's log line reports how many objects were copied and how many megabytes were sent.
 
-Three settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
+Four settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
 
 - `vars.DOCS_BASE_PATH` (`/beta-docs`), a repository variable.
   Scoping it to the environment by mistake makes the two jobs disagree — `build` lays the archive out under `""` while `publish` reads back under `/beta-docs` — and `publish:verify` fails loudly against the wrong prefix, so there is no bad publish, just a confusing one.
   A value that is *consistently* wrong is a different matter and is not caught that way: both jobs agree, the archive is internally coherent, `publish:verify` passes, the manifest write goes through, and every request then 404s because the router resolves paths under its own separately configured `ROUTER_BASE_PATH`.
-  Nothing compares the two values.
+  Nothing compares it with the router's value.
   What is enforced is only the unset case: `publish-version.yml` refuses to run with an empty `DOCS_BASE_PATH`.
-  A non-empty value that disagrees with the router is caught by step 1 of the cutover checklist below and nowhere else, so keep the two in step whenever either changes.
+  A non-empty value that disagrees with the router is caught only by looking at the site (step 1 of "Serving through coder.com" below, and the [cutover runbook](https://app.notion.com/p/3f8d579be59281a691f1e6146c2fc1a9), internal, on Notion), so keep the two in step whenever either changes.
+- `vars.DOCS_SITE_URL` (`https://coder.com/beta-docs`), a repository variable: the public origin plus base path, for `og:url`, the canonical link, the mainline's sitemap, the "already published" check, and the post-publish smoke check.
+  `publish-version.yml` refuses to run with it empty, and refuses it unless its path is `DOCS_BASE_PATH`, both normalised by the same `normalizeConfiguredBasePath`, so change the two together.
+  The weekly production header check in `security.yml` reads both variables too.
 - `secrets.DOCS_ENGINE_READ_TOKEN`, a repository secret, needed only once this repository is private.
+  It is optional today: both jobs fall back to `github.token` when it is unset.
 - `vars.DOCS_SEMANTIC_SEARCH`, a repository variable, optional.
   Set to `1`, the `build` job builds the semantic search index and turns on the hybrid search dialog; unset, published versions keep keyword search only.
   It takes effect on each version's next publish.
   PR previews on the `coder-docs` project set it in `apps/docs/vercel.json` instead.
-  It is optional today: both jobs fall back to `github.token` when it is unset.
 
 ### First publish
 
@@ -430,7 +433,7 @@ The router's archive responses switch to that policy while its own `DOCS_ANALYTI
 `vercel.json` cannot vary by environment, so the `coder-docs` project, which now builds only PR previews of this export, always ships the policy for the flag off, and a test pins it to `DOCS_CONTENT_SECURITY_POLICY`.
 Turning the tags on for those previews means shipping `docsContentSecurityPolicy({ analytics: true })` in `vercel.json` (or moving the project to a programmatic `vercel.ts`) once security has signed off on the origins.
 This has no effect on the public site, which the router serves and gates separately, above.
-coder.com's `next.config.js` restates the `/beta-docs` policy (step 5 of the cutover checklist) and must carry the same origins.
+coder.com's `next.config.js` restates the `/beta-docs` policy (step 4 of "Serving through coder.com" below, and the [cutover runbook](https://app.notion.com/p/3f8d579be59281a691f1e6146c2fc1a9), internal, on Notion) and must carry the same origins.
 
 ### The beta banner
 

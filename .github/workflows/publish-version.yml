@@ -77,10 +77,15 @@
 #         passes, and the manifest write goes through — after which every
 #         request 404s, because the router resolves paths under its own
 #         separately configured ROUTER_BASE_PATH. Nothing in this workflow
-#         compares the two values. The `Validate inputs` step below refuses
-#         an empty DOCS_BASE_PATH, which covers the unset case; a non-empty
-#         value that disagrees with the router is caught only by looking at
-#         the site (see the runbook's cutover checklist).
+#         compares DOCS_BASE_PATH with the router's. The `Validate inputs`
+#         step below refuses an empty DOCS_BASE_PATH, which covers the unset
+#         case; a non-empty value that disagrees with the router is caught
+#         only by looking at the site (see the cutover runbook,
+#         https://app.notion.com/p/3f8d579be59281a691f1e6146c2fc1a9).
+#   - vars.DOCS_SITE_URL, the public origin plus base path, is a repository
+#     variable for the same reason. `Validate inputs` refuses it empty, and
+#     the step after the package build refuses it unless its path is
+#     DOCS_BASE_PATH.
 #   - No write-scoped secret may be readable by `build`. Enforced, not just
 #     documented: its first step below fails the run if any of the three is
 #     visible there (see that step for why).
@@ -171,7 +176,7 @@ jobs:
         env:
           REF: ${{ inputs.ref }}
           FORCE: ${{ inputs.force }}
-          DOCS_SITE_URL: https://coder.com/beta-docs
+          DOCS_SITE_URL: ${{ vars.DOCS_SITE_URL }}
         run: node scripts/publish/published.mjs
 
   build:
@@ -192,6 +197,7 @@ jobs:
       dist_digest: ${{ steps.packages.outputs.dist_digest }}
     env:
       DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
+      DOCS_SITE_URL: ${{ vars.DOCS_SITE_URL }}
     steps:
       - name: Refuse to run holding a write-scoped secret
         # The whole security argument for the two-job split is that the job
@@ -232,6 +238,7 @@ jobs:
           # and then 404s behind the router's own base path. See the header
           # above and apps/docs/README.md, "GitHub environment docs-publish".
           [[ -n "${DOCS_BASE_PATH:-}" ]] || { echo "vars.DOCS_BASE_PATH is empty; set it as a repository variable (see apps/docs/README.md, \"GitHub environment docs-publish\")" >&2; exit 1; }
+          [[ -n "${DOCS_SITE_URL:-}" ]] || { echo "vars.DOCS_SITE_URL is empty; set it as a repository variable (see apps/docs/README.md, \"GitHub environment docs-publish\")" >&2; exit 1; }
           [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ref must be main, release/X.Y, or vX.Y.Z" >&2; exit 1; }
           case "$RUNNER" in
             ubuntu-latest|depot-ubuntu-22.04-4) ;;
@@ -304,6 +311,10 @@ jobs:
           echo "dist_digest=$digest" >> "$GITHUB_OUTPUT"
           echo "packages/*/dist digest $digest"
 
+      - name: Check the site URL agrees with the base path
+        working-directory: engine/apps/docs
+        run: pnpm run --silent publish:site-config
+
       - name: Upload the built packages as a workflow artifact
         # Uploaded before the content checkout, so the bytes are the ones the
         # step above hashed; `publish` checks that anyway. Same retention as
@@ -359,10 +370,9 @@ jobs:
           # so unchanged pages stay byte-identical from publish to publish;
           # fresh_build_id mixes this run into it.
           DOCS_BUILD_ID_SALT: ${{ inputs.fresh_build_id && format('{0}-{1}', github.run_id, github.run_attempt) || '' }}
-          # The public site's social cards: its own image generator, and the
-          # origin plus base path its pages are served under.
+          # The public site's social cards come from its own image generator;
+          # the job-level DOCS_SITE_URL gives the origin plus base path.
           DOCS_OG_IMAGE_ENDPOINT: https://coder.com/api/dynamic-og
-          DOCS_SITE_URL: https://coder.com/beta-docs
           # The sidebar footer's link back to the main site. Set only here:
           # a preview or the offline export renders no such link.
           DOCS_HOME_URL: https://coder.com/
@@ -436,6 +446,7 @@ jobs:
       skipped: ${{ steps.existing.outputs.skipped || 'false' }}
     env:
       DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
+      DOCS_SITE_URL: ${{ vars.DOCS_SITE_URL }}
       VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
       DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
     steps:
@@ -701,9 +712,6 @@ jobs:
         if: steps.existing.outputs.skipped != 'true'
         id: smoke
         working-directory: engine/apps/docs
-        env:
-          DOCS_SITE_URL: https://coder.com/beta-docs
-          DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
         run: |
           set -euo pipefail
           pnpm run --silent publish:smoke -- --plan "$RUNNER_TEMP/plan.json" --index "$RUNNER_TEMP/artifact/archive/_publish.json" --site-url "$DOCS_SITE_URL" --base-path "$DOCS_BASE_PATH"

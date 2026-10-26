@@ -178,14 +178,14 @@ It does admit `img`, `video`, `source`, and `track` with a protocol-checked `htt
 Naming a `default-src` is the cheaper half of the hardening path below and does not depend on the hashes.
 
 The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
-coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and the cutover checklist in `apps/docs/README.md` names both.
+coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and "Serving through coder.com" in `apps/docs/README.md` names both.
 The same replacement applies to the router's other headers: coder.com's catch-all rule sets its own `Permissions-Policy` (camera, microphone, and geolocation only) and `X-Frame-Options: SAMEORIGIN`, so readers on `/beta-docs` get coder.com's values, while `Cross-Origin-Opener-Policy`, which coder.com does not set, passes through from the router.
 The two copies have drifted apart before, so `apps/router/scripts/headers-check.mjs` checks production weekly from the `security` workflow, and on demand from its Run workflow button.
-It fetches the home page, a deeper page, a corpus SVG, a Markdown twin, and `llms.txt` from `https://coder.com/beta-docs`, and compares each response with what the router's own `responseHeadersFor` returns for that key, with the content type the publish step gives it.
+It fetches the home page, a deeper page, a corpus SVG, a Markdown twin, and `llms.txt` from the public site, `vars.DOCS_SITE_URL` (`https://coder.com/beta-docs` today), and compares each response with what the router's own `responseHeadersFor` returns for that key, with the content type the publish step gives it.
 Policies are compared as directive sets rather than strings, and coder.com may add origins to `frame-ancestors` but may not drop any the router names.
 A scheduled failure opens or updates an issue labelled `security-header-drift`, and the next passing run closes it.
 The check is kept out of the publish smoke tests on purpose, because a failure there rolls back a good publish for what is a coder.com problem.
-Run it locally with `pnpm --filter @coder/docs-router headers:check` after building the packages; `HEADERS_CHECK_BASE_URL` points it at another host.
+Run it locally with `pnpm --filter @coder/docs-router headers:check` after building the packages, with `DOCS_SITE_URL` and `DOCS_BASE_PATH` set; it refuses a site URL whose path is not the base path.
 
 With `DOCS_ANALYTICS` on (coder.com's consent manager and tag manager, `apps/docs/README.md` "Analytics"), `script-src` also names Osano, Google Tag Manager, and the vendors its container injects, as `docsContentSecurityPolicy({ analytics: true })` in `@coder/docs-config` builds it; every other directive is unchanged.
 Each vendor is named by origin except jsDelivr, a public CDN for any npm package, which is named only by the one package directory its tag loads (`https://cdn.jsdelivr.net/npm/hockeystack@latest/`).
