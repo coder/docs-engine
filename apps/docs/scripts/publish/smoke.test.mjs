@@ -77,6 +77,57 @@ test("smokeTargets asks for the version root, its bare form, and one bare page (
   );
 });
 
+test("smokeTargets requests pages from the serve URL and still checks the sitemap against the site URL", () => {
+  const plan = { kind: "line", id: "0.2", ref: "release/0.2", root: true };
+  const targets = smokeTargets({
+    plan,
+    basePath: "/docs",
+    siteUrl: "https://coder.com/docs",
+    serveUrl: "https://docs-router.coderite.app/docs",
+    index: { files: [{ path: "docs/index.html" }, { path: "docs/admin/index.html" }] },
+  });
+  assert.deepEqual(
+    targets.map((t) => t.url),
+    [
+      "https://docs-router.coderite.app/docs/",
+      "https://docs-router.coderite.app/docs/sitemap.xml",
+      "https://docs-router.coderite.app/docs/admin",
+    ],
+  );
+  const sitemap = targets.find((t) => t.label === "sitemap");
+  const listing = (loc) =>
+    `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${loc}</loc></url></urlset>`;
+  assert.equal(sitemap.validate(listing("https://coder.com/docs/admin/")), true);
+  assert.equal(sitemap.validate(listing("https://docs-router.coderite.app/docs/admin/")), false);
+});
+
+test("smokeTargets refuses a serve URL whose path is not the base path", () => {
+  const args = {
+    plan: line,
+    basePath: "/docs",
+    siteUrl: "https://coder.com/docs",
+    index,
+  };
+  // A smoke URL meant for the other site, or one missing its base path, fails the publish.
+  assert.throws(
+    () => smokeTargets({ ...args, serveUrl: "https://coder-docs-router.coderite.app/beta-docs" }),
+    /DOCS_SMOKE_URL.*does not match DOCS_BASE_PATH \/docs/,
+  );
+  assert.throws(
+    () => smokeTargets({ ...args, serveUrl: "https://docs-router.coderite.app" }),
+    /DOCS_SMOKE_URL/,
+  );
+  assert.throws(
+    () => smokeTargets({ ...args, serveUrl: "http://docs-router.coderite.app/docs" }),
+    /DOCS_SMOKE_URL/,
+  );
+  // An empty serve URL means the site URL.
+  assert.deepEqual(
+    smokeTargets({ ...args, serveUrl: "" }).map((t) => t.url),
+    smokeTargets(args).map((t) => t.url),
+  );
+});
+
 function fakeFetch(script) {
   let call = 0;
   const seen = [];

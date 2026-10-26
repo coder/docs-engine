@@ -19,17 +19,17 @@ test("a tag listed in /versions.json is reported as already published", async ()
   const fetch = serve(document);
   const result = await checkTagPublished({
     ref: "v2.37.3",
-    siteUrl: "https://coder.com/beta-docs/",
+    routerUrl: "https://coder-docs-router-docs.coderite.app/docs/",
     fetch,
   });
   assert.deepEqual(result, { skipped: true, id: "2.37.3" });
-  assert.equal(serve.lastUrl, "https://coder.com/beta-docs/versions.json");
+  assert.equal(serve.lastUrl, "https://coder-docs-router-docs.coderite.app/docs/versions.json");
 });
 
 test("a tag missing from /versions.json is not skipped", async () => {
   const result = await checkTagPublished({
     ref: "v2.37.4",
-    siteUrl: "https://coder.com/beta-docs",
+    routerUrl: "https://coder.com/beta-docs",
     fetch: serve(document),
   });
   assert.deepEqual(result, { skipped: false, id: "2.37.4" });
@@ -39,7 +39,7 @@ const neverFetch = async () => assert.fail("must not fetch");
 
 test("main and release lines are never skipped and never fetch", async () => {
   for (const ref of ["main", "release/2.37"]) {
-    assert.deepEqual(await checkTagPublished({ ref, siteUrl: "https://x", fetch: neverFetch }), {
+    assert.deepEqual(await checkTagPublished({ ref, routerUrl: "https://x", fetch: neverFetch }), {
       skipped: false,
     });
   }
@@ -50,7 +50,7 @@ test("force never skips and never fetches", async () => {
     await checkTagPublished({
       ref: "v2.37.3",
       force: true,
-      siteUrl: "https://x",
+      routerUrl: "https://x",
       fetch: neverFetch,
     }),
     { skipped: false, id: "2.37.3" },
@@ -69,7 +69,7 @@ test("an unreadable document falls through to the build instead of skipping", as
   for (const fetch of cases) {
     const result = await checkTagPublished({
       ref: "v2.37.3",
-      siteUrl: "https://coder.com/beta-docs",
+      routerUrl: "https://coder.com/beta-docs",
       fetch,
     });
     assert.equal(result.skipped, false);
