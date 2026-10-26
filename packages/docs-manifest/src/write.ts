@@ -1,6 +1,7 @@
 import { BANNER_KEY, MANIFEST_KEY_PATTERN, parseBannerItem, parseManifestItems } from "./items.js";
 
 const API_ROOT = "https://api.vercel.com/v1/global-config";
+const CONFIG_ID_PATTERN = /^ecfg_[A-Za-z0-9]+$/;
 const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 
 export interface ManifestWrite {
@@ -30,6 +31,13 @@ export class GlobalConfigError extends Error {
     this.name = "GlobalConfigError";
     this.status = status;
   }
+}
+
+function itemsUrl(target: { configId: string; teamId: string }): string {
+  if (!CONFIG_ID_PATTERN.test(target.configId)) {
+    throw new Error(`configId must match ${CONFIG_ID_PATTERN}`);
+  }
+  return `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`;
 }
 
 /**
@@ -99,15 +107,11 @@ export async function writeManifestItems(
     if (write.key === BANNER_KEY) parseBannerItem(write.value);
   }
   const body = JSON.stringify(buildItemsPatch(writes));
-  await request(
-    target,
-    `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body,
-    },
-  );
+  await request(target, itemsUrl(target), {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body,
+  });
 }
 
 /**
@@ -140,13 +144,9 @@ export function itemsToRecord(items: unknown): Record<string, unknown> {
 export async function readManifestItems(
   target: GlobalConfigTarget,
 ): Promise<Record<string, unknown>> {
-  const items = await request(
-    target,
-    `${API_ROOT}/${target.configId}/items?teamId=${encodeURIComponent(target.teamId)}`,
-    {
-      method: "GET",
-    },
-  );
+  const items = await request(target, itemsUrl(target), {
+    method: "GET",
+  });
   return itemsToRecord(items);
 }
 

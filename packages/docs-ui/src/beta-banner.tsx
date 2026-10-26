@@ -1,5 +1,6 @@
 "use client";
 
+import { isSafeBannerBase } from "@coder/docs-manifest/safe-urls";
 import { X } from "@phosphor-icons/react/ssr";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type VersionsDocumentBanner, useVersionsDocument } from "./versions-document-client.js";
@@ -105,41 +106,8 @@ export function betaBannerLinkLabel(
   return lead ? `${lead} ${text}` : text;
 }
 
-/**
- * A `legacyBase` this component may safely turn into a link. It guarantees
- * exactly this and no more: the string parses as an absolute URL, its scheme
- * is `https:`, its host is non-empty, it carries no query and no fragment
- * (checked on the raw string too, since `new URL` reports an empty `search`
- * for a bare trailing `?`), no trailing slash, no empty path segment (`//`)
- * after the scheme, and no surrounding whitespace (which `new URL` would trim
- * away silently, masking what the raw value said). Those last three are the
- * shapes `betaBannerHref` would otherwise concatenate a page path onto.
- *
- * It is not a lexical sanitizer: it does not reject control characters or any
- * other character a URL parser accepts, and it pins the scheme and the shape,
- * never the host — a hostile manifest can at most point the link at another
- * https origin, which is the bound the whole guard rests on.
- *
- * The manifest schema enforces the same shape at write time
- * (`packages/docs-manifest/src/items.ts`), but that is a property of one
- * producer, not of the value this component receives over the wire — mirrors
- * `mdx.tsx`'s stance that every href docs-ui renders is checked where it is
- * used, not trusted from its source.
- */
-export function isSafeLegacyBase(base: string): boolean {
-  if (base !== base.trim() || base.endsWith("/")) return false;
-  if (base.includes("?") || base.includes("#")) return false;
-  if (base.includes("//", base.indexOf("://") + 3)) return false;
-  let url: URL;
-  try {
-    url = new URL(base);
-  } catch {
-    return false;
-  }
-  return (
-    url.protocol === "https:" && url.hostname.length > 0 && url.search === "" && url.hash === ""
-  );
-}
+/** A `legacyBase` this component may turn into a link: the manifest schema's own check, applied again where the value is used. */
+export const isSafeLegacyBase = isSafeBannerBase;
 
 /** A release line `X.Y` or a tag `X.Y.Z`; the only ids the legacy site has pages for. */
 const RELEASE_ID = /^\d+\.\d+(\.\d+)?$/;

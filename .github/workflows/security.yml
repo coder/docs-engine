@@ -172,9 +172,10 @@ jobs:
           retention-days: 30
 
       # See the header comment: the upload is an explicit opt-in, skipped
-      # until vars.CODE_SCANNING_ENABLED is set to "true".
+      # until vars.CODE_SCANNING_ENABLED is set to "true", and for fork pull
+      # requests, whose read-only token cannot upload.
       - name: Upload OSV-Scanner scan results to GitHub Security tab
-        if: ${{ always() && hashFiles('osv-results.sarif') != '' && vars.CODE_SCANNING_ENABLED == 'true' }}
+        if: ${{ always() && hashFiles('osv-results.sarif') != '' && vars.CODE_SCANNING_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
         with:
           sarif_file: osv-results.sarif

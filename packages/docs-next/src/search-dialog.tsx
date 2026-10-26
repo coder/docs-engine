@@ -10,7 +10,6 @@ import {
   SearchDialogIcon,
   SearchDialogInput,
   SearchDialogList,
-  SearchDialogListItem,
   SearchDialogOverlay,
   type SearchItemType,
   useSearchList,
@@ -28,6 +27,7 @@ import {
   useState,
 } from "react";
 import { focusAfterNavigation, returnFocusTo } from "./return-focus.js";
+import { SearchResultItem } from "./search-markdown.js";
 
 const ActiveOptionContext = createContext<(id: string | null) => void>(() => {});
 
@@ -42,7 +42,7 @@ function SearchOption({ item, onClick }: { item: SearchItemType; onClick: () => 
     return () => setActiveOption(null);
   }, [selected, id, setActiveOption]);
   return (
-    <SearchDialogListItem
+    <SearchResultItem
       item={item}
       onClick={onClick}
       id={id}

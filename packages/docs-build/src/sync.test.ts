@@ -514,6 +514,19 @@ test("strict mode reports a conditional-content marker that will not gate", asyn
   );
 });
 
+test('a tab set opened with class="tab" is reported at its source line without failing the sync', async () => {
+  const typo = source();
+  // Shape of coder/coder docs/user-guides/workspace-access/remote-desktops.md: frontmatter and
+  // an H1 the sync drops, then an inner tab set opened with `class="tab"`.
+  typo.files[2] = {
+    path: "admin/users.md",
+    content:
+      '---\ndescription: Users\n---\n\n# Managing users\n\n<div class="tabs">\n\n### Linux\n\n<div class="tab">\n\n#### CLI\n\nBody.\n\n</div>\n\n</div>\n',
+  };
+  const result = await syncDocSource(typo, { contentDir, publicDir, strict: true });
+  assert.deepEqual(result.issues.tabClassTypos, [{ source: "admin/users.md", line: 11 }]);
+});
+
 test("a well-formed gate syncs unchanged, markers and all", async () => {
   const ok = source();
   ok.files[2] = {

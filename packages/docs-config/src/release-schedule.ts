@@ -222,6 +222,20 @@ const MAX_PAGES = 10;
 const LOOKBACK_DAYS = ESR_SUPPORT_DAYS + 35;
 
 /**
+ * What a 403 or 429 needs to be diagnosed: whether the request carried a
+ * token, and the rate limit headers GitHub sent. Never the token itself.
+ */
+function refusalDetail(response: Response, authenticated: boolean): string {
+  if (response.status !== 403 && response.status !== 429) return "";
+  const parts = [authenticated ? "authenticated request" : "anonymous request"];
+  for (const name of ["x-ratelimit-remaining", "x-ratelimit-reset"]) {
+    const value = response.headers.get(name);
+    if (value !== null) parts.push(`${name}=${value}`);
+  }
+  return ` (${parts.join("; ")})`;
+}
+
+/**
  * Fetch the schedule from the GitHub REST API: the releases, the latest
  * release, and the ESR list on the default branch. Throws on any failed
  * request or malformed answer; the caller decides whether to fall back.
@@ -242,7 +256,9 @@ export async function fetchReleaseSchedule(
     if (options.token) headers.authorization = `Bearer ${options.token}`;
     const response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
-      throw new Error(`@coder/docs-config: GET ${url} answered ${response.status}`);
+      throw new Error(
+        `@coder/docs-config: GET ${url} answered ${response.status}${refusalDetail(response, Boolean(options.token))}`,
+      );
     }
     return response;
   };

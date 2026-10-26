@@ -20,10 +20,12 @@
     "test:e2e": "pnpm run test:e2e:stitch && pnpm run test:e2e:single",
     "test:e2e:stitch": "node --test scripts/stitch-parity.e2e.mjs",
     "test:e2e:single": "node --import tsx scripts/single-version.e2e.mjs",
+    "test:e2e:anchors": "node scripts/user-content-anchors.e2e.mjs",
     "lint": "oxlint . && oxfmt --check .",
     "perf:probe": "node scripts/perf-probe.mjs",
     "a11y:axe": "node scripts/a11y-axe.mjs",
     "a11y:keyboard": "node scripts/a11y-keyboard.mjs",
+    "a11y:live": "node scripts/a11y-live.mjs",
     "parity:urls": "node --import tsx scripts/url-parity.mjs --out out",
     "parity:urls:live": "node --import tsx scripts/url-parity.mjs --live https://coder.com/beta-docs",
     "publish:plan": "node --import tsx scripts/publish/plan.mjs",
@@ -35,6 +37,7 @@
     "publish:reconcile": "node --import tsx scripts/publish/reconcile.mjs",
     "publish:smoke": "node --import tsx scripts/publish/smoke.mjs",
     "publish:rollback": "node --import tsx scripts/publish/rollback.mjs",
+    "publish:release-schedule": "node --import tsx scripts/publish/release-schedule.mjs",
     "publish:site-config": "node --import tsx scripts/publish/site-config.mjs"
   },
   "dependencies": {
@@ -62,6 +65,7 @@
     "@types/node": "^22",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vercel/routing-utils": "6.6.0",
     "axe-core": "4.13.0",
     "jsdom": "25.0.1",
     "playwright": "1.63.0",

@@ -111,3 +111,41 @@ export function parseVersionSegment(
   else if (beta) parsed = { version: { kind: versionKind(beta), id: beta }, canonical: false };
   return parsed && known(manifest, parsed.version) ? parsed : null;
 }
+
+/** Whether a decoded first segment names version `id`, in its canonical or beta's old `@<id>` form. */
+export function segmentNamesVersion(segment: string, id: string): boolean {
+  return segment === versionSegment(id) || segment === `${VERSION_SIGIL}${id}`;
+}
+
+const CLASSIC_LINE_SEGMENT = /^@v(\d+\.\d+)$/;
+const CLASSIC_RELEASE_SEGMENT = /^@release%2[Ff](\d+\.\d+)$/;
+const CLASSIC_RELEASE_BRANCH = "@release";
+
+export interface ClassicVersionPrefix {
+  /** The line the prefix names. */
+  id: string;
+  /** How many path segments the prefix spans: two for `@release/<line>`, else one. */
+  length: number;
+}
+
+/**
+ * The line a classic-only version prefix names, read from raw (undecoded) path
+ * segments: `@v<line>`, `@release%2F<line>`, or `@release` then `<line>`.
+ * Null when the segments are no such prefix or the manifest lacks the line.
+ */
+export function parseClassicVersionPrefix(
+  segments: readonly string[],
+  manifest: Manifest,
+): ClassicVersionPrefix | null {
+  const [first = "", second = ""] = segments;
+  const single = (CLASSIC_LINE_SEGMENT.exec(first) ?? CLASSIC_RELEASE_SEGMENT.exec(first))?.[1];
+  if (single) return knownLine({ id: single, length: 1 }, manifest);
+  if (first === CLASSIC_RELEASE_BRANCH && LINE_ID_PATTERN.test(second)) {
+    return knownLine({ id: second, length: 2 }, manifest);
+  }
+  return null;
+}
+
+function knownLine(prefix: ClassicVersionPrefix, manifest: Manifest): ClassicVersionPrefix | null {
+  return manifest.lines.has(prefix.id) ? prefix : null;
+}

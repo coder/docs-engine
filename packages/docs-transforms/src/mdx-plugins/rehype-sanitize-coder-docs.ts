@@ -33,6 +33,7 @@
 // deleted.
 
 import { randomUUID } from "node:crypto";
+import { USER_CONTENT_PREFIX } from "@coder/docs-config";
 import { type Schema, defaultSchema, sanitize } from "hast-util-sanitize";
 
 /** The slice of a hast node the plugins in this module read and rewrite. */
@@ -113,6 +114,7 @@ export const coderSanitizeSchema: Schema = {
   // pair does not, so leaving it out of `clobber` is the safe default until
   // it does.
   clobber: ["id", "name"],
+  clobberPrefix: USER_CONTENT_PREFIX,
   tagNames: [...(defaultSchema.tagNames ?? []), "video", "track"],
   attributes: {
     ...defaultSchema.attributes,
@@ -590,7 +592,7 @@ function rewriteDanglingFragmentLinks(
 // `mdx-config.ts`.
 export function rehypeRestoreTrustedIds() {
   return (tree: HastNode, file: VFileLike): void => {
-    const prefix = coderSanitizeSchema.clobberPrefix ?? "user-content-";
+    const prefix = USER_CONTENT_PREFIX;
 
     // Collected BEFORE restoring, while trusted ids/names are still hidden —
     // see collectRawTargets.
