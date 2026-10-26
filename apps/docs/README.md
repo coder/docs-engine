@@ -393,8 +393,10 @@ To check a publish, compare a page's `<lastmod>` with `git log -1 --format=%cI -
 There is no fallback to the build time: a build date on every entry would tell crawlers that every page changed on every publish, and they learn to ignore the field.
 
 The engine serves no `robots.txt`, because robots rules apply per host and coder.com owns its root.
-coder.com's `public/robots.txt` lists the classic renderer's `https://coder.com/docs-sitemap.xml`, which the cutover retires, so the cutover replaces that line with `Sitemap: https://coder.com/docs/sitemap.xml`.
+The cutover adds `Sitemap: https://coder.com/docs/sitemap.xml` to coder.com's `public/robots.txt` and keeps `Sitemap: https://coder.com/docs-sitemap.xml`, which then lists only the code-server docs that coder.com still serves.
 coder.com's own `sitemap.xml` also lists the docs pages, read from the classic renderer by `scripts/generate-sitemap.ts`, so the cutover drops them from it rather than keep a second list that goes stale.
+robots.txt must not disallow `/beta-docs`, whose 301s crawlers need to follow, or the version paths (`/docs/vX.Y`, `/docs/@vX.Y.Z`, `/docs/@main`), whose `noindex` a crawler only sees if it may fetch the page.
+Nor may it block what renders a page: `/docs/_next/`, the `.txt` payloads, `/docs/api/search`, the Markdown twins and images.
 
 ### The link back to the main site
 
