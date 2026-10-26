@@ -183,7 +183,7 @@ test("the copy of a combined OS tab gives its headings their own ids", async () 
   );
   assert.ok(macOS);
   const [panel] = refs(macOS, "aria-controls");
-  const heading = panel?.querySelector("h4");
+  const heading = panel?.querySelector("h3");
   assert.equal(heading?.id, "download-the-binary-macos");
 });
 
