@@ -42,6 +42,8 @@ jobs:
         run: pnpm --filter @coder/offlinedocs csp:check
       - name: Annotations check (apps/offlinedocs)
         run: pnpm --filter @coder/offlinedocs annotations:check
+      - name: Analytics check (apps/offlinedocs)
+        run: pnpm --filter @coder/offlinedocs analytics:check
       - name: CSP check (apps/docs)
         run: pnpm --filter @coder/docs-site csp:check
       - name: URL and anchor parity (apps/docs)
