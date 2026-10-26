@@ -44,9 +44,10 @@ These are Nick's, recorded here so the design can be checked against them.
    There is no separate redirect PR, no "moved" banner, no `noindex` switch for `/beta-docs` and no waiting period before the beta site is retired.
 3. **PR previews first.**
    coder/coder#30698 (PR previews on `*.docs-preview.cdr.dev`) merges before #1149, so coder/coder's preview links never depend on the classic renderer's `coder.com/docs/@<branch>`.
-4. **The new router's name is open.**
-   This document writes `<new-router>` for the new router's Vercel project and `<new-router>.coderite.app` for its production host; the proposed value is `coder-docs-router-docs`.
-   The engine code holds the host in one constant in the site table.
+4. **No new router project: `coder-docs` becomes the `/docs` router.**
+   The existing `coder-docs` Vercel project is repointed at `apps/router` with `ROUTER_BASE_PATH=/docs`, its own new Global Config and Blob stores, and analytics on; its production domain is `coder-docs.coderite.app`.
+   `coder-docs-router` keeps serving `/beta-docs` until go-live and is deleted once #1149's `/beta-docs` 301s are live.
+   The end state is two projects: `coder-docs` (production is the router; previews behind Vercel login) and `coder-docs-pr-preview` (public coder/coder PR previews).
 5. **Split smoke URL.**
    The publish smoke check requests pages from `DOCS_SMOKE_URL` when it is set and from the site URL otherwise, while sitemap entries are still checked against the site URL; the tag-skip check reads `versions.json` from the site's router URL.
    Both exist because `/docs` has to be published and smoke tested on the router host while `coder.com/docs` is still the classic site.
@@ -64,7 +65,7 @@ These are Nick's, recorded here so the design can be checked against them.
      today: /beta-docs/* rewrite                 after #1149: /docs/* rewrite
      after #1149: 301 to /docs/*                          │
               │                                           │
-      coder-docs-router                              <new-router>             (new)
+      coder-docs-router                              coder-docs           (repointed)
       ROUTER_BASE_PATH=/beta-docs                    ROUTER_BASE_PATH=/docs
                                                      DOCS_ANALYTICS=1
           │            │                              │             │
@@ -91,30 +92,26 @@ These are Nick's, recorded here so the design can be checked against them.
 
 ### New
 
-- A second set of hosted resources: one Vercel project, one Global Config store, two Blob stores, one GitHub environment.
+- A second set of hosted resources: one Global Config store, two Blob stores and one GitHub environment, plus the existing `coder-docs` project repointed as the second router.
 - A checked-in site table, `apps/docs/scripts/publish/sites.mjs`, as the one place a site's base path, public URL, router URL, environment and analytics flag live.
 - One repository variable, `DOCS_PUBLISH_SITE`, naming the active site.
 - A smoke URL separate from the canonical site URL, so the `/docs` site can be smoke tested on its router's own host before coder.com sends any traffic to it.
 
-## Why a second router deployment
+## `coder-docs` becomes the `/docs` router
 
 One router deployment has one `ROUTER_BASE_PATH`, one manifest connection (`DOCS_VERSIONS_GLOBAL_CONFIG`) and one connected archive store, and its static redirects are compiled against that base path at build time.
-`/beta-docs` has to keep serving from its own manifest and archive while `/docs` is backfilled for hours, so the `/docs` site needs a router of its own until the switch.
-A second Vercel project from the same `apps/router` code is configuration only: about an hour of admin setup and no router code change.
+`/beta-docs` has to keep serving from `coder-docs-router` while `/docs` is backfilled for hours, so `/docs` needs a second router deployment until the switch.
+Rather than create a project, the existing `coder-docs` project takes that role: its root directory moves from `apps/docs` to `apps/router`, its production deployment becomes the `/docs` router on `coder-docs.coderite.app`, and it gets the `docs` site's own Global Config and Blob store connections and `DOCS_ANALYTICS=1`.
+`coder-docs` stopped serving the public site when the archive replaced the stitched deployment, and today only builds docs-engine PR previews, so repointing it changes nothing a reader reaches.
+Deployment Protection moves to "Standard protection", so the production domain is public and every preview stays behind Vercel login, as on `coder-docs-router`.
+Once #1149's `/beta-docs` 301s are live, `coder-docs-router` has nothing left to serve and is deleted, leaving two projects: `coder-docs` (the router in production, protected previews) and `coder-docs-pr-preview` (public coder/coder PR previews).
 
-The alternative is the existing `coder-docs-router` serving both base paths from two manifests.
-That is a code change in the shared production router:
+## Docs-site previews move to GitHub Actions
 
-- a list of base paths instead of one, with the site chosen per request before matching;
-- a manifest reader per site, from two Global Config connections;
-- an archive read per site, from two private Blob stores, where today the one connected store is reached implicitly through OIDC;
-- static redirects compiled once per base path;
-- the analytics Content Security Policy chosen per site, since `/beta-docs` stays off and `/docs` is on;
-- tests for every one of those, and a router smoke test per base path.
-
-Honest estimate: 2 to 3 engineering days plus a day of review, and every step of it is deployed to the router that serves `/beta-docs` in production today, so a mistake is visible to readers.
-It saves one Vercel project and its environment variables, and nothing else: the second Global Config store, the second archive and the second GitHub environment are needed either way, because the two sites' archives differ byte for byte.
-After the switch `/beta-docs` is a coder.com 301, so the beta router has nothing left to serve and the second deployment becomes the only one.
+Today `coder-docs` builds a preview of `apps/docs` for every docs-engine branch through Vercel's git integration.
+Once its root directory is `apps/router`, its git builds are router builds, so docs-engine's docs-site previews move off Vercel's git builds to the GitHub Actions workflow `.github/workflows/docs-pr-preview.yml`, which builds them in Actions and deploys them prebuilt to `coder-docs` as protected previews.
+That change is being built separately and is not part of this design's engine PR.
+It has to merge before `coder-docs`'s root directory changes (step 2 of the sequence), or docs-engine PRs go without docs-site previews in between.
 
 ## Per-site configuration
 
@@ -123,15 +120,15 @@ After the switch `/beta-docs` is a coder.com 301, so the beta router has nothing
 | Site id                        | `beta`                                             | `docs`                                                                        | `sites.mjs`                                |
 | `DOCS_BASE_PATH` (build)       | `/beta-docs`                                       | `/docs`                                                                       | `sites.mjs`                                |
 | `DOCS_SITE_URL` (build)        | `https://coder.com/beta-docs`                      | `https://coder.com/docs`                                                      | `sites.mjs`                                |
-| Router URL (tag-skip check)    | `https://coder-docs-router.coderite.app/beta-docs` | `https://<new-router>.coderite.app/docs`                                      | `sites.mjs`                                |
+| Router URL (tag-skip check)    | `https://coder-docs-router.coderite.app/beta-docs` | `https://coder-docs.coderite.app/docs`                                        | `sites.mjs`                                |
 | Smoke URL                      | the site URL                                       | router URL until the switch, then the site URL                                | `DOCS_SMOKE_URL` environment variable      |
 | GitHub environment             | `docs-publish`                                     | `docs-publish-docs`                                                           | `sites.mjs`                                |
 | Analytics in the build         | off                                                | on                                                                            | `sites.mjs` (`analytics`)                  |
 | Global Config store            | `docs-versions`                                    | `docs-versions-docs`                                                          | environment variable                       |
 | Archive Blob store (private)   | `docs-versions-archive`                            | `docs-versions-archive-docs`                                                  | environment secret, project connection     |
 | Mirror Blob store (public)     | `docs-versions-mirror`                             | `docs-versions-mirror-docs`                                                   | environment secret                         |
-| Vercel project                 | `coder-docs-router`                                | `<new-router>`                                                                | Vercel                                     |
-| Router production domain       | `coder-docs-router.coderite.app`                   | `<new-router>.coderite.app`                                                   | Vercel                                     |
+| Vercel project                 | `coder-docs-router` (deleted after go-live)        | `coder-docs`, root directory `apps/router`                                    | Vercel                                     |
+| Router production domain       | `coder-docs-router.coderite.app`                   | `coder-docs.coderite.app`                                                     | Vercel                                     |
 | `ROUTER_BASE_PATH`             | `/beta-docs`                                       | `/docs`                                                                       | Vercel project environment                 |
 | `DOCS_ANALYTICS` on the router | unset                                              | `1`                                                                           | Vercel project environment                 |
 | Sitemap                        | emitted by the mainline, not listed anywhere       | emitted by the mainline, listed in coder.com's `robots.txt` by #1149          | build (`DOCS_SITE_URL`), coder.com         |
@@ -202,7 +199,7 @@ The publish workflow stops reading the repository variables `DOCS_BASE_PATH` and
 
 ### 6. coder/coder.com#1149 (revised, about 30 lines changed there)
 
-- The `/docs` rewrite destination becomes `https://<new-router>.coderite.app/docs`, not the beta router.
+- The `/docs` rewrite destination becomes `https://coder-docs.coderite.app/docs`, not the beta router.
 - `/beta-docs` and `/beta-docs/:path*` 301 to `/docs` and `/docs/:path*`, keeping the version prefix and trailing slash, placed after `redirects.json`; the `/beta-docs` rewrites go.
 - The `/docs` page CSP carries the analytics origins from `docsContentSecurityPolicy({ analytics: true })` in `@coder/docs-config`, since coder.com's rule replaces the router's header.
 
@@ -233,32 +230,9 @@ That fits in a week: merge and set up on day one, backfill overnight, smoke and 
 
 ## Admin and setup (Nick, or a repository admin where noted)
 
-Run these once, after the engine PR has merged and before step 3 of the sequence.
+Run these once, after the engine PR and the `docs-pr-preview.yml` change have merged and before step 3 of the sequence.
 `codercom` is the Vercel team slug; `team_...` stands for its id.
-Replace `<new-router>` with the chosen project name everywhere, and in the `DOCS_ROUTER_HOST` constant in `sites.mjs` if it is not `coder-docs-router-docs`.
-
-### Vercel: the router project
-
-```sh
-vercel project add <new-router> --scope codercom
-```
-
-Then in the dashboard for `<new-router>`:
-
-1. Settings → General: Root Directory `apps/router`, Framework Preset Next.js, connected to `coder/docs-engine`, production branch `main`.
-2. Settings → Deployment Protection: Vercel Authentication on "Standard protection", so only the production domain is public, as on `coder-docs-router`.
-3. Domains: add `<new-router>.coderite.app` (`vercel domains add <new-router>.coderite.app <new-router> --scope codercom`).
-
-Environment variables, from a directory linked to the project (`vercel link --project <new-router> --scope codercom`):
-
-```sh
-printf '/docs' | vercel env add ROUTER_BASE_PATH production --scope codercom
-printf '/docs' | vercel env add ROUTER_BASE_PATH preview --scope codercom
-printf '1' | vercel env add DOCS_ANALYTICS production --scope codercom
-vercel env add DOCS_GITHUB_TOKEN production --scope codercom   # optional, same read-only token as the beta router
-```
-
-Then redeploy it (`vercel deploy --prod` from `apps/router` in the linked directory, or a push to `main`).
+No Vercel project is created: `coder-docs` is reconfigured.
 
 ### Vercel: the stores
 
@@ -273,12 +247,33 @@ In the dashboard (Storage → Create Database → Blob), create `docs-versions-a
 
 Connections:
 
-1. Connect `docs-versions-docs` to `<new-router>` with the variable name `DOCS_VERSIONS_GLOBAL_CONFIG`, all environments.
-2. Connect `docs-versions-archive-docs` to `<new-router>`, all environments, without a token variable (the router reads through OIDC).
+1. Connect `docs-versions-docs` to `coder-docs` with the variable name `DOCS_VERSIONS_GLOBAL_CONFIG`, all environments.
+2. Connect `docs-versions-archive-docs` to `coder-docs`, all environments, without a token variable (the router reads through OIDC).
 3. Connect both new Blob stores to the holder project `docs-publish-tokens` with token variables ticked, then read them with `vercel env pull` from a directory linked to `docs-publish-tokens`.
    Vercel prefixes a second connection's variable, so expect names such as `DOCS_BLOB_READ_WRITE_TOKEN`; the GitHub secrets below keep the names the workflow reads.
 
 Create a new Vercel access token named `docs-publish-docs` for the manifest writes, so the two sites' write tokens can be revoked separately.
+
+### Vercel: repoint `coder-docs` at the router
+
+In the dashboard for `coder-docs`:
+
+1. Settings → Build and Deployment: Root Directory `apps/router` (it is `apps/docs` today), Framework Preset Next.js, production branch `main`.
+2. Settings → Deployment Protection: Vercel Authentication on "Standard protection", so the production domain `coder-docs.coderite.app` is public and every preview stays behind login, as on `coder-docs-router`.
+   It is "All deployments" today.
+3. Resume the project if it is paused.
+
+Environment variables, from a checkout linked to the project (`vercel link --project coder-docs --scope codercom`).
+`vercel env ls --scope codercom` lists what the old `apps/docs` git builds used; remove any of the names below that already exist for that environment first (`vercel env rm <name> <environment> --scope codercom`), and any the router does not read:
+
+```sh
+printf '/docs' | vercel env add ROUTER_BASE_PATH production --scope codercom
+printf '/docs' | vercel env add ROUTER_BASE_PATH preview --scope codercom
+printf '1' | vercel env add DOCS_ANALYTICS production --scope codercom
+vercel env add DOCS_GITHUB_TOKEN production --scope codercom   # optional, same read-only token as the beta router
+```
+
+Then deploy it to production (`vercel deploy --prod --scope codercom` from the linked checkout, or a push to `main` that touches `apps/router`), and confirm `https://coder-docs.coderite.app/docs/versions.json` answers JSON.
 
 ### GitHub: the environment (needs a repository admin)
 
@@ -300,7 +295,7 @@ gh secret set BLOB_READ_WRITE_TOKEN_MIRROR --env docs-publish-docs --repo coder/
 gh secret set DOCS_VERSIONS_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine      # the docs-publish-docs Vercel token
 gh variable set VERCEL_TEAM_ID --env docs-publish-docs --repo coder/docs-engine --body team_...
 gh variable set DOCS_VERSIONS_GLOBAL_CONFIG_ID --env docs-publish-docs --repo coder/docs-engine --body <id from manifest create>
-gh variable set DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine --body https://<new-router>.coderite.app/docs
+gh variable set DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine --body https://coder-docs.coderite.app/docs
 ```
 
 Switching publishing to `/docs` is one repository variable, set at step 3 of the sequence:
@@ -331,9 +326,9 @@ From step 3 to step 7, `/beta-docs` serves whatever it held at step 3.
    With `DOCS_PUBLISH_SITE` unset every publish goes to `beta`, exactly as today.
    Readers: nothing.
    Rollback: revert the PR.
-2. **Stand up the `docs` site** (admin setup above), and deploy `<new-router>`.
-   Readers: nothing.
-   Rollback: delete the new resources, which nothing references yet.
+2. **Stand up the `docs` site** (admin setup above): merge the `docs-pr-preview.yml` change first, then create the stores, repoint `coder-docs` at `apps/router` and deploy it.
+   Readers: nothing; `coder-docs` serves no public path today.
+   Rollback: set `coder-docs`'s root directory back to `apps/docs` and its protection back to "All deployments", and delete the new stores, which nothing public references yet.
 3. **Switch publishing to `/docs`**: set `DOCS_PUBLISH_SITE` to `docs`.
    From now on every coder/coder push, reconciler run and manual publish goes to `/docs` only.
    Readers: `/beta-docs` stops picking up new docs changes; `/docs` is unchanged.
@@ -344,14 +339,14 @@ From step 3 to step 7, `/beta-docs` serves whatever it held at step 3.
    Readers: nothing; the site answers only on its router host.
    Rollback: cancel the runs; the archive and manifest belong to the new site alone.
 5. **Smoke test the router host.**
-   Run `ROUTER_URL=https://<new-router>.coderite.app/docs node apps/router/scripts/smoke.mjs`.
+   Run `ROUTER_URL=https://coder-docs.coderite.app/docs node apps/router/scripts/smoke.mjs`.
    Check by hand: the mainline, `/docs/v2.38/`, an older line, a tag, `/docs/@main/`, a classic `@v` form, an `.md` twin, `llms.txt`, `sitemap.xml`, `versions.json`, search and the Osano banner.
-   Run `url-parity.mjs --live https://<new-router>.coderite.app/docs --repo ../coder` and get every delta fixed or approved.
+   Run `url-parity.mjs --live https://coder-docs.coderite.app/docs --repo ../coder` and get every delta fixed or approved.
    Readers: nothing.
    Rollback: fix and republish; nothing public depends on it.
 6. **PR previews, then the switch on a coder.com preview.**
    coder/coder#30698 merges first.
-   Revise coder/coder.com#1149 as described above; its Vercel preview rewrites `/docs` to the populated new router.
+   Revise coder/coder.com#1149 as described above; its Vercel preview rewrites `/docs` to the populated `coder-docs` router.
    Run its QA there: `/docs/install/`, `/docs/code-server/termux`, a classic redirect, `/docs/llms.txt`, `/docs/install.md`, the Osano banner on a page, and `/beta-docs/install/` answering 301 to `/docs/install/`.
    Compare the `/docs` page CSP in DevTools with `docsContentSecurityPolicy({ analytics: true })`, since `headers-check.mjs` cannot get past the preview's Vercel login.
    Readers: nothing.
@@ -367,15 +362,16 @@ From step 3 to step 7, `/beta-docs` serves whatever it held at step 3.
    ```
 
    Readers: `/docs` is the new engine, and `/beta-docs` links land on it.
-   Rollback: Vercel instant rollback of coder.com to its previous production deployment (seconds), which brings back the classic `/docs` and the beta site at `/beta-docs`, then revert #1149 so the next deploy keeps it; set `DOCS_SMOKE_URL` back to the router URL and the two repository variables back to `/beta-docs`.
+   Rollback: Vercel instant rollback of coder.com to its previous production deployment (seconds), which brings back the classic `/docs` and, while `coder-docs-router` still exists, the beta site at `/beta-docs`; then revert #1149 so the next deploy keeps it; set `DOCS_SMOKE_URL` back to the router URL and the two repository variables back to `/beta-docs`.
    If the rollback lasts more than a day, delete `DOCS_PUBLISH_SITE` too so `/beta-docs` catches up, and set it to `docs` again before retrying.
-8. **Watch**: router logs and runtime errors on `<new-router>`, 404 rates, Search Console coverage, and a live URL-parity run against `https://coder.com/docs`.
+8. **Retire the beta site** once #1149's `/beta-docs` 301s are live: delete the `coder-docs-router` project, `docs-versions`, both beta Blob stores and the `docs-publish` environment.
+   The coder.com 301s stay.
+   Readers: nothing; `/beta-docs` already lands on `/docs`.
+   Rollback: none once deleted.
+   From then on, step 7's rollback restores the classic `/docs` only, and `/beta-docs` fails until the rollback is undone, so delete the beta site once the switch looks healthy, not in the same minute.
+9. **Watch**: router logs and runtime errors on `coder-docs`, 404 rates, Search Console coverage, and a live URL-parity run against `https://coder.com/docs`.
    Readers: as step 7.
    Rollback: as step 7.
-9. **Retire the beta site** once the watch is over and rollback to it is no longer wanted: delete the `coder-docs-router` project, `docs-versions`, both beta Blob stores and the `docs-publish` environment.
-   The coder.com 301s stay.
-   Readers: nothing.
-   Rollback: none once deleted, so it waits until step 7's rollback is no longer needed.
 
 ## Risks
 
@@ -390,11 +386,13 @@ From step 3 to step 7, `/beta-docs` serves whatever it held at step 3.
 - **Tags freeze with the engine they were built with.**
   A launch blocker that lands after step 4 reaches tags only through `republish-lines.yml` with `tags: true`, which rebuilds every tag (hours).
   Step 0 exists to avoid that.
-- **The new router host is public before the switch.**
-  `<new-router>.coderite.app/docs` serves the full site from step 4 on, as `coder-docs-router.coderite.app/beta-docs` does today.
+- **The `/docs` router host is public before the switch.**
+  `coder-docs.coderite.app/docs` serves the full site from step 4 on, as `coder-docs-router.coderite.app/beta-docs` does today.
   Its pages' canonical links name `https://coder.com/docs`, so a crawler that finds it is told where the pages belong; nothing links to it.
 - **Both routers deploy from the same `apps/router` on every push to `main`.**
-  A router change reaches both projects at once; each keeps its own instant rollback.
+  Until `coder-docs-router` is deleted, a router change reaches both projects at once; each keeps its own instant rollback.
+- **`coder-docs` changes role.**
+  Its git builds become router builds the moment its root directory changes, so docs-site previews for docs-engine PRs depend on the `docs-pr-preview.yml` change having merged first, and a stale `apps/docs` variable left on the project is harmless to the router but misleading; step 2 removes them.
 - **coder.com's edge cache after a rollback.**
   coder.com caches proxied docs responses for a minute (`x-vercel-enable-rewrite-caching`); after an instant rollback, readers may see the engine for up to that minute.
 - **The coder.com CSP and the router's analytics list must match.**
@@ -402,7 +400,7 @@ From step 3 to step 7, `/beta-docs` serves whatever it held at step 3.
 
 ## Open questions
 
-1. The new router's project name (`<new-router>`; proposed `coder-docs-router-docs`), and whether the stores and environment keep the `-docs` suffix (`docs-versions-docs`, `docs-versions-archive-docs`, `docs-versions-mirror-docs`, `docs-publish-docs`).
-   "Why a second router deployment" above has the case for a second project at all.
+1. Do the stores and environment keep the `-docs` suffix (`docs-versions-docs`, `docs-versions-archive-docs`, `docs-versions-mirror-docs`, `docs-publish-docs`)?
+   They outlive the beta site's resources, so neutral names are an option.
 2. Does the `docs` site need its own mirror store?
    It is designed in so the two sites share no state (`mirror.mjs` writes one fixed key), but if nothing outside the docs host reads the beta mirror today, the `docs` site could skip the mirror until a consumer needs it; the publish step needs a mirror token either way today.
