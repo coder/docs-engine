@@ -184,3 +184,7 @@ export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output
 5. Deploy the router (push to `main`, or `vercel deploy` from `apps/router`) and run the smoke test with the router's own bypass secret: `ROUTER_URL=... ROUTER_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs`.
 
 coder.com rewrites `/beta-docs` to this project's domain (see `apps/docs/README.md`, "Serving through coder.com").
+
+The `/docs` site is a second deployment of this same app, `coder-docs-router-docs`, with `ROUTER_BASE_PATH=/docs`, `DOCS_ANALYTICS=1`, and its own manifest and archive stores.
+One deployment serves one base path from one manifest and one archive, and `/beta-docs` keeps serving while `/docs` is filled.
+`apps/docs/README.md`, "Standing up the `docs` site", has the commands.
