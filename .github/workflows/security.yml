@@ -208,6 +208,9 @@ jobs:
 
       - name: Check production headers against the router's
         id: check
+        env:
+          # The router's own DOCS_ANALYTICS is expected to match the publisher's.
+          DOCS_ANALYTICS: ${{ vars.DOCS_ANALYTICS }}
         run: pnpm --filter @coder/docs-router headers:check
 
       - name: Report drift on the tracking issue
