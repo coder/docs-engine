@@ -1182,3 +1182,11 @@ test("e2e: an author's [#id] stays text unless it is a sync-shaped step id on a 
     assert.match(collectText(heading), /\[#/, md);
   }
 });
+
+test("e2e: a tab whose label slugs to a Next.js bootstrap global gets a prefixed panel id", async () => {
+  const tree = await renderMd(
+    '<div class="tabs">\n\n## __next_f\n\nOne\n\n## Other\n\nTwo\n\n</div>\n',
+  );
+  const ids = findAll(tree, "Tab").map((tab) => tab.props.id);
+  assert.deepEqual(ids, ["user-content-__next_f", "other"]);
+});

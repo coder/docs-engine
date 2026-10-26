@@ -9,6 +9,7 @@ import {
   setClassicHeadingId,
   visitHeadings,
 } from "./remark-classic-heading-ids.js";
+import { safeHeadingId } from "./remark-safe-heading-ids.js";
 
 // Leading whitespace is tolerated so the same pattern can both detect an opener
 // and strip it from the node value.
@@ -313,7 +314,7 @@ function buildTabs(children: MdastNode[], openIndex: number, ids: Set<string>): 
       // The heading's id moves to the panel, so links to it still land.
       attributes: [
         stringAttribute("value", tab.label),
-        ...(tab.id ? [stringAttribute("id", tab.id)] : []),
+        ...(tab.id ? [stringAttribute("id", safeHeadingId(tab.id))] : []),
       ],
       children: tab.content,
     })),
