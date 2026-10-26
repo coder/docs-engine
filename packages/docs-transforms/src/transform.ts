@@ -293,8 +293,7 @@ export function normalizeFences(content: string): string {
 
 const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 
-// Rewrite Coder "## Step N: Title" headings into Fumadocs' "## Title [step]"
-// form, keeping the classic "#step-n-title" id the prefix gave them.
+// Rewrite "## Step N: Title" to "## Title [#step-n-title] [step]", keeping the classic id.
 export function normalizeStepHeadings(content: string): string {
   const stepHeading = /^(#{1,6})[ \t]+Step[ \t]+\d+:(.*)$/i;
   const slugger = new GithubSlugger();
