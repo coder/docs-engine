@@ -7,8 +7,8 @@ Refer to the package READMEs for per-package detail.
 
 Documentation content lives in [`coder/coder`](https://github.com/coder/coder) under `docs/`.
 This repository is the engine that renders that content: the sync, the remark/rehype transforms, the theme, the UI components, and the Next.js adapter.
-The engine is implemented as seven `@coder/*` packages in a pnpm + Turborepo monorepo.
-The engine holds no content of its own, and because the repository license is still being finalized, nothing here is published to npm yet.
+The engine is implemented as eight `@coder/*` packages in a pnpm + Turborepo monorepo.
+The engine holds no content of its own, and nothing here is published to npm; compiled releases go only to `coder/docs-engine-dist` (see [Public releases](#public-releases-2026-10-08)).
 
 ## Package graph
 
@@ -63,6 +63,7 @@ The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicP
 The multi-version build (`pnpm build`, used locally and checked against the monolithic export by the stitch parity e2e) runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
 Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
 Alongside each version's pages the build emits that version's machine-readable outputs — a per-page Markdown twin at the page's own URL with `.md` in place of the trailing slash, plus `<version base>/llms.txt` and `<version base>/llms-full.txt` — served as plain text with `nosniff`, and every page links to its own twin through a `text/markdown` alternate and fumadocs' Copy Markdown and Open actions (`apps/docs/README.md`, "Markdown twins and llms.txt").
+The mainline build alone also emits `<base path>/sitemap.xml`, listing each mainline page at its canonical URL; the other versions are `noindex` and publish none (`apps/docs/README.md`, "Sitemap").
 Preview deployments build only the latest version and `main`; production builds every listed version.
 
 The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced the stitched deployment: every version is built on its own and published to the archive, and the stitched `coder-docs` deployment is retired.
@@ -70,6 +71,7 @@ The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced
 Every version URL uses the classic site's forms, `v2.38` for a line, `@v2.38.1` for a tag, and `@main`, built by `versionSegment` in `@coder/docs-manifest` for base paths, asset prefixes, links, `llms.txt`, and the version switcher alike; the mainline answers at `v<mainline>` and at the base path, with no redirect, and its canonical URL is the unprefixed one.
 Each manifest entry records its storage layout: `layout: "canonical"` means its objects sit under `versionSegment(id)`, and an entry published before the field existed has them under `@<id>`, so the router serves both layouts while the archives are republished.
 Beta's old `@2.38` and `@2.38.1` forms serve only while some entry still has the old layout, because pages not yet rebuilt link to them; once every line, tag, and `main` records `canonical` they are not-found, never redirected.
+A page that moved after a version was built still redirects within that version: on a miss inside a version, the router applies that version's own rules from `_redirects.json` in its archive prefix (compiled at publish from `docs/redirects.json` of the commit it was built from), then, under a version prefix, the unversioned rules in `apps/router/redirects.json`, and redirects only when that version's archive has the new page (`apps/router/README.md`).
 coder.com rewrites `/beta-docs` to the router.
 
 The publisher builds `apps/docs` in its single-version mode, selected by `DOCS_VERSION_*` environment variables, for one coder/coder ref at a time, synced from a sparse `docs/` checkout through `DOCS_ROOT` and built with a per-version Next `basePath`/`assetPrefix` under the configured `DOCS_BASE_PATH`, laid out as the exact URL tree the router serves (`apps/docs/README.md`, "Single-version builds and the publisher").
@@ -198,13 +200,23 @@ It is the next step if the sanitizer ever has to be weakened, and otherwise a la
 
 The Releases page's release schedule is data, not content: coder/coder authors a `<div data-releases-table>` marker with a fallback link, and the engine fills it from GitHub.
 `buildReleaseSchedule` in `@coder/docs-config` is the one definition of the rows: stable is the minor of GitHub's latest release, mainline and security support are the released minor lines either side of it (ordered by major, then minor), the ESR set comes from coder/coder's `scripts/release_channels/esr_versions.txt`, and an ESR drops out 365 days after its first release.
-The sync fetches the schedule once per build (`writeReleaseSchedule` in `@coder/docs-build`), a publish fails if it cannot, and `remarkReleasesTable` rewrites the marker into `ReleasesTable`, whose children carry the same rows as a Markdown table for search and the Markdown twin.
+The sync gets the schedule once per build (`writeReleaseSchedule` in `@coder/docs-build`), and `remarkReleasesTable` rewrites the marker into `ReleasesTable`, whose children carry the same rows as a Markdown table for search and the Markdown twin.
+In a publish, a separate `Fetch the release schedule` step fetches it with the job's token before the content checkout, and the sync reads that file through `DOCS_RELEASE_SCHEDULE_FILE` instead of fetching.
+That keeps the invariant that there is no token in the build step's environment, the step that compiles untrusted content, so never pass that step a token.
+A publish fails if the fetch does.
 A tag build is never rebuilt, so on the public site `ReleasesTable` refreshes from the router's `/releases.json`, which fetches GitHub at most once an hour per isolate; the offline export keeps its build-time table.
 Older refs carry a static table between `RELEASE_CALENDAR_START/END` comments; the sync strips comments, so `rewriteLegacyReleaseCalendar` turns that region into the marker first, line for line.
+
+### Public releases (2026-10-08)
+
+The compiled `@coder/*` packages are published only as GitHub release assets on the public repository `coder/docs-engine-dist`, never to the npm registry, and the source stays in this private repository.
+`apps/dist-release` packs them: every packed manifest keeps `"private": true`, so an accidental `npm publish` is refused.
+Each `@coder/*` dependency in a packed manifest is pinned to the exact URL of the same release's asset, never a version range, so pnpm never looks for an `@coder/docs-*` name on the registry.
+The design and Security's requirements are in `docs/superpowers/specs/2026-09-30-public-dist-releases-design.md`.
 
 ## Open decisions
 
 - Per-version asset strategy, since `publicDir` images are additive across versions.
   In archive mode this is sharper than in the stitched build: a non-root version's `images/` land under the base path, not its asset prefix, so an image that exists only in an older version is a 404 rather than "last version wins".
 - Search index shape for the multi-version site.
-- Cross-version redirects when a page moves between versions.
+- Versions published before `_redirects.json` existed have no per-version rules and keep using the engine's one `apps/router/redirects.json` until they are republished.

@@ -4,9 +4,11 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DOCS_CONTENT_SECURITY_POLICY } from "@coder/docs-config";
+import { SVG_PATH_SPELLINGS, compileVercelHeaders, headersForPath } from "./vercel-headers.mjs";
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
+  formatSyncIssue,
   githubBlobSourceLink,
   latestLastSyncOrder,
   redactRepoUrl,
@@ -95,26 +97,52 @@ test("latestLastSyncOrder moves the latest version to the end, stably", () => {
   assert.equal(versions[0].id, "2.37");
 });
 
-const headersByKey = (rule) => Object.fromEntries(rule.headers.map((h) => [h.key, h.value]));
-
-// The deploy config must keep the security headers —
-// sandboxed SVG serving and the global nosniff/referrer/frame-ancestors set.
-test("vercel.json serves synced SVGs sandboxed and sets global security headers", async () => {
+const vercelHeadersFor = async (urlPath) => {
   const config = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
+  return headersForPath(compileVercelHeaders(config.headers), urlPath);
+};
 
-  const globalRule = config.headers.find((rule) => rule.source === "/(.*)");
-  const globalHeaders = headersByKey(globalRule);
-  assert.equal(globalHeaders["X-Content-Type-Options"], "nosniff");
-  assert.equal(globalHeaders["Referrer-Policy"], "strict-origin-when-cross-origin");
-  assert.match(globalHeaders["Content-Security-Policy"], /frame-ancestors 'self'/);
+test("vercel.json sets the global security headers on every path", async () => {
+  for (const urlPath of ["/", "/docs/install", "/a.png"]) {
+    const headers = await vercelHeadersFor(urlPath);
+    assert.equal(headers["x-content-type-options"], "nosniff", urlPath);
+    assert.equal(headers["referrer-policy"], "strict-origin-when-cross-origin", urlPath);
+    assert.match(headers["content-security-policy"], /frame-ancestors 'self'/, urlPath);
+    assert.doesNotMatch(headers["content-security-policy"], /^sandbox/, urlPath);
+  }
+});
 
-  const svgRule = config.headers.find((rule) => rule.source.endsWith(".svg"));
-  const svgHeaders = headersByKey(svgRule);
-  assert.match(svgHeaders["Content-Security-Policy"], /^sandbox/);
-  assert.equal(svgHeaders["X-Content-Type-Options"], "nosniff");
-  // Later rules win on same-key overlap, so the SVG sandbox must come after
-  // the global CSP rule.
-  assert.ok(config.headers.indexOf(svgRule) > config.headers.indexOf(globalRule));
+// Sync keeps the corpus's original file names, so every case of `.svg` must be sandboxed too.
+test("vercel.json serves synced SVGs sandboxed however the path is spelled", async () => {
+  for (const urlPath of SVG_PATH_SPELLINGS) {
+    const headers = await vercelHeadersFor(urlPath);
+    assert.equal(headers["content-security-policy"], "sandbox; frame-ancestors 'self'", urlPath);
+    assert.equal(headers["x-content-type-options"], "nosniff", urlPath);
+  }
+});
+
+test("vercel.json types the Markdown twins and llms files and caches hashed assets", async () => {
+  const markdown = "text/markdown; charset=utf-8";
+  const text = "text/plain; charset=utf-8";
+  const immutable = "public, max-age=31536000, immutable";
+  const expected = [
+    ["/docs/install.md", "content-type", markdown],
+    ["/llms.txt", "content-type", text],
+    ["/v2.38/llms.txt", "content-type", text],
+    ["/llms-full.txt", "content-type", text],
+    ["/v2.38/llms-full.txt", "content-type", text],
+    ["/_next/static/chunks/a.js", "cache-control", immutable],
+    ["/v2.38/_next/static/chunks/a.js", "cache-control", immutable],
+  ];
+  for (const [urlPath, key, value] of expected) {
+    assert.equal((await vercelHeadersFor(urlPath))[key], value, urlPath);
+  }
+  for (const urlPath of ["/xllms.txt", "/v2.38/xllms-full.txt"]) {
+    assert.equal((await vercelHeadersFor(urlPath))["content-type"], undefined, urlPath);
+  }
+  for (const urlPath of ["/docs/install", "/foo_next/static/a.js"]) {
+    assert.doesNotMatch((await vercelHeadersFor(urlPath))["cache-control"], /immutable/, urlPath);
+  }
 });
 
 // A static vercel.json cannot vary by environment, so the stitched deployment
@@ -183,4 +211,26 @@ test("slugManifestPath lives under the gitignored .generated directory", async (
   assert.equal(path.relative(appDir, manifest), path.join(".generated", "slug-manifest.json"));
   const ignore = await readFile(path.join(appDir, ".gitignore"), "utf8");
   assert.match(ignore, /^\/\.generated\/$/m);
+});
+
+test("formatSyncIssue prints a tab class typo as a sentence with the fix", () => {
+  assert.equal(
+    formatSyncIssue("latest", "tabClassTypos", { source: "remote-desktops.md", line: 144 }),
+    '[sync] latest tabClassTypos: remote-desktops.md:144: <div class="tab"> is not a tab set and renders as plain HTML; did you mean <div class="tabs">?',
+  );
+  assert.equal(
+    formatSyncIssue("latest", "tabClassTypos", {
+      source: "snippets/tabs.md",
+      line: 3,
+      via: "install.md",
+    }),
+    '[sync] latest tabClassTypos: snippets/tabs.md:3 (included from install.md): <div class="tab"> is not a tab set and renders as plain HTML; did you mean <div class="tabs">?',
+  );
+});
+
+test("formatSyncIssue prints any other group's entry as JSON", () => {
+  assert.equal(
+    formatSyncIssue("v2.30", "imageCollisions", { path: "a.png", source: "b.md" }),
+    '[sync] v2.30 imageCollisions: {"path":"a.png","source":"b.md"}',
+  );
 });

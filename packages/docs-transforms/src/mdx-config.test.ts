@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
-import { remarkSteps } from "fumadocs-core/mdx-plugins";
+import { remarkHeading, remarkSteps } from "fumadocs-core/mdx-plugins";
 import rehypeRaw from "rehype-raw";
 import { coderMdxOptions, coderPageSchema, createCoderMdxOptions } from "./mdx-config.js";
 import { rehypeImageSize } from "./mdx-plugins/rehype-image-size.js";
@@ -16,6 +16,7 @@ import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-conte
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
+import { remarkSafeHeadingIds } from "./mdx-plugins/remark-safe-heading-ids.js";
 
 // A stand-in for a caller-supplied plugin, matched by identity to assert the
 // pipeline appends the caller's plugins after the Coder stack.
@@ -25,7 +26,10 @@ type Resolve = (v: unknown[]) => unknown[];
 
 test("remarkPlugins prepends the Coder remark stack, then the caller's plugins", () => {
   assert.equal(typeof coderMdxOptions.remarkPlugins, "function");
-  const out = (coderMdxOptions.remarkPlugins as Resolve)([callerPlugin]);
+  const out = (coderMdxOptions.remarkPlugins as Resolve)([
+    [remarkHeading, { customId: false }],
+    callerPlugin,
+  ]);
   const [conditionalContent, releasesTable, ...rest] = out.slice(0, 7) as [
     [unknown, unknown],
     [unknown, unknown],
@@ -40,18 +44,29 @@ test("remarkPlugins prepends the Coder remark stack, then the caller's plugins",
     remarkDetailsAccordion,
     remarkSteps,
   ]);
-  assert.equal(out[out.length - 1], callerPlugin);
+  assert.deepEqual(out.slice(7), [
+    [remarkHeading, { customId: false }],
+    remarkSafeHeadingIds,
+    callerPlugin,
+  ]);
+});
+
+test("remarkPlugins refuses a default list that has no remarkHeading", () => {
+  assert.throws(() => (coderMdxOptions.remarkPlugins as Resolve)([callerPlugin]), /remarkHeading/);
+});
+
+test("headings take no author-chosen id", () => {
+  assert.deepEqual(coderMdxOptions.remarkHeadingOptions, { customId: false });
 });
 
 test("createCoderMdxOptions threads the static context into the conditional-content plugin", () => {
   const options = createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT });
-  const plugins = (options.remarkPlugins as (v: unknown[]) => unknown[])([]);
+  const plugins = (options.remarkPlugins as (v: unknown[]) => unknown[])([remarkHeading]);
   const first = plugins[0] as [unknown, { context?: unknown }];
   assert.equal(first[1]?.context, STATIC_DOCS_RENDER_CONTEXT);
-  const runtime = (coderMdxOptions.remarkPlugins as (v: unknown[]) => unknown[])([])[0] as [
-    unknown,
-    { context?: unknown },
-  ];
+  const runtime = (coderMdxOptions.remarkPlugins as (v: unknown[]) => unknown[])([
+    remarkHeading,
+  ])[0] as [unknown, { context?: unknown }];
   assert.equal(runtime[1]?.context, undefined);
 });
 

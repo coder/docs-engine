@@ -20,6 +20,7 @@ import { ExternalLink } from "./external-link.js";
 import { LocalVideoPlayer } from "./local-video.js";
 import { OSTab } from "./os-tab.js";
 import { ReleasesTable } from "./releases-table.js";
+import { ScrollTable } from "./scroll-table.js";
 import { Tab, Tabs } from "./tabs.js";
 
 /**
@@ -185,6 +186,8 @@ function hasUnsafeScheme(cleaned: string): boolean {
 function createDocsLink(InternalLink: ElementType) {
   return function DocsLink({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
     const url = typeof href === "string" ? href : undefined;
+    // A raw `<a id>` target: fumadocs' Link would give it `href="#"`.
+    if (url === undefined) return <a {...props}>{children}</a>;
     // Classify on the cleaned string, exactly like the unsafe-scheme check: a
     // whitespace-masked protocol-relative href (`" //evil.example"`) is a raw
     // string the EXTERNAL_HREF regex calls relative, but the browser strips
@@ -358,6 +361,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
     ExperimentalNote,
     Var,
     ReleasesTable,
+    table: ScrollTable,
     pre: createCodeBlock(),
     img: createLocalImg(assetBasePath),
     video: createLocalVideo(assetBasePath),

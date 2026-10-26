@@ -4,7 +4,13 @@ import type { TOCItemType } from "fumadocs-core/toc";
 import { TOCProvider } from "fumadocs-ui/components/toc";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { TableOfContents, currentHeading, landingOffset } from "./table-of-contents.js";
+import {
+  TableOfContents,
+  currentHeading,
+  drawnDepths,
+  landingOffset,
+  linePath,
+} from "./table-of-contents.js";
 
 test("landingOffset is the heading's top less its scroll margin, clamped to the page", () => {
   assert.equal(landingOffset(1500, 112, 3200), 1388);
@@ -221,4 +227,108 @@ test("aria-current marks the highlighted entry and moves with it", async () => {
   await list.scrollTo(0);
   assert.deepEqual(list.current(), []);
   await list.unmount();
+});
+
+test("a numbered step, and anything under it, is drawn one level deeper than its heading", () => {
+  const depths = drawnDepths([
+    { depth: 2 },
+    { depth: 2, _step: 1 },
+    { depth: 2, _step: 2 },
+    { depth: 3 },
+    { depth: 2 },
+    { depth: 3 },
+    { depth: 3, _step: 1 },
+    { depth: 4 },
+    { depth: 3 },
+  ]);
+  assert.deepEqual(depths, [2, 3, 3, 4, 2, 3, 4, 5, 3]);
+});
+
+test("the line runs down each entry and bends wherever the drawn depth changes", () => {
+  assert.equal(linePath([]), "");
+  assert.equal(
+    linePath([
+      [0, 20, 8.5],
+      [28, 48, 16.5],
+      [56, 76, 16.5],
+    ]),
+    "M8.5 0 L8.5 20 C 8.5 24 16.5 24 16.5 28 L16.5 48 C 16.5 52 16.5 52 16.5 56 L16.5 76",
+  );
+});
+
+/** The text a screen reader announces for an element: its text outside `aria-hidden` subtrees. */
+function spokenText(node: Node): string {
+  if (node instanceof Element && node.getAttribute("aria-hidden") === "true") return "";
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+  return [...node.childNodes].map(spokenText).join("");
+}
+
+const stepsToc: TOCItemType[] = [
+  { title: "Prerequisites", url: "#prerequisites", depth: 2 },
+  { title: "Install", url: "#install", depth: 2, _step: 1 },
+  { title: "Configure", url: "#configure", depth: 2, _step: 2 },
+  { title: "Linux", url: "#linux", depth: 3 },
+  { title: "Troubleshooting", url: "#troubleshooting", depth: 2 },
+];
+
+async function mountSteps() {
+  document.body.innerHTML = "";
+  const mount = document.createElement("div");
+  document.body.append(mount);
+  const root = createRoot(mount);
+  await act(async () => {
+    root.render(
+      <TOCProvider toc={stepsToc}>
+        <TableOfContents />
+      </TOCProvider>,
+    );
+  });
+  const entry = (id: string) => {
+    const anchor = mount.querySelector<HTMLAnchorElement>(`#nd-toc a[href="#${id}"]`);
+    assert.ok(anchor, `entry #${id}`);
+    return anchor;
+  };
+  return { mount, entry, unmount: () => act(() => root.unmount()) };
+}
+
+test("step entries are indented to the column of the section's other entries, number first", async () => {
+  const { entry, unmount } = await mountSteps();
+  // Text column of an h2, an h3, and an h4 entry respectively.
+  assert.equal(entry("prerequisites").style.paddingInlineStart, "20px");
+  assert.equal(entry("install").style.paddingInlineStart, "32px");
+  assert.equal(entry("configure").style.paddingInlineStart, "32px");
+  assert.equal(entry("linux").style.paddingInlineStart, "44px");
+  assert.equal(entry("troubleshooting").style.paddingInlineStart, "20px");
+  assert.equal(entry("install").textContent, "1Install");
+  assert.equal(entry("configure").textContent, "2Configure");
+  await unmount();
+});
+
+test("the step number is not drawn on the line", async () => {
+  const { mount, unmount } = await mountSteps();
+  assert.equal(mount.querySelectorAll("#nd-toc svg text, #nd-toc svg circle").length, 0);
+  await unmount();
+});
+
+test("the faint line bends out to the steps' depth and back", async () => {
+  const { entry, unmount } = await mountSteps();
+  const lineX = (id: string) => entry(id).querySelector("svg line")?.getAttribute("x1");
+  const bend = (id: string) => entry(id).querySelector("svg path")?.getAttribute("d") ?? null;
+  assert.equal(lineX("prerequisites"), "8.5");
+  assert.equal(lineX("install"), "16.5");
+  assert.equal(bend("install"), "M 8.5 0 C 8.5 8 16.5 4 16.5 12");
+  assert.equal(lineX("configure"), "16.5");
+  assert.equal(bend("configure"), null);
+  assert.equal(lineX("linux"), "24.5");
+  assert.equal(lineX("troubleshooting"), "8.5");
+  assert.equal(bend("troubleshooting"), "M 24.5 0 C 24.5 8 8.5 4 8.5 12");
+  await unmount();
+});
+
+test("a screen reader hears each step's title once, without the number", async () => {
+  const { entry, unmount } = await mountSteps();
+  assert.equal(spokenText(entry("install")), "Install");
+  assert.equal(spokenText(entry("configure")), "Configure");
+  assert.equal(entry("install").getAttribute("aria-label"), null);
+  await unmount();
 });

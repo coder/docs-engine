@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
 import {
   CANONICAL_LAYOUT,
   parseManifestItems,
@@ -52,6 +53,7 @@ const fixture = {
 };
 
 const BASE_PATH = "/beta-docs";
+const SITE_URL = "https://coder.com/beta-docs";
 const store = "https://abc123.private.blob.vercel-storage.com";
 const shaFor = { 0.1: "a".repeat(40), 0.2: "b".repeat(40) };
 const prefixFor = (id) => `versions/${id}/${shaFor[id]}`;
@@ -234,7 +236,12 @@ async function assertRoundTrip(out, { id, root }) {
   // compiled no root version. The layout drops them rather than publishing
   // objects that answer 200 with `Not found`; an unprefixed request resolves
   // to the MAINLINE's own archive prefix anyway, never to this one.
-  for (const filler of ["beta-docs/llms.txt", "beta-docs/llms-full.txt", "beta-docs/index.md"]) {
+  for (const filler of [
+    "beta-docs/llms.txt",
+    "beta-docs/llms-full.txt",
+    "beta-docs/index.md",
+    "beta-docs/sitemap.xml",
+  ]) {
     assert.ok(!files.includes(filler), `${filler} is not published`);
   }
   assert.equal(
@@ -337,6 +344,7 @@ async function assertRoundTrip(out, { id, root }) {
     DOCS_VERSION_CHANNEL: "mainline",
     DOCS_VERSION_ROOT: "1",
     DOCS_BASE_PATH: "/beta-docs",
+    DOCS_SITE_URL: SITE_URL,
   });
   const files = await listFiles(out);
   assert.ok(files.includes("beta-docs/admin/index.html"), "root pages under the base path only");
@@ -377,6 +385,36 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(
     urlAttributes(rootAdmin).some((url) => url.startsWith("/beta-docs/_next/static/")),
     "asset URLs carry the base path",
+  );
+  // The sitemap lists exactly the canonical URLs the root pages declare. A
+  // DOCS_SITE_URL dropped on the way through turbo would publish an empty one.
+  const canonicals = new Set();
+  for (const file of files.filter((f) => f.startsWith("beta-docs/") && f.endsWith("/index.html"))) {
+    if (file.split("/").includes("_next")) continue;
+    const href = documentOf(await readFile(path.join(out, file), "utf8"))
+      .querySelector('link[rel="canonical"]')
+      ?.getAttribute("href");
+    if (href) canonicals.add(href);
+  }
+  assert.ok(canonicals.size > 1, "the root pages declare canonical links");
+  const sitemapXml = await readFile(path.join(out, "beta-docs/sitemap.xml"), "utf8");
+  const sitemap = new new JSDOM("").window.DOMParser().parseFromString(
+    sitemapXml,
+    "application/xml",
+  );
+  assert.equal(sitemap.getElementsByTagName("parsererror").length, 0, "sitemap.xml is well-formed");
+  const locs = [...sitemap.getElementsByTagName("loc")].map((loc) => loc.textContent);
+  assert.equal(new Set(locs).size, locs.length, "no URL is listed twice");
+  assert.deepEqual(
+    [...locs].sort(),
+    [...canonicals].sort(),
+    "the sitemap lists the canonical hrefs",
+  );
+  const published = JSON.parse(await readFile(path.join(out, "_publish.json"), "utf8"));
+  assert.equal(
+    published.files.find((f) => f.path === "beta-docs/sitemap.xml")?.contentType,
+    "application/xml; charset=utf-8",
+    "sitemap.xml is published as XML",
   );
   await assertRoundTrip(out, { id: "0.2", root: true });
 }

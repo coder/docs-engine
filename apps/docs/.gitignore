@@ -9,5 +9,6 @@ next-env.d.ts
 /.generated/
 /.stage/
 /.archive/
+/a11y-live/
 /AGENTS.md
 /CLAUDE.md

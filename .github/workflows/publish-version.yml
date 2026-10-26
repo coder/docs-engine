@@ -1,5 +1,7 @@
 # Publish one coder/coder ref (main, release/X.Y, or vX.Y.Z) into the private
 # Blob archive under versions/<id>/<sha>/ and point the manifest at it.
+# The content repository is fixed to coder/coder; the workflow takes no input
+# to change it, so a dispatch naming another repository is rejected.
 #
 # Two jobs, split so the job that compiles untrusted content never holds a
 # write-scoped secret, behind a secret-free gate:
@@ -92,10 +94,6 @@ on:
         description: main, release/X.Y, or vX.Y.Z
         type: string
         required: true
-      content_repository:
-        description: The repository holding docs/, as owner/name
-        type: string
-        default: coder/coder
       runner:
         description: runs-on label for the build job; needs 16 GB of memory
         type: string
@@ -121,10 +119,6 @@ on:
         description: main, release/X.Y, or vX.Y.Z
         type: string
         required: true
-      content_repository:
-        description: The repository holding docs/, as owner/name
-        type: string
-        default: coder/coder
       runner:
         description: runs-on label for the build job; needs 16 GB of memory
         type: string
@@ -141,8 +135,13 @@ on:
 permissions:
   contents: read
 
+# The content repository is fixed, not an input: whoever can start this
+# workflow chooses a ref of coder/coder, never a different repository.
+env:
+  CONTENT_REPOSITORY: coder/coder
+
 concurrency:
-  group: publish-${{ inputs.content_repository }}-${{ inputs.ref }}
+  group: publish-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -179,7 +178,9 @@ jobs:
     name: build ${{ inputs.ref }}
     needs: check
     if: needs.check.outputs.skipped != 'true'
-    runs-on: ${{ inputs.runner }}
+    # An unlisted runner label falls back to ubuntu-latest, and the Validate
+    # inputs step then fails the run.
+    runs-on: ${{ contains(fromJSON('["ubuntu-latest","depot-ubuntu-22.04-4"]'), inputs.runner) && inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -223,7 +224,6 @@ jobs:
         shell: bash
         env:
           REF: ${{ inputs.ref }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           RUNNER: ${{ inputs.runner }}
         run: |
           set -euo pipefail
@@ -233,10 +233,6 @@ jobs:
           # above and apps/docs/README.md, "GitHub environment docs-publish".
           [[ -n "${DOCS_BASE_PATH:-}" ]] || { echo "vars.DOCS_BASE_PATH is empty; set it as a repository variable (see apps/docs/README.md, \"GitHub environment docs-publish\")" >&2; exit 1; }
           [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ref must be main, release/X.Y, or vX.Y.Z" >&2; exit 1; }
-          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
-          case "${CONTENT_REPOSITORY#*/}" in
-            .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
-          esac
           case "$RUNNER" in
             ubuntu-latest|depot-ubuntu-22.04-4) ;;
             *) echo "runner must be ubuntu-latest or depot-ubuntu-22.04-4" >&2; exit 1;;
@@ -247,7 +243,6 @@ jobs:
         shell: bash
         env:
           REF: ${{ inputs.ref }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
         run: |
           set -euo pipefail
           if [[ "$REF" == v* ]]; then full="refs/tags/$REF"; else full="refs/heads/$REF"; fi
@@ -278,7 +273,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: 22.23.4
 
       - name: Install dependencies
         working-directory: engine
@@ -334,50 +329,31 @@ jobs:
           node -e 'const p=require(process.argv[1]); for (const k of ["kind","id","root"]) console.log(`${k}=${p[k]}`)' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/plan.json"
 
+      - name: Fetch the release schedule
+        # Before any content is on disk: this is the only step that holds the
+        # job's token, and the build reads the result from a file.
+        working-directory: engine/apps/docs
+        env:
+          DOCS_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pnpm run --silent publish:release-schedule -- --out "$RUNNER_TEMP/release-schedule.json"
+
       - name: Check out the content tree at the resolved commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: ${{ inputs.content_repository }}
+          repository: ${{ env.CONTENT_REPOSITORY }}
           ref: ${{ steps.resolve.outputs.sha }}
           path: content
           sparse-checkout: docs
           sparse-checkout-cone-mode: true
           persist-credentials: false
 
-      - name: Restore this version's Turbopack cache
-        # `next build` keeps Turbopack's persistent cache under .next/cache,
-        # and build-versions.mjs keeps that directory across a single-version
-        # build (only there: a multi-pass build still starts each pass cold).
-        # Safe to restore because: the cache is written and read by this same
-        # job, in this same repository, for this same version id — the key
-        # carries the version id, the content commit, and the engine commit,
-        # and the only fallback is an earlier cache of the SAME version id
-        # (`next-<id>-`, where the trailing dash keeps `2.3-` from matching
-        # `2.37-`), so no version ever builds on another version's cache and
-        # a frozen tag can never pick up a line's. A cache poisoned by
-        # untrusted content could therefore only affect later builds of the
-        # version that content already authors, which is the design (see
-        # apps/docs/README.md, "What read-back verification proves"). No
-        # write-scoped secret is involved: the cache API uses the job's own
-        # runtime token. An exact key hit means this commit was built before
-        # and nothing is saved again; a fallback hit saves under the new key.
-        # Tags skip it: a tag is built once, so a cache saved for it would
-        # never be read, and a backfill of hundreds of tags would evict the
-        # caches main and the lines do reuse (the repository shares a 10 GB
-        # cache budget, LRU-evicted).
-        if: steps.plan.outputs.kind != 'tag'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: engine/apps/docs/.next/cache
-          key: next-${{ steps.plan.outputs.id }}-${{ steps.resolve.outputs.sha }}-${{ github.workflow_sha }}
-          restore-keys: |
-            next-${{ steps.plan.outputs.id }}-
-
       - name: Build and lay out the version
         working-directory: engine
         env:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
-          DOCS_SOURCE_REPO: https://github.com/${{ inputs.content_repository }}
+          DOCS_SOURCE_REPO: https://github.com/${{ env.CONTENT_REPOSITORY }}
           DOCS_ENGINE_SHA: ${{ github.workflow_sha }}
           # The build id is a hash of the engine commit and the version id,
           # so unchanged pages stay byte-identical from publish to publish;
@@ -401,9 +377,8 @@ jobs:
           # variable is "1": it builds the semantic index and turns on the
           # hybrid search dialog.
           DOCS_SEMANTIC_SEARCH: ${{ vars.DOCS_SEMANTIC_SEARCH }}
-          # Read-only: the release schedule is public, and the job's own token
-          # only lifts the anonymous rate limit for the sync's GitHub fetch.
-          DOCS_GITHUB_TOKEN: ${{ github.token }}
+          # Fetched above, before the content checkout.
+          DOCS_RELEASE_SCHEDULE_FILE: ${{ runner.temp }}/release-schedule.json
         run: |
           set -euo pipefail
           pnpm turbo run build --filter=@coder/docs-site
@@ -481,7 +456,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: 22.23.4
 
       - name: Restore the built packages
         # In place of compiling packages/* a second time at the same commit.
@@ -654,14 +629,12 @@ jobs:
           pnpm run --silent publish:verify -- --prefix "$PREFIX" --plan "$RUNNER_TEMP/plan.json"
 
       - name: Look up the GitHub release for a tag
-        # A 404 also covers "this token cannot see content_repository at
-        # all" (a private or renamed repo), indistinguishable here from "no
-        # release for this tag" — harmless while coder/coder is public;
-        # revisit if content_repository is ever pointed at a private fork.
+        # A 404 also covers "this token cannot see the repository at all",
+        # indistinguishable here from "no release for this tag" — harmless
+        # while coder/coder is public.
         if: steps.existing.outputs.skipped != 'true' && needs.build.outputs.kind == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
@@ -719,8 +692,9 @@ jobs:
       - name: Check the public site serves the new version
         # The manifest flip is the one step a reader can see, so it is the one
         # step that gets checked from the reader's side: the version root, its
-        # bare form, and one bare page, through coder.com, with cache-busting
-        # queries, until two consecutive rounds answer 200 after the router's
+        # bare form, one bare page and, for the mainline, sitemap.xml, through
+        # coder.com, with cache-busting queries, until two consecutive rounds
+        # answer 200 (the sitemap as XML, with in-site URLs) after the router's
         # manifest cache has had its minute to refresh. The first
         # archive-backed publish passed every check before this one and then
         # served 500 on every page; this is what would have caught it.
@@ -787,8 +761,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ steps.previous-mainline.outputs.previous_mainline }}
           NEW_MAINLINE: ${{ needs.build.outputs.id }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
         run: |
           set -euo pipefail
           echo "mainline moved from $PREVIOUS to $NEW_MAINLINE; republishing release/$PREVIOUS under its prefix"
-          gh workflow run publish-version.yml -R coder/docs-engine -f ref="release/$PREVIOUS" -f content_repository="$CONTENT_REPOSITORY"
+          gh workflow run publish-version.yml -R coder/docs-engine -f ref="release/$PREVIOUS"

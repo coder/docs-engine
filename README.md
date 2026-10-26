@@ -8,8 +8,9 @@ The rendering engine behind Coder's documentation: the renderer, remark/rehype t
 ## Status
 
 Work in progress.
-The engine is implemented across the seven `@coder/*` packages below, each with its own tests.
-The repository license is still being finalized, so nothing here is published to npm yet.
+The engine is implemented across the eight `@coder/*` packages below, each with its own tests.
+This repository's [LICENSE](LICENSE) reserves all rights to Coder.
+The license for the public package releases is still being finalized, and nothing here is published to npm.
 
 ## Packages
 
@@ -24,8 +25,9 @@ This is a [pnpm](https://pnpm.io) + [Turborepo](https://turbo.build) monorepo.
 | `@coder/docs-ui` | Framework-agnostic React components (MDX map, OS-aware tabs, brand mark) |
 | `@coder/docs-theme` | Fumadocs token overrides and brand CSS (CSS-only) |
 | `@coder/docs-next` | Fumadocs App Router (Next.js) adapter |
+| `@coder/docs-manifest` | Version manifest: Global Config item schemas, `/versions.json` assembly, request routing, write client |
 
-Workspace dependencies: `docs-sources` and `docs-transforms` depend on `docs-config`; `docs-build` depends on `docs-config` and `docs-transforms`; `docs-next` depends on `docs-config` and `docs-ui`.
+Workspace dependencies: `docs-sources` and `docs-transforms` depend on `docs-config`; `docs-build` depends on `docs-config` and `docs-transforms`; `docs-next` depends on `docs-config` and `docs-ui`; `docs-manifest` depends on `docs-config`.
 The other packages have no workspace dependencies.
 Refer to [ARCHITECTURE.md](ARCHITECTURE.md) for the package graph, the three build targets, the content pipeline, and the recorded design decisions.
 
@@ -44,8 +46,7 @@ pnpm format     # oxfmt
 
 ## Remote cache
 
-Remote-cache poisoning protection is **not** closed by this repo's turbo config.
-Artifact signing (`remoteCache.signature`) was evaluated and rejected: the signature key is an HMAC integrity check shared by every environment that uses the cache, so a preview build holding the key can sign artifacts that production accepts — it defends against tampered or truncated artifacts, not against a legitimate-but-untrusted producer, which is exactly the preview-poisons-production scenario this needs to guard against.
-Enabling it would also have broken the next Vercel deploy outright, because `TURBO_REMOTE_CACHE_SIGNATURE_KEY` is set in no Vercel environment.
-This stays open with a revised direction: separate remote-cache scopes per environment (e.g. cache disabled or read-only for preview builds), so preview artifacts can never become production inputs.
+Preview builds cannot write to the remote cache, so a preview artifact cannot become a production input.
+Each app's `vercel.json` runs `turbo` with `--cache=local:rw,remote:rw` only when `VERCEL_ENV` is `production`, and `remote:r` (read-only) otherwise.
+Artifact signing (`remoteCache.signature`) was evaluated and rejected: its HMAC key is shared by every environment that uses the cache, so a preview build holding the key could sign artifacts that production accepts.
 The app `build` and `typecheck` tasks (`@coder/docs-site#build`, `@coder/offlinedocs#build`, and their `#typecheck` counterparts) are deliberately uncacheable (`"cache": false` in `turbo.json`): they consume the docs corpus fetched by the uncacheable `sync` task in the same run, and Turbo hashes inputs before dependencies execute, so a cached run could silently replay (or skip checking) a stale corpus on deploy.

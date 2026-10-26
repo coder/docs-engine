@@ -5,6 +5,10 @@ export type MdastNode = {
   value?: string;
   depth?: number;
   children?: MdastNode[];
+  position?: {
+    start?: { line?: number; column?: number };
+    end?: { line?: number; column?: number };
+  };
   [key: string]: unknown;
 };
 

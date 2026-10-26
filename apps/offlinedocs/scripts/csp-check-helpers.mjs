@@ -1,6 +1,7 @@
 // Pure helpers for scripts/csp-check.mjs, split out so the parsing and
 // per-script policy checks can be unit tested without a built export.
 import { createHash } from "node:crypto";
+import { JSDOM } from "jsdom";
 
 /**
  * Parse a `Content-Security-Policy` header value into a directive -> token
@@ -69,30 +70,35 @@ export function isJavaScriptScriptType(type) {
  * JavaScript MIME type (`application/json`, `importmap`,
  * `speculationrules`, ...) is a data block, not code — browsers never apply
  * script-src to it, so it is skipped.
- * Matching is a plain regex over the serialized HTML, not a full parse: it
- * is only asked to find `<script ...>...</script>` tags, which Next always
- * emits well-formed and un-nested.
+ * Parsed by jsdom, including `<template>` content and SVG `<script href>`.
  *
  * @param {string} html
  * @returns {Array<{ type: "inline", body: string } | { type: "src", src: string }>}
  */
 export function extractScripts(html) {
   const scripts = [];
-  const scriptTag = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
-  let match = scriptTag.exec(html);
-  while (match !== null) {
-    const [, attrs, body] = match;
-    const typeMatch = attrs.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    const scriptType = typeMatch ? (typeMatch[1] ?? typeMatch[2]) : undefined;
-    if (isJavaScriptScriptType(scriptType)) {
-      const srcMatch = attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-      scripts.push(
-        srcMatch ? { type: "src", src: srcMatch[1] ?? srcMatch[2] } : { type: "inline", body },
-      );
-    }
-    match = scriptTag.exec(html);
+  for (const el of scriptElements(new JSDOM(html).window.document)) {
+    if (!isJavaScriptScriptType(el.getAttribute("type") ?? undefined)) continue;
+    const src =
+      el.namespaceURI === SVG_NS
+        ? (el.getAttribute("href") ?? el.getAttributeNS(XLINK_NS, "href"))
+        : el.getAttribute("src");
+    scripts.push(
+      src === null ? { type: "inline", body: el.textContent ?? "" } : { type: "src", src },
+    );
   }
   return scripts;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const XLINK_NS = "http://www.w3.org/1999/xlink";
+
+// Template content is a separate fragment that querySelectorAll does not enter.
+function* scriptElements(root) {
+  for (const el of root.querySelectorAll("script, template")) {
+    if (el.localName === "script") yield el;
+    else if (el.content) yield* scriptElements(el.content);
+  }
 }
 
 /**

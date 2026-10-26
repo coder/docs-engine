@@ -37,6 +37,7 @@
     "mdast-util-to-hast": "13.2.1",
     "mdast-util-to-markdown": "2.1.2",
     "parse-entities": "4.0.2",
+    "parse5": "7.3.0",
     "rehype-raw": "7.0.0",
     "zod": "catalog:"
   },

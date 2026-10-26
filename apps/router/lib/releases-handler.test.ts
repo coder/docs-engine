@@ -112,3 +112,17 @@ test("with no schedule at all the answer is a 503 no cache keeps", async () => {
   assert.equal((await handler()).status, 200);
   mock.restoreAll();
 });
+
+test("a schedule that fails validation is never cached or served", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    const valid = schedule("v2.36.6");
+    const rows = valid.rows.map((row) => ({ ...row, releasedAt: "not a date" }));
+    const handler = createReleasesHandler({ load: async () => ({ ...valid, rows }) });
+    const response = await handler();
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  } finally {
+    error.mock.restore();
+  }
+});

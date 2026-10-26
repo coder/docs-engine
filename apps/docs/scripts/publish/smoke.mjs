@@ -18,10 +18,13 @@
 // what the settle window in `probe` is for.
 import { readFile } from "node:fs/promises";
 import { normalizeBasePath } from "../single-version.mjs";
-import { expectedPrefixes } from "./verify.mjs";
+import { readPublishIndex } from "./publish-index.mjs";
+import { expectedPrefixes, hasSitemapEntry } from "./verify.mjs";
 
 /**
- * The public URLs that must answer 200 text/html once the version is live.
+ * The public URLs that must answer 200 once the version is live: `text/html`
+ * for each page, and `application/xml` with a listed, in-site `<loc>` for the
+ * mainline's sitemap.
  * `index` is the parsed `_publish.json`, whose paths are relative to the
  * archive prefix and start with the page prefix (`beta-docs/v0.1/...`).
  */
@@ -37,6 +40,16 @@ export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, index }) {
   // The bare form of the version root only exists for a prefixed version;
   // the mainline's root is the site root.
   if (!plan.root) targets.push({ label: "version root, no trailing slash", url: at("") });
+  // Only the mainline has a sitemap; every <loc> must sit under the site URL.
+  if (plan.root) {
+    const siteRoot = `${siteUrl.replace(/\/+$/, "")}/`;
+    targets.push({
+      label: "sitemap",
+      url: at("/sitemap.xml"),
+      contentType: "application/xml",
+      validate: (xml) => hasSitemapEntry(xml, siteRoot),
+    });
+  }
   const page = samplePage(index, pagePrefix);
   if (page) targets.push({ label: `page ${page}, no trailing slash`, url: at(`/${page}`) });
   return targets;
@@ -68,9 +81,16 @@ function originOf(siteUrl, basePath) {
   return url.origin;
 }
 
+/** The line printed for a target still failing after the last round, with the reason a 200 failed. */
+export function failureLine(r) {
+  const why = r.status === 200 && r.valid === false ? " (body check failed)" : "";
+  return `FAIL ${r.label}: ${r.url} -> ${r.status || r.type}${why}`;
+}
+
 /**
- * Poll every target until all of them answer 200 text/html in two consecutive
- * rounds, the second no earlier than `settleMs` after the first round (the
+ * Poll every target until all of them answer 200 with their content type
+ * (`text/html` unless the target names one) and a passing body check, if it
+ * has one, in two consecutive rounds, the second no earlier than `settleMs` after the first round (the
  * router refreshes its manifest once a minute, so an early 200 may still be
  * the previous version). A request that hangs past `timeoutMs` counts as a
  * failed round, like a thrown fetch, so a stalled connection never holds the
@@ -97,6 +117,7 @@ export async function probe(
       const url = `${target.url}${target.url.includes("?") ? "&" : "?"}smoke=${started}-${round}`;
       let status = 0;
       let type = "";
+      let valid = true;
       // A referenced timer, not `AbortSignal.timeout`: that one is unreferenced,
       // so a process with nothing else pending can exit before it fires and
       // leave the request hanging forever, which is the failure being guarded.
@@ -114,14 +135,17 @@ export async function probe(
         });
         status = response.status;
         type = response.headers.get("content-type") ?? "";
+        if (target.validate && status === 200) valid = target.validate(await response.text());
       } catch (error) {
         type = String(error);
       } finally {
         clearTimeout(timer);
       }
-      const ok = status === 200 && type.includes("text/html");
-      results.push({ ...target, status, type, ok });
-      log(`${ok ? "ok  " : "wait"} ${target.label} -> ${status || type}`);
+      const ok = status === 200 && type.includes(target.contentType ?? "text/html") && valid;
+      results.push({ ...target, status, type, valid, ok });
+      log(
+        `${ok ? "ok  " : "wait"} ${target.label} -> ${status || type}${status === 200 && !valid ? " (body check failed)" : ""}`,
+      );
     }
     rounds.push(results);
     const allOk = results.every((r) => r.ok);
@@ -152,7 +176,7 @@ if (process.argv[1]?.endsWith("smoke.mjs")) {
     process.exit(2);
   }
   const plan = JSON.parse(await readFile(planFile, "utf8"));
-  const index = JSON.parse(await readFile(indexFile, "utf8"));
+  const index = await readPublishIndex(indexFile);
   const targets = smokeTargets({ plan, basePath, siteUrl, index });
   for (const target of targets) console.log(`checking ${target.label}: ${target.url}`);
   const result = await probe(targets, {
@@ -162,8 +186,7 @@ if (process.argv[1]?.endsWith("smoke.mjs")) {
   });
   if (!result.ok) {
     const last = result.rounds.at(-1) ?? [];
-    for (const r of last.filter((x) => !x.ok))
-      console.error(`FAIL ${r.label}: ${r.url} -> ${r.status || r.type}`);
+    for (const r of last.filter((x) => !x.ok)) console.error(failureLine(r));
     process.exit(1);
   }
   console.log(`the router serves ${plan.ref} (${result.rounds.length} rounds)`);

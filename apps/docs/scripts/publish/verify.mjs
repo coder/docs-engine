@@ -3,9 +3,10 @@
 // before the manifest points at it.
 //
 // What this proves, and what it does not: a green run means that the objects
-// it reads back hash to what the publish index says was uploaded, and that
-// this version's build output landed under the asset prefix the plan implies.
-// It reads two keys, not the whole prefix, so it is a spot check rather than
+// it reads back hash to what the publish index says was uploaded, that this
+// version's build output landed under the asset prefix the plan implies, and,
+// for a root publish, that the sitemap is indexed and lists at least one page.
+// It reads a few keys, not the whole prefix, so it is a spot check rather than
 // a survey; completeness comes from upload.mjs instead, which throws on the
 // first failed object and writes `_publish.json` last, so the index existing
 // means every object above it was uploaded. Together they are a consistency
@@ -18,11 +19,16 @@
 // archive prefix is the design.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { VERSION_REDIRECTS_KEY } from "@coder/docs-manifest";
 import { versionSegment } from "@coder/docs-manifest/version-segment";
 import { get } from "@vercel/blob";
+import { JSDOM } from "jsdom";
 import { normalizeBasePath, versionAssetPrefix } from "../single-version.mjs";
 import { withBlobRetry } from "./blob-retry.mjs";
+import { parsePublishIndex } from "./publish-index.mjs";
 import { assertArchivePrefix } from "./upload.mjs";
+
+const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
 const stripLeadingSlash = (value) => value.replace(/^\/+/, "");
 const join = (...parts) => parts.filter(Boolean).join("/");
@@ -61,6 +67,40 @@ export function checkAssetPrefix(index, assetPrefix) {
 }
 
 /**
+ * Whether `xml` is a sitemap with at least one `<loc>`, found by parsing it:
+ * a comment or CDATA section that mentions one does not count. With `prefix`,
+ * every `<loc>` must also start with it.
+ *
+ * @param {string} xml
+ * @param {string} [prefix]
+ */
+export function hasSitemapEntry(xml, prefix) {
+  const { DOMParser } = new JSDOM("").window;
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) return false;
+  const root = doc.documentElement;
+  if (root.localName !== "urlset") return false;
+  const locs = [...root.getElementsByTagNameNS(SITEMAP_NS, "loc")];
+  return locs.length > 0 && locs.every((loc) => (loc.textContent ?? "").startsWith(prefix ?? ""));
+}
+
+/**
+ * A root publish must carry the sitemap at the base path; verifyPrefix then
+ * reads it back, because a build that lost `DOCS_SITE_URL` writes an empty one.
+ * Other versions are noindex and need none.
+ *
+ * @param {{ files: { path: string }[] }} index - the parsed _publish.json
+ * @param {{ root: boolean }} plan
+ * @param {string} basePath - already through normalizeBasePath
+ * @returns {{ ok: boolean; expected: string } | null} null for a non-root plan
+ */
+export function checkSitemap(index, plan, basePath) {
+  if (!plan.root) return null;
+  const expected = join(expectedPrefixes(plan, basePath).pagePrefix, "sitemap.xml");
+  return { ok: index.files.some((file) => file.path === expected), expected };
+}
+
+/**
  * Read the prefix back and return one entry per check, each carrying the line
  * to print and, when it failed, what to say about it. Printing is left to the
  * caller so the whole read-back is reachable from a test.
@@ -79,7 +119,7 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
   const read = async (key) => {
     // `get` fetches the object URL directly rather than through the SDK's API
     // path, so a refused read arrives as a plain error naming 429; the retry
-    // helper recognises that shape too. Three reads per publish will rarely
+    // helper recognises that shape too. Four reads per publish will rarely
     // trip the limit alone, but they run while sibling publishes upload.
     const result = await withBlobRetry(
       () => blobGet(`${prefix}/${key}`, { access: "private", useCache: false, token }),
@@ -95,7 +135,7 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
       checks: [{ ok: false, error: "FAIL _publish.json is missing; the upload did not complete" }],
     };
   }
-  const index = JSON.parse(indexBytes.toString("utf8"));
+  const index = parsePublishIndex(indexBytes.toString("utf8"));
   const assets = checkAssetPrefix(index, assetPrefix);
   const checks = [
     {
@@ -106,8 +146,33 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
         : `no _publish.json entry starts with ${assets.expected}; this version's build output was laid out somewhere other than the prefix DOCS_BASE_PATH implies`,
     },
   ];
+  const sitemap = checkSitemap(index, plan, basePath);
+  if (sitemap) {
+    checks.push({
+      ok: sitemap.ok,
+      line: `${sitemap.ok ? "ok  " : "FAIL"} ${sitemap.expected} (the mainline's sitemap)`,
+      error: sitemap.ok
+        ? undefined
+        : `no _publish.json entry is ${sitemap.expected}; a root publish must carry the sitemap the site's robots.txt points crawlers at`,
+    });
+  }
+  if (sitemap?.ok) {
+    const body = await read(sitemap.expected);
+    const listed = body !== null && hasSitemapEntry(body.toString("utf8"));
+    checks.push({
+      ok: listed,
+      line: `${listed ? "ok  " : "FAIL"} ${sitemap.expected} (lists at least one page)`,
+      error: listed
+        ? undefined
+        : `${sitemap.expected} has no <loc>; the build lost DOCS_SITE_URL, so the manifest must not point at ${prefix}`,
+    });
+  }
   const expected = new Map(index.files.map((f) => [f.path, f.sha256]));
-  for (const key of [join(pagePrefix, "index.html"), join(assetPrefix, "api/search")]) {
+  for (const key of [
+    join(pagePrefix, "index.html"),
+    join(assetPrefix, "api/search"),
+    VERSION_REDIRECTS_KEY,
+  ]) {
     const want = expected.get(key);
     const bytes = await read(key);
     const got = bytes ? createHash("sha256").update(bytes).digest("hex") : null;

@@ -1,10 +1,14 @@
-import type { Manifest } from "./items.js";
+import { DEV_KEY, LINE_KEY_PREFIX, type Manifest, TAG_KEY_PREFIX } from "./items.js";
 import { isUnsafePathSegment, normalizeConfiguredBasePath } from "./path-safety.js";
 import {
+  DEV_ID,
   isVersionShapedSegment,
   oldFormsServed,
+  parseClassicVersionPrefix,
   parseVersionSegment,
+  segmentNamesVersion,
   storedVersionSegment,
+  versionSegment,
 } from "./version-segment.js";
 
 export interface RouteTarget {
@@ -104,6 +108,30 @@ export function resolveRoute(
   };
 }
 
+/**
+ * The canonical pathname, base path included, for a request in one of the
+ * classic site's version forms (`@v2.38`, `@release%2F2.38`, `@release/2.38`)
+ * for a line the manifest carries; null for any other path. The same
+ * fail-closed checks as `resolveRoute` run first, and every remaining segment
+ * must be safe, so the result is always a path on this site.
+ */
+export function classicVersionRedirect(
+  pathname: string,
+  manifest: Manifest,
+  options: { basePath?: string } = {},
+): string | null {
+  if (pathname.includes("//") || pathname.includes("\\")) return null;
+  const basePath = normalizeRouterBasePath(options.basePath);
+  const relative = stripBasePath(pathname, basePath);
+  if (relative === null) return null;
+  const segments = relative.slice(1).split("/");
+  const prefix = parseClassicVersionPrefix(segments, manifest);
+  if (!prefix) return null;
+  const rest = segments.slice(prefix.length);
+  if (rest.some(isUnsafePathSegment)) return null;
+  return [basePath, versionSegment(prefix.id), ...rest].join("/");
+}
+
 export type ObjectPath = { kind: "object"; key: string };
 
 /**
@@ -138,4 +166,31 @@ export function objectPath(pathname: string): ObjectPath {
   const isPage = !isSearchIndex && (isVersionShapedSegment(last) || !last.includes("."));
   if (isPage) return { kind: "object", key: `${pathname.slice(1)}/index.html` };
   return { kind: "object", key: pathname.slice(1) };
+}
+
+/** The version id a line, tag or dev item key stands for; null for any other key. */
+function versionIdOfKey(key: string): string | null {
+  if (key === DEV_KEY) return DEV_ID;
+  const prefix = [LINE_KEY_PREFIX, TAG_KEY_PREFIX].find((candidate) => key.startsWith(candidate));
+  return prefix ? key.slice(prefix.length).replaceAll("-", ".") : null;
+}
+
+/**
+ * Whether `pathname` is under a version whose item a reader dropped as
+ * malformed (`manifest.degraded`). Other isolates may still serve that version
+ * from their last good copy, so a miss there must not be cached.
+ */
+export function namesDegradedVersion(
+  pathname: string,
+  manifest: Manifest,
+  options: { basePath?: string } = {},
+): boolean {
+  if (manifest.degraded.size === 0) return false;
+  const relative = stripBasePath(pathname, normalizeRouterBasePath(options.basePath));
+  if (relative === null) return false;
+  const first = decodeSegment(relative.split("/")[1] ?? "");
+  return [...manifest.degraded].some((key) => {
+    const id = versionIdOfKey(key);
+    return id !== null && segmentNamesVersion(first, id);
+  });
 }

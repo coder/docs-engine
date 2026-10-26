@@ -22,6 +22,7 @@ import { assertPublishInputs, singleVersionFromEnv } from "./single-version.mjs"
 import {
   assertDeployHasCorpus,
   buildSlugManifest,
+  formatSyncIssue,
   githubBlobSourceLink,
   imageSizesPath,
   latestLastSyncOrder,
@@ -29,6 +30,7 @@ import {
   releaseSchedulePath,
   slugManifestPath,
 } from "./sync-helpers.mjs";
+import { readVersionRedirects } from "./version-redirects.mjs";
 
 const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -80,6 +82,8 @@ if (single) {
       "single-version mode (DOCS_VERSION_ID) needs DOCS_ROOT, the docs/ tree to sync",
     );
   }
+  // Fail before the build, not after it, when this commit's redirects are invalid.
+  await readVersionRedirects(docsRoot);
   provider = createLocalTreeProvider({ docsRoot, version: single });
   console.log(`[sync] corpus: local tree at ${docsRoot} as version ${single.id} (${single.ref})`);
 } else {
@@ -132,7 +136,7 @@ for (const version of latestLastSyncOrder(versions)) {
   );
   for (const [group, entries] of Object.entries(result.issues)) {
     for (const entry of entries) {
-      console.warn(`[sync] ${version.id} ${group}: ${JSON.stringify(entry)}`);
+      console.warn(formatSyncIssue(version.id, group, entry));
     }
   }
 }
@@ -149,15 +153,22 @@ await writeFile(imageSizesPath(appDir), `${JSON.stringify(imageSizes)}\n`);
 // The fixture corpus renders the committed schedule, so CI needs no network;
 // a publish must not ship the Releases page without its table.
 const fixtureCorpus = !single && !process.env.DOCS_REPO;
+// A schedule fetched earlier by a step that held the token, so the build that
+// compiles the corpus never needs one.
+const scheduleFile = process.env.DOCS_RELEASE_SCHEDULE_FILE;
 const schedule = await writeReleaseSchedule({
   outFile: releaseSchedulePath(appDir),
   token: process.env.DOCS_GITHUB_TOKEN || undefined,
   required: process.env.DOCS_PUBLISH === "1",
-  schedule: fixtureCorpus
-    ? parseReleaseSchedule(
-        JSON.parse(await readFile(path.join(appDir, "fixtures", "release-schedule.json"), "utf8")),
-      )
-    : undefined,
+  schedule: scheduleFile
+    ? parseReleaseSchedule(JSON.parse(await readFile(scheduleFile, "utf8")))
+    : fixtureCorpus
+      ? parseReleaseSchedule(
+          JSON.parse(
+            await readFile(path.join(appDir, "fixtures", "release-schedule.json"), "utf8"),
+          ),
+        )
+      : undefined,
 });
 console.log(`[sync] release schedule: ${schedule ? schedule.generatedAt : "unavailable"}`);
 
