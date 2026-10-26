@@ -20,7 +20,7 @@ const docs = {
   id: "docs",
   basePath: "/docs",
   siteUrl: "https://coder.com/docs",
-  routerUrl: "https://coder-docs-router-docs.coderite.app/docs",
+  routerUrl: "https://coder-docs.coderite.app/docs",
   environment: "docs-publish-docs",
   analytics: true,
 };
@@ -29,10 +29,7 @@ test("the site table names beta and docs, with beta as the default", () => {
   assert.deepEqual(Object.keys(SITES).sort(), ["beta", "docs"]);
   assert.equal(DEFAULT_SITE, "beta");
   assert.deepEqual({ ...SITES.beta }, beta);
-  assert.equal(SITES.docs.basePath, "/docs");
-  assert.equal(SITES.docs.siteUrl, "https://coder.com/docs");
-  assert.equal(SITES.docs.environment, "docs-publish-docs");
-  assert.equal(SITES.docs.analytics, true);
+  assert.deepEqual({ ...SITES.docs }, docs);
   assert.ok(Object.isFrozen(SITES) && Object.isFrozen(SITES.beta) && Object.isFrozen(SITES.docs));
   assert.doesNotThrow(() => validateSites(SITES));
 });

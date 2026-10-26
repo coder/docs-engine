@@ -4,9 +4,6 @@
 // else the DOCS_PUBLISH_SITE repository variable, else DEFAULT_SITE.
 // Dependency-free so it runs straight from a sparse checkout, before `pnpm install`.
 
-// The /docs site's router; its Vercel project name is not final yet.
-export const DOCS_ROUTER_HOST = "coder-docs-router-docs.coderite.app";
-
 export const DEFAULT_SITE = "beta";
 
 export const SITES = Object.freeze({
@@ -22,7 +19,8 @@ export const SITES = Object.freeze({
     id: "docs",
     basePath: "/docs",
     siteUrl: "https://coder.com/docs",
-    routerUrl: `https://${DOCS_ROUTER_HOST}/docs`,
+    // The coder-docs project's production domain.
+    routerUrl: "https://coder-docs.coderite.app/docs",
     environment: "docs-publish-docs",
     analytics: true,
   }),

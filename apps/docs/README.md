@@ -209,75 +209,72 @@ What the publisher does guarantee is that no value the build job chose reaches a
 The publisher writes to one public site at a time.
 `scripts/publish/sites.mjs` is the table of sites, checked in so a change to one is a reviewed PR:
 
-| Site   | Base path    | Site URL                      | Router URL                                          | Environment         | Analytics |
-| ------ | ------------ | ----------------------------- | --------------------------------------------------- | ------------------- | --------- |
-| `beta` | `/beta-docs` | `https://coder.com/beta-docs` | `https://coder-docs-router.coderite.app/beta-docs`  | `docs-publish`      | off       |
-| `docs` | `/docs`      | `https://coder.com/docs`      | `https://coder-docs-router-docs.coderite.app/docs`  | `docs-publish-docs` | on        |
+| Site   | Base path    | Site URL                      | Router URL                                         | Environment         | Analytics |
+| ------ | ------------ | ----------------------------- | -------------------------------------------------- | ------------------- | --------- |
+| `beta` | `/beta-docs` | `https://coder.com/beta-docs` | `https://coder-docs-router.coderite.app/beta-docs` | `docs-publish`      | off       |
+| `docs` | `/docs`      | `https://coder.com/docs`      | `https://coder-docs.coderite.app/docs`             | `docs-publish-docs` | on        |
 
 A run's site is the `site` input of `publish-version.yml`, `republish-lines.yml` or `backfill-versions.yml` when one is given, else the repository variable `DOCS_PUBLISH_SITE`, else `beta`.
 An unknown site from either source fails the run; it never falls back to another site.
 The coder/coder triggers send no `site`, so they publish to whatever `DOCS_PUBLISH_SITE` names, and the hourly reconciler follows the same variable.
 Each site has its own router, Global Config store, archive and mirror Blob stores and GitHub environment, because the base path is baked into every page and asset.
+The `beta` router is the `coder-docs-router` project; the `docs` router is the `coder-docs` project, whose production deployment serves `apps/router` once it is set up below.
 The run name is `Publish <ref> (<site>)`, and the concurrency group is per site and ref, so publishing a ref to one site never cancels a publish of it to the other.
 
 `DOCS_SMOKE_URL` is an optional variable of a site's environment: the origin plus base path the post-publish smoke check requests pages from, when that is not the site URL.
 Set it to the site's router URL while coder.com does not serve the site yet, and delete it once coder.com does.
 
-The `/docs` router's project name is not final; if it changes, change `DOCS_ROUTER_HOST` in `sites.mjs` and the names below with it.
-
 #### Standing up the `docs` site
 
 Once, before setting `DOCS_PUBLISH_SITE` to `docs`; the steps marked admin need a repository admin.
 `codercom` is the Vercel team slug.
+No new Vercel project is created: the existing `coder-docs` project becomes the `/docs` router.
+Its git builds of `apps/docs` stop when its root directory changes, so the docs-site PR previews must already deploy from `.github/workflows/docs-pr-preview.yml` as prebuilt, login-protected previews on `coder-docs` before step 3.
 
-1. Create the router project and its domain:
-
-   ```sh
-   vercel project add coder-docs-router-docs --scope codercom
-   vercel domains add coder-docs-router-docs.coderite.app coder-docs-router-docs --scope codercom
-   ```
-
-   In the dashboard for `coder-docs-router-docs`: Settings → General, Root Directory `apps/router`, Framework Preset Next.js, connected to `coder/docs-engine`, production branch `main`; Settings → Deployment Protection, Vercel Authentication on "Standard protection".
-2. Set the router's environment, from a directory linked to it:
-
-   ```sh
-   vercel link --project coder-docs-router-docs --scope codercom
-   printf '/docs' | vercel env add ROUTER_BASE_PATH production --scope codercom
-   printf '/docs' | vercel env add ROUTER_BASE_PATH preview --scope codercom
-   printf '1' | vercel env add DOCS_ANALYTICS production --scope codercom
-   ```
-
-3. Create the manifest store and record the id it prints:
+1. Create the manifest store and record the id it prints:
 
    ```sh
    export VERCEL_TOKEN=... VERCEL_TEAM_ID=team_...
    pnpm --filter @coder/docs-manifest manifest create --slug docs-versions-docs
    ```
 
-4. In the dashboard (Storage → Create Database → Blob), create `docs-versions-archive-docs` as **private** and `docs-versions-mirror-docs` as **public**.
-   Connect `docs-versions-docs` to `coder-docs-router-docs` as `DOCS_VERSIONS_GLOBAL_CONFIG`, and `docs-versions-archive-docs` to it without a token variable, both for all environments.
+2. In the dashboard (Storage → Create Database → Blob), create `docs-versions-archive-docs` as **private** and `docs-versions-mirror-docs` as **public**.
+   Connect `docs-versions-docs` to `coder-docs` as `DOCS_VERSIONS_GLOBAL_CONFIG`, and `docs-versions-archive-docs` to `coder-docs` without a token variable, both for all environments.
    Connect both Blob stores to `docs-publish-tokens` with the token variable ticked, and read the tokens with `vercel env pull` from a directory linked to that project.
    Create a Vercel access token named `docs-publish-docs` for the manifest writes.
-5. Deploy the router: `vercel deploy --prod` from `apps/router` in the linked directory, or a push to `main`.
-6. Admin: create the environment, restricted to `main`, with no required reviewers:
+3. Point `coder-docs` at the router.
+   In its dashboard: Settings → Build and Deployment, Root Directory `apps/router`, Framework Preset Next.js, production branch `main`; Settings → Deployment Protection, Vercel Authentication on "Standard protection", so `coder-docs.coderite.app` is public and every preview stays behind login; and resume the project if it is paused.
+   Then set its environment from a checkout linked to it, removing first any of these names `vercel env ls` already lists for that environment (`vercel env rm <name> <environment> --scope codercom`):
+
+   ```sh
+   vercel link --project coder-docs --scope codercom
+   vercel env ls --scope codercom
+   printf '/docs' | vercel env add ROUTER_BASE_PATH production --scope codercom
+   printf '/docs' | vercel env add ROUTER_BASE_PATH preview --scope codercom
+   printf '1' | vercel env add DOCS_ANALYTICS production --scope codercom
+   ```
+
+   Variables only the old `apps/docs` git builds read can be removed in the same pass; the router reads `ROUTER_BASE_PATH`, `DOCS_ANALYTICS`, `DOCS_VERSIONS_GLOBAL_CONFIG` and, optionally, `DOCS_GITHUB_TOKEN`.
+4. Deploy the router to production, `vercel deploy --prod --scope codercom` from that linked checkout or a push to `main` that touches `apps/router`, and confirm `https://coder-docs.coderite.app/docs/versions.json` answers JSON.
+5. Admin: create the environment, restricted to `main`, with no required reviewers:
 
    ```sh
    gh api -X PUT repos/coder/docs-engine/environments/docs-publish-docs -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true' > env.json
    gh api -X POST repos/coder/docs-engine/environments/docs-publish-docs/deployment-branch-policies -f name=main -f type=branch > policy.json
    ```
 
-7. Set its secrets and variables; each `gh secret set` prompts for the value:
+6. Set its secrets and variables; each `gh secret set` prompts for the value:
 
    ```sh
    gh secret set BLOB_READ_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
    gh secret set BLOB_READ_WRITE_TOKEN_MIRROR --env docs-publish-docs --repo coder/docs-engine
    gh secret set DOCS_VERSIONS_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
    gh variable set VERCEL_TEAM_ID --env docs-publish-docs --repo coder/docs-engine --body "$VERCEL_TEAM_ID"
-   gh variable set DOCS_VERSIONS_GLOBAL_CONFIG_ID --env docs-publish-docs --repo coder/docs-engine --body <id from step 3>
-   gh variable set DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine --body https://coder-docs-router-docs.coderite.app/docs
+   gh variable set DOCS_VERSIONS_GLOBAL_CONFIG_ID --env docs-publish-docs --repo coder/docs-engine --body <id from step 1>
+   gh variable set DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine --body https://coder-docs.coderite.app/docs
    ```
 
-8. Switch publishing to `/docs`, which freezes `/beta-docs` at what it holds now, and fill the new site:
+7. Switch publishing to `/docs`, which freezes `/beta-docs` at what it holds now, and fill the new site:
 
    ```sh
    gh variable set DOCS_PUBLISH_SITE --repo coder/docs-engine --body docs
@@ -287,9 +284,9 @@ Once, before setting `DOCS_PUBLISH_SITE` to `docs`; the steps marked admin need 
    ```
 
    Deleting the variable (`gh variable delete DOCS_PUBLISH_SITE --repo coder/docs-engine`) switches publishing back to `beta`, and the reconciler catches `/beta-docs` up within hours.
-9. Smoke test the router host: `ROUTER_URL=https://coder-docs-router-docs.coderite.app/docs node apps/router/scripts/smoke.mjs`.
+8. Smoke test the router host: `ROUTER_URL=https://coder-docs.coderite.app/docs node apps/router/scripts/smoke.mjs`.
 
-When coder.com starts serving `/docs` from this router, point the smoke check and the weekly header check at the public site:
+When coder.com starts serving `/docs` from `coder-docs` and 301s `/beta-docs` to it, point the smoke check and the weekly header check at the public site; `coder-docs-router` can be deleted once those 301s are live:
 
 ```sh
 gh variable delete DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine

@@ -19,11 +19,11 @@ test("a tag listed in /versions.json is reported as already published", async ()
   const fetch = serve(document);
   const result = await checkTagPublished({
     ref: "v2.37.3",
-    routerUrl: "https://coder-docs-router-docs.coderite.app/docs/",
+    routerUrl: "https://coder-docs.coderite.app/docs/",
     fetch,
   });
   assert.deepEqual(result, { skipped: true, id: "2.37.3" });
-  assert.equal(serve.lastUrl, "https://coder-docs-router-docs.coderite.app/docs/versions.json");
+  assert.equal(serve.lastUrl, "https://coder-docs.coderite.app/docs/versions.json");
 });
 
 test("a tag missing from /versions.json is not skipped", async () => {
