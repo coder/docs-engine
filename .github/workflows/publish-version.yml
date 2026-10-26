@@ -370,8 +370,8 @@ jobs:
           # so unchanged pages stay byte-identical from publish to publish;
           # fresh_build_id mixes this run into it.
           DOCS_BUILD_ID_SALT: ${{ inputs.fresh_build_id && format('{0}-{1}', github.run_id, github.run_attempt) || '' }}
-          # The public site's social cards: its own image generator, and the
-          # origin plus base path its pages are served under.
+          # The public site's social cards come from its own image generator;
+          # the job-level DOCS_SITE_URL gives the origin plus base path.
           DOCS_OG_IMAGE_ENDPOINT: https://coder.com/api/dynamic-og
           # The sidebar footer's link back to the main site. Set only here:
           # a preview or the offline export renders no such link.

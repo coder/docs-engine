@@ -37,9 +37,9 @@ name: security
 # not report the same way.
 #
 # The production-headers job runs only on the schedule and on manual runs. It
-# checks that the public docs site (vars.DOCS_SITE_URL) still serves the router's security headers
-# (apps/router/scripts/headers-check.mjs; ARCHITECTURE.md's CSP section says
-# why they can drift). A scheduled failure opens or updates one issue labelled
+# checks that the public docs site (vars.DOCS_SITE_URL) still serves the
+# router's security headers (apps/router/scripts/headers-check.mjs;
+# ARCHITECTURE.md's CSP section says why they can drift). A scheduled failure opens or updates one issue labelled
 # `security-header-drift`, and the next passing run closes it.
 
 on:

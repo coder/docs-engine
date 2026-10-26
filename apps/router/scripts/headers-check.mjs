@@ -6,7 +6,8 @@ import { normalizeConfiguredBasePath, siteOriginFor } from "@coder/docs-manifest
 import { TARGETS, checkResponse, expectedHeadersFor, formatReport } from "./headers-check-lib.mjs";
 
 const { DOCS_SITE_URL, DOCS_BASE_PATH } = process.env;
-if (!DOCS_BASE_PATH) throw new Error("DOCS_BASE_PATH must be set");
+if (!DOCS_BASE_PATH)
+  throw new Error("DOCS_BASE_PATH must be set (the repository variable vars.DOCS_BASE_PATH)");
 const origin = siteOriginFor(DOCS_SITE_URL, DOCS_BASE_PATH);
 const basePath = normalizeConfiguredBasePath(DOCS_BASE_PATH, "DOCS_BASE_PATH");
 

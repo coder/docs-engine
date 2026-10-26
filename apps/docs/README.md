@@ -269,15 +269,15 @@ Four settings must instead be **repository**-level, never environment-scoped, be
   Nothing compares it with the router's value.
   What is enforced is only the unset case: `publish-version.yml` refuses to run with an empty `DOCS_BASE_PATH`.
   A non-empty value that disagrees with the router is caught only by looking at the site (step 1 of "Serving through coder.com" below, and the [cutover runbook](https://app.notion.com/p/3f8d579be59281a691f1e6146c2fc1a9), internal, on Notion), so keep the two in step whenever either changes.
-- `vars.DOCS_SITE_URL` (`https://coder.com/beta-docs`), a repository variable: the public origin plus base path, for `og:url`, the canonical link, the "already published" check, and the post-publish smoke check.
+- `vars.DOCS_SITE_URL` (`https://coder.com/beta-docs`), a repository variable: the public origin plus base path, for `og:url`, the canonical link, the mainline's sitemap, the "already published" check, and the post-publish smoke check.
   `publish-version.yml` refuses to run with it empty, and refuses it unless its path is `DOCS_BASE_PATH`, both normalised by the same `normalizeConfiguredBasePath`, so change the two together.
   The weekly production header check in `security.yml` reads both variables too.
 - `secrets.DOCS_ENGINE_READ_TOKEN`, a repository secret, needed only once this repository is private.
+  It is optional today: both jobs fall back to `github.token` when it is unset.
 - `vars.DOCS_SEMANTIC_SEARCH`, a repository variable, optional.
   Set to `1`, the `build` job builds the semantic search index and turns on the hybrid search dialog; unset, published versions keep keyword search only.
   It takes effect on each version's next publish.
   PR previews on the `coder-docs` project set it in `apps/docs/vercel.json` instead.
-  It is optional today: both jobs fall back to `github.token` when it is unset.
 
 ### First publish
 
