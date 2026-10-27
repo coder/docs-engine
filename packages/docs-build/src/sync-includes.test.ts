@@ -117,6 +117,26 @@ test("strict mode fails on an include of a missing file, naming the page and lin
   );
 });
 
+test("strict mode fails when a long include indent would push a page past the byte budget", async () => {
+  const rows = Array.from({ length: 5_000 }, (_, i) => `| \`--flag-${i}\` | Sets option ${i}. |`);
+  const src = source(FRAGMENT, {
+    "reference/cli/flags.md": `# Flags\n\n1. All flags:\n\n${" ".repeat(2_000)}<include>../../_includes/flags.md</include>\n`,
+    "_includes/flags.md": `${rows.join("\n")}\n`,
+  });
+  src.manifest.routes.push({ title: "Flags", path: "./reference/cli/flags.md" });
+  await assert.rejects(
+    () => syncDocSource(src, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.match(
+        err.message,
+        /reference\/cli\/flags\.md:5 <include>\.\.\/\.\.\/_includes\/flags\.md<\/include>: expanded page exceeds \d+ bytes/,
+      );
+      return true;
+    },
+  );
+});
+
 test("lenient mode reports a cycle, blanks the include, and still writes the page", async () => {
   const result = await syncDocSource(source("Step one.\n\n<include>install-cli.md</include>\n"), {
     contentDir,
