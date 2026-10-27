@@ -1154,6 +1154,15 @@ test("e2e: a fence or raw code block naming an inherited object key compiles as 
   }
 });
 
+test("e2e: inline code whose {:lang} marker names an inherited object key compiles as plain text", async () => {
+  for (const lang of ["constructor", "__proto__", "toString"]) {
+    const tree = await renderMd(`Run \`let x = 1{:${lang}}\` now.\n`);
+    const [code] = findAll(tree, "code");
+    assert.ok(code, lang);
+    assert.equal(collectText(code), "let x = 1", lang);
+  }
+});
+
 test("e2e: a fence in a language Shiki bundles is still highlighted", async () => {
   const out = await compileMd("```go\npackage main\n```\n");
   assert.match(out, /--shiki-/);
