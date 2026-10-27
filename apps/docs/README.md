@@ -226,36 +226,28 @@ Set it to the site's router URL while coder.com does not serve the site yet, and
 
 #### Standing up the `docs` site
 
-Once, before setting `DOCS_PUBLISH_SITE` to `docs`; the steps marked admin need a repository admin.
+Once, before setting `DOCS_PUBLISH_SITE` to `docs`; the steps marked admin need a repository admin, and the steps marked done have been done.
 `codercom` is the Vercel team slug.
 No new Vercel project is created: the existing `coder-docs` project becomes the `/docs` router.
-Its git builds of `apps/docs` stop when its root directory changes, so the docs-site PR previews must already deploy from `.github/workflows/docs-pr-preview.yml` as prebuilt, login-protected previews on `coder-docs` before step 3.
+Its git builds of `apps/docs` stopped when its root directory changed, so docs-site PR previews deploy from `.github/workflows/docs-pr-preview.yml` as prebuilt, login-protected previews on `coder-docs`.
 
-1. Create the manifest store and record the id it prints:
+1. Done: the manifest store is the Global Config `docs-versions-new`, id `ecfg_toqctj29dipvbdrtto04jtu263yq`, created with:
 
    ```sh
    export VERCEL_TOKEN=... VERCEL_TEAM_ID=team_...
-   pnpm --filter @coder/docs-manifest manifest create --slug docs-versions-docs
+   pnpm --filter @coder/docs-manifest manifest create --slug docs-versions-new
    ```
 
-2. In the dashboard (Storage → Create Database → Blob), create `docs-versions-archive-docs` as **private** and `docs-versions-mirror-docs` as **public**.
-   Connect `docs-versions-docs` to `coder-docs` as `DOCS_VERSIONS_GLOBAL_CONFIG`, and `docs-versions-archive-docs` to `coder-docs` without a token variable, both for all environments.
-   Connect both Blob stores to `docs-publish-tokens` with the token variable ticked, and read the tokens with `vercel env pull` from a directory linked to that project.
-   Create a Vercel access token named `docs-publish-docs` for the manifest writes.
-3. Point `coder-docs` at the router.
-   In its dashboard: Settings → Build and Deployment, Root Directory `apps/router`, Framework Preset Next.js, production branch `main`; Settings → Deployment Protection, Vercel Authentication on "Standard protection", so `coder-docs.coderite.app` is public and every preview stays behind login; and resume the project if it is paused.
-   Then set its environment from a checkout linked to it, removing first any of these names `vercel env ls` already lists for that environment (`vercel env rm <name> <environment> --scope codercom`):
-
-   ```sh
-   vercel link --project coder-docs --scope codercom
-   vercel env ls --scope codercom
-   printf '/docs' | vercel env add ROUTER_BASE_PATH production --scope codercom
-   printf '/docs' | vercel env add ROUTER_BASE_PATH preview --scope codercom
-   printf '1' | vercel env add DOCS_ANALYTICS production --scope codercom
-   ```
-
-   Variables only the old `apps/docs` git builds read can be removed in the same pass; the router reads `ROUTER_BASE_PATH`, `DOCS_ANALYTICS`, `DOCS_VERSIONS_GLOBAL_CONFIG` and, optionally, `DOCS_GITHUB_TOKEN`.
-4. Deploy the router to production, `vercel deploy --prod --scope codercom` from that linked checkout or a push to `main` that touches `apps/router`, and confirm `https://coder-docs.coderite.app/docs/versions.json` answers JSON.
+2. Done: the Blob stores are `docs-versions-archive-docs` (**private**, `store_JtqHpxs4j1AbK8ch`) and `docs-versions-mirror-docs` (**public**, `store_yDAEacll2qiyyI84`), created in the dashboard (Storage → Create Database → Blob).
+   `docs-versions-new` is connected to `coder-docs` as `DOCS_VERSIONS_GLOBAL_CONFIG`, and `docs-versions-archive-docs` to `coder-docs` with the prefix `BLOB`, which gives it `BLOB_READ_WRITE_TOKEN`.
+   On `docs-publish-tokens`, the archive store is connected with the prefix `DVA`, which gives `DVA_READ_WRITE_TOKEN`, and the mirror store with the prefix `DOCS_MIRROR`, which gives `DOCS_MIRROR_READ_WRITE_TOKEN`; read both with `vercel env pull` from a directory linked to that project.
+   Connecting a Blob store in the dashboard gave only the `*_STORE_ID` and `*_WEBHOOK_PUBLIC_KEY` variables; the `*_READ_WRITE_TOKEN` variables came from the REST API, `POST /v1/storage/stores/<store id>/connections` with an `envVarPrefix`, so connect a store that way when its token is needed.
+3. Create a Vercel access token named `docs-publish-docs` for the manifest writes in the dashboard, under Account Settings → Tokens with the scope `codercom`; `vercel tokens create` refuses with "Cannot create tokens for this app".
+4. Done: `coder-docs` points at the router.
+   Its Root Directory is `apps/router`, `ROUTER_BASE_PATH` is `/docs` for production and preview, `DOCS_ANALYTICS` is `1` for production, and `DOCS_BASE_PATH` is removed; the router reads `ROUTER_BASE_PATH`, `DOCS_ANALYTICS`, `DOCS_VERSIONS_GLOBAL_CONFIG` and, optionally, `DOCS_GITHUB_TOKEN`.
+   Its first production deploy is done, and `https://coder-docs.coderite.app/docs/versions.json` answers an empty manifest.
+   Settings → Deployment Protection must be set to "Standard protection", so `coder-docs.coderite.app` is public and every preview stays behind login; it is still on all deployments, and that change needs a Vercel admin.
+   The post-publish smoke check sends no bypass secret, so no publish to `docs` can pass, and the backfill must wait, until protection is Standard.
 5. Admin: create the environment, restricted to `main`, with no required reviewers:
 
    ```sh
@@ -263,18 +255,18 @@ Its git builds of `apps/docs` stop when its root directory changes, so the docs-
    gh api -X POST repos/coder/docs-engine/environments/docs-publish-docs/deployment-branch-policies -f name=main -f type=branch > policy.json
    ```
 
-6. Set its secrets and variables; each `gh secret set` prompts for the value:
+6. Set its secrets and variables; each `gh secret set` prompts for the value, `BLOB_READ_WRITE_TOKEN` taking the value of `DVA_READ_WRITE_TOKEN`, `BLOB_READ_WRITE_TOKEN_MIRROR` that of `DOCS_MIRROR_READ_WRITE_TOKEN`, and `DOCS_VERSIONS_WRITE_TOKEN` the token from step 3:
 
    ```sh
    gh secret set BLOB_READ_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
    gh secret set BLOB_READ_WRITE_TOKEN_MIRROR --env docs-publish-docs --repo coder/docs-engine
    gh secret set DOCS_VERSIONS_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
    gh variable set VERCEL_TEAM_ID --env docs-publish-docs --repo coder/docs-engine --body "$VERCEL_TEAM_ID"
-   gh variable set DOCS_VERSIONS_GLOBAL_CONFIG_ID --env docs-publish-docs --repo coder/docs-engine --body <id from step 1>
+   gh variable set DOCS_VERSIONS_GLOBAL_CONFIG_ID --env docs-publish-docs --repo coder/docs-engine --body ecfg_toqctj29dipvbdrtto04jtu263yq
    gh variable set DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine --body https://coder-docs.coderite.app/docs
    ```
 
-7. Switch publishing to `/docs`, which freezes `/beta-docs` at what it holds now, and fill the new site:
+7. Once `coder-docs` is on Standard protection, switch publishing to `/docs`, which freezes `/beta-docs` at what it holds now, and fill the new site:
 
    ```sh
    gh variable set DOCS_PUBLISH_SITE --repo coder/docs-engine --body docs
@@ -307,7 +299,7 @@ Connect `docs-versions-archive` to the `coder-docs-router` project, for all envi
 A Blob read-write token exists only as the environment variable of a project connection, so keep an empty holder project, `docs-publish-tokens` (`vercel project add docs-publish-tokens --scope codercom`), that never deploys: connect both stores to it with the token variable ticked, then read the values with `vercel env pull` from a directory linked to that project (they cannot be revealed in the dashboard) and store them in the environment below as `BLOB_READ_WRITE_TOKEN` (archive) and `BLOB_READ_WRITE_TOKEN_MIRROR` (mirror).
 Vercel only lets a second connection *prefix* the variable name, so the holder project holds the mirror token as `MIRROR_BLOB_READ_WRITE_TOKEN`; the GitHub secret keeps the suffixed name the workflow reads.
 Disconnecting a store from the holder project revokes its token, so leave both connections in place.
-These are the `beta` site's stores; the `docs` site has its own pair, `docs-versions-archive-docs` and `docs-versions-mirror-docs`, set up the same way (see "Standing up the `docs` site" above).
+These are the `beta` site's stores; the `docs` site has its own pair, `docs-versions-archive-docs` and `docs-versions-mirror-docs`, connected with their own prefixes (see "Standing up the `docs` site" above).
 
 ### GitHub environments
 
