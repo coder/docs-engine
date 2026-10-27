@@ -34,6 +34,7 @@ The page's `source_url` still names the including page, since that is the file t
 - The path is relative to the file the include is written in, like a Markdown link, and must name a `.md` file inside the synced `docs/` tree: no leading `/`, no scheme, no backslash, and no `..` that climbs out of `docs/`.
 - Includes resolve against the files the provider loaded for that version, never the filesystem, and the provider loads regular files only, so a symlink cannot point an include outside the tree.
 - Included files may include others, up to 8 deep; a cycle is an error.
+- An expanded page may reach 50,000 lines and 8 MiB, counting every included line with the indentation and link rebasing it gains; an include that would cross either limit is an error at its own line.
 - An included file's own frontmatter is dropped, and its relative links and images are rebased so they resolve from the including page.
 - A file used only as an include should stay out of `manifest.json` (for example under `docs/_includes/`), since only manifest pages are published.
 

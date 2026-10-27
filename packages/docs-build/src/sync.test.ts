@@ -1286,3 +1286,81 @@ test("a child page dropped in lenient mode does not keep its parent index a fold
   assert.equal(await exists("admin/external-auth/meta.json"), false);
   assert.equal(await exists("admin/external-auth/github/meta.json"), false);
 });
+
+test("strict mode rejects a page whose route lands under a path the app writes itself", async () => {
+  for (const file of [
+    "api/search.md",
+    "api/search-semantic/index.md",
+    "_next/guide.md",
+    "API/Search.md",
+  ]) {
+    const bad = fixtureSource({ "README.md": "# Home\n", [file]: "# Page\n" });
+    await assert.rejects(
+      () => syncDocSource(bad, { contentDir, publicDir }),
+      (err: unknown) => {
+        assert.ok(err instanceof DocSyncError, file);
+        assert.deepEqual(
+          err.issues.reservedPaths.map((p) => p.source),
+          [file],
+        );
+        assert.match(err.message, /URL the docs apps own/);
+        return true;
+      },
+      file,
+    );
+  }
+});
+
+test("strict mode rejects an image at a name the app or router owns", async () => {
+  for (const served of [
+    "llms.mdx/diagram.png",
+    "guides/llms.mdx/diagram.png",
+    "favicon.ico",
+    "Sitemap.XML",
+    "api/search",
+    "_next/static/x.svg",
+    "_publish.json",
+  ]) {
+    const bad = fixtureSource({ "README.md": "# Home\n" });
+    bad.images = [{ path: `/${served}`, sourcePath: imageSrc }];
+    await assert.rejects(
+      () => syncDocSource(bad, { contentDir, publicDir }),
+      (err: unknown) => {
+        assert.ok(err instanceof DocSyncError, served);
+        assert.deepEqual(
+          err.issues.reservedPaths.map((p) => p.path),
+          [served],
+        );
+        return true;
+      },
+      served,
+    );
+  }
+});
+
+test("lenient mode reports a reserved image and does not copy it", async () => {
+  const bad = fixtureSource({ "README.md": "# Home\n" });
+  bad.images = [
+    { path: "/llms.mdx/diagram.svg", sourcePath: imageSrc },
+    { path: "/images/ok.svg", sourcePath: imageSrc },
+  ];
+  const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.equal(result.issues.reservedPaths.length, 1);
+  assert.equal(result.imagesCopied, 1);
+  await assert.rejects(() => stat(path.join(publicDir, "llms.mdx")));
+});
+
+test("pages and images the corpus writes are not reserved", async () => {
+  const ok = fixtureSource({
+    "README.md": "# Home\n",
+    "api/index.md": "# API\n",
+    "reference/api/search.md": "# Search\n",
+    "llms-guide.md": "# Guide\n",
+  });
+  ok.images = [
+    { path: "/images/api/search.svg", sourcePath: imageSrc },
+    { path: "/images/favicon.svg", sourcePath: imageSrc },
+  ];
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.deepEqual(result.issues.reservedPaths, []);
+});
