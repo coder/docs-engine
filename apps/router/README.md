@@ -60,7 +60,7 @@ The path checks (`//`, a backslash, an unsafe segment) run before any matching, 
 Order on a miss under a version prefix: the archive page, the version's own rules, then the static rules below.
 For the mainline served at the root, Next answers the static rules before the handler runs, so the order there is the static rules, the archive page, then the version's own rules.
 Where both sets have a rule for the same source and disagree, the two URL forms of a mainline page can then land in different places, until the static content rules are removed.
-A version whose own rule matched but whose destination page is missing gets its not-found page, without trying the static rules.
+A version whose own rule matched but whose destination page is missing falls through to the static rules, which keeps links working while both sets exist; with no static match it gets its not-found page.
 
 The router loads the object once per archive prefix and keeps it for ten minutes, which bounds how long a warm instance serves old rules after a forced tag republish rewrites the prefix in place.
 A prefix with no object (published before this existed) is asked again after a minute, so a republish that adds one is picked up; until then the version behaves as before, with only the static rules.
