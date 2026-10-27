@@ -1,7 +1,12 @@
 [
   {
+    "source": "/docs/about",
+    "destination": "/docs",
+    "permanent": true
+  },
+  {
     "source": "/docs/about/architecture",
-    "destination": "/docs/about",
+    "destination": "/docs",
     "permanent": true
   },
   {
@@ -636,12 +641,12 @@
   },
   {
     "source": "/docs/install/releases/esr-2.24-2.29-upgrade",
-    "destination": "/docs/install/operate/upgrade/esr-2.24-2.29-upgrade",
+    "destination": "/docs/install/operate/upgrade/esr-2-24-2-29-upgrade",
     "permanent": true
   },
   {
     "source": "/docs/install/releases/esr-2.29-2.34-upgrade",
-    "destination": "/docs/install/operate/upgrade/esr-2.29-2.34-upgrade",
+    "destination": "/docs/install/operate/upgrade/esr-2-29-2-34-upgrade",
     "permanent": true
   },
   {

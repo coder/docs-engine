@@ -76,6 +76,7 @@ That section also records what these outputs do **not** do: the snapshot predate
 Every URL inside a twin carries the site's base path, which the docs collection passes to `processedMarkdownOptions` in `source.config.ts`.
 Next applies its own `basePath` to the links a page renders; this snapshot never passes through that, so without it every link in every twin would point outside the deployment.
 The one exception is a link written inside a raw `<details>` block, whose body reaches the snapshot as text rather than as a link node: it keeps the form the corpus wrote (2 of 5,818 links in the current corpus).
+`processedMarkdownOptions` also turns off Fumadocs' `[#id]` suffix on twin headings, which is Fumadocs-only syntax that plain-Markdown readers see as noise.
 That is the same remark-phase boundary the threat-model note below describes.
 
 Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and shows fumadocs' **Copy Markdown** button and our **Open** dropdown to the right of the description, in the same row (they drop beneath it on a narrow viewport), both pointed at the same URL.
@@ -471,11 +472,24 @@ The mainline build emits `<base path>/sitemap.xml` (`https://coder.com/beta-docs
 It lists every mainline page at the same URL its canonical link names, `${DOCS_SITE_URL}/<slug>/`, and nothing else.
 The other versions are `noindex`, so they emit no sitemap: a non-root build writes an empty one at its export root, which `layoutPlan` drops, and the router reads `<base path>/sitemap.xml` from the mainline like any other unprefixed path.
 A build with no `DOCS_SITE_URL` writes an empty but well-formed sitemap, since it cannot form absolute URLs.
-There is no `<lastmod>`: the build has no per-page modification time, and a build date on every entry would tell crawlers that every page changed on every publish.
+
+Each entry's `<lastmod>` is the committer date, in ISO 8601 with its offset, of the newest commit that changed the page's source file or any file it includes, as of the commit being built.
+The sync reads it from one `git log --first-parent --no-renames --name-only` pass over the docs tree (`readGitLastModified` in `@coder/docs-sources`) and writes `.generated/last-modified.json`, which the sitemap route reads.
+History is followed along first parents, so a change dates from when it landed on the published line; a renamed file dates from the rename.
+A generated reference page (CLI, API) is committed in coder/coder like any other page, so its date moves only when its generated text does.
+The Releases page's table is filled from the release schedule at build time, so its date reflects the page's own commits, not schedule changes.
+A page is left undated, never given the build time, when any of its sources has no known date: an untracked file, a tree outside git, or a shallow clone, where every file last changed at or before the shallow boundary is undated.
+The publisher therefore checks the content out with full history and no blobs (`fetch-depth: 0`, `filter: blob:none`); rename detection stays off because it would make git fetch blobs one at a time.
+A local build from `DOCS_REPO` has full history through its clone; the fixture repo commits at fixed dates, so fixture builds date their pages the same way every time.
+To check a publish, compare a page's `<lastmod>` with `git log -1 --format=%cI -- docs/<file>` in coder/coder at the published commit.
+
+There is no fallback to the build time: a build date on every entry would tell crawlers that every page changed on every publish, and they learn to ignore the field.
 
 The engine serves no `robots.txt`, because robots rules apply per host and coder.com owns its root.
-coder.com's `public/robots.txt` lists the classic renderer's `https://coder.com/docs-sitemap.xml`, which the cutover retires, so the cutover replaces that line with `Sitemap: https://coder.com/docs/sitemap.xml`.
+The cutover adds `Sitemap: https://coder.com/docs/sitemap.xml` to coder.com's `public/robots.txt` and keeps `Sitemap: https://coder.com/docs-sitemap.xml`, which then lists only the code-server docs that coder.com still serves.
 coder.com's own `sitemap.xml` also lists the docs pages, read from the classic renderer by `scripts/generate-sitemap.ts`, so the cutover drops them from it rather than keep a second list that goes stale.
+robots.txt must not disallow `/beta-docs`, whose 301s crawlers need to follow, or the version paths (`/docs/vX.Y`, `/docs/@vX.Y.Z`, `/docs/@main`), whose `noindex` a crawler only sees if it may fetch the page.
+Nor may it block what renders a page: `/docs/_next/`, the `.txt` payloads, `/docs/api/search`, the Markdown twins and images.
 
 ### The link back to the main site
 
@@ -523,6 +537,16 @@ The router's archive responses switch to that policy while its own `DOCS_ANALYTI
 Turning the tags on for those previews means shipping `docsContentSecurityPolicy({ analytics: true })` in `vercel.json` (or moving the project to a programmatic `vercel.ts`) once security has signed off on the origins.
 This has no effect on the public site, which the router serves and gates separately, above.
 coder.com's `next.config.js` restates the `/beta-docs` policy (step 4 of "Serving through coder.com" below, and the [cutover runbook](https://app.notion.com/p/3f8d579be59281a691f1e6146c2fc1a9), internal, on Notion) and must carry the same origins.
+Only `script-src` needs them: the policy has no `default-src`, so Osano's and the tags' requests, images, frames, and styles are not restricted.
+
+The offline export never loads any of this: `turbo.json` does not pass `DOCS_ANALYTICS` to its build, its source names none of the analytics exports, and `pnpm --filter @coder/offlinedocs analytics:check`, run in CI after the build, fails if any page in `out/` carries Osano, GTM, the bootstrap, or the footer control.
+
+Turning the tags on for the public site takes four switches, in this order, because a page that loads the tags under a policy without their origins gets its scripts blocked:
+
+1. coder.com's `next.config.js` page policy for the docs path gains `ANALYTICS_SCRIPT_ORIGINS` in `script-src`.
+2. The site's router project (`coder-docs-router` for `beta`, `coder-docs` for `docs`) has `DOCS_ANALYTICS` set to `1` for Production, and the router is redeployed.
+3. The site's `analytics` flag in the site table (`apps/docs/scripts/publish/sites.mjs`) is `true`, as it already is for `docs`; the publisher builds with it, and the weekly production header check reads the active site's flag to know which policy to expect.
+4. Every line, `main`, and every tag is republished, since a version only embeds the tags when it is built.
 
 ### The beta banner
 

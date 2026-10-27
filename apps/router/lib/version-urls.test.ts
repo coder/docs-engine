@@ -151,6 +151,8 @@ test("the classic-only forms redirect once to the line's canonical form, keeping
     ["/@release%2F2.38/get-started/", "/beta-docs/v2.38/get-started/"],
     ["/@release%2f2.37/get-started/?x=1", "/beta-docs/v2.37/get-started/?x=1"],
     ["/@release/2.38/get-started", "/beta-docs/v2.38/get-started"],
+    ["/@release%2F2.38", "/beta-docs/v2.38"],
+    ["/@release/2.38", "/beta-docs/v2.38"],
   ];
   for (const [path, location] of cases) {
     const { response, calls } = await fetchPath(path);

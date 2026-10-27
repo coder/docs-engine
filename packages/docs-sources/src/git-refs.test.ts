@@ -247,6 +247,27 @@ test("createGitRefsProvider loads a branch ref from the same clone", async () =>
   assert.equal(source.files.find((file) => file.path === "README.md")?.content, "# preview\n");
 });
 
+test("createGitRefsProvider dates each version's files from that ref's own history", async () => {
+  const later = "2030-01-01T00:00:00Z";
+  await git(repo, ["checkout", "-q", "preview"]);
+  await writeFile(path.join(repo, "docs", "README.md"), "# preview, edited\n");
+  await execFileAsync("git", ["commit", "-q", "-am", "edit"], {
+    cwd: repo,
+    env: { ...process.env, GIT_AUTHOR_DATE: later, GIT_COMMITTER_DATE: later },
+  });
+  await git(repo, ["checkout", "-q", "main"]);
+  const provider = createGitRefsProvider({ repo, versions, cacheDir, lastModified: true });
+  const tagged = await provider.loadVersion(versions[0] as DocVersion);
+  const tagDate = await gitOut(repo, ["log", "-1", "--format=%cI", "v1.0.0", "--", "docs"]);
+  assert.equal(tagged.lastModified?.get("README.md"), tagDate);
+  assert.notEqual(tagDate, later);
+  const preview = await provider.loadVersion(versions[1] as DocVersion);
+  // Only the doc files the source holds are dated, not the manifest or images.
+  assert.deepEqual(preview.lastModified, new Map([["README.md", later]]));
+  const undated = createGitRefsProvider({ repo, versions, cacheDir });
+  assert.equal((await undated.loadVersion(versions[0] as DocVersion)).lastModified, undefined);
+});
+
 test("createGitRefsProvider returns image sourcePaths that outlive the load", async () => {
   const provider = createGitRefsProvider({ repo, versions, cacheDir });
   const source = await provider.loadVersion(versions[0] as DocVersion);

@@ -2,6 +2,7 @@ import { stripCodeTitle } from "@coder/docs-config";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { findPath } from "fumadocs-core/page-tree";
 import { createFromSource } from "fumadocs-core/search/server";
+import type { TableOfContents } from "fumadocs-core/toc";
 import { isValidElement } from "react";
 import type { ReactNode } from "react";
 import { withPagesInUrlOrder } from "./page-order.js";
@@ -160,7 +161,8 @@ function sanitizeStructuredData(data: StructuredData): StructuredData {
 // `buildIndex` performs.
 type IndexablePageData = {
   structuredData?: StructuredData | (() => Promise<StructuredData> | StructuredData);
-  load?: () => Promise<{ structuredData?: StructuredData }>;
+  toc?: TableOfContents;
+  load?: () => Promise<{ structuredData?: StructuredData; toc?: TableOfContents }>;
 };
 
 async function loadStructuredData(data: IndexablePageData): Promise<StructuredData> {
@@ -174,6 +176,48 @@ async function loadStructuredData(data: IndexablePageData): Promise<StructuredDa
     if (loaded.structuredData) return loaded.structuredData;
   }
   throw new Error("Cannot find structured data from page, unable to build the search index.");
+}
+
+async function loadToc(data: IndexablePageData): Promise<TableOfContents> {
+  if (data.toc) return data.toc;
+  const loaded = typeof data.load === "function" ? await data.load() : undefined;
+  if (loaded?.toc) return loaded.toc;
+  throw new Error("Cannot find the table of contents of an API reference page.");
+}
+
+/** The generated REST API reference pages under `reference/api/`, not its hand-written index. */
+function isApiReferencePage(slugs: readonly string[]): boolean {
+  return slugs.length > 2 && slugs[0] === "reference" && slugs[1] === "api";
+}
+
+const API_ROUTE = /^`?(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/\S*`?$/;
+
+/** Keeps an API reference page's H2 sections and each endpoint's `METHOD /path` line; drops everything deeper. */
+function slimApiReference(data: StructuredData, toc: TableOfContents): StructuredData {
+  const depth = new Map<string, number>();
+  const parent = new Map<string, string | undefined>();
+  let h2: string | undefined;
+  for (const item of toc) {
+    const id = item.url.replace(/^#/, "");
+    if (item.depth <= 2) h2 = id;
+    depth.set(id, item.depth);
+    parent.set(id, h2);
+  }
+  const depthOf = (id: string): number => {
+    const value = depth.get(id);
+    if (value === undefined) {
+      throw new Error(`API reference heading #${id} is missing from the page's table of contents.`);
+    }
+    return value;
+  };
+  return {
+    headings: data.headings.filter((heading) => depthOf(heading.id) <= 2),
+    contents: data.contents.flatMap((content) => {
+      if (content.heading === undefined || depthOf(content.heading) <= 2) return [content];
+      if (!API_ROUTE.test(content.content)) return [];
+      return [{ ...content, heading: parent.get(content.heading) }];
+    }),
+  };
 }
 
 /**
@@ -238,7 +282,8 @@ export function createDocsSearchRoute(source: DocsSource) {
     // weight: about 28% of the exported index.
     sort: { enabled: false },
     async buildIndex(page) {
-      const structuredData = await loadStructuredData(page.data as IndexablePageData);
+      const data = page.data as IndexablePageData;
+      const structuredData = sanitizeStructuredData(await loadStructuredData(data));
       const fallbackTitle = (page.path.split("/").pop() ?? page.path).replace(/\.[^.]+$/, "");
       return {
         title: toSearchText(stripCodeTitle(page.data.title ?? fallbackTitle)),
@@ -246,7 +291,9 @@ export function createDocsSearchRoute(source: DocsSource) {
         url: page.url,
         id: page.url,
         breadcrumbs: breadcrumbsFor(source, page),
-        structuredData: sanitizeStructuredData(structuredData),
+        structuredData: isApiReferencePage(page.slugs ?? [])
+          ? slimApiReference(structuredData, await loadToc(data))
+          : structuredData,
       };
     },
   });
