@@ -21,6 +21,7 @@ import {
   rewriteContent,
   rewriteLegacyReleaseCalendar,
   scanHtmlContent,
+  scanMarkdownNesting,
   selfCloseVoidElements,
   stripHtmlComments,
 } from "@coder/docs-transforms";
@@ -35,6 +36,14 @@ import { reservedAssetReason, reservedRouteReason } from "./reserved-routes.js";
  * attributed issue instead of a bare RangeError mid-build.
  */
 const MAX_HTML_NESTING_DEPTH = 100;
+
+/**
+ * Maximum blockquote and list nesting depth allowed in one page. The real
+ * corpus nests a few levels; the Markdown parser takes minutes on a thousand
+ * and the compile overflows the stack, so deeper nesting fails here, before
+ * anything parses the page.
+ */
+const MAX_MARKDOWN_NESTING_DEPTH = 100;
 
 /**
  * Maximum length of a `premium_callout` frontmatter value. It renders as a
@@ -175,6 +184,8 @@ export interface SyncIssues {
   } & IncludedVia)[];
   /** Files whose HTML element nesting exceeds `MAX_HTML_NESTING_DEPTH`. */
   excessiveNesting: ({ source: string; line: number; depth: number } & IncludedVia)[];
+  /** Files whose blockquote or list nesting exceeds `MAX_MARKDOWN_NESTING_DEPTH`. */
+  excessiveContainerNesting: ({ source: string; line: number; depth: number } & IncludedVia)[];
   /** Pages and assets at a URL the docs apps own (`api/search`, `llms.txt`, `_next`, ...). */
   reservedPaths: { source: string; path: string; reason: string }[];
   /** Files whose leading `---` block is not valid YAML frontmatter. */
@@ -304,6 +315,7 @@ function emptyIssues(): SyncIssues {
     includeElements: [],
     unresolvedIncludes: [],
     excessiveNesting: [],
+    excessiveContainerNesting: [],
     reservedPaths: [],
     malformedFrontmatter: [],
     outputCollisions: [],
@@ -331,6 +343,7 @@ function hasIssues(i: SyncIssues): boolean {
     i.includeElements.length > 0 ||
     i.unresolvedIncludes.length > 0 ||
     i.excessiveNesting.length > 0 ||
+    i.excessiveContainerNesting.length > 0 ||
     i.reservedPaths.length > 0 ||
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
@@ -401,6 +414,13 @@ function formatIssues(i: SyncIssues): string {
   if (i.excessiveNesting.length > 0) {
     parts.push(
       `${i.excessiveNesting.length} file(s) with HTML nested deeper than ${MAX_HTML_NESTING_DEPTH} levels:\n${i.excessiveNesting
+        .map((u) => `  ${at(u)} (depth ${u.depth})`)
+        .join("\n")}`,
+    );
+  }
+  if (i.excessiveContainerNesting.length > 0) {
+    parts.push(
+      `${i.excessiveContainerNesting.length} file(s) with blockquotes or lists nested deeper than ${MAX_MARKDOWN_NESTING_DEPTH} levels:\n${i.excessiveContainerNesting
         .map((u) => `  ${at(u)} (depth ${u.depth})`)
         .join("\n")}`,
     );
@@ -716,6 +736,14 @@ export async function syncDocSource(
         ...locate(scanned.maxNestingLine),
         depth: scanned.maxNestingDepth,
       });
+    }
+
+    // Checked before anything parses the page: the parser itself is the first
+    // thing deep nesting breaks, so a page over the cap goes no further.
+    const nesting = scanMarkdownNesting(scanned.content);
+    if (nesting.maxDepth > MAX_MARKDOWN_NESTING_DEPTH) {
+      issues.excessiveContainerNesting.push({ ...locate(nesting.line), depth: nesting.maxDepth });
+      continue;
     }
 
     // Gates and deployment values are rewritten at compile time only when they

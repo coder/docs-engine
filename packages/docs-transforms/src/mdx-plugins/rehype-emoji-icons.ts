@@ -109,7 +109,7 @@ function walk(node: HastNode, inCell: boolean): void {
     if (child.type === "text") {
       const replacement =
         typeof child.value === "string" ? transformTextValue(child.value, inCell) : null;
-      next.push(...(replacement ?? [child]));
+      for (const replaced of replacement ?? [child]) next.push(replaced);
       continue;
     }
     if (Array.isArray(child.children)) {

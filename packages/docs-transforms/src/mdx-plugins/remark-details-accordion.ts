@@ -9,7 +9,28 @@ import { isHtml, type MdastNode } from "./mdast.js";
 // trailing markup (`</details><br>`) or a nested `<details>` fall back to a native disclosure.
 const DETAILS_OPEN = /^<details\b[^>]*>/i;
 const DETAILS_CLOSE = /<\/details>\s*$/i;
-const SUMMARY = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
+const SUMMARY_OPEN = /<summary\b/gi;
+const SUMMARY_CLOSE = /<\/summary>/gi;
+
+// The first `<summary ...>...</summary>` in `html`, with the offset and length
+// of the whole element and its inner markup. Linear: a candidate that has no
+// `>` or no `</summary>` after it means no later candidate has one either, so
+// the scan stops there instead of retrying from every `<summary`.
+function findSummary(html: string): { index: number; length: number; inner: string } | null {
+  SUMMARY_OPEN.lastIndex = 0;
+  const open = SUMMARY_OPEN.exec(html);
+  if (!open) return null;
+  const gt = html.indexOf(">", open.index + open[0].length);
+  if (gt === -1) return null;
+  SUMMARY_CLOSE.lastIndex = gt + 1;
+  const close = SUMMARY_CLOSE.exec(html);
+  if (!close) return null;
+  return {
+    index: open.index,
+    length: close.index + close[0].length - open.index,
+    inner: html.slice(gt + 1, close.index),
+  };
+}
 
 // The summary is raw HTML but the emitted `title` attribute is plain text, so
 // character references are decoded after tag stripping (decoding first would
@@ -60,19 +81,19 @@ function buildAccordion(children: MdastNode[], startIndex: number): Built | null
   // node rather than a parsed range.
   let leadResidual = "";
 
-  const inline = SUMMARY.exec(openNode.value);
+  const inline = findSummary(openNode.value);
   if (inline) {
     // `<details>` and `<summary>...</summary>` share one html node.
-    title = stripTags(inline[1] as string);
-    leadResidual = openNode.value.slice(inline.index + inline[0].length);
+    title = stripTags(inline.inner);
+    leadResidual = openNode.value.slice(inline.index + inline.length);
   } else {
     // `<summary>...</summary>` is the next html node.
     const next = children[startIndex + 1];
     if (!isHtml(next)) return null;
-    const match = SUMMARY.exec(next.value);
+    const match = findSummary(next.value);
     if (!match) return null;
-    title = stripTags(match[1] as string);
-    leadResidual = next.value.slice(match.index + match[0].length);
+    title = stripTags(match.inner);
+    leadResidual = next.value.slice(match.index + match.length);
     contentStart = startIndex + 2;
   }
 
@@ -112,7 +133,7 @@ function buildAccordion(children: MdastNode[], startIndex: number): Built | null
   const trailResidual = closeNode.value.replace(DETAILS_CLOSE, "");
 
   if (leadResidual.trim()) content.push({ type: "html", value: leadResidual });
-  content.push(...children.slice(contentStart, endIndex));
+  for (let j = contentStart; j < endIndex; j++) content.push(children[j] as MdastNode);
   if (trailResidual.trim()) content.push({ type: "html", value: trailResidual });
 
   return { node: accordion(title, content), endIndex };

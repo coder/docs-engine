@@ -1287,6 +1287,46 @@ test("a child page dropped in lenient mode does not keep its parent index a fold
   assert.equal(await exists("admin/external-auth/github/meta.json"), false);
 });
 
+test("strict mode rejects blockquote and list nesting past the cap before parsing the page", async () => {
+  for (const [name, body, depth] of [
+    ["blockquotes", `${">".repeat(1000)} x`, 1000],
+    ["lists", `${"- ".repeat(500)}x`, 500],
+    [
+      "indented lists",
+      Array.from({ length: 300 }, (_, i) => `${" ".repeat(i * 2)}- x`).join("\n"),
+      300,
+    ],
+  ] as const) {
+    const bad = source();
+    bad.files[2] = { path: "admin/users.md", content: `# Managing users\n\n${body}\n` };
+    const start = performance.now();
+    await assert.rejects(
+      () => syncDocSource(bad, { contentDir, publicDir }),
+      (err: unknown) => {
+        assert.ok(err instanceof DocSyncError, name);
+        assert.deepEqual(err.issues.excessiveContainerNesting, [
+          { source: "admin/users.md", line: 3 + (name === "indented lists" ? 299 : 0), depth },
+        ]);
+        assert.match(err.message, /blockquotes or lists nested deeper than 100 levels/);
+        return true;
+      },
+      name,
+    );
+    assert.ok(performance.now() - start < 5000, name);
+  }
+});
+
+test("strict mode accepts the nesting the corpus writes", async () => {
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content:
+      "# Managing users\n\n> [!NOTE]\n> - a\n>   - b\n>     - c\n\n1. one\n   - two\n     - three\n",
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.deepEqual(result.issues.excessiveContainerNesting, []);
+});
+
 test("strict mode rejects a page whose route lands under a path the app writes itself", async () => {
   for (const file of [
     "api/search.md",
