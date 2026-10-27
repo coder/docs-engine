@@ -2,14 +2,18 @@
 // Checks production's security headers against the router's; usage in ARCHITECTURE.md's CSP section.
 // Kept out of the publish smoke tests on purpose: a failure there rolls back a good publish for a coder.com problem.
 import { appendFile } from "node:fs/promises";
+import { normalizeConfiguredBasePath, siteOriginFor } from "@coder/docs-manifest/path-safety";
 import { TARGETS, checkResponse, expectedHeadersFor, formatReport } from "./headers-check-lib.mjs";
 
-const base = new URL(process.env.HEADERS_CHECK_BASE_URL ?? "https://coder.com/beta-docs");
-const basePath = base.pathname.replace(/\/$/, "");
+const { DOCS_SITE_URL, DOCS_BASE_PATH } = process.env;
+if (!DOCS_BASE_PATH)
+  throw new Error("DOCS_BASE_PATH must be set (the repository variable vars.DOCS_BASE_PATH)");
+const origin = siteOriginFor(DOCS_SITE_URL, DOCS_BASE_PATH);
+const basePath = normalizeConfiguredBasePath(DOCS_BASE_PATH, "DOCS_BASE_PATH");
 
 const results = [];
 for (const target of TARGETS) {
-  const url = `${base.origin}${basePath}${target.path}`;
+  const url = `${origin}${basePath}${target.path}`;
   const expected = expectedHeadersFor(`${basePath}${target.path}`);
   try {
     // A redirect is coder.com's answer, not the router's, so it counts as drift.

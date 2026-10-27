@@ -28,7 +28,9 @@ function run(children: HastNode[]): HastNode {
 function findAll(node: HastNode, tagName: string): HastNode[] {
   const out: HastNode[] = [];
   if (node.tagName === tagName) out.push(node);
-  for (const child of node.children ?? []) out.push(...findAll(child, tagName));
+  for (const child of node.children ?? []) {
+    for (const found of findAll(child, tagName)) out.push(found);
+  }
   return out;
 }
 
@@ -162,4 +164,19 @@ test("kbd content is left untouched", () => {
 test("script content is left untouched", () => {
   const tree = run([element("script", [text("✅")])]);
   assert.equal(findAll(tree, "svg").length, 0);
+});
+
+test("a text node of a quarter million emoji becomes icons without overflowing the stack", () => {
+  const count = 250_000;
+  const tree = run([element("p", [text("✅".repeat(count))])]);
+  assert.equal(findAll(tree, "svg").length, count);
+});
+
+test("emoji between prose keep their order in a long text node", () => {
+  const tree = run([element("p", [text("a✅b❌c")])]);
+  const p = tree.children?.[0] as HastNode;
+  assert.deepEqual(
+    (p.children ?? []).map((n) => (n.type === "text" ? n.value : n.tagName)),
+    ["a", "svg", "span", "b", "svg", "span", "c"],
+  );
 });

@@ -514,6 +514,19 @@ test("strict mode reports a conditional-content marker that will not gate", asyn
   );
 });
 
+test('a tab set opened with class="tab" is reported at its source line without failing the sync', async () => {
+  const typo = source();
+  // Shape of coder/coder docs/user-guides/workspace-access/remote-desktops.md: frontmatter and
+  // an H1 the sync drops, then an inner tab set opened with `class="tab"`.
+  typo.files[2] = {
+    path: "admin/users.md",
+    content:
+      '---\ndescription: Users\n---\n\n# Managing users\n\n<div class="tabs">\n\n### Linux\n\n<div class="tab">\n\n#### CLI\n\nBody.\n\n</div>\n\n</div>\n',
+  };
+  const result = await syncDocSource(typo, { contentDir, publicDir, strict: true });
+  assert.deepEqual(result.issues.tabClassTypos, [{ source: "admin/users.md", line: 11 }]);
+});
+
 test("a well-formed gate syncs unchanged, markers and all", async () => {
   const ok = source();
   ok.files[2] = {
@@ -1272,4 +1285,122 @@ test("a child page dropped in lenient mode does not keep its parent index a fold
   assert.equal(await exists("admin/external-auth/index.md"), false);
   assert.equal(await exists("admin/external-auth/meta.json"), false);
   assert.equal(await exists("admin/external-auth/github/meta.json"), false);
+});
+
+test("strict mode rejects blockquote and list nesting past the cap before parsing the page", async () => {
+  for (const [name, body, depth] of [
+    ["blockquotes", `${">".repeat(1000)} x`, 1000],
+    ["lists", `${"- ".repeat(500)}x`, 500],
+    [
+      "indented lists",
+      Array.from({ length: 300 }, (_, i) => `${" ".repeat(i * 2)}- x`).join("\n"),
+      300,
+    ],
+  ] as const) {
+    const bad = source();
+    bad.files[2] = { path: "admin/users.md", content: `# Managing users\n\n${body}\n` };
+    const start = performance.now();
+    await assert.rejects(
+      () => syncDocSource(bad, { contentDir, publicDir }),
+      (err: unknown) => {
+        assert.ok(err instanceof DocSyncError, name);
+        assert.deepEqual(err.issues.excessiveContainerNesting, [
+          { source: "admin/users.md", line: 3 + (name === "indented lists" ? 299 : 0), depth },
+        ]);
+        assert.match(err.message, /blockquotes or lists nested deeper than 100 levels/);
+        return true;
+      },
+      name,
+    );
+    assert.ok(performance.now() - start < 5000, name);
+  }
+});
+
+test("strict mode accepts the nesting the corpus writes", async () => {
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content:
+      "# Managing users\n\n> [!NOTE]\n> - a\n>   - b\n>     - c\n\n1. one\n   - two\n     - three\n",
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.deepEqual(result.issues.excessiveContainerNesting, []);
+});
+
+test("strict mode rejects a page whose route lands under a path the app writes itself", async () => {
+  for (const file of [
+    "api/search.md",
+    "api/search-semantic/index.md",
+    "_next/guide.md",
+    "API/Search.md",
+  ]) {
+    const bad = fixtureSource({ "README.md": "# Home\n", [file]: "# Page\n" });
+    await assert.rejects(
+      () => syncDocSource(bad, { contentDir, publicDir }),
+      (err: unknown) => {
+        assert.ok(err instanceof DocSyncError, file);
+        assert.deepEqual(
+          err.issues.reservedPaths.map((p) => p.source),
+          [file],
+        );
+        assert.match(err.message, /URL the docs apps own/);
+        return true;
+      },
+      file,
+    );
+  }
+});
+
+test("strict mode rejects an image at a name the app or router owns", async () => {
+  for (const served of [
+    "llms.mdx/diagram.png",
+    "guides/llms.mdx/diagram.png",
+    "favicon.ico",
+    "Sitemap.XML",
+    "api/search",
+    "_next/static/x.svg",
+    "_publish.json",
+  ]) {
+    const bad = fixtureSource({ "README.md": "# Home\n" });
+    bad.images = [{ path: `/${served}`, sourcePath: imageSrc }];
+    await assert.rejects(
+      () => syncDocSource(bad, { contentDir, publicDir }),
+      (err: unknown) => {
+        assert.ok(err instanceof DocSyncError, served);
+        assert.deepEqual(
+          err.issues.reservedPaths.map((p) => p.path),
+          [served],
+        );
+        return true;
+      },
+      served,
+    );
+  }
+});
+
+test("lenient mode reports a reserved image and does not copy it", async () => {
+  const bad = fixtureSource({ "README.md": "# Home\n" });
+  bad.images = [
+    { path: "/llms.mdx/diagram.svg", sourcePath: imageSrc },
+    { path: "/images/ok.svg", sourcePath: imageSrc },
+  ];
+  const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.equal(result.issues.reservedPaths.length, 1);
+  assert.equal(result.imagesCopied, 1);
+  await assert.rejects(() => stat(path.join(publicDir, "llms.mdx")));
+});
+
+test("pages and images the corpus writes are not reserved", async () => {
+  const ok = fixtureSource({
+    "README.md": "# Home\n",
+    "api/index.md": "# API\n",
+    "reference/api/search.md": "# Search\n",
+    "llms-guide.md": "# Guide\n",
+  });
+  ok.images = [
+    { path: "/images/api/search.svg", sourcePath: imageSrc },
+    { path: "/images/favicon.svg", sourcePath: imageSrc },
+  ];
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.deepEqual(result.issues.reservedPaths, []);
 });

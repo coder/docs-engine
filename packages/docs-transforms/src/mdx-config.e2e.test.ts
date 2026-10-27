@@ -314,10 +314,10 @@ test("e2e: a raw id and a same-bare raw <a name> share one value, matching id-be
 // `id=""` clobbers to EXACTLY the bare prefix (`bare = ""`); a collection
 // guard of `id.length > prefix.length` (instead of `>=`) silently skipped
 // this case, so it was never deduped and could collide with, e.g., a heading
-// using the explicit `[#id]` syntax to land on the same string.
+// whose generated slug lands on the same string.
 
-test("e2e: an empty raw id (clobbers to exactly the bare prefix) is deduped against a colliding explicit heading id", async () => {
-  const out = await compileMd('<div id="">evil</div>\n\n## User content [#user-content-]\n');
+test("e2e: an empty raw id (clobbers to exactly the bare prefix) is deduped against a colliding heading id", async () => {
+  const out = await compileMd('<div id="">evil</div>\n\n## User content-\n');
   // The heading (trusted, explicit id syntax) keeps the plain prefix string.
   assert.match(out, /id:\s*"user-content-"/);
   // The raw div was repaired to a distinct, non-colliding id.
@@ -1109,4 +1109,78 @@ test("e2e: the offline export gets the table without a refresh URL", async () =>
     "ReleasesTable",
   ) as [Rendered];
   assert.equal(table.props.refreshUrl, undefined);
+});
+
+test("e2e: a GFM task item's checkbox is wrapped in a label with the item's text", async () => {
+  const tree = await renderMd("- [ ] `POST /chats` creates a chat\n- [x] Done\n  - nested note\n");
+  const labels = findAll(tree, "label");
+  assert.equal(labels.length, 2);
+  assert.equal(findAll(labels[0], "input").length, 1);
+  assert.equal(collectText(labels[0]).trim(), "POST /chats creates a chat");
+  assert.equal(collectText(labels[1]).trim(), "Done");
+});
+
+test("e2e: a task item's label stops before a callout or other block nested under it", async () => {
+  const tree = await renderMd(
+    "- [ ] Check this\n  > [!NOTE]\n  > Read the note.\n- [ ] Define terms\n  <dl><dt>Term</dt><dd>Meaning</dd></dl>\n",
+  );
+  const labels = findAll(tree, "label");
+  assert.equal(labels.length, 2);
+  assert.equal(collectText(labels[0]).trim(), "Check this");
+  assert.equal(findAll(labels[0], "Callout").length, 0);
+  assert.equal(collectText(labels[1]).trim(), "Define terms");
+  assert.equal(findAll(labels[1], "dl").length, 0);
+});
+
+test("e2e: a task item's label keeps an emoji icon and the text on both sides of it", async () => {
+  const tree = await renderMd(
+    "- [x] ✅ Supported on Linux\n- [ ] Works ❌ not on Windows\n- [ ] <strike>Old</strike> and <tt>new</tt> flags\n",
+  );
+  const labels = findAll(tree, "label");
+  assert.equal(labels.length, 3);
+  assert.equal(findAll(labels[0], "svg").length, 1);
+  assert.equal(collectText(labels[0]).trim(), "Check mark Supported on Linux");
+  assert.equal(findAll(labels[1], "svg").length, 1);
+  assert.equal(collectText(labels[1]).trim(), "Works Cross mark not on Windows");
+  assert.equal(collectText(labels[2]).trim(), "Old and new flags");
+});
+
+test("e2e: a fence or raw code block naming an inherited object key compiles as plain text", async () => {
+  for (const lang of ["constructor", "__proto__", "toString"]) {
+    const fenced = await compileMd(`\`\`\`${lang}\nlet x = 1\n\`\`\`\n`);
+    assert.match(fenced, /className: "shiki /, lang);
+    const raw = await compileMd(`<pre><code class="language-${lang}">let x = 1</code></pre>\n`);
+    assert.match(raw, /className: "shiki /, lang);
+  }
+});
+
+test("e2e: a fence in a language Shiki bundles is still highlighted", async () => {
+  const out = await compileMd("```go\npackage main\n```\n");
+  assert.match(out, /--shiki-/);
+});
+
+// --- Heading ids that would clobber a page global ---------------------------
+
+test("e2e: a heading cannot choose its own id, so a global's name never becomes one", async () => {
+  for (const id of ["__next_f", "dataLayer", "Osano"]) {
+    const out = await compileMd(`## Section [#${id}]\n`);
+    assert.doesNotMatch(out, new RegExp(`id:\\s*"${id}"`), id);
+    assert.match(out, /id:\s*"section-/, id);
+    assert.match(out, new RegExp(`\\[#${id}\\]`), `${id} stays visible as heading text`);
+  }
+});
+
+test("e2e: a heading whose text slugs to a Next.js bootstrap global gets a prefixed id", async () => {
+  const out = await compileMd("## __next_f\n\n[jump](#__next_f)\n");
+  assert.doesNotMatch(out, /id:\s*"__next_f"/);
+  assert.match(out, /id:\s*"user-content-__next_f"/);
+});
+
+test("e2e: ordinary heading ids stay bare, including ones with underscores", async () => {
+  const out = await compileMd(
+    "## Install\n\n## Create a template_file\n\n### __Host prefix cookies\n",
+  );
+  assert.match(out, /id:\s*"__host-prefix-cookies"/);
+  assert.match(out, /id:\s*"install"/);
+  assert.match(out, /id:\s*"create-a-template_file"/);
 });

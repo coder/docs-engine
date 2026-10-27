@@ -27,6 +27,7 @@ import { parseArgs, promisify } from "node:util";
 import { versionSegment } from "@coder/docs-manifest/version-segment";
 import { buildDirRoutes, mapMdPath } from "@coder/docs-transforms";
 import {
+  anchorResolves,
   applyApprovals,
   classicAnchorIds,
   compareAnchors,
@@ -222,9 +223,9 @@ async function checkLine(line, mainline, mismatches, stats) {
     const ids = await classicAnchorIds(markdown);
     classicAnchors.set(expected, new Set(ids));
     stats.anchors += ids.length;
-    for (const { anchor, renamedTo, reason } of compareAnchors(ids, pageIds(page.html))) {
+    for (const { anchor, kind, renamedTo, reason } of compareAnchors(ids, pageIds(page.html))) {
       mismatches.push({
-        kind: renamedTo ? "anchor-changed" : "anchor-missing",
+        kind,
         url,
         anchor,
         renamedTo,
@@ -299,7 +300,7 @@ async function checkRedirects(rules, lines, mainline, classicRoutes, mismatches,
           expected,
           status: page.status,
         });
-      } else if (parsed.anchor && !pageIds(page.html).has(parsed.anchor)) {
+      } else if (parsed.anchor && !anchorResolves(parsed.anchor, pageIds(page.html))) {
         mismatches.push({
           kind: "redirect-anchor-missing",
           url: sample.from,

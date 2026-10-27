@@ -8,7 +8,7 @@ const deployment =
 
 test("archive deployments are recognised by host", () => {
   assert.equal(isArchiveDeployment(deployment), true);
-  assert.equal(isArchiveDeployment("https://coder-docs-prod.coderite.app"), false);
+  assert.equal(isArchiveDeployment("https://docs.example.com"), false);
 });
 
 test("archiveKey joins the prefix and the object path", () => {
@@ -346,4 +346,56 @@ test("the llms index files resolve as objects under their version's own prefix",
   );
   assert.equal(headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(headers.get("x-content-type-options"), "nosniff");
+});
+
+test("the publisher's and build's root objects are never served, however the name is spelled", async () => {
+  const prefix = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+  const object = { body: "{}", contentType: "application/json", etag: '"b1"' };
+  const { get, calls } = fakeGet({
+    [`${prefix}/_publish.json`]: object,
+    [`${prefix}/_objects.json`]: object,
+    [`${prefix}/_redirects.json`]: object,
+    [`${prefix}/%5Fobjects.json`]: object,
+    [`${prefix}/%5fobjects.json`]: object,
+    [`${prefix}/%E0%A4%A.json`]: object,
+    [`${prefix}/_next/static/a.js`]: { ...object, contentType: "text/javascript" },
+  });
+  for (const path of [
+    "/_publish.json",
+    "/_objects.json",
+    "/_redirects.json",
+    "/%5Fobjects.json",
+    "/%5fobjects.json",
+    "/%E0%A4%A.json",
+  ]) {
+    const target = { deployment, path, versionId: "2.36" };
+    assert.equal(
+      await serveArchive(target, new Request("https://docs.example/x"), { get }),
+      null,
+      path,
+    );
+  }
+  assert.deepEqual(calls, []);
+  const asset = await serveArchive(
+    { deployment, path: "/_next/static/a.js", versionId: "2.36" },
+    new Request("https://docs.example/x"),
+    { get },
+  );
+  assert.equal(asset?.status, 200);
+});
+
+test("a key the store would refuse (a control character, or over its 950-character limit) is refused before any store call", async () => {
+  const { get, calls } = fakeGet({});
+  const longest = (length: number) => {
+    const base = archiveKey({ deployment, path: "/.js", versionId: "2.36" }).key.length;
+    return `/${"a".repeat(length - base)}.js`;
+  };
+  for (const path of ["/a%00b/", "/a%0Ab/", "/a%1Fb.js", "/a%7Fb.js", longest(951)]) {
+    const target = { deployment, path, versionId: "2.36" };
+    assert.equal(await serveArchive(target, new Request("https://docs.example/x"), { get }), null);
+  }
+  assert.deepEqual(calls, []);
+  const target = { deployment, path: longest(950), versionId: "2.36" };
+  assert.equal(await serveArchive(target, new Request("https://docs.example/x"), { get }), null);
+  assert.equal(calls.length, 1);
 });

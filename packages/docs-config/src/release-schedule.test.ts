@@ -367,3 +367,31 @@ test("fetchReleaseSchedule throws when GitHub answers with an error", async () =
   const fetchImpl = (async () => new Response("rate limited", { status: 403 })) as typeof fetch;
   await assert.rejects(fetchReleaseSchedule({ fetchImpl, now: () => NOW }), /answered 403/);
 });
+
+test("fetchReleaseSchedule names the rate limit state when GitHub refuses a request", async () => {
+  const limited = (async () =>
+    new Response("rate limited", {
+      status: 403,
+      headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1760000000" },
+    })) as typeof fetch;
+  await assert.rejects(
+    fetchReleaseSchedule({ fetchImpl: limited, now: () => NOW }),
+    /answered 403 \(anonymous request; x-ratelimit-remaining=0; x-ratelimit-reset=1760000000\)/,
+  );
+  await assert.rejects(
+    fetchReleaseSchedule({ token: "t0ken", fetchImpl: limited, now: () => NOW }),
+    (error: Error) =>
+      /answered 403 \(authenticated request; x-ratelimit-remaining=0/.test(error.message) &&
+      !error.message.includes("t0ken"),
+  );
+});
+
+test("fetchReleaseSchedule leaves out rate limit headers GitHub did not send", async () => {
+  const tooMany = (async () => new Response("slow down", { status: 429 })) as typeof fetch;
+  await assert.rejects(
+    fetchReleaseSchedule({ fetchImpl: tooMany, now: () => NOW }),
+    (error: Error) =>
+      error.message.endsWith("answered 429 (anonymous request)") &&
+      !error.message.includes("x-ratelimit"),
+  );
+});

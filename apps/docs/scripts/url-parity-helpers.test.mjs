@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  anchorResolves,
   applyApprovals,
   classicAnchorIds,
   classicRoute,
@@ -115,13 +116,54 @@ test("compareAnchors reports classic anchors the site lacks, with a likely cause
     ]),
   );
   assert.deepEqual(missing, [
-    { anchor: "built-in-roles", renamedTo: "builtin-roles", reason: "punctuation" },
-    { anchor: "step-1-install", renamedTo: "install", reason: "step-prefix" },
-    { anchor: "2-configure", renamedTo: "configure", reason: "step-prefix" },
-    { anchor: "ui", reason: "tab-label" },
-    { anchor: "cli-1", reason: "tab-label" },
-    { anchor: "gone" },
+    {
+      anchor: "built-in-roles",
+      kind: "anchor-changed",
+      renamedTo: "builtin-roles",
+      reason: "punctuation",
+    },
+    {
+      anchor: "step-1-install",
+      kind: "anchor-changed",
+      renamedTo: "install",
+      reason: "step-prefix",
+    },
+    {
+      anchor: "2-configure",
+      kind: "anchor-changed",
+      renamedTo: "configure",
+      reason: "step-prefix",
+    },
+    { anchor: "ui", kind: "anchor-missing", reason: "tab-label" },
+    { anchor: "cli-1", kind: "anchor-missing", reason: "tab-label" },
+    { anchor: "gone", kind: "anchor-missing" },
   ]);
+});
+
+test("compareAnchors counts a raw-HTML anchor the sanitizer prefixed as resolving, not a tab label", () => {
+  const html = [
+    '<h2 id="roles">Roles</h2>',
+    '<a id="user-content-legacy-anchor"></a>',
+    '<a id="user-content-ui"></a>',
+    '<div role="tabpanel" id="radix-_R_1_-content-cli"></div>',
+  ].join("");
+  const missing = compareAnchors(
+    ["roles", "legacy-anchor", "ui", "cli", "user", "gone"],
+    pageIds(html),
+  );
+  assert.deepEqual(missing, [
+    { anchor: "cli", kind: "anchor-missing", reason: "tab-label" },
+    { anchor: "user", kind: "anchor-missing" },
+    { anchor: "gone", kind: "anchor-missing" },
+  ]);
+});
+
+test("anchorResolves accepts a page's own id or a raw anchor's prefixed id", () => {
+  const ids = pageIds('<h2 id="roles">Roles</h2><a id="user-content-configuring-sso"></a>');
+  assert.equal(anchorResolves("roles", ids), true);
+  assert.equal(anchorResolves("configuring-sso", ids), true);
+  assert.equal(anchorResolves("user-content-roles", ids), false);
+  assert.equal(anchorResolves("gone", ids), false);
 });
 
 test("compileRule matches Next.js redirect sources and fills the destination", () => {

@@ -75,23 +75,28 @@ const sha = "5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
 const prefix = `versions/2.36/${sha}`;
 const plan = line("2.36", false);
 const hash = (body) => createHash("sha256").update(body).digest("hex");
+const EMPTY_REDIRECTS = '{"version":1,"rules":[]}\n';
 
 /**
  * A store holding one laid-out version: the two keys verify reads back, one
  * fingerprinted asset so the asset-prefix check passes, and the index.
  */
-function fakeStore(overrides = {}) {
+function fakeStore(overrides = {}, { redirects = true } = {}) {
   const page = "<!doctype html>";
   const search = "[]";
   const objects = {
     "beta-docs/v2.36/index.html": page,
     "beta-docs/v2.36/api/search": search,
+    ...(redirects ? { "_redirects.json": EMPTY_REDIRECTS } : {}),
     ...overrides,
   };
   const files = [
     { path: "beta-docs/v2.36/index.html", sha256: hash(page), bytes: page.length },
     { path: "beta-docs/v2.36/api/search", sha256: hash(search), bytes: search.length },
     { path: "beta-docs/v2.36/_next/static/chunks/a.js", sha256: hash("export {};"), bytes: 10 },
+    ...(redirects
+      ? [{ path: "_redirects.json", sha256: hash(EMPTY_REDIRECTS), bytes: EMPTY_REDIRECTS.length }]
+      : []),
   ];
   const store = new Map(Object.entries(objects).map(([key, body]) => [`${prefix}/${key}`, body]));
   store.set(`${prefix}/_publish.json`, JSON.stringify({ version: 1, files }));
@@ -115,13 +120,46 @@ test("verifyPrefix passes when every key it reads back matches the index", async
   });
   assert.deepEqual(
     checks.map((check) => check.ok),
-    [true, true, true],
+    [true, true, true, true],
   );
   assert.deepEqual(reads, [
     `${prefix}/_publish.json`,
     `${prefix}/beta-docs/v2.36/index.html`,
     `${prefix}/beta-docs/v2.36/api/search`,
+    `${prefix}/_redirects.json`,
   ]);
+});
+
+test("verifyPrefix fails a prefix with no redirects artifact, even an empty one", async () => {
+  const { blobGet } = fakeStore({}, { redirects: false });
+  const { checks } = await verifyPrefix({
+    prefix,
+    plan,
+    basePath: "/beta-docs",
+    token: "t",
+    blobGet,
+  });
+  const failed = checks.filter((check) => !check.ok);
+  assert.equal(failed.length, 1);
+  assert.match(failed[0].line, /^FAIL _redirects\.json/);
+});
+
+test("verifyPrefix fails a redirects artifact that differs from what the index recorded", async () => {
+  const { blobGet } = fakeStore({
+    "_redirects.json":
+      '{"version":1,"rules":[{"source":"a","destination":"b","permanent":true}]}\n',
+  });
+  const { checks } = await verifyPrefix({
+    prefix,
+    plan,
+    basePath: "/beta-docs",
+    token: "t",
+    blobGet,
+  });
+  assert.deepEqual(
+    checks.filter((check) => !check.ok).map((check) => check.line.slice(0, 20)),
+    ["FAIL _redirects.json"],
+  );
 });
 
 test("verifyPrefix fails a key whose bytes do not hash to what the index recorded", async () => {
@@ -207,6 +245,7 @@ test("verifyPrefix fails a root publish whose index lacks the sitemap", async ()
       { path: "beta-docs/index.html", sha256: hash(page), bytes: page.length },
       { path: "beta-docs/api/search", sha256: hash(search), bytes: search.length },
       { path: "beta-docs/_next/static/chunks/a.js", sha256: hash("export {};"), bytes: 10 },
+      { path: "_redirects.json", sha256: hash(EMPTY_REDIRECTS), bytes: EMPTY_REDIRECTS.length },
       ...(withSitemap
         ? [{ path: "beta-docs/sitemap.xml", sha256: hash(sitemap), bytes: sitemap.length }]
         : []),
@@ -214,6 +253,7 @@ test("verifyPrefix fails a root publish whose index lacks the sitemap", async ()
     const store = new Map([
       [`${rootPrefix}/beta-docs/index.html`, page],
       [`${rootPrefix}/beta-docs/api/search`, search],
+      [`${rootPrefix}/_redirects.json`, EMPTY_REDIRECTS],
       ...(withSitemap ? [[`${rootPrefix}/beta-docs/sitemap.xml`, sitemap]] : []),
       [`${rootPrefix}/_publish.json`, JSON.stringify({ version: 1, files })],
     ]);
@@ -248,11 +288,13 @@ test("verifyPrefix fails a root publish whose sitemap is empty, before any manif
     { path: "beta-docs/api/search", sha256: hash("[]"), bytes: 2 },
     { path: "beta-docs/_next/static/chunks/a.js", sha256: hash("export {};"), bytes: 10 },
     { path: "beta-docs/sitemap.xml", sha256: hash(empty), bytes: empty.length },
+    { path: "_redirects.json", sha256: hash(EMPTY_REDIRECTS), bytes: EMPTY_REDIRECTS.length },
   ];
   const store = new Map([
     [`${rootPrefix}/beta-docs/index.html`, page],
     [`${rootPrefix}/beta-docs/api/search`, "[]"],
     [`${rootPrefix}/beta-docs/sitemap.xml`, empty],
+    [`${rootPrefix}/_redirects.json`, EMPTY_REDIRECTS],
     [`${rootPrefix}/_publish.json`, JSON.stringify({ version: 1, files })],
   ]);
   const { checks } = await verifyPrefix({
@@ -289,5 +331,25 @@ test("hasSitemapEntry, given a prefix, needs every <loc> to sit under it", () =>
   assert.equal(
     hasSitemapEntry(sitemapXml(`${under}admin/`, "https://coder.com/beta-docs/"), under),
     false,
+  );
+});
+
+test("verifyPrefix refuses an index whose path could carry a workflow command", async () => {
+  const { blobGet } = fakeStore();
+  const hostile = "beta-docs/v2.36/\n::error title=pwned::injected\n::stop-commands::x/index.html";
+  const poisoned = async (key) =>
+    key === `${prefix}/_publish.json`
+      ? {
+          stream: new Response(
+            JSON.stringify({
+              version: 1,
+              files: [{ path: hostile, sha256: "a".repeat(64), bytes: 1 }],
+            }),
+          ).body,
+        }
+      : blobGet(key);
+  await assert.rejects(
+    () => verifyPrefix({ prefix, plan, basePath: "/beta-docs", token: "t", blobGet: poisoned }),
+    (error) => /unsafe path/.test(error.message) && !/[\r\n]/.test(error.message),
   );
 });

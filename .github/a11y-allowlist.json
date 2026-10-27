@@ -7,10 +7,12 @@
   "tracked-search-listbox axe mobile-dark /#search scrollable-region-focusable",
   "tracked-search-listbox axe mobile-light /#search aria-required-children",
   "tracked-search-listbox axe mobile-light /#search scrollable-region-focusable",
-  "tracked-table-scroll-focus axe dark /authoring/tables scrollable-region-focusable",
-  "tracked-table-scroll-focus axe light /authoring/tables scrollable-region-focusable",
-  "tracked-table-scroll-focus axe mobile-dark /authoring/tables scrollable-region-focusable",
-  "tracked-table-scroll-focus axe mobile-light /authoring/tables scrollable-region-focusable",
+  "tracked-search-listbox axe more-dark /#search aria-required-children",
+  "tracked-search-listbox axe more-dark /#search scrollable-region-focusable",
+  "tracked-search-listbox axe more-light /#search aria-required-children",
+  "tracked-search-listbox axe more-light /#search scrollable-region-focusable",
   "tracked-tabs-aria-controls axe dark /authoring/tabs aria-valid-attr-value",
-  "tracked-tabs-aria-controls axe light /authoring/tabs aria-valid-attr-value"
+  "tracked-tabs-aria-controls axe light /authoring/tabs aria-valid-attr-value",
+  "tracked-tabs-aria-controls axe more-dark /authoring/tabs aria-valid-attr-value",
+  "tracked-tabs-aria-controls axe more-light /authoring/tabs aria-valid-attr-value"
 ]

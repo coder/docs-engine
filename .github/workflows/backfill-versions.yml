@@ -4,6 +4,8 @@
 # GitHub caps a matrix at 256 jobs; run the tags in two chunks, split by
 # minor-version parity (Y % 2 of vX.Y.Z) rather than list position, so a tag
 # cut between the two dispatches never shifts which chunk any tag belongs to.
+# The site is the `site` input, else DOCS_PUBLISH_SITE, else `beta`
+# (apps/docs/scripts/publish/sites.mjs).
 #
 # Runner choice: this workflow only dispatches publish-version runs, which do
 # the actual compiling on their own runner, so it needs nothing beyond
@@ -34,14 +36,34 @@ on:
         type: number
         # Three, not more: the archive Blob store caps concurrent requests per store, and each publish already uploads sixteen at a time.
         default: 3
-      content_repository:
+      site:
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
         type: string
-        default: coder/coder
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
+  # Resolved once, so a variable flipped mid-run cannot split the backfill.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      site: ${{ steps.site.outputs.site }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/docs/scripts/publish
+          sparse-checkout-cone-mode: true
+      - id: site
+        working-directory: apps/docs
+        env:
+          SITE_INPUT: ${{ inputs.site }}
+          DOCS_PUBLISH_SITE: ${{ vars.DOCS_PUBLISH_SITE }}
+        run: node scripts/publish/sites.mjs
+
   enumerate:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -50,7 +72,7 @@ jobs:
     steps:
       - id: list
         env:
-          REPO: ${{ inputs.content_repository }}
+          REPO: coder/coder
           LINES: ${{ inputs.lines }}
           TAGS: ${{ inputs.tags }}
           CHUNK: ${{ inputs.tag_chunk }}
@@ -59,13 +81,6 @@ jobs:
           set -euo pipefail
           [[ "$FLOOR" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "floor must be X.Y" >&2; exit 1; }
           [[ "$CHUNK" == 0 || "$CHUNK" == 1 ]] || { echo "tag_chunk must be 0 or 1" >&2; exit 1; }
-          # The same check publish-version.yml makes: an owner that starts
-          # alphanumeric, and a name that is never . or .. (which the looser
-          # form would have accepted straight into a git ls-remote URL).
-          [[ "$REPO" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
-          case "${REPO#*/}" in
-            .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
-          esac
           git ls-remote --heads --tags "https://github.com/$REPO.git" > refs.txt
           # Tags are chunked by minor-version parity (Y % 2 of vX.Y.Z), not
           # list position: a newly cut tag shifts every list index but never
@@ -88,7 +103,7 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `refs=${JSON.stringify(out)}\n`); console.log(out.length, "refs");'
 
   publish:
-    needs: enumerate
+    needs: [site, enumerate]
     if: needs.enumerate.outputs.refs != '[]'
     permissions:
       contents: read
@@ -101,5 +116,5 @@ jobs:
     uses: ./.github/workflows/publish-version.yml
     with:
       ref: ${{ matrix.ref }}
-      content_repository: ${{ inputs.content_repository }}
+      site: ${{ needs.site.outputs.site }}
     secrets: inherit

@@ -1,26 +1,34 @@
 import {
   type ManifestReader,
   classicVersionRedirect,
+  hasUnsafePathSegment,
+  resolveVersionRedirect,
+  versionSegment,
   normalizeRouterBasePath,
   isVersionShapedSegment,
+  namesDegradedVersion,
   resolveRoute,
 } from "@coder/docs-manifest";
 import {
   type Getter,
   isArchiveDeployment,
+  isStoreKeyRefusal,
   serveArchive,
   serveNotFoundPage,
   setCacheRule,
 } from "./archive";
 import {
+  externalRedirectResponse,
   notFoundResponse,
   placeholderResponse,
   redirectResponse,
   unavailableResponse,
 } from "./pages";
+import { dottedSlugPath } from "./dotted-slugs";
 import { routerOwnRoute, stripRouterBasePath } from "./paths";
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
 import { versionedRedirectPath } from "./versioned-redirects";
+import { createVersionRules } from "./version-rules";
 import { createVersionsHandler } from "./versions-handler";
 
 export interface ArchiveHandlerDeps {
@@ -35,6 +43,14 @@ export interface ArchiveHandlerDeps {
   releases?: () => Promise<Response>;
   /** `redirects.json`, also applied to a miss under a version prefix. */
   redirects?: readonly DocsRedirect[];
+  /** Test seam: the clock the version redirects cache expires entries by. */
+  now?: () => number;
+}
+
+/** A path's shape for a log line, without the path itself. */
+function keyShape(path: string): string {
+  const encoded = (path.match(/%[0-9A-Fa-f]{2}/g) ?? []).length;
+  return `length ${path.length}, ${path.split("/").length - 1} segments, ${encoded} percent-escapes`;
 }
 
 /** A target `redirectResponse` refuses is answered as a miss, never as a 500. */
@@ -65,6 +81,12 @@ export function createArchiveHandler(
   const basePath = normalizeRouterBasePath(deps.basePath);
   const versions = createVersionsHandler(deps.getReader);
   const matchRedirect = redirectMatcher(docsRedirects(deps.redirects ?? [], basePath));
+  const versionRules = createVersionRules({
+    archive: () => ({ get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs }),
+    now: deps.now,
+  });
+  const now = deps.now ?? Date.now;
+  let keyRefusalLoggedAt = Number.NEGATIVE_INFINITY;
   return async (request) => {
     // The archive only ever answers reads; refuse anything else before the
     // manifest or the store is consulted.
@@ -126,7 +148,15 @@ export function createArchiveHandler(
     // The literal root with nothing to serve there (no mainline published, or
     // a base path that puts the site elsewhere) keeps its placeholder; any
     // other unresolved path is an unknown version.
-    if (!target) return pathname === "/" ? placeholderResponse() : notFound();
+    if (!target) {
+      if (pathname === "/") return placeholderResponse();
+      const response = await notFound();
+      // Other isolates may still serve a version this one dropped as malformed.
+      if (namesDegradedVersion(pathname, manifest, { basePath })) {
+        setCacheRule(response.headers, "no-store");
+      }
+      return response;
+    }
     // An item written before every version moved to the archive may still name
     // a Vercel deployment; the router fetches from no such origin, so it is
     // treated as unpublished.
@@ -135,18 +165,8 @@ export function createArchiveHandler(
     const archiveDeps = { get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs };
     // A moved page redirects within its version, only to a page that version has.
     let probeFailed = false;
-    const movedPage = async (): Promise<Response | null> => {
-      const firstSlash = relative?.indexOf("/", 1) ?? -1;
-      if (relative === null || firstSlash === -1) return null;
-      if (!isVersionShapedSegment(relative.slice(1, firstSlash))) return null;
-      const redirect = versionedRedirectPath(
-        matchRedirect,
-        basePath,
-        target.versionId,
-        relative.slice(firstSlash),
-      );
-      if (!redirect) return null;
-      const [path = "", fragment] = redirect.location.split("#");
+    const redirectIfPage = async (location: string, status: number): Promise<Response | null> => {
+      const [path = "", fragment] = location.split("#");
       const moved = resolveRoute(path, manifest, { basePath });
       if (!moved || !isArchiveDeployment(moved.deployment)) return null;
       const probe = new Request(new URL(path, request.url), {
@@ -165,8 +185,61 @@ export function createArchiveHandler(
       return redirectOrNotFound(
         `${path}${search}${fragment === undefined ? "" : `#${fragment}`}`,
         () => notFound(target.deployment),
-        redirect.status,
+        status,
       );
+    };
+
+    // Own rules, then the static ones, which Next answers itself at the root.
+    const movedPage = async (): Promise<Response | null> => {
+      if (relative === null) return null;
+      const firstSlash = relative.indexOf("/", 1);
+      const prefixed = isVersionShapedSegment(
+        relative.slice(1, firstSlash === -1 ? undefined : firstSlash),
+      );
+      if (prefixed && firstSlash === -1) return null;
+      const rest = prefixed ? relative.slice(firstSlash) : relative;
+      if (rest.includes("//") || hasUnsafePathSegment(rest)) return null;
+      const root = prefixed ? `${basePath}/${versionSegment(target.versionId)}` : basePath;
+
+      const dotted = dottedSlugPath(rest);
+      const slugged = dotted === null ? null : await redirectIfPage(`${root}${dotted}`, 308);
+      if (slugged) return slugged;
+
+      let ownRules: Awaited<ReturnType<typeof versionRules>> = null;
+      try {
+        ownRules = await versionRules(target.deployment);
+      } catch (error) {
+        if (!request.signal.aborted)
+          console.error("docs-router: version redirects read failed", error);
+        probeFailed = true;
+      }
+      const version = ownRules === null ? null : resolveVersionRedirect(ownRules, rest);
+      if (version?.kind === "external") {
+        try {
+          return externalRedirectResponse(version.url, version.status);
+        } catch (error) {
+          console.error("docs-router: redirect target refused", error);
+          return notFound(target.deployment);
+        }
+      }
+      if (version?.kind === "route") {
+        if (version.route === "") {
+          return redirectOrNotFound(
+            `${root || "/"}${search}`,
+            () => notFound(target.deployment),
+            version.status,
+          );
+        }
+        const ownRedirect = await redirectIfPage(
+          `${root}/${version.route}${version.fragment === undefined ? "" : `#${version.fragment}`}`,
+          version.status,
+        );
+        if (ownRedirect) return ownRedirect;
+      }
+
+      if (!prefixed) return null;
+      const redirect = versionedRedirectPath(matchRedirect, basePath, target.versionId, rest);
+      return redirect ? redirectIfPage(redirect.location, redirect.status) : null;
     };
 
     try {
@@ -178,6 +251,17 @@ export function createArchiveHandler(
       if (probeFailed) setCacheRule(response.headers, "no-store");
       return response;
     } catch (error) {
+      if (isStoreKeyRefusal(error)) {
+        // One hostile key and a broken token look alike, so the line carries the key's shape, rate-limited.
+        if (now() - keyRefusalLoggedAt >= 60_000) {
+          keyRefusalLoggedAt = now();
+          console.error(
+            `docs-router: the store refused a key (${keyShape(target.path)}; logged once a minute)`,
+            error,
+          );
+        }
+        return unavailableResponse();
+      }
       // A store outage or an expired OIDC token must not 500 every archived
       // path; degrade to the same unavailable response a manifest outage
       // gets, but log it distinctly so an operator is not sent chasing the

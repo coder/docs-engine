@@ -12,3 +12,11 @@ Pages in this section:
 - [Release schedule](./releases.md)
 - [Callouts](./callouts.md)
 - [Feature states](./states.md)
+
+## Checklists
+
+Use this checklist to confirm each part of your integration:
+
+- [ ] At least one LLM model is configured in the organization and returned by `/organizations/{organization}/chats/models`
+- [ ] `POST /chats` creates a chat and returns a valid `Chat` object
+- [x] Archive and restore via `PATCH /chats/{chat}` works

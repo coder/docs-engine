@@ -37,6 +37,12 @@ The most permissive role wins: an h4, below the default TOC depth, so it renders
   <source src="../images/demo.mp4?raw=true" type="video/mp4">
 </video>
 
+<a id="custom-role-precedence"></a>
+
+### Custom roles
+
+Custom roles follow the same rule. The raw-HTML anchor above this heading keeps the classic `#custom-role-precedence` link working.
+
 ## Next steps
 
 Read the [admin index](./index.md).

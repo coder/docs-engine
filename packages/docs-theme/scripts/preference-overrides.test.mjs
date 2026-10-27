@@ -33,6 +33,9 @@ const declarations = (rule) =>
     .filter((n) => n.type === "decl")
     .map((d) => `${d.prop}:${d.value}${d.important ? "!" : ""}`);
 
+// Oxfmt wraps a long selector, indenting it to its depth, so compare selectors with whitespace collapsed.
+const selectorsOf = (rule) => rule.selectors.map((s) => s.replace(/\s+/g, " "));
+
 const withPrefix = (selectors, from, to) =>
   selectors.map((selector) => {
     assert.ok(selector.startsWith(from), `${selector} must start with ${from}`);
@@ -62,8 +65,10 @@ for (const pref of PREFERENCES) {
         for (const rule of atRule.nodes) {
           if (rule.type === "comment") continue;
           assert.equal(rule.type, "rule", `${file}: ${pref.media} may hold only rules`);
-          const forcedSelectors = withPrefix(rule.selectors, pref.inMedia, pref.forced);
-          const twin = forcedRules.find((r) => r.selectors.join(",") === forcedSelectors.join(","));
+          const forcedSelectors = withPrefix(selectorsOf(rule), pref.inMedia, pref.forced);
+          const twin = forcedRules.find(
+            (r) => selectorsOf(r).join(",") === forcedSelectors.join(","),
+          );
           assert.ok(twin, `${file}: no ${forcedSelectors.join(", ")} rule for ${rule.selector}`);
           assert.deepEqual(declarations(twin), declarations(rule), `${file}: ${twin.selector}`);
           checked++;
@@ -77,13 +82,13 @@ for (const pref of PREFERENCES) {
     for (const { file, root } of sheets) {
       const inMedia = new Set(
         preferenceMedia(root, pref.feature).flatMap((m) =>
-          m.nodes.filter((n) => n.type === "rule").map((r) => r.selectors.join(",")),
+          m.nodes.filter((n) => n.type === "rule").map((r) => selectorsOf(r).join(",")),
         ),
       );
       root.walkRules((rule) => {
         if (!rule.selectors.some((s) => s.includes(pref.forced))) return;
         assert.equal(rule.parent, root, `${file}: ${rule.selector} must be top level`);
-        const mediaSelectors = withPrefix(rule.selectors, pref.forced, pref.inMedia);
+        const mediaSelectors = withPrefix(selectorsOf(rule), pref.forced, pref.inMedia);
         assert.ok(
           inMedia.has(mediaSelectors.join(",")),
           `${file}: ${rule.selector} has no ${pref.media} counterpart`,

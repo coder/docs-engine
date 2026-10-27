@@ -19,6 +19,7 @@ export {
   escapeCurlyBraces,
   selfCloseVoidElements,
   scanHtmlContent,
+  scanMarkdownNesting,
   findIncludeDirectives,
   parseFrontmatter,
   FrontmatterError,
@@ -26,7 +27,12 @@ export {
   rewriteTarget,
   rewriteContent,
 } from "./transform.js";
-export type { HtmlScanResult, IncludeDirective, RewriteContext } from "./transform.js";
+export type {
+  HtmlScanResult,
+  IncludeDirective,
+  MarkdownNesting,
+  RewriteContext,
+} from "./transform.js";
 
 export {
   buildDirRoutes,
@@ -54,6 +60,7 @@ export { divDelta, splitAtClosingDiv } from "./mdx-plugins/html-delimiters.js";
 
 export { findConditionalMarkerDefects, findFeatureFlags } from "./conditional-markers.js";
 export type { ConditionalMarkerDefect } from "./conditional-markers.js";
+export { findTabClassTypos } from "./tab-class-typos.js";
 
 export type { HastNode } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 

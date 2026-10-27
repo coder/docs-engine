@@ -1,39 +1,28 @@
 import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  BEST_PRACTICE_TAGS,
   DEFAULT_MOBILE_PAGES,
   MOBILE_MODES,
   MOBILE_VIEWPORT,
   MODES,
+  MORE_MODES,
   SEARCH_LABEL,
   SEARCH_PAGE,
   SEARCH_QUERY,
-  WCAG_TAGS,
+  SETTINGS_LABEL,
   applyAllowlist,
+  axeOptions,
   colorSchemeOf,
+  contrastOf,
   parseArgs,
   splitBestPractice,
   violationId,
 } from "./a11y-axe-helpers.mjs";
-import { loadPlaywright, serve } from "./a11y-browser.mjs";
+import { loadAxeSource, loadPlaywright, serve } from "./a11y-browser.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const allowlistFile = path.join(appDir, "..", "..", ".github", "a11y-allowlist.json");
-
-async function loadAxeSource(explicit) {
-  const file = explicit ?? process.env.AXE_CORE_PATH;
-  if (file) return readFile(file, "utf8");
-  try {
-    return await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-  } catch {
-    throw new Error(
-      "axe-core is not installed. Run pnpm install, pass --axe <path to axe.min.js>, or set AXE_CORE_PATH.",
-    );
-  }
-}
 
 // axe samples colours as drawn, so wait out the dialog's open animation and row transitions.
 const settle = (page) =>
@@ -60,27 +49,42 @@ async function openSearchWithMatch(page) {
   throw new Error(`No search result for "${SEARCH_QUERY}" has a match highlight`);
 }
 
-async function scan({ browser, base, page: pagePath, mode, axeSource, search = false }) {
+async function openSettings(page) {
+  await page.locator('#nd-sidebar button[aria-label="Display settings"]').click();
+  await page.locator('[role="dialog"] .docs-segmented').first().waitFor();
+  await settle(page);
+}
+
+async function scan({ browser, base, page: pagePath, mode, axeSource, search, settings }) {
   const scheme = colorSchemeOf(mode);
+  const contrast = contrastOf(mode);
   const mobile = MOBILE_MODES.includes(mode)
     ? { viewport: MOBILE_VIEWPORT, isMobile: true, hasTouch: true, deviceScaleFactor: 3 }
     : {};
   const context = await browser.newContext({ colorScheme: scheme, bypassCSP: true, ...mobile });
+  // The key is DISPLAY_PREFERENCES.contrast.storageKey in docs-next; the data-contrast check below catches a drift.
+  if (contrast)
+    await context.addInitScript((value) => localStorage.setItem("docs-contrast", value), contrast);
   try {
     const page = await context.newPage();
     const response = await page.goto(base + pagePath, { waitUntil: "networkidle" });
     if (!response?.ok()) throw new Error(`${pagePath} answered ${response?.status()}`);
-    const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
-    if (dark !== (scheme === "dark")) throw new Error(`${pagePath} did not render in ${mode} mode`);
+    const rendered = await page.evaluate(() => ({
+      dark: document.documentElement.classList.contains("dark"),
+      contrast: document.documentElement.getAttribute("data-contrast") ?? undefined,
+    }));
+    if (rendered.dark !== (scheme === "dark") || rendered.contrast !== contrast)
+      throw new Error(`${pagePath} did not render in ${mode} mode`);
     await page.addScriptTag({ content: axeSource });
     if (search) await openSearchWithMatch(page);
+    if (settings) await openSettings(page);
     const results = await page.evaluate(
-      (tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }),
-      [...WCAG_TAGS, ...BEST_PRACTICE_TAGS],
+      (options) => window.axe.run(document, options),
+      axeOptions(mode),
     );
     return results.violations.map((v) => ({
       mode,
-      page: search ? SEARCH_LABEL : pagePath,
+      page: search ? SEARCH_LABEL : settings ? SETTINGS_LABEL : pagePath,
       rule: v.id,
       impact: v.impact,
       help: v.help,
@@ -105,10 +109,16 @@ async function main() {
   const browser = await chromium.launch({
     executablePath: options.chromium ?? process.env.A11Y_CHROMIUM ?? undefined,
   });
+  const desktopModes = [...MODES, ...MORE_MODES];
   const runs = [
-    ...options.pages.flatMap((page) => MODES.map((mode) => ({ page, mode }))),
+    ...options.pages.flatMap((page) => desktopModes.map((mode) => ({ page, mode }))),
     ...mobilePages.flatMap((page) => MOBILE_MODES.map((mode) => ({ page, mode }))),
-    ...[...MODES, ...MOBILE_MODES].map((mode) => ({ page: SEARCH_PAGE, mode, search: true })),
+    ...[...desktopModes, ...MOBILE_MODES].map((mode) => ({
+      page: SEARCH_PAGE,
+      mode,
+      search: true,
+    })),
+    ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, settings: true })),
   ];
   const found = [];
   try {
@@ -136,7 +146,7 @@ async function main() {
   }
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
   console.log(
-    `\n${runs.length} scans (${options.pages.length} pages x ${MODES.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, and the open search dialog in all ${MODES.length + MOBILE_MODES.length}): ` +
+    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, and the open display settings in ${desktopModes.length}): ` +
       `${violations.length} WCAG rule violations, ${allowed.length} allowlisted, ${failures.length} new; ` +
       `${bestPractice.length} best-practice findings (reported, not failing).`,
   );

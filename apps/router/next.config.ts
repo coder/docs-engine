@@ -14,6 +14,8 @@ const config: NextConfig = {
   // adding one back would loop; the archive handler serves both forms.
   skipTrailingSlashRedirect: true,
   poweredByHeader: false,
+  // A route-handler-only app: nothing here needs `/_next/image`.
+  images: { unoptimized: true },
   redirects: async () =>
     docsRedirects(rules, normalizeRouterBasePath(process.env.ROUTER_BASE_PATH)),
 };

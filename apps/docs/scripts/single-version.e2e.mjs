@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFile, readdir } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFile, cp, mkdtemp, readFile, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
@@ -335,10 +336,32 @@ async function assertRoundTrip(out, { id, root }) {
   await assertRoundTrip(out, { id: "0.1", root: false });
 }
 
+// The root line builds from a git copy of the fixture with known history: one
+// commit of every file, then a later edit to the users page alone.
+const FIRST_COMMIT = "2026-01-05T10:00:00Z";
+const USERS_EDIT = "2026-02-05T10:00:00+01:00";
+async function datedFixture() {
+  const repo = await mkdtemp(path.join(tmpdir(), "single-version-dated-"));
+  const docs = path.join(repo, "docs");
+  await cp(fixture.DOCS_ROOT, docs, { recursive: true });
+  const git = (args, date) =>
+    execFileSync("git", ["-c", "user.name=e2e", "-c", "user.email=e2e@example.com", ...args], {
+      cwd: repo,
+      env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+    });
+  git(["init", "-q", "-b", "main"]);
+  git(["add", "-A"]);
+  git(["-c", "commit.gpgsign=false", "commit", "-q", "-m", "fixture"], FIRST_COMMIT);
+  await appendFile(path.join(docs, "admin", "users.md"), "\nEdited.\n");
+  git(["-c", "commit.gpgsign=false", "commit", "-q", "-am", "edit users"], USERS_EDIT);
+  return docs;
+}
+
 // Root (mainline) line under the beta base path.
 {
   const out = await buildSingle({
     ...fixture,
+    DOCS_ROOT: await datedFixture(),
     DOCS_VERSION_ID: "0.2",
     DOCS_VERSION_REF: "release/0.2",
     DOCS_VERSION_CHANNEL: "mainline",
@@ -410,6 +433,18 @@ async function assertRoundTrip(out, { id, root }) {
     [...canonicals].sort(),
     "the sitemap lists the canonical hrefs",
   );
+  // Each entry is dated from git: the edited page alone carries the later date.
+  const lastmods = Object.fromEntries(
+    [...sitemap.getElementsByTagName("url")].map((url) => [
+      url.getElementsByTagName("loc")[0]?.textContent,
+      url.getElementsByTagName("lastmod")[0]?.textContent,
+    ]),
+  );
+  for (const [loc, lastmod] of Object.entries(lastmods)) {
+    const expected = loc === `${SITE_URL}/admin/users/` ? USERS_EDIT : FIRST_COMMIT;
+    assert.equal(lastmod, expected, `${loc} lastmod`);
+  }
+  assert.ok(`${SITE_URL}/admin/users/` in lastmods, "the edited page is listed");
   const published = JSON.parse(await readFile(path.join(out, "_publish.json"), "utf8"));
   assert.equal(
     published.files.find((f) => f.path === "beta-docs/sitemap.xml")?.contentType,
