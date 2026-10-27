@@ -569,6 +569,29 @@ function findBacktickRun(line: string, from: number, length: number): number {
 // A line that ends a paragraph for span pairing: blank, or a fence delimiter.
 const PARAGRAPH_BREAK = /^\s*(?:```|~~~)/;
 
+// A line whose inline content cannot run on to the next line: a heading or a table row.
+const ENDS_OWN_INLINE = /^\s*#|\|/;
+// A line that may start a new block (blockquote, list item, heading, HTML block,
+// setext underline, thematic break, table row) and so end the paragraph above it.
+const MAY_START_BLOCK = /^\s*(?:[>#<|=_~*+-]|\d{1,9}[.)](?:\s|$))|\|/;
+
+// True when a span opened on line `from` and closed on line `to` is certainly one
+// paragraph: every line after the first is a plain continuation line.
+function sameParagraph(lines: string[], from: number, to: number): boolean {
+  if (ENDS_OWN_INLINE.test(lines[from] as string)) return false;
+  for (let k = from + 1; k <= to; k++) {
+    if (MAY_START_BLOCK.test(lines[k] as string)) return false;
+  }
+  return true;
+}
+
+// True when the backtick at `at` follows an odd run of backslashes at or after `from`.
+function isEscaped(line: string, at: number, from: number): boolean {
+  let k = at;
+  while (k > from && line[k - 1] === "\\") k--;
+  return (at - k) % 2 === 1;
+}
+
 // Where an inline code span left open at the end of a line closes. CommonMark
 // pairs a backtick run with the next run of the same length anywhere in the
 // paragraph, so the per-line pairing of `inlineCodeSpanLen` is only exact for a
@@ -660,6 +683,9 @@ export function scanHtmlContent(content: string): HtmlScanResult {
   // Length of a backtick run left open at the end of a line that a later line of
   // the paragraph closes: the lines up to that closer are scanned as markup.
   let forceRun: number | null = null;
+  // Set when a cross-line pairing may cross a block boundary: no span is
+  // trusted for the rest of the paragraph.
+  let noSpans = false;
   const spanCloser = new SpanCloserIndex(lines);
   const includeLines: number[] = [];
   let depth = 0;
@@ -711,7 +737,11 @@ export function scanHtmlContent(content: string): HtmlScanResult {
       const s = stepFence(line, plain, quoted);
       plain = s.plain;
       quoted = s.quoted;
-      if (s.fenced) continue;
+      if (s.fenced) {
+        forceRun = null;
+        noSpans = false;
+        continue;
+      }
     }
     let result = "";
     let pos = 0;
@@ -719,6 +749,7 @@ export function scanHtmlContent(content: string): HtmlScanResult {
     let suppressUntil = 0;
     if (line.trim() === "") {
       forceRun = null;
+      noSpans = false;
     } else if (forceRun !== null) {
       const closer = findBacktickRun(line, 0, forceRun);
       suppressUntil = closer === -1 ? line.length : closer + forceRun;
@@ -786,7 +817,7 @@ export function scanHtmlContent(content: string): HtmlScanResult {
       // Handle whichever comes first, the span or the next tag opener. An
       // opener starts a tag even when the line never completes it: the tag may
       // span lines, or malformed quoting may hide its ">" until later.
-      const tick = findTick(Math.max(pos, suppressUntil));
+      const tick = noSpans ? -1 : findTick(Math.max(pos, suppressUntil));
       const opener = findOpener(pos);
       if (opener === null && tick === -1) {
         result += line.slice(pos);
@@ -794,6 +825,12 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         continue;
       }
       if (tick !== -1 && (opener === null || tick < opener.index)) {
+        if (isEscaped(line, tick, pos)) {
+          // A literal backtick; the rest of its run may still open a span.
+          result += line.slice(pos, tick + 1);
+          pos = tick + 1;
+          continue;
+        }
         result += line.slice(pos, tick);
         const spanLen = inlineCodeSpanLen(line, tick);
         result += line.slice(tick, tick + spanLen);
@@ -803,7 +840,11 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         // run to the partner. Scan that stretch as markup rather than trust a
         // pairing the parser may not make.
         if (spanLen === backtickRunLength(line, tick) && forceRun === null) {
-          if (spanCloser.closerLine(i, spanLen) !== -1) forceRun = spanLen;
+          const closer = spanCloser.closerLine(i, spanLen);
+          if (closer !== -1) {
+            if (sameParagraph(lines, i, closer)) forceRun = spanLen;
+            else noSpans = true;
+          }
         }
         continue;
       }

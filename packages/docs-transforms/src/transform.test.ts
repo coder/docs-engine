@@ -1109,6 +1109,74 @@ test("scanHtmlContent stays linear on a paragraph of lines each holding an unpai
   assert.ok(elapsed(() => scanHtmlContent(md)) < LINEAR_BUDGET_MS);
 });
 
+const DEEP_DIVS = "<div>".repeat(150);
+
+test("scanHtmlContent does not let an escaped backtick pair with a later line", () => {
+  // The parser reads "\`" as a literal backtick, so line 2 pairs its own single
+  // backticks and the divs between the double runs are real HTML.
+  const md = `\\\`\n\` x \`\` y \` ${DEEP_DIVS} \`\``;
+  assert.equal(scanHtmlContent(md).maxNestingDepth, 150);
+});
+
+test("scanHtmlContent does not let an escaped backtick open a span on its own line", () => {
+  assert.equal(scanHtmlContent(`\\\` ${DEEP_DIVS} \``).maxNestingDepth, 150);
+});
+
+test("scanHtmlContent pairs code spans around a properly escaped backtick as the parser does", () => {
+  for (const md of ["a \\` and `<script>`", "a \\``<script>`", "a \\\\`<script>`"]) {
+    assert.equal(scanHtmlContent(md).unclosedRawText, null, md);
+  }
+  assert.deepEqual(scanHtmlContent("a \\`<script>`").unclosedRawText, { tag: "script", line: 1 });
+});
+
+test("scanHtmlContent does not pair a backtick across a line that may start a new block", () => {
+  for (const start of ["# ", "> ", "- ", "* ", "1. ", "<p>"]) {
+    const md = `a \`\n${start}\` x \`\` y \` ${DEEP_DIVS} \`\``;
+    assert.ok(scanHtmlContent(md).maxNestingDepth >= 150, start);
+  }
+  assert.equal(
+    scanHtmlContent(`# a \`\n\` x \`\` y \` ${DEEP_DIVS} \`\``).maxNestingDepth,
+    150,
+    "heading",
+  );
+});
+
+test("scanHtmlContent scans the rest of a paragraph whose span pairing is ambiguous, then resumes", () => {
+  assert.deepEqual(scanHtmlContent("a `\n> b ` and `<script>`").unclosedRawText, {
+    tag: "script",
+    line: 2,
+  });
+  assert.equal(scanHtmlContent("a `\n> b `\n\n`<script>`").unclosedRawText, null);
+  assert.equal(scanHtmlContent("a `\n> b `\n```\nx\n```\n`<script>`").unclosedRawText, null);
+});
+
+test("scanHtmlContent still hides code after a code span that legitimately spans lines", () => {
+  for (const md of [
+    "Run `coder\nserver` with `<script>` set.",
+    "- Run `coder\n  server` with `<script>` set.",
+    "Run ``coder `x`\nserver`` with `<script>` set.",
+  ]) {
+    assert.equal(scanHtmlContent(md).unclosedRawText, null, md);
+  }
+});
+
+test("scanHtmlContent reads markup after an unterminated backtick run", () => {
+  assert.equal(scanHtmlContent(`a \`\` b ${DEEP_DIVS}`).maxNestingDepth, 150);
+  assert.equal(scanHtmlContent(`a \`\` b\n${DEEP_DIVS}\nc \``).maxNestingDepth, 150);
+  assert.equal(scanHtmlContent("a `` b\n\n`<script>`").unclosedRawText, null);
+});
+
+test("scanHtmlContent stays linear on escaped backticks and ambiguous paragraphs", () => {
+  for (const md of [
+    "\\`".repeat(60_000),
+    "\\\\\\`".repeat(40_000),
+    Array.from({ length: 3000 }, (_, i) => (i % 2 ? "> ` x" : "` y")).join("\n"),
+    Array.from({ length: 3000 }, (_, i) => `${"`".repeat((i % 40) + 1)} - x`).join("\n- "),
+  ]) {
+    assert.ok(elapsed(() => scanHtmlContent(md)) < LINEAR_BUDGET_MS, md.slice(0, 12));
+  }
+});
+
 test("scanMarkdownNesting measures blockquote and list nesting outside code", () => {
   assert.deepEqual(scanMarkdownNesting("plain\n\n> a\n> > b\n"), { maxDepth: 2, line: 4 });
   assert.deepEqual(scanMarkdownNesting("- a\n  - b\n    - c\n"), { maxDepth: 3, line: 3 });
