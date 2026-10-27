@@ -109,6 +109,10 @@ With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from
 Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75 so the keyword hits for an exact term such as a CLI flag or error message come before the vector-only pages.
 Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
 
+The generated REST API reference (pages under `reference/api/`, not its index page) is indexed by what names an endpoint or schema: the page title and description, the H2 headings (`Get workspace metadata by ID`, `codersdk.Workspace`), any text directly under an H2, and each endpoint's `` `METHOD /path` `` line, moved up to its H2.
+Its H3-and-deeper sections (code samples, parameter, response and property tables, example JSON) are left out, as are their headings, which are the same few labels under every endpoint; they were about half of the keyword index.
+The semantic index already skips the whole API reference.
+
 ## The content pipeline
 
 One version of the docs flows through four stages:
