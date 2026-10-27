@@ -13,8 +13,14 @@
 # inside the same per-run cap. Tags are never republished for the engine;
 # republish-lines.yml with `tags: true` is the manual path for that.
 #
+# It reconciles the active site only: DOCS_PUBLISH_SITE, else `beta`, from
+# apps/docs/scripts/publish/sites.mjs. The `site` job resolves it, the
+# `reconcile` job binds that site's environment and reads its manifest, and
+# every dispatch names the site, so a variable flipped mid-run cannot send a
+# publish to a site this run did not compare.
+#
 # The first step checks the publishing configuration before anything runs:
-# the manifest read needs the `docs-publish` environment's Vercel token and
+# the manifest read needs the site environment's Vercel token and
 # store ids, and every hourly run of the four days before this check existed
 # died inside an inline JSON.parse of the CLI's empty output, with the failure
 # note then failing too because the `docs-archive-drift` label did not exist.
@@ -50,10 +56,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      site: ${{ steps.site.outputs.site }}
+      environment: ${{ steps.site.outputs.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/docs/scripts/publish
+          sparse-checkout-cone-mode: true
+      - name: Choose the active site
+        id: site
+        working-directory: apps/docs
+        env:
+          DOCS_PUBLISH_SITE: ${{ vars.DOCS_PUBLISH_SITE }}
+        run: node scripts/publish/sites.mjs
+
   reconcile:
+    needs: site
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: docs-publish
+    environment: ${{ needs.site.outputs.environment }}
     permissions:
       contents: read
       actions: write
@@ -71,6 +99,7 @@ jobs:
           HAS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN != '' }}
           VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
           DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          ENVIRONMENT: ${{ needs.site.outputs.environment }}
         run: |
           set -euo pipefail
           # Each of these is read by the manifest CLI two steps down, which
@@ -78,11 +107,11 @@ jobs:
           # node consumer of its stdout then fails first, on empty input, and
           # the run's only visible error is "Unexpected end of JSON input".
           # Name the actual gap instead, with the runbook section that fills it.
-          where='apps/docs/README.md, "GitHub environment docs-publish"'
+          where='apps/docs/README.md, "GitHub environments"'
           missing=0
-          [[ "$HAS_WRITE_TOKEN" == "true" ]] || { echo "secrets.DOCS_VERSIONS_WRITE_TOKEN is empty in the docs-publish environment ($where)" >&2; missing=1; }
-          [[ -n "$VERCEL_TEAM_ID" ]] || { echo "vars.VERCEL_TEAM_ID is empty in the docs-publish environment ($where)" >&2; missing=1; }
-          [[ -n "$DOCS_VERSIONS_GLOBAL_CONFIG_ID" ]] || { echo "vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID is empty in the docs-publish environment ($where)" >&2; missing=1; }
+          [[ "$HAS_WRITE_TOKEN" == "true" ]] || { echo "secrets.DOCS_VERSIONS_WRITE_TOKEN is empty in the $ENVIRONMENT environment ($where)" >&2; missing=1; }
+          [[ -n "$VERCEL_TEAM_ID" ]] || { echo "vars.VERCEL_TEAM_ID is empty in the $ENVIRONMENT environment ($where)" >&2; missing=1; }
+          [[ -n "$DOCS_VERSIONS_GLOBAL_CONFIG_ID" ]] || { echo "vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID is empty in the $ENVIRONMENT environment ($where)" >&2; missing=1; }
           [[ "$missing" == 0 ]] || exit 1
           # The tracking issue's label. `gh issue create --label` fails on a
           # label that does not exist, so make sure it does before any step
@@ -94,7 +123,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: 22.23.4
       - name: Install and build the packages
         id: install
         run: |
@@ -234,6 +263,7 @@ jobs:
           # The capped, ordered slice of `publish` and `republish`; the rest is reported on
           # the tracking issue and picked up by later runs.
           PUBLISH: ${{ steps.drift.outputs.dispatch }}
+          SITE: ${{ needs.site.outputs.site }}
         run: |
           set -euo pipefail
           # Every status a run can sit in before or during execution;
@@ -271,11 +301,11 @@ jobs:
           # standalone publish-version run: cancel-in-progress on that
           # workflow's concurrency group would kill a nearly-finished run
           # and the manifest write it was about to make, only for the next
-          # hourly tick to see the same "behind" state and repeat forever
-          #. publish-version.yml's run-name is
-          # `Publish <ref>`, set for every workflow_dispatch invocation
-          # (the reconciler's own dispatches and coder/coder's push
-          # trigger), so its display title is an exact key.
+          # hourly tick to see the same "behind" state and repeat forever.
+          # publish-version.yml's run-name is `Publish <ref> (<site>)`, built
+          # from the same expression as its concurrency group, for every
+          # workflow_dispatch invocation (the reconciler's own dispatches and
+          # coder/coder's push trigger), so its display title is an exact key.
           in_flight=""
           for st in "${statuses[@]}"; do
             titles=$(gh run list -R "$GITHUB_REPOSITORY" --workflow publish-version.yml --status "$st" --limit 100 --json displayTitle --jq '.[].displayTitle')
@@ -284,13 +314,13 @@ jobs:
           : > "$RUNNER_TEMP/dispatched.txt"
           : > "$RUNNER_TEMP/skipped.txt"
           for ref in $(node -e 'for (const r of JSON.parse(process.argv[1])) console.log(r)' "$PUBLISH"); do
-            if grep -qxF "Publish $ref" <<<"$in_flight"; then
-              echo "skipping $ref: already queued or in progress"
+            if grep -qxF "Publish $ref ($SITE)" <<<"$in_flight"; then
+              echo "skipping $ref: already queued or in progress for site $SITE"
               echo "$ref" >> "$RUNNER_TEMP/skipped.txt"
               continue
             fi
-            echo "dispatching publish for $ref"
-            gh workflow run publish-version.yml -R "$GITHUB_REPOSITORY" -f ref="$ref"
+            echo "dispatching publish for $ref to site $SITE"
+            gh workflow run publish-version.yml -R "$GITHUB_REPOSITORY" -f ref="$ref" -f site="$SITE"
             echo "$ref" >> "$RUNNER_TEMP/dispatched.txt"
           done
 
@@ -301,6 +331,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CLEAN: ${{ steps.drift.outputs.clean }}
           RAN_DISPATCH: ${{ github.event_name == 'schedule' || inputs.dispatch }}
+          SITE: ${{ needs.site.outputs.site }}
         run: |
           set -euo pipefail
           label="docs-archive-drift"
@@ -323,7 +354,7 @@ jobs:
             dispatch_note="Dispatch is disabled for this run; nothing was published automatically."
           fi
           # shellcheck disable=SC2016 # the backticks are a literal Markdown code fence in the issue body, not command substitution
-          body=$(printf 'The hourly reconciler found drift between coder/coder and the docs manifest.\n\n```json\n%s\n```\n\n%s\n\nMoved tags and orphans need a human; they are never dispatched automatically.' "$(cat "$RUNNER_TEMP/report.json")" "$dispatch_note")
+          body=$(printf 'The hourly reconciler found drift between coder/coder and the docs manifest of the `%s` site.\n\n```json\n%s\n```\n\n%s\n\nMoved tags and orphans need a human; they are never dispatched automatically.' "$SITE" "$(cat "$RUNNER_TEMP/report.json")" "$dispatch_note")
           if [[ -n "$existing" ]]; then
             gh issue edit -R "$GITHUB_REPOSITORY" "$existing" --body "$body"
           else

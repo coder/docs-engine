@@ -1,7 +1,11 @@
 // Read and validate the `docs/redirects.json` of the exact content commit a version is built from.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { parseVersionRedirectsFile, serializeVersionRedirects } from "@coder/docs-manifest";
+import {
+  MAX_VERSION_REDIRECTS_BYTES,
+  parseVersionRedirectsFile,
+  serializeVersionRedirects,
+} from "@coder/docs-manifest";
 
 /**
  * The artifact body for a docs tree: the file's rules, validated and
@@ -29,5 +33,12 @@ export async function readVersionRedirects(docsRoot) {
       `docs/redirects.json is invalid, so this version is not published: ${error.message}`,
     );
   }
-  return { body: serializeVersionRedirects(rules), count: rules.length };
+  const body = serializeVersionRedirects(rules);
+  const size = Buffer.byteLength(body);
+  if (size > MAX_VERSION_REDIRECTS_BYTES) {
+    throw new Error(
+      `docs/redirects.json is invalid, so this version is not published: its normalized rules are larger than ${MAX_VERSION_REDIRECTS_BYTES} bytes (${size})`,
+    );
+  }
+  return { body, count: rules.length };
 }

@@ -20,3 +20,4 @@ export {
   createGitRefsProviderFromContent,
   redactRepoUrl,
 } from "./git-refs.js";
+export { readGitLastModified } from "./last-modified.js";

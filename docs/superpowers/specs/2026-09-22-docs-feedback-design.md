@@ -1,6 +1,6 @@
 # Reader feedback on the beta docs: design and threat analysis
 
-Status: draft for the security review meeting (Lisa, JD); nothing here is built.
+Status: draft for the security review meeting; nothing here is built.
 Revised 2026-10-08 to match the router as it is now (no proxy, a catch-all route handler) and the decisions made on 2026-09-23; "Decisions since the first draft" in section 5 lists them.
 Owner: Nick Vigilante.
 Companions: `docs/superpowers/specs/2026-09-03-per-version-publishing-platform-design.md` (the manifest, the router, `/versions.json`) and `docs/superpowers/specs/2026-09-15-beta-docs-banner-design.md` (the runtime switch this design copies).
@@ -129,7 +129,7 @@ What the browser sends, in every candidate:
 ```
 
 `page.version` and `page.path` are what the build already knows about itself (the banner's `version` and `slug` props); the server rebuilds the canonical URL from them after validating both against the manifest and the router's path-safety rules, and never trusts a client-supplied URL string.
-`hp` is the honeypot field and must be empty.
+`hp` is a bot-detection field and must be empty.
 No cookie is sent because none is set, and the request carries `Content-Type: application/json`, which forces a CORS preflight for any cross-origin caller.
 
 ### (a) Router endpoint writing to GitHub Discussions or Issues in a private repository via a GitHub App
@@ -270,25 +270,25 @@ The origin controls therefore exist to refuse embedding of the form in other sit
 | No CORS                                                    | The handler emits no `Access-Control-Allow-Origin`; the router's `/versions.json` sends `*` because it is a public read, and the feedback endpoint must not copy that header.                       | P1    |
 | Origin and fetch metadata                                  | Require `Origin: https://coder.com` (and the router's own host during smoke tests) and `Sec-Fetch-Site: same-origin` or `same-site`; reject otherwise.  `Referer` is `strict-origin-when-cross-origin` and is used only to cross-check the claimed page path when present. | P1    |
 | Body size                                                  | `Content-Length` and a streamed read capped at 8 KiB; larger bodies are `413`.                                                                                                                      | P1    |
-| Proof-of-interaction token                                 | Clicking a thumb fetches a short-lived HMAC token bound to page and time; the POST must carry a token at least 3 seconds and at most 30 minutes old.  Replaces the client-clock timing check and doubles as a double-submit value. | Later |
+| Proof-of-interaction token                                 | Clicking a thumb fetches a short-lived HMAC token bound to page and time; the POST must carry a token that is neither too new nor too old.  Replaces the client-clock timing check and doubles as a double-submit value. | Later |
 | CSRF token                                                 | Not needed while the endpoint sets and reads no cookie; revisit if a session ever appears.                                                                                                          | n/a   |
 
 ### Rate limiting
 
 | Layer                                                          | Detail                                                                                                                                                                                                                                                                                          | Phase |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| Vercel WAF rate-limit rule, per IP, on the request path        | Vercel's WAF supports rate limiting on Pro with IP and JA4 as keys, fixed window, 10 s to 10 min windows, 40 rules per project, and a `429` default action with optional persistent block.  Rule: `POST` to `/beta-docs/api/feedback`, 10 requests per minute per IP, deny for 10 minutes on breach.  Its counters are per region, which the docs state plainly, so the in-function limit below backs it up. | P1    |
+| Vercel WAF rate-limit rule, per IP, on the request path        | Vercel's WAF supports rate limiting per IP on the request path with a fixed window and a `429` default action.  A per-IP rule on `POST` to `/beta-docs/api/feedback` denies repeat submitters for a cool-down period.  Its counters are per region, which the docs state plainly, so the in-function limit below backs it up. | P1    |
 | Which project holds the rule                                   | The reader's IP is authoritative on the coder.com project, which terminates the connection; whether the router project sees the reader's IP or coder.com's egress after the rewrite is unverified (open question), so the rule goes on coder.com, and a mirror on the router only once that is confirmed.  | P1    |
-| Per-IP-per-page limit in the handler                           | `@vercel/firewall`'s `checkRateLimit(ruleId, { request, rateLimitKey })` counts against a dashboard rule from code with a key we choose; key `ip:version:path`, 3 per 10 minutes.  Falls back to an in-isolate token bucket when the SDK is unavailable, accepting that isolates do not share memory. | P1    |
-| Global ceiling                                                 | A second `checkRateLimit` with a constant key caps total accepted submissions at 600 per hour, under Linear's 2,500 requests per hour and well under what a reviewer can read; beyond it the handler returns `503` with `Retry-After` and the widget shows "Feedback is busy, try again later." | P1    |
+| Per-IP-per-page limit in the handler                           | `@vercel/firewall`'s `checkRateLimit(ruleId, { request, rateLimitKey })` counts against a dashboard rule from code with a key we choose, such as `ip:version:path`.  Falls back to an in-isolate token bucket when the SDK is unavailable, accepting that isolates do not share memory. | P1    |
+| Global ceiling                                                 | A second `checkRateLimit` with a constant key caps total accepted submissions per hour, below the upstream API's own limit and what a reviewer can read; beyond it the handler returns `503` with `Retry-After` and the widget shows "Feedback is busy, try again later." | P1    |
 
 ### Bot mitigation
 
 | Control                                                        | Detail                                                                                                                                                                                                                                                                   | Phase |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
-| Honeypot field                                                 | A visually hidden `website` input, excluded from the accessibility tree, must arrive empty; a filled honeypot returns `200` (so the bot learns nothing) and writes nothing.                                                                                                | P1    |
-| Timing                                                         | The widget sends milliseconds since it mounted; under 2 seconds is treated like a filled honeypot.  Client-controlled, so a weak signal on its own; the proof-of-interaction token above replaces it.                                                                    | P1 (weak), token later |
-| Vercel BotID, Basic level                                      | "An invisible CAPTCHA that protects against sophisticated bots without showing visible challenges", free on all plans at the Basic level; the client script is served through same-origin rewrites under `/149e9513-…/` so it needs no new CSP origin.  Adds a dependency (`botid`) and a client script to the docs build, so it is evaluated after launch on real traffic. | Later |
+| Honeypot field                                                 | A visually hidden input, excluded from the accessibility tree, must arrive empty; a filled field is answered as if accepted, so the bot learns nothing, and writes nothing. | P1    |
+| Timing                                                         | The widget sends the time since it mounted, and a submission faster than a human could type is treated like a filled honeypot.  Client-controlled, so a weak signal on its own; the proof-of-interaction token above replaces it. | P1 (weak), token later |
+| Vercel BotID, Basic level                                      | "An invisible CAPTCHA that protects against sophisticated bots without showing visible challenges", free on all plans at the Basic level; the client script is served through same-origin rewrites so it needs no new CSP origin.  Adds a dependency (`botid`) and a client script to the docs build, so it is evaluated after launch on real traffic. | Later |
 | Cloudflare Turnstile                                           | Requires `script-src https://challenges.cloudflare.com` and `frame-src https://challenges.cloudflare.com`: a new origin in the CSP and a new third party on every page, which the launch rules exclude.  Opt-in only if BotID proves insufficient, and then only on the endpoint's form, never page-wide. | Later, opt-in |
 | Why no CAPTCHA by default                                      | A visible challenge on a docs feedback form costs more real submissions than the spam it stops, is an accessibility burden, and every hosted CAPTCHA is a third-party script; layered cheap controls first, a challenge only on evidence.                                | Decision |
 
@@ -397,11 +397,11 @@ Also since the first draft, the router lost its proxy and the bypass secret it c
 
 1. Is a Linear OAuth application acceptable for launch: a long-lived client secret in the router's Production environment, minting 30-day app tokens with `read`, `issues:create`, and `comments:create`, limited to the private `DOCFBK` team, or is the GitHub App route (1-hour tokens, long-lived private key) preferred?
 2. Which Vercel project should carry the WAF rate-limit rule, and who administers coder.com's Firewall: does the router see the reader's IP after coder.com's rewrite, or coder.com's egress?
-3. Is the P1 bot layer (honeypot, timing, edge and in-function rate limits, global ceiling, kill switch) enough to go public, or is BotID Basic required at launch?
+3. Is the P1 bot layer (cheap client-side checks, edge and in-function rate limits, a global ceiling, a kill switch) enough to go public, or is BotID Basic required at launch?
 4. What is the runtime log retention on the router project and is a log drain wanted for this endpoint's outcome lines?
 5. Does Coder's agreement with Linear (or GitHub) cover reader emails as personal data, and does the privacy notice need a change before launch?
 6. Is 90 days the right retention for contact emails, and who owns the deletion runbook?
-7. Should Security review the handler's validator and sanitiser as code before public exposure, as DOCS-928 already assumes for the AI endpoint that will share this home?
+7. Should Security review the handler's validator and sanitiser as code before public exposure, as the planned AI endpoint that will share this home already assumes?
 
 ## 6. Open questions and references
 
@@ -427,11 +427,6 @@ Repository (worktree at `origin/main`, 2026-09-22):
 - `packages/docs-next/src/page-actions.tsx`, `packages/docs-next/src/page.tsx`, `packages/docs-next/src/types.ts` (`source_url`).
 - `apps/docs/vercel.json` (the CSP), `apps/docs/README.md` (cutover steps 4 and 5), `ARCHITECTURE.md` ("Content Security Policy for the public docs host"), `packages/docs-transforms/README.md` ("Security: the corpus is untrusted").
 - `docs/superpowers/specs/2026-09-15-beta-docs-banner-design.md`, `docs/superpowers/specs/2026-09-03-per-version-publishing-platform-design.md` ("Security summary").
-
-Linear:
-
-- DOCS-956, "Beta docs: 'Edit this page' and page-level feedback into a dedicated docs-feedback Linear project", `https://linear.app/codercom/issue/DOCS-956`.
-- DOCS-928, "Docs site: version-scoped AI chat (post-GA)", `https://linear.app/codercom/issue/DOCS-928`, for the shared abuse-control and kill-switch pattern.
 
 Fumadocs (`fuma-nama/fumadocs`, branch `dev`, read through the GitHub API on 2026-09-22):
 

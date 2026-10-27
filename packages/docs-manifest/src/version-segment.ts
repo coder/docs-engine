@@ -112,6 +112,11 @@ export function parseVersionSegment(
   return parsed && known(manifest, parsed.version) ? parsed : null;
 }
 
+/** Whether a decoded first segment names version `id`, in its canonical or beta's old `@<id>` form. */
+export function segmentNamesVersion(segment: string, id: string): boolean {
+  return segment === versionSegment(id) || segment === `${VERSION_SIGIL}${id}`;
+}
+
 const CLASSIC_LINE_SEGMENT = /^@v(\d+\.\d+)$/;
 const CLASSIC_RELEASE_SEGMENT = /^@release%2[Ff](\d+\.\d+)$/;
 const CLASSIC_RELEASE_BRANCH = "@release";

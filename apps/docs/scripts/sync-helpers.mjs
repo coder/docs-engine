@@ -101,6 +101,17 @@ export function imageSizesPath(appDir) {
 }
 
 /**
+ * Where the sync writes each version's page dates, which `lib/last-modified.ts`
+ * imports as `@/.generated/last-modified.json`; keep the two in step.
+ *
+ * @param {string} appDir
+ * @returns {string}
+ */
+export function lastModifiedPath(appDir) {
+  return path.join(appDir, ".generated", "last-modified.json");
+}
+
+/**
  * Where the sync writes the release schedule, which `source.config.ts`
  * imports as `./.generated/release-schedule.json`; keep the two in step.
  *

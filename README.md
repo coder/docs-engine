@@ -9,7 +9,8 @@ The rendering engine behind Coder's documentation: the renderer, remark/rehype t
 
 Work in progress.
 The engine is implemented across the eight `@coder/*` packages below, each with its own tests.
-The repository license is still being finalized, so nothing here is published to npm yet.
+This repository's [LICENSE](LICENSE) reserves all rights to Coder.
+The license for the public package releases is still being finalized, and nothing here is published to npm.
 
 ## Packages
 
@@ -43,10 +44,21 @@ pnpm lint       # oxlint and oxfmt --check
 pnpm format     # oxfmt
 ```
 
+## Vercel projects
+
+The docs run on three Vercel projects on the `codercom` team.
+
+| Project                 | Builds                                                                                                      | Serves                                                                                                                                    | Previews                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `coder-docs`            | `apps/router` from Git (Root Directory `apps/router`), with `ROUTER_BASE_PATH=/docs` and `DOCS_ANALYTICS=1` | `coder-docs.coderite.app/docs`, from its own manifest and archive stores; coder.com rewrites `/docs` to it from go-live                   | Behind Vercel login: router branch previews from Git, and docs-site previews prebuilt by `docs-pr-preview.yml` |
+| `coder-docs-router`     | `apps/router` from Git, with `ROUTER_BASE_PATH=/beta-docs`                                                  | `coder-docs-router.coderite.app/beta-docs`, behind coder.com's `/beta-docs` rewrite; deleted once coder.com sends `/beta-docs` to `/docs` | Behind Vercel login: router branch previews from Git                                                           |
+| `coder-docs-pr-preview` | Nothing from this repository; coder/coder's own workflows deploy prebuilt output                            | No production site                                                                                                                        | Public coder/coder pull request previews only                                                                  |
+
+`apps/docs` is never built by Vercel: the publisher builds each version in GitHub Actions and uploads it to the archive the router serves.
+
 ## Remote cache
 
-Remote-cache poisoning protection is **not** closed by this repo's turbo config.
-Artifact signing (`remoteCache.signature`) was evaluated and rejected: the signature key is an HMAC integrity check shared by every environment that uses the cache, so a preview build holding the key can sign artifacts that production accepts — it defends against tampered or truncated artifacts, not against a legitimate-but-untrusted producer, which is exactly the preview-poisons-production scenario this needs to guard against.
-Enabling it would also have broken the next Vercel deploy outright, because `TURBO_REMOTE_CACHE_SIGNATURE_KEY` is set in no Vercel environment.
-This stays open with a revised direction: separate remote-cache scopes per environment (e.g. cache disabled or read-only for preview builds), so preview artifacts can never become production inputs.
+Preview builds cannot write to the remote cache, so a preview artifact cannot become a production input.
+Each app's `vercel.json` runs `turbo` with `--cache=local:rw,remote:rw` only when `VERCEL_ENV` is `production`, and `remote:r` (read-only) otherwise.
+Artifact signing (`remoteCache.signature`) was evaluated and rejected: its HMAC key is shared by every environment that uses the cache, so a preview build holding the key could sign artifacts that production accepts.
 The app `build` and `typecheck` tasks (`@coder/docs-site#build`, `@coder/offlinedocs#build`, and their `#typecheck` counterparts) are deliberately uncacheable (`"cache": false` in `turbo.json`): they consume the docs corpus fetched by the uncacheable `sync` task in the same run, and Turbo hashes inputs before dependencies execute, so a cached run could silently replay (or skip checking) a stale corpus on deploy.
