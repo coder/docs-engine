@@ -24,6 +24,7 @@ import {
   redirectResponse,
   unavailableResponse,
 } from "./pages";
+import { dottedSlugPath } from "./dotted-slugs";
 import { routerOwnRoute, stripRouterBasePath } from "./paths";
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
 import { versionedRedirectPath } from "./versioned-redirects";
@@ -199,6 +200,10 @@ export function createArchiveHandler(
       const rest = prefixed ? relative.slice(firstSlash) : relative;
       if (rest.includes("//") || hasUnsafePathSegment(rest)) return null;
       const root = prefixed ? `${basePath}/${versionSegment(target.versionId)}` : basePath;
+
+      const dotted = dottedSlugPath(rest);
+      const slugged = dotted === null ? null : await redirectIfPage(`${root}${dotted}`, 308);
+      if (slugged) return slugged;
 
       let ownRules: Awaited<ReturnType<typeof versionRules>> = null;
       try {

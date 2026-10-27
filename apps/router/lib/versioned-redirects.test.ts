@@ -302,6 +302,31 @@ test("with the canonical layout, moved pages redirect within each version and ol
   assert.equal(old.response.headers.has("location"), false);
 });
 
+test("/about, the classic alias of the docs home, lands on each version's docs root", async () => {
+  const get = storeGetter({
+    ...canonicalPages,
+    [`${prefix("2.37")}/beta-docs/index.html`]: "2.37 home",
+    [`${prefix("2.38")}/beta-docs/v2.38/index.html`]: "2.38 home",
+    [`${prefix("main")}/beta-docs/@main/index.html`]: "main home",
+  });
+  const cases: Array<[string, string]> = [
+    ["/v2.37/about", "/beta-docs/v2.37"],
+    ["/v2.38/about/", "/beta-docs/v2.38"],
+    ["/@main/about", "/beta-docs/@main"],
+    ["/v2.38/about/architecture", "/beta-docs/v2.38"],
+  ];
+  for (const [path, location] of cases) {
+    const { response } = await fetchPath(path, { current: canonical, get, redirects: realRules });
+    assert.equal(response.status, 308, path);
+    assert.equal(response.headers.get("location"), location, path);
+    const followed = await fetchPath(location.slice("/beta-docs".length), {
+      current: canonical,
+      get,
+    });
+    assert.equal(followed.response.status, 200, location);
+  }
+});
+
 // A rule with a default parameter pattern, which accepts encoded separators,
 // so only the path checks stand between it and an unsafe target.
 const loose = redirectMatcher(
