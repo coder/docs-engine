@@ -25,6 +25,7 @@ import { get } from "@vercel/blob";
 import { JSDOM } from "jsdom";
 import { normalizeBasePath, versionAssetPrefix } from "../single-version.mjs";
 import { withBlobRetry } from "./blob-retry.mjs";
+import { parsePublishIndex } from "./publish-index.mjs";
 import { assertArchivePrefix } from "./upload.mjs";
 
 const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
@@ -134,7 +135,7 @@ export async function verifyPrefix({ prefix, plan, basePath, token, blobGet = ge
       checks: [{ ok: false, error: "FAIL _publish.json is missing; the upload did not complete" }],
     };
   }
-  const index = JSON.parse(indexBytes.toString("utf8"));
+  const index = parsePublishIndex(indexBytes.toString("utf8"));
   const assets = checkAssetPrefix(index, assetPrefix);
   const checks = [
     {

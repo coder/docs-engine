@@ -3,7 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "description": "The docs router: serves each version from the Blob archive the manifest names, and /versions.json.",
+  "license": "UNLICENSED",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

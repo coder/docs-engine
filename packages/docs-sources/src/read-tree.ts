@@ -1,4 +1,4 @@
-import { readFile, readdir, stat } from "node:fs/promises";
+import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   type DocFile,
@@ -106,6 +106,15 @@ export async function readDocTree(
   const maxMediaFileBytes = options.maxMediaFileBytes ?? DEFAULT_MAX_MEDIA_FILE_BYTES;
   const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
   const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
+
+  // The entries under the root are never followed when they are links; the root
+  // itself must not be one either, or the walk reads whatever it points at.
+  const rootStat = await lstat(docsRoot);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(
+      `@coder/docs-sources: ${docsRoot} is ${rootStat.isSymbolicLink() ? "a symbolic link" : "not a directory"}; pass the real docs directory`,
+    );
+  }
 
   const files: DocFile[] = [];
   const images: DocImage[] = [];

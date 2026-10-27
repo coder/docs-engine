@@ -314,10 +314,10 @@ test("e2e: a raw id and a same-bare raw <a name> share one value, matching id-be
 // `id=""` clobbers to EXACTLY the bare prefix (`bare = ""`); a collection
 // guard of `id.length > prefix.length` (instead of `>=`) silently skipped
 // this case, so it was never deduped and could collide with, e.g., a heading
-// using the explicit `[#id]` syntax to land on the same string.
+// whose generated slug lands on the same string.
 
-test("e2e: an empty raw id (clobbers to exactly the bare prefix) is deduped against a colliding explicit heading id", async () => {
-  const out = await compileMd('<div id="">evil</div>\n\n## User content [#user-content-]\n');
+test("e2e: an empty raw id (clobbers to exactly the bare prefix) is deduped against a colliding heading id", async () => {
+  const out = await compileMd('<div id="">evil</div>\n\n## User content-\n');
   // The heading (trusted, explicit id syntax) keeps the plain prefix string.
   assert.match(out, /id:\s*"user-content-"/);
   // The raw div was repaired to a distinct, non-colliding id.
@@ -1146,4 +1146,30 @@ test("e2e: a fence or raw code block naming an inherited object key compiles as 
 test("e2e: a fence in a language Shiki bundles is still highlighted", async () => {
   const out = await compileMd("```go\npackage main\n```\n");
   assert.match(out, /--shiki-/);
+});
+
+// --- Heading ids that would clobber a page global ---------------------------
+
+test("e2e: a heading cannot choose its own id, so a global's name never becomes one", async () => {
+  for (const id of ["__next_f", "dataLayer", "Osano"]) {
+    const out = await compileMd(`## Section [#${id}]\n`);
+    assert.doesNotMatch(out, new RegExp(`id:\\s*"${id}"`), id);
+    assert.match(out, /id:\s*"section-/, id);
+    assert.match(out, new RegExp(`\\[#${id}\\]`), `${id} stays visible as heading text`);
+  }
+});
+
+test("e2e: a heading whose text slugs to a Next.js bootstrap global gets a prefixed id", async () => {
+  const out = await compileMd("## __next_f\n\n[jump](#__next_f)\n");
+  assert.doesNotMatch(out, /id:\s*"__next_f"/);
+  assert.match(out, /id:\s*"user-content-__next_f"/);
+});
+
+test("e2e: ordinary heading ids stay bare, including ones with underscores", async () => {
+  const out = await compileMd(
+    "## Install\n\n## Create a template_file\n\n### __Host prefix cookies\n",
+  );
+  assert.match(out, /id:\s*"__host-prefix-cookies"/);
+  assert.match(out, /id:\s*"install"/);
+  assert.match(out, /id:\s*"create-a-template_file"/);
 });

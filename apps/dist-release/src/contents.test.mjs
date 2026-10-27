@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { linkSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -8,6 +8,7 @@ import {
   checkEntries,
   checkEntryTypes,
   checkPackageEntries,
+  extractTarball,
   findComments,
   findSourceMapReferences,
   listTarball,
@@ -133,6 +134,24 @@ test("a symlink or hardlink entry fails, naming it", async () => {
   assert.ok(problems.some((p) => p.includes("package/dist/hosts.js")));
   assert.ok(problems.some((p) => p.includes("package/dist/hard.js")));
   assert.deepEqual(await checkEntryTypes(tarballOf({ "package/dist/index.js": "" })), []);
+});
+
+test("a tarball with a symlink is refused before anything is extracted", async () => {
+  const dir = tempDir("contents-");
+  mkdirSync(path.join(dir, "package", "dist"), { recursive: true });
+  writeFileSync(path.join(dir, "package", "dist", "index.js"), "export {};\n");
+  symlinkSync("/etc/hosts", path.join(dir, "package", "dist", "hosts.js"));
+  const file = path.join(dir, "p.tgz");
+  execFileSync("tar", ["-czf", file, "-C", dir, "package"]);
+  const dest = tempDir("contents-out-");
+  await assert.rejects(extractTarball(file, dest), /not a regular file or directory: .*hosts\.js/);
+  assert.deepEqual(readdirSync(dest), []);
+});
+
+test("a tarball of regular files is extracted", async () => {
+  const dest = tempDir("contents-out-");
+  await extractTarball(tarballOf({ "package/dist/index.js": "" }), dest);
+  assert.deepEqual(readdirSync(path.join(dest, "package", "dist")), ["index.js"]);
 });
 
 test("a sourceMappingURL comment fails even with no .map file beside it", async () => {

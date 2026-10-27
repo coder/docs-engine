@@ -3,6 +3,7 @@ import { mock, test } from "node:test";
 import {
   CANONICAL_LAYOUT,
   DEV_KEY,
+  MAX_VERSION_REDIRECTS_BYTES,
   type ManifestReader,
   type VersionRedirect,
   lineKey,
@@ -459,4 +460,108 @@ test("a destination fragment is kept after the query, and only the route is prob
   const missing = await fetch("/v2.38/frag-missing");
   assert.equal(missing.response.status, 404);
   assert.equal(missing.response.headers.has("location"), false);
+});
+
+const TOO_LARGE = MAX_VERSION_REDIRECTS_BYTES + 1;
+
+// The size @vercel/blob reports: Content-Length, 0 when it is missing, NaN when it is not a number.
+function oversizedGetter(size: number, pulled: { bytes: number }): Getter {
+  const working = storeGetter(store);
+  return async (pathname) => {
+    if (!pathname.endsWith(`${prefix("2.38")}/_redirects.json`)) return working(pathname);
+    const chunk = new Uint8Array(64 * 1024);
+    return {
+      statusCode: 200,
+      stream: new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (pulled.bytes >= 16 * TOO_LARGE) return controller.close();
+            pulled.bytes += chunk.length;
+            controller.enqueue(chunk);
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+      blob: { contentType: "application/json", etag: '"e"', size },
+    };
+  };
+}
+
+async function quietly<T>(run: () => Promise<T>): Promise<T> {
+  const error = mock.method(console, "error", () => {});
+  try {
+    return await run();
+  } finally {
+    error.mock.restore();
+  }
+}
+
+test("a rules object whose reported size is over the cap is never streamed", async () => {
+  const pulled = { bytes: 0 };
+  const { response } = await quietly(() =>
+    serve({ get: oversizedGetter(16 * TOO_LARGE, pulled) }).fetch("/v2.38/templates"),
+  );
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.has("location"), false);
+  assert.equal(pulled.bytes, 0);
+});
+
+test("a rules object reported as 0 or NaN bytes is cut off once it passes the cap", async () => {
+  for (const size of [0, Number.NaN]) {
+    const pulled = { bytes: 0 };
+    const { response } = await quietly(() =>
+      serve({ get: oversizedGetter(size, pulled) }).fetch("/v2.38/templates"),
+    );
+    assert.equal(response.status, 404, String(size));
+    assert.equal(
+      pulled.bytes < 2 * TOO_LARGE,
+      true,
+      `size ${size}: streamed ${pulled.bytes} bytes`,
+    );
+  }
+});
+
+test("a rules object reported at exactly the cap is read and applied", async () => {
+  const body = artifact(...rules238).trimEnd();
+  const padded = body + " ".repeat(MAX_VERSION_REDIRECTS_BYTES - body.length);
+  const { response } = await serve({
+    objects: { ...store, [`${prefix("2.38")}/_redirects.json`]: padded },
+  }).fetch("/v2.38/templates");
+  assert.equal(response.status, 308);
+  assert.equal(location(response), "/beta-docs/v2.38/admin/templates");
+});
+
+test("an oversized rules object is logged with its archive prefix and reported size", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    await serve({ get: oversizedGetter(16 * TOO_LARGE, { bytes: 0 }) }).fetch("/v2.38/templates");
+    const logged = error.mock.calls.map((call) => call.arguments.join(" ")).join("\n");
+    assert.match(logged, new RegExp(`over the size cap.*/${prefix("2.38")}`));
+    assert.match(logged, new RegExp(`${16 * TOO_LARGE}`));
+  } finally {
+    error.mock.restore();
+  }
+});
+
+test("an oversized rules object is remembered as long as a valid one, not re-fetched every minute", async () => {
+  const objects = { ...store };
+  const calls: string[] = [];
+  const oversized = oversizedGetter(16 * TOO_LARGE, { bytes: 0 });
+  const get: Getter = async (pathname) => {
+    calls.push(pathname);
+    return oversized(pathname);
+  };
+  let clock = 0;
+  const { fetch } = serve({ get, objects, now: () => clock });
+  const reads = () => calls.filter((key) => key === `${prefix("2.38")}/_redirects.json`).length;
+
+  await quietly(async () => {
+    await fetch("/v2.38/nothing");
+    clock += ABSENT_TTL_MS + 1;
+    await fetch("/v2.38/nothing");
+    assert.equal(reads(), 1);
+    clock += PRESENT_TTL_MS;
+    await fetch("/v2.38/nothing");
+    assert.equal(reads(), 2);
+  });
 });
