@@ -60,7 +60,7 @@ The path checks (`//`, a backslash, an unsafe segment) run before any matching, 
 Order on a miss under a version prefix: the archive page, the version's own rules, then the static rules below.
 For the mainline served at the root, Next answers the static rules before the handler runs, so the order there is the static rules, the archive page, then the version's own rules.
 Where both sets have a rule for the same source and disagree, the two URL forms of a mainline page can then land in different places, until the static content rules are removed.
-A version whose own rule matched but whose destination page is missing gets its not-found page, without trying the static rules.
+A version whose own rule matched but whose destination page is missing falls through to the static rules, which keeps links working while both sets exist; with no static match it gets its not-found page.
 
 The router loads the object once per archive prefix and keeps it for ten minutes, which bounds how long a warm instance serves old rules after a forced tag republish rewrites the prefix in place.
 A prefix with no object (published before this existed) is asked again after a minute, so a republish that adds one is picked up; until then the version behaves as before, with only the static rules.
@@ -139,16 +139,18 @@ Connecting a store to a project is what supplies both `BLOB_STORE_ID` and the OI
 
 `ARCHIVE_PROTECTION_BYPASS_SECRET` is retired.
 It was the stitched `coder-docs` deployment's Protection Bypass for Automation secret, which the router sent upstream while seeded items still pointed at that deployment.
-Every version now serves from the archive, the router no longer reads the variable, and the `coder-docs` project is paused, so there is nothing left to rotate.
-Delete the variable from the router project if it is still set, and regenerate or revoke the bypass secret in the `coder-docs` project so the old value opens nothing if the project is ever resumed.
+Every version now serves from the archive, and the router no longer reads the variable.
+Delete the variable from the router project if it is still set.
+The `coder-docs` project is now the `/docs` router (`README.md`, "Vercel projects"), so regenerate its bypass secret before it serves, and the old value opens none of its previews.
 
 ## Environment
 
-| Variable                      | Purpose                                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- |
-| `DOCS_VERSIONS_GLOBAL_CONFIG` | Connection string of the `docs-versions` store, created when the store is connected to this project |
-| `ROUTER_BASE_PATH`            | Optional base path                                                                                  |
+| Variable                      | Purpose                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `DOCS_VERSIONS_GLOBAL_CONFIG` | Connection string of the `docs-versions` store, created when the store is connected to this project  |
+| `ROUTER_BASE_PATH`            | Optional base path                                                                                   |
 | `DOCS_GITHUB_TOKEN`           | Optional read-only GitHub token for `/releases.json`; without it, requests share the anonymous limit |
+| `DOCS_ANALYTICS`              | Optional; `1` widens a page's `Content-Security-Policy` for coder.com's analytics (the `/docs` site) |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
 
@@ -184,3 +186,7 @@ export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output
 5. Deploy the router (push to `main`, or `vercel deploy` from `apps/router`) and run the smoke test with the router's own bypass secret: `ROUTER_URL=... ROUTER_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs`.
 
 coder.com rewrites `/beta-docs` to this project's domain (see `apps/docs/README.md`, "Serving through coder.com").
+
+The `/docs` site is a second deployment of this same app: the existing `coder-docs` project, repointed at `apps/router`, with `ROUTER_BASE_PATH=/docs`, `DOCS_ANALYTICS=1`, and its own manifest and archive stores, on `coder-docs.coderite.app`.
+One deployment serves one base path from one manifest and one archive, and `/beta-docs` keeps serving from `coder-docs-router` while `/docs` is filled; `coder-docs-router` is deleted once coder.com 301s `/beta-docs` to `/docs`.
+`apps/docs/README.md`, "Standing up the `docs` site", has the commands.
