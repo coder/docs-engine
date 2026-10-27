@@ -269,6 +269,17 @@ test("the version's rules run before the static ones", async () => {
   assert.equal(location(response), "/beta-docs/v2.38/admin/templates");
 });
 
+test("a version rule whose destination is missing falls through to the static rules", async () => {
+  const objects = {
+    ...store,
+    [`${prefix("2.38")}/_redirects.json`]: artifact(rule("networking/foo", "nowhere")),
+    [`${prefix("2.38")}/beta-docs/v2.38/admin/networking/foo/index.html`]: "networking foo",
+  };
+  const { response } = await serve({ objects }).fetch("/v2.38/networking/foo?x=1");
+  assert.equal(response.status, 308);
+  assert.equal(location(response), "/beta-docs/v2.38/admin/networking/foo?x=1");
+});
+
 test("a destination the version's archive lacks is a not-found page, not a redirect", async () => {
   const { fetch } = serve();
   for (const path of ["/v2.38/legacy", "/v2.38/ai-coder/ai-bridge/missing"]) {

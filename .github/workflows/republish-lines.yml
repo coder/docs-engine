@@ -12,6 +12,9 @@
 # are updated to the new build. archivePrefix, cleanup.mjs, and upload.mjs
 # are unchanged by this path.
 #
+# The site is the `site` input, else DOCS_PUBLISH_SITE, else `beta`
+# (apps/docs/scripts/publish/sites.mjs); its manifest decides what to rebuild.
+#
 # Runner choice: this workflow only dispatches publish-version runs, which do
 # the actual compiling on their own runner, so it needs nothing beyond
 # `ubuntu-latest`.
@@ -33,15 +36,40 @@ on:
         type: number
         # Two, not more: the archive Blob store caps concurrent requests per store, and each publish already uploads sixteen at a time.
         default: 2
+      site:
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
+  # Resolved once, so every publish below goes to the site enumerated here.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      site: ${{ steps.site.outputs.site }}
+      environment: ${{ steps.site.outputs.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/docs/scripts/publish
+          sparse-checkout-cone-mode: true
+      - id: site
+        working-directory: apps/docs
+        env:
+          SITE_INPUT: ${{ inputs.site }}
+          DOCS_PUBLISH_SITE: ${{ vars.DOCS_PUBLISH_SITE }}
+        run: node scripts/publish/sites.mjs
+
   enumerate:
+    needs: site
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: docs-publish
+    environment: ${{ needs.site.outputs.environment }}
     outputs:
       refs: ${{ steps.list.outputs.refs }}
     steps:
@@ -82,7 +110,7 @@ jobs:
           echo "$refs"
 
   publish:
-    needs: enumerate
+    needs: [site, enumerate]
     if: needs.enumerate.outputs.refs != '[]'
     permissions:
       contents: read
@@ -97,4 +125,5 @@ jobs:
       ref: ${{ matrix.ref }}
       force: ${{ inputs.tags }}
       fresh_build_id: ${{ inputs.fresh_build_id }}
+      site: ${{ needs.site.outputs.site }}
     secrets: inherit

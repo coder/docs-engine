@@ -191,7 +191,10 @@ test("the scheduled check expects the analytics policy whenever the publisher bu
   );
   const step = workflow.split(/\n(?= {6}- )/).find((block) => block.includes("headers:check"));
   assert.ok(step, "no step runs headers:check");
-  assert.match(step, /\n {10}DOCS_ANALYTICS: \$\{\{ vars\.DOCS_ANALYTICS \}\}\n/);
+  assert.match(step, /\n {10}DOCS_ANALYTICS: \$\{\{ steps\.site\.outputs\.analytics \}\}\n/);
+  const choose = workflow.split(/\n(?= {6}- )/).find((block) => block.includes("id: site\n"));
+  assert.ok(choose, "no step chooses the site");
+  assert.match(choose, /\n {8}run: node scripts\/publish\/sites\.mjs\n/);
 });
 
 test("expectedHeadersFor follows DOCS_ANALYTICS for pages only", () => {
