@@ -113,6 +113,17 @@ The generated REST API reference (pages under `reference/api/`, not its index pa
 Its H3-and-deeper sections (code samples, parameter, response and property tables, example JSON) are left out, as are their headings, which are the same few labels under every endpoint; they were about half of the keyword index.
 The semantic index already skips the whole API reference.
 
+#### Search quality
+
+`apps/docs/scripts/search-quality.mjs` checks a search change against the fixed query set in `search-quality-queries.json`.
+`run <out> <file>` records the top 10 pages of every query for keyword, vector and hybrid search over a built `out/`, and `compare <before> <after>` prints overlap@5, overlap@10 and every query whose top 3 changed.
+Record a run on `main`, build the change with the same corpus, and compare.
+
+The vendored model's vocabulary is not pruned to the tokens the corpus uses, although that would shrink `tokens.i8` from 7.6 MB to between 1.6 and 6 MB.
+The section vectors stay byte-identical under any such prune, but a query word outside the docs (`ipad`, `neovim`, `coworker`) loses its own row and embeds differently.
+Pruning to the corpus tokens alone moved the top 3 of realistic queries such as `save money on idle machines`.
+Keeping every subword piece and the first 5,000 or more vocabulary rows as well left the realistic queries unchanged, but every such prune, up to 20,000 rows, still moved the top 3 of a query in the `words-not-in-the-docs` group, and `ipad` lost its workspace-access pages.
+
 ## The content pipeline
 
 One version of the docs flows through four stages:
