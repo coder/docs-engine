@@ -1150,6 +1150,27 @@ test("scanHtmlContent scans the rest of a paragraph whose span pairing is ambigu
   assert.equal(scanHtmlContent("a `\n> b `\n```\nx\n```\n`<script>`").unclosedRawText, null);
 });
 
+test("scanHtmlContent counts nesting inside a raw-text body a code span may have hidden", () => {
+  for (const md of [
+    `a \`\n> \`<script>\` ${DEEP_DIVS} </script>`,
+    `a \`\n> \`<textarea>\`\n${DEEP_DIVS}\n</textarea>`,
+    `a \`x <script>\nb\` ${DEEP_DIVS} </script>`,
+    `a \`x\n<style> b\` ${DEEP_DIVS} </style>`,
+    `a \`\n> \`<a title="\` ${DEEP_DIVS} ">`,
+    `a \`\n> \`<a title="\`\n${DEEP_DIVS}\n">`,
+    `x \`y\n<a title="\` ${DEEP_DIVS} ">`,
+  ]) {
+    const scan = scanHtmlContent(md);
+    assert.ok(scan.maxNestingDepth >= 150, md.slice(0, 24));
+  }
+  const closes = "</div>".repeat(150);
+  const afterBody = scanHtmlContent(
+    `${DEEP_DIVS}\n\na \`\n> \`<script>\` ${closes} </script> ${DEEP_DIVS}`,
+  );
+  assert.ok(afterBody.maxNestingDepth >= 300);
+  assert.equal(scanHtmlContent(`<script>${DEEP_DIVS}</script>`).maxNestingDepth, 0);
+});
+
 test("scanHtmlContent still hides code after a code span that legitimately spans lines", () => {
   for (const md of [
     "Run `coder\nserver` with `<script>` set.",
@@ -1171,6 +1192,8 @@ test("scanHtmlContent stays linear on escaped backticks and ambiguous paragraphs
     "\\`".repeat(60_000),
     "\\\\\\`".repeat(40_000),
     Array.from({ length: 3000 }, (_, i) => (i % 2 ? "> ` x" : "` y")).join("\n"),
+    `a \`\n> <script>${"<a ".repeat(40_000)}</script>`,
+    `a \`\n> <a title="${"<b ".repeat(40_000)}">`,
     Array.from({ length: 3000 }, (_, i) => `${"`".repeat((i % 40) + 1)} - x`).join("\n- "),
   ]) {
     assert.ok(elapsed(() => scanHtmlContent(md)) < LINEAR_BUDGET_MS, md.slice(0, 12));

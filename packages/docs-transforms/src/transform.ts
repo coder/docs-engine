@@ -701,6 +701,31 @@ export function scanHtmlContent(content: string): HtmlScanResult {
     includeLines.push(line1);
     return text.replace(/<include\b[^>]*>?/gi, "");
   };
+  const reachDepth = (d: number, line1: number): void => {
+    if (d > maxNestingDepth) {
+      maxNestingDepth = d;
+      maxNestingLine = line1;
+    }
+  };
+  // Upper bound on the depth if a code span hid the opener of the current
+  // opaque region (a tag's attributes, a raw-text body), making the region
+  // markup: each opening tag in it counts and no closing tag does. Null when
+  // the opener was certainly not in a span.
+  let shadow: number | null = null;
+  const shadowOpeners = new RegExp(TAG_OPENER.source, "g");
+  const countShadow = (text: string, line1: number): void => {
+    if (shadow === null) return;
+    shadowOpeners.lastIndex = 0;
+    for (let m = shadowOpeners.exec(text); m !== null; m = shadowOpeners.exec(text)) {
+      if (m[1] === "/" || VOID_SET.has((m[2] as string).toLowerCase())) continue;
+      shadow++;
+      reachDepth(shadow, line1);
+    }
+  };
+  const endShadow = (): void => {
+    if (shadow !== null) depth = Math.max(depth, shadow);
+    shadow = null;
+  };
   // Apply one completed tag's structural effect: include capture, raw-text
   // open, nesting depth. `line1` is the 1-based line of the tag's "<" for
   // issue attribution (a multi-line tag is attributed to its opener line).
@@ -726,10 +751,7 @@ export function scanHtmlContent(content: string): HtmlScanResult {
     }
     if (selfClosed) return;
     depth++;
-    if (depth > maxNestingDepth) {
-      maxNestingDepth = depth;
-      maxNestingLine = line1;
-    }
+    reachDepth(depth, line1);
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
@@ -782,6 +804,7 @@ export function scanHtmlContent(content: string): HtmlScanResult {
           // The attribute text is opaque, but not to the include scan: a
           // quoted value left open swallows an <include> on a later line.
           if (pending.tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
+          countShadow(line.slice(pos), i + 1);
           pending.attrs += line.slice(pos);
           pending.quote = t.quote;
           pending.expectValue = t.expectValue;
@@ -790,7 +813,9 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         }
         const attrs = pending.attrs + line.slice(pos, t.end);
         if (pending.tag !== "include") result += line.slice(pos, t.end + 1);
+        countShadow(line.slice(pos, t.end), i + 1);
         applyTag(pending.tag, pending.isClose, attrs.trim().endsWith("/"), pending.line);
+        if (rawTag === null) endShadow();
         pending = null;
         pos = t.end + 1;
         continue;
@@ -802,8 +827,12 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         // The raw-text body is opaque to markdown, but not to the include scan
         // (see stripIncludes above).
         result += stripIncludes(consumed, i + 1);
+        countShadow(consumed, i + 1);
         pos = end === null ? line.length : end;
-        if (end !== null) rawTag = null;
+        if (end !== null) {
+          rawTag = null;
+          endShadow();
+        }
         continue;
       }
       if (inInclude) {
@@ -857,10 +886,12 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         result += line.slice(pos, match.index);
       }
       const t = tagTerminator(line, nameEnd, null, false);
+      if (noSpans || forceRun !== null || match.index < suppressUntil) shadow = depth;
       if (t.end === null) {
         // The tail is opaque attribute text consuming to end of line (and
         // possibly to EOF): keep the include scan alive in it too.
         if (tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
+        countShadow(line.slice(nameEnd), i + 1);
         pending = {
           tag,
           isClose,
@@ -872,7 +903,9 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         pos = line.length;
       } else {
         if (tag !== "include") result += line.slice(pos, t.end + 1);
+        countShadow(line.slice(nameEnd, t.end), i + 1);
         applyTag(tag, isClose, line.slice(nameEnd, t.end).trim().endsWith("/"), i + 1);
+        if (rawTag === null) endShadow();
         pos = t.end + 1;
       }
     }
