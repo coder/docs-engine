@@ -2,7 +2,7 @@
 
 Status: lean variant approved; engine implementation in review.
 Owner: Nick Vigilante.
-Companions: `docs/superpowers/specs/2026-09-03-per-version-publishing-platform-design.md` (the archive, the manifest, the router), `docs/superpowers/specs/2026-09-15-beta-docs-banner-design.md` (the `banner` item), coder/coder.com#1149 (the coder.com switch), coder/coder#30698 (PR previews on `*.docs-preview.cdr.dev`).
+Companions: `docs/superpowers/specs/2026-09-03-per-version-publishing-platform-design.md` (the archive, the manifest, the router), `docs/superpowers/specs/2026-09-15-beta-docs-banner-design.md` (the `banner` item), coder/coder.com#1149 (the coder.com switch), coder/coder#30698 (PR previews on `coderite.app`, a follow-up to the switch).
 
 ## Goal
 
@@ -42,8 +42,10 @@ These are Nick's, recorded here so the design can be checked against them.
 2. **Redirect at go-live.**
    coder/coder.com#1149 rewrites `/docs` to the new router and 301s `/beta-docs` to `/docs` in the same deployment.
    There is no separate redirect PR, no "moved" banner, no `noindex` switch for `/beta-docs` and no waiting period before the beta site is retired.
-3. **PR previews first.**
-   coder/coder#30698 (PR previews on `*.docs-preview.cdr.dev`) merges before #1149, so coder/coder's preview links never depend on the classic renderer's `coder.com/docs/@<branch>`.
+3. **PR previews follow the switch.**
+   coder/coder#30698 (PR previews on `coderite.app`) is no longer a prerequisite for #1149.
+   Between the switch and #30698, coder/coder's docs preview links, which point at the classic renderer's `coder.com/docs/@<branch>`, stop working.
+   We accept that gap publicly so that the full site runs on the engine by the end of October 2026; Ben confirmed on 2026-10-27 that docs previews are not critical right now.
 4. **No new router project: `coder-docs` becomes the `/docs` router.**
    The existing `coder-docs` Vercel project is repointed at `apps/router` with `ROUTER_BASE_PATH=/docs`, its own new Global Config and Blob stores, and analytics on; its production domain is `coder-docs.coderite.app`.
    `coder-docs-router` keeps serving `/beta-docs` until go-live and is deleted once #1149's `/beta-docs` 301s are live.
@@ -226,7 +228,7 @@ Its "Merge order" section is replaced by the sequence below, and its QA section 
 | **Engineering total**                                 | **2.5 days**  |
 
 Wall-clock time on top of that: about an hour of admin setup (needs a repository admin), about 50 minutes to publish `main` and the 30 lines to the new site, roughly 8 to 11 hours for the 227 tags at three publishes at a time (each publish takes 8 to 9 minutes today), and half a day of smoke testing.
-That fits in a week: merge and set up on day one, backfill overnight, smoke and preview QA on day two, switch when #30698 has merged.
+That fits in a week: merge and set up on day one, backfill overnight, smoke and preview QA on day two, then switch; #30698 follows when its own setup and sign-off are done.
 
 ## Admin and setup (Nick, or a repository admin where noted)
 
@@ -344,8 +346,7 @@ From step 3 to step 7, `/beta-docs` serves whatever it held at step 3.
    Run `url-parity.mjs --live https://coder-docs.coderite.app/docs --repo ../coder` and get every delta fixed or approved.
    Readers: nothing.
    Rollback: fix and republish; nothing public depends on it.
-6. **PR previews, then the switch on a coder.com preview.**
-   coder/coder#30698 merges first.
+6. **The switch on a coder.com preview.**
    Revise coder/coder.com#1149 as described above; its Vercel preview rewrites `/docs` to the populated `coder-docs` router.
    Run its QA there: `/docs/install/`, `/docs/code-server/termux`, a classic redirect, `/docs/llms.txt`, `/docs/install.md`, the Osano banner on a page, and `/beta-docs/install/` answering 301 to `/docs/install/`.
    Compare the `/docs` page CSP in DevTools with `docsContentSecurityPolicy({ analytics: true })`, since `headers-check.mjs` cannot get past the preview's Vercel login.
@@ -393,6 +394,9 @@ From step 3 to step 7, `/beta-docs` serves whatever it held at step 3.
   Until `coder-docs-router` is deleted, a router change reaches both projects at once; each keeps its own instant rollback.
 - **`coder-docs` changes role.**
   Its git builds become router builds the moment its root directory changes, so docs-site previews for docs-engine PRs depend on the `docs-pr-preview.yml` change having merged first, and a stale `apps/docs` variable left on the project is harmless to the router but misleading; step 2 removes them.
+- **coder/coder docs previews are down from the switch until #30698 merges (accepted).**
+  The `docs-preview` comment on coder/coder PRs links to `coder.com/docs/@<branch>/...`, which only the classic renderer served; after step 7 those links no longer show the PR's docs.
+  Authors check docs changes locally until #30698 lands, which needs its own admin setup and Security sign-off on public previews.
 - **coder.com's edge cache after a rollback.**
   coder.com caches proxied docs responses for a minute (`x-vercel-enable-rewrite-caching`); after an instant rollback, readers may see the engine for up to that minute.
 - **The coder.com CSP and the router's analytics list must match.**
