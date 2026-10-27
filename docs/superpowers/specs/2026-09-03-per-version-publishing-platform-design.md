@@ -236,9 +236,12 @@ A workflow in coder/coder, `docs-preview.yml`, runs on `pull_request` when `docs
 
 The workflow is untrusted by construction:
 
-- The deploy job is bound to a GitHub Environment (`docs-preview`) whose required reviewers are people with write access; nothing that builds or publishes the pull request's content runs until one of them approves that run, matching the approval-gated checks coder/coder already uses.
-- The build runs only after approval, because compiling untrusted markdown is itself build-time code execution against the engine's plugins.
-- Secrets (the preview project's deploy token) live in that environment and are unavailable before approval; fork pull requests additionally have no secrets at all under `pull_request`.
+- The workflow has two jobs.
+  The build job compiles the pull request's markdown, which is itself build-time code execution against the engine's plugins, so it has no environment and no Vercel secret, and it refuses to start if one is visible to it.
+  It uploads the Build Output directory as an artifact.
+- The deploy job is bound to a GitHub Environment (`docs-preview`) whose required reviewers are people with write access; it does not start until one of them approves that run, matching the approval-gated checks coder/coder already uses.
+  It checks out the engine only, never the content, treats the artifact as data, and uploads it with the Vercel CLI pinned in the lockfile.
+- Secrets (the preview project's deploy token) live in that environment and are unavailable to the build job; fork pull requests additionally have no secrets at all under `pull_request`.
 - Previews deploy to a dedicated protected project, `coder-docs-pr-preview`, never to the router or the archive.
 - One preview per pull request head; a new commit cancels the previous run for that PR.
 
@@ -246,10 +249,10 @@ The runner needs 16 GB for the same reason as the publisher.
 
 ## Security summary
 
-- Only `main`, `release/X.Y`, and non-pre-release `vX.Y.Z` refs of coder/coder are ever published, and only by the trigger workflow.
-- Untrusted pull request content is built only after a write-access approval and lands only in the isolated preview project.
+- Only `main`, `release/X.Y`, and non-pre-release `vX.Y.Z` refs of coder/coder are ever published: the publish workflow hard-codes the content repository and has no input to change it, and it validates the ref. Any holder of the dispatch token can still start a publish of such a ref.
+- Untrusted pull request content is built in a job with no Vercel secret, is deployed only after a write-access approval by a separate job that never checks the content out, and lands only in the isolated preview project.
 - The router and preview projects stay behind Deployment Protection until the security review passes; the archive store is private and readable only through the router, so the router alone decides public exposure.
-- Tokens are single-purpose: the router reads the archive through the store connected to its project (OIDC, no long-lived token), the publisher holds the archive store's read-write token and a Global Config write token, and the coder/coder trigger holds a dispatch token that can only start the publish workflow.
+- Tokens are single-purpose: the router reads the archive through the store connected to its project (OIDC, no long-lived token), the publisher holds the archive store's read-write token and a Global Config write token, and the coder/coder trigger holds a dispatch token that can start the publish workflow (and any other workflow in this repository that accepts a dispatch).
 
 ## Sequencing and cutover
 

@@ -37,9 +37,9 @@ name: security
 # not report the same way.
 #
 # The production-headers job runs only on the schedule and on manual runs. It
-# checks that coder.com/beta-docs still serves the router's security headers
-# (apps/router/scripts/headers-check.mjs; ARCHITECTURE.md's CSP section says
-# why they can drift). A scheduled failure opens or updates one issue labelled
+# checks that the public docs site (vars.DOCS_SITE_URL) still serves the
+# router's security headers (apps/router/scripts/headers-check.mjs;
+# ARCHITECTURE.md's CSP section says why they can drift). A scheduled failure opens or updates one issue labelled
 # `security-header-drift`, and the next passing run closes it.
 
 on:
@@ -172,16 +172,17 @@ jobs:
           retention-days: 30
 
       # See the header comment: the upload is an explicit opt-in, skipped
-      # until vars.CODE_SCANNING_ENABLED is set to "true".
+      # until vars.CODE_SCANNING_ENABLED is set to "true", and for fork pull
+      # requests, whose read-only token cannot upload.
       - name: Upload OSV-Scanner scan results to GitHub Security tab
-        if: ${{ always() && hashFiles('osv-results.sarif') != '' && vars.CODE_SCANNING_ENABLED == 'true' }}
+        if: ${{ always() && hashFiles('osv-results.sarif') != '' && vars.CODE_SCANNING_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
         with:
           sarif_file: osv-results.sarif
           category: "OSV-Scanner"
 
   production-headers:
-    name: Production security headers (coder.com/beta-docs)
+    name: Production security headers
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -207,6 +208,9 @@ jobs:
 
       - name: Check production headers against the router's
         id: check
+        env:
+          DOCS_SITE_URL: ${{ vars.DOCS_SITE_URL }}
+          DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
         run: pnpm --filter @coder/docs-router headers:check
 
       - name: Report drift on the tracking issue
@@ -215,14 +219,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           CHECK: ${{ steps.check.outcome }}
+          DOCS_SITE_URL: ${{ vars.DOCS_SITE_URL }}
+          DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
         run: |
           set -euo pipefail
           label="security-header-drift"
           if ! gh label list -R "$GITHUB_REPOSITORY" --search "$label" --json name --jq '.[].name' | grep -qx "$label"; then
-            gh label create "$label" -R "$GITHUB_REPOSITORY" --color B60205 --description "coder.com/beta-docs no longer serves the router's security headers"
+            gh label create "$label" -R "$GITHUB_REPOSITORY" --color B60205 --description "The public docs site no longer serves the router's security headers"
           fi
           if [[ "$CHECK" == "failure" ]]; then
-            note="The weekly check found coder.com/beta-docs serving headers that differ from the router's; the diff is in the job log and summary of $RUN_URL. coder.com's header rules for /beta-docs replace the router's (see ARCHITECTURE.md, \"Content Security Policy for the public docs host\"), so the fix is usually in coder.com's next.config.js."
+            note="The weekly check found $DOCS_SITE_URL serving headers that differ from the router's; the diff is in the job log and summary of $RUN_URL. coder.com's header rules for $DOCS_BASE_PATH replace the router's (see ARCHITECTURE.md, \"Content Security Policy for the public docs host\"), so the fix is usually in coder.com's next.config.js."
           else
             note="The weekly production header check did not run to completion; see $RUN_URL."
           fi

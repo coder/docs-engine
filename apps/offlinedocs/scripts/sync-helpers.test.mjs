@@ -3,6 +3,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  SVG_PATH_SPELLINGS,
+  compileVercelHeaders,
+  headersForPath,
+} from "../../docs/scripts/vercel-headers.mjs";
+import { buildOutputConfig } from "./build-output-helpers.mjs";
 import { assertDeployHasCorpus, githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -63,35 +69,61 @@ test("assertDeployHasCorpus allows deploys with a corpus and all local builds", 
   assertDeployHasCorpus({});
 });
 
-const headersByKey = (rule) => Object.fromEntries(rule.headers.map((h) => [h.key, h.value]));
+// Git deployments compile vercel.json with Vercel's compiler and PR previews with
+// buildOutputConfig, so every expectation must hold under both.
+const compilers = {
+  vercel: (headers) => compileVercelHeaders(headers),
+  "build output": (headers) => buildOutputConfig({ headers, staticFiles: [] }).routes,
+};
 
-// The deploy config must keep the security headers —
-// sandboxed SVG serving and the global nosniff/referrer/frame-ancestors set.
-test("vercel.json serves synced SVGs sandboxed and sets global security headers", async () => {
+const forEachCompiler = async (check) => {
   const config = JSON.parse(await readFile(path.join(appDir, "vercel.json"), "utf8"));
+  for (const [name, compile] of Object.entries(compilers)) {
+    const routes = compile(config.headers);
+    check((urlPath) => headersForPath(routes, urlPath), name);
+  }
+};
 
-  const globalRule = config.headers.find((rule) => rule.source === "/(.*)");
-  const globalHeaders = headersByKey(globalRule);
-  assert.equal(globalHeaders["X-Content-Type-Options"], "nosniff");
-  assert.equal(globalHeaders["Referrer-Policy"], "strict-origin-when-cross-origin");
-  assert.match(globalHeaders["Content-Security-Policy"], /frame-ancestors 'self'/);
+test("vercel.json sets the global security headers on every path", async () => {
+  await forEachCompiler((headersFor, compiler) => {
+    for (const urlPath of ["/", "/install/", "/a.png"]) {
+      const headers = headersFor(urlPath);
+      const label = `${compiler} ${urlPath}`;
+      assert.equal(headers["x-content-type-options"], "nosniff", label);
+      assert.equal(headers["referrer-policy"], "strict-origin-when-cross-origin", label);
+      assert.match(headers["content-security-policy"], /frame-ancestors 'self'/, label);
+      assert.doesNotMatch(headers["content-security-policy"], /^sandbox/, label);
+    }
+  });
+});
 
-  // Match by what each source actually matches, not how it's spelled, so an
-  // upper-case extension such as the corpus's own `.SVG` files is covered.
-  // Exclude the catch-all rule, which also matches every sample.
-  const matchesEveryCase = (rule) =>
-    rule.source !== "/(.*)" &&
-    ["/foo.svg", "/foo.SVG", "/foo.Svg"].every((sample) =>
-      new RegExp(`^${rule.source}$`).test(sample),
-    );
-  const svgRule = config.headers.find(matchesEveryCase);
-  assert.ok(svgRule, "no header rule sandboxes every case of the .svg extension");
-  const svgHeaders = headersByKey(svgRule);
-  assert.match(svgHeaders["Content-Security-Policy"], /^sandbox/);
-  assert.equal(svgHeaders["X-Content-Type-Options"], "nosniff");
-  // Later rules win on same-key overlap, so the SVG sandbox must come after
-  // the global CSP rule.
-  assert.ok(config.headers.indexOf(svgRule) > config.headers.indexOf(globalRule));
+// Sync keeps the corpus's original file names, so every case of `.svg` must be sandboxed too.
+test("vercel.json serves synced SVGs sandboxed however the path is spelled", async () => {
+  await forEachCompiler((headersFor, compiler) => {
+    for (const urlPath of SVG_PATH_SPELLINGS) {
+      const headers = headersFor(urlPath);
+      const label = `${compiler} ${urlPath}`;
+      assert.equal(headers["content-security-policy"], "sandbox; frame-ancestors 'self'", label);
+      assert.equal(headers["x-content-type-options"], "nosniff", label);
+    }
+  });
+});
+
+test("vercel.json types the Markdown twins and llms files", async () => {
+  await forEachCompiler((headersFor, compiler) => {
+    const expected = [
+      ["/install.md", "text/markdown; charset=utf-8"],
+      ["/llms.txt", "text/plain; charset=utf-8"],
+      ["/v2.38/llms.txt", "text/plain; charset=utf-8"],
+      ["/llms-full.txt", "text/plain; charset=utf-8"],
+      ["/v2.38/llms-full.txt", "text/plain; charset=utf-8"],
+      ["/xllms.txt", undefined],
+      ["/v2.38/xllms-full.txt", undefined],
+    ];
+    for (const [urlPath, contentType] of expected) {
+      assert.equal(headersFor(urlPath)["content-type"], contentType, `${compiler} ${urlPath}`);
+    }
+  });
 });
 
 // Turbo hashes a task's inputs before its

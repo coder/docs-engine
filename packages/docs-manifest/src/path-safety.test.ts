@@ -4,6 +4,7 @@ import {
   hasUnsafePathSegment,
   isUnsafePathSegment,
   normalizeConfiguredBasePath,
+  siteOriginFor,
 } from "./path-safety.js";
 
 test("isUnsafePathSegment catches relative segments and escaped separators", () => {
@@ -83,4 +84,37 @@ test("a configured base path rejects characters a URL would have to escape", () 
 
 test("a configured base path rejects a literal backslash", () => {
   assert.throws(() => normalizeConfiguredBasePath("/a\\..\\b", "X"), /traversal segment/);
+});
+
+test("siteOriginFor returns the origin when the site URL's path is the base path", () => {
+  assert.equal(siteOriginFor("https://coder.com/beta-docs", "/beta-docs"), "https://coder.com");
+  assert.equal(siteOriginFor("https://coder.com/beta-docs/", "/beta-docs/"), "https://coder.com");
+  assert.equal(siteOriginFor("https://coder.com/docs", "/docs"), "https://coder.com");
+  assert.equal(siteOriginFor("https://example.test", ""), "https://example.test");
+  assert.equal(siteOriginFor("https://example.test/", undefined), "https://example.test");
+});
+
+test("siteOriginFor refuses a site URL whose path disagrees with the base path", () => {
+  assert.throws(
+    () => siteOriginFor("https://coder.com/beta-docs", "/docs"),
+    /DOCS_SITE_URL path \/beta-docs does not match DOCS_BASE_PATH \/docs/,
+  );
+  assert.throws(() => siteOriginFor("https://coder.com/docs", "/beta-docs"), /does not match/);
+  assert.throws(() => siteOriginFor("https://coder.com", "/docs"), /does not match/);
+  assert.throws(() => siteOriginFor("https://coder.com/docs/v2", "/docs"), /does not match/);
+});
+
+test("siteOriginFor refuses an unset, malformed, or unsafe site URL", () => {
+  assert.throws(() => siteOriginFor(undefined, "/docs"), /DOCS_SITE_URL must be set/);
+  assert.throws(() => siteOriginFor("", "/docs"), /DOCS_SITE_URL must be set/);
+  assert.throws(() => siteOriginFor("coder.com/docs", "/docs"), /not an absolute URL/);
+  assert.throws(() => siteOriginFor("http://coder.com/docs", "/docs"), /https/);
+  assert.throws(() => siteOriginFor("https://coder.com/docs?x=1", "/docs"), /query or fragment/);
+  assert.throws(() => siteOriginFor("https://coder.com/docs#top", "/docs"), /query or fragment/);
+  assert.throws(() => siteOriginFor("https://u:p@coder.com/docs", "/docs"), /credentials/);
+  assert.throws(() => siteOriginFor("https://coder.com/a%2e%2e/docs", "/docs"), /DOCS_SITE_URL/);
+  assert.throws(
+    () => siteOriginFor("https://coder.com/docs", "docs"),
+    /DOCS_BASE_PATH needs a leading slash/,
+  );
 });

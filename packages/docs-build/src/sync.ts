@@ -27,6 +27,7 @@ import {
 } from "@coder/docs-transforms";
 import { imageSize } from "@fumari/image-size";
 import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
+import { reservedAssetReason, reservedRouteReason } from "./reserved-routes.js";
 
 /**
  * Maximum HTML element nesting depth allowed in one page. The real corpus nests
@@ -185,6 +186,8 @@ export interface SyncIssues {
   excessiveNesting: ({ source: string; line: number; depth: number } & IncludedVia)[];
   /** Files whose blockquote or list nesting exceeds `MAX_MARKDOWN_NESTING_DEPTH`. */
   excessiveContainerNesting: ({ source: string; line: number; depth: number } & IncludedVia)[];
+  /** Pages and assets at a URL the docs apps own (`api/search`, `llms.txt`, `_next`, ...). */
+  reservedPaths: { source: string; path: string; reason: string }[];
   /** Files whose leading `---` block is not valid YAML frontmatter. */
   malformedFrontmatter: { source: string; reason: string }[];
   /** Output paths claimed by more than one source file. */
@@ -313,6 +316,7 @@ function emptyIssues(): SyncIssues {
     unresolvedIncludes: [],
     excessiveNesting: [],
     excessiveContainerNesting: [],
+    reservedPaths: [],
     malformedFrontmatter: [],
     outputCollisions: [],
     missingManifestRoutes: [],
@@ -340,6 +344,7 @@ function hasIssues(i: SyncIssues): boolean {
     i.unresolvedIncludes.length > 0 ||
     i.excessiveNesting.length > 0 ||
     i.excessiveContainerNesting.length > 0 ||
+    i.reservedPaths.length > 0 ||
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
     i.missingManifestRoutes.length > 0 ||
@@ -417,6 +422,13 @@ function formatIssues(i: SyncIssues): string {
     parts.push(
       `${i.excessiveContainerNesting.length} file(s) with blockquotes or lists nested deeper than ${MAX_MARKDOWN_NESTING_DEPTH} levels:\n${i.excessiveContainerNesting
         .map((u) => `  ${at(u)} (depth ${u.depth})`)
+        .join("\n")}`,
+    );
+  }
+  if (i.reservedPaths.length > 0) {
+    parts.push(
+      `${i.reservedPaths.length} page(s) or asset(s) at a URL the docs apps own:\n${i.reservedPaths
+        .map((u) => `  ${u.source} -> /${u.path}: ${u.reason}`)
         .join("\n")}`,
     );
   }
@@ -578,6 +590,20 @@ export async function syncDocSource(
       sources: sources.filter((rel) => manifestSet.has(rel)),
     }))
     .filter(({ sources }) => sources.length > 1);
+
+  for (const rel of manifestMd) {
+    const route = fileMap.get(rel)?.route;
+    const reason = route === undefined ? null : reservedRouteReason(route);
+    if (route !== undefined && reason !== null) {
+      issues.reservedPaths.push({ source: rel, path: route, reason });
+    }
+  }
+  for (const image of source.images) {
+    const servedPath = image.path.replace(/^\/+/, "");
+    const reason = reservedAssetReason(servedPath);
+    if (reason !== null)
+      issues.reservedPaths.push({ source: servedPath, path: servedPath, reason });
+  }
 
   // A manifest route with no backing file is dropped from the sidebar with no
   // page; collect each so a stale manifest entry fails the sync.
@@ -920,6 +946,8 @@ export async function syncDocSource(
   if (!imageRemote) {
     for (const image of source.images) {
       const rel = image.path.replace(/^\/+/, "");
+      // Reported above; lenient mode must not write it over an app-owned URL.
+      if (reservedAssetReason(rel) !== null) continue;
       const dest = path.join(publicDir, rel);
       await mkdir(path.dirname(dest), { recursive: true });
       // publicDir may be shared across versions (and main syncs last today), so

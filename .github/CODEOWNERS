@@ -29,3 +29,7 @@ packages/docs-build/src/sync.ts @nickvigilante @bpmct
 # CI/CD and security workflows. Same "documentary until a team handle
 # exists" caveat as above.
 .github/workflows/ @nickvigilante @bpmct
+
+# The threat model the security review gates PRs against. Narrowing it
+# (removing a boundary, probe or path, relaxing an invariant) needs Security.
+.security/ @nickvigilante @bpmct

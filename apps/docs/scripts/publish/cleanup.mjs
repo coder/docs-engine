@@ -5,7 +5,7 @@ import { del, list } from "@vercel/blob";
 import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
 import { withBlobRetry } from "./blob-retry.mjs";
 import { need } from "./env.mjs";
-import { assertArchivePrefix, isArchivePrefix } from "./upload.mjs";
+import { UPLOADING_KEY, assertArchivePrefix, isArchivePrefix } from "./upload.mjs";
 
 const TAG_PREFIX = /^versions\/\d+\.\d+\.\d+\//;
 
@@ -65,70 +65,135 @@ export function planCleanup({ prefixes, referenced, now, graceMs }) {
 const listWithRetry = (options) =>
   withBlobRetry(() => list(options), { key: `list ${options.prefix}` });
 
-async function* foldedFolders(prefix, token) {
+/** @typedef {(options: { prefix: string; limit?: number; mode?: "folded"; cursor?: string }) => Promise<{ blobs: { url?: string; uploadedAt: Date | string }[]; folders?: string[]; hasMore?: boolean; cursor?: string }>} ListPage */
+
+async function* pages(listPage, options) {
   let cursor;
   do {
-    const page = await listWithRetry({ prefix, mode: "folded", limit: 1000, cursor, token });
-    for (const folder of page.folders ?? []) yield folder;
+    const page = await listPage({ ...options, cursor });
+    yield page;
     cursor = page.hasMore ? page.cursor : undefined;
   } while (cursor);
 }
 
-async function listPrefixes(token) {
-  // versions/<id>/<sha>/... : fold twice to enumerate prefixes, then read the
-  // upload time from each prefix's _publish.json object.
+async function* foldedFolders(listPage, prefix) {
+  for await (const page of pages(listPage, { prefix, mode: "folded", limit: 1000 })) {
+    yield* page.folders ?? [];
+  }
+}
+
+async function indexTime(prefix, listPage) {
+  const [index] = (await listPage({ prefix: `${prefix}/_publish.json`, limit: 1 })).blobs;
+  return index ? new Date(index.uploadedAt) : undefined;
+}
+
+/**
+ * The newer of a prefix's index and upload marker; undefined when it has no index.
+ * @param {string} prefix
+ * @param {ListPage} listPage
+ */
+export async function lastActivity(prefix, listPage) {
+  const index = await indexTime(prefix, listPage);
+  if (!index) return undefined;
+  const [marker] = (await listPage({ prefix: `${prefix}/${UPLOADING_KEY}`, limit: 1 })).blobs;
+  return new Date(Math.max(index, marker ? new Date(marker.uploadedAt) : 0));
+}
+
+/**
+ * Why a prefix must be kept right now, or undefined when it may be deleted.
+ * @param {{ prefix: string; listPage: ListPage; now: Date; graceMs: number }} input
+ */
+export async function keepReason({ prefix, listPage, now, graceMs }) {
+  const latest = await lastActivity(prefix, listPage);
+  if (latest === undefined) return "its _publish.json is gone";
+  if (now.getTime() - latest.getTime() < graceMs) {
+    return `saw upload activity at ${latest.toISOString()}`;
+  }
+  return undefined;
+}
+
+async function listPrefixes(listPage, log) {
+  // versions/<id>/<sha>/... : fold twice to enumerate prefixes, then age each by its _publish.json.
   const prefixes = [];
-  for await (const idFolder of foldedFolders("versions/", token)) {
-    for await (const shaFolder of foldedFolders(idFolder, token)) {
-      const page = await listWithRetry({ prefix: `${shaFolder}_publish.json`, limit: 1, token });
-      const indexBlob = page.blobs[0];
-      if (!indexBlob) {
-        // upload.mjs writes _publish.json last, so a prefix without one is an
-        // upload still in flight (or one that failed and will be retried), not
-        // an old orphan. Never judge its age; leave it for a later run.
-        console.log(`cleanup: ${shaFolder} has no _publish.json yet; skipping`);
+  for await (const idFolder of foldedFolders(listPage, "versions/")) {
+    for await (const shaFolder of foldedFolders(listPage, idFolder)) {
+      const prefix = shaFolder.replace(/\/$/, "");
+      const uploadedAt = await indexTime(prefix, listPage);
+      if (!uploadedAt) {
+        // upload.mjs writes _publish.json last, so this is an upload in flight, not an orphan.
+        log(`cleanup: ${shaFolder} has no _publish.json yet; skipping`);
         continue;
       }
-      prefixes.push({
-        prefix: shaFolder.replace(/\/$/, ""),
-        uploadedAt: new Date(indexBlob.uploadedAt),
-      });
+      prefixes.push({ prefix, uploadedAt });
     }
   }
   return prefixes;
 }
 
-if (process.argv[1]?.endsWith("cleanup.mjs")) {
-  const dryRun = process.argv.includes("--dry-run");
-  const token = need("BLOB_READ_WRITE_TOKEN");
-  const items = await readManifestItems({
-    token: need("DOCS_VERSIONS_WRITE_TOKEN"),
-    teamId: need("VERCEL_TEAM_ID"),
-    configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID"),
-  });
+/**
+ * @param {{
+ *   items: unknown;
+ *   listPage: ListPage;
+ *   delPage: (urls: string[]) => Promise<unknown>;
+ *   now?: () => Date;
+ *   graceMs: number;
+ *   dryRun?: boolean;
+ *   log?: (line: string) => void;
+ *   retry?: Parameters<typeof withBlobRetry>[1];
+ * }} input
+ */
+export async function runCleanup({
+  items,
+  listPage,
+  delPage,
+  now = () => new Date(),
+  graceMs,
+  dryRun = false,
+  log = console.log,
+  retry = {},
+}) {
   const referenced = referencedPrefixes(items);
-  const prefixes = await listPrefixes(token);
   const doomed = planCleanup({
-    prefixes,
+    prefixes: await listPrefixes(listPage, log),
     referenced,
-    now: new Date(),
-    graceMs: 7 * 24 * 60 * 60 * 1000,
+    now: now(),
+    graceMs,
   });
   for (const prefix of doomed) {
     // Last gate before a destructive call: planCleanup already filtered on
     // the shape, so this can only fail if that filter is ever loosened.
     assertArchivePrefix(prefix);
     const urls = [];
-    let cursor;
-    do {
-      const page = await listWithRetry({ prefix: `${prefix}/`, limit: 1000, cursor, token });
+    for await (const page of pages(listPage, { prefix: `${prefix}/`, limit: 1000 })) {
       urls.push(...page.blobs.map((b) => b.url));
-      cursor = page.hasMore ? page.cursor : undefined;
-    } while (cursor);
-    console.log(`${dryRun ? "would delete" : "deleting"} ${prefix} (${urls.length} objects)`);
-    if (!dryRun && urls.length > 0) {
-      await withBlobRetry(() => del(urls, { token }), { key: `delete ${prefix}` });
     }
+    // The re-read sits inside the retried closure so a delete retried after a 429 checks again.
+    const kept = await withBlobRetry(
+      async () => {
+        const reason = await keepReason({ prefix, listPage, now: now(), graceMs });
+        if (reason) return reason;
+        if (!dryRun && urls.length > 0) await delPage(urls);
+        return undefined;
+      },
+      { ...retry, key: `delete ${prefix}` },
+    );
+    if (kept) log(`cleanup: ${prefix} ${kept}; skipping`);
+    else log(`${dryRun ? "would delete" : "deleted"} ${prefix} (${urls.length} objects)`);
   }
-  if (doomed.length === 0) console.log("nothing to clean up");
+  if (doomed.length === 0) log("nothing to clean up");
+}
+
+if (process.argv[1]?.endsWith("cleanup.mjs")) {
+  const token = need("BLOB_READ_WRITE_TOKEN");
+  await runCleanup({
+    items: await readManifestItems({
+      token: need("DOCS_VERSIONS_WRITE_TOKEN"),
+      teamId: need("VERCEL_TEAM_ID"),
+      configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID"),
+    }),
+    listPage: (options) => listWithRetry({ ...options, token }),
+    delPage: (urls) => del(urls, { token }),
+    graceMs: 7 * 24 * 60 * 60 * 1000,
+    dryRun: process.argv.includes("--dry-run"),
+  });
 }

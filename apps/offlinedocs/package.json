@@ -45,6 +45,7 @@
     "jsdom": "25.0.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vercel": "59.3.0"
   }
 }

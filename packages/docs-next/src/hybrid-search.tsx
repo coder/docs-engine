@@ -13,7 +13,8 @@ import {
   SearchDialogOverlay,
 } from "fumadocs-ui/components/dialog/search";
 import type { SharedProps } from "fumadocs-ui/contexts/search";
-import { useEffect, useMemo, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useState } from "react";
+import { SearchResultItem } from "./search-markdown.js";
 import {
   type SemanticIndex,
   type SemanticIndexMeta,
@@ -82,6 +83,10 @@ export function hybridSearchClient(
   };
 }
 
+function renderResult(props: ComponentProps<typeof SearchResultItem>) {
+  return <SearchResultItem {...props} />;
+}
+
 /** fumadocs' default search dialog (minus tags and links) over `hybridSearchClient`. */
 export default function HybridSearchDialog({
   api = "/api/search",
@@ -109,7 +114,7 @@ export default function HybridSearchDialog({
           <SearchDialogInput />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <SearchDialogList items={query.data !== "empty" ? query.data : null} />
+        <SearchDialogList items={query.data !== "empty" ? query.data : null} Item={renderResult} />
       </SearchDialogContent>
     </SearchDialog>
   );
