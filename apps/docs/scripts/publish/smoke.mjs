@@ -16,6 +16,10 @@
 // the edge cache cannot answer with the previous version; the router's own
 // 60-second manifest cache is time-based and no query reaches it, which is
 // what the settle window in `probe` is for.
+//
+// Until coder.com serves a site, `--serve-url` (the workflow's DOCS_SMOKE_URL)
+// points the requests at that site's router host instead; sitemap entries are
+// still checked against `--site-url`, where the pages will be served.
 import { readFile } from "node:fs/promises";
 import { siteOriginFor } from "@coder/docs-manifest/path-safety";
 import { normalizeBasePath } from "../single-version.mjs";
@@ -29,12 +33,13 @@ import { expectedPrefixes, hasSitemapEntry } from "./verify.mjs";
  * `index` is the parsed `_publish.json`, whose paths are relative to the
  * archive prefix and start with the page prefix (`beta-docs/v0.1/...`).
  */
-export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, index }) {
+export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, serveUrl, index }) {
   // The same normalisation verify.mjs applies, so a trailing slash in the
   // variable cannot build a double-slash URL that 404s and rolls back a
   // healthy version.
   const basePath = normalizeBasePath(rawBasePath);
-  const origin = siteOriginFor(siteUrl, basePath);
+  siteOriginFor(siteUrl, basePath);
+  const origin = serveOrigin(serveUrl || siteUrl, basePath);
   const { pagePrefix } = expectedPrefixes(plan, basePath);
   const at = (rel) => `${origin}/${pagePrefix}${rel}`;
   const targets = [{ label: "version root", url: at("/") }];
@@ -54,6 +59,14 @@ export function smokeTargets({ plan, basePath: rawBasePath, siteUrl, index }) {
   const page = samplePage(index, pagePrefix);
   if (page) targets.push({ label: `page ${page}, no trailing slash`, url: at(`/${page}`) });
   return targets;
+}
+
+function serveOrigin(serveUrl, basePath) {
+  try {
+    return siteOriginFor(serveUrl, basePath);
+  } catch (error) {
+    throw new Error(`DOCS_SMOKE_URL ${serveUrl}: ${error.message}`);
+  }
 }
 
 /**
@@ -155,21 +168,22 @@ function flag(args, name) {
 
 if (process.argv[1]?.endsWith("smoke.mjs")) {
   const args = process.argv.slice(2);
-  const [planFile, indexFile, siteUrl, basePath] = [
+  const [planFile, indexFile, siteUrl, serveUrl, basePath] = [
     "--plan",
     "--index",
     "--site-url",
+    "--serve-url",
     "--base-path",
   ].map((n) => flag(args, n));
   if (!planFile || !indexFile || !siteUrl || basePath === undefined) {
     process.stderr.write(
-      "usage: smoke.mjs --plan plan.json --index _publish.json --site-url <https://host/base> --base-path </base>\n",
+      "usage: smoke.mjs --plan plan.json --index _publish.json --site-url <https://host/base> [--serve-url <https://host/base>] --base-path </base>\n",
     );
     process.exit(2);
   }
   const plan = JSON.parse(await readFile(planFile, "utf8"));
   const index = await readPublishIndex(indexFile);
-  const targets = smokeTargets({ plan, basePath, siteUrl, index });
+  const targets = smokeTargets({ plan, basePath, siteUrl, serveUrl, index });
   for (const target of targets) console.log(`checking ${target.label}: ${target.url}`);
   const result = await probe(targets, {
     fetch: globalThis.fetch,

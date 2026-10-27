@@ -173,7 +173,9 @@ Code that runs during `next build` shares a runner user and the cache service to
 The build starts with a cold Turbopack cache for that reason, and the CI workflow keeps no cache that a job executes from (no Turbo, actionlint or Playwright cache).
 `build-versions.mjs` still keeps `.next/cache` across a single-version build, and a multi-version build starts every pass cold.
 
-`publish` needs `build` and is bound to the `docs-publish` environment, where every write-scoped secret lives.
+Before either, a secret-free `check` job chooses the site (see "Publishing sites" below) and hands its base path, site URL, analytics flag and environment to the other two as job outputs.
+
+`publish` needs `build` and is bound to the chosen site's environment (`docs-publish` or `docs-publish-docs`), where every write-scoped secret lives.
 It checks out only the engine, never the untrusted content, at the workflow's own commit, and regenerates the plan itself from that checkout rather than trusting a copy that sat on disk in `build` while `next build` ran over untrusted input in that same job.
 Instead of compiling the workspace packages a second time at the same commit, it restores `build`'s packages artifact and refuses to continue unless the restored files hash to the digest `build` recorded before its content checkout.
 That digest is trusted for the same reason `build`'s `kind`, `id`, and `root` outputs are: the Actions service captures a step's outputs when the step completes, so nothing a later step does on disk can change them, and a malicious page rewriting `packages/*/dist` during `next build` produces a mismatch, not a publish.
@@ -184,6 +186,7 @@ The manifest write is the last step a reader can reach: nothing a reader can see
 
 The post-write check exists because the first archive-backed publish passed every earlier step and then served 500 on every page: the archive was complete and verified, and the router's archive path had never carried real traffic.
 `publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and, for the mainline, `sitemap.xml` too.
+While coder.com does not serve a site yet, the site environment's `DOCS_SMOKE_URL` variable sends those requests to the site's router host instead (`--serve-url`); the step refuses a smoke URL whose path is not the site's base path.
 It passes only when two consecutive rounds answer 200 after the router's one-minute manifest cache has had time to refresh: `text/html` for each page, and `application/xml` for the sitemap, whose body must parse and list at least one `<loc>`, every one under the site URL.
 On failure the run restores the store to its state before the write (`publish:rollback` snapshotted every key the write touches: its previous value, or `null` for a key the store did not hold, which the CLI writes as a delete) and fails, so readers see the previous state within about two minutes (the router refreshes its manifest once a minute, and the edge keeps a page copy for another) and the mirror is never refreshed with the bad one.
 On the very first publish that previous state is an empty store, which is what readers had; the version's archive prefix stays for inspection until cleanup's grace period.
@@ -201,6 +204,88 @@ It proves nothing about whether the content is trustworthy.
 The published pages are attacker-authored documentation, and serving them under their own archive prefix, behind the router, is the design.
 What the publisher does guarantee is that no value the build job chose reaches a response header: the archive prefix is asserted to be `versions/<id>/<sha>` with a 40-hex sha before any read or write, and each object's content type is recomputed from its own key at upload time rather than read out of the index.
 
+### Publishing sites
+
+The publisher writes to one public site at a time.
+`scripts/publish/sites.mjs` is the table of sites, checked in so a change to one is a reviewed PR:
+
+| Site   | Base path    | Site URL                      | Router URL                                         | Environment         | Analytics |
+| ------ | ------------ | ----------------------------- | -------------------------------------------------- | ------------------- | --------- |
+| `beta` | `/beta-docs` | `https://coder.com/beta-docs` | `https://coder-docs-router.coderite.app/beta-docs` | `docs-publish`      | off       |
+| `docs` | `/docs`      | `https://coder.com/docs`      | `https://coder-docs.coderite.app/docs`             | `docs-publish-docs` | on        |
+
+A run's site is the `site` input of `publish-version.yml`, `republish-lines.yml` or `backfill-versions.yml` when one is given, else the repository variable `DOCS_PUBLISH_SITE`, else `beta`.
+An unknown site from either source fails the run; it never falls back to another site.
+The coder/coder triggers send no `site`, so they publish to whatever `DOCS_PUBLISH_SITE` names, and the hourly reconciler follows the same variable.
+Each site has its own router, Global Config store, archive and mirror Blob stores and GitHub environment, because the base path is baked into every page and asset.
+The `beta` router is the `coder-docs-router` project; the `docs` router is the `coder-docs` project, whose production deployment serves `apps/router` once it is set up below.
+The run name is `Publish <ref> (<site>)`, and the concurrency group is per site and ref, so publishing a ref to one site never cancels a publish of it to the other.
+
+`DOCS_SMOKE_URL` is an optional variable of a site's environment: the origin plus base path the post-publish smoke check requests pages from, when that is not the site URL.
+Set it to the site's router URL while coder.com does not serve the site yet, and delete it once coder.com does.
+
+#### Standing up the `docs` site
+
+Once, before setting `DOCS_PUBLISH_SITE` to `docs`; the steps marked admin need a repository admin, and the steps marked done have been done.
+`codercom` is the Vercel team slug.
+No new Vercel project is created: the existing `coder-docs` project becomes the `/docs` router.
+Its git builds of `apps/docs` stopped when its root directory changed, so docs-site PR previews deploy from `.github/workflows/docs-pr-preview.yml` as prebuilt, login-protected previews on `coder-docs`.
+
+1. Done: the manifest store is the Global Config `docs-versions-new`, id `ecfg_toqctj29dipvbdrtto04jtu263yq`, created with:
+
+   ```sh
+   export VERCEL_TOKEN=... VERCEL_TEAM_ID=team_...
+   pnpm --filter @coder/docs-manifest manifest create --slug docs-versions-new
+   ```
+
+2. Done: the Blob stores are `docs-versions-archive-docs` (**private**, `store_JtqHpxs4j1AbK8ch`) and `docs-versions-mirror-docs` (**public**, `store_yDAEacll2qiyyI84`), created in the dashboard (Storage → Create Database → Blob).
+   `docs-versions-new` is connected to `coder-docs` as `DOCS_VERSIONS_GLOBAL_CONFIG`, and `docs-versions-archive-docs` to `coder-docs` with the prefix `BLOB`, which gives it `BLOB_READ_WRITE_TOKEN`.
+   On `docs-publish-tokens`, the archive store is connected with the prefix `DVA`, which gives `DVA_READ_WRITE_TOKEN`, and the mirror store with the prefix `DOCS_MIRROR`, which gives `DOCS_MIRROR_READ_WRITE_TOKEN`; read both with `vercel env pull` from a directory linked to that project.
+   Connecting a Blob store in the dashboard gave only the `*_STORE_ID` and `*_WEBHOOK_PUBLIC_KEY` variables; the `*_READ_WRITE_TOKEN` variables came from the REST API, `POST /v1/storage/stores/<store id>/connections` with an `envVarPrefix`, so connect a store that way when its token is needed.
+3. Create a Vercel access token named `docs-publish-docs` for the manifest writes in the dashboard, under Account Settings → Tokens with the scope `codercom`; `vercel tokens create` refuses with "Cannot create tokens for this app".
+4. Done: `coder-docs` points at the router.
+   Its Root Directory is `apps/router`, `ROUTER_BASE_PATH` is `/docs` for production and preview, `DOCS_ANALYTICS` is `1` for production, and `DOCS_BASE_PATH` is removed; the router reads `ROUTER_BASE_PATH`, `DOCS_ANALYTICS`, `DOCS_VERSIONS_GLOBAL_CONFIG` and, optionally, `DOCS_GITHUB_TOKEN`.
+   Its first production deploy is done, and `https://coder-docs.coderite.app/docs/versions.json` answers an empty manifest.
+   Settings → Deployment Protection must be set to "Standard protection", so `coder-docs.coderite.app` is public and every preview stays behind login; it is still on all deployments, and that change needs a Vercel admin.
+   The post-publish smoke check sends no bypass secret, so no publish to `docs` can pass, and the backfill must wait, until protection is Standard.
+5. Admin: create the environment, restricted to `main`, with no required reviewers:
+
+   ```sh
+   gh api -X PUT repos/coder/docs-engine/environments/docs-publish-docs -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true' > env.json
+   gh api -X POST repos/coder/docs-engine/environments/docs-publish-docs/deployment-branch-policies -f name=main -f type=branch > policy.json
+   ```
+
+6. Set its secrets and variables; each `gh secret set` prompts for the value, `BLOB_READ_WRITE_TOKEN` taking the value of `DVA_READ_WRITE_TOKEN`, `BLOB_READ_WRITE_TOKEN_MIRROR` that of `DOCS_MIRROR_READ_WRITE_TOKEN`, and `DOCS_VERSIONS_WRITE_TOKEN` the token from step 3:
+
+   ```sh
+   gh secret set BLOB_READ_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
+   gh secret set BLOB_READ_WRITE_TOKEN_MIRROR --env docs-publish-docs --repo coder/docs-engine
+   gh secret set DOCS_VERSIONS_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
+   gh variable set VERCEL_TEAM_ID --env docs-publish-docs --repo coder/docs-engine --body "$VERCEL_TEAM_ID"
+   gh variable set DOCS_VERSIONS_GLOBAL_CONFIG_ID --env docs-publish-docs --repo coder/docs-engine --body ecfg_toqctj29dipvbdrtto04jtu263yq
+   gh variable set DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine --body https://coder-docs.coderite.app/docs
+   ```
+
+7. Once `coder-docs` is on Standard protection, switch publishing to `/docs`, which freezes `/beta-docs` at what it holds now, and fill the new site:
+
+   ```sh
+   gh variable set DOCS_PUBLISH_SITE --repo coder/docs-engine --body docs
+   gh workflow run backfill-versions.yml -f site=docs -f lines=true
+   gh workflow run backfill-versions.yml -f site=docs -f lines=false -f tags=true -f tag_chunk=0
+   gh workflow run backfill-versions.yml -f site=docs -f lines=false -f tags=true -f tag_chunk=1
+   ```
+
+   Deleting the variable (`gh variable delete DOCS_PUBLISH_SITE --repo coder/docs-engine`) switches publishing back to `beta`, and the reconciler catches `/beta-docs` up within hours.
+8. Smoke test the router host: `ROUTER_URL=https://coder-docs.coderite.app/docs node apps/router/scripts/smoke.mjs`.
+
+When coder.com starts serving `/docs` from `coder-docs` and 301s `/beta-docs` to it, point the smoke check and the weekly header check at the public site; `coder-docs-router` can be deleted once those 301s are live:
+
+```sh
+gh variable delete DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine
+gh variable set DOCS_SITE_URL --repo coder/docs-engine --body https://coder.com/docs
+gh variable set DOCS_BASE_PATH --repo coder/docs-engine --body /docs
+```
+
 ### Blob stores
 
 The archive needs two Vercel Blob stores in the team, created once from the dashboard (Storage → Create Database → Blob):
@@ -214,8 +299,11 @@ Connect `docs-versions-archive` to the `coder-docs-router` project, for all envi
 A Blob read-write token exists only as the environment variable of a project connection, so keep an empty holder project, `docs-publish-tokens` (`vercel project add docs-publish-tokens --scope codercom`), that never deploys: connect both stores to it with the token variable ticked, then read the values with `vercel env pull` from a directory linked to that project (they cannot be revealed in the dashboard) and store them in the environment below as `BLOB_READ_WRITE_TOKEN` (archive) and `BLOB_READ_WRITE_TOKEN_MIRROR` (mirror).
 Vercel only lets a second connection *prefix* the variable name, so the holder project holds the mirror token as `MIRROR_BLOB_READ_WRITE_TOKEN`; the GitHub secret keeps the suffixed name the workflow reads.
 Disconnecting a store from the holder project revokes its token, so leave both connections in place.
+These are the `beta` site's stores; the `docs` site has its own pair, `docs-versions-archive-docs` and `docs-versions-mirror-docs`, connected with their own prefixes (see "Standing up the `docs` site" above).
 
-### GitHub environment `docs-publish`
+### GitHub environments
+
+Each site's write secrets live in its own environment, `docs-publish` for `beta` and `docs-publish-docs` for `docs`, set up alike; the rest of this section describes `docs-publish`, and `docs-publish-docs` holds the same names for the `docs` site's stores and token.
 
 Create a GitHub environment named `docs-publish` on this repository, restricted to `main` under its deployment branch policy.
 It must not be reviewer-gated: the hourly reconciler dispatches into this environment unattended, and a required reviewer would stall it indefinitely.
@@ -237,6 +325,7 @@ Variables, environment-scoped, for the same reason:
 | `DOCS_VERSIONS_GLOBAL_CONFIG_ID`     | The `docs-versions` Global Config store id.                    |
 | `DOCS_UPLOAD_CONCURRENCY`            | Optional; how many archive puts run at once (default `16`).    |
 | `DOCS_UPLOAD_REUSE`                  | Optional; `true` copies unchanged objects (see below).         |
+| `DOCS_SMOKE_URL`                     | Optional; see "Publishing sites" above.                        |
 
 `DOCS_UPLOAD_CONCURRENCY` is a tuning knob, not a precondition: `publish:upload` refuses anything but a whole number of at least 1 and logs the elapsed upload time and the concurrency it ran at, so the way to try `32` or `64` against the archive store's rate limits is to set the variable, dispatch one publish, read the "Upload to the archive" step's timing line, and keep or unset it.
 
@@ -261,23 +350,22 @@ With the variable set to `true`, the publish job reads the manifest before uploa
 The storage layout does not change: every prefix still holds a full copy of its version, so the router, cleanup, and rollback are untouched.
 A missing record, a record over 16 MiB (which is not read), a failed manifest read, or a failed copy falls back to a plain upload, and the "Upload to the archive" step's log line reports how many objects were copied and how many megabytes were sent.
 
-Four settings must instead be **repository**-level, never environment-scoped, because `publish-version.yml`'s `build` job carries no `environment:` at all and could not read an environment-scoped value:
+The base path, site URL and analytics flag are not variables at all: `publish-version.yml` takes them from the site table, so `build` and `publish` always agree on them.
+`sites.test.mjs` checks that every site URL and router URL ends with its site's base path, and the build checks the site URL against the base path again before compiling.
+A base path that disagrees with the router's own `ROUTER_BASE_PATH` is caught only by the post-publish smoke check, which then restores the manifest, so keep the table and the router in step.
 
-- `vars.DOCS_BASE_PATH` (`/beta-docs`), a repository variable.
-  Scoping it to the environment by mistake makes the two jobs disagree — `build` lays the archive out under `""` while `publish` reads back under `/beta-docs` — and `publish:verify` fails loudly against the wrong prefix, so there is no bad publish, just a confusing one.
-  A value that is *consistently* wrong is a different matter and is not caught that way: both jobs agree, the archive is internally coherent, `publish:verify` passes, the manifest write goes through, and every request then 404s because the router resolves paths under its own separately configured `ROUTER_BASE_PATH`.
-  Nothing compares it with the router's value.
-  What is enforced is only the unset case: `publish-version.yml` refuses to run with an empty `DOCS_BASE_PATH`.
-  A non-empty value that disagrees with the router is caught only by looking at the site (step 1 of "Serving through coder.com" below, and the [cutover runbook](https://app.notion.com/p/3f8d579be59281a691f1e6146c2fc1a9), internal, on Notion), so keep the two in step whenever either changes.
-- `vars.DOCS_SITE_URL` (`https://coder.com/beta-docs`), a repository variable: the public origin plus base path, for `og:url`, the canonical link, the mainline's sitemap, the "already published" check, and the post-publish smoke check.
-  `publish-version.yml` refuses to run with it empty, and refuses it unless its path is `DOCS_BASE_PATH`, both normalised by the same `normalizeConfiguredBasePath`, so change the two together.
-  The weekly production header check in `security.yml` reads both variables too.
+Three settings must instead be **repository**-level, never environment-scoped, because the jobs that read them carry no `environment:` at all and could not read an environment-scoped value:
+
+- `vars.DOCS_PUBLISH_SITE`, a repository variable, optional: the site every run without a `site` input publishes to (see "Publishing sites" above); unset means `beta`.
+  It is read before any environment is bound, since it decides which environment that is.
 - `secrets.DOCS_ENGINE_READ_TOKEN`, a repository secret, needed only once this repository is private.
   It is optional today: both jobs fall back to `github.token` when it is unset.
 - `vars.DOCS_SEMANTIC_SEARCH`, a repository variable, optional.
   Set to `1`, the `build` job builds the semantic search index and turns on the hybrid search dialog; unset, published versions keep keyword search only.
   It takes effect on each version's next publish.
   PR previews on the `coder-docs` project set it in `apps/docs/vercel.json` instead.
+
+The repository variables `DOCS_SITE_URL` and `DOCS_BASE_PATH` are read only by the weekly production header check in `security.yml`, and name the site coder.com serves to readers.
 
 ### First publish
 
@@ -292,8 +380,8 @@ Once the environment above exists:
 
 ### Reconciler
 
-`reconcile-versions.yml` runs hourly, through `apps/docs/scripts/publish/reconcile.mjs`.
-Its first step checks that the `docs-publish` environment holds `DOCS_VERSIONS_WRITE_TOKEN`, `VERCEL_TEAM_ID`, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, and fails the run naming whichever is missing.
+`reconcile-versions.yml` runs hourly, through `apps/docs/scripts/publish/reconcile.mjs`, against the site `DOCS_PUBLISH_SITE` names (`beta` when unset), and every publish it dispatches names that site.
+Its first step checks that the site's environment holds `DOCS_VERSIONS_WRITE_TOKEN`, `VERCEL_TEAM_ID`, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, and fails the run naming whichever is missing.
 It also creates the `docs-archive-drift` tracking label when it does not exist yet.
 `gh issue create --label` does not create a missing label; it fails the step instead.
 
@@ -304,8 +392,8 @@ It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
 Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
 It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
-It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref>` run, so an hourly tick never races or cancels a wide matrix job.
-Findings live in one open GitHub issue labelled `docs-archive-drift`, opened when drift appears and closed when the archive matches GitHub again.
+It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref> (<site>)` run for the same site, so an hourly tick never races or cancels a wide matrix job.
+Findings live in one open GitHub issue labelled `docs-archive-drift`, whichever site is active, opened when drift appears and closed when the archive matches GitHub again; its body names the site.
 
 ### Republish and backfill
 
@@ -315,6 +403,7 @@ With `tags: true` it also rewrites every frozen tag's archive prefix in place �
 `backfill-versions.yml` does the first population of the archive: `main`, then every release line from a `floor` input (default `2.9`), then every release tag from that floor, newest first.
 Tags are chunked into two matrix dispatches by minor-version parity (the `tag_chunk` input, `0` or `1`) rather than by list position, since GitHub caps one matrix at 256 jobs and there are more tags than that; chunking by parity means a tag cut between the two dispatches never shifts which chunk any tag belongs to.
 Publishing is idempotent per ref and commit, so re-running either workflow only ever fills gaps.
+Both take an optional `site` input that overrides `DOCS_PUBLISH_SITE` for that run, resolved once in their first job; `republish-lines.yml` enumerates from that site's manifest.
 
 Both workflows fan out `publish-version.yml` runs, and the archive Blob store caps concurrent requests per store, not per job: with sixteen puts in flight per publish, a few publishes at once already exceed it, which is how a republish matrix and a run of forced tag publishes on the same afternoon lost four uploads to `BlobServiceRateLimited` ("Too many requests please lower the number of concurrent requests - try again in 60 seconds").
 The `@vercel/blob` SDK retries other transient failures on its own but bails on a rate limit at once, so every Blob call in the publish path (`publish:upload`'s puts, `publish:verify`'s reads, `publish:mirror`'s write, `publish:cleanup`'s lists and deletes) goes through `scripts/publish/blob-retry.mjs`, which waits as long as the store's `Retry-After` asks, backs off exponentially with jitter when it does not say, logs each wait, and after five minutes gives up with the store's own error.
@@ -398,7 +487,7 @@ The publisher's workflow is the only place that sets it: a preview and the offli
 
 `DOCS_ANALYTICS=1` (or `true`) loads coder.com's consent manager (Osano) and Google Tag Manager (`GTM-NLLNT3K`) on every page, and adds a "Cookie preferences" control to the sidebar footer that reopens Osano's drawer.
 Unset, which is every preview, local build, and the offline export (a separate app that never renders these tags), the pages carry none of it.
-The publisher's workflow reads it from the `DOCS_ANALYTICS` repository variable, which controls what each build embeds in its pages.
+The publisher's workflow sets it from the site table's `analytics` flag (on for `docs`, off for `beta`; see "Publishing sites"), which controls what each build embeds in its pages.
 The router reads its own `DOCS_ANALYTICS` at runtime for the archive's `Content-Security-Policy`, and coder.com's `next.config.js` restates that policy for `/beta-docs`, replacing the router's header, so it needs the same origins.
 The `coder-docs` Vercel project's own `DOCS_ANALYTICS` only reaches that project's PR previews, since it no longer serves the public site (see "Serving through coder.com").
 
@@ -490,7 +579,7 @@ coder.com serves the docs at `/beta-docs` by rewriting to the router, which serv
 This is how that path is wired, and what to recheck if it is ever rebuilt.
 
 1. Set `ROUTER_BASE_PATH=/beta-docs` on the `coder-docs-router` project and redeploy; confirm `<router host>/beta-docs/versions.json` and a versioned page answer through the router.
-   The publisher builds every version with the repository variable `DOCS_BASE_PATH` set to `/beta-docs`, so its pages reference `/beta-docs/...` assets.
+   The publisher builds every `beta` version with the base path `/beta-docs` from its site table, so its pages reference `/beta-docs/...` assets; the `docs` site is the same with `/docs` and its own router.
 2. Switch the router project's Vercel Authentication from "All deployments" to "Standard protection", so its production custom domain is public while every preview and `.vercel.app` URL stays behind login.
 3. Add the rewrite to coder.com's `next.config.js`, following Vercel's guidance for rewrites: a literal destination host and an allowlisted path pattern.
 
