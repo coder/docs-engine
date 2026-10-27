@@ -406,7 +406,7 @@ test(
     // The payloads are the `index.txt` beside each page; the `__next.*.txt`
     // files beside them are the per-segment prefetch data, a different
     // format (`__next._index.txt`, the root segment, spells the id out as
-    // `buildId`), checked separately below.
+    // `buildId` before Next 16.4 and `b` from 16.4), checked separately below.
     const payloads = stitchedFiles.filter((file) => path.basename(file) === "index.txt");
     assert.ok(payloads.length > 0, "the export carries navigation payloads");
     for (const file of payloads) {
@@ -427,7 +427,7 @@ test(
     assert.ok(rootSegments.length > 0, "the export outlines the root segment");
     for (const file of rootSegments) {
       const segment = await readFile(path.join(outDir, file), "utf8");
-      assert.match(segment, /"buildId":"[A-Za-z0-9_-]+"/, `${file} names its build id`);
+      assert.match(segment, /"(?:buildId|b)":"[A-Za-z0-9_-]+"/, `${file} names its build id`);
       assert.ok(!segment.includes("?dpl="), `${file} carries no deployment-id query`);
     }
 
