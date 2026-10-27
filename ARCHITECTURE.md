@@ -39,7 +39,7 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 - `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the `StaticDocsRenderContext` a static compile resolves the `premium` condition against).
 - `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
 - `@coder/docs-next` depends on `docs-config`, `docs-ui`, and the dependency-free `version-segment` subpath of `docs-manifest`.
-- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read, and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
+- `@coder/docs-ui` depends on the zod-free `client` subpath of `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read (loading the zod parser only when a fetched context arrives), and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
 - `@coder/docs-manifest` depends on `docs-config` only.
 
@@ -109,6 +109,21 @@ It writes `api/search-semantic/meta.json` (vocabulary, pages, sections) and two 
 With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from the keyword index at once and fuses in vector results once the semantic index has loaded: vector #1 first, keyword #1 second, then weighted reciprocal rank over both lists.
 Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75 so the keyword hits for an exact term such as a CLI flag or error message come before the vector-only pages.
 Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
+
+The generated REST API reference (pages under `reference/api/`, not its index page) is indexed by what names an endpoint or schema: the page title and description, the H2 headings (`Get workspace metadata by ID`, `codersdk.Workspace`), any text directly under an H2, and each endpoint's `` `METHOD /path` `` line, moved up to its H2.
+Its H3-and-deeper sections (code samples, parameter, response and property tables, example JSON) are left out, as are their headings, which are the same few labels under every endpoint; they were about half of the keyword index.
+The semantic index already skips the whole API reference.
+
+#### Search quality
+
+`apps/docs/scripts/search-quality.mjs` checks a search change against the fixed query set in `search-quality-queries.json`.
+`run <out> <file>` records the top 10 pages of every query for keyword, vector and hybrid search over a built `out/`, and `compare <before> <after>` prints overlap@5, overlap@10 and every query whose top 3 changed.
+Record a run on `main`, build the change with the same corpus, and compare.
+
+The vendored model's vocabulary is not pruned to the tokens the corpus uses, although that would shrink `tokens.i8` from 7.6 MB to between 1.6 and 6 MB.
+The section vectors stay byte-identical under any such prune, but a query word outside the docs (`ipad`, `neovim`, `coworker`) loses its own row and embeds differently.
+Pruning to the corpus tokens alone moved the top 3 of realistic queries such as `save money on idle machines`.
+Keeping every subword piece and the first 5,000 or more vocabulary rows as well left the realistic queries unchanged, but every such prune, up to 20,000 rows, still moved the top 3 of a query in the `words-not-in-the-docs` group, and `ipad` lost its workspace-access pages.
 
 ## The content pipeline
 

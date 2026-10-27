@@ -1,0 +1,39 @@
+/**
+ * @coder/docs-config/client
+ *
+ * The part of the contract browser code needs, without zod: client components
+ * import from here, never from the package root, so no page ships the schema
+ * library. `client-entry.test.ts` fails if anything here starts importing it.
+ */
+
+export {
+  FAIL_CLOSED_DOCS_RENDER_CONTEXT,
+  LICENSE_TIERS,
+  STATIC_DOCS_RENDER_CONTEXT,
+} from "./render-context-shape.js";
+export type {
+  DocsRenderContext,
+  LicenseTier,
+  StaticDocsRenderContext,
+} from "./render-context-shape.js";
+
+export {
+  formatReleaseDate,
+  readReleaseSchedule,
+  RELEASE_SCHEDULE_COLUMNS,
+  RELEASE_SCHEDULE_REPOSITORY,
+  RELEASE_STATUSES,
+  releaseScheduleAsOf,
+  releaseScheduleDisplayRows,
+} from "./release-schedule-table.js";
+export type {
+  ReleaseSchedule,
+  ReleaseScheduleDisplayRow,
+  ReleaseScheduleRow,
+  ReleaseStatus,
+} from "./release-schedule-table.js";
+
+export { isCodeTitle, stripCodeTitle } from "./code-title.js";
+export { DOC_STATE_IDS, DOC_STATE_ROUTES, DOC_STATES, isDocState } from "./doc-states.js";
+export type { DocState, DocStateId, DocStateLink, DocStateTone } from "./doc-states.js";
+export { USER_CONTENT_PREFIX } from "./user-content.js";

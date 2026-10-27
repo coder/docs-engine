@@ -1,4 +1,4 @@
-import { isCodeTitle, stripCodeTitle } from "@coder/docs-config";
+import { isCodeTitle, stripCodeTitle } from "@coder/docs-config/client";
 import type { ReactNode } from "react";
 
 /**
