@@ -12,6 +12,7 @@ import {
   githubBlobSourceLink,
   latestLastSyncOrder,
   redactRepoUrl,
+  lastModifiedPath,
   slugManifestPath,
 } from "./sync-helpers.mjs";
 
@@ -209,6 +210,10 @@ test("buildSlugManifest keys sorted, deduplicated routes by version id", () => {
 test("slugManifestPath lives under the gitignored .generated directory", async () => {
   const manifest = slugManifestPath(appDir);
   assert.equal(path.relative(appDir, manifest), path.join(".generated", "slug-manifest.json"));
+  assert.equal(
+    path.relative(appDir, lastModifiedPath(appDir)),
+    path.join(".generated", "last-modified.json"),
+  );
   const ignore = await readFile(path.join(appDir, ".gitignore"), "utf8");
   assert.match(ignore, /^\/\.generated\/$/m);
 });

@@ -24,6 +24,7 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
 - The classic site's `/@v<line>/...`, `/@release%2F<line>/...` and `/@release/<line>/...` forms, for a line the manifest carries, get a 301 to `/v<line>/...` with the rest of the path and the query kept (`classicVersionRedirect`).
   The `Location` is path-absolute, so the reader stays on coder.com, and the 301 carries the same short-lived cache rule as a page.
   The checks for `//`, a backslash and an unsafe segment run first, and a classic form with an unsafe segment anywhere after it is a miss.
+  The proxy in front must forward `%2F` in the first segment as it came: coder.com's rewrite to the router allowlists the path's characters, and `%` has to be allowed for the `@release%2F<line>` form.
 - Any other path, including `/_next/*` and images, goes to the mainline.
 - Unknown versions in any form, a `v<major>.<minor>` segment the manifest lacks, a version segment with an encoded dot, slash, or backslash, and a classic-only form for a line the manifest lacks are a miss, answered with the mainline's not-found page (below).
 - `ROUTER_BASE_PATH` (for example `/beta-docs`) is stripped before matching and kept in the archive key.
@@ -57,16 +58,23 @@ The status is 308 for a permanent rule and 307 otherwise.
 An internal destination redirects only when that version's archive has the page, probed as for the static rules below; the docs root always exists and is not probed.
 An external destination is not probed, and its `Location` drops the request's query, since an allowlisted URL carries none.
 The path checks (`//`, a backslash, an unsafe segment) run before any matching, and a path with a segment outside `[A-Za-z0-9._-]` matches no rule.
-Order on a miss under a version prefix: the archive page, the version's own rules, then the static rules below.
-For the mainline served at the root, Next answers the static rules before the handler runs, so the order there is the static rules, the archive page, then the version's own rules.
+Order on a miss under a version prefix: the archive page, the dotted-slug redirect below, the version's own rules, then the static rules below.
+For the mainline served at the root, Next answers the static rules before the handler runs, so the order there is the static rules, the archive page, the dotted-slug redirect, then the version's own rules.
 Where both sets have a rule for the same source and disagree, the two URL forms of a mainline page can then land in different places, until the static content rules are removed.
-A version whose own rule matched but whose destination page is missing gets its not-found page, without trying the static rules.
+A version whose own rule matched but whose destination page is missing falls through to the static rules, which keeps links working while both sets exist; with no static match it gets its not-found page.
 
 The router loads the object once per archive prefix and keeps it for ten minutes, which bounds how long a warm instance serves old rules after a forced tag republish rewrites the prefix in place.
 A prefix with no object (published before this existed) is asked again after a minute, so a republish that adds one is picked up; until then the version behaves as before, with only the static rules.
 An object that fails the check is also asked again after a minute, but one over the size cap is kept as no rules for the full ten minutes, so an oversized object is not fetched again every minute.
 A store failure while reading the object is not cached: the reader gets the version's not-found page with `cache-control: no-store`, as for a failed probe, and the static rules still run.
 `lib/version-redirects.test.ts` covers it.
+
+### Dotted slugs
+
+The classic site keeps a version number's dots in a page's URL (`/install/releases/esr-2.24-2.29-upgrade`), while the sync's slugs collapse them to dashes (`esr-2-24-2-29-upgrade`).
+On a miss, a path with a plain segment holding a digit, a dot and a digit gets a 308 to the same path with that segment slugged, in the same version and with the query kept, when that version's archive has the page; a Markdown twin keeps its `.md`.
+Other dotted paths, such as a missed `logo.png`, are not probed again.
+This covers every such page on every line without a rule per page (`dottedSlugPath` in `lib/dotted-slugs.ts`, covered by `lib/dotted-slugs.test.ts`).
 
 ### The static rules
 
@@ -139,16 +147,18 @@ Connecting a store to a project is what supplies both `BLOB_STORE_ID` and the OI
 
 `ARCHIVE_PROTECTION_BYPASS_SECRET` is retired.
 It was the stitched `coder-docs` deployment's Protection Bypass for Automation secret, which the router sent upstream while seeded items still pointed at that deployment.
-Every version now serves from the archive, the router no longer reads the variable, and the `coder-docs` project is paused, so there is nothing left to rotate.
-Delete the variable from the router project if it is still set, and regenerate or revoke the bypass secret in the `coder-docs` project so the old value opens nothing if the project is ever resumed.
+Every version now serves from the archive, and the router no longer reads the variable.
+Delete the variable from the router project if it is still set.
+The `coder-docs` project is now the `/docs` router (`README.md`, "Vercel projects"), so regenerate its bypass secret before it serves, and the old value opens none of its previews.
 
 ## Environment
 
-| Variable                      | Purpose                                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- |
-| `DOCS_VERSIONS_GLOBAL_CONFIG` | Connection string of the `docs-versions` store, created when the store is connected to this project |
-| `ROUTER_BASE_PATH`            | Optional base path                                                                                  |
+| Variable                      | Purpose                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `DOCS_VERSIONS_GLOBAL_CONFIG` | Connection string of the `docs-versions` store, created when the store is connected to this project  |
+| `ROUTER_BASE_PATH`            | Optional base path                                                                                   |
 | `DOCS_GITHUB_TOKEN`           | Optional read-only GitHub token for `/releases.json`; without it, requests share the anonymous limit |
+| `DOCS_ANALYTICS`              | Optional; `1` widens a page's `Content-Security-Policy` for coder.com's analytics (the `/docs` site) |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
 
@@ -184,3 +194,7 @@ export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output
 5. Deploy the router (push to `main`, or `vercel deploy` from `apps/router`) and run the smoke test with the router's own bypass secret: `ROUTER_URL=... ROUTER_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs`.
 
 coder.com rewrites `/beta-docs` to this project's domain (see `apps/docs/README.md`, "Serving through coder.com").
+
+The `/docs` site is a second deployment of this same app: the existing `coder-docs` project, repointed at `apps/router`, with `ROUTER_BASE_PATH=/docs`, `DOCS_ANALYTICS=1`, and its own manifest and archive stores, on `coder-docs.coderite.app`.
+One deployment serves one base path from one manifest and one archive, and `/beta-docs` keeps serving from `coder-docs-router` while `/docs` is filled; `coder-docs-router` is deleted once coder.com 301s `/beta-docs` to `/docs`.
+`apps/docs/README.md`, "Standing up the `docs` site", has the commands.

@@ -4,6 +4,8 @@
 # GitHub caps a matrix at 256 jobs; run the tags in two chunks, split by
 # minor-version parity (Y % 2 of vX.Y.Z) rather than list position, so a tag
 # cut between the two dispatches never shifts which chunk any tag belongs to.
+# The site is the `site` input, else DOCS_PUBLISH_SITE, else `beta`
+# (apps/docs/scripts/publish/sites.mjs).
 #
 # Runner choice: this workflow only dispatches publish-version runs, which do
 # the actual compiling on their own runner, so it needs nothing beyond
@@ -34,11 +36,34 @@ on:
         type: number
         # Three, not more: the archive Blob store caps concurrent requests per store, and each publish already uploads sixteen at a time.
         default: 3
+      site:
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
+  # Resolved once, so a variable flipped mid-run cannot split the backfill.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      site: ${{ steps.site.outputs.site }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/docs/scripts/publish
+          sparse-checkout-cone-mode: true
+      - id: site
+        working-directory: apps/docs
+        env:
+          SITE_INPUT: ${{ inputs.site }}
+          DOCS_PUBLISH_SITE: ${{ vars.DOCS_PUBLISH_SITE }}
+        run: node scripts/publish/sites.mjs
+
   enumerate:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -78,7 +103,7 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `refs=${JSON.stringify(out)}\n`); console.log(out.length, "refs");'
 
   publish:
-    needs: enumerate
+    needs: [site, enumerate]
     if: needs.enumerate.outputs.refs != '[]'
     permissions:
       contents: read
@@ -91,4 +116,5 @@ jobs:
     uses: ./.github/workflows/publish-version.yml
     with:
       ref: ${{ matrix.ref }}
+      site: ${{ needs.site.outputs.site }}
     secrets: inherit

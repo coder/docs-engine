@@ -8,6 +8,11 @@ The write-side counterpart is `@coder/docs-build`'s `syncDocSource`, which mater
 - `read-tree` (`readDocTree`) is the shared workhorse: it reads a docs root off disk into a `DocSource`, collecting every `.md`/`.mdx` file as raw Markdown, mapping every image to the root-absolute URL it is served at (a file at `images/icons/home.svg` is served at `/images/icons/home.svg`), and parsing the version's `manifest.json`.
   Dot-directories (for example coder/coder's `.style/`) are skipped unless `includeDotfiles` is set.
   If the docs root holds an `experiments.json` (generated in coder/coder from `codersdk.ExperimentsKnown`), it is parsed into `DocSource.experiments`; a malformed file fails the load, a missing one leaves the field undefined.
+  With `lastModified: true` it also fills `DocSource.lastModified`, each doc file's last commit date, from `readGitLastModified`; both providers pass the option through.
+- `last-modified` (`readGitLastModified`) runs one `git log --first-parent --no-renames --name-only` over the docs root and maps each path to the committer date (ISO 8601 with offset) of the newest commit that changed it.
+  An untracked file has no entry, and neither does a file whose newest commit in a shallow clone is the shallow boundary, since git sees every file there as added.
+  Outside a git work tree it returns `undefined`.
+  Rename detection is off, so the walk reads commits and trees only and works in a blob-less clone without fetching anything.
 - Manifest validation lives in `@coder/docs-config` (`parseManifest`),
   next to the `Manifest` contract it enforces;
   this package re-exports it for backward compatibility and stays pure acquisition.

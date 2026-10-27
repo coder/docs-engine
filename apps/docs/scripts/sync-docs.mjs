@@ -25,6 +25,7 @@ import {
   formatSyncIssue,
   githubBlobSourceLink,
   imageSizesPath,
+  lastModifiedPath,
   latestLastSyncOrder,
   redactRepoUrl,
   releaseSchedulePath,
@@ -36,8 +37,8 @@ const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const cacheDir = path.join(appDir, ".cache", "docs-clone");
 
-async function git(cwd, args) {
-  await execFileAsync("git", args, { cwd });
+async function git(cwd, args, env) {
+  await execFileAsync("git", args, { cwd, ...(env ? { env: { ...process.env, ...env } } : {}) });
 }
 
 // Build the offline fixture: one repo, three refs, each a slightly different
@@ -50,10 +51,11 @@ async function ensureFixtureRepo() {
   await git(repo, ["config", "user.email", "fixture@example.com"]);
   await git(repo, ["config", "user.name", "Fixture"]);
   await git(repo, ["config", "commit.gpgsign", "false"]);
-  for (const [ref, marker] of [
-    ["release/0.1", "v0.1"],
-    ["release/0.2", "v0.2"],
-    ["main", "main"],
+  // Fixed commit dates, so the fixture sitemap's lastmods do not follow the clock.
+  for (const [ref, marker, date] of [
+    ["release/0.1", "v0.1", "2026-01-05T10:00:00Z"],
+    ["release/0.2", "v0.2", "2026-02-05T10:00:00+01:00"],
+    ["main", "main", "2026-03-05T10:00:00-05:00"],
   ]) {
     await cp(path.join(appDir, "fixtures", "docs"), path.join(repo, "docs"), { recursive: true });
     await writeFile(
@@ -61,7 +63,10 @@ async function ensureFixtureRepo() {
       `# About\n\nFixture corpus at **${marker}**.\n\nRefer to [administration](./admin/index.md), and see the ![logo](./images/logo.svg).\n`,
     );
     await git(repo, ["add", "-A"]);
-    await git(repo, ["commit", "-m", `docs at ${marker}`, "--allow-empty"]);
+    await git(repo, ["commit", "-m", `docs at ${marker}`, "--allow-empty"], {
+      GIT_AUTHOR_DATE: date,
+      GIT_COMMITTER_DATE: date,
+    });
     if (ref !== "main") await git(repo, ["branch", ref]);
   }
   return repo;
@@ -84,14 +89,14 @@ if (single) {
   }
   // Fail before the build, not after it, when this commit's redirects are invalid.
   await readVersionRedirects(docsRoot);
-  provider = createLocalTreeProvider({ docsRoot, version: single });
+  provider = createLocalTreeProvider({ docsRoot, version: single, lastModified: true });
   console.log(`[sync] corpus: local tree at ${docsRoot} as version ${single.id} (${single.ref})`);
 } else {
   const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
   console.log(
     `[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`,
   );
-  provider = createGitRefsProvider({ repo, versions, cacheDir });
+  provider = createGitRefsProvider({ repo, versions, cacheDir, lastModified: true });
 }
 
 // Start from an empty content/ so switching between the fixture and a real
@@ -101,12 +106,14 @@ if (single) {
 await rm(path.join(appDir, "content"), { recursive: true, force: true });
 await rm(slugManifestPath(appDir), { force: true });
 await rm(imageSizesPath(appDir), { force: true });
+await rm(lastModifiedPath(appDir), { force: true });
 await rm(releaseSchedulePath(appDir), { force: true });
 
 // Latest syncs last: images share one unversioned public/, so the version
 // synced last wins path collisions, and that must be the pinned release.
 const slugEntries = [];
 const imageSizes = {};
+const lastModified = {};
 for (const version of latestLastSyncOrder(versions)) {
   // Living refs build strict; unpatchable historical releases build lenient
   // with every defect printed. Refer to resolveVersionPipeline.
@@ -131,8 +138,9 @@ for (const version of latestLastSyncOrder(versions)) {
   }
   slugEntries.push({ id: version.id, pages: result.pages });
   Object.assign(imageSizes, result.imageSizes);
+  lastModified[version.id] = result.lastModified;
   console.log(
-    `[sync] ${version.id}: ${result.pagesWritten} pages, ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,
+    `[sync] ${version.id}: ${result.pagesWritten} pages (${Object.keys(result.lastModified).length} dated), ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,
   );
   for (const [group, entries] of Object.entries(result.issues)) {
     for (const entry of entries) {
@@ -149,6 +157,7 @@ const manifestFile = slugManifestPath(appDir);
 await mkdir(path.dirname(manifestFile), { recursive: true });
 await writeFile(manifestFile, `${JSON.stringify(buildSlugManifest(slugEntries), null, 2)}\n`);
 await writeFile(imageSizesPath(appDir), `${JSON.stringify(imageSizes)}\n`);
+await writeFile(lastModifiedPath(appDir), `${JSON.stringify(lastModified)}\n`);
 
 // The fixture corpus renders the committed schedule, so CI needs no network;
 // a publish must not ship the Releases page without its table.

@@ -12,6 +12,7 @@ import {
   parseExperiments,
   parseManifest,
 } from "@coder/docs-config";
+import { readGitLastModified } from "./last-modified.js";
 
 /** File extensions read as documentation content when none are configured. */
 const DEFAULT_DOC_EXTENSIONS = [".md", ".mdx"];
@@ -74,6 +75,8 @@ export interface ReadDocTreeOptions {
    * Defaults to `DEFAULT_MAX_FILES` (50,000).
    */
   maxFiles?: number;
+  /** Fill `DocSource.lastModified` from the git history around the tree (`readGitLastModified`). */
+  lastModified?: boolean;
 }
 
 interface TreeEntry {
@@ -218,6 +221,17 @@ export async function readDocTree(
   const source: DocSource = { files, manifest, images };
   if (experiments) source.experiments = experiments;
   if (manifestIssues.length > 0) source.manifestIssues = manifestIssues;
+  if (options.lastModified) {
+    const dates = await readGitLastModified(docsRoot);
+    if (dates) {
+      source.lastModified = new Map(
+        files.flatMap((file) => {
+          const date = dates.get(file.path);
+          return date === undefined ? [] : [[file.path, date] as const];
+        }),
+      );
+    }
+  }
   return source;
 }
 
