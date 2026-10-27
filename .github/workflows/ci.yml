@@ -18,6 +18,7 @@ jobs:
   lint:
     name: lint & typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
@@ -31,25 +32,29 @@ jobs:
   build:
     name: build & export checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
-        with:
-          save-turbo-cache: "true"
       - name: Build
         run: pnpm build
       - name: CSP check (apps/offlinedocs)
         run: pnpm --filter @coder/offlinedocs csp:check
       - name: Annotations check (apps/offlinedocs)
         run: pnpm --filter @coder/offlinedocs annotations:check
+      - name: Analytics check (apps/offlinedocs)
+        run: pnpm --filter @coder/offlinedocs analytics:check
       - name: CSP check (apps/docs)
         run: pnpm --filter @coder/docs-site csp:check
+      - name: No zod in first-load JavaScript (apps/docs)
+        run: pnpm --filter @coder/docs-site first-load:check
       - name: URL and anchor parity (apps/docs)
         run: pnpm --filter @coder/docs-site parity:urls
 
   e2e-stitch:
     name: stitch parity e2e
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
@@ -62,6 +67,7 @@ jobs:
   e2e-single:
     name: single-version e2e
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
@@ -79,19 +85,12 @@ jobs:
   a11y:
     name: axe accessibility pass
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
       - name: Build the docs site on the fixture corpus
         run: pnpm turbo run build --filter=@coder/docs-site
-      - name: Read the Playwright version
-        id: playwright
-        run: echo "version=$(pnpm --filter @coder/docs-site exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - name: Cache the Playwright browser
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-firefox
       - name: Install Chromium and Firefox
         run: pnpm --filter @coder/docs-site exec playwright install --with-deps chromium firefox
       - name: axe pass (apps/docs)
@@ -110,6 +109,7 @@ jobs:
   test:
     name: test (${{ matrix.package }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -126,15 +126,32 @@ jobs:
           - "@coder/docs-transforms"
           - "@coder/docs-ui"
           - "@coder/offlinedocs"
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
+      # Pinned like actionlint below; with CI set, the secret-scan tests fail without it.
+      - name: Install gitleaks
+        if: matrix.package == '@coder/dist-release'
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$tarball"
+          echo "$GITLEAKS_SHA256  $tarball" | sha256sum -c -
+          mkdir -p gitleaks-bin
+          tar -xzf "$tarball" -C gitleaks-bin gitleaks
+          echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
       - name: Test
         run: pnpm turbo run test --filter=${{ matrix.package }}
 
   test-matrix-guard:
     name: test matrix covers every package
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install pnpm
@@ -158,19 +175,13 @@ jobs:
   actionlint:
     name: actionlint
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Cache actionlint
-        id: cache-actionlint
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ runner.temp }}/actionlint-bin
-          key: actionlint-${{ runner.os }}-${{ env.ACTIONLINT_VERSION }}
       - name: Install actionlint
-        if: steps.cache-actionlint.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           base="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
@@ -235,6 +246,7 @@ jobs:
     needs:
       [lint, build, e2e-stitch, e2e-single, a11y, test, test-matrix-guard, actionlint, dist-dry-run]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # A skipped job passes, so a job can later skip itself when its paths
       # didn't change; a failed or cancelled job fails the check.

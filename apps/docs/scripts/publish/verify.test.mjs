@@ -333,3 +333,23 @@ test("hasSitemapEntry, given a prefix, needs every <loc> to sit under it", () =>
     false,
   );
 });
+
+test("verifyPrefix refuses an index whose path could carry a workflow command", async () => {
+  const { blobGet } = fakeStore();
+  const hostile = "beta-docs/v2.36/\n::error title=pwned::injected\n::stop-commands::x/index.html";
+  const poisoned = async (key) =>
+    key === `${prefix}/_publish.json`
+      ? {
+          stream: new Response(
+            JSON.stringify({
+              version: 1,
+              files: [{ path: hostile, sha256: "a".repeat(64), bytes: 1 }],
+            }),
+          ).body,
+        }
+      : blobGet(key);
+  await assert.rejects(
+    () => verifyPrefix({ prefix, plan, basePath: "/beta-docs", token: "t", blobGet: poisoned }),
+    (error) => /unsafe path/.test(error.message) && !/[\r\n]/.test(error.message),
+  );
+});

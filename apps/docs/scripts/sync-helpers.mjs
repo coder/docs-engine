@@ -101,6 +101,17 @@ export function imageSizesPath(appDir) {
 }
 
 /**
+ * Where the sync writes each version's page dates, which `lib/last-modified.ts`
+ * imports as `@/.generated/last-modified.json`; keep the two in step.
+ *
+ * @param {string} appDir
+ * @returns {string}
+ */
+export function lastModifiedPath(appDir) {
+  return path.join(appDir, ".generated", "last-modified.json");
+}
+
+/**
  * Where the sync writes the release schedule, which `source.config.ts`
  * imports as `./.generated/release-schedule.json`; keep the two in step.
  *
@@ -123,4 +134,26 @@ export function releaseSchedulePath(appDir) {
  */
 export function buildSlugManifest(entries) {
   return Object.fromEntries(entries.map(({ id, pages }) => [id, [...new Set(pages)].toSorted()]));
+}
+
+const ISSUE_SENTENCES = {
+  tabClassTypos:
+    '<div class="tab"> is not a tab set and renders as plain HTML; did you mean <div class="tabs">?',
+};
+
+/**
+ * One build-log line for a sync issue: a sentence with the fix where the group has one,
+ * otherwise the entry as JSON.
+ *
+ * @param {string} versionId
+ * @param {string} group - a `SyncIssues` key
+ * @param {Record<string, unknown>} entry
+ * @returns {string}
+ */
+export function formatSyncIssue(versionId, group, entry) {
+  const prefix = `[sync] ${versionId} ${group}:`;
+  const sentence = Object.hasOwn(ISSUE_SENTENCES, group) ? ISSUE_SENTENCES[group] : undefined;
+  if (!sentence) return `${prefix} ${JSON.stringify(entry)}`;
+  const via = entry.via ? ` (included from ${entry.via})` : "";
+  return `${prefix} ${entry.source}:${entry.line}${via}: ${sentence}`;
 }

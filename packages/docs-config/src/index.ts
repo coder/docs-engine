@@ -73,6 +73,7 @@ export {
   formatReleaseDate,
   parseEsrVersions,
   parseReleaseSchedule,
+  readReleaseSchedule,
   RELEASE_SCHEDULE_COLUMNS,
   RELEASE_SCHEDULE_REPOSITORY,
   RELEASE_STATUSES,

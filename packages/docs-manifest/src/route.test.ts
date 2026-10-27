@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureItems, withLayout } from "./test-fixtures.js";
 import { CANONICAL_LAYOUT } from "./version-segment.js";
-import { MAINLINE_KEY, lineKey, parseManifestItems } from "./items.js";
+import { MAINLINE_KEY, lineKey, parseManifestItems, tagKey } from "./items.js";
 import {
   classicVersionRedirect,
   normalizeRouterBasePath,
   objectPath,
+  namesDegradedVersion,
   resolveRoute,
 } from "./route.js";
 
@@ -474,5 +475,29 @@ test("a canonical, old beta, unknown, or unsafe form names no classic redirect",
     "/beta-docsx/@v2.36/admin",
   ]) {
     assert.equal(classicVersionRedirect(path, manifest, options), null, path);
+  }
+});
+
+test("namesDegradedVersion is true only for a path under a version whose item was dropped", () => {
+  const items = {
+    ...fixtureItems,
+    [lineKey("2.36")]: { ...(fixtureItems[lineKey("2.36")] as object), sha: "x" },
+    [tagKey("2.36.4")]: { id: 1 },
+    dev_main: { id: "main" },
+  };
+  const degraded = parseManifestItems(items, { onInvalidItem: () => {} });
+  for (const path of [
+    "/v2.36/admin/",
+    "/@2.36/admin/",
+    "/@2.36",
+    "/@v2.36.4/x",
+    "/@main/",
+    "/beta-docs/@2.36/",
+  ]) {
+    const basePath = path.startsWith("/beta-docs") ? "/beta-docs" : "";
+    assert.equal(namesDegradedVersion(path, degraded, { basePath }), true, path);
+  }
+  for (const path of ["/@2.37/admin/", "/admin/", "/@2.30/", "/"]) {
+    assert.equal(namesDegradedVersion(path, degraded), false, path);
   }
 });

@@ -36,6 +36,8 @@ export type VersionRedirectTarget = (
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
 const RULE_FIELDS = new Set(["source", "destination", "permanent"]);
 const EXTERNAL_PREFIXES = ["https://github.com/coder/", "https://coder.com/"];
+// The router's own base paths: a destination under one is served by this router again, so it would redirect to itself.
+const ROUTER_PATHS = ["/docs", "/beta-docs"];
 const EXTERNAL_BODY = /^[A-Za-z0-9._/-]+$/;
 // Legacy trailing parameters that stand for `/*`: `:name*`, `:name(.*)`, and the
 // allowlisted `:name([A-Za-z0-9._-]+)*` the engine's own file uses.
@@ -64,6 +66,10 @@ function fromLegacy(value: string): string {
 function externalProblem(url: string): string | null {
   if (!EXTERNAL_PREFIXES.some((prefix) => url.startsWith(prefix))) {
     return `external destination must start with ${EXTERNAL_PREFIXES.join(" or ")}`;
+  }
+  const path = url.slice(url.indexOf("/", "https://".length)).toLowerCase();
+  if (ROUTER_PATHS.some((base) => path === base || path.startsWith(`${base}/`))) {
+    return `external destination may not be under ${ROUTER_PATHS.join(" or ")}, which this router serves`;
   }
   const body = url.slice("https://".length);
   if (

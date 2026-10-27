@@ -1,4 +1,4 @@
-import { DOC_STATES, type DocStateId, isDocState } from "@coder/docs-config";
+import { DOC_STATES, type DocStateId, isDocState } from "@coder/docs-config/client";
 import type { ReactElement } from "react";
 
 /**

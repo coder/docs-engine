@@ -12,7 +12,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 
 ## Hard constraints
 
-- The repository is private. Never publish a package to the public npm registry.
+- Never publish a package to the public npm registry. The `@coder/*` packages stay `private`; public releases go through `apps/dist-release` only.
 - The public site's Content Security Policy is `script-src 'self' 'unsafe-inline'`. Adding any third-party origin (script, frame, or connect) needs sign-off from Security (Lisa or JD). Write such a change behind a flag and mark it "needs security sign-off" in the PR.
 - No layout shift. Any change to the page chrome must keep cumulative layout shift at 0 through load, hydration, hover, and toggling.
 - The site is served under a base path in production (`/beta-docs`, and `/beta-docs/vX.Y`, `/beta-docs/@vX.Y.Z` or `/beta-docs/@main` for the other versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
@@ -28,7 +28,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - Stylelint checks the CSS in `packages/docs-theme` as part of that package's `lint` script, with `stylelint-config-recommended` only; formatting stays with Oxfmt, so add no Stylelint style rules.
 - For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.
 - Stop a dev server by its port (`kill $(lsof -ti tcp:<port>)`). Never use `pkill -f 'next dev'`, because other sessions run dev servers on the same machine.
-- Previews are behind Vercel SSO. Each branch has a stable alias, `https://coder-docs-git-<branch-slug>.coderite.app/` (the branch name with `/` replaced by `-`); router changes deploy to the `coder-docs-router` project's alias.
+- Previews are behind Vercel SSO. Vercel builds only `apps/router`: each branch that changes it gets a stable alias on the `coder-docs` and `coder-docs-router` projects, built from the branch name with `/` replaced by `-`, which the Vercel bot comment on the PR links. A docs-site change is previewed by running `docs-pr-preview.yml` on the branch, which deploys a prebuilt preview to `coder-docs` and prints its URL.
 
 ## Code
 
@@ -36,6 +36,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - No Linear IDs (`DOCS-123`), review-round labels, or other ticket references in code, comments, or commit messages. Linear links belong in the PR body.
 - Write tests first where there is logic.
 - Test rendered output, not implementation details. Render into the jsdom DOM (see `copyright.test.tsx` for the pattern) and assert with DOM queries such as `querySelector`, `classList`, `textContent`, and `style.getPropertyValue`. Never parse HTML with regular expressions.
+- Client components import `@coder/docs-config/client`, never the package root, which bundles zod into every page; `first-load:check` in the docs site fails if zod comes back.
 - Prefer Fumadocs' own extension points (layout slots, `components` overrides, CSS tokens) over forking its components. When a fork is unavoidable, keep it minimal and note the source file and version in one line.
 
 ## Accessibility
@@ -103,10 +104,13 @@ The number after each rule is the PR where it was raised.
 - Base corpus-shaped tests on real markup from the docs, not simplified examples. (#13, #28)
 - Back every documented invariant with a test that pins it. (#48, #53, #54)
 - Run any change that widens strict validation against the real corpus in strict mode before merging. (#50)
+- Name a test file after the module it covers (`archive.test.ts`), never after the PR or the batch it came from. (#232)
 
 ### Security and content handling
 
 - Fail closed: reject ambiguous or unsafe input, and throw when a size or shape can't be determined, instead of assuming it's safe. (#28, #51)
+- Refuse up front the input an upstream is known to reject, and treat its error statuses as failures (503) rather than misses (404): a crawler reads a 404 as gone and a 503 as try again. Never let a response produced from an error be cached. (#232)
+- When a reader tolerates one bad item, it keeps that item's last good value instead of dropping it, and refuses the refresh when nothing good is left for an item the site depends on. (#232)
 - CSS alone never gates or hides content. If gating is incomplete, say so. (#28, #49)
 - Surface authoring defects at sync or build time rather than swallowing errors at runtime. (#28, #44)
 - When scanning HTML, treat raw-text elements (`script`, `style`, `textarea`, `title`) as text, and keep that list the same in every scanner. (#52, #53)
@@ -123,7 +127,7 @@ The number after each rule is the PR where it was raised.
 - The branch ruleset requires one check, `build & check`, which is the aggregator job at the end of `ci.yml`. Add new CI work as its own job in that job's `needs:` list, and never give another job that name.
 - `build & check` passes when every job it needs succeeded or was skipped, and fails when any failed or was cancelled, as coder/coder's `required` job does.
 - The `a11y` job runs the axe pass over the fixture build and fails on any WCAG violation not in `.github/a11y-allowlist.json`. Allowlist a failure only under the open PR that fixes it (`pr-<n>`) or, when the fix has no PR yet, a `tracked-<topic>` owner; never under a Linear ID.
-- Adding a fixture page can need updates elsewhere: `fixtures/url-parity-approved.json` for headings that become tab labels, and the axe page list in `scripts/a11y-axe-helpers.mjs`.
+- Adding a fixture page can need updates elsewhere: `fixtures/url-parity-approved.json` for a classic anchor the page drops on purpose, and the axe page list in `scripts/a11y-axe-helpers.mjs`.
 - A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
 - Oxfmt formats the YAML too: the workflows, `.github/actions/setup/action.yml` and `pnpm-workspace.yaml`, but not `pnpm-lock.yaml`, which pnpm writes.
 - The `actionlint` job lints every workflow, with ShellCheck over the `run:` scripts.

@@ -1,4 +1,4 @@
-import { DOC_STATES, DOC_STATE_ROUTES, type DocStateLink } from "@coder/docs-config";
+import { DOC_STATES, DOC_STATE_ROUTES, type DocStateLink } from "@coder/docs-config/client";
 import Link from "fumadocs-core/link";
 import type { ReactElement } from "react";
 import { knownDocStates, statePillAttributes } from "./state-badges.js";

@@ -1,5 +1,5 @@
 # Publish the docs of this tag with coder/docs-engine on every vX.Y.Z push.
-# The token can only start the publish workflow.
+# The token can start workflows in coder/docs-engine; the publish workflow only ever builds coder/coder.
 #
 # Deliberately carries no `paths` filter, and deliberately lives apart from
 # docs-publish.yml: GitHub combines filters of different kinds within one
@@ -25,4 +25,4 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a publishable ref: $REF"; exit 0; }
-          gh workflow run publish-version.yml -R coder/docs-engine -f ref="$REF" -f content_repository="$GITHUB_REPOSITORY"
+          gh workflow run publish-version.yml -R coder/docs-engine -f ref="$REF"
