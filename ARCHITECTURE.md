@@ -39,7 +39,7 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 - `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the `StaticDocsRenderContext` a static compile resolves the `premium` condition against).
 - `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
 - `@coder/docs-next` depends on `docs-config`, `docs-ui`, and the dependency-free `version-segment` subpath of `docs-manifest`.
-- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read, and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
+- `@coder/docs-ui` depends on the zod-free `client` subpath of `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read (loading the zod parser only when a fetched context arrives), and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
 - `@coder/docs-manifest` depends on `docs-config` only.
 

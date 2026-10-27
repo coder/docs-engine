@@ -1,4 +1,4 @@
-import { isCodeTitle } from "@coder/docs-config";
+import { isCodeTitle } from "@coder/docs-config/client";
 import { TitleText } from "@coder/docs-ui";
 import type { LoaderPlugin } from "fumadocs-core/source";
 

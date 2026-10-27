@@ -36,6 +36,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - No Linear IDs (`DOCS-123`), review-round labels, or other ticket references in code, comments, or commit messages. Linear links belong in the PR body.
 - Write tests first where there is logic.
 - Test rendered output, not implementation details. Render into the jsdom DOM (see `copyright.test.tsx` for the pattern) and assert with DOM queries such as `querySelector`, `classList`, `textContent`, and `style.getPropertyValue`. Never parse HTML with regular expressions.
+- Client components import `@coder/docs-config/client`, never the package root, which bundles zod into every page; `first-load:check` in the docs site fails if zod comes back.
 - Prefer Fumadocs' own extension points (layout slots, `components` overrides, CSS tokens) over forking its components. When a fork is unavoidable, keep it minimal and note the source file and version in one line.
 
 ## Accessibility

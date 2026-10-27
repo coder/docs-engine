@@ -1,12 +1,12 @@
 "use client";
 
 import {
+  readReleaseSchedule,
   RELEASE_SCHEDULE_COLUMNS,
   type ReleaseSchedule,
   releaseScheduleAsOf,
   releaseScheduleDisplayRows,
-  releaseScheduleSchema,
-} from "@coder/docs-config";
+} from "@coder/docs-config/client";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { ExternalLink } from "./external-link.js";
 
@@ -19,11 +19,6 @@ export interface ReleasesTableProps {
   children?: ReactNode;
   /** Test seam. */
   fetchImpl?: typeof fetch;
-}
-
-function readSchedule(value: unknown): ReleaseSchedule | null {
-  const result = releaseScheduleSchema.safeParse(value);
-  return result.success ? result.data : null;
 }
 
 function parseJson(text: string): unknown {
@@ -46,7 +41,7 @@ export function ReleasesTable({
   children,
   fetchImpl,
 }: ReleasesTableProps): ReactElement {
-  const [built] = useState(() => readSchedule(parseJson(schedule)));
+  const [built] = useState(() => readReleaseSchedule(parseJson(schedule)));
   const [fresh, setFresh] = useState<ReleaseSchedule | null>(null);
 
   useEffect(() => {
@@ -59,7 +54,7 @@ export function ReleasesTable({
     })
       .then((response) => (response.ok ? response.json() : null))
       .then((body: unknown) => {
-        const next = readSchedule(body);
+        const next = readReleaseSchedule(body);
         if (next && (!built || Date.parse(next.generatedAt) > Date.parse(built.generatedAt)))
           setFresh(next);
       })
