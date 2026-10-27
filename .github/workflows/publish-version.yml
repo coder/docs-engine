@@ -378,6 +378,9 @@ jobs:
           path: content
           sparse-checkout: docs
           sparse-checkout-cone-mode: true
+          # Full history, without blobs: the sitemap dates pages from git log.
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - name: Build and lay out the version
