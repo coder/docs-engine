@@ -22,6 +22,7 @@ import {
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 import { rehypeSafeCodeLanguage } from "./mdx-plugins/rehype-safe-code-language.js";
 import { rehypeTaskListLabels } from "./mdx-plugins/rehype-task-list-labels.js";
+import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-ids.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
   DEFAULT_PREMIUM_CALLOUT,
@@ -193,6 +194,8 @@ export function createCoderMdxOptions({
       // inside them.
       [remarkConditionalContent, { context: renderContext, linkPrefix }],
       [remarkReleasesTable, { schedule: releaseSchedule, refreshUrl: releaseScheduleUrl }],
+      // Before anything rewrites a heading, so each keeps its classic id.
+      remarkClassicHeadingIds,
       remarkGithubCallouts,
       remarkCoderTabs,
       remarkDetailsAccordion,

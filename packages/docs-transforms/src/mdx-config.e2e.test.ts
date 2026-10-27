@@ -1173,3 +1173,34 @@ test("e2e: ordinary heading ids stay bare, including ones with underscores", asy
   assert.match(out, /id:\s*"install"/);
   assert.match(out, /id:\s*"create-a-template_file"/);
 });
+
+test("e2e: the step id the sync writes becomes the heading's id and leaves its text", async () => {
+  const tree = await renderMd(
+    "## Install and start Coder [#step-2-install-and-start-coder] [step]\n",
+  );
+  const [heading] = findAll(tree, "h2") as [Rendered];
+  assert.equal(heading.props.id, "step-2-install-and-start-coder");
+  assert.equal(collectText(heading).trim(), "Install and start Coder");
+});
+
+test("e2e: an author's [#id] stays text unless it is a sync-shaped step id on a step heading", async () => {
+  for (const md of [
+    "## Section [#step-1-section]\n",
+    "## Section [#Step-1-Section] [step]\n",
+    "## Section [#__next_f] [step]\n",
+    "## Section [#step-1-a b] [step]\n",
+  ]) {
+    const tree = await renderMd(md);
+    const [heading] = findAll(tree, "h2") as [Rendered];
+    assert.match(String(heading.props.id), /^section-/, md);
+    assert.match(collectText(heading), /\[#/, md);
+  }
+});
+
+test("e2e: a tab whose label slugs to a Next.js bootstrap global gets a prefixed panel id", async () => {
+  const tree = await renderMd(
+    '<div class="tabs">\n\n## __next_f\n\nOne\n\n## Other\n\nTwo\n\n</div>\n',
+  );
+  const ids = findAll(tree, "Tab").map((tab) => tab.props.id);
+  assert.deepEqual(ids, ["user-content-__next_f", "other"]);
+});
