@@ -1,6 +1,6 @@
 "use client";
 
-import { USER_CONTENT_PREFIX } from "@coder/docs-config";
+import { USER_CONTENT_PREFIX } from "@coder/docs-config/client";
 import { prefersReducedMotion } from "@coder/docs-ui";
 import { usePathname } from "fumadocs-core/framework";
 import { useEffect } from "react";

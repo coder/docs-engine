@@ -1,12 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { z } from "zod";
 import {
+  type DocsRenderContext,
+  docsRenderContextSchema,
   FAIL_CLOSED_DOCS_RENDER_CONTEXT,
   LICENSE_TIERS,
   parseDocsRenderContext,
   parseStaticDocsRenderContext,
   STATIC_DOCS_RENDER_CONTEXT,
+  type StaticDocsRenderContext,
+  staticDocsRenderContextSchema,
 } from "./render-context.js";
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const contextTypeMatches: Same<z.infer<typeof docsRenderContextSchema>, DocsRenderContext> = true;
+const staticTypeMatches: Same<
+  z.infer<typeof staticDocsRenderContextSchema>,
+  StaticDocsRenderContext
+> = true;
+
+test("the hand-written context types are the schemas' types", () => {
+  assert.equal(contextTypeMatches && staticTypeMatches, true);
+});
 
 test("parseDocsRenderContext accepts a full context and drops unknown keys", () => {
   const ctx = parseDocsRenderContext({

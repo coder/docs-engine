@@ -44,6 +44,8 @@ jobs:
         run: pnpm --filter @coder/offlinedocs annotations:check
       - name: CSP check (apps/docs)
         run: pnpm --filter @coder/docs-site csp:check
+      - name: No zod in first-load JavaScript (apps/docs)
+        run: pnpm --filter @coder/docs-site first-load:check
       - name: URL and anchor parity (apps/docs)
         run: pnpm --filter @coder/docs-site parity:urls
 

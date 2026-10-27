@@ -21,6 +21,13 @@ This package defines the data contract for that seam.
 
 Provider implementations live in `@coder/docs-sources`; this package only owns the types and the `versions.json` validation.
 
+## Client entry
+
+The package root re-exports the zod schemas, so importing it from a client component bundles zod into every page.
+Browser code imports `@coder/docs-config/client` instead: the render-context types and defaults, the release schedule's types and display helpers, the doc states, the code-title helpers, and `USER_CONTENT_PREFIX`.
+`readReleaseSchedule` there validates a schedule without zod; its tests check that it accepts and returns exactly what `releaseScheduleSchema` does.
+`client-entry.test.ts` fails if the client entry reaches any package, and the docs site's `first-load:check` fails if zod reaches a page's first-load JavaScript.
+
 ## Develop
 
 ```sh
