@@ -66,3 +66,24 @@ test("pageActions: false renders the description alone, as fumadocs styles it", 
   assert.equal(description.textContent, "Air-gapped.");
   assert.equal(root.querySelector("button"), null, "no Copy Markdown action renders");
 });
+
+test("the page actions are quiet: secondary text, no outline, a filled hover", () => {
+  const root = renderToFragment(<PageHeader markdownUrl={MARKDOWN_URL} />);
+  const buttons = [...root.querySelectorAll("button")];
+  assert.deepEqual(
+    buttons.map((button) => button.textContent),
+    ["Copy Markdown", "Open"],
+  );
+  for (const button of buttons) {
+    const name = button.textContent;
+    assert.ok(!button.classList.contains("border"), `${name} has no outline`);
+    for (const token of [
+      "bg-transparent",
+      "text-fd-muted-foreground",
+      "hover:bg-fd-accent",
+      "hover:text-fd-accent-foreground",
+    ]) {
+      assert.ok(button.classList.contains(token), `${name}: ${token}`);
+    }
+  }
+});

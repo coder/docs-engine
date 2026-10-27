@@ -48,6 +48,7 @@ Each listed `<img>` gets the `width` and `height` it lacks, so the page reserves
 `coderMdxOptions` is the same pipeline pre-built with no `renderContext` and no `linkPrefix`, exported for a consumer that only ever needs the runtime pipeline.
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
+Inline code is highlighted only when it ends in a language marker, as in `` `kubectl get pods{:sh}` ``; plain inline code stays plain.
 
 Every heading keeps the id the classic coder.com/docs renderer gave it, so inbound `#fragment` links still land.
 `remarkClassicHeadingIds` runs before the tabs and steps transforms and slugs each heading the way rehype-slug did, with one slugger per page, taking the text through the same remark-rehype and rehype-raw stack the classic site used.

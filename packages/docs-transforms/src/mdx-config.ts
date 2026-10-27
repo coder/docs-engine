@@ -315,6 +315,8 @@ export function createCoderMdxOptions({
     rehypeCodeOptions: {
       lazy: true,
       fallbackLanguage: "text",
+      // Only inline code ending in `{:lang}` is highlighted; plain inline code stays plain.
+      inline: "tailing-curly-colon",
       themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
     },
   };

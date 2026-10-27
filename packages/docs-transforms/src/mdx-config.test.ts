@@ -139,6 +139,11 @@ test("shiki falls back to plain text for unknown fences", () => {
   assert.equal((code as { lazy?: boolean }).lazy, true);
 });
 
+test("inline code highlights only when it ends in a {:lang} marker", () => {
+  const code = coderMdxOptions.rehypeCodeOptions as { inline?: string | false };
+  assert.equal(code.inline, "tailing-curly-colon");
+});
+
 test("shiki themes keep every token at 4.5:1 on the code-block surface", () => {
   const code = coderMdxOptions.rehypeCodeOptions as { themes?: Record<string, string> };
   assert.deepEqual(code.themes, {
