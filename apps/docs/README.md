@@ -431,12 +431,15 @@ The one window left is between that re-read and the store acting on the delete.
 ### coder/coder trigger
 
 Publishing is event-driven.
-Two workflows in coder/coder, `.github/workflows/docs-publish.yaml` and `.github/workflows/docs-publish-tags.yaml`, start this repository's `publish-version.yml` on every qualifying push: the branch workflow on `main` and `release/X.Y` when `docs/` changed outside `docs/.style/`, and the tag workflow on every `vX.Y.Z` tag, whatever it changed.
+Two workflows in coder/coder start this repository's `publish-version.yml`.
+`.github/workflows/docs-publish.yaml` runs on a push to `main` or `release/X.Y` that changed `docs/` outside `docs/.style/`.
+`.github/workflows/docs-publish-releases.yaml` runs when a GitHub release is published (`release: released`), for its `vX.Y.Z` tag.
 Each sends only the ref's name, never a commit, and exits without dispatching for any other ref.
 They send no `site`, so the publish goes to the site `DOCS_PUBLISH_SITE` names.
 
-The split into two files keeps the path filter away from tags.
-A release tag almost always points at a commit that touched nothing under `docs/`, and GitHub's documentation is not explicit about how a `paths` filter combines with a `tags` filter in one `push:` block, so the tag workflow carries no path filter at all.
+Versions follow published releases, not tags.
+`released` fires when a release is published as final or promoted from a prerelease, never for a draft or a prerelease, so a release candidate (`vX.Y.Z-rc.N`) never publishes.
+A final release's tag is pushed before its release workflow publishes the release, so a tag-triggered publish could freeze the version before its release date and link exist.
 
 A burst of merges does not pile up builds.
 `publish-version.yml` queues runs per site and ref instead of cancelling them: one runs to the end, the newest dispatch waits behind it, and each newer dispatch replaces the one waiting.
@@ -465,7 +468,7 @@ Setting it up needs an organization owner:
 6. Merge the docs-engine change that queues publishes before the coder/coder pull request that adds the two workflows, ideally the same day.
    Until the coder/coder workflows land, a new ref waits for the daily reconciler, or for a publish started by hand from this repository's Actions tab.
 7. After the coder/coder pull request merges, confirm the next `docs/` merge to `main` shows a `docs-publish` run in coder/coder's Actions tab and a `Publish main (<site>)` run here.
-   On the first release tag after that, confirm `docs-publish-tags` ran too, since no branch push exercises the tag path.
+   On the first final release after that, confirm `docs-publish-releases` ran too, since no branch push exercises the release path.
 
 A workflow missing either secret fails at its first step with a message naming both, rather than skipping silently.
 
