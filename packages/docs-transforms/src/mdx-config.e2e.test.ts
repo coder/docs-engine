@@ -61,6 +61,10 @@ async function renderMd(
       "Tabs",
       "Tab",
       "OSTab",
+      "CodeBlockTabs",
+      "CodeBlockTabsList",
+      "CodeBlockTabsTrigger",
+      "CodeBlockTab",
       "Callout",
       "Accordions",
       "Accordion",
@@ -95,6 +99,27 @@ function collectText(node: unknown, skipType?: string): string {
   if (!isRendered(node) || node.type === skipType) return "";
   return collectText(node.props.children, skipType);
 }
+
+test("e2e: fence meta cannot create a storage-backed tab group", async () => {
+  // Fumadocs' fence tab syntax would persist the author's `tab-group` value
+  // verbatim as a localStorage/sessionStorage key on the serving origin.
+  const md = [
+    '```bash tab="sr-only" tab-group="theme"',
+    "echo one",
+    "```",
+    "",
+    '```bash tab="hidden" tab-group="theme"',
+    "echo two",
+    "```",
+    "",
+  ].join("\n");
+  const rendered = await renderMd(md);
+  assert.equal(findAll(rendered, "CodeBlockTabs").length, 0);
+  assert.equal(findAll(rendered, "CodeBlockTab").length, 0);
+  assert.equal(findAll(rendered, "pre").length, 2);
+  assert.match(collectText(rendered), /echo one/);
+  assert.match(collectText(rendered), /echo two/);
+});
 
 test("e2e: the corpus cannot author an MDX expression, component, or ESM statement", async () => {
   // The sanitizer's passthrough allowlist is only safe because the corpus
