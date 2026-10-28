@@ -61,3 +61,39 @@ test("only the language class changes, and only on a code element directly insid
   assert.equal(languageOf(undefined), undefined);
   assert.deepEqual(languageOf(["plain"]), ["plain"]);
 });
+
+const textNode = (value: string): HastNode => ({ type: "text", value });
+
+function inlineText(value: string): unknown {
+  const code: HastNode = {
+    type: "element",
+    tagName: "code",
+    properties: {},
+    children: [textNode(value)],
+  };
+  const tree: HastNode = {
+    type: "root",
+    children: [{ type: "element", tagName: "p", properties: {}, children: [code] }],
+  };
+  rehypeSafeCodeLanguage()(tree);
+  return code.children?.[0]?.value;
+}
+
+test("an inline {:lang} marker naming an unsafe language falls back to text", () => {
+  for (const lang of ["constructor", "__proto__", "toString", "Js", "a_b"]) {
+    assert.equal(inlineText(`let x = 1{:${lang}}`), "let x = 1{:text}", lang);
+  }
+});
+
+test("a safe inline marker and inline code without one are left alone", () => {
+  assert.equal(inlineText("kubectl get pods{:sh}"), "kubectl get pods{:sh}");
+  assert.equal(inlineText("status"), "status");
+});
+
+test("a fence whose last line ends in a marker is not rewritten as inline code", () => {
+  const tree: HastNode = { type: "root", children: [pre(["language-go"])] };
+  const code = tree.children?.[0]?.children?.[0];
+  if (code) code.children = [textNode("x{:constructor}")];
+  rehypeSafeCodeLanguage()(tree);
+  assert.equal(code?.children?.[0]?.value, "x{:constructor}");
+});

@@ -51,8 +51,16 @@
 
   --docs-segment-selected: var(--color-fd-background);
 
-  /* Outline of bordered controls (search, version switcher, page actions): 3:1 on the page. */
+  /* Outline of bordered controls (search, version switcher): 3:1 on the page. */
   --docs-control-border: hsl(240 4% 54%);
+
+  /* Inline code: a near-white chip that lifts off tinted callouts, with a 40% border. */
+  --docs-inline-code-bg: color-mix(
+    in srgb,
+    var(--color-fd-foreground) 3%,
+    var(--color-fd-background)
+  );
+  --docs-inline-code-border: color-mix(in srgb, var(--color-fd-foreground) 40%, transparent);
 }
 
 .dark {
@@ -87,6 +95,10 @@
   );
 
   --docs-control-border: hsl(240 4% 44%);
+
+  /* Translucent, so the chip lightens whatever surface it sits on. */
+  --docs-inline-code-bg: color-mix(in srgb, var(--color-fd-foreground) 7%, transparent);
+  --docs-inline-code-border: color-mix(in srgb, var(--color-fd-foreground) 30%, transparent);
 }
 
 /* More contrast: every text token reaches 7:1 on the surfaces it is drawn on. */
@@ -172,6 +184,11 @@ kbd,
 pre,
 samp {
   font-family: var(--font-mono);
+}
+
+.prose :not(pre) > code {
+  border-color: var(--docs-inline-code-border);
+  background-color: var(--docs-inline-code-bg);
 }
 
 /* Clearly visible focus indicators (WCAG 2.4.7). */
@@ -545,6 +562,20 @@ samp {
   margin-top: 3rem;
   padding-top: 2rem;
   border-top: 1px solid var(--color-fd-border);
+}
+
+/* In the previous/next cards a page's pills follow its title inline, each on one line. */
+#nd-page .coder-page-footer .docs-state-pills-sidebar {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 0.25rem;
+  margin-inline-start: 0.375rem;
+  vertical-align: middle;
+}
+
+#nd-page .coder-page-footer .docs-state-pill[data-variant="sidebar"] {
+  width: auto;
+  white-space: nowrap;
 }
 
 /* Display settings: each row is a native radio group drawn as a segmented control. */

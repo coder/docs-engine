@@ -240,6 +240,9 @@ export function createCoderMdxOptions({
     // image to inject width/height and hard-fails on any missing file; images
     // render as plain <img> and the bundle is served unoptimized.
     remarkImageOptions: false,
+    // The engine has its own tab syntax; Fumadocs' fence `tab`/`tab-group` meta would
+    // persist the author-chosen group as a raw browser storage key.
+    remarkCodeTabOptions: false,
     // No author-chosen ids: `## Title [#id]` would emit any string, bare, as an
     // element id. Heading ids come from the title's slug alone.
     remarkHeadingOptions: { customId: false },
@@ -315,6 +318,8 @@ export function createCoderMdxOptions({
     rehypeCodeOptions: {
       lazy: true,
       fallbackLanguage: "text",
+      // Only inline code ending in `{:lang}` is highlighted; plain inline code stays plain.
+      inline: "tailing-curly-colon",
       themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
     },
   };
