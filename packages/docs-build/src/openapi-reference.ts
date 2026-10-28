@@ -200,6 +200,12 @@ export async function convertSwagger(
     }
   }
 
+  await assertConvertedDocument(document);
+  return { document, warnings };
+}
+
+/** Throws when a converted document holds a `$ref` the renderer's bundler would fetch or read, or is not valid OpenAPI. */
+export async function assertConvertedDocument(document: Json): Promise<void> {
   assertInDocumentRefs(document, "the converted OpenAPI document");
   const result = await validate(document, {
     lint: false,
@@ -208,7 +214,6 @@ export async function convertSwagger(
     resolve: false,
   });
   if (!result.valid) throw new Error("the converted OpenAPI document is not valid");
-  return { document, warnings };
 }
 
 /**

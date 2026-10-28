@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import type { DocSource } from "@coder/docs-config";
 import { createProcessor } from "@mdx-js/mdx";
-import { applyOpenApiReference } from "./openapi-reference.js";
+import { applyOpenApiReference, assertConvertedDocument } from "./openapi-reference.js";
 
 const swagger = JSON.parse(
   await readFile(
@@ -96,6 +96,20 @@ test("a Swagger document with an external $ref is rejected before conversion", a
     await assert.rejects(
       applyOpenApiReference(source, hostile),
       /\$ref at \/definitions\/codersdk\.User\/properties\/id\/\$ref is not an in-document reference/,
+    );
+  }
+});
+
+test("a converted document with an external $ref is rejected before it can reach the renderer", async () => {
+  const { reference } = await applyOpenApiReference(source, swagger);
+  await assertConvertedDocument(reference.document);
+  for (const ref of ["https://example.com/schema.json", "/etc/passwd", "../x.json"]) {
+    const hostile = structuredClone(reference.document);
+    const schemas = (hostile.components as { schemas: Record<string, unknown> }).schemas;
+    schemas["codersdk.User"] = { $ref: ref };
+    await assert.rejects(
+      assertConvertedDocument(hostile),
+      /the converted OpenAPI document: \$ref at \/components\/schemas\/codersdk\.User\/\$ref is not an in-document reference/,
     );
   }
 });
