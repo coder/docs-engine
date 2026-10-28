@@ -6,8 +6,13 @@ import { useEffect } from "react";
 export function AnchorRedirect({ targets }: { targets: Record<string, string> }) {
   useEffect(() => {
     const follow = () => {
-      const anchor = decodeURIComponent(window.location.hash.slice(1));
-      const target = anchor ? targets[anchor] : undefined;
+      let anchor: string;
+      try {
+        anchor = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        return;
+      }
+      const target = Object.hasOwn(targets, anchor) ? targets[anchor] : undefined;
       if (target) window.location.replace(target);
     };
     follow();
