@@ -3,7 +3,10 @@
 import {
   DEV_ID,
   LINE_ID_PATTERN,
+  type SupportStatus,
   TAG_ID_PATTERN,
+  compareVersionIdsDesc,
+  isSupportStatus,
   versionSegment,
 } from "@coder/docs-manifest/version-segment";
 import { VersionSwitcher, type VersionSwitcherOption } from "./version-switcher.js";
@@ -21,6 +24,8 @@ export interface VersionsDocumentLine {
   /** Whether this line serves at the site root, unprefixed. */
   root: boolean;
   channel?: string;
+  /** A `SupportStatus`; older documents omit it, and any other value is ignored. */
+  support?: unknown;
 }
 
 /** The development ref (`main`) the document publishes beside its lines. */
@@ -63,16 +68,6 @@ function isTag(value: unknown): value is VersionsDocumentTag {
     typeof value.line === "string" &&
     (value.label === undefined || typeof value.label === "string")
   );
-}
-
-function compareVersionIdsDesc(a: string, b: string): number {
-  const left = a.split(".").map((part) => Number.parseInt(part, 10) || 0);
-  const right = b.split(".").map((part) => Number.parseInt(part, 10) || 0);
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    const difference = (right[index] ?? 0) - (left[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  return b.localeCompare(a);
 }
 
 /**
@@ -121,15 +116,20 @@ export function versionSwitcherOptionsFromDocument(
     label: string,
     prefix: string[],
     channel: string | undefined,
+    support?: SupportStatus,
   ): VersionSwitcherOption => {
-    if (id === currentVersionId && own) return { ...own, current: true };
-    const option: VersionSwitcherOption = {
-      id,
-      label,
-      href: runtimeVersionHref(prefix, slug, basePath),
-      current: id === currentVersionId,
+    const fromDocument = (): VersionSwitcherOption => {
+      const option: VersionSwitcherOption = {
+        id,
+        label,
+        href: runtimeVersionHref(prefix, slug, basePath),
+        current: id === currentVersionId,
+      };
+      if (channel) option.channel = channel;
+      return option;
     };
-    if (channel) option.channel = channel;
+    const option = id === currentVersionId && own ? { ...own, current: true } : fromDocument();
+    if (support) option.support = support;
     return option;
   };
 
@@ -139,6 +139,7 @@ export function versionSwitcherOptionsFromDocument(
       line.label,
       line.root ? [] : [versionSegment(line.id)],
       line.channel,
+      isSupportStatus(line.support) ? line.support : undefined,
     );
     const lineTags = tags
       .filter((tag) => tag.line === line.id)
@@ -149,7 +150,13 @@ export function versionSwitcherOptionsFromDocument(
   });
   if (development) {
     options.push(
-      entry(development.id, development.label, [versionSegment(development.id)], "development"),
+      entry(
+        development.id,
+        development.label,
+        [versionSegment(development.id)],
+        "development",
+        "development",
+      ),
     );
   }
   const placed = options.some(
