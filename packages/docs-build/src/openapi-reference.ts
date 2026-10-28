@@ -43,7 +43,12 @@ const isObject = (value: unknown): value is Json =>
 
 export const tagSlug = (tag: string): string => tag.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const cell = (text: string): string => text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+// Summaries are plain text: escape what Markdown would read as link, table, or emphasis syntax.
+const linkText = (text: string): string =>
+  text
+    .replace(/[\\`*_[\]<>|]/g, (char) => `\\${char}`)
+    .replace(/\s+/g, " ")
+    .trim();
 
 const frontmatter = (title: string): string => `---\ntitle: ${JSON.stringify(title)}\n---\n\n`;
 
@@ -221,7 +226,7 @@ export async function applyOpenApiReference(
   for (const [tag, { ops }] of byTag) {
     const items = ops.map(
       (op) =>
-        `- [${op.summary}](./${op.file.slice(dir.length + 1)}): \`${op.method.toUpperCase()} ${op.path}\``,
+        `- [${linkText(op.summary)}](./${op.file.slice(dir.length + 1)}): \`${op.method.toUpperCase()} ${op.path}\``,
     );
     const description = tagInfo.get(tag);
     generated.set(
@@ -255,7 +260,7 @@ export async function applyOpenApiReference(
     if (best) {
       schemaTargets.set(anchor, best);
       schemaRows.push(
-        `| \`${name}\` | [${cell(best.summary)}](./${best.file.slice(dir.length + 1)}) |`,
+        `| \`${name}\` | [${linkText(best.summary)}](./${best.file.slice(dir.length + 1)}) |`,
       );
     } else {
       schemaRows.push(`| \`${name}\` | Not used by a documented endpoint |`);

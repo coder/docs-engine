@@ -89,3 +89,11 @@ test("a Swagger document with an external $ref is rejected before conversion", a
     );
   }
 });
+
+test("summaries are escaped where the tag and schemas pages put them in Markdown", async () => {
+  const tricky = structuredClone(swagger);
+  tricky.paths["/api/v2/workspaces"].get.summary = "List [all] a|b \\ *workspaces*";
+  const { source: out } = await applyOpenApiReference(source, tricky);
+  const tagPage = out.files.find((file) => file.path === "reference/api/workspaces.md")?.content;
+  assert.match(tagPage ?? "", /- \[List \\\[all\\\] a\\\|b \\\\ \\\*workspaces\\\*\]\(/);
+});
