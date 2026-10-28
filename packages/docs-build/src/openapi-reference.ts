@@ -107,13 +107,28 @@ function schemaDepths(roots: unknown, schemas: Json): Map<string, number> {
   return depths;
 }
 
+/** Older coder/coder documents give `/api/v2` as `basePath`; the samples and pages need it in each path. */
+function withBasePathInPaths(swagger: unknown): unknown {
+  if (!isObject(swagger) || typeof swagger.basePath !== "string" || !isObject(swagger.paths)) {
+    return swagger;
+  }
+  const base = swagger.basePath.replace(/\/+$/, "");
+  const { basePath: _, ...rest } = swagger;
+  return {
+    ...rest,
+    paths: Object.fromEntries(
+      Object.entries(swagger.paths).map(([route, item]) => [`${base}${route}`, item]),
+    ),
+  };
+}
+
 /** Converts Swagger 2.0 to OpenAPI 3, repairs the defects that make it invalid, and validates it. */
 export async function convertSwagger(
   swagger: unknown,
 ): Promise<{ document: Json; warnings: string[] }> {
   const warnings: string[] = [];
   assertInDocumentRefs(swagger, "swagger.json");
-  const converted = await convertObj(swagger, {
+  const converted = await convertObj(withBasePathInPaths(swagger), {
     patch: true,
     warnOnly: true,
     resolve: false,

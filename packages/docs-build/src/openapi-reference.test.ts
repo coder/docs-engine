@@ -192,3 +192,17 @@ test("the appended setup section follows the page's text, not its trailing blank
   );
   assert.match(landingPage(out), /Intro\.\n\n## Set up your environment\n/);
 });
+
+test("an older document's basePath is folded into its paths, as newer documents write them", async () => {
+  const old = structuredClone(swagger);
+  old.basePath = "/api/v2";
+  old.paths = Object.fromEntries(
+    Object.entries(old.paths).map(([route, item]) => [route.replace(/^\/api\/v2/, ""), item]),
+  );
+  const { reference } = await applyOpenApiReference(source, old);
+  assert.deepEqual(reference.operations["reference/api/users/get-user-by-name"], {
+    method: "get",
+    path: "/api/v2/users/{user}",
+  });
+  assert.ok(Object.keys(reference.document.paths as object).every((p) => p.startsWith("/api/v2/")));
+});
