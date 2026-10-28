@@ -832,6 +832,26 @@ samp {
   min-height: 2.5rem;
   cursor: pointer;
   font-weight: 600;
+  list-style: none;
+}
+
+.coder-schema-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.coder-schema-group > summary::before {
+  content: "";
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.25rem 0.75rem;
+  border-block-end: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.coder-schema-group[open] > summary::before {
+  transform: rotate(45deg);
 }
 
 .coder-schema-group > table {
