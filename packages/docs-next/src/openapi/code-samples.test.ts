@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { codeSamples, withCodeSamples } from "./code-samples.js";
+import { SAMPLE_LINE_TARGET, codeSamples, withCodeSamples } from "./code-samples.js";
 
 const document = {
   openapi: "3.0.3",
@@ -145,7 +145,8 @@ test("curl: path params stay placeholders and only required query params are add
   assert.equal(
     sample(document, "/api/v2/users/{user}", "get", "curl"),
     [
-      `curl -X GET "$CODER_URL/api/v2/users/{user}?limit={limit}" \\`,
+      `curl -X GET \\`,
+      `  "$CODER_URL/api/v2/users/{user}?limit={limit}" \\`,
       `  -H "Coder-Session-Token: $CODER_SESSION_TOKEN"`,
     ].join("\n"),
   );
@@ -155,7 +156,8 @@ test("curl: a JSON body is a sample of the schema's required fields", () => {
   assert.equal(
     sample(document, "/api/v2/users", "post", "curl"),
     [
-      `curl -X POST "$CODER_URL/api/v2/users" \\`,
+      `curl -X POST \\`,
+      `  "$CODER_URL/api/v2/users" \\`,
       `  -H "Coder-Session-Token: $CODER_SESSION_TOKEN" \\`,
       `  -H "Content-Type: application/json" \\`,
       `  -d '{`,
@@ -169,16 +171,18 @@ test("curl: a JSON body is a sample of the schema's required fields", () => {
 test("curl: an operation without security sends no token", () => {
   assert.equal(
     sample(document, "/api/v2/buildinfo", "get", "curl"),
-    `curl -X GET "$CODER_URL/api/v2/buildinfo"`,
+    [`curl -X GET \\`, `  "$CODER_URL/api/v2/buildinfo"`].join("\n"),
   );
 });
 
 test("curl: another auth scheme gets a placeholder, never the session token", () => {
   assert.equal(
     sample(document, "/scim/v2/Users", "get", "curl"),
-    [`curl -X GET "$CODER_URL/scim/v2/Users" \\`, `  -H "Authorization: {Authorization}"`].join(
-      "\n",
-    ),
+    [
+      `curl -X GET \\`,
+      `  "$CODER_URL/scim/v2/Users" \\`,
+      `  -H "Authorization: {Authorization}"`,
+    ].join("\n"),
   );
 });
 
@@ -251,7 +255,8 @@ test("curl: a Content-Type header parameter replaces the declared media type", (
   assert.equal(
     sample(upload, "/api/v2/files", "post", "curl"),
     [
-      `curl -X POST "$CODER_URL/api/v2/files" \\`,
+      `curl -X POST \\`,
+      `  "$CODER_URL/api/v2/files" \\`,
       `  -H "Coder-Session-Token: $CODER_SESSION_TOKEN" \\`,
       `  -H "Content-Type: {Content-Type}" \\`,
       `  --data-binary "@{file}"`,
@@ -284,7 +289,7 @@ const form = {
 test("curl: a multipart body sends its required fields", () => {
   assert.equal(
     sample(form, "/api/v2/form", "post", "curl"),
-    [`curl -X POST "$CODER_URL/api/v2/form" \\`, `  -F "name={name}"`].join("\n"),
+    [`curl -X POST \\`, `  "$CODER_URL/api/v2/form" \\`, `  -F "name={name}"`].join("\n"),
   );
 });
 
@@ -292,10 +297,12 @@ test("JavaScript: fetch with the URL and token from the environment", () => {
   assert.equal(
     sample(document, "/api/v2/users", "post", "javascript"),
     [
-      `const response = await fetch(process.env.CODER_URL + "/api/v2/users", {`,
+      `const { CODER_URL, CODER_SESSION_TOKEN } = process.env;`,
+      "const url = `${CODER_URL}/api/v2/users`;",
+      `const response = await fetch(url, {`,
       `  method: "POST",`,
       `  headers: {`,
-      `    "Coder-Session-Token": process.env.CODER_SESSION_TOKEN,`,
+      `    "Coder-Session-Token": CODER_SESSION_TOKEN,`,
       `    "Content-Type": "application/json",`,
       `  },`,
       `  body: JSON.stringify({`,
@@ -312,7 +319,9 @@ test("JavaScript: no auth means no headers", () => {
   assert.equal(
     sample(document, "/api/v2/buildinfo", "get", "javascript"),
     [
-      `const response = await fetch(process.env.CODER_URL + "/api/v2/buildinfo", {`,
+      `const { CODER_URL } = process.env;`,
+      "const url = `${CODER_URL}/api/v2/buildinfo`;",
+      `const response = await fetch(url, {`,
       `  method: "GET",`,
       `});`,
       `console.log(response.status, await response.text());`,
@@ -351,10 +360,12 @@ test("Python: requests with the URL and token from the environment", () => {
       ``,
       `import requests`,
       ``,
+      `url = os.environ["CODER_URL"] + "/api/v2/users"`,
+      `token = os.environ["CODER_SESSION_TOKEN"]`,
       `response = requests.post(`,
-      `    os.environ["CODER_URL"] + "/api/v2/users",`,
+      `    url,`,
       `    headers={`,
-      `        "Coder-Session-Token": os.environ["CODER_SESSION_TOKEN"],`,
+      `        "Coder-Session-Token": token,`,
       `    },`,
       `    json={`,
       `        "email": "user@example.com",`,
@@ -370,10 +381,15 @@ test("Python: no auth and no body", () => {
   assert.equal(
     sample(document, "/api/v2/users/{user}", "get", "python").split("\n").slice(4).join("\n"),
     [
+      `url = (`,
+      `    os.environ["CODER_URL"]`,
+      `    + "/api/v2/users/{user}?limit={limit}"`,
+      `)`,
+      `token = os.environ["CODER_SESSION_TOKEN"]`,
       `response = requests.get(`,
-      `    os.environ["CODER_URL"] + "/api/v2/users/{user}?limit={limit}",`,
+      `    url,`,
       `    headers={`,
-      `        "Coder-Session-Token": os.environ["CODER_SESSION_TOKEN"],`,
+      `        "Coder-Session-Token": token,`,
       `    },`,
       `)`,
       `print(response.status_code, response.text)`,
@@ -381,7 +397,7 @@ test("Python: no auth and no body", () => {
   );
   assert.match(
     sample(document, "/api/v2/buildinfo", "get", "python"),
-    /^response = requests\.get\(\n {4}os\.environ\["CODER_URL"\] \+ "\/api\/v2\/buildinfo",\n\)$/m,
+    /^url = os\.environ\["CODER_URL"\] \+ "\/api\/v2\/buildinfo"\nresponse = requests\.get\(\n {4}url,\n\)$/m,
   );
 });
 
@@ -451,11 +467,13 @@ test("Go: net/http with the URL and token from the environment", () => {
       `  "email": "user@example.com",`,
       `  "username": "string"`,
       `}\`)`,
-      `\treq, err := http.NewRequest(http.MethodPost, os.Getenv("CODER_URL")+"/api/v2/users", body)`,
+      `\turl := os.Getenv("CODER_URL") + "/api/v2/users"`,
+      `\ttoken := os.Getenv("CODER_SESSION_TOKEN")`,
+      `\treq, err := http.NewRequest(http.MethodPost, url, body)`,
       `\tif err != nil {`,
       `\t\tpanic(err)`,
       `\t}`,
-      `\treq.Header.Set("Coder-Session-Token", os.Getenv("CODER_SESSION_TOKEN"))`,
+      `\treq.Header.Set("Coder-Session-Token", token)`,
       `\treq.Header.Set("Content-Type", "application/json")`,
       `\tresp, err := http.DefaultClient.Do(req)`,
       `\tif err != nil {`,
@@ -476,9 +494,9 @@ test("Go: no body is nil and leaves strings unimported; no auth sets no header",
   const source = sample(document, "/api/v2/buildinfo", "get", "go");
   assert.match(
     source,
-    /req, err := http\.NewRequest\(http\.MethodGet, os\.Getenv\("CODER_URL"\)\+"\/api\/v2\/buildinfo", nil\)/,
+    /url := os\.Getenv\("CODER_URL"\) \+ "\/api\/v2\/buildinfo"\n\treq, err := http\.NewRequest\(http\.MethodGet, url, nil\)/,
   );
-  assert.doesNotMatch(source, /"strings"|Header\.Set/);
+  assert.doesNotMatch(source, /"strings"|Header\.Set|token/);
 });
 
 test("Go: a body with a backtick is an interpreted string literal", () => {
@@ -500,4 +518,65 @@ test("the samples become the operation's only code samples without changing the 
   assert.equal(JSON.stringify(document), before);
   const samples = JSON.parse(JSON.stringify(out)).paths["/api/v2/buildinfo"].get["x-codeSamples"];
   assert.deepEqual(samples, codeSamples(document, "/api/v2/buildinfo", "get"));
+});
+
+const longPath = "/api/v2/organizations/{organization}/members/{user}/workspaces";
+const long = {
+  ...document,
+  paths: {
+    ...document.paths,
+    [longPath]: {
+      post: {
+        security: [{ CoderSessionToken: [] }],
+        parameters: [
+          { name: "organization", in: "path", required: true },
+          { name: "user", in: "path", required: true },
+        ],
+        requestBody: {
+          content: {
+            "application/json": { example: { template_id: "string", name: "string" } },
+          },
+        },
+        responses: { "201": { description: "Created" } },
+      },
+    },
+  },
+};
+
+test(`sample lines stay within ${SAMPLE_LINE_TARGET} characters, except a path too long to break`, () => {
+  const operations: [string, string][] = [
+    ["/api/v2/users/{user}", "get"],
+    ["/api/v2/users", "post"],
+    ["/api/v2/buildinfo", "get"],
+    ["/scim/v2/Users", "get"],
+    [longPath, "post"],
+  ];
+  for (const [path, method] of operations) {
+    for (const { label, source } of codeSamples(long, path, method)) {
+      for (const line of source.split("\n")) {
+        const width = line.replace(/\t/g, "    ").length;
+        if (line.includes(path)) continue;
+        assert.ok(width <= SAMPLE_LINE_TARGET, `${label} ${method} ${path}: ${width}: ${line}`);
+      }
+    }
+  }
+});
+
+test("a URL that would not fit on one line is split before the path in every language", async () => {
+  const [shell, js, python, go] = codeSamples(long, longPath, "post").map((s) => s.source);
+  assert.ok(shell?.includes(` -X POST \\\n  "$CODER_URL${longPath}" \\`));
+  assert.ok(js?.includes(`const url =\n  \`\${CODER_URL}${longPath}\`;`));
+  assert.ok(python?.includes(`url = (\n    os.environ["CODER_URL"]\n    + "${longPath}"\n)`));
+  assert.ok(go?.includes(`\turl := os.Getenv("CODER_URL") +\n\t\t"${longPath}"`));
+  const call = await fetchCall(js ?? "");
+  assert.equal(call.url, `https://coder.test${longPath}`);
+});
+
+test("JavaScript: a path with template-literal syntax in it reaches fetch as written", async () => {
+  const odd = {
+    ...document,
+    paths: { "/api/v2/`a`/${b}/\\c": { get: { responses: { "200": { description: "OK" } } } } },
+  };
+  const call = await fetchCall(sample(odd, "/api/v2/`a`/${b}/\\c", "get", "javascript"));
+  assert.equal(call.url, "https://coder.test/api/v2/`a`/${b}/\\c");
 });

@@ -171,7 +171,8 @@ const shellSingleQuoted = (text: string): string => `'${text.replace(/'/g, `'\\'
 export function curlSample(request: ExampleRequest): string {
   const { body } = request;
   const lines = [
-    `curl -X ${request.method} "$${DEPLOYMENT_URL_ENV}${shellDoubleQuoted(request.url).slice(1)}`,
+    `curl -X ${request.method}`,
+    `"$${DEPLOYMENT_URL_ENV}${shellDoubleQuoted(request.url).slice(1)}`,
     ...request.headers.map((header) =>
       "token" in header
         ? `-H "${header.name}: $${SESSION_TOKEN_ENV}"`
@@ -190,6 +191,18 @@ export function curlSample(request: ExampleRequest): string {
 
 const reindent = (text: string, prefix: string): string => text.replace(/\n/g, `\n${prefix}`);
 
+/** The longest line a sample aims for, so it fits the example column without scrolling; a long path alone can exceed it. */
+export const SAMPLE_LINE_TARGET = 64;
+
+const width = (line: string): number => line.replace(/\t/g, "    ").length;
+
+/** The one-line form of a statement when it fits the target, else its broken form. */
+const fitOrBreak = (oneLine: string[], broken: string[]): string[] =>
+  oneLine.every((line) => width(line) <= SAMPLE_LINE_TARGET) ? oneLine : broken;
+
+/** Text inside a JavaScript template literal, where a backtick, a backslash or `${` would end or change it. */
+const templateText = (text: string): string => text.replace(/[\\`]|\$\{/g, "\\$&");
+
 export function javascriptSample(request: ExampleRequest): string {
   const { body } = request;
   const lines: string[] = [];
@@ -201,15 +214,19 @@ export function javascriptSample(request: ExampleRequest): string {
     }
     lines.push(``);
   }
+  const usesToken = request.headers.some((header) => "token" in header);
+  const env = usesToken ? `${DEPLOYMENT_URL_ENV}, ${SESSION_TOKEN_ENV}` : DEPLOYMENT_URL_ENV;
+  const url = `\`\${${DEPLOYMENT_URL_ENV}}${templateText(request.url)}\`;`;
   lines.push(
-    `const response = await fetch(process.env.${DEPLOYMENT_URL_ENV} + ${JSON.stringify(request.url)}, {`,
+    `const { ${env} } = process.env;`,
+    ...fitOrBreak([`const url = ${url}`], [`const url =`, `  ${url}`]),
+    `const response = await fetch(url, {`,
     `  method: ${JSON.stringify(request.method)},`,
   );
   if (request.headers.length > 0) {
     lines.push(`  headers: {`);
     for (const header of request.headers) {
-      const value =
-        "token" in header ? `process.env.${SESSION_TOKEN_ENV}` : JSON.stringify(header.value);
+      const value = "token" in header ? SESSION_TOKEN_ENV : JSON.stringify(header.value);
       lines.push(`    ${JSON.stringify(header.name)}: ${value},`);
     }
     lines.push(`  },`);
@@ -255,8 +272,20 @@ export function pythonSample(request: ExampleRequest): string {
     ``,
     `import requests`,
     ``,
+    ...fitOrBreak(
+      [`url = os.environ["${DEPLOYMENT_URL_ENV}"] + ${JSON.stringify(request.url)}`],
+      [
+        `url = (`,
+        `    os.environ["${DEPLOYMENT_URL_ENV}"]`,
+        `    + ${JSON.stringify(request.url)}`,
+        `)`,
+      ],
+    ),
+    ...(request.headers.some((header) => "token" in header)
+      ? [`token = os.environ["${SESSION_TOKEN_ENV}"]`]
+      : []),
     `response = ${call}`,
-    `    os.environ["${DEPLOYMENT_URL_ENV}"] + ${JSON.stringify(request.url)},`,
+    `    url,`,
   ];
   // requests sets this one itself for `json=`.
   const headers = request.headers.filter(
@@ -266,8 +295,7 @@ export function pythonSample(request: ExampleRequest): string {
   if (headers.length > 0) {
     lines.push(`    headers={`);
     for (const header of headers) {
-      const value =
-        "token" in header ? `os.environ["${SESSION_TOKEN_ENV}"]` : JSON.stringify(header.value);
+      const value = "token" in header ? "token" : JSON.stringify(header.value);
       lines.push(`        ${JSON.stringify(header.name)}: ${value},`);
     }
     lines.push(`    },`);
@@ -335,9 +363,12 @@ export function goSample(request: ExampleRequest): string {
   const method = GO_METHODS[request.method] ?? JSON.stringify(request.method);
   const headers = request.headers.map((header) =>
     "token" in header
-      ? `\treq.Header.Set(${JSON.stringify(header.name)}, os.Getenv("${SESSION_TOKEN_ENV}"))`
+      ? `\treq.Header.Set(${JSON.stringify(header.name)}, token)`
       : `\treq.Header.Set(${JSON.stringify(header.name)}, ${JSON.stringify(header.value)})`,
   );
+  const token = request.headers.some((header) => "token" in header)
+    ? [`\ttoken := os.Getenv("${SESSION_TOKEN_ENV}")`]
+    : [];
   if (body?.kind === "form")
     headers.push(`\treq.Header.Set("Content-Type", form.FormDataContentType())`);
   return [
@@ -349,7 +380,12 @@ export function goSample(request: ExampleRequest): string {
     ``,
     `func main() {`,
     ...setup,
-    `\treq, err := http.NewRequest(${method}, os.Getenv("${DEPLOYMENT_URL_ENV}")+${JSON.stringify(request.url)}, ${reader})`,
+    ...fitOrBreak(
+      [`\turl := os.Getenv("${DEPLOYMENT_URL_ENV}") + ${JSON.stringify(request.url)}`],
+      [`\turl := os.Getenv("${DEPLOYMENT_URL_ENV}") +`, `\t\t${JSON.stringify(request.url)}`],
+    ),
+    ...token,
+    `\treq, err := http.NewRequest(${method}, url, ${reader})`,
     ...goCheck,
     ...headers,
     `\tresp, err := http.DefaultClient.Do(req)`,
