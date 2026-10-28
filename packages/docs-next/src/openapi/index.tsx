@@ -102,13 +102,15 @@ export function createOpenApiRenderBody(
       return {
         full: true,
         replace: (
-          <ApiPage
-            document="coder"
-            showTitle={false}
-            showDescription
-            operations={[{ path: operation.path, method: operation.method as "get" }]}
-            payload={{ bundled: document as Document }}
-          />
+          <div className="coder-api-page">
+            <ApiPage
+              document="coder"
+              showTitle={false}
+              showDescription
+              operations={[{ path: operation.path, method: operation.method as "get" }]}
+              payload={{ bundled: document as Document }}
+            />
+          </div>
         ),
       };
     }

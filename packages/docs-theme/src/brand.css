@@ -676,3 +676,48 @@ samp {
   visibility: hidden;
   transition-property: width, inset-block, transform, translate, background-color, visibility;
 }
+
+/* fumadocs-openapi's method badges and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast) on its card surface. */
+:root:not(.dark) .coder-api-page {
+  --color-green-600: oklch(45% 0.13 150);
+  --color-blue-600: oklch(48% 0.2 262);
+  --color-orange-600: oklch(50% 0.15 50);
+  --color-yellow-600: oklch(48% 0.11 85);
+  --color-red-600: oklch(50% 0.2 27);
+}
+
+:root[data-contrast="more"]:not(.dark) .coder-api-page {
+  --color-green-600: oklch(38% 0.1 150);
+  --color-blue-600: oklch(40% 0.18 262);
+  --color-orange-600: oklch(42% 0.13 50);
+  --color-yellow-600: oklch(40% 0.09 85);
+  --color-red-600: oklch(42% 0.17 27);
+}
+
+:root[data-contrast="more"].dark .coder-api-page {
+  --color-fd-primary: hsl(213 94% 82%);
+  --color-green-400: oklch(88% 0.15 150);
+  --color-blue-400: oklch(85% 0.1 262);
+  --color-orange-400: oklch(86% 0.1 60);
+  --color-yellow-400: oklch(90% 0.13 95);
+  --color-red-400: oklch(85% 0.1 25);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]):not(.dark) .coder-api-page {
+    --color-green-600: oklch(38% 0.1 150);
+    --color-blue-600: oklch(40% 0.18 262);
+    --color-orange-600: oklch(42% 0.13 50);
+    --color-yellow-600: oklch(40% 0.09 85);
+    --color-red-600: oklch(42% 0.17 27);
+  }
+
+  :root:not([data-contrast="standard"]).dark .coder-api-page {
+    --color-fd-primary: hsl(213 94% 82%);
+    --color-green-400: oklch(88% 0.15 150);
+    --color-blue-400: oklch(85% 0.1 262);
+    --color-orange-400: oklch(86% 0.1 60);
+    --color-yellow-400: oklch(90% 0.13 95);
+    --color-red-400: oklch(85% 0.1 25);
+  }
+}

@@ -1,4 +1,9 @@
-import { assertInDocumentRefs, type DocFile, type DocSource, type ManifestNode } from "@coder/docs-config";
+import {
+  assertInDocumentRefs,
+  type DocFile,
+  type DocSource,
+  type ManifestNode,
+} from "@coder/docs-config";
 import { buildDirRoutes, mapMdPath } from "@coder/docs-transforms";
 import GithubSlugger from "github-slugger";
 import { validate } from "oas-validator";
@@ -75,7 +80,9 @@ function schemaDepths(roots: unknown, schemas: Json): Map<string, number> {
 }
 
 /** Converts Swagger 2.0 to OpenAPI 3, repairs the defects that make it invalid, and validates it. */
-export async function convertSwagger(swagger: unknown): Promise<{ document: Json; warnings: string[] }> {
+export async function convertSwagger(
+  swagger: unknown,
+): Promise<{ document: Json; warnings: string[] }> {
   const warnings: string[] = [];
   assertInDocumentRefs(swagger, "swagger.json");
   const converted = await convertObj(swagger, {
@@ -86,7 +93,8 @@ export async function convertSwagger(swagger: unknown): Promise<{ document: Json
   });
   const document = converted.openapi;
   if (converted.patches) warnings.push(`swagger2openapi patched ${converted.patches} defect(s)`);
-  for (const warning of converted.warnings ?? []) warnings.push(`swagger2openapi: ${JSON.stringify(warning)}`);
+  for (const warning of converted.warnings ?? [])
+    warnings.push(`swagger2openapi: ${JSON.stringify(warning)}`);
 
   const components = isObject(document.components) ? document.components : {};
   const schemes = isObject(components.securitySchemes) ? components.securitySchemes : {};
@@ -101,7 +109,9 @@ export async function convertSwagger(swagger: unknown): Promise<{ document: Json
             (name) => !(name in schemes),
           );
           for (const name of unknown) {
-            warnings.push(`${method.toUpperCase()} ${route}: security scheme ${name} is not defined; dropped`);
+            warnings.push(
+              `${method.toUpperCase()} ${route}: security scheme ${name} is not defined; dropped`,
+            );
           }
           return unknown.length === 0;
         });
@@ -191,7 +201,9 @@ export async function applyOpenApiReference(
       let group = byTag.get(tag);
       if (!group) byTag.set(tag, (group = { slugger: new GithubSlugger(), ops: [] }));
       const summary =
-        typeof operation.summary === "string" ? operation.summary : `${method.toUpperCase()} ${route}`;
+        typeof operation.summary === "string"
+          ? operation.summary
+          : `${method.toUpperCase()} ${route}`;
       group.ops.push({
         method,
         path: route,
@@ -242,7 +254,9 @@ export async function applyOpenApiReference(
     const anchor = schemaSlugger.slug(name);
     if (best) {
       schemaTargets.set(anchor, best);
-      schemaRows.push(`| \`${name}\` | [${cell(best.summary)}](./${best.file.slice(dir.length + 1)}) |`);
+      schemaRows.push(
+        `| \`${name}\` | [${cell(best.summary)}](./${best.file.slice(dir.length + 1)}) |`,
+      );
     } else {
       schemaRows.push(`| \`${name}\` | Not used by a documented endpoint |`);
     }
