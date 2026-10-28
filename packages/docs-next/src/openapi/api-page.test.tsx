@@ -79,7 +79,10 @@ for (const [label, deployment] of [
       for (const name of ["cURL", "JavaScript", "Python", "Go"])
         assert.ok(tabs.includes(name), name);
       assert.equal(localStorage.getItem(STORED_SERVER), null, "the bad value is dropped");
-      assert.match(container.textContent ?? "", / -X GET \\\n {2}"\$CODER_URL\/api\/v2\/buildinfo"/);
+      assert.match(
+        container.textContent ?? "",
+        / -X GET \\\n {2}"\$CODER_URL\/api\/v2\/buildinfo"/,
+      );
       await unmount();
     } finally {
       window.removeEventListener("error", onError);
