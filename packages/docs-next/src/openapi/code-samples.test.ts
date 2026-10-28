@@ -540,14 +540,12 @@ const long = {
   },
 };
 
-const WIDTH_BY_LABEL: Record<string, number> = {
-  cURL: SAMPLE_LINE_WIDTH.curl,
-  JavaScript: SAMPLE_LINE_WIDTH.javascript,
-  Python: SAMPLE_LINE_WIDTH.python,
-  Go: SAMPLE_LINE_WIDTH.go,
-};
+// Prettier's 80, Black's 88, and the 64 columns the shell and Go samples aim for.
+const WIDTH_BY_LABEL: Record<string, number> = { cURL: 64, JavaScript: 80, Python: 88, Go: 64 };
+// What each language puts around a URL line of its own: indent, quotes, `$CODER_URL`, `const url =`.
+const URL_LINE_WRAPPER: Record<string, number> = { cURL: 18, JavaScript: 27, Python: 8, Go: 10 };
 
-test("sample lines stay within each language's width, except a path too long to break", () => {
+test("sample lines stay within each language's width, except a URL line whose path is too long to break", () => {
   const operations: [string, string][] = [
     ["/api/v2/users/{user}", "get"],
     ["/api/v2/users", "post"],
@@ -557,14 +555,20 @@ test("sample lines stay within each language's width, except a path too long to 
   ];
   for (const [path, method] of operations) {
     for (const { label, source } of codeSamples(long, path, method)) {
+      const limit = WIDTH_BY_LABEL[label] ?? 0;
+      const wrapper = URL_LINE_WRAPPER[label] ?? 0;
       for (const line of source.split("\n")) {
         const width = line.replace(/\t/g, "    ").length;
-        if (line.includes(path)) continue;
-        const limit = WIDTH_BY_LABEL[label] ?? 0;
+        const urlLineOnly = line.includes(path) && width - path.length <= wrapper;
+        if (urlLineOnly && path.length + wrapper > limit) continue;
         assert.ok(width <= limit, `${label} ${method} ${path}: ${width} > ${limit}: ${line}`);
       }
     }
   }
+});
+
+test("the samples' widths are the formatters' own", () => {
+  assert.deepEqual(SAMPLE_LINE_WIDTH, { curl: 64, javascript: 80, python: 88, go: 64 });
 });
 
 test("a long URL is split where each language's formatter splits it", async () => {
