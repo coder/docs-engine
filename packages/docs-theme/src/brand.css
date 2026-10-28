@@ -764,3 +764,33 @@ samp {
     color: hsl(213 94% 82%);
   }
 }
+
+/* The API landing page's cards are server-rendered, so each card's link is stretched over it. */
+.coder-api-cards > [data-card] {
+  position: relative;
+}
+
+.coder-api-cards > [data-card]:hover {
+  background-color: color-mix(in oklab, var(--color-fd-accent) 80%, transparent);
+}
+
+.coder-api-cards > [data-card] a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.coder-api-cards > [data-card] a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.coder-api-cards > [data-card] a:focus-visible {
+  outline: none;
+}
+
+.coder-api-cards > [data-card]:has(a:focus-visible) {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}

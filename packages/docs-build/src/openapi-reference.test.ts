@@ -106,3 +106,81 @@ test("summaries are escaped where the tag and schemas pages put them in Markdown
   const tagPage = out.files.find((file) => file.path === "reference/api/workspaces.md")?.content;
   assert.match(tagPage ?? "", /- \[List \\\[all\\\] a\\\|b \\\\ \\\*workspaces\\\*\]\(/);
 });
+
+const withLanding = (content: string): DocSource => ({
+  ...source,
+  files: source.files.map((file) =>
+    file.path === "reference/api/index.md" ? { ...file, content } : file,
+  ),
+});
+
+const landingPage = (out: DocSource): string =>
+  out.files.find((file) => file.path === "reference/api/index.md")?.content ?? "";
+
+test("the landing page gets the environment setup section before its first section", async () => {
+  const { source: out, reference } = await applyOpenApiReference(
+    withLanding(
+      "# REST API\n\nIntro.\n\n```md\n## Not a heading\n```\n\n## Quickstart\n\nSteps.\n",
+    ),
+    swagger,
+  );
+  const page = landingPage(out);
+  const setup = page.indexOf("## Set up your environment");
+  assert.ok(setup > page.indexOf("## Not a heading"), "a heading in a code fence is not a section");
+  assert.ok(setup < page.indexOf("## Quickstart"));
+  assert.match(page, /export CODER_URL="\$\(coder whoami -o json \| jq -r '\.\[0\]\.url'\)"/);
+  assert.match(page, /export CODER_SESSION_TOKEN="\$\(coder login token\)"/);
+  assert.match(page, /coder tokens create --name/);
+  assert.equal(reference.landing.setupId, "set-up-your-environment");
+});
+
+test("the setup section is appended to a landing page with no sections", async () => {
+  const { source: out } = await applyOpenApiReference(source, swagger);
+  assert.match(landingPage(out), /^# REST API\n\n## Set up your environment\n/);
+});
+
+test("the landing sections follow the sidebar's tag order, one card per operation", async () => {
+  const { reference } = await applyOpenApiReference(source, swagger);
+  assert.equal(reference.landing.route, "reference/api");
+  assert.deepEqual(reference.landing.sections, [
+    {
+      title: "Users",
+      id: "users",
+      operations: [
+        { route: "reference/api/users/create-new-user", title: "Create new user", method: "post" },
+        { route: "reference/api/users/get-user-by-name", title: "Get user by name", method: "get" },
+      ],
+    },
+    {
+      title: "Workspaces",
+      id: "workspaces",
+      operations: [
+        {
+          route: "reference/api/workspaces/list-workspaces",
+          title: "List workspaces",
+          method: "get",
+          description: "Returns the workspaces the caller can read, filtered by the search query.",
+        },
+      ],
+    },
+  ]);
+});
+
+test("a card's description is the first sentence of the operation's, as plain text", async () => {
+  const long = structuredClone(swagger);
+  long.paths["/api/v2/workspaces"].get.description =
+    "Lists [workspaces](https://example.com) with `q`.\nMore detail.\n\nSecond paragraph.";
+  const { reference } = await applyOpenApiReference(source, long);
+  const op = reference.landing.sections[1]?.operations[0];
+  assert.equal(op?.description, "Lists workspaces with q.");
+});
+
+test("section ids never repeat a heading the landing page already has", async () => {
+  const { reference } = await applyOpenApiReference(
+    withLanding("# REST API\n\n## Users\n\n## Set up your environment\n"),
+    swagger,
+  );
+  assert.equal(reference.landing.setupId, "set-up-your-environment");
+  assert.equal(reference.landing.sections[0]?.id, "users-1");
+  assert.equal(reference.landing.sections[1]?.id, "workspaces");
+});

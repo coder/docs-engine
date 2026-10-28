@@ -1147,6 +1147,24 @@ export function extractTitle(
   };
 }
 
+/** The prose ATX headings of a Markdown body, with their inline Markdown reduced to the text a slugger sees. */
+export function findHeadings(content: string): { line: number; depth: number; text: string }[] {
+  const headings: { line: number; depth: number; text: string }[] = [];
+  mapLines(stripHtmlComments(content).content, (line, info) => {
+    const match =
+      info.prose && !info.htmlBlock ? /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line) : null;
+    if (match) {
+      const text = (match[2] as string)
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/[`*]/g, "")
+        .trim();
+      headings.push({ line: info.index, depth: (match[1] as string).length, text });
+    }
+    return line;
+  });
+  return headings;
+}
+
 // Context supplied to rewriteTarget/rewriteContent: image handling and the
 // resolvers that turn a docs-relative link into an output href.
 export interface RewriteContext {

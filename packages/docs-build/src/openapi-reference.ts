@@ -4,7 +4,7 @@ import {
   type DocSource,
   type ManifestNode,
 } from "@coder/docs-config";
-import { buildDirRoutes, mapMdPath } from "@coder/docs-transforms";
+import { buildDirRoutes, findHeadings, mapMdPath, parseFrontmatter } from "@coder/docs-transforms";
 import GithubSlugger from "github-slugger";
 import { validate } from "oas-validator";
 import { convertObj } from "swagger2openapi";
@@ -27,7 +27,30 @@ export interface OpenApiReference {
   document: Json;
   operations: Record<string, OpenApiOperationRef>;
   anchors: Record<string, Record<string, string>>;
+  landing: OpenApiLanding;
   warnings: string[];
+}
+
+/** An operation's card on the landing page. */
+export interface LandingOperation {
+  route: string;
+  title: string;
+  method: string;
+  description?: string;
+}
+
+/** A tag's cards, under a heading of their own, in sidebar order. */
+export interface LandingSection {
+  title: string;
+  id: string;
+  operations: LandingOperation[];
+}
+
+/** The landing page (`index.md`): its route, its setup section's id, and its card sections. */
+export interface OpenApiLanding {
+  route: string;
+  setupId: string;
+  sections: LandingSection[];
 }
 
 export interface ApplyOpenApiReferenceOptions {
@@ -272,6 +295,12 @@ export async function applyOpenApiReference(
     `${frontmatter("Schemas")}Each endpoint's page documents the request and response schemas it uses. This table names, for each schema, the endpoint page that shows it most directly.\n\n| Schema | Shown on |\n| --- | --- |\n${schemaRows.join("\n")}\n`,
   );
 
+  const landingFile = `${dir}/index.md`;
+  const landingSource = source.files.find((file) => file.path === landingFile);
+  if (!landingSource) throw new Error(`the source has no ${landingFile}`);
+  const landing = withSetupSection(landingSource.content);
+  generated.set(landingFile, landing.content);
+
   const files: DocFile[] = [
     ...source.files.filter((file) => !generated.has(file.path)),
     ...[...generated].map(([path, content]) => ({ path, content })),
@@ -318,8 +347,109 @@ export async function applyOpenApiReference(
   for (const [anchor, op] of schemaTargets) schemaAnchors[anchor] = routeOf(op.file);
   anchors[routeOf(schemasFile)] = schemaAnchors;
 
+  const tagByFile = new Map([...byTag.keys()].map((tag) => [manifestPath(tagFile(tag)), tag]));
+  const sections: LandingSection[] = [];
+  for (const child of children) {
+    const tag = child.path === undefined ? undefined : tagByFile.get(child.path);
+    const group = tag === undefined ? undefined : byTag.get(tag);
+    if (tag === undefined || !group) continue;
+    sections.push({
+      title: tag,
+      id: landing.slugger.slug(tag),
+      operations: group.ops.map((op) => {
+        const description = firstSentence(op.description);
+        return {
+          route: routeOf(op.file),
+          title: op.summary,
+          method: op.method,
+          ...(description ? { description } : {}),
+        };
+      }),
+    });
+  }
+
   return {
     source: { ...source, files, manifest: { ...source.manifest, routes } },
-    reference: { document, operations, anchors, warnings },
+    reference: {
+      document,
+      operations,
+      anchors,
+      landing: { route: routeOf(landingFile), setupId: landing.setupId, sections },
+      warnings,
+    },
   };
+}
+
+const SETUP_HEADING = "Set up your environment";
+
+const SETUP_SECTION = `## ${SETUP_HEADING}
+
+The code samples on each endpoint's page read your deployment URL and a session token from two environment variables, \`CODER_URL\` and \`CODER_SESSION_TOKEN\`, the same ones the Coder CLI reads.
+
+If you are logged in with the Coder CLI v2.31.1 or later and have \`jq\` installed, set both from your login:
+
+\`\`\`sh
+export CODER_URL="$(coder whoami -o json | jq -r '.[0].url')"
+export CODER_SESSION_TOKEN="$(coder login token)"
+\`\`\`
+
+For scripts and CI, create a long-lived token instead, with \`coder tokens create\` or under **Settings** > **Tokens** in the dashboard:
+
+\`\`\`sh
+coder tokens create --name ci --lifetime 30d
+\`\`\`
+
+Store the token in your secret store, and set the variables from it where the script runs:
+
+\`\`\`sh
+export CODER_URL="https://coder.example.com"
+export CODER_SESSION_TOKEN="$(cat /run/secrets/coder-token)"
+\`\`\`
+
+Keep the token out of your shell history and out of committed files.
+`;
+
+/**
+ * The landing page with the environment setup section before its first
+ * section, and a slugger that has seen every heading the rendered page will
+ * have, so the setup and card section ids match the page's own.
+ */
+function withSetupSection(content: string): {
+  content: string;
+  setupId: string;
+  slugger: GithubSlugger;
+} {
+  const { endLine } = parseFrontmatter(content);
+  const lines = content.split("\n");
+  // The sync drops the H1, so it never takes a slug.
+  const headings = findHeadings(lines.slice(endLine).join("\n"))
+    .filter((heading) => heading.depth > 1)
+    .map((heading) => ({ ...heading, line: heading.line + endLine }));
+  const at = headings.find((heading) => heading.depth === 2)?.line;
+  const slugger = new GithubSlugger();
+  let setupId: string | undefined;
+  for (const heading of headings) {
+    if (heading.line === at) setupId = slugger.slug(SETUP_HEADING);
+    slugger.slug(heading.text);
+  }
+  setupId ??= slugger.slug(SETUP_HEADING);
+  const next =
+    at === undefined
+      ? `${content.replace(/\n*$/, "")}\n\n${SETUP_SECTION}`
+      : [...lines.slice(0, at), SETUP_SECTION, ...lines.slice(at)].join("\n");
+  return { content: next, setupId, slugger };
+}
+
+/** The first sentence of an operation's Markdown description, as plain text for its card. */
+function firstSentence(markdown: string | undefined): string | undefined {
+  const paragraph = markdown?.trim().split(/\n\s*\n/)[0];
+  if (!paragraph) return undefined;
+  const text = paragraph
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const sentence = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
+  if (sentence.length <= 200) return sentence || undefined;
+  return `${sentence.slice(0, sentence.lastIndexOf(" ", 199))}…`;
 }

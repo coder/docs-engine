@@ -1,16 +1,18 @@
+import type { TableOfContents } from "fumadocs-core/toc";
 import type { ReactNode } from "react";
 import type { DocsSource, RenderBody } from "./types.js";
 import { normalizeBasePath } from "./version-routing.js";
 
-/** The page body after an optional `renderBody` hook has had its say, and whether the page goes full width. */
-export async function resolveBody(
+/** The page body after an optional `renderBody` hook has had its say, with the page data it changes. */
+export async function resolveBody<Data extends { toc: TableOfContents; full?: boolean }>(
   renderBody: RenderBody | undefined,
   source: DocsSource,
   versionId: string | undefined,
   slugs: string[],
   assetBasePath: string | undefined,
   markdown: ReactNode,
-): Promise<{ body: ReactNode; full?: boolean }> {
+  data: Data,
+): Promise<{ body: ReactNode; data: Data }> {
   const custom = await renderBody?.({
     versionId,
     slugs,
@@ -20,7 +22,7 @@ export async function resolveBody(
       return `${normalizeBasePath(assetBasePath)}${url.endsWith("/") ? url : `${url}/`}`;
     },
   });
-  if (!custom) return { body: markdown };
+  if (!custom) return { body: markdown, data };
   return {
     body: (
       <>
@@ -28,6 +30,10 @@ export async function resolveBody(
         {custom.after}
       </>
     ),
-    full: custom.full,
+    data: {
+      ...data,
+      ...(custom.full ? { full: true } : {}),
+      ...(custom.toc ? { toc: [...data.toc, ...custom.toc] } : {}),
+    },
   };
 }

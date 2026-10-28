@@ -58,7 +58,7 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     if (!page) notFound();
 
     const MDX = page.data.body;
-    const { body, full } = await resolveBody(
+    const { body, data } = await resolveBody(
       options.renderBody,
       source,
       undefined,
@@ -73,11 +73,12 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
           { assetBasePath: options.assetBasePath },
         )}
       />,
+      page.data,
     );
 
     return (
       <DocsArticle
-        page={full ? { ...page.data, full } : page.data}
+        page={data}
         markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
         pageActions={options.pageActions}
         versionBase=""

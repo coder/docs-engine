@@ -103,9 +103,12 @@ export interface RenderBodyContext {
 
 /**
  * Replaces a page's rendered Markdown body (`replace`) or adds after it
- * (`after`); `full` widens the page and drops its table of contents.
- * `undefined` leaves the page as it is.
+ * (`after`); `full` widens the page and drops its table of contents, and
+ * `toc` adds the headings `after` renders to it. `undefined` leaves the page
+ * as it is.
  */
 export type RenderBody = (
   context: RenderBodyContext,
-) => Promise<{ replace?: ReactNode; after?: ReactNode; full?: boolean } | undefined>;
+) => Promise<
+  { replace?: ReactNode; after?: ReactNode; full?: boolean; toc?: TableOfContents } | undefined
+>;

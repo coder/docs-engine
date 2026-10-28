@@ -2,9 +2,12 @@
 
 import { createShikiFactory } from "fumadocs-core/highlight/shiki";
 import type { CodeBlockProps } from "fumadocs-openapi";
+import { useCodeUsage, useOperation } from "fumadocs-openapi/operation";
 import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/generators";
 import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
 import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock.core";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { SamplesNote } from "./samples-note.js";
 
 // Only the grammars and themes an API page uses (JSON, the code samples, TypeScript definitions), on the JavaScript regex engine (no WASM, no eval).
 const shiki = createShikiFactory({
@@ -50,6 +53,29 @@ function CodeBlock(props: CodeBlockProps) {
   );
 }
 
+function SampleCode({ id, lang }: { id: string; lang: string }) {
+  return <CodeBlock lang={lang} code={useCodeUsage(id) ?? ""} />;
+}
+
+// One tab per language, where fumadocs-openapi's default is a select in the code block's header.
+function SampleTabs() {
+  const samples = Array.from(useOperation().codeUsages.map(), ([id, sample]) => ({
+    id,
+    lang: sample.lang,
+    label: sample.label ?? sample.lang,
+  }));
+  if (samples.length === 0) return null;
+  return (
+    <Tabs groupId="coder-api-sample" items={samples.map((sample) => sample.label)} className="mb-4">
+      {samples.map((sample) => (
+        <Tab key={sample.id} value={sample.label}>
+          <SampleCode id={sample.id} lang={sample.lang} />
+        </Tab>
+      ))}
+    </Tabs>
+  );
+}
+
 /** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built code samples and the playground. */
 export const ApiPage = createOpenAPIPageBase({
   shiki,
@@ -59,13 +85,11 @@ export const ApiPage = createOpenAPIPageBase({
   codeUsages: createCodeUsageGeneratorRegistry(),
   storageKeyPrefix: "coder-api-",
   content: {
+    renderAPIExampleUsageTabs: () => <SampleTabs />,
     renderAPIExampleLayout: ({ selector, usageTabs, responseTabs }) => (
       <div className="flex min-h-0 flex-col prose-no-margin">
         {selector}
-        <p className="mb-2 text-sm text-fd-muted-foreground">
-          Needs the Coder CLI v2.31.1 or later, logged in to your deployment with{" "}
-          <code>coder login &lt;url&gt;</code>, and <code>jq</code>.
-        </p>
+        <SamplesNote />
         {usageTabs}
         {responseTabs}
       </div>

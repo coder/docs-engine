@@ -20,6 +20,7 @@ export const DEFAULT_PAGES = [
   "/authoring/releases",
   "/authoring/callouts",
   "/authoring/states",
+  "/reference/api",
   "/reference/api/users",
   "/reference/api/users/create-new-user",
   "/reference/api/workspaces/list-workspaces",

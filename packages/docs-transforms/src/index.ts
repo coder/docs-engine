@@ -24,6 +24,7 @@ export {
   parseFrontmatter,
   FrontmatterError,
   extractTitle,
+  findHeadings,
   rewriteTarget,
   rewriteContent,
 } from "./transform.js";

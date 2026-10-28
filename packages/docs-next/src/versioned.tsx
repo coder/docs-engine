@@ -101,7 +101,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     if (!found) notFound();
 
     const MDX = found.page.data.body;
-    const { body, full } = await resolveBody(
+    const { body, data } = await resolveBody(
       renderBody,
       found.source,
       found.version.id,
@@ -113,10 +113,11 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
           { assetBasePath },
         )}
       />,
+      found.page.data,
     );
     return (
       <DocsArticle
-        page={full ? { ...found.page.data, full } : found.page.data}
+        page={data}
         markdownUrl={markdownTwinUrl(versionPrefix(found.version), found.page.slugs, assetBasePath)}
         pageActions={pageActions}
         versionBase={versionBaseUrl(found.version)}

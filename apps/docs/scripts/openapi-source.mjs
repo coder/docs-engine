@@ -82,6 +82,7 @@ export async function withOpenApiReference(appDir, version, source, swagger) {
       document: reference.document,
       operations: reference.operations,
       anchors: reference.anchors,
+      landing: reference.landing,
     }),
   );
   console.log(

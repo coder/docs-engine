@@ -5,6 +5,8 @@ import type { RenderBody } from "../types.js";
 import { AnchorRedirect } from "./anchor-redirect.js";
 import { ApiPage } from "./api-page-lazy.js";
 import { withCodeSamples } from "./code-samples.js";
+import { ApiLanding, type OpenApiLandingData } from "./landing.js";
+import { SetupHrefProvider } from "./samples-note.js";
 
 type Json = Record<string, unknown>;
 
@@ -13,6 +15,7 @@ export interface OpenApiPagesData {
   document: Json;
   operations: Record<string, { method: string; path: string }>;
   anchors: Record<string, Record<string, string>>;
+  landing: OpenApiLandingData;
 }
 
 const isObject = (value: unknown): value is Json =>
@@ -93,8 +96,20 @@ export function createOpenApiRenderBody(
     const data = await load(versionId);
     if (!data) return undefined;
     const route = slugs.join("/");
+    const { landing } = data;
+    if (route === landing.route) {
+      return {
+        after: <ApiLanding sections={landing.sections} hrefFor={hrefFor} />,
+        toc: landing.sections.map((section) => ({
+          title: section.title,
+          url: `#${section.id}`,
+          depth: 2,
+        })),
+      };
+    }
     const operation = data.operations[route];
     if (operation) {
+      const landingHref = hrefFor(landing.route);
       const document = withCodeSamples(
         pruneDocument(await bundle(versionId, data.document), operation.path, operation.method),
         operation.path,
@@ -104,13 +119,15 @@ export function createOpenApiRenderBody(
         full: true,
         replace: (
           <div className="coder-api-page">
-            <ApiPage
-              document="coder"
-              showTitle={false}
-              showDescription
-              operations={[{ path: operation.path, method: operation.method as "get" }]}
-              payload={{ bundled: document as Document }}
-            />
+            <SetupHrefProvider href={landingHref && `${landingHref}#${landing.setupId}`}>
+              <ApiPage
+                document="coder"
+                showTitle={false}
+                showDescription
+                operations={[{ path: operation.path, method: operation.method as "get" }]}
+                payload={{ bundled: document as Document }}
+              />
+            </SetupHrefProvider>
           </div>
         ),
       };

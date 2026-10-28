@@ -7,6 +7,7 @@ import {
   escapeCurlyBraces,
   extractTitle,
   findIncludeDirectives,
+  findHeadings,
   isIndexFile,
   lastSeg,
   normalizeAngleBrackets,
@@ -1266,4 +1267,30 @@ test("scanMarkdownNesting stays linear on a long line of container markers", () 
   for (const md of ["> ".repeat(100_000), "- ".repeat(100_000), "1. ".repeat(60_000)]) {
     assert.ok(elapsed(() => scanMarkdownNesting(md)) < LINEAR_BUDGET_MS, md.slice(0, 6));
   }
+});
+
+test("findHeadings lists the prose ATX headings with their line, depth and plain text", () => {
+  assert.deepEqual(
+    findHeadings(
+      [
+        "# Title",
+        "",
+        "```md",
+        "## In a fence",
+        "```",
+        "",
+        "<div>",
+        "## In an HTML block",
+        "</div>",
+        "",
+        "## Use `coder` with [links](./x.md) ##",
+        "### Deeper",
+      ].join("\n"),
+    ),
+    [
+      { line: 0, depth: 1, text: "Title" },
+      { line: 10, depth: 2, text: "Use coder with links" },
+      { line: 11, depth: 3, text: "Deeper" },
+    ],
+  );
 });
