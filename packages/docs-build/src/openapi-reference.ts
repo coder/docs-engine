@@ -32,8 +32,6 @@ export interface OpenApiReference {
 export interface ApplyOpenApiReferenceOptions {
   /** The docs-relative directory of the generated reference; defaults to `reference/api`. */
   dir?: string;
-  /** The server URL template the try-it panel sends to; the reader fills in `{deployment}`. */
-  server?: { url: string; variables?: Record<string, { default: string; description?: string }> };
 }
 
 const METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"] as const;
@@ -160,17 +158,8 @@ export async function applyOpenApiReference(
 ): Promise<{ source: DocSource; reference: OpenApiReference }> {
   const dir = options.dir ?? "reference/api";
   const { document, warnings } = await convertSwagger(swagger);
-  document.servers = [
-    options.server ?? {
-      url: "{deployment}",
-      variables: {
-        deployment: {
-          default: "https://coder.example.com",
-          description: "The URL of your Coder deployment",
-        },
-      },
-    },
-  ];
+  // Readers call their own deployment, whose URL the curl samples take from the Coder CLI.
+  delete document.servers;
 
   const paths = isObject(document.paths) ? document.paths : {};
   const components = isObject(document.components) ? document.components : {};

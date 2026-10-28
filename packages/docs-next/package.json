@@ -38,6 +38,8 @@
     "@coder/docs-config": "workspace:*",
     "@coder/docs-manifest": "workspace:*",
     "@coder/docs-ui": "workspace:*",
+    "@fumadocs/json-schema": "0.3.5",
+    "@scalar/json-magic": "0.16.1",
     "fumadocs-core": "catalog:",
     "fumadocs-openapi": "12.5.4",
     "fumadocs-ui": "catalog:",

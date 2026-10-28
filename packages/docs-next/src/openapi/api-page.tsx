@@ -3,7 +3,6 @@
 import { createShikiFactory } from "fumadocs-core/highlight/shiki";
 import type { CodeBlockProps } from "fumadocs-openapi";
 import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/generators";
-import { curl } from "fumadocs-openapi/requests/generators/curl";
 import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
 import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock.core";
 
@@ -29,9 +28,6 @@ const shiki = createShikiFactory({
   },
 });
 
-const codeUsages = createCodeUsageGeneratorRegistry();
-codeUsages.add("curl", curl);
-
 const shikiOptions = {
   themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
 } as const;
@@ -51,11 +47,25 @@ function CodeBlock(props: CodeBlockProps) {
   );
 }
 
-/** One REST API operation, rendered by fumadocs-openapi from the document its page was given. */
+/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built curl sample instead of a playground. */
 export const ApiPage = createOpenAPIPageBase({
   shiki,
   shikiOptions,
   components: { CodeBlock },
-  codeUsages,
-  storageKeyPrefix: "coder-api-",
+  // Empty, or fumadocs-openapi adds its own generators beside the operation's x-codeSamples.
+  codeUsages: createCodeUsageGeneratorRegistry(),
+  playground: { enabled: false },
+  content: {
+    renderAPIExampleLayout: ({ selector, usageTabs, responseTabs }) => (
+      <div className="flex min-h-0 flex-col prose-no-margin">
+        {selector}
+        <p className="mb-2 text-sm text-fd-muted-foreground">
+          Needs the Coder CLI v2.31.1 or later, logged in to your deployment with{" "}
+          <code>coder login &lt;url&gt;</code>, and <code>jq</code>.
+        </p>
+        {usageTabs}
+        {responseTabs}
+      </div>
+    ),
+  },
 });

@@ -4,6 +4,7 @@ import { createOpenAPI } from "fumadocs-openapi/server";
 import type { RenderBody } from "../types.js";
 import { AnchorRedirect } from "./anchor-redirect.js";
 import { ApiPage } from "./api-page-lazy.js";
+import { withCurlSample } from "./curl.js";
 
 type Json = Record<string, unknown>;
 
@@ -59,7 +60,6 @@ export function pruneDocument(document: Json, path: string, method: string): Jso
   return {
     openapi: document.openapi,
     info: { title: info.title, version: info.version },
-    servers: document.servers,
     ...(document.security ? { security: document.security } : {}),
     paths: { [path]: pathItem },
     components: kept,
@@ -94,8 +94,8 @@ export function createOpenApiRenderBody(
     const route = slugs.join("/");
     const operation = data.operations[route];
     if (operation) {
-      const document = pruneDocument(
-        await bundle(versionId, data.document),
+      const document = withCurlSample(
+        pruneDocument(await bundle(versionId, data.document), operation.path, operation.method),
         operation.path,
         operation.method,
       );
