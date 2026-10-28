@@ -1,6 +1,7 @@
 // Keyboard and focus checks axe cannot make: the skip link's Tab order and
 // focus hand-off, and the version switcher's outline contrast in the mobile
-// drawer. Runs in Chromium and Firefox, at desktop and phone widths.
+// drawer, and that each API code-sample tab takes a pointer click. Runs in
+// Chromium and Firefox, at desktop and phone widths.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPlaywright, serve } from "./a11y-browser.mjs";
@@ -112,7 +113,28 @@ async function checkDrawerSwitcher(page, fail) {
   return `switcher outline ${ratio.toFixed(2)}:1`;
 }
 
-async function check({ browsers, base, pagePath, run }) {
+// Each code-sample tab takes a pointer click, after the tallest sample has been shown, so no panel covers the tab list.
+async function checkSampleTabs(page, fail) {
+  const tabs = page.locator(".coder-sample-tabs > [role=tablist] [role=tab]");
+  const labels = await tabs.allTextContents();
+  if (labels.length < 2) {
+    fail(`expected the code-sample tabs, found ${labels.length}`);
+    return "no sample tabs";
+  }
+  for (const label of [...labels.slice(1), labels[0]]) {
+    const tab = tabs.filter({ hasText: new RegExp(`^${label}$`) });
+    try {
+      await tab.click({ timeout: 5000 });
+    } catch (error) {
+      fail(`the ${label} sample tab cannot be clicked: ${String(error.message).split("\n")[0]}`);
+      continue;
+    }
+    if ((await tab.getAttribute("aria-selected")) !== "true") fail(`${label} is not selected`);
+  }
+  return `${labels.length} sample tabs clickable`;
+}
+
+async function check({ browsers, base, pagePath, apiPage, run }) {
   const failures = [];
   const fail = (message) => failures.push(`FAIL  ${runName(run)} ${pagePath}: ${message}`);
   const mobile = run.viewport === "mobile";
@@ -133,6 +155,9 @@ async function check({ browsers, base, pagePath, run }) {
       await page.goto(base + pagePath, { waitUntil: "networkidle" });
       notes.push(await checkDrawerSwitcher(page, fail));
     }
+    const api = await page.goto(base + apiPage, { waitUntil: "networkidle" });
+    if (!api?.ok()) throw new Error(`${apiPage} answered ${api?.status()}`);
+    notes.push(await checkSampleTabs(page, fail));
   } finally {
     await context.close();
   }
@@ -154,6 +179,7 @@ async function main() {
         browsers,
         base: `http://127.0.0.1:${port}`,
         pagePath: options.page,
+        apiPage: options.apiPage,
         run,
       });
       failures.push(...result.failures);
@@ -167,7 +193,9 @@ async function main() {
     server.close();
   }
   for (const failure of failures) console.log(failure);
-  console.log(`\n${runs.length} runs on ${options.page}: ${failures.length} failures.`);
+  console.log(
+    `\n${runs.length} runs on ${options.page} and ${options.apiPage}: ${failures.length} failures.`,
+  );
   if (failures.length > 0) process.exitCode = 1;
 }
 

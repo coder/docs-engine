@@ -844,3 +844,19 @@ samp {
     min-height: 2.75rem;
   }
 }
+
+/* The example column has a max height: the tab list keeps its size and the sample scrolls. */
+.coder-sample-tabs > [role="tablist"] {
+  flex-shrink: 0;
+}
+
+.coder-sample-tabs > [role="tabpanel"][data-state="active"],
+.coder-sample-tabs > [role="tabpanel"][data-state="active"] > figure {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.coder-sample-tabs > [role="tabpanel"] > figure > [role="region"] {
+  min-height: 0;
+}

@@ -79,7 +79,11 @@ function SampleTabs() {
   );
   if (samples.length === 0) return null;
   return (
-    <Tabs groupId="coder-api-sample" items={samples.map((sample) => sample.label)} className="mb-4">
+    <Tabs
+      groupId="coder-api-sample"
+      items={samples.map((sample) => sample.label)}
+      className="coder-sample-tabs mb-4"
+    >
       {samples.map((sample) => (
         <Tab key={sample.id} value={sample.label}>
           <CodeBlock lang={sample.lang} code={sample.source} />
