@@ -2,6 +2,11 @@ packages:
   - "packages/*"
   - "apps/*"
 
+# Resolve no version published in the last three days (the value is minutes),
+# so a compromised release is usually pulled before an install can pick it up.
+# It applies when pnpm resolves a new version; a lockfile install is unaffected.
+minimumReleaseAge: 4320
+
 catalog:
   "@types/react": 19.2.17
   "@types/react-dom": 19.2.3
