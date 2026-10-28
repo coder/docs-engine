@@ -677,13 +677,14 @@ samp {
   transition-property: width, inset-block, transform, translate, background-color, visibility;
 }
 
-/* fumadocs-openapi's method badges (on API pages, the landing cards and the sidebar) and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast); the playground dialog is portalled out of the page. */
+/* fumadocs-openapi's method badges (on API pages, the landing cards, the sidebar and the page footer) and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast); the playground dialog is portalled out of the page. */
 :root:not(.dark)
   :is(
     .coder-api-page,
     .coder-api-cards,
     #nd-sidebar,
     #nd-sidebar-mobile,
+    #nd-page > footer,
     [data-base-ui-portal] > [role="dialog"]
   ) {
   --color-green-600: oklch(45% 0.13 150);
@@ -699,6 +700,7 @@ samp {
     .coder-api-cards,
     #nd-sidebar,
     #nd-sidebar-mobile,
+    #nd-page > footer,
     [data-base-ui-portal] > [role="dialog"]
   ) {
   --color-green-600: oklch(38% 0.1 150);
@@ -714,6 +716,7 @@ samp {
     .coder-api-cards,
     #nd-sidebar,
     #nd-sidebar-mobile,
+    #nd-page > footer,
     [data-base-ui-portal] > [role="dialog"]
   ) {
   --color-green-400: oklch(88% 0.15 150);
@@ -730,6 +733,7 @@ samp {
       .coder-api-cards,
       #nd-sidebar,
       #nd-sidebar-mobile,
+      #nd-page > footer,
       [data-base-ui-portal] > [role="dialog"]
     ) {
     --color-green-600: oklch(38% 0.1 150);
@@ -745,6 +749,7 @@ samp {
       .coder-api-cards,
       #nd-sidebar,
       #nd-sidebar-mobile,
+      #nd-page > footer,
       [data-base-ui-portal] > [role="dialog"]
     ) {
     --color-green-400: oklch(88% 0.15 150);

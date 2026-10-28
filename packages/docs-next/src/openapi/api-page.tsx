@@ -38,6 +38,12 @@ const shikiOptions = {
   themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
 } as const;
 
+// The playground's language select (fumadocs-openapi 12.5.4 ExampleSelect) is a combobox with no accessible name.
+function nameLanguageSelect(figure: HTMLElement | null) {
+  for (const select of figure?.querySelectorAll('[role="combobox"]:not([aria-label])') ?? [])
+    select.setAttribute("aria-label", "Sample language");
+}
+
 // fumadocs-openapi's default code block leaves its scroll region unnamed, so every block on a page is the same landmark.
 function CodeBlock(props: CodeBlockProps) {
   return (
@@ -47,6 +53,7 @@ function CodeBlock(props: CodeBlockProps) {
       {...props}
       codeblock={{
         ...props.codeblock,
+        ref: nameLanguageSelect,
         viewportProps: { ...props.codeblock?.viewportProps, "aria-label": `${props.lang} code` },
       }}
     />
