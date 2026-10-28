@@ -2,14 +2,15 @@
 
 This private app packs the `@coder/*` engine packages for the public release repository, `coder/docs-engine-dist`.
 It checks each tarball, assembles the release assets, and holds the settings that name the dist repository, the published package list, the asset names and the license.
-The license stays unset until Legal decides it, and the release step refuses to run until both its id and its text are set.
+The license is Coder's proprietary license agreement as Legal approved it: its text is `dist-repo/LICENSE`, byte for byte the `LICENSE` in `coder/docs-engine-dist`, and each release manifest says `SEE LICENSE IN LICENSE`.
+The release step still refuses to run if either is unset.
 
 ## Usage
 
 `node apps/dist-release/src/cli.mjs build --tag v0.0.0 --out dist-out` builds a dry run: it packs every published package and the kit into `dist-out` and writes `SHA256SUMS`.
 `dist-out` must be empty or missing, and `SHA256SUMS` lists exactly the expected assets for the tag.
 A dry run stamps every manifest `UNLICENSED` and replaces each `LICENSE` with a notice that the build is not a release.
-`--release` does the same but stamps the configured license id into each manifest and writes the configured license text as each `LICENSE`, and it refuses to run until both are set.
+`--release` does the same but stamps the configured license id into each manifest and writes the configured license text as each `LICENSE`.
 
 The build deletes each published package's `dist/` in this checkout and rebuilds it without source maps or comments, so a tarball holds only what that build produced; rebuild with maps afterwards if you need them, and don't run it under `pnpm dev`.
 The tests never touch `packages/*/dist`: they pack throwaway workspaces under the system temporary directory.
@@ -32,7 +33,8 @@ A `workspace:`, `catalog:`, `file:`, `link:` or `npm:` specifier, a git or GitHu
 
 ## Dist repository files
 
-`dist-repo/` holds the files that live in `coder/docs-engine-dist` itself: `README.md` and `CODEOWNERS`.
+`dist-repo/` holds the files that live in `coder/docs-engine-dist` itself: `README.md`, `CODEOWNERS` and `LICENSE`.
+When Legal changes the license, change it in both repositories in the same release, so `dist-repo/LICENSE` and the dist repository's `LICENSE` stay identical.
 Agents don't push to that repository, so these are copied there in a pull request (step 6 below).
 
 ## Release runbook
@@ -112,9 +114,10 @@ Step 1 needs an org owner or GitHub App manager.
 
    The workflow reads them as `vars.DIST_APP_ID` and `secrets.DIST_APP_PRIVATE_KEY`.
    Delete the downloaded `.pem` once the secret is set.
-5. Set `LICENSE.spdx` and `LICENSE.text` in `apps/dist-release/src/config.mjs` from Legal's decision, and merge that change to `main`.
-   The release build refuses to run until both are set, and it fails if any tarball's `LICENSE` differs from `LICENSE.text`.
-6. Merge the dist repository files into `coder/docs-engine-dist` in a pull request: `dist-repo/README.md`, `dist-repo/CODEOWNERS`, and a `LICENSE` file holding the same text as `LICENSE.text`.
+5. The license is set: `LICENSE` in `apps/dist-release/src/config.mjs` reads `dist-repo/LICENSE`, the agreement Legal approved, and stamps `SEE LICENSE IN LICENSE` into each manifest.
+   The release build fails if any tarball's `LICENSE` differs from that text.
+6. Merge the dist repository files into `coder/docs-engine-dist` in a pull request: `dist-repo/README.md`, `dist-repo/CODEOWNERS` and `dist-repo/LICENSE`.
+   `LICENSE` is already there and identical.
 7. Protect the `v*` tags on `coder/docs-engine`.
    The workflow runs from the tagged commit, so its own check that the tag is on `main` only guards against mistakes.
    The real boundary is these settings: the `docs-dist` environment from step 4 (only `v*` tags, with Nick as a required reviewer), and two tag rulesets that let only Nick and Ben create `v*` tags and let nobody move or delete them.
