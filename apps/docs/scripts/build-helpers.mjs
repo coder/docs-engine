@@ -214,3 +214,13 @@ async function exists(file) {
     throw error;
   }
 }
+
+/**
+ * The environment for `next build`: one worker per Turbopack loader pool unless the caller chose a width.
+ *
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {NodeJS.ProcessEnv}
+ */
+export function nextBuildEnv(env) {
+  return { TURBO_TASKS_AVAILABLE_PARALLELISM: "1", ...env };
+}
