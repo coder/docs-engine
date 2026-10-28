@@ -31,6 +31,7 @@ import {
   countPages,
   dirSize,
   holdPaths,
+  nextBuildEnv,
   pathsToHold,
   restorePaths,
   unionInto,
@@ -46,8 +47,8 @@ const outDir = path.join(appDir, "out");
 const nextBin = path.join(appDir, "node_modules", ".bin", "next");
 const fumadocsMdxBin = path.join(appDir, "node_modules", ".bin", "fumadocs-mdx");
 
-function run(bin, args, what) {
-  const result = spawnSync(bin, args, { cwd: appDir, env: process.env, stdio: "inherit" });
+function run(bin, args, what, env = process.env) {
+  const result = spawnSync(bin, args, { cwd: appDir, env, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`${what} exited with ${result.status ?? `signal ${result.signal}`}`);
@@ -59,7 +60,7 @@ function run(bin, args, what) {
 // whenever content/ changed in between. Regenerate synchronously first, so a
 // pass's collections are exactly its content.
 const regenerateSource = () => run(fumadocsMdxBin, [], "fumadocs-mdx");
-const runNextBuild = () => run(nextBin, ["build"], "next build");
+const runNextBuild = () => run(nextBin, ["build"], "next build", nextBuildEnv(process.env));
 
 async function isNonEmptyDir(dir) {
   try {
