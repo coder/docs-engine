@@ -186,19 +186,83 @@ export function curlSample(request: ExampleRequest): string {
   }
   if (body?.kind === "binary")
     lines.push(`--data-binary ${shellDoubleQuoted("@".concat(placeholder("file")))}`);
-  return lines.join(" \\\n  ");
+  // shfmt indents a continued line with a tab.
+  return lines.join(" \\\n\t");
 }
 
-const reindent = (text: string, prefix: string): string => text.replace(/\n/g, `\n${prefix}`);
-
-/** The longest line a sample aims for, so it fits the example column without scrolling; a long path alone can exceed it. */
-export const SAMPLE_LINE_TARGET = 64;
+/**
+ * The width each sample's lines are broken to: the formatter's own line width
+ * where it has one (Prettier 80, Black and ruff 88), and the column width the
+ * samples aim for in shell and Go, whose formatters have none. A path too long
+ * to break can exceed it.
+ */
+export const SAMPLE_LINE_WIDTH = { curl: 64, javascript: 80, python: 88, go: 64 } as const;
 
 const width = (line: string): number => line.replace(/\t/g, "    ").length;
 
-/** The one-line form of a statement when it fits the target, else its broken form. */
-const fitOrBreak = (oneLine: string[], broken: string[]): string[] =>
-  oneLine.every((line) => width(line) <= SAMPLE_LINE_TARGET) ? oneLine : broken;
+/** The one-line form of a statement when it fits the width, else its broken form. */
+const fitOrBreak = (limit: number, oneLine: string[], broken: string[]): string[] =>
+  oneLine.every((line) => width(line) <= limit) ? oneLine : broken;
+
+/** A JavaScript string literal as Prettier writes it: double quotes unless the text holds more of them than single quotes. */
+function jsString(text: string): string {
+  const doubles = text.split('"').length - 1;
+  const singles = text.split("'").length - 1;
+  const inner = JSON.stringify(text).slice(1, -1);
+  if (doubles <= singles) return `"${inner}"`;
+  return `'${inner.replace(/\\(.)|(')/gs, (match, escaped?: string) =>
+    escaped === undefined ? "\\'" : escaped === '"' ? '"' : match,
+  )}'`;
+}
+
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+const isEmptyCollection = (value: unknown): boolean =>
+  (Array.isArray(value) && value.length === 0) || isEmptyObject(value);
+
+/**
+ * A JSON value as the JavaScript literal Prettier prints with its defaults: an
+ * object keeps one property per line and drops the quotes a key doesn't need,
+ * and an array of plain values goes on one line when it fits the 80 columns.
+ * `before` and `after` are the text on the value's first and last lines.
+ */
+function jsLiteral(value: unknown, indent: string, before: number, after: number): string {
+  const inner = `${indent}  `;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "[]";
+    const flat =
+      value.every((item) => !isObject(item) && !Array.isArray(item)) ||
+      value.every((item) => isEmptyCollection(item) || (!isObject(item) && !Array.isArray(item)));
+    if (flat) {
+      const oneLine = `[${value.map((item) => jsLiteral(item, inner, 0, 0)).join(", ")}]`;
+      if (before + oneLine.length + after <= SAMPLE_LINE_WIDTH.javascript) return oneLine;
+    }
+    const items = value.map((item) => `${inner}${jsLiteral(item, inner, inner.length, 1)},`);
+    return `[\n${items.join("\n")}\n${indent}]`;
+  }
+  if (isObject(value)) {
+    const entries = Object.entries(value);
+    if (entries.length === 0) return "{}";
+    const items = entries.map(([key, item]) => {
+      const name = IDENTIFIER.test(key) ? key : jsString(key);
+      const head = `${inner}${name}: `;
+      return `${head}${jsLiteral(item, inner, head.length, 1)},`;
+    });
+    return `{\n${items.join("\n")}\n${indent}}`;
+  }
+  if (typeof value === "string") return jsString(value);
+  return JSON.stringify(value) ?? "null";
+}
+
+/** A Python string literal as Black writes it: double quotes, unless single quotes need fewer escapes. */
+function pythonString(text: string): string {
+  const inner = JSON.stringify(text).slice(1, -1);
+  const single = inner.replace(/\\(.)|(')/gs, (match, escaped?: string) =>
+    escaped === undefined ? "\\'" : escaped === '"' ? '"' : match,
+  );
+  const escapes = (body: string) => body.split("\\").length - 1;
+  return escapes(single) < escapes(inner) ? `'${single}'` : `"${inner}"`;
+}
 
 /** Text inside a JavaScript template literal, where a backtick, a backslash or `${` would end or change it. */
 const templateText = (text: string): string => text.replace(/[\\`]|\$\{/g, "\\$&");
@@ -210,7 +274,7 @@ export function javascriptSample(request: ExampleRequest): string {
   if (body?.kind === "form") {
     lines.push(`const form = new FormData();`);
     for (const name of body.fields) {
-      lines.push(`form.append(${JSON.stringify(name)}, ${JSON.stringify(placeholder(name))});`);
+      lines.push(`form.append(${jsString(name)}, ${jsString(placeholder(name))});`);
     }
     lines.push(``);
   }
@@ -219,24 +283,27 @@ export function javascriptSample(request: ExampleRequest): string {
   const url = `\`\${${DEPLOYMENT_URL_ENV}}${templateText(request.url)}\`;`;
   lines.push(
     `const { ${env} } = process.env;`,
-    ...fitOrBreak([`const url = ${url}`], [`const url =`, `  ${url}`]),
+    // Prettier never breaks a template literal, however long.
+    `const url = ${url}`,
     `const response = await fetch(url, {`,
-    `  method: ${JSON.stringify(request.method)},`,
+    `  method: ${jsString(request.method)},`,
   );
   if (request.headers.length > 0) {
     lines.push(`  headers: {`);
     for (const header of request.headers) {
-      const value = "token" in header ? SESSION_TOKEN_ENV : JSON.stringify(header.value);
-      lines.push(`    ${JSON.stringify(header.name)}: ${value},`);
+      const value = "token" in header ? SESSION_TOKEN_ENV : jsString(header.value);
+      const key = IDENTIFIER.test(header.name) ? header.name : jsString(header.name);
+      lines.push(`    ${key}: ${value},`);
     }
     lines.push(`  },`);
   }
   if (body?.kind === "json") {
-    lines.push(`  body: JSON.stringify(${reindent(jsonText(body.value), "  ")}),`);
+    const head = "  body: JSON.stringify(";
+    lines.push(`${head}${jsLiteral(body.value, "  ", head.length, 2)}),`);
   }
   if (body?.kind === "form") lines.push(`  body: form,`);
   if (body?.kind === "binary") {
-    lines.push(`  body: await readFile(${JSON.stringify(placeholder("file"))}),`);
+    lines.push(`  body: await readFile(${jsString(placeholder("file"))}),`);
   }
   lines.push(`});`, `console.log(response.status, await response.text());`);
   return lines.join("\n");
@@ -255,8 +322,9 @@ function pythonLiteral(value: unknown, indent: string): string {
   if (isObject(value)) {
     const entries = Object.entries(value);
     if (entries.length === 0) return "{}";
-    return `{\n${entries.map(([key, item]) => `${inner}${JSON.stringify(key)}: ${pythonLiteral(item, inner)},`).join("\n")}\n${indent}}`;
+    return `{\n${entries.map(([key, item]) => `${inner}${pythonString(key)}: ${pythonLiteral(item, inner)},`).join("\n")}\n${indent}}`;
   }
+  if (typeof value === "string") return pythonString(value);
   return JSON.stringify(value);
 }
 
@@ -266,20 +334,25 @@ export function pythonSample(request: ExampleRequest): string {
   const { body } = request;
   const call = PYTHON_METHODS.has(request.method)
     ? `requests.${request.method.toLowerCase()}(`
-    : `requests.request(\n    ${JSON.stringify(request.method)},`;
+    : `requests.request(\n    ${pythonString(request.method)},`;
   const lines = [
     `import os`,
     ``,
     `import requests`,
     ``,
     ...fitOrBreak(
-      [`url = os.environ["${DEPLOYMENT_URL_ENV}"] + ${JSON.stringify(request.url)}`],
-      [
-        `url = (`,
-        `    os.environ["${DEPLOYMENT_URL_ENV}"]`,
-        `    + ${JSON.stringify(request.url)}`,
-        `)`,
-      ],
+      SAMPLE_LINE_WIDTH.python,
+      [`url = os.environ["${DEPLOYMENT_URL_ENV}"] + ${pythonString(request.url)}`],
+      fitOrBreak(
+        SAMPLE_LINE_WIDTH.python,
+        [`url = (`, `    os.environ["${DEPLOYMENT_URL_ENV}"] + ${pythonString(request.url)}`, `)`],
+        [
+          `url = (`,
+          `    os.environ["${DEPLOYMENT_URL_ENV}"]`,
+          `    + ${pythonString(request.url)}`,
+          `)`,
+        ],
+      ),
     ),
     ...(request.headers.some((header) => "token" in header)
       ? [`token = os.environ["${SESSION_TOKEN_ENV}"]`]
@@ -295,8 +368,8 @@ export function pythonSample(request: ExampleRequest): string {
   if (headers.length > 0) {
     lines.push(`    headers={`);
     for (const header of headers) {
-      const value = "token" in header ? "token" : JSON.stringify(header.value);
-      lines.push(`        ${JSON.stringify(header.name)}: ${value},`);
+      const value = "token" in header ? "token" : pythonString(header.value);
+      lines.push(`        ${pythonString(header.name)}: ${value},`);
     }
     lines.push(`    },`);
   }
@@ -304,12 +377,12 @@ export function pythonSample(request: ExampleRequest): string {
   if (body?.kind === "form") {
     lines.push(`    files={`);
     for (const name of body.fields) {
-      lines.push(`        ${JSON.stringify(name)}: (None, ${JSON.stringify(placeholder(name))}),`);
+      lines.push(`        ${pythonString(name)}: (None, ${pythonString(placeholder(name))}),`);
     }
     lines.push(`    },`);
   }
   if (body?.kind === "binary") {
-    lines.push(`    data=open(${JSON.stringify(placeholder("file"))}, "rb"),`);
+    lines.push(`    data=open(${pythonString(placeholder("file"))}, "rb"),`);
   }
   lines.push(`)`, `print(response.status_code, response.text)`);
   return lines.join("\n");
@@ -381,6 +454,7 @@ export function goSample(request: ExampleRequest): string {
     `func main() {`,
     ...setup,
     ...fitOrBreak(
+      SAMPLE_LINE_WIDTH.go,
       [`\turl := os.Getenv("${DEPLOYMENT_URL_ENV}") + ${JSON.stringify(request.url)}`],
       [`\turl := os.Getenv("${DEPLOYMENT_URL_ENV}") +`, `\t\t${JSON.stringify(request.url)}`],
     ),

@@ -23,6 +23,10 @@
     "./openapi": {
       "types": "./dist/openapi/index.d.ts",
       "default": "./dist/openapi/index.js"
+    },
+    "./openapi/code-samples": {
+      "types": "./dist/openapi/code-samples.d.ts",
+      "default": "./dist/openapi/code-samples.js"
     }
   },
   "files": [

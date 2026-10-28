@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { SAMPLE_LINE_TARGET, codeSamples, withCodeSamples } from "./code-samples.js";
+import { SAMPLE_LINE_WIDTH, codeSamples, withCodeSamples } from "./code-samples.js";
 
 const document = {
   openapi: "3.0.3",
@@ -146,8 +146,8 @@ test("curl: path params stay placeholders and only required query params are add
     sample(document, "/api/v2/users/{user}", "get", "curl"),
     [
       `curl -X GET \\`,
-      `  "$CODER_URL/api/v2/users/{user}?limit={limit}" \\`,
-      `  -H "Coder-Session-Token: $CODER_SESSION_TOKEN"`,
+      `\t"$CODER_URL/api/v2/users/{user}?limit={limit}" \\`,
+      `\t-H "Coder-Session-Token: $CODER_SESSION_TOKEN"`,
     ].join("\n"),
   );
 });
@@ -157,10 +157,10 @@ test("curl: a JSON body is a sample of the schema's required fields", () => {
     sample(document, "/api/v2/users", "post", "curl"),
     [
       `curl -X POST \\`,
-      `  "$CODER_URL/api/v2/users" \\`,
-      `  -H "Coder-Session-Token: $CODER_SESSION_TOKEN" \\`,
-      `  -H "Content-Type: application/json" \\`,
-      `  -d '{`,
+      `\t"$CODER_URL/api/v2/users" \\`,
+      `\t-H "Coder-Session-Token: $CODER_SESSION_TOKEN" \\`,
+      `\t-H "Content-Type: application/json" \\`,
+      `\t-d '{`,
       `  "email": "user@example.com",`,
       `  "username": "string"`,
       `}'`,
@@ -171,7 +171,7 @@ test("curl: a JSON body is a sample of the schema's required fields", () => {
 test("curl: an operation without security sends no token", () => {
   assert.equal(
     sample(document, "/api/v2/buildinfo", "get", "curl"),
-    [`curl -X GET \\`, `  "$CODER_URL/api/v2/buildinfo"`].join("\n"),
+    [`curl -X GET \\`, `\t"$CODER_URL/api/v2/buildinfo"`].join("\n"),
   );
 });
 
@@ -180,8 +180,8 @@ test("curl: another auth scheme gets a placeholder, never the session token", ()
     sample(document, "/scim/v2/Users", "get", "curl"),
     [
       `curl -X GET \\`,
-      `  "$CODER_URL/scim/v2/Users" \\`,
-      `  -H "Authorization: {Authorization}"`,
+      `\t"$CODER_URL/scim/v2/Users" \\`,
+      `\t-H "Authorization: {Authorization}"`,
     ].join("\n"),
   );
 });
@@ -256,10 +256,10 @@ test("curl: a Content-Type header parameter replaces the declared media type", (
     sample(upload, "/api/v2/files", "post", "curl"),
     [
       `curl -X POST \\`,
-      `  "$CODER_URL/api/v2/files" \\`,
-      `  -H "Coder-Session-Token: $CODER_SESSION_TOKEN" \\`,
-      `  -H "Content-Type: {Content-Type}" \\`,
-      `  --data-binary "@{file}"`,
+      `\t"$CODER_URL/api/v2/files" \\`,
+      `\t-H "Coder-Session-Token: $CODER_SESSION_TOKEN" \\`,
+      `\t-H "Content-Type: {Content-Type}" \\`,
+      `\t--data-binary "@{file}"`,
     ].join("\n"),
   );
 });
@@ -289,7 +289,7 @@ const form = {
 test("curl: a multipart body sends its required fields", () => {
   assert.equal(
     sample(form, "/api/v2/form", "post", "curl"),
-    [`curl -X POST \\`, `  "$CODER_URL/api/v2/form" \\`, `  -F "name={name}"`].join("\n"),
+    [`curl -X POST \\`, `\t"$CODER_URL/api/v2/form" \\`, `\t-F "name={name}"`].join("\n"),
   );
 });
 
@@ -306,8 +306,8 @@ test("JavaScript: fetch with the URL and token from the environment", () => {
       `    "Content-Type": "application/json",`,
       `  },`,
       `  body: JSON.stringify({`,
-      `    "email": "user@example.com",`,
-      `    "username": "string"`,
+      `    email: "user@example.com",`,
+      `    username: "string",`,
       `  }),`,
       `});`,
       `console.log(response.status, await response.text());`,
@@ -381,10 +381,7 @@ test("Python: no auth and no body", () => {
   assert.equal(
     sample(document, "/api/v2/users/{user}", "get", "python").split("\n").slice(4).join("\n"),
     [
-      `url = (`,
-      `    os.environ["CODER_URL"]`,
-      `    + "/api/v2/users/{user}?limit={limit}"`,
-      `)`,
+      `url = os.environ["CODER_URL"] + "/api/v2/users/{user}?limit={limit}"`,
       `token = os.environ["CODER_SESSION_TOKEN"]`,
       `response = requests.get(`,
       `    url,`,
@@ -441,7 +438,7 @@ test("Python: a body is a Python literal with True, False, None and escaped stri
         `        \\],`,
         `        "e": \\{\\},`,
         `        "f": \\[\\],`,
-        `        "note": "it's \\\\"q\\\\" \`tick\` \\$HOME \\$\\{x\\} \\\\\\\\ back\\\\nline",`,
+        `        "note": 'it\\\\'s "q" \`tick\` \\$HOME \\$\\{x\\} \\\\\\\\ back\\\\nline',`,
         `    \\},`,
       ].join("\n"),
     ),
@@ -543,7 +540,14 @@ const long = {
   },
 };
 
-test(`sample lines stay within ${SAMPLE_LINE_TARGET} characters, except a path too long to break`, () => {
+const WIDTH_BY_LABEL: Record<string, number> = {
+  cURL: SAMPLE_LINE_WIDTH.curl,
+  JavaScript: SAMPLE_LINE_WIDTH.javascript,
+  Python: SAMPLE_LINE_WIDTH.python,
+  Go: SAMPLE_LINE_WIDTH.go,
+};
+
+test("sample lines stay within each language's width, except a path too long to break", () => {
   const operations: [string, string][] = [
     ["/api/v2/users/{user}", "get"],
     ["/api/v2/users", "post"],
@@ -556,20 +560,104 @@ test(`sample lines stay within ${SAMPLE_LINE_TARGET} characters, except a path t
       for (const line of source.split("\n")) {
         const width = line.replace(/\t/g, "    ").length;
         if (line.includes(path)) continue;
-        assert.ok(width <= SAMPLE_LINE_TARGET, `${label} ${method} ${path}: ${width}: ${line}`);
+        const limit = WIDTH_BY_LABEL[label] ?? 0;
+        assert.ok(width <= limit, `${label} ${method} ${path}: ${width} > ${limit}: ${line}`);
       }
     }
   }
 });
 
-test("a URL that would not fit on one line is split before the path in every language", async () => {
+test("a long URL is split where each language's formatter splits it", async () => {
   const [shell, js, python, go] = codeSamples(long, longPath, "post").map((s) => s.source);
-  assert.ok(shell?.includes(` -X POST \\\n  "$CODER_URL${longPath}" \\`));
-  assert.ok(js?.includes(`const url =\n  \`\${CODER_URL}${longPath}\`;`));
+  assert.ok(shell?.includes(` -X POST \\\n\t"$CODER_URL${longPath}" \\`));
+  // Prettier never breaks a template literal.
+  assert.ok(js?.includes(`const url = \`\${CODER_URL}${longPath}\`;`));
   assert.ok(python?.includes(`url = (\n    os.environ["CODER_URL"]\n    + "${longPath}"\n)`));
   assert.ok(go?.includes(`\turl := os.Getenv("CODER_URL") +\n\t\t"${longPath}"`));
   const call = await fetchCall(js ?? "");
   assert.equal(call.url, `https://coder.test${longPath}`);
+});
+
+test("Python: a URL that fits Black's 88 columns inside parentheses stays on one line there", () => {
+  const path = "/api/v2/workspaceagents/{workspaceagent}/listening-ports";
+  const doc = {
+    ...document,
+    paths: { [path]: { get: { responses: { "200": { description: "OK" } } } } },
+  };
+  assert.ok(
+    sample(doc, path, "get", "python").includes(
+      `url = (\n    os.environ["CODER_URL"] + "${path}"\n)`,
+    ),
+  );
+});
+
+const bodyOf = (example: unknown) => ({
+  ...document,
+  paths: {
+    "/api/v2/users": {
+      post: {
+        requestBody: { content: { "application/json": { example } } },
+        responses: { "201": { description: "Created" } },
+      },
+    },
+  },
+});
+
+test("JavaScript: the body is the literal Prettier prints, with keys unquoted where they can be", () => {
+  const source = sample(
+    bodyOf({
+      "a-b": 1,
+      list: ["x", "y"],
+      objs: [{ id: "string", type: "*" }],
+      quoted: 'it\'s "q"',
+      plain: "it's",
+      e: {},
+      f: [],
+    }),
+    "/api/v2/users",
+    "post",
+    "javascript",
+  );
+  assert.ok(
+    source.includes(
+      [
+        `  body: JSON.stringify({`,
+        `    "a-b": 1,`,
+        `    list: ["x", "y"],`,
+        `    objs: [`,
+        `      {`,
+        `        id: "string",`,
+        `        type: "*",`,
+        `      },`,
+        `    ],`,
+        `    quoted: 'it\\'s "q"',`,
+        `    plain: "it's",`,
+        `    e: {},`,
+        `    f: [],`,
+        `  }),`,
+      ].join("\n"),
+    ),
+    source,
+  );
+});
+
+test("JavaScript: an array too long for one line puts one value per line", () => {
+  const items = Array.from({ length: 8 }, (_, index) => `value-number-${index}`);
+  const source = sample(bodyOf({ items }), "/api/v2/users", "post", "javascript");
+  assert.ok(source.includes(`    items: [\n      "value-number-0",\n`), source);
+  assert.ok(source.includes(`      "value-number-7",\n    ],`), source);
+});
+
+test("Python: a string takes single quotes only when that needs fewer escapes, as Black does", () => {
+  const source = sample(
+    bodyOf({ a: 'it\'s "q"', b: "it's", c: 'say "hi"' }),
+    "/api/v2/users",
+    "post",
+    "python",
+  );
+  assert.ok(source.includes(`        "a": 'it\\'s "q"',`), source);
+  assert.ok(source.includes(`        "b": "it's",`), source);
+  assert.ok(source.includes(`        "c": 'say "hi"',`), source);
 });
 
 test("JavaScript: a path with template-literal syntax in it reaches fetch as written", async () => {

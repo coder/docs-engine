@@ -860,3 +860,8 @@ samp {
 .coder-sample-tabs > [role="tabpanel"] > figure > [role="region"] {
   min-height: 0;
 }
+
+/* gofmt and shfmt indent with tabs; four columns keeps the samples within the example column. */
+.coder-sample-tabs pre {
+  tab-size: 4;
+}
