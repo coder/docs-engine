@@ -46,7 +46,8 @@
           }
         ],
         "responses": {
-          "201": { "description": "Created", "schema": { "$ref": "#/definitions/codersdk.User" } }
+          "201": { "description": "Created", "schema": { "$ref": "#/definitions/codersdk.User" } },
+          "409": { "description": "A user with that username or email already exists" }
         }
       }
     },

@@ -7,7 +7,7 @@ import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/gene
 import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
 import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock.core";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { SamplesNote } from "./samples-note.js";
 import { repairStoredServer } from "./stored-server.js";
 
@@ -40,14 +40,8 @@ const shikiOptions = {
   themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
 } as const;
 
-// The playground's language select (fumadocs-openapi 12.5.4 ExampleSelect) is a combobox with no accessible name.
-function nameLanguageSelect(figure: HTMLElement | null) {
-  for (const select of figure?.querySelectorAll('[role="combobox"]:not([aria-label])') ?? [])
-    select.setAttribute("aria-label", "Sample language");
-}
-
 // fumadocs-openapi's default code block leaves its scroll region unnamed, so every block on a page is the same landmark.
-function CodeBlock(props: CodeBlockProps) {
+function CodeBlock({ name, ...props }: CodeBlockProps & { name?: string }) {
   return (
     <DynamicCodeBlock
       highlighter={() => shiki.getOrInit()}
@@ -55,12 +49,50 @@ function CodeBlock(props: CodeBlockProps) {
       {...props}
       codeblock={{
         ...props.codeblock,
-        ref: nameLanguageSelect,
-        viewportProps: { ...props.codeblock?.viewportProps, "aria-label": `${props.lang} code` },
+        viewportProps: {
+          ...props.codeblock?.viewportProps,
+          "aria-label": name ?? `${props.lang} code`,
+        },
       }}
     />
   );
 }
+
+// fumadocs-openapi 12.5.4's example and status selects (ui/operation/usage-tabs.js) have no accessible name.
+function NamedSelects({
+  name,
+  children,
+}: {
+  name: (select: Element, root: Element) => string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const label = () => {
+      for (const select of root.querySelectorAll('[role="combobox"]:not([aria-label])'))
+        select.setAttribute("aria-label", name(select, root));
+    };
+    label();
+    const observer = new MutationObserver(label);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [name]);
+  return (
+    <div ref={ref} className="contents">
+      {children}
+    </div>
+  );
+}
+
+const requestExample = () => "Request example";
+
+// The status select sits in the response card's header; an example select, below it.
+const responseSelect = (select: Element, root: Element) =>
+  root.firstElementChild?.firstElementChild?.contains(select)
+    ? "Response status"
+    : "Response example";
 
 // One tab per language, where fumadocs-openapi's default is a select in the code block's header.
 // The samples are the server-built text as is, never run through fumadocs-openapi's generators, which resolve the reader's stored server URL.
@@ -86,7 +118,7 @@ function SampleTabs() {
     >
       {samples.map((sample) => (
         <Tab key={sample.id} value={sample.label}>
-          <CodeBlock lang={sample.lang} code={sample.source} />
+          <CodeBlock lang={sample.lang} code={sample.source} name={`${sample.label} sample`} />
         </Tab>
       ))}
     </Tabs>
@@ -126,10 +158,10 @@ const OpenApiPage = createOpenAPIPageBase({
     ),
     renderAPIExampleLayout: ({ selector, usageTabs, responseTabs }) => (
       <div className="flex min-h-0 flex-col prose-no-margin">
-        {selector}
+        <NamedSelects name={requestExample}>{selector}</NamedSelects>
         <SamplesNote />
         {usageTabs}
-        {responseTabs}
+        <NamedSelects name={responseSelect}>{responseTabs}</NamedSelects>
       </div>
     ),
   },

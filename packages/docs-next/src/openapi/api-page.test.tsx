@@ -30,7 +30,11 @@ const document_ = withCodeSamples(
   "get",
 );
 
-async function renderPage(): Promise<{ container: HTMLElement; unmount: () => Promise<void> }> {
+async function renderPage(
+  bundled: Record<string, unknown> = document_,
+  path = "/api/v2/buildinfo",
+  method: "get" | "post" = "get",
+): Promise<{ container: HTMLElement; unmount: () => Promise<void> }> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -44,8 +48,8 @@ async function renderPage(): Promise<{ container: HTMLElement; unmount: () => Pr
         <ApiPage
           document="coder"
           showTitle={false}
-          operations={[{ path: "/api/v2/buildinfo", method: "get" }]}
-          payload={{ bundled: document_ as Document }}
+          operations={[{ path, method }]}
+          payload={{ bundled: bundled as Document }}
         />
       </FrameworkProvider>,
     ),
@@ -87,3 +91,55 @@ for (const [label, deployment] of [
     }
   });
 }
+
+const json = (examples: Record<string, unknown>) => ({
+  "application/json": {
+    examples: Object.fromEntries(
+      Object.entries(examples).map(([name, value]) => [name, { summary: name, value }]),
+    ),
+  },
+});
+
+const choices = withCodeSamples(
+  {
+    openapi: "3.0.3",
+    info: { title: "Coder API", version: "2.0" },
+    paths: {
+      "/api/v2/templates": {
+        post: {
+          summary: "Create template",
+          requestBody: {
+            content: json({ Minimal: { name: "a" }, Full: { name: "a", icon: "b" } }),
+          },
+          responses: {
+            "201": { description: "Created", content: json({ New: { id: 1 }, Copied: { id: 2 } }) },
+            "409": { description: "Conflict", content: json({ Taken: { message: "taken" } }) },
+          },
+        },
+      },
+    },
+    components: {},
+  },
+  "/api/v2/templates",
+  "post",
+);
+
+test("every select in the example column has a name, and each code region is named by its tab", async () => {
+  const { container, unmount } = await renderPage(choices, "/api/v2/templates", "post");
+  try {
+    const selects = [...container.querySelectorAll('[role="combobox"]')];
+    assert.ok(selects.length >= 3, `${selects.length} selects`);
+    assert.deepEqual(
+      selects.map((select) => select.getAttribute("aria-label")),
+      ["Request example", "Response status", "Response example"],
+    );
+    const regions = [...container.querySelectorAll('.coder-sample-tabs [role="region"]')];
+    assert.deepEqual(
+      regions.map((region) => region.getAttribute("aria-label")),
+      ["cURL sample", "JavaScript sample", "Python sample", "Go sample"].slice(0, regions.length),
+    );
+    assert.ok(regions.length > 0);
+  } finally {
+    await unmount();
+  }
+});
