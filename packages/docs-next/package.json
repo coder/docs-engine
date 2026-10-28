@@ -48,7 +48,7 @@
     "fumadocs-openapi": "12.5.4",
     "fumadocs-ui": "catalog:",
     "lucide-react": "1.46.0",
-    "shiki": "4.4.3"
+    "shiki": "4.5.0"
   },
   "peerDependencies": {
     "next": ">=16",
