@@ -65,7 +65,7 @@ try {
     workspaceLockfile: path.join(repoRoot, "pnpm-lock.yaml"),
   });
   await smokeTestKit({ kitDir, assetsDir: outDir, version });
-  console.log(`packed ${path.basename(await packKit({ workDir, version, outDir }))}`);
+  console.log(`packed ${path.basename(await packKit({ workDir, version, license, outDir }))}`);
 } finally {
   await rm(workDir, { recursive: true, force: true });
 }
