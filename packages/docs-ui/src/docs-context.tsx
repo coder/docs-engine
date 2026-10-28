@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  type DocsRenderContext,
-  FAIL_CLOSED_DOCS_RENDER_CONTEXT,
-  parseDocsRenderContext,
-} from "@coder/docs-config";
+import { type DocsRenderContext, FAIL_CLOSED_DOCS_RENDER_CONTEXT } from "@coder/docs-config/client";
 import {
   type ReactNode,
   createContext,
@@ -65,6 +61,8 @@ async function fetchWithRetry(source: {
       lastError = error;
       continue;
     }
+    // Loaded on first use so zod stays out of the pages that never fetch a context.
+    const { parseDocsRenderContext } = await import("@coder/docs-config");
     return parseDocsRenderContext(raw);
   }
   throw lastError;

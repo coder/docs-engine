@@ -3,7 +3,7 @@ import test from "node:test";
 import { renderToFragment } from "../test/dom.js";
 import { PageHeader } from "./page-header.js";
 
-const MARKDOWN_URL = "/beta-docs/@2.36/admin/users.md";
+const MARKDOWN_URL = "/beta-docs/v2.36/admin/users.md";
 
 test("the description and the actions share one row that can wrap", () => {
   const root = renderToFragment(

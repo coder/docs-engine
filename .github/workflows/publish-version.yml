@@ -1,13 +1,22 @@
 # Publish one coder/coder ref (main, release/X.Y, or vX.Y.Z) into the private
 # Blob archive under versions/<id>/<sha>/ and point the manifest at it.
+# The content repository is fixed to coder/coder; the workflow takes no input
+# to change it, so a dispatch naming another repository is rejected.
+#
+# A run publishes to one site from the table in
+# apps/docs/scripts/publish/sites.mjs: the `site` input when given, else the
+# DOCS_PUBLISH_SITE repository variable, else `beta`. The table holds each
+# site's base path, public URL, router URL, analytics flag and the GitHub
+# environment that holds its write secrets.
 #
 # Two jobs, split so the job that compiles untrusted content never holds a
 # write-scoped secret, behind a secret-free gate:
 #
-#   check   — reads the site's public /versions.json and skips the whole run
-#             when a tag is already listed there and `force` is off, before
-#             anything is built. Fails open; `publish`'s own manifest check
-#             stays the authoritative guard.
+#   check   — chooses the site, then reads its router's public
+#             /versions.json and skips the whole run when a tag is already
+#             listed there and `force` is off, before anything is built.
+#             Fails open; `publish`'s own manifest check stays the
+#             authoritative guard.
 #   build   — no secrets but the optional engine read token. Compiles the
 #             engine's workspace packages from the engine-only checkout and
 #             uploads their dist/ as one artifact, with a digest of it
@@ -24,7 +33,7 @@
 #             engine-only checkout and accepts the packages artifact only
 #             when it hashes to the digest recorded before the content
 #             checkout.
-#   publish — needs: build, bound to the docs-publish environment. Checks
+#   publish — needs: build, bound to the site's environment. Checks
 #             out the engine only, never the content, restores the packages
 #             artifact in place of compiling packages/* a second time (and
 #             refuses it unless its digest matches `build`'s recorded one),
@@ -49,8 +58,8 @@
 # dispatched was assigned a runner that never connected to GitHub, so it is
 # not the default until that is fixed on Depot's side.
 #
-# The same concurrency group cancels an older run of the same ref when a
-# newer push arrives; if that lands between the manifest write and the
+# The same concurrency group cancels an older run of the same ref to the same
+# site when a newer push arrives; if that lands between the manifest write and the
 # mirror or cleanup steps, /versions.json stays stale until the next publish
 # of any ref and the orphaned prefix waits for the next cleanup. Both are
 # self-healing and neither is reachable by readers before the manifest write.
@@ -58,32 +67,25 @@
 # Deployment preconditions (Task 9's runbook owns these; noted here so
 # neither is lost before then):
 #   - DOCS_ENGINE_READ_TOKEN, if set, must be an ordinary repository
-#     secret, not one scoped to the docs-publish environment: `build` has
-#     no `environment:` and could not read an environment-scoped secret
-#     (see its engine-checkout step below).
-#   - vars.DOCS_BASE_PATH must likewise be a repository variable, not a
-#     docs-publish environment variable, for the same reason. Be precise
-#     about what that buys, because two different mistakes are possible
-#     here and only one of them is caught:
-#       * Scoped to the environment instead of the repository, the two
-#         jobs disagree — `build` lays the archive out under "" while
-#         `publish` reads back under /beta-docs — and `verify.mjs` fails
-#         loudly against the wrong prefix. No bad publish, just a
-#         confusing one.
-#       * Set consistently wrong (or, most likely, never set at all) both
-#         jobs agree, the archive is internally coherent, `verify.mjs`
-#         passes, and the manifest write goes through — after which every
-#         request 404s, because the router resolves paths under its own
-#         separately configured ROUTER_BASE_PATH. Nothing in this workflow
-#         compares the two values. The `Validate inputs` step below refuses
-#         an empty DOCS_BASE_PATH, which covers the unset case; a non-empty
-#         value that disagrees with the router is caught only by looking at
-#         the site (see the runbook's cutover checklist).
+#     secret, not one scoped to a site's environment: `build` has no
+#     `environment:` and could not read an environment-scoped secret (see
+#     its engine-checkout step below).
+#   - The base path, site URL and analytics flag come from the site table
+#     through `check`'s outputs, never from a variable, so `build` (which
+#     has no environment) and `publish` (which binds one) cannot disagree.
+#     sites.test.mjs checks that every site URL and router URL ends with its
+#     base path, and the step after the package build checks the site URL
+#     against the base path again. A base path that disagrees with the
+#     router's own ROUTER_BASE_PATH is still caught only by the smoke check
+#     after the manifest write.
+#   - DOCS_SMOKE_URL, when set, is a variable of the site's environment
+#     naming its router host, for a site coder.com does not serve yet. The
+#     smoke step refuses it unless its path is the site's base path.
 #   - No write-scoped secret may be readable by `build`. Enforced, not just
 #     documented: its first step below fails the run if any of the three is
 #     visible there (see that step for why).
 name: publish-version
-run-name: Publish ${{ inputs.ref }}
+run-name: Publish ${{ inputs.ref }} (${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }})
 
 on:
   workflow_call:
@@ -92,10 +94,6 @@ on:
         description: main, release/X.Y, or vX.Y.Z
         type: string
         required: true
-      content_repository:
-        description: The repository holding docs/, as owner/name
-        type: string
-        default: coder/coder
       runner:
         description: runs-on label for the build job; needs 16 GB of memory
         type: string
@@ -108,6 +106,10 @@ on:
         description: New Next build id and a full upload, so every open tab reloads on its next click
         type: boolean
         default: false
+      site:
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        type: string
+        default: ""
     outputs:
       deployment:
         value: ${{ jobs.publish.outputs.deployment }}
@@ -121,10 +123,6 @@ on:
         description: main, release/X.Y, or vX.Y.Z
         type: string
         required: true
-      content_repository:
-        description: The repository holding docs/, as owner/name
-        type: string
-        default: coder/coder
       runner:
         description: runs-on label for the build job; needs 16 GB of memory
         type: string
@@ -137,12 +135,23 @@ on:
         description: New Next build id and a full upload, so every open tab reloads on its next click
         type: boolean
         default: false
+      site:
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
+# The content repository is fixed, not an input: whoever can start this
+# workflow chooses a ref of coder/coder, never a different repository.
+env:
+  CONTENT_REPOSITORY: coder/coder
+
+# Per site and ref; the same expression as run-name, which the reconciler's
+# in-flight check reads.
 concurrency:
-  group: publish-${{ inputs.content_repository }}-${{ inputs.ref }}
+  group: publish-${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -154,6 +163,12 @@ jobs:
       contents: read
     outputs:
       skipped: ${{ steps.published.outputs.skipped }}
+      site: ${{ steps.site.outputs.site }}
+      base_path: ${{ steps.site.outputs.base_path }}
+      site_url: ${{ steps.site.outputs.site_url }}
+      router_url: ${{ steps.site.outputs.router_url }}
+      environment: ${{ steps.site.outputs.environment }}
+      analytics: ${{ steps.site.outputs.analytics }}
     steps:
       - name: Check out the publish scripts at the pinned workflow commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -166,20 +181,31 @@ jobs:
           sparse-checkout: apps/docs/scripts/publish
           sparse-checkout-cone-mode: true
 
+      - name: Choose the site
+        # Refuses an unknown site rather than falling back to another one.
+        id: site
+        working-directory: engine/apps/docs
+        env:
+          SITE_INPUT: ${{ inputs.site }}
+          DOCS_PUBLISH_SITE: ${{ vars.DOCS_PUBLISH_SITE }}
+        run: node scripts/publish/sites.mjs
+
       - name: Stop before building if this tag is already published
         id: published
         working-directory: engine/apps/docs
         env:
           REF: ${{ inputs.ref }}
           FORCE: ${{ inputs.force }}
-          DOCS_SITE_URL: https://coder.com/beta-docs
+          ROUTER_URL: ${{ steps.site.outputs.router_url }}
         run: node scripts/publish/published.mjs
 
   build:
     name: build ${{ inputs.ref }}
     needs: check
     if: needs.check.outputs.skipped != 'true'
-    runs-on: ${{ inputs.runner }}
+    # An unlisted runner label falls back to ubuntu-latest, and the Validate
+    # inputs step then fails the run.
+    runs-on: ${{ contains(fromJSON('["ubuntu-latest","depot-ubuntu-22.04-4"]'), inputs.runner) && inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -189,14 +215,16 @@ jobs:
       id: ${{ steps.plan.outputs.id }}
       root: ${{ steps.plan.outputs.root }}
       dist_digest: ${{ steps.packages.outputs.dist_digest }}
+    # Non-secret values from the site table, through `check`'s outputs.
     env:
-      DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
+      DOCS_BASE_PATH: ${{ needs.check.outputs.base_path }}
+      DOCS_SITE_URL: ${{ needs.check.outputs.site_url }}
     steps:
       - name: Refuse to run holding a write-scoped secret
         # The whole security argument for the two-job split is that the job
         # compiling untrusted coder/coder content cannot reach an archive or
         # manifest write token, and that rests entirely on those three being
-        # scoped to the docs-publish environment, which only `publish` binds.
+        # scoped to the site's environment, which only `publish` binds.
         # `secrets: inherit` in the calling workflows makes the scoping
         # load-bearing rather than incidental: an operator who reaches for the
         # obvious fix to a "token must be set" failure and adds one as a
@@ -214,7 +242,7 @@ jobs:
             if [[ -n "${!name:-}" ]]; then leaked+=("$name"); fi
           done
           if [[ ${#leaked[@]} -gt 0 ]]; then
-            echo "write token visible to the build job; it must be scoped to the docs-publish environment, not the repository: ${leaked[*]}" >&2
+            echo "write token visible to the build job; it must be scoped to the site's environment (docs-publish or docs-publish-docs), not the repository: ${leaked[*]}" >&2
             exit 1
           fi
           echo "no write-scoped secret is readable here"
@@ -223,20 +251,15 @@ jobs:
         shell: bash
         env:
           REF: ${{ inputs.ref }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           RUNNER: ${{ inputs.runner }}
         run: |
           set -euo pipefail
           # An empty base path is never intended in this deployment: it would
           # produce a self-consistent archive at the root that verifies green
-          # and then 404s behind the router's own base path. See the header
-          # above and apps/docs/README.md, "GitHub environment docs-publish".
-          [[ -n "${DOCS_BASE_PATH:-}" ]] || { echo "vars.DOCS_BASE_PATH is empty; set it as a repository variable (see apps/docs/README.md, \"GitHub environment docs-publish\")" >&2; exit 1; }
+          # and then 404s behind the router's own base path.
+          [[ -n "${DOCS_BASE_PATH:-}" ]] || { echo "the check job chose no base path; see its \"Choose the site\" step" >&2; exit 1; }
+          [[ -n "${DOCS_SITE_URL:-}" ]] || { echo "the check job chose no site URL; see its \"Choose the site\" step" >&2; exit 1; }
           [[ "$REF" == main || "$REF" =~ ^release/[0-9]+\.[0-9]+$ || "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ref must be main, release/X.Y, or vX.Y.Z" >&2; exit 1; }
-          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
-          case "${CONTENT_REPOSITORY#*/}" in
-            .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
-          esac
           case "$RUNNER" in
             ubuntu-latest|depot-ubuntu-22.04-4) ;;
             *) echo "runner must be ubuntu-latest or depot-ubuntu-22.04-4" >&2; exit 1;;
@@ -247,7 +270,6 @@ jobs:
         shell: bash
         env:
           REF: ${{ inputs.ref }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
         run: |
           set -euo pipefail
           if [[ "$REF" == v* ]]; then full="refs/tags/$REF"; else full="refs/heads/$REF"; fi
@@ -278,7 +300,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: 22.23.4
 
       - name: Install dependencies
         working-directory: engine
@@ -309,6 +331,10 @@ jobs:
           echo "dist_digest=$digest" >> "$GITHUB_OUTPUT"
           echo "packages/*/dist digest $digest"
 
+      - name: Check the site URL agrees with the base path
+        working-directory: engine/apps/docs
+        run: pnpm run --silent publish:site-config
+
       - name: Upload the built packages as a workflow artifact
         # Uploaded before the content checkout, so the bytes are the ones the
         # step above hashed; `publish` checks that anyway. Same retention as
@@ -334,65 +360,48 @@ jobs:
           node -e 'const p=require(process.argv[1]); for (const k of ["kind","id","root"]) console.log(`${k}=${p[k]}`)' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/plan.json"
 
+      - name: Fetch the release schedule
+        # Before any content is on disk: this is the only step that holds the
+        # job's token, and the build reads the result from a file.
+        working-directory: engine/apps/docs
+        env:
+          DOCS_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pnpm run --silent publish:release-schedule -- --out "$RUNNER_TEMP/release-schedule.json"
+
       - name: Check out the content tree at the resolved commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: ${{ inputs.content_repository }}
+          repository: ${{ env.CONTENT_REPOSITORY }}
           ref: ${{ steps.resolve.outputs.sha }}
           path: content
           sparse-checkout: docs
           sparse-checkout-cone-mode: true
+          # Full history, without blobs: the sitemap dates pages from git log.
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
-
-      - name: Restore this version's Turbopack cache
-        # `next build` keeps Turbopack's persistent cache under .next/cache,
-        # and build-versions.mjs keeps that directory across a single-version
-        # build (only there: a multi-pass build still starts each pass cold).
-        # Safe to restore because: the cache is written and read by this same
-        # job, in this same repository, for this same version id — the key
-        # carries the version id, the content commit, and the engine commit,
-        # and the only fallback is an earlier cache of the SAME version id
-        # (`next-<id>-`, where the trailing dash keeps `2.3-` from matching
-        # `2.37-`), so no version ever builds on another version's cache and
-        # a frozen tag can never pick up a line's. A cache poisoned by
-        # untrusted content could therefore only affect later builds of the
-        # version that content already authors, which is the design (see
-        # apps/docs/README.md, "What read-back verification proves"). No
-        # write-scoped secret is involved: the cache API uses the job's own
-        # runtime token. An exact key hit means this commit was built before
-        # and nothing is saved again; a fallback hit saves under the new key.
-        # Tags skip it: a tag is built once, so a cache saved for it would
-        # never be read, and a backfill of hundreds of tags would evict the
-        # caches main and the lines do reuse (the repository shares a 10 GB
-        # cache budget, LRU-evicted).
-        if: steps.plan.outputs.kind != 'tag'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: engine/apps/docs/.next/cache
-          key: next-${{ steps.plan.outputs.id }}-${{ steps.resolve.outputs.sha }}-${{ github.workflow_sha }}
-          restore-keys: |
-            next-${{ steps.plan.outputs.id }}-
 
       - name: Build and lay out the version
         working-directory: engine
         env:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
-          DOCS_SOURCE_REPO: https://github.com/${{ inputs.content_repository }}
+          DOCS_SOURCE_REPO: https://github.com/${{ env.CONTENT_REPOSITORY }}
           DOCS_ENGINE_SHA: ${{ github.workflow_sha }}
           # The build id is a hash of the engine commit and the version id,
           # so unchanged pages stay byte-identical from publish to publish;
           # fresh_build_id mixes this run into it.
           DOCS_BUILD_ID_SALT: ${{ inputs.fresh_build_id && format('{0}-{1}', github.run_id, github.run_attempt) || '' }}
-          # The public site's social cards: its own image generator, and the
-          # origin plus base path its pages are served under.
+          # The public site's social cards come from its own image generator;
+          # the job-level DOCS_SITE_URL gives the origin plus base path.
           DOCS_OG_IMAGE_ENDPOINT: https://coder.com/api/dynamic-og
-          DOCS_SITE_URL: https://coder.com/beta-docs
           # The sidebar footer's link back to the main site. Set only here:
           # a preview or the offline export renders no such link.
           DOCS_HOME_URL: https://coder.com/
-          # coder.com's consent manager and tag manager, off until the
-          # repository variable is set to 1 (apps/docs/README.md, "Analytics").
-          DOCS_ANALYTICS: ${{ vars.DOCS_ANALYTICS }}
+          # coder.com's consent manager and tag manager, on for a site whose
+          # table entry says so (apps/docs/README.md, "Analytics").
+          DOCS_ANALYTICS: ${{ needs.check.outputs.analytics }}
           # Turns a stripped or incomplete single-version environment (e.g. a
           # turbo.json env array missing a variable) into a hard failure
           # instead of a silent fixture-corpus build.
@@ -401,9 +410,8 @@ jobs:
           # variable is "1": it builds the semantic index and turns on the
           # hybrid search dialog.
           DOCS_SEMANTIC_SEARCH: ${{ vars.DOCS_SEMANTIC_SEARCH }}
-          # Read-only: the release schedule is public, and the job's own token
-          # only lifts the anonymous rate limit for the sync's GitHub fetch.
-          DOCS_GITHUB_TOKEN: ${{ github.token }}
+          # Fetched above, before the content checkout.
+          DOCS_RELEASE_SCHEDULE_FILE: ${{ runner.temp }}/release-schedule.json
         run: |
           set -euo pipefail
           pnpm turbo run build --filter=@coder/docs-site
@@ -445,10 +453,10 @@ jobs:
 
   publish:
     name: publish ${{ inputs.ref }}
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: docs-publish
+    environment: ${{ needs.check.outputs.environment }}
     permissions:
       contents: read
       actions: write
@@ -460,7 +468,8 @@ jobs:
       # to a caller comparing against 'false'; default it explicitly.
       skipped: ${{ steps.existing.outputs.skipped || 'false' }}
     env:
-      DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
+      DOCS_BASE_PATH: ${{ needs.check.outputs.base_path }}
+      DOCS_SITE_URL: ${{ needs.check.outputs.site_url }}
       VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
       DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
     steps:
@@ -481,7 +490,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: 22.23.4
 
       - name: Restore the built packages
         # In place of compiling packages/* a second time at the same commit.
@@ -654,14 +663,12 @@ jobs:
           pnpm run --silent publish:verify -- --prefix "$PREFIX" --plan "$RUNNER_TEMP/plan.json"
 
       - name: Look up the GitHub release for a tag
-        # A 404 also covers "this token cannot see content_repository at
-        # all" (a private or renamed repo), indistinguishable here from "no
-        # release for this tag" — harmless while coder/coder is public;
-        # revisit if content_repository is ever pointed at a private fork.
+        # A 404 also covers "this token cannot see the repository at all",
+        # indistinguishable here from "no release for this tag" — harmless
+        # while coder/coder is public.
         if: steps.existing.outputs.skipped != 'true' && needs.build.outputs.kind == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
@@ -719,20 +726,22 @@ jobs:
       - name: Check the public site serves the new version
         # The manifest flip is the one step a reader can see, so it is the one
         # step that gets checked from the reader's side: the version root, its
-        # bare form, and one bare page, through coder.com, with cache-busting
-        # queries, until two consecutive rounds answer 200 after the router's
+        # bare form, one bare page and, for the mainline, sitemap.xml, through
+        # coder.com, with cache-busting queries, until two consecutive rounds
+        # answer 200 (the sitemap as XML, with in-site URLs) after the router's
         # manifest cache has had its minute to refresh. The first
         # archive-backed publish passed every check before this one and then
         # served 500 on every page; this is what would have caught it.
+        # DOCS_SMOKE_URL points the requests at the site's router host while
+        # coder.com does not serve the site yet.
         if: steps.existing.outputs.skipped != 'true'
         id: smoke
         working-directory: engine/apps/docs
         env:
-          DOCS_SITE_URL: https://coder.com/beta-docs
-          DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
+          DOCS_SMOKE_URL: ${{ vars.DOCS_SMOKE_URL }}
         run: |
           set -euo pipefail
-          pnpm run --silent publish:smoke -- --plan "$RUNNER_TEMP/plan.json" --index "$RUNNER_TEMP/artifact/archive/_publish.json" --site-url "$DOCS_SITE_URL" --base-path "$DOCS_BASE_PATH"
+          pnpm run --silent publish:smoke -- --plan "$RUNNER_TEMP/plan.json" --index "$RUNNER_TEMP/artifact/archive/_publish.json" --site-url "$DOCS_SITE_URL" --serve-url "$DOCS_SMOKE_URL" --base-path "$DOCS_BASE_PATH"
 
       - name: Restore the manifest to its state before this publish
         # Runs only when the smoke check failed. The snapshot restores every
@@ -787,8 +796,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ steps.previous-mainline.outputs.previous_mainline }}
           NEW_MAINLINE: ${{ needs.build.outputs.id }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
+          SITE: ${{ needs.check.outputs.site }}
         run: |
           set -euo pipefail
-          echo "mainline moved from $PREVIOUS to $NEW_MAINLINE; republishing release/$PREVIOUS under its prefix"
-          gh workflow run publish-version.yml -R coder/docs-engine -f ref="release/$PREVIOUS" -f content_repository="$CONTENT_REPOSITORY"
+          echo "mainline moved from $PREVIOUS to $NEW_MAINLINE on site $SITE; republishing release/$PREVIOUS under its prefix"
+          gh workflow run publish-version.yml -R coder/docs-engine -f ref="release/$PREVIOUS" -f site="$SITE"

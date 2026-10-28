@@ -16,7 +16,7 @@
  * contribute no paths, exactly as for the page route.
  *
  * Two shapes of route, because a version prefix has to come first in the URL
- * (`/@2.36/...`), so the router resolves the version from the leading segment
+ * (`/v2.36/...`), so the router resolves the version from the leading segment
  * and reads the file from that version's own archive prefix. The root-served
  * `latest` version has no prefix segment at all, so its routes cannot be the
  * same route files as the prefixed versions'.
@@ -30,6 +30,7 @@
  */
 import type { DocVersion } from "@coder/docs-config";
 import { stripCodeTitle } from "@coder/docs-config";
+import { versionUrlPrefix } from "@coder/docs-manifest/version-segment";
 import {
   LLMS_CONTENT_TYPE,
   type LlmsFullEntry,
@@ -209,7 +210,7 @@ function rootTwinParams(scope: Scope | undefined): string[][] {
 }
 
 // Next percent-encodes dynamic params during static generation, so the
-// `@2.36` prefix arrives as `%402.36`; a malformed sequence stays as-is (it
+// `@v2.36.4` prefix arrives as `%40v2.36.4`; a malformed sequence stays as-is (it
 // matches no version either way). Same rule as `resolveSlug`'s.
 function decodeParam(value: string): string {
   try {
@@ -325,7 +326,7 @@ export function createVersionedLlmsRoutes(
     versions.filter((version) => !version.latest && versionPrefix(version).length === 1);
 
   /**
-   * The `@<id>` segment of the root version, which the router accepts as an
+   * The `v<id>` segment of the root version, which the router accepts as an
    * alias for the site root (it strips the mainline's own prefix and reads the
    * root-laid-out key). Only ever an alias, never where a link points.
    *
@@ -339,7 +340,7 @@ export function createVersionedLlmsRoutes(
   const aliasSegment = (): string | undefined => {
     const latest = latestVersion();
     if (!latest || latest.id.includes("/")) return undefined;
-    return `@${latest.id}`;
+    return versionUrlPrefix(latest.id);
   };
 
   const scopeByParam = (raw: string): Scope | undefined => {

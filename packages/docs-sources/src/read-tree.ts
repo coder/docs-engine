@@ -1,4 +1,4 @@
-import { readFile, readdir, stat } from "node:fs/promises";
+import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   type DocFile,
@@ -12,6 +12,7 @@ import {
   parseExperiments,
   parseManifest,
 } from "@coder/docs-config";
+import { readGitLastModified } from "./last-modified.js";
 
 /** File extensions read as documentation content when none are configured. */
 const DEFAULT_DOC_EXTENSIONS = [".md", ".mdx"];
@@ -74,6 +75,8 @@ export interface ReadDocTreeOptions {
    * Defaults to `DEFAULT_MAX_FILES` (50,000).
    */
   maxFiles?: number;
+  /** Fill `DocSource.lastModified` from the git history around the tree (`readGitLastModified`). */
+  lastModified?: boolean;
 }
 
 interface TreeEntry {
@@ -106,6 +109,15 @@ export async function readDocTree(
   const maxMediaFileBytes = options.maxMediaFileBytes ?? DEFAULT_MAX_MEDIA_FILE_BYTES;
   const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
   const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
+
+  // The entries under the root are never followed when they are links; the root
+  // itself must not be one either, or the walk reads whatever it points at.
+  const rootStat = await lstat(docsRoot);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(
+      `@coder/docs-sources: ${docsRoot} is ${rootStat.isSymbolicLink() ? "a symbolic link" : "not a directory"}; pass the real docs directory`,
+    );
+  }
 
   const files: DocFile[] = [];
   const images: DocImage[] = [];
@@ -209,6 +221,17 @@ export async function readDocTree(
   const source: DocSource = { files, manifest, images };
   if (experiments) source.experiments = experiments;
   if (manifestIssues.length > 0) source.manifestIssues = manifestIssues;
+  if (options.lastModified) {
+    const dates = await readGitLastModified(docsRoot);
+    if (dates) {
+      source.lastModified = new Map(
+        files.flatMap((file) => {
+          const date = dates.get(file.path);
+          return date === undefined ? [] : [[file.path, date] as const];
+        }),
+      );
+    }
+  }
   return source;
 }
 

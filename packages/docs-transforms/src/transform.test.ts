@@ -17,6 +17,7 @@ import {
   rewriteContent,
   rewriteTarget,
   scanHtmlContent,
+  scanMarkdownNesting,
   selfCloseVoidElements,
   slugSegment,
   stripHtmlComments,
@@ -113,10 +114,56 @@ test("normalizeFences stays linear on a fence line padded with whitespace", () =
 });
 
 test("normalizeStepHeadings rewrites 'Step N:' headings and skips fences", () => {
-  assert.equal(normalizeStepHeadings("## Step 1: Install"), "## Install [step]");
-  assert.equal(normalizeStepHeadings("### step 2: Do it"), "### Do it [step]");
-  assert.equal(normalizeStepHeadings("## Step 3:\t Tidy \t"), "## Tidy [step]");
+  assert.equal(normalizeStepHeadings("## Step 1: Install"), "## Install [#step-1-install] [step]");
+  assert.equal(normalizeStepHeadings("### step 2: Do it"), "### Do it [#step-2-do-it] [step]");
+  assert.equal(normalizeStepHeadings("## Step 3:\t Tidy \t"), "## Tidy [#step-3-tidy] [step]");
   assert.equal(normalizeStepHeadings("```\n## Step 1: Nope\n```"), "```\n## Step 1: Nope\n```");
+});
+
+test("normalizeStepHeadings keeps the id the classic site gave a step heading", () => {
+  // coder/coder docs/admin/users/github-auth.md and docs/install/prepare/registry-mirror.md
+  const md = [
+    "## Step 1: Configure the OAuth application in GitHub",
+    "",
+    "## Step 2: Configure Coder with the OAuth credentials",
+    "",
+    "## Step 5: Configure the control plane or provisioners",
+    "",
+    "### `CODER_PROVISIONER_*` variables",
+  ].join("\n");
+  assert.deepEqual(normalizeStepHeadings(md).split("\n"), [
+    "## Configure the OAuth application in GitHub [#step-1-configure-the-oauth-application-in-github] [step]",
+    "",
+    "## Configure Coder with the OAuth credentials [#step-2-configure-coder-with-the-oauth-credentials] [step]",
+    "",
+    "## Configure the control plane or provisioners [#step-5-configure-the-control-plane-or-provisioners] [step]",
+    "",
+    "### `CODER_PROVISIONER_*` variables",
+  ]);
+});
+
+test("normalizeStepHeadings slugs inline HTML in a step heading by its text, as the classic site did", () => {
+  const md = '## Step 1: Press <kbd title="Ctrl>C">Ctrl+C</kbd> to stop';
+  assert.equal(
+    normalizeStepHeadings(md),
+    '## Press <kbd title="Ctrl>C">Ctrl+C</kbd> to stop [#step-1-press-ctrlc-to-stop] [step]',
+  );
+});
+
+test("normalizeStepHeadings numbers a repeated step id as the classic site did", () => {
+  const md =
+    "## Step 1: Install\n\n### Step 1: Install\n\n## `Step 1: Install`\n\n## Step 1: Install";
+  assert.deepEqual(
+    normalizeStepHeadings(md)
+      .split("\n")
+      .filter((line) => line),
+    [
+      "## Install [#step-1-install] [step]",
+      "### Install [#step-1-install-1] [step]",
+      "## `Step 1: Install`",
+      "## Install [#step-1-install-3] [step]",
+    ],
+  );
 });
 
 test("stripHtmlComments removes comments, preserves line count, keeps fenced", () => {
@@ -206,11 +253,12 @@ test("selfCloseVoidElements does not backtrack catastrophically on an unclosed o
   assert.ok(performance.now() - start < 1000, "VOID_TAG backtracked catastrophically");
 });
 
-test("selfCloseVoidElements leaves an opener with an unpaired quote unmatched", () => {
-  // Disjoint alternatives mean an unpaired quote kills the match: this was
-  // self-closed before the ReDoS fix and is intentionally left alone now.
-  // Malformed HTML, and the transform is an .mdx-forward no-op today.
-  assert.equal(selfCloseVoidElements("<img alt=Bob's>"), "<img alt=Bob's>");
+test("selfCloseVoidElements reads a stray quote in an unquoted value as the tokenizer does", () => {
+  assert.equal(selfCloseVoidElements("<img alt=Bob's>"), "<img alt=Bob's />");
+});
+
+test("selfCloseVoidElements stops at a tag the line never terminates", () => {
+  assert.equal(selfCloseVoidElements('<img alt="a> <br>'), '<img alt="a> <br>');
 });
 
 test("scanHtmlContent reports an unclosed raw-text element by tag and source line", () => {
@@ -980,5 +1028,242 @@ test("findIncludeDirectives leaves any other include shape to the HTML scan", ()
     "<include>\na.md\n</include>",
   ]) {
     assert.deepEqual(findIncludeDirectives(md), [], md);
+  }
+});
+
+// Pathological single-line inputs. Each size makes a quadratic scan take
+// several seconds, while a linear one finishes in milliseconds, so a generous
+// bound separates the two without being sensitive to a slow machine.
+const LINEAR_BUDGET_MS = 1500;
+
+function elapsed(fn: () => unknown): number {
+  const start = performance.now();
+  fn();
+  return performance.now() - start;
+}
+
+const NO_LINKS = { resolveMd: () => null, copyImage: () => null };
+
+test("scanHtmlContent stays linear on a long line of unterminated tag openers", () => {
+  for (const unit of ["<a ", "<hr ", '<br "']) {
+    const line = unit.repeat(40_000);
+    assert.ok(elapsed(() => scanHtmlContent(line)) < LINEAR_BUDGET_MS, unit);
+  }
+  assert.deepEqual(scanHtmlContent("<a ".repeat(40_000)).unterminatedTag, { tag: "a", line: 1 });
+});
+
+test("scanHtmlContent stays linear on many code spans and raw-text elements on one line", () => {
+  for (const line of [
+    "`a` ".repeat(40_000),
+    "` a ".repeat(40_000),
+    "<script></script>".repeat(15_000),
+    "<script>x</script ".repeat(15_000),
+    "<include>".repeat(20_000),
+  ]) {
+    assert.ok(elapsed(() => scanHtmlContent(line)) < LINEAR_BUDGET_MS, line.slice(0, 20));
+  }
+  assert.equal(scanHtmlContent("<script></script>".repeat(15_000)).unclosedRawText, null);
+});
+
+test("scanHtmlContent keeps reading real markup after a long line of code spans", () => {
+  const scan = scanHtmlContent(`${"`a` ".repeat(20_000)}<script>\n`);
+  assert.deepEqual(scan.unclosedRawText, { tag: "script", line: 1 });
+});
+
+test("selfCloseVoidElements stays linear on whitespace and quote runs inside a void tag", () => {
+  for (const md of [
+    `<hr${" ".repeat(120_000)}"x>`,
+    `<br${" ".repeat(120_000)}x`,
+    '<img alt="'.repeat(30_000) + ">",
+    "<br ".repeat(30_000),
+  ]) {
+    assert.ok(elapsed(() => selfCloseVoidElements(md)) < LINEAR_BUDGET_MS, md.slice(0, 20));
+  }
+});
+
+test("selfCloseVoidElements closes voids the way the corpus writes them", () => {
+  assert.equal(selfCloseVoidElements("<br>"), "<br />");
+  assert.equal(selfCloseVoidElements("<br   >"), "<br />");
+  assert.equal(
+    selfCloseVoidElements('<img src="a.png" alt="it\'s > ok">'),
+    '<img src="a.png" alt="it\'s > ok" />',
+  );
+  assert.equal(selfCloseVoidElements('<img src="a.png" />'), '<img src="a.png" />');
+  assert.equal(selfCloseVoidElements("<br/>x<hr>"), "<br/>x<hr />");
+  assert.equal(selfCloseVoidElements("`<br>` and <BR>"), "`<br>` and <BR />");
+  assert.equal(selfCloseVoidElements("<brx>"), "<brx>");
+});
+
+test("rewriteContent stays linear on a long line of link openers", () => {
+  for (const md of ["](".repeat(50_000), "![](".repeat(40_000), '](a "'.repeat(40_000)]) {
+    assert.ok(
+      elapsed(() => rewriteContent(md, "a.md", NO_LINKS)) < LINEAR_BUDGET_MS,
+      md.slice(0, 8),
+    );
+  }
+});
+
+test("rewriteContent still rewrites inline link targets, with or without a title", () => {
+  const ctx = {
+    resolveMd: (rel: string) => `/${rel.replace(/\.md$/, "")}`,
+    copyImage: (rel: string) => `/${rel}`,
+  };
+  const md =
+    'A [b](./b.md), [c](c.md "Title"), ![i](img/x.png) and [u](https://x.dev/a.md) [d]( d.md).';
+  assert.equal(
+    rewriteContent(md, "a.md", ctx),
+    'A [b](/b), [c](/c "Title"), ![i](/img/x.png) and [u](https://x.dev/a.md) [d]( d.md).',
+  );
+  assert.equal(rewriteContent("](x y [b](./b.md)", "a.md", ctx), "](x y [b](/b)");
+});
+
+test("scanHtmlContent reads real markup after a code span the per-line pairing gets wrong", () => {
+  // The first backtick pairs with the one opening line 2, so the parser sees a
+  // real <script> there, not code.
+  assert.deepEqual(scanHtmlContent("`\n`<script>`").unclosedRawText, {
+    tag: "script",
+    line: 2,
+  });
+  assert.deepEqual(scanHtmlContent("text `a\nb` <script>").unclosedRawText, {
+    tag: "script",
+    line: 2,
+  });
+  const summaries = scanHtmlContent(`\`\n\`${"<summary>".repeat(2000)}\``);
+  assert.equal(summaries.maxNestingDepth, 2000);
+});
+
+test("scanHtmlContent still hides tags inside code spans, single-line or multi-line", () => {
+  for (const md of [
+    "use `<script>` here",
+    "`a\nb` and `<script>`",
+    "Don't use ` alone.\n\nThen `<script>` in a later paragraph.",
+    "stray ` here\n```\n<script>\n```\n`<script>`",
+  ]) {
+    assert.equal(scanHtmlContent(md).unclosedRawText, null, md);
+  }
+});
+
+test("scanHtmlContent scans a multi-line code span's lines as markup rather than trust the pairing", () => {
+  assert.deepEqual(scanHtmlContent("``a <script>\nb`` and more").unclosedRawText, {
+    tag: "script",
+    line: 1,
+  });
+});
+
+test("scanHtmlContent stays linear on a paragraph of lines each holding an unpaired backtick run", () => {
+  const md = Array.from({ length: 3000 }, (_, i) => `${"`".repeat((i % 40) + 1)} text`).join("\n");
+  assert.ok(elapsed(() => scanHtmlContent(md)) < LINEAR_BUDGET_MS);
+});
+
+const DEEP_DIVS = "<div>".repeat(150);
+
+test("scanHtmlContent does not let an escaped backtick pair with a later line", () => {
+  // The parser reads "\`" as a literal backtick, so line 2 pairs its own single
+  // backticks and the divs between the double runs are real HTML.
+  const md = `\\\`\n\` x \`\` y \` ${DEEP_DIVS} \`\``;
+  assert.equal(scanHtmlContent(md).maxNestingDepth, 150);
+});
+
+test("scanHtmlContent does not let an escaped backtick open a span on its own line", () => {
+  assert.equal(scanHtmlContent(`\\\` ${DEEP_DIVS} \``).maxNestingDepth, 150);
+});
+
+test("scanHtmlContent pairs code spans around a properly escaped backtick as the parser does", () => {
+  for (const md of ["a \\` and `<script>`", "a \\``<script>`", "a \\\\`<script>`"]) {
+    assert.equal(scanHtmlContent(md).unclosedRawText, null, md);
+  }
+  assert.deepEqual(scanHtmlContent("a \\`<script>`").unclosedRawText, { tag: "script", line: 1 });
+});
+
+test("scanHtmlContent does not pair a backtick across a line that may start a new block", () => {
+  for (const start of ["# ", "> ", "- ", "* ", "1. ", "<p>"]) {
+    const md = `a \`\n${start}\` x \`\` y \` ${DEEP_DIVS} \`\``;
+    assert.ok(scanHtmlContent(md).maxNestingDepth >= 150, start);
+  }
+  assert.equal(
+    scanHtmlContent(`# a \`\n\` x \`\` y \` ${DEEP_DIVS} \`\``).maxNestingDepth,
+    150,
+    "heading",
+  );
+});
+
+test("scanHtmlContent scans the rest of a paragraph whose span pairing is ambiguous, then resumes", () => {
+  assert.deepEqual(scanHtmlContent("a `\n> b ` and `<script>`").unclosedRawText, {
+    tag: "script",
+    line: 2,
+  });
+  assert.equal(scanHtmlContent("a `\n> b `\n\n`<script>`").unclosedRawText, null);
+  assert.equal(scanHtmlContent("a `\n> b `\n```\nx\n```\n`<script>`").unclosedRawText, null);
+});
+
+test("scanHtmlContent counts nesting inside a raw-text body a code span may have hidden", () => {
+  for (const md of [
+    `a \`\n> \`<script>\` ${DEEP_DIVS} </script>`,
+    `a \`\n> \`<textarea>\`\n${DEEP_DIVS}\n</textarea>`,
+    `a \`x <script>\nb\` ${DEEP_DIVS} </script>`,
+    `a \`x\n<style> b\` ${DEEP_DIVS} </style>`,
+    `a \`\n> \`<a title="\` ${DEEP_DIVS} ">`,
+    `a \`\n> \`<a title="\`\n${DEEP_DIVS}\n">`,
+    `x \`y\n<a title="\` ${DEEP_DIVS} ">`,
+  ]) {
+    const scan = scanHtmlContent(md);
+    assert.ok(scan.maxNestingDepth >= 150, md.slice(0, 24));
+  }
+  const closes = "</div>".repeat(150);
+  const afterBody = scanHtmlContent(
+    `${DEEP_DIVS}\n\na \`\n> \`<script>\` ${closes} </script> ${DEEP_DIVS}`,
+  );
+  assert.ok(afterBody.maxNestingDepth >= 300);
+  assert.equal(scanHtmlContent(`<script>${DEEP_DIVS}</script>`).maxNestingDepth, 0);
+});
+
+test("scanHtmlContent still hides code after a code span that legitimately spans lines", () => {
+  for (const md of [
+    "Run `coder\nserver` with `<script>` set.",
+    "- Run `coder\n  server` with `<script>` set.",
+    "Run ``coder `x`\nserver`` with `<script>` set.",
+  ]) {
+    assert.equal(scanHtmlContent(md).unclosedRawText, null, md);
+  }
+});
+
+test("scanHtmlContent reads markup after an unterminated backtick run", () => {
+  assert.equal(scanHtmlContent(`a \`\` b ${DEEP_DIVS}`).maxNestingDepth, 150);
+  assert.equal(scanHtmlContent(`a \`\` b\n${DEEP_DIVS}\nc \``).maxNestingDepth, 150);
+  assert.equal(scanHtmlContent("a `` b\n\n`<script>`").unclosedRawText, null);
+});
+
+test("scanHtmlContent stays linear on escaped backticks and ambiguous paragraphs", () => {
+  for (const md of [
+    "\\`".repeat(60_000),
+    "\\\\\\`".repeat(40_000),
+    Array.from({ length: 3000 }, (_, i) => (i % 2 ? "> ` x" : "` y")).join("\n"),
+    `a \`\n> <script>${"<a ".repeat(40_000)}</script>`,
+    `a \`\n> <a title="${"<b ".repeat(40_000)}">`,
+    Array.from({ length: 3000 }, (_, i) => `${"`".repeat((i % 40) + 1)} - x`).join("\n- "),
+  ]) {
+    assert.ok(elapsed(() => scanHtmlContent(md)) < LINEAR_BUDGET_MS, md.slice(0, 12));
+  }
+});
+
+test("scanMarkdownNesting measures blockquote and list nesting outside code", () => {
+  assert.deepEqual(scanMarkdownNesting("plain\n\n> a\n> > b\n"), { maxDepth: 2, line: 4 });
+  assert.deepEqual(scanMarkdownNesting("- a\n  - b\n    - c\n"), { maxDepth: 3, line: 3 });
+  assert.deepEqual(scanMarkdownNesting("- - - - x"), { maxDepth: 4, line: 1 });
+  assert.deepEqual(scanMarkdownNesting("1. a\n   1) b\n"), { maxDepth: 2, line: 2 });
+  assert.deepEqual(scanMarkdownNesting(`${">".repeat(1000)} x`), { maxDepth: 1000, line: 1 });
+  assert.deepEqual(scanMarkdownNesting("a\n"), { maxDepth: 0, line: 0 });
+});
+
+test("scanMarkdownNesting ignores fenced code, HTML blocks, and thematic breaks", () => {
+  assert.equal(scanMarkdownNesting("```\n> > > > x\n- - - - y\n```\n").maxDepth, 0);
+  assert.equal(scanMarkdownNesting("<div>\n> > > > x\n</div>\n").maxDepth, 0);
+  assert.equal(scanMarkdownNesting("* * * * *\n- - -\n___\n").maxDepth, 0);
+  assert.equal(scanMarkdownNesting("2 > 1 and a-b\n-1 degrees\n").maxDepth, 0);
+});
+
+test("scanMarkdownNesting stays linear on a long line of container markers", () => {
+  for (const md of ["> ".repeat(100_000), "- ".repeat(100_000), "1. ".repeat(60_000)]) {
+    assert.ok(elapsed(() => scanMarkdownNesting(md)) < LINEAR_BUDGET_MS, md.slice(0, 6));
   }
 });

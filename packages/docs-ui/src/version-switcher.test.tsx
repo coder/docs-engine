@@ -42,7 +42,7 @@ async function openPopover() {
 
 const options: VersionSwitcherOption[] = [
   { id: "2.20", label: "2.20", href: "/", channel: "mainline", current: true },
-  { id: "2.19", label: "2.19", href: "/@2.19", channel: "stable" },
+  { id: "2.19", label: "2.19", href: "/v2.19", channel: "stable" },
   { id: "nick/preview", label: "nick/preview", href: "/@nick/preview" },
 ];
 
@@ -59,7 +59,7 @@ test("VersionSwitcher lists every option as a link with its resolved href and ch
   const links = await openPopover();
   assert.deepEqual(
     links.map((link) => link.getAttribute("href")),
-    ["/", "/@2.19", "/@nick/preview"],
+    ["/", "/v2.19", "/@nick/preview"],
   );
   assert.match(links[1]?.textContent ?? "", /2\.19/);
   assert.match(links[1]?.textContent ?? "", /Stable/);
@@ -86,23 +86,23 @@ const grouped: VersionSwitcherOption[] = [
     label: "v2.37",
     href: "/",
     channel: "mainline",
-    tags: [{ id: "2.37.0", label: "v2.37.0", href: "/@2.37.0" }],
+    tags: [{ id: "2.37.0", label: "v2.37.0", href: "/@v2.37.0" }],
   },
   {
     id: "2.36",
     label: "v2.36",
-    href: "/@2.36",
+    href: "/v2.36",
     channel: "stable",
     tags: [
-      { id: "2.36.4", label: "v2.36.4", href: "/@2.36.4", current: true },
-      { id: "2.36.3", label: "v2.36.3", href: "/@2.36.3" },
+      { id: "2.36.4", label: "v2.36.4", href: "/@v2.36.4", current: true },
+      { id: "2.36.3", label: "v2.36.3", href: "/@v2.36.3" },
     ],
   },
   {
     id: "2.35",
     label: "v2.35",
-    href: "/@2.35",
-    tags: [{ id: "2.35.7", label: "v2.35.7", href: "/@2.35.7" }],
+    href: "/v2.35",
+    tags: [{ id: "2.35.7", label: "v2.35.7", href: "/@v2.35.7" }],
   },
   { id: "main", label: "main", href: "/@main", channel: "development" },
 ];
@@ -150,11 +150,11 @@ test("VersionSwitcher shows a current tag in the trigger and starts only its lin
   await render(grouped);
   assert.match(container.querySelector("button")?.textContent ?? "", /v2\.36\.4/);
   await openPopover();
-  assert.deepEqual(visibleHrefs(), ["/", "/@2.36", "/@2.36.4", "/@2.36.3", "/@2.35", "/@main"]);
+  assert.deepEqual(visibleHrefs(), ["/", "/v2.36", "/@v2.36.4", "/@v2.36.3", "/v2.35", "/@main"]);
   assert.equal(toggle("v2.37 tags").getAttribute("aria-expanded"), "false");
   assert.equal(toggle("v2.36 tags").getAttribute("aria-expanded"), "true");
   const current = content().querySelector('a[aria-current="true"]');
-  assert.equal(current?.getAttribute("href"), "/@2.36.4");
+  assert.equal(current?.getAttribute("href"), "/@v2.36.4");
 });
 
 test("VersionSwitcher section toggles are buttons that expand and collapse a line's tags", async () => {
@@ -167,22 +167,22 @@ test("VersionSwitcher section toggles are buttons that expand and collapse a lin
   assert.ok(controlled);
   await click(opener);
   assert.equal(toggle("v2.35 tags").getAttribute("aria-expanded"), "true");
-  assert.ok(document.getElementById(controlled)?.querySelector('a[href="/@2.35.7"]'));
+  assert.ok(document.getElementById(controlled)?.querySelector('a[href="/@v2.35.7"]'));
   await click(toggle("v2.36 tags"));
-  assert.deepEqual(visibleHrefs(), ["/", "/@2.36", "/@2.35", "/@2.35.7", "/@main"]);
+  assert.deepEqual(visibleHrefs(), ["/", "/v2.36", "/v2.35", "/@v2.35.7", "/@main"]);
 });
 
 test("VersionSwitcher search filters lines and tags and expands a matching tag's line", async () => {
   await render(grouped);
   await openPopover();
   await type("35.7");
-  assert.deepEqual(visibleHrefs(), ["/@2.35", "/@2.35.7"]);
+  assert.deepEqual(visibleHrefs(), ["/v2.35", "/@v2.35.7"]);
   assert.equal(toggle("v2.35 tags").getAttribute("aria-expanded"), "true");
   await type("zzz");
   assert.deepEqual(visibleHrefs(), []);
   assert.match(content().textContent ?? "", /No matching versions/);
   await type("");
-  assert.deepEqual(visibleHrefs(), ["/", "/@2.36", "/@2.36.4", "/@2.36.3", "/@2.35", "/@main"]);
+  assert.deepEqual(visibleHrefs(), ["/", "/v2.36", "/@v2.36.4", "/@v2.36.3", "/v2.35", "/@main"]);
 });
 
 test("VersionSwitcher clears search-driven expansion once the field empties", async () => {
@@ -201,13 +201,13 @@ test("VersionSwitcher arrow keys move focus through the search field and visible
   const input = await type("2.36");
   input.focus();
   await key(input, "ArrowDown");
-  assert.equal(document.activeElement?.getAttribute("href"), "/@2.36");
+  assert.equal(document.activeElement?.getAttribute("href"), "/v2.36");
   await key(document.activeElement as Element, "ArrowDown");
-  assert.equal(document.activeElement?.getAttribute("href"), "/@2.36.4");
+  assert.equal(document.activeElement?.getAttribute("href"), "/@v2.36.4");
   await key(document.activeElement as Element, "End");
-  assert.equal(document.activeElement?.getAttribute("href"), "/@2.36.3");
+  assert.equal(document.activeElement?.getAttribute("href"), "/@v2.36.3");
   await key(document.activeElement as Element, "ArrowDown");
-  assert.equal(document.activeElement?.getAttribute("href"), "/@2.36.3");
+  assert.equal(document.activeElement?.getAttribute("href"), "/@v2.36.3");
   await key(document.activeElement as Element, "Home");
   assert.equal(document.activeElement, input);
   await key(document.activeElement as Element, "ArrowUp");
@@ -220,10 +220,10 @@ test("VersionSwitcher arrow keys from a section toggle move to the entries besid
   const opener = toggle("v2.36 tags");
   opener.focus();
   await key(opener, "ArrowDown");
-  assert.equal(document.activeElement?.getAttribute("href"), "/@2.36.4");
+  assert.equal(document.activeElement?.getAttribute("href"), "/@v2.36.4");
   opener.focus();
   await key(opener, "ArrowUp");
-  assert.equal(document.activeElement?.getAttribute("href"), "/@2.36");
+  assert.equal(document.activeElement?.getAttribute("href"), "/v2.36");
 });
 
 test("VersionSwitcher Enter in the search field follows the first match", async () => {
@@ -231,13 +231,13 @@ test("VersionSwitcher Enter in the search field follows the first match", async 
   await openPopover();
   const input = await type("35.7");
   const followed: string[] = [];
-  const first = content().querySelector('a[href="/@2.35"]') as HTMLAnchorElement;
+  const first = content().querySelector('a[href="/v2.35"]') as HTMLAnchorElement;
   first.addEventListener("click", (event) => {
     event.preventDefault();
     followed.push(first.getAttribute("href") ?? "");
   });
   await key(input, "Enter");
-  assert.deepEqual(followed, ["/@2.35"]);
+  assert.deepEqual(followed, ["/v2.35"]);
 });
 
 test("VersionSwitcher without tags renders no search field or toggles", async () => {

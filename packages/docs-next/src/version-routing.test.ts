@@ -25,15 +25,42 @@ const branch = versions[3] as DocVersion;
 
 test("versionPrefix: mainline has no prefix, others use @id with slashes preserved", () => {
   assert.deepEqual(versionPrefix(mainline), []);
-  assert.deepEqual(versionPrefix(tag), ["@2.19"]);
   assert.deepEqual(versionPrefix(branch), ["@nick", "preview"]);
+});
+
+const released: DocVersion[] = [
+  { id: "2.20", label: "v2.20", ref: "release/2.20", latest: true },
+  { id: "2.19", label: "v2.19", ref: "release/2.19" },
+  { id: "2.19.4", label: "v2.19.4", ref: "v2.19.4" },
+  { id: "main", label: "main", ref: "main" },
+];
+
+test("versionPrefix: v<id> for a line, @v<id> for a tag, @main for main", () => {
+  assert.deepEqual(
+    released.map((version) => versionPrefix(version)),
+    [[], ["v2.19"], ["@v2.19.4"], ["@main"]],
+  );
+  const [, , tagged] = released;
+  assert.equal(tagged && versionHref(tagged, ["admin"], "/beta-docs"), "/beta-docs/@v2.19.4/admin");
+});
+
+test("resolveSlug: each canonical prefix resolves, and the old @<id> forms do not", () => {
+  const [root, line, tagged, dev] = released as [DocVersion, DocVersion, DocVersion, DocVersion];
+  assert.deepEqual(resolveSlug(released, ["v2.19", "admin"]), { version: line, slug: ["admin"] });
+  assert.deepEqual(resolveSlug(released, ["@v2.19.4"]), { version: tagged, slug: [] });
+  assert.deepEqual(resolveSlug(released, ["%40v2.19.4", "x"]), { version: tagged, slug: ["x"] });
+  assert.deepEqual(resolveSlug(released, ["@main", "x"]), { version: dev, slug: ["x"] });
+  assert.deepEqual(resolveSlug(released, ["admin"]), { version: root, slug: ["admin"] });
+  for (const first of ["@2.19", "@2.19.4", "v2.20", "@2.20", "v9.99", "@v2.19"]) {
+    assert.equal(resolveSlug(released, [first, "x"]), undefined, first);
+  }
 });
 
 test("versionHref and versionBaseUrl build root-absolute paths", () => {
   assert.equal(versionHref(mainline, ["admin", "x"]), "/admin/x");
-  assert.equal(versionHref(tag, ["admin", "x"]), "/@2.19/admin/x");
+  assert.equal(versionHref(tag, ["admin", "x"]), "/v2.19/admin/x");
   assert.equal(versionHref(branch), "/@nick/preview");
-  assert.equal(versionBaseUrl(tag), "/@2.19");
+  assert.equal(versionBaseUrl(tag), "/v2.19");
   assert.equal(versionBaseUrl(mainline), "/");
 });
 
@@ -46,7 +73,7 @@ test("resolveSlug: no prefix resolves to mainline, keeping the whole slug", () =
 });
 
 test("resolveSlug: @tag and multi-segment @branch resolve, stripping the prefix", () => {
-  assert.deepEqual(resolveSlug(versions, ["@2.19", "admin", "x"]), {
+  assert.deepEqual(resolveSlug(versions, ["v2.19", "admin", "x"]), {
     version: tag,
     slug: ["admin", "x"],
   });
@@ -57,12 +84,8 @@ test("resolveSlug: @tag and multi-segment @branch resolve, stripping the prefix"
 });
 
 test("resolveSlug: percent-encoded segments resolve (Next encodes prerendered params)", () => {
-  // During static generation Next passes params URL-encoded: "@2.19" arrives
-  // as "%402.19". Without decoding, every prerendered non-mainline page 404s.
-  assert.deepEqual(resolveSlug(versions, ["%402.19", "admin", "x"]), {
-    version: tag,
-    slug: ["admin", "x"],
-  });
+  // During static generation Next passes params URL-encoded: "@nick" arrives
+  // as "%40nick". Without decoding, every prerendered non-mainline page 404s.
   assert.deepEqual(resolveSlug(versions, ["%40nick", "preview", "guide"]), {
     version: branch,
     slug: ["guide"],
@@ -86,6 +109,7 @@ test("resolveSlug: an encoded slash cannot smuggle a path separator into matchin
 test("resolveSlug: an unknown version or an @-aliased mainline is unresolved", () => {
   assert.equal(resolveSlug(versions, ["@9.99", "x"]), undefined);
   assert.equal(resolveSlug(versions, ["@2.20"]), undefined);
+  assert.equal(resolveSlug(versions, ["v2.20"]), undefined);
 });
 
 const mainlineAdminSlugs = (version: DocVersion): string[][] =>
@@ -95,7 +119,7 @@ test("versionStaticParams prefixes each version's page slugs", () => {
   const params = versionStaticParams(versions, mainlineAdminSlugs).map((p) => p.slug.join("/"));
   assert.ok(params.includes("")); // mainline home, unprefixed
   assert.ok(params.includes("admin")); // mainline page, unprefixed
-  assert.ok(params.includes("@2.19/guide")); // tag, prefixed
+  assert.ok(params.includes("v2.19/guide")); // tag, prefixed
   assert.ok(params.includes("@nick/preview/guide")); // branch, prefixed across segments
 });
 
@@ -119,15 +143,15 @@ test("versionStaticParams rejects colliding routes from overlapping version ids"
 test("switchHref keeps the same slug when the target has it, else the home", () => {
   assert.equal(
     switchHref(tag, ["admin"], () => true),
-    "/@2.19/admin",
+    "/v2.19/admin",
   );
   assert.equal(
     switchHref(tag, ["admin"], () => false),
-    "/@2.19",
+    "/v2.19",
   );
   assert.equal(
     switchHref(tag, [], () => true),
-    "/@2.19",
+    "/v2.19",
   );
 });
 
@@ -135,24 +159,24 @@ test("versionHref, switchHref default basePath to unprefixed root-absolute hrefs
   assert.equal(versionHref(mainline, ["admin"]), "/admin");
   assert.equal(
     switchHref(tag, ["admin"], () => true),
-    "/@2.19/admin",
+    "/v2.19/admin",
   );
 });
 
 test("versionHref, switchHref, versionSwitcherOptions prefix hrefs with basePath", () => {
   assert.equal(versionHref(mainline, ["admin"], "/embed"), "/embed/admin");
-  assert.equal(versionHref(tag, ["admin"], "/embed"), "/embed/@2.19/admin");
+  assert.equal(versionHref(tag, ["admin"], "/embed"), "/embed/v2.19/admin");
   assert.equal(
     switchHref(tag, ["admin"], () => true, "/embed"),
-    "/embed/@2.19/admin",
+    "/embed/v2.19/admin",
   );
   assert.equal(
     switchHref(tag, ["admin"], () => false, "/embed"),
-    "/embed/@2.19",
+    "/embed/v2.19",
   );
   const options = versionSwitcherOptions(versions, "2.20", ["admin"], () => true, "/embed");
   assert.equal(options.find((o) => o.id === "2.20")?.href, "/embed/admin");
-  assert.equal(options.find((o) => o.id === "2.19")?.href, "/embed/@2.19/admin");
+  assert.equal(options.find((o) => o.id === "2.19")?.href, "/embed/v2.19/admin");
 });
 
 test('normalizeBasePath: empty and undefined collapse to ""', () => {
@@ -193,6 +217,6 @@ test("versionSwitcherOptions excludes hidden versions and flags the current one"
   );
   assert.equal(options.find((o) => o.current)?.id, "2.20");
   assert.equal(options.find((o) => o.id === "2.20")?.channel, "mainline");
-  assert.equal(options.find((o) => o.id === "2.19")?.href, "/@2.19/admin");
+  assert.equal(options.find((o) => o.id === "2.19")?.href, "/v2.19/admin");
   assert.equal(options.find((o) => o.id === "nick/preview")?.href, "/@nick/preview");
 });

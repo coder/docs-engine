@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fixtureItems } from "./test-fixtures.js";
-import { MAINLINE_KEY, lineKey, parseManifestItems } from "./items.js";
-import { normalizeRouterBasePath, objectPath, resolveRoute } from "./route.js";
+import { fixtureItems, withLayout } from "./test-fixtures.js";
+import { CANONICAL_LAYOUT } from "./version-segment.js";
+import { MAINLINE_KEY, lineKey, parseManifestItems, tagKey } from "./items.js";
+import {
+  classicVersionRedirect,
+  normalizeRouterBasePath,
+  objectPath,
+  namesDegradedVersion,
+  resolveRoute,
+} from "./route.js";
 
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
 const manifest = parseManifestItems(fixtureItems);
@@ -363,4 +370,134 @@ test("objectPath treats a terminal v<line> segment as a page, like a terminal @ 
     kind: "object",
     key: "beta-docs/favicon.v2.38",
   });
+});
+
+const migrated = parseManifestItems(withLayout(CANONICAL_LAYOUT));
+
+test("an entry that records the canonical layout is read from its canonical segment", () => {
+  assert.deepEqual(resolveRoute("/beta-docs/v2.36/admin/", migrated, BASE), {
+    deployment: DEPLOYMENT,
+    path: "/beta-docs/v2.36/admin/",
+    versionId: "2.36",
+  });
+  assert.equal(
+    resolveRoute("/beta-docs/@v2.36.4/_next/static/x.js", migrated, BASE)?.path,
+    "/beta-docs/@v2.36.4/_next/static/x.js",
+  );
+  assert.equal(resolveRoute("/beta-docs/@main/", migrated, BASE)?.path, "/beta-docs/@main/");
+  assert.equal(resolveRoute("/beta-docs/v2.37/admin/", migrated, BASE)?.path, "/beta-docs/admin/");
+  assert.equal(resolveRoute("/beta-docs/admin/", migrated, BASE)?.path, "/beta-docs/admin/");
+});
+
+test("during the republish each entry is read from the layout it records", () => {
+  const mixed = parseManifestItems(withLayout(CANONICAL_LAYOUT, (key) => key !== lineKey("2.36")));
+  assert.equal(
+    resolveRoute("/beta-docs/v2.36/admin/", mixed, BASE)?.path,
+    "/beta-docs/@2.36/admin/",
+  );
+  assert.equal(
+    resolveRoute("/beta-docs/@v2.36.4/admin/", mixed, BASE)?.path,
+    "/beta-docs/@v2.36.4/admin/",
+  );
+  // Pages not yet rebuilt still link to the old forms, which read each entry's own layout.
+  assert.equal(
+    resolveRoute("/beta-docs/@2.36/admin/", mixed, BASE)?.path,
+    "/beta-docs/@2.36/admin/",
+  );
+  assert.equal(
+    resolveRoute("/beta-docs/@2.36.4/admin/", mixed, BASE)?.path,
+    "/beta-docs/@v2.36.4/admin/",
+  );
+  assert.equal(resolveRoute("/beta-docs/@2.37/admin/", mixed, BASE)?.path, "/beta-docs/admin/");
+});
+
+test("once every entry records the canonical layout, the old beta forms resolve to null", () => {
+  for (const path of [
+    "/beta-docs/@2.36/admin/",
+    "/beta-docs/@2.36",
+    "/beta-docs/@2.36.4/admin/",
+    "/beta-docs/@2.37/admin/",
+  ]) {
+    assert.equal(resolveRoute(path, migrated, BASE), null, path);
+  }
+});
+
+test("a classic-only version form names the canonical path of its line", () => {
+  const options = { basePath: "/beta-docs" };
+  const cases: Array<[string, string]> = [
+    ["/beta-docs/@v2.36/admin/users", "/beta-docs/v2.36/admin/users"],
+    ["/beta-docs/@v2.36/admin/users/", "/beta-docs/v2.36/admin/users/"],
+    ["/beta-docs/@v2.36", "/beta-docs/v2.36"],
+    ["/beta-docs/@v2.36/", "/beta-docs/v2.36/"],
+    ["/beta-docs/@v2.37/admin", "/beta-docs/v2.37/admin"],
+    ["/beta-docs/@release%2F2.36/admin", "/beta-docs/v2.36/admin"],
+    ["/beta-docs/@release%2f2.36/admin", "/beta-docs/v2.36/admin"],
+    ["/beta-docs/@release%2F2.36", "/beta-docs/v2.36"],
+    ["/beta-docs/@release/2.36/admin", "/beta-docs/v2.36/admin"],
+    ["/beta-docs/@release/2.36", "/beta-docs/v2.36"],
+    ["/beta-docs/@v2.36/50%25off", "/beta-docs/v2.36/50%25off"],
+  ];
+  for (const [from, to] of cases) {
+    assert.equal(classicVersionRedirect(from, manifest, options), to, from);
+  }
+  assert.equal(classicVersionRedirect("/@v2.36/admin", manifest), "/v2.36/admin");
+});
+
+test("a canonical, old beta, unknown, or unsafe form names no classic redirect", () => {
+  const options = { basePath: "/beta-docs" };
+  for (const path of [
+    "/beta-docs/admin",
+    "/beta-docs/v2.36/admin",
+    "/beta-docs/@v2.36.4/admin",
+    "/beta-docs/@main/admin",
+    "/beta-docs/@2.36/admin",
+    "/beta-docs/@v2.99/admin",
+    "/beta-docs/@release%2F2.99/admin",
+    "/beta-docs/@release%2Fmain/admin",
+    "/beta-docs/@release%2F2.36.4/admin",
+    "/beta-docs/@vmain/admin",
+    "/beta-docs/%40v2.36/admin",
+    "/beta-docs/@v2%2E36/admin",
+    "/beta-docs/@release%2F..%2F2.36/admin",
+    "/beta-docs/@release%252F2.36/admin",
+    "/beta-docs/@release/2.99/admin",
+    "/beta-docs/@release/v2.36/admin",
+    "/beta-docs/@release",
+    "/beta-docs/@release/admin",
+    "/beta-docs/@release/2.36/%2E%2E/x",
+    "/beta-docs/@v2.36//evil.example",
+    "/beta-docs/@v2.36/%2E%2E/x",
+    "/beta-docs/@v2.36/..",
+    "/beta-docs/@v2.36/a%2Fb",
+    "/beta-docs/@v2.36/a%5Cb",
+    "/beta-docs/@v2.36\\evil.example",
+    "/@v2.36/admin",
+    "/beta-docsx/@v2.36/admin",
+  ]) {
+    assert.equal(classicVersionRedirect(path, manifest, options), null, path);
+  }
+});
+
+test("namesDegradedVersion is true only for a path under a version whose item was dropped", () => {
+  const items = {
+    ...fixtureItems,
+    [lineKey("2.36")]: { ...(fixtureItems[lineKey("2.36")] as object), sha: "x" },
+    [tagKey("2.36.4")]: { id: 1 },
+    dev_main: { id: "main" },
+  };
+  const degraded = parseManifestItems(items, { onInvalidItem: () => {} });
+  for (const path of [
+    "/v2.36/admin/",
+    "/@2.36/admin/",
+    "/@2.36",
+    "/@v2.36.4/x",
+    "/@main/",
+    "/beta-docs/@2.36/",
+  ]) {
+    const basePath = path.startsWith("/beta-docs") ? "/beta-docs" : "";
+    assert.equal(namesDegradedVersion(path, degraded, { basePath }), true, path);
+  }
+  for (const path of ["/@2.37/admin/", "/admin/", "/@2.30/", "/"]) {
+    assert.equal(namesDegradedVersion(path, degraded), false, path);
+  }
 });

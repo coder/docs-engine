@@ -1,7 +1,11 @@
 [
   {
+    "from": "/docs/about",
+    "to": "/docs"
+  },
+  {
     "from": "/docs/about/architecture",
-    "to": "/docs/about"
+    "to": "/docs"
   },
   {
     "from": "/docs/@main/tutorials/quickstart",
@@ -33,7 +37,7 @@
   },
   {
     "from": "/docs/enterprise",
-    "to": "/docs/admin/licensing"
+    "to": "/docs/install/prepare/licensing"
   },
   {
     "from": "/docs/guides/using-organizations",
@@ -89,7 +93,7 @@
   },
   {
     "from": "/docs/contributing/feature-stages",
-    "to": "/docs/install/releases/feature-stages"
+    "to": "/docs/reference/feature-stages"
   },
   {
     "from": "/docs/contributing/some/page",
@@ -97,27 +101,27 @@
   },
   {
     "from": "/docs/about/feature-stages",
-    "to": "/docs/install/releases/feature-stages"
+    "to": "/docs/reference/feature-stages"
   },
   {
     "from": "/docs/architecture/architecture",
-    "to": "/docs/admin/infrastructure/architecture"
+    "to": "/docs/install/plan/architecture"
   },
   {
     "from": "/docs/architecture/validated-arch",
-    "to": "/docs/admin/infrastructure/validated-architectures"
+    "to": "/docs/install/plan/sizing"
   },
   {
     "from": "/docs/architecture/1k-users",
-    "to": "/docs/admin/infrastructure/validated-architectures/1k-users"
+    "to": "/docs/install/plan/sizing/1k-users"
   },
   {
     "from": "/docs/architecture/2k-users",
-    "to": "/docs/admin/infrastructure/validated-architectures/2k-users"
+    "to": "/docs/install/plan/sizing/2k-users"
   },
   {
     "from": "/docs/architecture/3k-users",
-    "to": "/docs/admin/infrastructure/validated-architectures/3k-users"
+    "to": "/docs/install/plan/sizing/3k-users"
   },
   {
     "from": "/docs/install/database",
@@ -125,15 +129,15 @@
   },
   {
     "from": "/docs/install/1-click",
-    "to": "/docs/install/other"
+    "to": "/docs/install/server/community"
   },
   {
     "from": "/docs/platforms",
-    "to": "/docs/install/cloud"
+    "to": "/docs/install/server/cloud"
   },
   {
     "from": "/docs/platforms/some/page",
-    "to": "/docs/install/cloud"
+    "to": "/docs/install/server/cloud"
   },
   {
     "from": "/docs/templates",
@@ -417,7 +421,7 @@
   },
   {
     "from": "/docs/admin/upgrade",
-    "to": "/docs/install/upgrade"
+    "to": "/docs/install/operate/upgrade"
   },
   {
     "from": "/docs/admin/automation",
@@ -425,11 +429,11 @@
   },
   {
     "from": "/docs/scaling/scale-testing",
-    "to": "/docs/admin/infrastructure/scale-testing"
+    "to": "/docs/install/validate/scale-testing"
   },
   {
     "from": "/docs/admin/scaling/scale-utility",
-    "to": "/docs/admin/infrastructure/scale-utility"
+    "to": "/docs/install/validate/scale-testing/utility"
   },
   {
     "from": "/docs/admin/workspace-proxies",
@@ -437,11 +441,11 @@
   },
   {
     "from": "/docs/admin/architectures",
-    "to": "/docs/admin/infrastructure/architecture"
+    "to": "/docs/install/plan/architecture"
   },
   {
     "from": "/docs/admin/scale",
-    "to": "/docs/admin/infrastructure/scale-utility"
+    "to": "/docs/install/validate/scale-testing/utility"
   },
   {
     "from": "/docs/cli/port-forward",
@@ -509,7 +513,7 @@
   },
   {
     "from": "/docs/licensing",
-    "to": "/docs/admin/licensing"
+    "to": "/docs/install/prepare/licensing"
   },
   {
     "from": "/docs/security",
@@ -577,7 +581,7 @@
   },
   {
     "from": "/docs/install/offline",
-    "to": "/docs/install/airgap"
+    "to": "/docs/install/prepare/airgap"
   },
   {
     "from": "/docs/admin/templates/managing-templates/devcontainers",
@@ -657,7 +661,7 @@
   },
   {
     "from": "/docs/install/cloud/ec2",
-    "to": "/docs/install/cloud/aws-marketplace"
+    "to": "/docs/install/server/cloud/aws-marketplace"
   },
   {
     "from": "/docs/ai-coder/agents/platform-controls/usage-insights",
@@ -1654,5 +1658,137 @@
   {
     "from": "/docs/reference/cli/users_suspend",
     "to": "/docs/reference/cli/users/suspend"
+  },
+  {
+    "from": "/docs/admin/infrastructure",
+    "to": "/docs/install/plan"
+  },
+  {
+    "from": "/docs/admin/infrastructure/architecture",
+    "to": "/docs/install/plan/architecture"
+  },
+  {
+    "from": "/docs/admin/infrastructure/scale-testing",
+    "to": "/docs/install/validate/scale-testing"
+  },
+  {
+    "from": "/docs/admin/infrastructure/scale-utility",
+    "to": "/docs/install/validate/scale-testing/utility"
+  },
+  {
+    "from": "/docs/admin/infrastructure/validated-architectures",
+    "to": "/docs/install/plan/sizing"
+  },
+  {
+    "from": "/docs/admin/infrastructure/validated-architectures/10k-users",
+    "to": "/docs/install/plan/sizing/10k-users"
+  },
+  {
+    "from": "/docs/admin/infrastructure/validated-architectures/1k-users",
+    "to": "/docs/install/plan/sizing/1k-users"
+  },
+  {
+    "from": "/docs/admin/infrastructure/validated-architectures/2k-users",
+    "to": "/docs/install/plan/sizing/2k-users"
+  },
+  {
+    "from": "/docs/admin/infrastructure/validated-architectures/3k-users",
+    "to": "/docs/install/plan/sizing/3k-users"
+  },
+  {
+    "from": "/docs/admin/licensing",
+    "to": "/docs/install/prepare/licensing"
+  },
+  {
+    "from": "/docs/admin/provisioners",
+    "to": "/docs/install/operate/provisioners"
+  },
+  {
+    "from": "/docs/admin/provisioners/manage-provisioner-jobs",
+    "to": "/docs/install/operate/provisioners/manage-provisioner-jobs"
+  },
+  {
+    "from": "/docs/ai-coder/ai-gateway/clients/mux",
+    "to": "/docs/ai-coder/ai-gateway/clients/xum"
+  },
+  {
+    "from": "/docs/install/airgap",
+    "to": "/docs/install/prepare/airgap"
+  },
+  {
+    "from": "/docs/install/cloud",
+    "to": "/docs/install/server/cloud"
+  },
+  {
+    "from": "/docs/install/cloud/aws-marketplace",
+    "to": "/docs/install/server/cloud/aws-marketplace"
+  },
+  {
+    "from": "/docs/install/cloud/azure-vm",
+    "to": "/docs/install/server/cloud/azure-vm"
+  },
+  {
+    "from": "/docs/install/cloud/compute-engine",
+    "to": "/docs/install/server/cloud/compute-engine"
+  },
+  {
+    "from": "/docs/install/docker",
+    "to": "/docs/install/server/docker"
+  },
+  {
+    "from": "/docs/install/kubernetes",
+    "to": "/docs/install/server/kubernetes"
+  },
+  {
+    "from": "/docs/install/kubernetes/kubernetes-azure-app-gateway",
+    "to": "/docs/install/server/kubernetes/kubernetes-azure-app-gateway"
+  },
+  {
+    "from": "/docs/install/openshift",
+    "to": "/docs/install/server/openshift"
+  },
+  {
+    "from": "/docs/install/other",
+    "to": "/docs/install/server/community"
+  },
+  {
+    "from": "/docs/install/rancher",
+    "to": "/docs/install/server/rancher"
+  },
+  {
+    "from": "/docs/install/registry-mirror-artifactory",
+    "to": "/docs/install/prepare/registry-mirror"
+  },
+  {
+    "from": "/docs/install/releases",
+    "to": "/docs/reference/releases"
+  },
+  {
+    "from": "/docs/install/releases/esr-2.24-2.29-upgrade",
+    "to": "/docs/install/operate/upgrade/esr-2-24-2-29-upgrade"
+  },
+  {
+    "from": "/docs/install/releases/esr-2.29-2.34-upgrade",
+    "to": "/docs/install/operate/upgrade/esr-2-29-2-34-upgrade"
+  },
+  {
+    "from": "/docs/install/releases/feature-stages",
+    "to": "/docs/reference/feature-stages"
+  },
+  {
+    "from": "/docs/install/rpm",
+    "to": "/docs/install/server/rpm"
+  },
+  {
+    "from": "/docs/install/uninstall",
+    "to": "/docs/install/operate/uninstall"
+  },
+  {
+    "from": "/docs/install/upgrade",
+    "to": "/docs/install/operate/upgrade"
+  },
+  {
+    "from": "/docs/install/upgrade-best-practices",
+    "to": "/docs/install/operate/upgrade/best-practices"
   }
 ]

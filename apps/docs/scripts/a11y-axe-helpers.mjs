@@ -2,14 +2,17 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+export const AAA_TAG = "wcag2aaa";
 export const BEST_PRACTICE_TAGS = ["best-practice"];
+// Best-practice rules the pass fails on like WCAG ones.
+export const ENFORCED_BEST_PRACTICE_RULES = ["landmark-unique"];
 export const DEFAULT_PAGES = [
   "/",
   "/admin/users",
   "/admin/reference",
   "/admin/external-workspaces",
   "/admin/external-auth",
-  "/@0.1/admin",
+  "/v0.1/admin",
   "/authoring",
   "/authoring/tabs",
   "/authoring/code",
@@ -23,8 +26,13 @@ export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables"];
 export const SEARCH_PAGE = "/";
 export const SEARCH_QUERY = "code";
 export const SEARCH_LABEL = `${SEARCH_PAGE}#search`;
+// The display settings popover, scanned open on the search page.
+export const SETTINGS_LABEL = `${SEARCH_PAGE}#settings`;
 export const MODES = ["light", "dark"];
 export const MOBILE_MODES = MODES.map((mode) => `mobile-${mode}`);
+// The More contrast setting, held to WCAG AAA contrast.
+export const MORE_MODES = MODES.map((mode) => `more-${mode}`);
+const AAA_CONTRAST_RULE = "color-contrast-enhanced";
 export const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
 export function parseArgs(argv) {
@@ -68,13 +76,26 @@ export const violationId = (mode, page, rule) => `axe ${mode} ${page} ${rule}`;
 
 export const idOf = (v) => violationId(v.mode, v.page, v.rule);
 
-export const colorSchemeOf = (mode) => mode.replace(/^mobile-/, "");
+export const colorSchemeOf = (mode) => mode.replace(/^(?:mobile|more)-/, "");
+
+export const contrastOf = (mode) => (MORE_MODES.includes(mode) ? "more" : undefined);
+
+export function axeOptions(mode) {
+  return {
+    runOnly: { type: "tag", values: [...WCAG_TAGS, ...BEST_PRACTICE_TAGS] },
+    rules: contrastOf(mode) ? { [AAA_CONTRAST_RULE]: { enabled: true } } : undefined,
+  };
+}
+
+/** Whether a violation fails a pass: any WCAG tag, AAA included, or an enforced best-practice rule. */
+export const isWcagViolation = (v) =>
+  ENFORCED_BEST_PRACTICE_RULES.includes(v.rule) ||
+  v.tags.some((tag) => tag === AAA_TAG || WCAG_TAGS.includes(tag));
 
 export function splitBestPractice(violations) {
-  const isWcag = (v) => v.tags.some((tag) => WCAG_TAGS.includes(tag));
   return {
-    wcag: violations.filter(isWcag),
-    bestPractice: violations.filter((v) => !isWcag(v)),
+    wcag: violations.filter(isWcagViolation),
+    bestPractice: violations.filter((v) => !isWcagViolation(v)),
   };
 }
 

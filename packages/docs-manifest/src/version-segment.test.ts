@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fixtureItems } from "./test-fixtures.js";
+import { fixtureItems, withLayout } from "./test-fixtures.js";
 import { parseManifestItems } from "./items.js";
-import { parseVersionSegment, storedVersionSegment, versionSegment } from "./version-segment.js";
+import {
+  CANONICAL_LAYOUT,
+  isVersionShapedSegment,
+  oldFormsServed,
+  parseVersionSegment,
+  storedVersionSegment,
+  versionSegment,
+  versionUrlPrefix,
+} from "./version-segment.js";
 
 const manifest = parseManifestItems(fixtureItems);
 
@@ -18,10 +26,42 @@ test("versionSegment refuses anything that is not a version id", () => {
   }
 });
 
-test("storedVersionSegment is the @<id> segment the archives are stored under today", () => {
+test("storedVersionSegment is @<id> for an entry with no recorded layout", () => {
   assert.equal(storedVersionSegment("2.38"), "@2.38");
   assert.equal(storedVersionSegment("2.38.1"), "@2.38.1");
   assert.equal(storedVersionSegment("main"), "@main");
+});
+
+test("storedVersionSegment is the canonical segment for an entry that records the canonical layout", () => {
+  assert.equal(storedVersionSegment("2.38", CANONICAL_LAYOUT), "v2.38");
+  assert.equal(storedVersionSegment("2.38.1", CANONICAL_LAYOUT), "@v2.38.1");
+  assert.equal(storedVersionSegment("main", CANONICAL_LAYOUT), "@main");
+  assert.throws(() => storedVersionSegment("../2.38", CANONICAL_LAYOUT), /not a version id/);
+});
+
+test("versionUrlPrefix is the canonical segment for a version id and @<id> for any other build id", () => {
+  assert.equal(versionUrlPrefix("2.38"), "v2.38");
+  assert.equal(versionUrlPrefix("2.38.1"), "@v2.38.1");
+  assert.equal(versionUrlPrefix("main"), "@main");
+  assert.equal(versionUrlPrefix("nick/preview"), "@nick/preview");
+});
+
+test("isVersionShapedSegment is true of any @ segment and any v<major>.<minor> segment", () => {
+  for (const segment of ["@2.38", "@v2.38.1", "@main", "@anything", "v2.38", "v0.1"]) {
+    assert.equal(isVersionShapedSegment(segment), true, segment);
+  }
+  for (const segment of ["", "admin", "v2", "v2.38.1", "vmain", "V2.38"]) {
+    assert.equal(isVersionShapedSegment(segment), false, segment);
+  }
+});
+
+test("the old beta forms are served while any entry has no recorded layout, and not after", () => {
+  assert.equal(oldFormsServed(manifest), true);
+  assert.equal(oldFormsServed(parseManifestItems(withLayout(CANONICAL_LAYOUT))), false);
+  const tagLeft = parseManifestItems(
+    withLayout(CANONICAL_LAYOUT, (key) => !key.startsWith("tag_")),
+  );
+  assert.equal(oldFormsServed(tagLeft), true);
 });
 
 test("the canonical forms parse as canonical", () => {

@@ -262,3 +262,45 @@ test("trailing markup after a self-contained </details> falls back to native dis
   assert.equal(kids(tree).length, 1);
   assert.equal(at(tree).type, "html");
 });
+
+test("an accordion holding a very large number of blocks does not overflow the stack", () => {
+  const body = Array.from({ length: 250_000 }, () => para("x"));
+  const tree = run([html("<details><summary>Many</summary>"), ...body, html("</details>")]);
+  assert.equal(kids(at(at(tree))).length, body.length);
+});
+
+test("a summary opener with no close finishes quickly on a long html node", () => {
+  for (const open of [
+    `<details>${"<summary></summary ".repeat(30_000)}`,
+    `<details>${"<summary>x ".repeat(60_000)}`,
+    `<details><summary ${"a ".repeat(60_000)}`,
+  ]) {
+    const start = performance.now();
+    const tree = run([html(open), para("body"), html("</details>")]);
+    assert.ok(performance.now() - start < 1500);
+    assert.equal(kids(tree).length, 3, "left as native HTML");
+  }
+});
+
+test("summary matching is case-insensitive and takes the first summary that closes", () => {
+  const tree = run([
+    html("<details><SUMMARY class='x'>First</SUMMARY> <summary>Second</summary>"),
+    para("body"),
+    html("</details>"),
+  ]);
+  const accordion = at(at(tree));
+  assert.equal(attrAt(accordion).value, "First");
+  assert.deepEqual(kids(accordion), [
+    { type: "html", value: " <summary>Second</summary>" },
+    para("body"),
+  ]);
+});
+
+test("a tag that only starts with summary is not a summary", () => {
+  const tree = run([
+    html("<details><summaryx>a</summaryx></summary>"),
+    para("b"),
+    html("</details>"),
+  ]);
+  assert.equal(kids(tree).length, 3);
+});

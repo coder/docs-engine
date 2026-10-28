@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { MAX_VERSION_REDIRECTS_BYTES } from "@coder/docs-manifest";
 import { BlobServiceRateLimited } from "@vercel/blob";
 import {
   DEFAULT_UPLOAD_CONCURRENCY,
@@ -97,6 +98,11 @@ test("a tampered contentType in the publish index never reaches the uploaded obj
   // Every archive object carries the year; only the index, which the publisher
   // rewrites and reads back, keeps the short TTL.
   assert.deepEqual(puts, [
+    {
+      key: `${prefix}/_uploading.json`,
+      contentType: "application/json; charset=utf-8",
+      maxAge: 60,
+    },
     {
       key: `${prefix}/_next/static/chunks/a.js`,
       contentType: "text/javascript; charset=utf-8",
@@ -258,6 +264,7 @@ test("a rate-limited put is retried, logged with its key, and the file lands exa
     store.succeeded.toSorted(),
     [
       ...files.map((f) => `${prefix}/${f}`),
+      `${prefix}/_uploading.json`,
       `${prefix}/_objects.json`,
       `${prefix}/_publish.json`,
     ].toSorted(),
@@ -327,7 +334,12 @@ test("uploadDir sheds concurrency after a 429, down to the floor, and still uplo
     `${overlap} new files were in flight together after the run reached the floor`,
   );
   // Every key once, each refused key exactly twice, the index last.
-  const expected = [...sorted, `${prefix}/_objects.json`, `${prefix}/_publish.json`].toSorted();
+  const expected = [
+    ...sorted,
+    `${prefix}/_uploading.json`,
+    `${prefix}/_objects.json`,
+    `${prefix}/_publish.json`,
+  ].toSorted();
   assert.deepEqual(store.succeeded.toSorted(), expected);
   assert.ok([...store.attempts.values()].every((n) => n === 2));
   assert.equal(store.succeeded.at(-1), `${prefix}/_publish.json`);
@@ -500,7 +512,12 @@ test("with reuseFrom, an object whose recorded hash matches is copied instead of
   });
   assert.deepEqual(
     store.puts.map((p) => p.key),
-    [`${prefix}/_next/static/chunks/a.js`, `${prefix}/_objects.json`, `${prefix}/_publish.json`],
+    [
+      `${prefix}/_uploading.json`,
+      `${prefix}/_next/static/chunks/a.js`,
+      `${prefix}/_objects.json`,
+      `${prefix}/_publish.json`,
+    ],
   );
   assert.equal(result.count, 2);
   assert.equal(result.copied, 1);
@@ -529,7 +546,7 @@ test("a source prefix without a readable _objects.json means a full upload, not 
     });
     assert.equal(store.copies.length, 0);
     assert.equal(result.copied, 0);
-    assert.equal(store.puts.length, 4);
+    assert.equal(store.puts.length, 5);
   }
 });
 
@@ -591,4 +608,168 @@ test("liveArchivePrefix finds the prefix the manifest serves this version from",
   );
   assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.36" } }), undefined);
   assert.equal(liveArchivePrefix({ items, plan: { kind: "line", id: "2.35" } }), undefined);
+});
+
+test("an artifact path with a newline stops the upload before any put, without echoing it", async () => {
+  const hostile = "beta-docs/v2.38/\n::error title=pwned::injected\n::stop-commands::x/index.html";
+  const dir = await archiveFixture([entry("index.html"), entry(hostile)]);
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    (error) => /unsafe path/.test(error.message) && !/[\r\n]/.test(error.message),
+  );
+});
+
+test("a file on disk with an unsafe name stops the upload, named without control characters", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  await writeFile(path.join(dir, "bad\n::error::x.html"), "x");
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    (error) => /unsafe path/.test(error.message) && !/[\r\n]/.test(error.message),
+  );
+});
+
+test("a file on disk named as a legacy workflow command is refused without printing the command", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  await writeFile(path.join(dir, "##[error title=Publish compromised]rotate the token"), "x");
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    (error) => /unsafe path/.test(error.message) && !/##\[|::/.test(error.message),
+  );
+});
+
+test("an artifact cannot ship publisher-owned root files such as _objects.json", async () => {
+  const dir = await archiveFixture([
+    entry("index.html"),
+    entry("_next/static/chunks/a.js"),
+    entry("_objects.json"),
+  ]);
+  await writeFile(
+    path.join(dir, "_objects.json"),
+    JSON.stringify({ version: 1, files: { "index.html": { sha256: "b".repeat(64), bytes: 1 } } }),
+  );
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/main/${sha}`, token: "t", blobPut: refusingBlobPut }),
+    /reserved root file/,
+  );
+});
+
+test("_redirects.json is the one underscore-prefixed root file an artifact may carry", async () => {
+  const dir = await archiveFixture([
+    entry("index.html"),
+    entry("_next/static/chunks/a.js"),
+    entry("_redirects.json"),
+  ]);
+  await writeFile(path.join(dir, "_redirects.json"), "{}");
+  const result = await uploadDir({
+    dir,
+    prefix: `versions/main/${sha}`,
+    token: "t",
+    concurrency: 1,
+    blobPut: acceptingBlobPut,
+  });
+  assert.equal(result.count, 3);
+});
+
+test("a _redirects.json over the cap fails the upload before anything is put", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_redirects.json")]);
+  await writeFile(path.join(dir, "_redirects.json"), "x".repeat(MAX_VERSION_REDIRECTS_BYTES + 1));
+  const store = recordingStore();
+  await assert.rejects(
+    () => uploadDir({ dir, prefix: `versions/2.36/${sha}`, token: "t", concurrency: 1, ...store }),
+    /_redirects\.json is larger than/,
+  );
+  assert.equal(store.puts.length, 0);
+});
+
+test("a _redirects.json at the cap is uploaded", async () => {
+  const dir = await archiveFixture([
+    entry("index.html"),
+    entry("_next/static/chunks/a.js"),
+    entry("_redirects.json"),
+  ]);
+  await writeFile(path.join(dir, "_redirects.json"), "x".repeat(MAX_VERSION_REDIRECTS_BYTES));
+  const store = recordingStore();
+  await uploadDir({ dir, prefix: `versions/2.36/${sha}`, token: "t", concurrency: 1, ...store });
+  assert.ok(store.puts.some((p) => p.key.endsWith("/_redirects.json")));
+});
+
+test("a recorded _objects.json that reports a size over the limit is not read, and reuse is skipped", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const store = recordingStore();
+  let streamed = false;
+  store.blobGet = async () => ({
+    blob: { size: 10 * 1024 * 1024 * 1024 },
+    stream: new ReadableStream(
+      {
+        pull(controller) {
+          streamed = true;
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    ),
+  });
+  const skipped = [];
+  const result = await uploadDir({
+    dir,
+    prefix: `versions/2.36/${sha}`,
+    token: "t",
+    concurrency: 1,
+    reuseFrom: previous,
+    onReuseSkipped: (info) => skipped.push(info.reason),
+    ...store,
+  });
+  assert.equal(streamed, false);
+  assert.equal(result.copied, 0);
+  assert.equal(skipped.length, 1);
+  assert.match(skipped[0], /larger than/);
+});
+
+test("an unparsable recorded _objects.json skips reuse without quoting its text", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const store = recordingStore();
+  const body = new TextEncoder().encode('{"files": ##[error]x\n::error::y');
+  store.blobGet = async () => ({
+    blob: { size: body.byteLength },
+    stream: new ReadableStream({
+      start(controller) {
+        controller.enqueue(body);
+        controller.close();
+      },
+    }),
+  });
+  const skipped = [];
+  await uploadDir({
+    dir,
+    prefix: `versions/2.36/${sha}`,
+    token: "t",
+    concurrency: 1,
+    reuseFrom: previous,
+    onReuseSkipped: (info) => skipped.push(info.reason),
+    ...store,
+  });
+  assert.equal(skipped.length, 1);
+  assert.doesNotMatch(skipped[0], /##\[|::|[\r\n]/);
+});
+
+test("the upload marker is written before any object, so a cleanup sweep sees the prefix as in flight", async () => {
+  const dir = await archiveFixture([entry("index.html"), entry("_next/static/chunks/a.js")]);
+  const prefix = `versions/main/${sha}`;
+  const marker = `${prefix}/_uploading.json`;
+  const keys = [];
+  let releaseMarker;
+  const markerHeld = new Promise((resolve) => {
+    releaseMarker = resolve;
+  });
+  const blobPut = async (key) => {
+    keys.push(key);
+    if (key === marker) await markerHeld;
+    return { url: `https://store.private.blob.vercel-storage.com/${key}` };
+  };
+  const upload = uploadDir({ dir, prefix, token: "t", concurrency: 4, blobPut });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(keys, [marker]);
+  releaseMarker();
+  await upload;
+  assert.deepEqual(keys.slice(-2), [`${prefix}/_objects.json`, `${prefix}/_publish.json`]);
 });

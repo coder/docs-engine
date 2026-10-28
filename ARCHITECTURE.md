@@ -38,8 +38,8 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 - `@coder/docs-sources` depends on `docs-config`.
 - `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the `StaticDocsRenderContext` a static compile resolves the `premium` condition against).
 - `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
-- `@coder/docs-next` depends on `docs-config` and `docs-ui`.
-- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read; its external base is `fumadocs-ui`.
+- `@coder/docs-next` depends on `docs-config`, `docs-ui`, and the dependency-free `version-segment` subpath of `docs-manifest`.
+- `@coder/docs-ui` depends on the zod-free `client` subpath of `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read (loading the zod parser only when a fetched context arrives), and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
 - `@coder/docs-manifest` depends on `docs-config` only.
 
@@ -56,25 +56,36 @@ Search is the static index described under "Search" below, so the bundle needs n
 ### Public docs site
 
 The multi-version site, served by `apps/router` from a private Vercel Blob archive that holds one build per release line, tag, and `main`.
-The `createGitRefsProvider` clones `coder/coder` once and loads each version from a detached worktree at its ref, `syncDocSource` runs once per version with `baseUrl: versionBaseUrl(version)`, and `createVersionedDocs` resolves the `@<id>` prefix in the catch-all slug across one Fumadocs source per version.
+The `createGitRefsProvider` clones `coder/coder` once and loads each version from a detached worktree at its ref, `syncDocSource` runs once per version with `baseUrl: versionBaseUrl(version)`, and `createVersionedDocs` resolves each version's prefix (`v2.38`, `@v2.38.1`, `@main`) in the catch-all slug across one Fumadocs source per version.
 The `latest` version serves at the site root, and the layout resolves `versionSwitcherOptions` at build time and renders the `@coder/docs-ui` `VersionSwitcher` in the sidebar.
 The site is a static export, not a server: `createVersionedDocs` runs in its default `static` mode, the page sets `dynamicParams = false`, `next.config.mjs` sets `output: "export"`, and the exported `out/` is plain static files with no framework preset (`framework: null` in `vercel.json`).
 The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicParams: true`) is unused by both apps, so there are no on-demand branch previews; the per-version publishing design in `docs/superpowers/specs/` is where previews of unlisted refs are planned.
 The multi-version build (`pnpm build`, used locally and checked against the monolithic export by the stitch parity e2e) runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
 Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
 Alongside each version's pages the build emits that version's machine-readable outputs — a per-page Markdown twin at the page's own URL with `.md` in place of the trailing slash, plus `<version base>/llms.txt` and `<version base>/llms-full.txt` — served as plain text with `nosniff`, and every page links to its own twin through a `text/markdown` alternate and fumadocs' Copy Markdown and Open actions (`apps/docs/README.md`, "Markdown twins and llms.txt").
+The mainline build alone also emits `<base path>/sitemap.xml`, listing each mainline page at its canonical URL; the other versions are `noindex` and publish none (`apps/docs/README.md`, "Sitemap").
+Each entry's `<lastmod>` comes from git, not the clock: the providers read one `git log` over the docs tree into `DocSource.lastModified`, the sync takes the newest date among a page's own file and the files it includes, and a page with any undated source gets no `<lastmod>`.
 Preview deployments build only the latest version and `main`; production builds every listed version.
 
 The per-version publishing platform (spec in `docs/superpowers/specs/`) replaced the stitched deployment: every version is built on its own and published to the archive, and the stitched `coder-docs` deployment is retired.
-`apps/router` serves the archive: a Next.js route handler that reads the manifest from Global Config through `@coder/docs-manifest`, answers each request from the archive prefix the manifest names for that version (assets included, so version builds carry their own `/@<id>` asset prefix), and serves `/versions.json`.
-The router accepts the classic site's version URL forms, `v2.38` for a line, `@v2.38.1` for a tag, and `@main`, and serves them from the `@<id>` segment the archives are stored under; the mainline answers at `v<mainline>` and at the base path alike, and beta's old `@2.38` and `@2.38.1` forms still serve (`versionSegment` and `parseVersionSegment` in `@coder/docs-manifest`).
+The `coder-docs` Vercel project no longer builds `apps/docs`: its Root Directory is `apps/router`, so it is the `/docs` router, and docs-site previews are prebuilt in GitHub Actions and deployed to it as login-protected previews (`README.md`, "Vercel projects").
+`apps/router` serves the archive: a Next.js route handler that reads the manifest from Global Config through `@coder/docs-manifest`, answers each request from the archive prefix the manifest names for that version (assets included, so version builds carry their own version-segment asset prefix), and serves `/versions.json`.
+Every version URL uses the classic site's forms, `v2.38` for a line, `@v2.38.1` for a tag, and `@main`, built by `versionSegment` in `@coder/docs-manifest` for base paths, asset prefixes, links, `llms.txt`, and the version switcher alike; the mainline answers at `v<mainline>` and at the base path, with no redirect, and its canonical URL is the unprefixed one.
+Each manifest entry records its storage layout: `layout: "canonical"` means its objects sit under `versionSegment(id)`, and an entry published before the field existed has them under `@<id>`, so the router serves both layouts while the archives are republished.
+Beta's old `@2.38` and `@2.38.1` forms serve only while some entry still has the old layout, because pages not yet rebuilt link to them; once every line, tag, and `main` records `canonical` they are not-found, never redirected.
+A page that moved after a version was built still redirects within that version: on a miss inside a version, the router first tries the classic site's dotted spelling of a slug (`esr-2.24-2.29-upgrade` for `esr-2-24-2-29-upgrade`), then applies that version's own rules from `_redirects.json` in its archive prefix (compiled at publish from `docs/redirects.json` of the commit it was built from), then, under a version prefix, the unversioned rules in `apps/router/redirects.json`, and redirects only when that version's archive has the new page (`apps/router/README.md`).
 coder.com rewrites `/beta-docs` to the router.
 
 The publisher builds `apps/docs` in its single-version mode, selected by `DOCS_VERSION_*` environment variables, for one coder/coder ref at a time, synced from a sparse `docs/` checkout through `DOCS_ROOT` and built with a per-version Next `basePath`/`assetPrefix` under the configured `DOCS_BASE_PATH`, laid out as the exact URL tree the router serves (`apps/docs/README.md`, "Single-version builds and the publisher").
 Each single-version build uploads to a private Vercel Blob store, `docs-versions-archive`, under an immutable prefix `versions/<id>/<sha>/`, which the router described above serves directly rather than rewriting to another deployment.
 A tag's prefix is written once and never rewritten; a line or `main` gains a new prefix on every publish, and its previous prefix is deleted, after a seven-day grace, once the manifest no longer references it.
-A GitHub Actions publisher, `publish-version.yml`, builds and publishes one ref per invocation across two jobs: an untrusted `build` job with no write-scoped secrets that resolves the ref and runs the version build, and a `publish` job, bound to a `docs-publish` environment, that regenerates the plan from its own engine-only checkout, uploads the build to the archive, verifies the upload by reading it back, writes the Global Config manifest in one request, refreshes a public mirror of `/versions.json`, and prunes unreferenced prefixes.
+A GitHub Actions publisher, `publish-version.yml`, builds and publishes one ref per invocation across two jobs: an untrusted `build` job with no write-scoped secrets that resolves the ref and runs the version build, and a `publish` job, bound to the site's environment, that regenerates the plan from its own engine-only checkout, uploads the build to the archive, verifies the upload by reading it back, writes the Global Config manifest in one request, refreshes a public mirror of `/versions.json`, and prunes unreferenced prefixes.
 The manifest write is the last step a reader can reach, so a reader never sees a half-uploaded version and a failed run never corrupts anything already live.
+
+Because the base path is baked into every page and asset, the same archive cannot serve two paths, so moving the site from `/beta-docs` to `/docs` builds a second, independent site: its own router (the `coder-docs` project, repointed at `apps/router`), manifest store, archive and mirror stores and GitHub environment.
+A checked-in site table, `apps/docs/scripts/publish/sites.mjs`, holds each site's base path, public URL, router URL, environment and analytics flag, and every publish goes to exactly one site: the workflow's `site` input, else the `DOCS_PUBLISH_SITE` repository variable, else `beta`.
+There is no fan-out to both sites; flipping the variable to `docs` freezes `/beta-docs` and sends every later publish, and the reconciler, to `/docs` (`apps/docs/README.md`, "Publishing sites").
+The table is checked in rather than kept in variables because the `build` job binds no environment and could read only repository-level values, one per repository.
 An hourly reconciler compares coder/coder's refs against the manifest and dispatches a publish for any ref that is missing or whose docs content has actually fallen behind, while only ever reporting, never automatically rebuilding, a moved tag, an orphan manifest entry, or engine drift, in one tracking GitHub issue.
 
 ### In-product docs
@@ -98,6 +109,21 @@ It writes `api/search-semantic/meta.json` (vocabulary, pages, sections) and two 
 With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from the keyword index at once and fuses in vector results once the semantic index has loaded: vector #1 first, keyword #1 second, then weighted reciprocal rank over both lists.
 Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75 so the keyword hits for an exact term such as a CLI flag or error message come before the vector-only pages.
 Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
+
+The generated REST API reference (pages under `reference/api/`, not its index page) is indexed by what names an endpoint or schema: the page title and description, the H2 headings (`Get workspace metadata by ID`, `codersdk.Workspace`), any text directly under an H2, and each endpoint's `` `METHOD /path` `` line, moved up to its H2.
+Its H3-and-deeper sections (code samples, parameter, response and property tables, example JSON) are left out, as are their headings, which are the same few labels under every endpoint; they were about half of the keyword index.
+The semantic index already skips the whole API reference.
+
+#### Search quality
+
+`apps/docs/scripts/search-quality.mjs` checks a search change against the fixed query set in `search-quality-queries.json`.
+`run <out> <file>` records the top 10 pages of every query for keyword, vector and hybrid search over a built `out/`, and `compare <before> <after>` prints overlap@5, overlap@10 and every query whose top 3 changed.
+Record a run on `main`, build the change with the same corpus, and compare.
+
+The vendored model's vocabulary is not pruned to the tokens the corpus uses, although that would shrink `tokens.i8` from 7.6 MB to between 1.6 and 6 MB.
+The section vectors stay byte-identical under any such prune, but a query word outside the docs (`ipad`, `neovim`, `coworker`) loses its own row and embeds differently.
+Pruning to the corpus tokens alone moved the top 3 of realistic queries such as `save money on idle machines`.
+Keeping every subword piece and the first 5,000 or more vocabulary rows as well left the realistic queries unchanged, but every such prune, up to 20,000 rows, still moved the top 3 of a query in the `words-not-in-the-docs` group, and `ipad` lost its workspace-access pages.
 
 ## The content pipeline
 
@@ -174,14 +200,14 @@ It does admit `img`, `video`, `source`, and `track` with a protocol-checked `htt
 Naming a `default-src` is the cheaper half of the hardening path below and does not depend on the hashes.
 
 The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
-coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and the cutover checklist in `apps/docs/README.md` names both.
+coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and "Serving through coder.com" in `apps/docs/README.md` names both.
 The same replacement applies to the router's other headers: coder.com's catch-all rule sets its own `Permissions-Policy` (camera, microphone, and geolocation only) and `X-Frame-Options: SAMEORIGIN`, so readers on `/beta-docs` get coder.com's values, while `Cross-Origin-Opener-Policy`, which coder.com does not set, passes through from the router.
 The two copies have drifted apart before, so `apps/router/scripts/headers-check.mjs` checks production weekly from the `security` workflow, and on demand from its Run workflow button.
-It fetches the home page, a deeper page, a corpus SVG, a Markdown twin, and `llms.txt` from `https://coder.com/beta-docs`, and compares each response with what the router's own `responseHeadersFor` returns for that key, with the content type the publish step gives it.
+It fetches the home page, a deeper page, a corpus SVG, a Markdown twin, and `llms.txt` from the public site, `vars.DOCS_SITE_URL` (`https://coder.com/beta-docs` today), and compares each response with what the router's own `responseHeadersFor` returns for that key, with the content type the publish step gives it.
 Policies are compared as directive sets rather than strings, and coder.com may add origins to `frame-ancestors` but may not drop any the router names.
 A scheduled failure opens or updates an issue labelled `security-header-drift`, and the next passing run closes it.
 The check is kept out of the publish smoke tests on purpose, because a failure there rolls back a good publish for what is a coder.com problem.
-Run it locally with `pnpm --filter @coder/docs-router headers:check` after building the packages; `HEADERS_CHECK_BASE_URL` points it at another host.
+Run it locally with `pnpm --filter @coder/docs-router headers:check` after building the packages, with `DOCS_SITE_URL` and `DOCS_BASE_PATH` set; it refuses a site URL whose path is not the base path.
 
 With `DOCS_ANALYTICS` on (coder.com's consent manager and tag manager, `apps/docs/README.md` "Analytics"), `script-src` also names Osano, Google Tag Manager, and the vendors its container injects, as `docsContentSecurityPolicy({ analytics: true })` in `@coder/docs-config` builds it; every other directive is unchanged.
 Each vendor is named by origin except jsDelivr, a public CDN for any npm package, which is named only by the one package directory its tag loads (`https://cdn.jsdelivr.net/npm/hockeystack@latest/`).
@@ -196,7 +222,10 @@ It is the next step if the sanitizer ever has to be weakened, and otherwise a la
 
 The Releases page's release schedule is data, not content: coder/coder authors a `<div data-releases-table>` marker with a fallback link, and the engine fills it from GitHub.
 `buildReleaseSchedule` in `@coder/docs-config` is the one definition of the rows: stable is the minor of GitHub's latest release, mainline and security support are the released minor lines either side of it (ordered by major, then minor), the ESR set comes from coder/coder's `scripts/release_channels/esr_versions.txt`, and an ESR drops out 365 days after its first release.
-The sync fetches the schedule once per build (`writeReleaseSchedule` in `@coder/docs-build`), a publish fails if it cannot, and `remarkReleasesTable` rewrites the marker into `ReleasesTable`, whose children carry the same rows as a Markdown table for search and the Markdown twin.
+The sync gets the schedule once per build (`writeReleaseSchedule` in `@coder/docs-build`), and `remarkReleasesTable` rewrites the marker into `ReleasesTable`, whose children carry the same rows as a Markdown table for search and the Markdown twin.
+In a publish, a separate `Fetch the release schedule` step fetches it with the job's token before the content checkout, and the sync reads that file through `DOCS_RELEASE_SCHEDULE_FILE` instead of fetching.
+That keeps the invariant that there is no token in the build step's environment, the step that compiles untrusted content, so never pass that step a token.
+A publish fails if the fetch does.
 A tag build is never rebuilt, so on the public site `ReleasesTable` refreshes from the router's `/releases.json`, which fetches GitHub at most once an hour per isolate; the offline export keeps its build-time table.
 Older refs carry a static table between `RELEASE_CALENDAR_START/END` comments; the sync strips comments, so `rewriteLegacyReleaseCalendar` turns that region into the marker first, line for line.
 
@@ -212,4 +241,4 @@ The design and Security's requirements are in `docs/superpowers/specs/2026-09-30
 - Per-version asset strategy, since `publicDir` images are additive across versions.
   In archive mode this is sharper than in the stitched build: a non-root version's `images/` land under the base path, not its asset prefix, so an image that exists only in an older version is a 404 rather than "last version wins".
 - Search index shape for the multi-version site.
-- Cross-version redirects when a page moves between versions.
+- Versions published before `_redirects.json` existed have no per-version rules and keep using the engine's one `apps/router/redirects.json` until they are republished.

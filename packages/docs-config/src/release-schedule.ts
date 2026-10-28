@@ -1,27 +1,27 @@
 import { z } from "zod";
+import {
+  MINOR,
+  RELEASE_SCHEDULE_REPOSITORY,
+  RELEASE_STATUSES,
+  type ReleaseSchedule,
+  type ReleaseScheduleRow,
+  type ReleaseStatus,
+  TAG,
+} from "./release-schedule-table.js";
 
-/**
- * Where a minor line sits in Coder's release channels. `extended` is an ESR
- * line that is past its standard support window but still inside its ESR one;
- * an ESR line that still holds a standard channel keeps that channel and sets
- * `esr` instead.
- * `pending` is a released minor above mainline that no channel has been
- * promoted to yet.
- */
-export const RELEASE_STATUSES = [
-  "mainline",
-  "pending",
-  "stable",
-  "security",
-  "extended",
-  "unsupported",
-  "unreleased",
-] as const;
-
-export type ReleaseStatus = (typeof RELEASE_STATUSES)[number];
-
-const MINOR = /^(\d+)\.(\d+)$/;
-const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+export {
+  formatReleaseDate,
+  readReleaseSchedule,
+  RELEASE_SCHEDULE_COLUMNS,
+  RELEASE_SCHEDULE_REPOSITORY,
+  RELEASE_STATUSES,
+  releaseScheduleAsOf,
+  releaseScheduleDisplayRows,
+  type ReleaseSchedule,
+  type ReleaseScheduleDisplayRow,
+  type ReleaseScheduleRow,
+  type ReleaseStatus,
+} from "./release-schedule-table.js";
 
 export const releaseScheduleRowSchema = z.object({
   minor: z.string().regex(MINOR),
@@ -32,16 +32,12 @@ export const releaseScheduleRowSchema = z.object({
   latestTag: z.string().regex(TAG).nullable(),
 });
 
-export type ReleaseScheduleRow = z.infer<typeof releaseScheduleRowSchema>;
-
 /** The document shape; `schemaVersion` is pinned so a future shape fails loudly. */
 export const releaseScheduleSchema = z.object({
   schemaVersion: z.literal(1),
   generatedAt: z.iso.datetime({ offset: true }),
   rows: z.array(releaseScheduleRowSchema).min(1),
 });
-
-export type ReleaseSchedule = z.infer<typeof releaseScheduleSchema>;
 
 /** Parse a release schedule document, throwing with the path of the first problem. */
 export function parseReleaseSchedule(input: unknown): ReleaseSchedule {
@@ -212,7 +208,6 @@ export interface FetchReleaseScheduleOptions {
   timeoutMs?: number;
 }
 
-export const RELEASE_SCHEDULE_REPOSITORY = "coder/coder";
 export const ESR_VERSIONS_PATH = "scripts/release_channels/esr_versions.txt";
 
 const GITHUB_API = "https://api.github.com";
@@ -220,6 +215,20 @@ const PER_PAGE = 100;
 const MAX_PAGES = 10;
 // Far enough back to reach the first release of every ESR still in its window.
 const LOOKBACK_DAYS = ESR_SUPPORT_DAYS + 35;
+
+/**
+ * What a 403 or 429 needs to be diagnosed: whether the request carried a
+ * token, and the rate limit headers GitHub sent. Never the token itself.
+ */
+function refusalDetail(response: Response, authenticated: boolean): string {
+  if (response.status !== 403 && response.status !== 429) return "";
+  const parts = [authenticated ? "authenticated request" : "anonymous request"];
+  for (const name of ["x-ratelimit-remaining", "x-ratelimit-reset"]) {
+    const value = response.headers.get(name);
+    if (value !== null) parts.push(`${name}=${value}`);
+  }
+  return ` (${parts.join("; ")})`;
+}
 
 /**
  * Fetch the schedule from the GitHub REST API: the releases, the latest
@@ -242,7 +251,9 @@ export async function fetchReleaseSchedule(
     if (options.token) headers.authorization = `Bearer ${options.token}`;
     const response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
-      throw new Error(`@coder/docs-config: GET ${url} answered ${response.status}`);
+      throw new Error(
+        `@coder/docs-config: GET ${url} answered ${response.status}${refusalDetail(response, Boolean(options.token))}`,
+      );
     }
     return response;
   };
@@ -279,71 +290,4 @@ export async function fetchReleaseSchedule(
     esrMinors: parseEsrVersions(esrText),
     now,
   });
-}
-
-const STATUS_LABELS: Record<ReleaseStatus, string> = {
-  mainline: "Mainline",
-  pending: "Development",
-  stable: "Stable",
-  security: "Security Support",
-  extended: "Extended Support Release",
-  unsupported: "Not Supported",
-  unreleased: "Not Released",
-};
-
-/** The table's column headings, in order. */
-export const RELEASE_SCHEDULE_COLUMNS = [
-  "Release name",
-  "Release Date",
-  "Status",
-  "Latest Release",
-] as const;
-
-/** One table row as readers see it. */
-export interface ReleaseScheduleDisplayRow {
-  minor: string;
-  /** The GitHub release notes of the minor's first release. */
-  releaseHref: string | null;
-  releaseDate: string;
-  status: string;
-  latestTag: string | null;
-  latestHref: string | null;
-}
-
-const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
-  timeZone: "UTC",
-  year: "numeric",
-  month: "long",
-  day: "2-digit",
-});
-
-/** A date as the schedule shows it, in UTC: `September 01, 2026`. */
-export function formatReleaseDate(iso: string): string {
-  return DATE_FORMAT.format(new Date(iso));
-}
-
-function releaseUrl(tag: string): string {
-  return `https://github.com/${RELEASE_SCHEDULE_REPOSITORY}/releases/tag/${tag}`;
-}
-
-/** The schedule's rows as readers see them, shared by every renderer. */
-export function releaseScheduleDisplayRows(schedule: ReleaseSchedule): ReleaseScheduleDisplayRow[] {
-  return schedule.rows.map((row) => {
-    const label = STATUS_LABELS[row.status];
-    const channel =
-      row.status === "mainline" || row.status === "stable" || row.status === "security";
-    return {
-      minor: row.minor,
-      releaseHref: row.firstTag ? releaseUrl(row.firstTag) : null,
-      releaseDate: row.releasedAt ? formatReleaseDate(row.releasedAt) : "",
-      status: row.esr && channel ? `${label} (ESR)` : label,
-      latestTag: row.latestTag,
-      latestHref: row.latestTag ? releaseUrl(row.latestTag) : null,
-    };
-  });
-}
-
-/** The line under the table that says how fresh it is. */
-export function releaseScheduleAsOf(schedule: ReleaseSchedule): string {
-  return `Release data from GitHub as of ${formatReleaseDate(schedule.generatedAt)}.`;
 }

@@ -1024,7 +1024,6 @@ Assisted-by: AI"
 **Files:**
 - Create: `apps/dist-release/src/smoke.mjs`
 - Test: `apps/dist-release/src/smoke.test.mjs`
-- Create: `apps/dist-release/fixtures/leak/config.env` (a planted fake secret)
 - Modify: `apps/dist-release/src/cli.mjs`
 - Modify: `.github/workflows/ci.yml` (new job `dist-dry-run`, added to `check.needs`)
 
@@ -1077,16 +1076,11 @@ Call it at the Task 6 call site in `cli.mjs`.
 Run: `DIST_SMOKE=1 pnpm --filter @coder/dist-release test`
 Expected: PASS in under 30 minutes on a laptop.
 
-- [ ] **Step 5: Plant the fake secret and pin gitleaks**
+- [ ] **Step 5: Build the planted secret at run time and pin gitleaks**
 
-`apps/dist-release/fixtures/leak/config.env`:
-
-```
-AWS_ACCESS_KEY_ID=AKIAQYLPMN5HHHFPZAM2
-AWS_SECRET_ACCESS_KEY=Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5
-```
-
-Add `apps/dist-release/fixtures/leak/` to `.gitleaksignore`-style allow rules only if the repository's own secret scanning flags it; GitHub push protection may block the push, in which case use the bypass reason "used in tests".
+Never commit a secret-shaped fixture.
+AWS's documented example key (`AKIAIOSFODNN7EXAMPLE`) is safe to commit, but gitleaks allowlists it, so it cannot prove the scan works.
+The CI step below builds a throwaway secret at run time from two halves that are not secret-shaped on their own, writes it under `$RUNNER_TEMP`, and requires gitleaks to flag it.
 
 Pin gitleaks the way `ci.yml` pins actionlint: pick the latest release, then record its version and sha256.
 
@@ -1120,7 +1114,9 @@ Add to `ci.yml` before `check:`, and add `dist-dry-run` to `check.needs`:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: gitleaks catches a planted secret
         run: |
-          if gitleaks dir --no-banner apps/dist-release/fixtures/leak; then
+          mkdir -p "$RUNNER_TEMP/leak"
+          printf 'AWS_ACCESS_KEY_ID=%s%s\n' AKIA ABCDEFGHIJKLMNOP > "$RUNNER_TEMP/leak/config.env"
+          if gitleaks dir --no-banner "$RUNNER_TEMP/leak"; then
             echo "::error::gitleaks did not flag the planted secret"
             exit 1
           fi

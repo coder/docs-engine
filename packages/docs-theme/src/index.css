@@ -24,6 +24,12 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Raw-HTML anchors land below the header like headings do (fumadocs' `scroll-m-28`). */
+[id^="user-content-"],
+[name^="user-content-"] {
+  scroll-margin-top: calc(var(--spacing) * 28);
+}
+
 /* Reduced motion stops every transition and animation, including the TOC indicator, sidebar, and popovers. */
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion="full"]),
@@ -112,6 +118,33 @@ html > body[data-scroll-locked] {
   --docs-state-red-fg: #fecaca;
   --docs-state-teal-bg: #134e4a;
   --docs-state-teal-fg: #99f6e4;
+}
+
+/* More contrast pills: off-palette, Tailwind *-900 on *-100 in light and *-100 on *-900 in dark. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]):not(.dark) {
+    --docs-state-sky-fg: #0c4a6e;
+    --docs-state-orange-fg: #7c2d12;
+    --docs-state-red-fg: #7f1d1d;
+    --docs-state-teal-fg: #134e4a;
+  }
+
+  :root:not([data-contrast="standard"]).dark {
+    --docs-state-orange-fg: #ffedd5;
+    --docs-state-red-fg: #fee2e2;
+  }
+}
+
+:root[data-contrast="more"]:not(.dark) {
+  --docs-state-sky-fg: #0c4a6e;
+  --docs-state-orange-fg: #7c2d12;
+  --docs-state-red-fg: #7f1d1d;
+  --docs-state-teal-fg: #134e4a;
+}
+
+:root[data-contrast="more"].dark {
+  --docs-state-orange-fg: #ffedd5;
+  --docs-state-red-fg: #fee2e2;
 }
 
 .docs-state-pill {

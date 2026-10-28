@@ -70,7 +70,7 @@ test("a slug that resolved to no version gets nothing", () => {
 test("withSeoMetadata keeps the markdown twin beside the canonical", () => {
   const base = {
     title: "Users",
-    alternates: { types: { "text/markdown": "/beta-docs/@2.36/admin/users.md" } },
+    alternates: { types: { "text/markdown": "/beta-docs/v2.36/admin/users.md" } },
   };
   const merged = withSeoMetadata(
     base,
@@ -78,7 +78,7 @@ test("withSeoMetadata keeps the markdown twin beside the canonical", () => {
   );
   assert.equal(merged.title, "Users");
   assert.deepEqual(merged.alternates, {
-    types: { "text/markdown": "/beta-docs/@2.36/admin/users.md" },
+    types: { "text/markdown": "/beta-docs/v2.36/admin/users.md" },
     canonical: `${SITE_URL}/admin/users/`,
   });
   assert.deepEqual(merged.robots, { index: false, follow: true });

@@ -117,6 +117,26 @@ test("strict mode fails on an include of a missing file, naming the page and lin
   );
 });
 
+test("strict mode fails when a long include indent would push a page past the byte budget", async () => {
+  const rows = Array.from({ length: 5_000 }, (_, i) => `| \`--flag-${i}\` | Sets option ${i}. |`);
+  const src = source(FRAGMENT, {
+    "reference/cli/flags.md": `# Flags\n\n1. All flags:\n\n${" ".repeat(2_000)}<include>../../_includes/flags.md</include>\n`,
+    "_includes/flags.md": `${rows.join("\n")}\n`,
+  });
+  src.manifest.routes.push({ title: "Flags", path: "./reference/cli/flags.md" });
+  await assert.rejects(
+    () => syncDocSource(src, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.match(
+        err.message,
+        /reference\/cli\/flags\.md:5 <include>\.\.\/\.\.\/_includes\/flags\.md<\/include>: expanded page exceeds \d+ bytes/,
+      );
+      return true;
+    },
+  );
+});
+
 test("lenient mode reports a cycle, blanks the include, and still writes the page", async () => {
   const result = await syncDocSource(source("Step one.\n\n<include>install-cli.md</include>\n"), {
     contentDir,
@@ -231,4 +251,43 @@ test("e2e: the included content is in the page's Markdown twin and llms-full.txt
   assert.match(twin, /curl -L https:\/\/coder\.com\/install\.sh \| sh/);
   assert.match(twin, /Done\./);
   assert.doesNotMatch(twin, /include/);
+});
+
+function dated(dates: Record<string, string>): DocSource {
+  return { ...source(FRAGMENT), lastModified: new Map(Object.entries(dates)) };
+}
+
+test("a page's date is the newest of its own file and every file it includes", async () => {
+  const result = await syncDocSource(
+    dated({
+      "README.md": "2026-01-01T00:00:00Z",
+      "install/linux.md": "2026-02-01T00:00:00Z",
+      "install/macos.md": "2026-04-01T08:00:00+02:00",
+      "reference/cli/index.md": "2026-01-02T00:00:00Z",
+      // The fragment is newer than linux.md but older than macos.md: 2026-04-01T06:00Z.
+      "_includes/install-cli.md": "2026-03-31T23:30:00-06:00",
+    }),
+    { contentDir, publicDir },
+  );
+  assert.deepEqual(result.lastModified, {
+    "": "2026-01-01T00:00:00Z",
+    "install/linux": "2026-03-31T23:30:00-06:00",
+    "install/macos": "2026-04-01T08:00:00+02:00",
+    "reference/cli": "2026-01-02T00:00:00Z",
+  });
+});
+
+test("a page with any undated source, or a source with no dates at all, gets no date", async () => {
+  const partial = await syncDocSource(
+    dated({
+      "README.md": "2026-01-01T00:00:00Z",
+      "install/linux.md": "2026-02-01T00:00:00Z",
+      "install/macos.md": "2026-02-01T00:00:00Z",
+    }),
+    { contentDir, publicDir },
+  );
+  assert.deepEqual(partial.lastModified, { "": "2026-01-01T00:00:00Z" });
+
+  const undated = await syncDocSource(source(FRAGMENT), { contentDir, publicDir });
+  assert.deepEqual(undated.lastModified, {});
 });

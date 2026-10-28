@@ -1,5 +1,7 @@
 import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { resolveStaticFile } from "./a11y-axe-helpers.mjs";
 
@@ -41,4 +43,16 @@ export async function loadPlaywright(browsers = "chromium") {
   throw new Error(
     `Playwright is not installed. Run pnpm install, then pnpm exec playwright install ${browsers}.`,
   );
+}
+
+export async function loadAxeSource(explicit) {
+  const file = explicit ?? process.env.AXE_CORE_PATH;
+  if (file) return readFile(file, "utf8");
+  try {
+    return await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+  } catch {
+    throw new Error(
+      "axe-core is not installed. Run pnpm install, pass --axe <path to axe.min.js>, or set AXE_CORE_PATH.",
+    );
+  }
 }

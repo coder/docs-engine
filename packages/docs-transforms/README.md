@@ -49,6 +49,15 @@ Each listed `<img>` gets the `width` and `height` it lacks, so the page reserves
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
 
+Every heading keeps the id the classic coder.com/docs renderer gave it, so inbound `#fragment` links still land.
+`remarkClassicHeadingIds` runs before the tabs and steps transforms and slugs each heading the way rehype-slug did, with one slugger per page, taking the text through the same remark-rehype and rehype-raw stack the classic site used.
+A heading that becomes a tab label passes its id to the `Tab`, which puts it on the panel, and `@coder/docs-ui` opens that tab when the URL fragment names it or anything inside it.
+A combined OS label such as `Linux/macOS` gives its id to the first tab it splits into.
+The other tabs get a copy of its content, and every id in a copy takes the OS as a suffix (`download-macos`), so no id repeats on the page while the first tab keeps the classic ones.
+`normalizeStepHeadings` writes the classic `step-n-title` id into the synced source as an explicit `[#id]`, because the "Step N:" prefix it drops is what that id was made from.
+`remarkClassicHeadingIds` honours only that form, a slug starting `step-` followed by `[step]`, and leaves any other `[#id]` as heading text, since Fumadocs' own `[#id]` syntax is off.
+It counts only top-level ATX headings when numbering a repeated id, which covers every step page in the corpus.
+
 It lives on a subpath rather than in the package barrel so the base package stays plugin-only: `fumadocs-mdx` is a peer dependency, pulled in only by consumers that run a Fumadocs MDX build.
 `rehype-raw` is a runtime dependency; the `fumadocs-mdx/config` import is type-only and erased at build.
 
@@ -111,8 +120,10 @@ The plugin removes `<script>`/`<iframe>`, event-handler attributes, and disallow
 `rehypeProtectTrustedIds` (before `rehype-raw`) and `rehypeRestoreTrustedIds` (right after the sanitizer) keep this from touching ids fumadocs itself assigns, such as heading anchors and GFM footnote ids.
 Clobber-prefixing is a fixed transform, so a raw id can land exactly on a value fumadocs already assigned (a raw `id="fn-1"` prefixes to the same id GFM gives a real footnote); `rehypeRestoreTrustedIds` re-prefixes a colliding raw id/name until it is unique, so no raw-HTML element ends up sharing an id or name with a trusted element or with a different raw bare value, and a trusted id is never changed.
 It also rewrites an in-page `#fragment` link that targeted a raw id to its new (now-unique) prefixed form, but only when the bare fragment would otherwise resolve to nothing, so a colliding raw id can never hijack a link that already resolves to a heading or footnote.
-Markdown heading ids, including the explicit `[#id]` syntax, remain author-controlled and are **not** deduplicated by any of this: a heading may duplicate a generated footnote id, duplicate another heading, or emit a bare id with no `user-content-` prefix at all, since deduping a trusted id would change the anchor content already links to.
-Deep links from other pages or from outside the corpus into a raw-HTML anchor are not rewritten, so they must already use (or be updated to) the `user-content-` form.
+Markdown heading ids are the slug of the title, or the sync's slug-shaped step id (the explicit `[#id]` syntax is off, so an author cannot choose one), and are **not** deduplicated by any of this: a heading may duplicate a generated footnote id, duplicate another heading, or emit a bare id with no `user-content-` prefix at all, since deduping a trusted id would change the anchor content already links to. The one exception is a slug that starts with `__next`, which would shadow a Next.js bootstrap global and gets the `user-content-` prefix, on a heading or on the tab panel a label heading's id moves to.
+Deep links from other pages or from outside the corpus into a raw-HTML anchor are not rewritten.
+Instead, `UserContentAnchors` in `@coder/docs-next`, which `DocsShell` mounts, sends a `#x` fragment that matches no element's own id and no `<a name>` to `user-content-x` in the browser, opening the tab or `<details>` it sits in first, without saving that tab as the reader's choice.
+The prefix itself is `USER_CONTENT_PREFIX` from `@coder/docs-config`, which the schema's `clobberPrefix` and that component share.
 Both `rehypeSanitizeCoderDocs` and `coderSanitizeSchema` are exported from the package.
 Refer to the source comments for the per-attribute reasoning (`data-fd-step` and the rest).
 

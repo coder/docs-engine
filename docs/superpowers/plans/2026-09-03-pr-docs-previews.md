@@ -4,9 +4,12 @@
 
 **Goal:** Every commit on a coder/coder pull request that touches `docs/` gets a protected preview of its own docs, built by `apps/offlinedocs`, published to a dedicated Vercel project only after someone with write access approves the run, with the URL kept in one comment on the pull request.
 
-**Architecture:** A reusable GitHub Actions workflow in docs-engine (`docs-pr-preview.yml`) does the whole job: check out the engine at its own pinned commit and the pull request's `docs/` tree, build the single-version static export with `apps/offlinedocs`, lay the export out as a Build Output API directory, upload it with `vercel deploy --prebuilt` to the `coder-docs-pr-preview` project, and upsert the URL comment.
+**Architecture:** A reusable GitHub Actions workflow in docs-engine (`docs-pr-preview.yml`) does the whole job in two jobs.
+`build` checks out the engine at its own pinned commit and the pull request's `docs/` tree, builds the single-version static export with `apps/offlinedocs`, lays the export out as a Build Output API directory, and uploads that directory as an artifact.
+`deploy` checks out the engine only, checks the artifact, uploads it with `vercel deploy --prebuilt` to the `coder-docs-pr-preview` project, and upserts the URL comment.
 A thin caller workflow in coder/coder invokes it on `pull_request` for same-repo branches.
-The job binds to a GitHub Environment named `docs-preview` in whichever repository runs it, so required reviewers gate the build itself, and the Vercel secrets exist only inside that environment.
+The `deploy` job binds to a GitHub Environment named `docs-preview` in whichever repository runs it, so required reviewers gate the deploy, and the Vercel secrets exist only inside that environment.
+The `build` job has no environment and no Vercel secret, so the untrusted build never shares a job with a credential.
 
 **Tech Stack:** GitHub Actions (reusable workflows, environments), Depot runners, pnpm 10 + turbo 2, Next.js static export via `@coder/offlinedocs`, Vercel CLI 59 with the Build Output API v3, `gh` CLI for the comment upsert, `node:test` for the script tests.
 
@@ -14,16 +17,17 @@ The job binds to a GitHub Environment named `docs-preview` in whichever reposito
 
 ## Global Constraints
 
-- The build of pull request content runs only after approval: the single job that builds and deploys is bound to the `docs-preview` environment, and nothing that reads the pull request's `docs/` runs outside it.
+- The build of pull request content never shares a job with a Vercel credential: `build` has no environment and no Vercel secret, and refuses to start if one is visible to it.
+- The deploy runs only after approval: `deploy` is bound to the `docs-preview` environment, checks out the engine only, and treats the build's artifact as data.
 - The environment's required reviewers are people with write access to the repository running the workflow.
-- Vercel credentials (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`) live only as `docs-preview` environment secrets, never as repository secrets.
+- Vercel credentials (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`) live only as `docs-preview` environment secrets, never as repository secrets, so `build` cannot read them.
 - Previews deploy only to the Vercel project `coder-docs-pr-preview`, which keeps Deployment Protection on (Standard Protection, Vercel Authentication).
   Never the `coder-docs` project.
 - Fork pull requests are never built: the caller skips when `github.event.pull_request.head.repo.fork` is true.
 - One preview per pull request head: the caller sets `concurrency` keyed on the pull request number with `cancel-in-progress: true`.
 - The preview is a single version with no version picker, built from a directory (`DOCS_ROOT`), never from a git provider.
 - The runner has at least 16 GB of memory: `depot-ubuntu-22.04-4` (4 CPUs, 16 GB) when the repository owner is `coder`, `ubuntu-latest` otherwise.
-- Every third-party action is pinned to a full commit SHA with the version in a trailing comment, matching `.github/workflows/ci.yml`; the Vercel CLI is pinned to `59.3.0`.
+- Every third-party action is pinned to a full commit SHA with the version in a trailing comment, matching `.github/workflows/ci.yml`; the Vercel CLI is pinned to `59.3.0` as a `devDependency` of `apps/offlinedocs` and run with `pnpm exec vercel`, never `npx --yes`; the token reaches it only through the `VERCEL_TOKEN` environment variable.
 - Workflow inputs and event data never appear inside a `run:` script as `${{ … }}`; they pass through `env:` and are shape-validated before use.
 - Committed files carry no issue-tracker identifiers.
 - Markdown is written one sentence per line.
@@ -37,10 +41,10 @@ The job binds to a GitHub Environment named `docs-preview` in whichever reposito
   The token in the `docs-preview` environment is scoped to `coder-docs-pr-preview` only, so it cannot deploy to or promote anything on `coder-docs`.
   `VERCEL_PROJECT_ID` is fixed in the same environment, and the token is reachable only after approval.
 - docs-engine is a private repository.
-  Two one-time settings make the cross-repository call work: docs-engine's Actions access must allow "repositories in the coder organization" to use its workflows, and coder/coder's `docs-preview` environment needs a `DOCS_ENGINE_READ_TOKEN` (a GitHub App installation token or fine-grained token with contents read on coder/docs-engine) so the job can check the engine out.
-- The build of approved content and the deploy token currently share one job.
-  A build-time compromise of the content or its tooling could tamper with the `npx vercel` invocation before it runs.
-  A two-job split, building in one job and deploying from its artifact in a second, is a later hardening for the security dossier, not part of S4.
+  Two one-time settings make the cross-repository call work: docs-engine's Actions access must allow "repositories in the coder organization" to use its workflows, and coder/coder needs a `DOCS_ENGINE_READ_TOKEN` repository secret (a GitHub App installation token or fine-grained token with contents read on coder/docs-engine) so both jobs can check the engine out.
+  It is a repository secret, not a `docs-preview` environment secret, because the `build` job has no environment.
+- The build and the deploy token are in separate jobs.
+  Building before approval is the cost: the `docs-preview` reviewers gate the deploy, not the build, and the build holds no secret.
 
 ## File structure
 
@@ -406,208 +410,25 @@ Assisted-by: AI"
 - Modify: `apps/offlinedocs/README.md`
 
 **Interfaces:**
-- Consumes: `pnpm --filter @coder/offlinedocs build:output` from Task 1; the environment secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, and (for cross-repository calls) `DOCS_ENGINE_READ_TOKEN`.
+- Consumes: `pnpm --filter @coder/offlinedocs build:output` from Task 1; the environment secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, and (for cross-repository calls) the repository secret `DOCS_ENGINE_READ_TOKEN`.
 - Produces: the reusable workflow `coder/docs-engine/.github/workflows/docs-pr-preview.yml` with inputs `content_repository` (string), `content_ref` (string, a commit SHA), `pr_number` (string, empty to skip the comment), `runner` (string, default `depot-ubuntu-22.04-4`); the comment marker `<!-- docs-preview-deploy -->`.
   Task 4's caller passes these inputs.
 
 - [ ] **Step 1: Write the workflow**
 
-Create `.github/workflows/docs-pr-preview.yml`:
-
-```yaml
-# Build one pull request's docs/ tree with apps/offlinedocs and publish it as
-# a protected Vercel preview, then keep the URL in a single comment on the
-# pull request.
-#
-# The content is untrusted: compiling someone else's markdown runs the
-# engine's plugins over it. Everything that touches the content happens in
-# the one job below, and that job is bound to the `docs-preview` environment,
-# so it does not start until one of the environment's required reviewers
-# approves the run, and the Vercel secrets are only readable after that.
-#
-# Called from coder/coder (workflow_call) on pull requests, or run by hand
-# here (workflow_dispatch) to test the pipeline against any coder/coder
-# commit. `github.workflow_sha` is the commit of this file, so the engine is
-# checked out at exactly the version the caller pinned. The first step
-# validates every input's shape before anything else runs with it.
-name: docs-pr-preview
-
-on:
-  workflow_call:
-    inputs:
-      content_repository:
-        description: The repository holding docs/, as owner/name
-        type: string
-        required: true
-      content_ref:
-        description: The commit SHA of that repository to build
-        type: string
-        required: true
-      pr_number:
-        description: Pull request number to comment on; empty skips the comment. The comment can only be posted when this workflow is called from the repository that owns the pull request.
-        type: string
-        default: ""
-      runner:
-        description: runs-on label; needs 16 GB of memory
-        type: string
-        default: depot-ubuntu-22.04-4
-  workflow_dispatch:
-    inputs:
-      content_repository:
-        description: The repository holding docs/, as owner/name
-        type: string
-        default: coder/coder
-      content_ref:
-        description: The commit SHA of that repository to build
-        type: string
-        required: true
-      pr_number:
-        description: Pull request number to comment on; empty skips the comment. The comment can only be posted when this workflow is called from the repository that owns the pull request.
-        type: string
-        default: ""
-      runner:
-        description: runs-on label; needs 16 GB of memory
-        type: string
-        default: depot-ubuntu-22.04-4
-
-permissions:
-  contents: read
-
-jobs:
-  preview:
-    name: build & deploy preview
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 30
-    # The gate. Required reviewers and the Vercel secrets are configured on
-    # this environment in the repository that runs the workflow.
-    environment: docs-preview
-    permissions:
-      contents: read
-      pull-requests: write
-    env:
-      VERCEL_CLI_VERSION: 59.3.0
-    steps:
-      - name: Validate inputs
-        shell: bash
-        env:
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
-          CONTENT_REF: ${{ inputs.content_ref }}
-          PR_NUMBER: ${{ inputs.pr_number }}
-        run: |
-          set -euo pipefail
-          # Inputs arrive from the caller. Refuse anything that is not the shape
-          # the workflow expects before any step checks out, builds, deploys, or
-          # calls an API with them.
-          [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
-          case "${CONTENT_REPOSITORY#*/}" in
-            .|..) echo "content_repository name must not be . or .." >&2; exit 1;;
-          esac
-          [[ "$CONTENT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "content_ref must be a full 40-hex commit SHA" >&2; exit 1; }
-          [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "pr_number must be empty or numeric" >&2; exit 1; }
-
-      - name: Check out docs-engine at the pinned workflow commit
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: coder/docs-engine
-          ref: ${{ github.workflow_sha }}
-          path: engine
-          # docs-engine is private. A caller in another repository supplies a
-          # read token through its docs-preview environment; a run inside
-          # docs-engine itself can use the job token.
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
-          persist-credentials: false
-
-      - name: Check out the pull request's docs/ tree
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: ${{ inputs.content_repository }}
-          ref: ${{ inputs.content_ref }}
-          path: content
-          sparse-checkout: docs
-          sparse-checkout-cone-mode: true
-          persist-credentials: false
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-        with:
-          package_json_file: engine/package.json
-
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
-
-      - name: Install dependencies
-        working-directory: engine
-        run: pnpm install --frozen-lockfile
-
-      - name: Build the single-version static export
-        working-directory: engine
-        env:
-          DOCS_ROOT: ${{ github.workspace }}/content/docs
-        run: pnpm turbo run build --filter=@coder/offlinedocs
-
-      - name: Lay the export out for the Build Output API
-        working-directory: engine
-        run: pnpm --filter @coder/offlinedocs build:output
-
-      - name: Deploy the prebuilt output to the preview project
-        id: deploy
-        working-directory: engine/apps/offlinedocs
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
-          CONTENT_REF: ${{ inputs.content_ref }}
-          PR_NUMBER: ${{ inputs.pr_number }}
-        run: |
-          set -euo pipefail
-          npx --yes "vercel@${VERCEL_CLI_VERSION}" pull --yes --environment=preview --token="$VERCEL_TOKEN"
-          url=$(npx --yes "vercel@${VERCEL_CLI_VERSION}" deploy --prebuilt --archive=tgz --yes \
-            --meta content_repository="$CONTENT_REPOSITORY" \
-            --meta content_ref="$CONTENT_REF" \
-            --meta pr_number="$PR_NUMBER" \
-            --token="$VERCEL_TOKEN")
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Preview: $url"
-
-      - name: Upsert the preview comment
-        if: inputs.pr_number != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ inputs.content_repository }}
-          PR_NUMBER: ${{ inputs.pr_number }}
-          SHA: ${{ inputs.content_ref }}
-          URL: ${{ steps.deploy.outputs.url }}
-        run: |
-          set -euo pipefail
-          marker='<!-- docs-preview-deploy -->'
-          body=$(printf '## Docs preview deployment\n\nRendered with docs-engine for %s: %s\n\nThe preview is behind Vercel authentication; sign in with your Coder Vercel account.\n\n%s' "$SHA" "$URL" "$marker")
-          # List first and fail loudly: a real API error must abort here rather
-          # than fall through to a POST that duplicates the comment.
-          comments=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"${marker}\")) | .id")
-          existing_id=$(printf '%s\n' "$comments" | head -n 1)
-          if [ -n "$existing_id" ]; then
-            gh api --method PATCH "repos/${REPO}/issues/comments/${existing_id}" --raw-field body="$body"
-            echo "Updated comment ${existing_id}."
-          else
-            gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" --raw-field body="$body"
-            echo "Created the preview comment."
-          fi
-```
+Create `.github/workflows/docs-pr-preview.yml` with two jobs, `build` and `deploy`, as described in its header comment; the file is the source of truth.
+Both jobs shape-validate `content_repository`, `content_ref`, and `pr_number` before any step uses them.
+The comment marker is `<!-- docs-preview-deploy -->`, and the comment is upserted by `deploy`.
 
 - [ ] **Step 2: Validate the workflow file**
 
 Run from the repository root:
 
 ```sh
-node -e 'const y=require("js-yaml"); y.load(require("fs").readFileSync(".github/workflows/docs-pr-preview.yml","utf8")); console.log("yaml ok")' 2>/dev/null || npx --yes yaml-lint .github/workflows/docs-pr-preview.yml
-npx --yes @action-validator/cli .github/workflows/docs-pr-preview.yml || echo "action-validator unavailable; rely on the yaml check and the dispatch run in Task 3"
+pnpm lint:actions
 ```
 
-Expected: the YAML parses; if the validator runs it reports no schema errors.
+Expected: `actionlint` reports no errors.
 
 - [ ] **Step 3: Document the flow**
 
@@ -639,7 +460,7 @@ Assisted-by: AI"
 
 This task changes external state (Vercel, GitHub settings).
 Run it with Nick's approval; every command is listed so it can be reviewed first.
-The Vercel CLI is authenticated as `ntv-coder` on team `codercom`.
+The Vercel CLI is authenticated for the docs team.
 
 **Files:** none in the repository.
 
@@ -676,7 +497,7 @@ gh api --method PUT repos/coder/docs-engine/environments/docs-preview \
 { "reviewers": [{ "type": "User", "id": ${nick_id} }], "prevent_self_review": false }
 EOF
 gh secret set VERCEL_TOKEN --env docs-preview --repo coder/docs-engine
-gh secret set VERCEL_ORG_ID --env docs-preview --repo coder/docs-engine --body team_tGkWfhEGGelkkqUUm9nXq17r
+gh secret set VERCEL_ORG_ID --env docs-preview --repo coder/docs-engine --body <team id>
 gh secret set VERCEL_PROJECT_ID --env docs-preview --repo coder/docs-engine --body <prj_id from Step 1>
 gh api --method PUT repos/coder/docs-engine/actions/permissions/access -f access_level=organization
 ```
@@ -747,9 +568,9 @@ gh api --method PUT repos/coder/coder/environments/docs-preview \
 { "reviewers": [{ "type": "Team", "id": ${docs_team_id} }], "prevent_self_review": true }
 EOF
 gh secret set VERCEL_TOKEN --env docs-preview --repo coder/coder
-gh secret set VERCEL_ORG_ID --env docs-preview --repo coder/coder --body team_tGkWfhEGGelkkqUUm9nXq17r
+gh secret set VERCEL_ORG_ID --env docs-preview --repo coder/coder --body <team id>
 gh secret set VERCEL_PROJECT_ID --env docs-preview --repo coder/coder --body <prj_id from Task 3>
-gh secret set DOCS_ENGINE_READ_TOKEN --env docs-preview --repo coder/coder
+gh secret set DOCS_ENGINE_READ_TOKEN --repo coder/coder
 ```
 
 `DOCS_ENGINE_READ_TOKEN` is a token with contents read on `coder/docs-engine` only: preferably an installation token from a GitHub App installed on docs-engine (coder/coder already uses `actions/create-github-app-token` for the org-membership app, so the same pattern applies), otherwise a fine-grained personal access token restricted to that repository with a one-year expiry noted in the docs team's calendar.
@@ -811,7 +632,7 @@ A same-repository, non-fork author can therefore change `.github/workflows/docs-
 Reviewers approving the `docs-preview` environment should check the `.github/workflows/` part of the diff before approving, not only the `docs/` content.
 `prevent_self_review` stays on so the pull request's own author can never be its approving reviewer.
 
-Check 1, organization member: the `docs-preview-deploy / preview` check appears as waiting, no build log exists before approval, a docs-team member approves, the job runs, and one comment with the marker `<!-- docs-preview-deploy -->` appears carrying a `coder-docs-pr-preview-…vercel.app` URL.
+Check 1, organization member: the `build` job runs without waiting, the `deploy` job appears as waiting, no Vercel secret is readable in the build log, a docs-team member approves, the job runs, and one comment with the marker `<!-- docs-preview-deploy -->` appears carrying a `coder-docs-pr-preview-…vercel.app` URL.
 Push a second commit: the first run is cancelled, the second updates the same comment.
 Confirm in Vercel that the deployment belongs to `coder-docs-pr-preview` (`vercel ls coder-docs-pr-preview --scope codercom`) and that `coder-docs` received nothing.
 

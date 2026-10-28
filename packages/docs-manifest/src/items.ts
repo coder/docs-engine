@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { LINE_ID_PATTERN as LINE_ID, TAG_ID_PATTERN as TAG_ID } from "./version-segment.js";
+import { isPlainHost, isSafeBannerBase } from "./safe-urls.js";
+import {
+  CANONICAL_LAYOUT,
+  LINE_ID_PATTERN as LINE_ID,
+  TAG_ID_PATTERN as TAG_ID,
+} from "./version-segment.js";
 
 /**
  * Global Config keys may contain only alphanumerics, `_`, and `-` (up to 256
@@ -43,6 +48,7 @@ export function tagKey(id: string): string {
  * append the request path directly.
  */
 const deploymentUrl = z.url({ protocol: /^https$/ }).refine((value) => {
+  if (!URL.canParse(value)) return false;
   const url = new URL(value);
   return (
     url.search === "" && url.hash === "" && !value.endsWith("/") && !url.pathname.includes("//")
@@ -50,6 +56,7 @@ const deploymentUrl = z.url({ protocol: /^https$/ }).refine((value) => {
 }, "deployment must be an https origin, optionally with a path prefix, and no trailing slash");
 
 const engineSha = z.string().regex(SHA).optional();
+const layout = z.literal(CANONICAL_LAYOUT).optional();
 
 // Items are loose objects: the schema is additive-only, and a router built this
 // year must keep reading items written by a publisher that has since learned
@@ -62,6 +69,7 @@ export const lineItemSchema = z.looseObject({
   deployment: deploymentUrl,
   publishedAt: z.iso.datetime(),
   engine: engineSha,
+  layout,
 });
 
 export const tagItemSchema = z.looseObject({
@@ -72,8 +80,12 @@ export const tagItemSchema = z.looseObject({
   deployment: deploymentUrl,
   publishedAt: z.iso.datetime(),
   releasedAt: z.iso.datetime().optional(),
-  releaseUrl: z.url({ protocol: /^https$/ }).optional(),
+  releaseUrl: z
+    .url({ protocol: /^https$/ })
+    .refine((value) => isPlainHost(value, "github.com"), "releaseUrl must be on github.com")
+    .optional(),
   engine: engineSha,
+  layout,
 });
 
 export const devItemSchema = z.looseObject({
@@ -83,6 +95,7 @@ export const devItemSchema = z.looseObject({
   deployment: deploymentUrl,
   publishedAt: z.iso.datetime(),
   engine: engineSha,
+  layout,
 });
 
 export const supportLevels = ["mainline", "stable", "security", "esr"] as const;
@@ -90,38 +103,14 @@ export type SupportLevel = (typeof supportLevels)[number];
 export const supportMatrixSchema = z.record(z.string().regex(LINE_ID), z.enum(supportLevels));
 export const mainlineSchema = z.string().regex(LINE_ID);
 
-// A base is an https URL with a path and nothing after it, so a page path can
-// be appended directly: `${legacyBase}/v2.36/install`.
-//
-// The first three checks read the raw string rather than the parsed URL, because
-// `new URL` hides exactly the shapes that break that concatenation: it trims
-// surrounding whitespace (which the client-side guard then rejects, so the
-// banner would never render), and it reports an empty `search`/`hash` for a
-// bare trailing `?` or `#` (which would swallow the appended page path). An
-// empty segment (`//`) anywhere after the scheme is rejected for the same
-// reason the deployment URLs reject it: the appended path must resolve.
-// Deliberately not `z.url()`: that normalises its output (trimming whitespace
-// away), and the value served to the client must be the value written, so this
-// schema and `isSafeLegacyBase` in @coder/docs-ui judge the same string.
-const bannerBase = z.string().refine((value) => {
-  if (value !== value.trim()) return false;
-  if (value.includes("?") || value.includes("#")) return false;
-  if (value.includes("//", value.indexOf("://") + 3)) return false;
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  return (
-    url.protocol === "https:" &&
-    url.hostname.length > 0 &&
-    url.search === "" &&
-    url.hash === "" &&
-    !value.endsWith("/") &&
-    url.pathname.length > 1
+// Deliberately not `z.url()`: that normalises its output, and the value served
+// to the client must be the value written.
+const bannerBase = z
+  .string()
+  .refine(
+    isSafeBannerBase,
+    "base must be an https://coder.com URL with a path, and no surrounding whitespace, trailing slash, empty segment, query, or fragment",
   );
-}, "base must be an https URL with a path, and no surrounding whitespace, trailing slash, empty segment, query, or fragment");
 
 /**
  * The beta banner switch. Runtime-fed on purpose: frozen tag builds cannot be
@@ -164,6 +153,8 @@ export interface Manifest {
   support: SupportMatrix;
   /** The beta banner switch; undefined until written. */
   banner: BannerItem | undefined;
+  /** Keys a reader dropped as malformed with no last good value to keep; empty from a strict parse. */
+  degraded: Set<string>;
 }
 
 export function emptyManifest(): Manifest {
@@ -174,6 +165,7 @@ export function emptyManifest(): Manifest {
     mainline: undefined,
     support: {},
     banner: undefined,
+    degraded: new Set(),
   };
 }
 
@@ -185,42 +177,98 @@ function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
   return result.data;
 }
 
+export interface ParseManifestItemsOptions {
+  /**
+   * Readers pass this to report a malformed item and carry on; without it the
+   * first malformed item throws, which is what writers and publishers want.
+   */
+  onInvalidItem?: (key: string, error: unknown) => void;
+  /** The last good manifest: a malformed item keeps its value from here, and is dropped only when this has none. */
+  previous?: Manifest;
+}
+
 /**
  * Turn the raw item map a Global Config store returns into a typed manifest.
- * Unknown keys are ignored so the store can grow; a known key whose value does
- * not match its schema, or whose embedded id disagrees with the key, fails
- * loudly rather than silently dropping a version. The one exception is
- * `banner`: it is cosmetic and can drop nothing, so a malformed value leaves
- * `manifest.banner` undefined instead of failing the parse.
+ * Unknown keys are ignored so the store can grow. By default a known key whose
+ * value does not match its schema, or whose embedded id disagrees with the key,
+ * fails loudly. With `onInvalidItem` (readers) it is reported instead and keeps
+ * its value from `previous`, or is dropped when there is none; the parse still
+ * throws if that leaves the mainline, or the line it names, unservable, so the
+ * root is never routed to a line that is not there. `banner` is always
+ * tolerated: it is cosmetic, so a malformed value leaves it undefined.
  */
-export function parseManifestItems(items: Record<string, unknown>): Manifest {
+export function parseManifestItems(
+  items: Record<string, unknown>,
+  options: ParseManifestItemsOptions = {},
+): Manifest {
   const manifest = emptyManifest();
+  const dropped = manifest.degraded;
   for (const [key, value] of Object.entries(items)) {
-    if (key.startsWith(LINE_KEY_PREFIX)) {
-      const item = parseOrThrow(lineItemSchema, value, key);
-      if (lineKey(item.id) !== key)
-        throw new ManifestParseError(`item ${key} carries id ${item.id}`);
-      manifest.lines.set(item.id, item);
-    } else if (key.startsWith(TAG_KEY_PREFIX)) {
-      const item = parseOrThrow(tagItemSchema, value, key);
-      if (tagKey(item.id) !== key)
-        throw new ManifestParseError(`item ${key} carries id ${item.id}`);
-      manifest.tags.set(item.id, item);
-    } else if (key === DEV_KEY) {
-      manifest.dev = parseOrThrow(devItemSchema, value, key);
-    } else if (key === MAINLINE_KEY) {
-      manifest.mainline = parseOrThrow(mainlineSchema, value, key);
-    } else if (key === SUPPORT_KEY) {
-      manifest.support = parseOrThrow(supportMatrixSchema, value, key);
-    } else if (key === BANNER_KEY) {
-      // Tolerated, not thrown: a reader with no prior snapshot rethrows a parse
-      // failure and the router turns that into a 503 for every documentation
-      // path, so a mistyped cosmetic switch must not be able to take the site
-      // down. Hidden is the banner's only failure mode. Writers stay strict
-      // through `parseBannerItem`, so the typo is caught where it is made.
-      const banner = bannerItemSchema.safeParse(value);
-      manifest.banner = banner.success ? banner.data : undefined;
+    try {
+      applyItem(manifest, key, value);
+    } catch (error) {
+      if (!options.onInvalidItem) throw error;
+      options.onInvalidItem(key, error);
+      if (!options.previous || !keepPrevious(manifest, options.previous, key)) dropped.add(key);
     }
   }
+  if (dropped.has(MAINLINE_KEY) || (manifest.mainline && dropped.has(lineKey(manifest.mainline)))) {
+    throw new ManifestParseError(
+      "the mainline or its line is malformed and there is no last good value to serve",
+    );
+  }
   return manifest;
+}
+
+/** Copy `key`'s value from `previous` into `manifest`; false when `previous` has none. */
+function keepPrevious(manifest: Manifest, previous: Manifest, key: string): boolean {
+  if (key.startsWith(LINE_KEY_PREFIX)) {
+    const item = [...previous.lines.values()].find((line) => lineKey(line.id) === key);
+    if (item) manifest.lines.set(item.id, item);
+    return item !== undefined;
+  }
+  if (key.startsWith(TAG_KEY_PREFIX)) {
+    const item = [...previous.tags.values()].find((tag) => tagKey(tag.id) === key);
+    if (item) manifest.tags.set(item.id, item);
+    return item !== undefined;
+  }
+  if (key === DEV_KEY) {
+    manifest.dev = previous.dev;
+    return previous.dev !== undefined;
+  }
+  if (key === MAINLINE_KEY) {
+    manifest.mainline = previous.mainline;
+    return previous.mainline !== undefined;
+  }
+  if (key === SUPPORT_KEY) {
+    manifest.support = previous.support;
+    return true;
+  }
+  return false;
+}
+
+function applyItem(manifest: Manifest, key: string, value: unknown): void {
+  if (key.startsWith(LINE_KEY_PREFIX)) {
+    const item = parseOrThrow(lineItemSchema, value, key);
+    if (lineKey(item.id) !== key) throw new ManifestParseError(`item ${key} carries id ${item.id}`);
+    manifest.lines.set(item.id, item);
+  } else if (key.startsWith(TAG_KEY_PREFIX)) {
+    const item = parseOrThrow(tagItemSchema, value, key);
+    if (tagKey(item.id) !== key) throw new ManifestParseError(`item ${key} carries id ${item.id}`);
+    manifest.tags.set(item.id, item);
+  } else if (key === DEV_KEY) {
+    manifest.dev = parseOrThrow(devItemSchema, value, key);
+  } else if (key === MAINLINE_KEY) {
+    manifest.mainline = parseOrThrow(mainlineSchema, value, key);
+  } else if (key === SUPPORT_KEY) {
+    manifest.support = parseOrThrow(supportMatrixSchema, value, key);
+  } else if (key === BANNER_KEY) {
+    // Tolerated, not thrown: a reader with no prior snapshot rethrows a parse
+    // failure and the router turns that into a 503 for every documentation
+    // path, so a mistyped cosmetic switch must not be able to take the site
+    // down. Hidden is the banner's only failure mode. Writers stay strict
+    // through `parseBannerItem`, so the typo is caught where it is made.
+    const banner = bannerItemSchema.safeParse(value);
+    manifest.banner = banner.success ? banner.data : undefined;
+  }
 }

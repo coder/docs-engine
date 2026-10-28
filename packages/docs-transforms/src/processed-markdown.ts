@@ -67,9 +67,11 @@ export function twinHref(basePath: string, url: string): string {
  */
 export function processedMarkdownOptions(options: { basePath?: string } = {}) {
   const basePath = options.basePath ?? "";
-  if (basePath === "") return true as const;
+  // Fumadocs' `[#id]` heading syntax is noise to the plain-Markdown readers a twin serves.
+  if (basePath === "") return { headingIds: false };
   const href = (url: string) => twinHref(basePath, url);
   return {
+    headingIds: false,
     handlers: {
       link: (node: { url: string }, ...rest: unknown[]) =>
         (defaultHandlers.link as (...args: unknown[]) => string)(

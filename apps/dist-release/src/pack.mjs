@@ -7,12 +7,14 @@ import { PUBLISHED_PACKAGES, packageTarballName } from "./config.mjs";
 import {
   checkEntryTypes,
   checkPackageEntries,
+  extractTarball,
   findComments,
   findSourceMapReferences,
   listTarball,
   readTarballEntry,
 } from "./contents.mjs";
 import { assertReleaseDependencies, rewriteManifest } from "./manifest.mjs";
+import { findSecrets } from "./secrets.mjs";
 
 const run = promisify(execFile);
 
@@ -81,12 +83,12 @@ export async function checkTarball(pkg, file, { version, license }) {
   return problems;
 }
 
-export async function packPackage({ repoRoot, pkg, version, license, outDir }) {
+export async function packPackage({ repoRoot, pkg, version, license, outDir, secretScan = {} }) {
   if (!license.text?.trim()) throw new Error(`${pkg}: no license text to write as LICENSE`);
   const work = await mkdtemp(path.join(tmpdir(), `pack-${pkg}-`));
   try {
     const first = await pnpmPack(path.join(repoRoot, "packages", pkg), path.join(work, "first"));
-    await run("tar", ["-xzf", first, "-C", work]);
+    await extractTarball(first, work);
     const packageDir = path.join(work, "package");
     const manifestPath = path.join(packageDir, "package.json");
     const manifest = rewriteManifest(JSON.parse(await readFile(manifestPath, "utf8")), {
@@ -102,7 +104,14 @@ export async function packPackage({ repoRoot, pkg, version, license, outDir }) {
       ...(await findComments(packageDir)),
       ...(await checkTarball(pkg, file, { version, license })),
     ];
-    if (problems.length) throw new Error(`${pkg}:\n  ${problems.join("\n  ")}`);
+    const fail = () => new Error(`${pkg}:\n  ${problems.join("\n  ")}`);
+    if (problems.length) throw fail();
+    // Scan what the tarball holds, not the directory it was packed from.
+    const unpacked = path.join(work, "unpacked");
+    await mkdir(unpacked);
+    await extractTarball(file, unpacked);
+    problems.push(...(await findSecrets(unpacked, secretScan)));
+    if (problems.length) throw fail();
     const out = path.join(outDir, packageTarballName(pkg, version));
     await copyFile(file, out);
     return out;

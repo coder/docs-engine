@@ -31,7 +31,8 @@
         "DOCS_SOURCE_REPO",
         "DOCS_ENGINE_SHA",
         "DOCS_PUBLISH",
-        "DOCS_GITHUB_TOKEN"
+        "DOCS_GITHUB_TOKEN",
+        "DOCS_RELEASE_SCHEDULE_FILE"
       ]
     },
     // The app builds consume content/ and public/ written by the uncacheable
@@ -115,6 +116,12 @@
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    // The version-segment scan reads every package's and app's source, so a
+    // change anywhere must rerun it rather than replay a cached pass.
+    "@coder/docs-manifest#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/**", "$TURBO_ROOT$/apps/**"]
     },
     "lint": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/.oxfmtrc.json"],

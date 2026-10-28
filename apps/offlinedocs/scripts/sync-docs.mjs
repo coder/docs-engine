@@ -11,10 +11,11 @@
 // TODO: switch the DOCS_REPO path to
 // `createGitRefsProviderFromContent` once coder/coder ships docs/versions.json;
 // until then the ref is named explicitly.
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
+import { parseReleaseSchedule } from "@coder/docs-config";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import {
   assertDeployHasCorpus,
@@ -66,10 +67,16 @@ await writeFile(
 );
 // The export ships the schedule as of its build, with no refresh; the fixture
 // corpus has no Releases page and needs no network.
+// A schedule fetched earlier by a step that held the token, so the build never needs one.
+const scheduleFile = process.env.DOCS_RELEASE_SCHEDULE_FILE;
 const schedule = await writeReleaseSchedule({
   outFile: path.join(appDir, ".generated", "release-schedule.json"),
   token: process.env.DOCS_GITHUB_TOKEN || undefined,
-  schedule: process.env.DOCS_ROOT || process.env.DOCS_REPO ? undefined : null,
+  schedule: scheduleFile
+    ? parseReleaseSchedule(JSON.parse(await readFile(scheduleFile, "utf8")))
+    : process.env.DOCS_ROOT || process.env.DOCS_REPO
+      ? undefined
+      : null,
 });
 console.log(`[sync] release schedule: ${schedule ? schedule.generatedAt : "unavailable"}`);
 console.log(

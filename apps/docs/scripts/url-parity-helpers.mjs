@@ -1,9 +1,12 @@
+import { USER_CONTENT_PREFIX } from "@coder/docs-config";
+import { VERSION_SIGIL, versionSegment } from "@coder/docs-manifest/version-segment";
 import rehypeRaw from "rehype-raw";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
+import { documentOf } from "./html-dom.mjs";
 
 /**
  * The classic site's route for a manifest path (coder.com's
@@ -89,8 +92,6 @@ export async function classicAnchorIds(markdown) {
   return ids;
 }
 
-const ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", "#39": "'", "#x27": "'" };
-
 /**
  * Every element id in a rendered page: a fragment resolves to any of them.
  *
@@ -98,47 +99,56 @@ const ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", "#39": "'",
  * @returns {Set<string>}
  */
 export function pageIds(html) {
-  const ids = new Set();
-  for (const match of html.matchAll(/\sid\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    const raw = match[1] ?? match[2] ?? "";
-    ids.add(raw.replace(/&(amp|quot|apos|lt|gt|#39|#x27);/g, (_, name) => ENTITIES[name]));
-  }
-  return ids;
+  return new Set([...documentOf(html).querySelectorAll("[id]")].map((el) => el.id));
 }
 
 const looseId = (id) => id.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
- * Classic anchors the new page lacks, each with the likeliest cause: a site id
- * that differs only in punctuation, one that drops a "Step N" or "N." prefix,
- * or a heading turned into a tab label (which carries no heading id).
+ * Whether a fragment reaches an element on the page: its own id, or the
+ * sanitizer-prefixed id of a raw-HTML anchor, which the engine's client maps
+ * `#x` to.
+ *
+ * @param {string} anchor
+ * @param {Set<string>} siteIds
+ */
+export function anchorResolves(anchor, siteIds) {
+  return siteIds.has(anchor) || siteIds.has(`${USER_CONTENT_PREFIX}${anchor}`);
+}
+
+/**
+ * Classic anchors the new page lacks, each with its mismatch kind and the
+ * likeliest cause: a site id that differs only in punctuation or drops a
+ * "Step N" or "N." prefix (`anchor-changed`), or a heading turned into a tab
+ * label (`anchor-missing`, `reason=tab-label`). A raw-HTML anchor the
+ * sanitizer prefixed resolves (see `anchorResolves`).
  *
  * @param {readonly string[]} classicIds
  * @param {Set<string>} siteIds
- * @returns {Array<{ anchor: string; renamedTo?: string; reason?: string }>}
+ * @returns {Array<{ anchor: string; kind: string; renamedTo?: string; reason?: string }>}
  */
 export function compareAnchors(classicIds, siteIds) {
   const byLoose = new Map();
   for (const id of siteIds) if (!byLoose.has(looseId(id))) byLoose.set(looseId(id), id);
   const tabValues = new Set(
     [...siteIds].flatMap((id) => {
-      const match = /-content-(.+)$/.exec(id);
+      const match = id.startsWith(USER_CONTENT_PREFIX) ? null : /-content-(.+)$/.exec(id);
       return match ? [match[1]] : [];
     }),
   );
   return classicIds
-    .filter((id) => !siteIds.has(id))
+    .filter((id) => !anchorResolves(id, siteIds))
     .map((anchor) => {
       const unnumbered = anchor.replace(/^(?:step-)?\d+-/, "");
       if (unnumbered !== anchor && siteIds.has(unnumbered)) {
-        return { anchor, renamedTo: unnumbered, reason: "step-prefix" };
+        return { anchor, kind: "anchor-changed", renamedTo: unnumbered, reason: "step-prefix" };
       }
       const renamedTo = byLoose.get(looseId(anchor));
-      if (renamedTo) return { anchor, renamedTo, reason: "punctuation" };
+      if (renamedTo) return { anchor, kind: "anchor-changed", renamedTo, reason: "punctuation" };
       if (tabValues.has(anchor) || tabValues.has(anchor.replace(/-\d+$/, ""))) {
-        return { anchor, reason: "tab-label" };
+        return { anchor, kind: "anchor-missing", reason: "tab-label" };
       }
-      return { anchor };
+      return { anchor, kind: "anchor-missing" };
     });
 }
 
@@ -340,7 +350,7 @@ export function parseClassicDocsPath(url) {
   const first = segments[0];
   if (first === "code-server" || first === "v1") return { outside: first };
   let line = null;
-  if (first?.startsWith("@")) {
+  if (first?.startsWith(VERSION_SIGIL)) {
     let ref;
     try {
       ref = decodeURIComponent(first.slice(1));
@@ -361,24 +371,24 @@ export function parseClassicDocsPath(url) {
 
 /**
  * Where the new site serves a line's page: the mainline at the root, every
- * other line under its `@id` prefix. No base path, no trailing slash.
+ * other version under its `versionSegment`. No base path, no trailing slash.
  *
  * @param {string} line
  * @param {string} mainline
  * @param {string} slug
  */
 export function sitePagePath(line, mainline, slug) {
-  const prefix = line === mainline ? "" : `/@${line}`;
+  const prefix = line === mainline ? "" : `/${versionSegment(line)}`;
   return `${prefix}/${slug}`.replace(/(.)\/$/, "$1") || "/";
 }
 
 /**
  * The version prefixes the classic site accepts for one line, applied to a
  * slug: the pretty `vX.Y` alias its sidebar links use, `@vX.Y`, the `@vX.Y.Z`
- * tag its version switcher links use, and the release branch. The `vX.Y` and
- * `@vX.Y.Z` forms are this site's own and must resolve (`version-url-form`);
- * `@vX.Y` and the release branch are a known gap until cutover
- * (`version-url-form-classic`), reported without failing the run.
+ * tag its version switcher links use, and the release branch, encoded or not.
+ * The `vX.Y` and `@vX.Y.Z` forms are this site's own (`version-url-form`); the
+ * router redirects `@vX.Y` and the release branch to `vX.Y`
+ * (`version-url-form-classic`). Both must resolve.
  *
  * @param {{ id: string; tag?: string }} line
  * @param {string} slug
@@ -386,13 +396,17 @@ export function sitePagePath(line, mainline, slug) {
  */
 export function versionFormPaths(line, slug) {
   const forms = [
-    { prefix: `v${line.id}`, kind: "version-url-form" },
+    { prefix: versionSegment(line.id), kind: "version-url-form" },
     { prefix: `@v${line.id}`, kind: "version-url-form-classic" },
   ];
-  if (line.tag) forms.push({ prefix: `@v${line.tag}`, kind: "version-url-form" });
+  if (line.tag) forms.push({ prefix: versionSegment(line.tag), kind: "version-url-form" });
   forms.push({ prefix: `@release%2F${line.id}`, kind: "version-url-form-classic" });
+  forms.push({ prefix: `@release/${line.id}`, kind: "version-url-form-classic" });
   return forms.map(({ prefix, kind }) => ({ path: `/${prefix}${slug ? `/${slug}` : ""}`, kind }));
 }
+
+/** Mismatch kinds reported without failing the run. */
+export const INFO_KINDS = new Set(["redirect-unchecked"]);
 
 const approvalKey = (entry) => `${entry.kind}|${entry.url}|${entry.anchor ?? ""}`;
 

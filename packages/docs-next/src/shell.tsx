@@ -12,6 +12,7 @@ import { SidebarScrollbar } from "./sidebar-scrollbar.js";
 import { SkipLinkFocus } from "./skip-link-focus.js";
 import { slimPageTree } from "./slim-tree.js";
 import type { DocsSource } from "./types.js";
+import { UserContentAnchors } from "./user-content-anchors.js";
 
 /**
  * `DocsShell`'s embed seam: `DocsProviderOptions` minus `provider`. `DocsShell`
@@ -148,6 +149,7 @@ export function DocsShell({
         <MobileDrawerKeyboard />
         {children}
       </DocsLayout>
+      <UserContentAnchors />
       <SkipLinkFocus />
     </DocsProvider>
   );

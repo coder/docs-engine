@@ -115,4 +115,10 @@ export interface DocSource {
    * manifest parsed cleanly.
    */
   manifestIssues?: ManifestIssue[];
+  /**
+   * When each file in `files` last changed, as an ISO 8601 date with offset,
+   * keyed by `DocFile.path`. A file with no entry has no known date; absent
+   * when the provider was not asked for dates or has no history.
+   */
+  lastModified?: ReadonlyMap<string, string>;
 }

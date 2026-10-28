@@ -3,11 +3,15 @@
 import { posix } from "node:path";
 import { IMAGE_EXTENSIONS } from "@coder/docs-config";
 import { frontmatter as parseYamlFrontmatter } from "fumadocs-core/content/md/frontmatter";
+import GithubSlugger from "github-slugger";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import {
   PLAINTEXT_ELEMENT,
   isRawTextElement,
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
+import type { MdastNode } from "./mdx-plugins/mdast.js";
+import { classicHeadingText } from "./mdx-plugins/remark-classic-heading-ids.js";
 
 // The asset-extension set (images and videos) comes from the shared
 // @coder/docs-config contract so this link rewriter and the content loader
@@ -287,13 +291,18 @@ export function normalizeFences(content: string): string {
   });
 }
 
-// Rewrite Coder "## Step N: Title" headings into Fumadocs' "## Title [step]" form.
+const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+
+// Rewrite "## Step N: Title" to "## Title [#step-n-title] [step]", keeping the classic id.
 export function normalizeStepHeadings(content: string): string {
   const stepHeading = /^(#{1,6})[ \t]+Step[ \t]+\d+:(.*)$/i;
+  const slugger = new GithubSlugger();
   return mapLines(content, (line, info) => {
-    if (!info.prose) return line;
+    if (!info.prose || info.htmlBlock || !ATX_HEADING.test(line)) return line;
+    const heading = fromMarkdown(line.trim()).children[0] as MdastNode | undefined;
+    const id = slugger.slug(heading ? classicHeadingText(heading) : "");
     const m = stepHeading.exec(line);
-    return m ? `${m[1]} ${(m[2] as string).trim()} [step]` : line;
+    return m ? `${m[1]} ${(m[2] as string).trim()} [#${id}] [step]` : line;
   });
 }
 
@@ -452,21 +461,32 @@ export function escapeCurlyBraces(content: string): string {
 // .mdx-forward normalization, no-op in the current .md pipeline: self-close void
 // elements so a future .mdx flip does not error on a bare "<br>".
 const VOID_ELEMENTS = "area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr";
-// The attribute-region alternatives must stay disjoint: a quote character can only
-// ever start a quoted-string alternative, never the catch-all class. Overlapping
-// alternatives ([^>] admitted quotes too) backtracked exponentially against an
-// unclosed opener full of quotes — a ReDoS on attacker-influenced synced markdown.
-const VOID_TAG = new RegExp(`<(${VOID_ELEMENTS})\\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\\s*(/?)>`, "gi");
+const VOID_OPENER = new RegExp(`<(${VOID_ELEMENTS})\\b`, "gi");
+
+// Self-close each void tag in `seg`. The tag's end comes from `tagTerminator`,
+// the tokenizer every scanner shares, so a long run of spaces or quotes inside
+// a tag costs one pass; a tag the segment never terminates ends the scan.
+function selfCloseVoidTags(seg: string): string {
+  if (!seg.includes(">")) return seg;
+  let out = "";
+  let last = 0;
+  VOID_OPENER.lastIndex = 0;
+  for (let m = VOID_OPENER.exec(seg); m !== null; m = VOID_OPENER.exec(seg)) {
+    const nameEnd = m.index + m[0].length;
+    const t = tagTerminator(seg, nameEnd, null, false);
+    if (t.end === null) break;
+    const attrs = seg.slice(nameEnd, t.end).trimEnd();
+    if (!attrs.endsWith("/")) {
+      out += `${seg.slice(last, nameEnd)}${attrs} />`;
+      last = t.end + 1;
+    }
+    VOID_OPENER.lastIndex = t.end + 1;
+  }
+  return out + seg.slice(last);
+}
 
 export function selfCloseVoidElements(content: string): string {
-  return mapProseLines(content, (line) =>
-    mapOutsideInlineCode(line, (seg) => {
-      // VOID_TAG cannot match without a ">", and skipping such segments outright
-      // removes the residual quadratic case (many "<hr " starts, no ">").
-      if (!seg.includes(">")) return seg;
-      return seg.replace(VOID_TAG, (m, tag, attrs, slash) => (slash ? m : `<${tag}${attrs} />`));
-    }),
-  );
+  return mapProseLines(content, (line) => mapOutsideInlineCode(line, selfCloseVoidTags));
 }
 
 // Raw-text elements: parse5 (via rehype-raw) treats their content as opaque
@@ -487,20 +507,12 @@ export function selfCloseVoidElements(content: string): string {
 // nesting scan below.
 const VOID_SET = new Set(VOID_ELEMENTS.split("|"));
 
-// Any open or close tag. The lookahead after the name rejects autolink-shaped
-// text (`<https://x>`); the attribute alternatives are disjoint (quoted values
-// may contain ">", nothing matches more than one branch), so the regex cannot
-// backtrack pathologically on unclosed input.
-const HTML_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
-
-// A tag opener alone, without requiring the closing ">" on the same line.
-// CommonMark HTML-block openers, CommonMark inline raw HTML, and MDX JSX tags
-// may all legally span lines (`<script` alone still opens a type-1 HTML block),
-// so a tag HTML_TAG cannot see on one line must carry pending state into the
-// next lines instead of silently passing the scan. The lookahead mirrors
-// HTML_TAG's: a name must be followed by whitespace, "/", ">" (handled by
-// HTML_TAG itself), or end of line, so `<https://x>` autolinks never match.
-const PARTIAL_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/]|$)/g;
+// A tag opener: `<` or `</` and a name, with no regard for what follows. The
+// lookahead rejects autolink-shaped text (`<https://x>`). The tag's end is found
+// by `tagTerminator`, so an opener the line never completes carries pending
+// state into the next lines instead of passing the scan: CommonMark HTML-block
+// openers, inline raw HTML, and MDX JSX tags may all legally span lines.
+const TAG_OPENER = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|$)/g;
 
 // A tag opener whose ">" has not been seen yet: the scan is inside the tag,
 // consuming attribute text (possibly across lines) until an unquoted ">".
@@ -543,22 +555,115 @@ export interface HtmlScanResult {
   maxNestingLine: number;
 }
 
+// Length of the backtick run starting at `start`.
+function backtickRunLength(line: string, start: number): number {
+  let n = 0;
+  while (line[start + n] === "`") n++;
+  return n;
+}
+
+// Index of the first backtick run of exactly `length` characters at or after
+// `from`, or -1.
+function findBacktickRun(line: string, from: number, length: number): number {
+  let k = from;
+  for (;;) {
+    const idx = line.indexOf("`", k);
+    if (idx === -1) return -1;
+    const m = backtickRunLength(line, idx);
+    if (m === length) return idx;
+    k = idx + m;
+  }
+}
+
+// A line that ends a paragraph for span pairing: blank, or a fence delimiter.
+const PARAGRAPH_BREAK = /^\s*(?:```|~~~)/;
+
+// A line whose inline content cannot run on to the next line: a heading or a table row.
+const ENDS_OWN_INLINE = /^\s*#|\|/;
+// A line that may start a new block (blockquote, list item, heading, HTML block,
+// setext underline, thematic break, table row) and so end the paragraph above it.
+const MAY_START_BLOCK = /^\s*(?:[>#<|=_~*+-]|\d{1,9}[.)](?:\s|$))|\|/;
+
+// True when a span opened on line `from` and closed on line `to` is certainly one
+// paragraph: every line after the first is a plain continuation line.
+function sameParagraph(lines: string[], from: number, to: number): boolean {
+  if (ENDS_OWN_INLINE.test(lines[from] as string)) return false;
+  for (let k = from + 1; k <= to; k++) {
+    if (MAY_START_BLOCK.test(lines[k] as string)) return false;
+  }
+  return true;
+}
+
+// True when the backtick at `at` follows an odd run of backslashes at or after `from`.
+function isEscaped(line: string, at: number, from: number): boolean {
+  let k = at;
+  while (k > from && line[k - 1] === "\\") k--;
+  return (at - k) % 2 === 1;
+}
+
+// Where an inline code span left open at the end of a line closes. CommonMark
+// pairs a backtick run with the next run of the same length anywhere in the
+// paragraph, so the per-line pairing of `inlineCodeSpanLen` is only exact for a
+// run that has a partner on its own line. The index maps each run length to
+// the lines of the paragraph holding such a run, built once per paragraph.
+class SpanCloserIndex {
+  private builtFrom = 0;
+  private end = -1;
+  private byLength = new Map<number, number[]>();
+
+  constructor(private readonly lines: string[]) {}
+
+  /** The first line after `from`, in its paragraph, with a run of exactly `length`; -1 if none. */
+  closerLine(from: number, length: number): number {
+    if (from < this.builtFrom || from >= this.end) this.build(from);
+    const found = this.byLength.get(length);
+    if (!found) return -1;
+    let lo = 0;
+    let hi = found.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((found[mid] as number) > from) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo < found.length ? (found[lo] as number) : -1;
+  }
+
+  private build(from: number): void {
+    this.builtFrom = from;
+    this.byLength = new Map();
+    let j = from + 1;
+    for (; j < this.lines.length; j++) {
+      const line = this.lines[j] as string;
+      if (line.trim() === "" || PARAGRAPH_BREAK.test(line)) break;
+      for (let k = line.indexOf("`"); k !== -1;) {
+        const m = backtickRunLength(line, k);
+        const at = this.byLength.get(m);
+        if (!at) this.byLength.set(m, [j]);
+        else if (at[at.length - 1] !== j) at.push(j);
+        k = line.indexOf("`", k + m);
+      }
+    }
+    this.end = j;
+  }
+}
+
+const closeTagPatterns = new Map<string, RegExp>();
+
 // Index just past the `</tag ...>` close tag in `line` at or after `pos`, or
 // null when the tag is not closed on this line. Case-insensitive; the name
 // must be followed by ">", "/", or whitespace so `</scriptx>` does not close.
 function closeTagEnd(line: string, tag: string, pos: number): number | null {
-  const lower = line.toLowerCase();
-  const token = `</${tag}`;
-  let at = lower.indexOf(token, pos);
-  while (at !== -1) {
-    const after = lower[at + token.length];
-    if (after === ">" || after === "/" || (after !== undefined && /\s/.test(after))) {
-      const gt = line.indexOf(">", at + token.length);
-      if (gt !== -1) return gt + 1;
-    }
-    at = lower.indexOf(token, at + 1);
+  let pattern = closeTagPatterns.get(tag);
+  if (!pattern) {
+    pattern = new RegExp(`</${tag}(?=[>/\\s])`, "gi");
+    closeTagPatterns.set(tag, pattern);
   }
-  return null;
+  pattern.lastIndex = pos;
+  const at = pattern.exec(line);
+  if (!at) return null;
+  // No ">" after the first candidate means none after any later one either.
+  const gt = line.indexOf(">", at.index + at[0].length);
+  return gt === -1 ? null : gt + 1;
 }
 
 // Structural scan of a page's raw HTML, outside fenced and inline code, for the
@@ -584,6 +689,13 @@ export function scanHtmlContent(content: string): HtmlScanResult {
   let rawOpenLine = -1;
   let inInclude = false;
   let pending: PendingTag | null = null;
+  // Length of a backtick run left open at the end of a line that a later line of
+  // the paragraph closes: the lines up to that closer are scanned as markup.
+  let forceRun: number | null = null;
+  // Set when a cross-line pairing may cross a block boundary: no span is
+  // trusted for the rest of the paragraph.
+  let noSpans = false;
+  const spanCloser = new SpanCloserIndex(lines);
   const includeLines: number[] = [];
   let depth = 0;
   let maxNestingDepth = 0;
@@ -597,6 +709,31 @@ export function scanHtmlContent(content: string): HtmlScanResult {
     if (!/<include(?=[\s/>]|$)/i.test(text)) return text;
     includeLines.push(line1);
     return text.replace(/<include\b[^>]*>?/gi, "");
+  };
+  const reachDepth = (d: number, line1: number): void => {
+    if (d > maxNestingDepth) {
+      maxNestingDepth = d;
+      maxNestingLine = line1;
+    }
+  };
+  // Upper bound on the depth if a code span hid the opener of the current
+  // opaque region (a tag's attributes, a raw-text body), making the region
+  // markup: each opening tag in it counts and no closing tag does. Null when
+  // the opener was certainly not in a span.
+  let shadow: number | null = null;
+  const shadowOpeners = new RegExp(TAG_OPENER.source, "g");
+  const countShadow = (text: string, line1: number): void => {
+    if (shadow === null) return;
+    shadowOpeners.lastIndex = 0;
+    for (let m = shadowOpeners.exec(text); m !== null; m = shadowOpeners.exec(text)) {
+      if (m[1] === "/" || VOID_SET.has((m[2] as string).toLowerCase())) continue;
+      shadow++;
+      reachDepth(shadow, line1);
+    }
+  };
+  const endShadow = (): void => {
+    if (shadow !== null) depth = Math.max(depth, shadow);
+    shadow = null;
   };
   // Apply one completed tag's structural effect: include capture, raw-text
   // open, nesting depth. `line1` is the 1-based line of the tag's "<" for
@@ -623,10 +760,7 @@ export function scanHtmlContent(content: string): HtmlScanResult {
     }
     if (selfClosed) return;
     depth++;
-    if (depth > maxNestingDepth) {
-      maxNestingDepth = depth;
-      maxNestingLine = line1;
-    }
+    reachDepth(depth, line1);
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
@@ -634,10 +768,41 @@ export function scanHtmlContent(content: string): HtmlScanResult {
       const s = stepFence(line, plain, quoted);
       plain = s.plain;
       quoted = s.quoted;
-      if (s.fenced) continue;
+      if (s.fenced) {
+        forceRun = null;
+        noSpans = false;
+        continue;
+      }
     }
     let result = "";
     let pos = 0;
+    // Backticks before `suppressUntil` are not span delimiters (see forceRun).
+    let suppressUntil = 0;
+    if (line.trim() === "") {
+      forceRun = null;
+      noSpans = false;
+    } else if (forceRun !== null) {
+      const closer = findBacktickRun(line, 0, forceRun);
+      suppressUntil = closer === -1 ? line.length : closer + forceRun;
+      if (closer !== -1) forceRun = null;
+    }
+    // The next backtick and the next tag opener at or after the scan position,
+    // found once and reused, so a line with many of one kind and none of the
+    // other is not rescanned from every position.
+    let tickAt = -2;
+    const findTick = (from: number): number => {
+      if (tickAt === -1 || tickAt >= from) return tickAt;
+      tickAt = line.indexOf("`", from);
+      return tickAt;
+    };
+    let openerAt: RegExpExecArray | null | undefined;
+    const findOpener = (from: number): RegExpExecArray | null => {
+      if (openerAt === null || (openerAt !== undefined && openerAt.index >= from))
+        return openerAt ?? null;
+      TAG_OPENER.lastIndex = from;
+      openerAt = TAG_OPENER.exec(line);
+      return openerAt;
+    };
     while (pos < line.length) {
       if (pending !== null) {
         // Inside a tag that opened on an earlier line: consume attribute text
@@ -648,6 +813,7 @@ export function scanHtmlContent(content: string): HtmlScanResult {
           // The attribute text is opaque, but not to the include scan: a
           // quoted value left open swallows an <include> on a later line.
           if (pending.tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
+          countShadow(line.slice(pos), i + 1);
           pending.attrs += line.slice(pos);
           pending.quote = t.quote;
           pending.expectValue = t.expectValue;
@@ -656,7 +822,9 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         }
         const attrs = pending.attrs + line.slice(pos, t.end);
         if (pending.tag !== "include") result += line.slice(pos, t.end + 1);
+        countShadow(line.slice(pos, t.end), i + 1);
         applyTag(pending.tag, pending.isClose, attrs.trim().endsWith("/"), pending.line);
+        if (rawTag === null) endShadow();
         pending = null;
         pos = t.end + 1;
         continue;
@@ -668,8 +836,12 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         // The raw-text body is opaque to markdown, but not to the include scan
         // (see stripIncludes above).
         result += stripIncludes(consumed, i + 1);
+        countShadow(consumed, i + 1);
         pos = end === null ? line.length : end;
-        if (end !== null) rawTag = null;
+        if (end !== null) {
+          rawTag = null;
+          endShadow();
+        }
         continue;
       }
       if (inInclude) {
@@ -680,78 +852,71 @@ export function scanHtmlContent(content: string): HtmlScanResult {
         continue;
       }
       // An inline code span is opaque: a tag inside backticks is not HTML.
-      // Handle whichever comes first, the span or the next tag. A bare opener
-      // (PARTIAL_TAG) starts a tag even when HTML_TAG completes no tag at that
-      // position — the tag may span lines, or malformed quoting may hide its
-      // ">" — so it must not pass as plain text.
-      const tick = line.indexOf("`", pos);
-      HTML_TAG.lastIndex = pos;
-      let m = HTML_TAG.exec(line);
-      PARTIAL_TAG.lastIndex = pos;
-      const bare = PARTIAL_TAG.exec(line);
-      // A bare opener that starts strictly before the next complete tag wins:
-      // an unterminated quoted attribute (`<style x="a <b>`) hides its own ">"
-      // from HTML_TAG, and taking the later complete tag would drop the opener
-      // entirely. For a well-formed tag both match at the same index and the
-      // complete tag wins; PARTIAL_TAG's lookahead never matches `<div>`.
-      const partial = bare !== null && (m === null || bare.index < m.index) ? bare : null;
-      if (partial !== null) m = null;
-      if (!m && !partial && tick === -1) {
+      // Handle whichever comes first, the span or the next tag opener. An
+      // opener starts a tag even when the line never completes it: the tag may
+      // span lines, or malformed quoting may hide its ">" until later.
+      const tick = noSpans ? -1 : findTick(Math.max(pos, suppressUntil));
+      const opener = findOpener(pos);
+      if (opener === null && tick === -1) {
         result += line.slice(pos);
         pos = line.length;
         continue;
       }
-      if (tick !== -1 && (!m || tick < m.index) && (!partial || tick < partial.index)) {
+      if (tick !== -1 && (opener === null || tick < opener.index)) {
+        if (isEscaped(line, tick, pos)) {
+          // A literal backtick; the rest of its run may still open a span.
+          result += line.slice(pos, tick + 1);
+          pos = tick + 1;
+          continue;
+        }
         result += line.slice(pos, tick);
         const spanLen = inlineCodeSpanLen(line, tick);
         result += line.slice(tick, tick + spanLen);
         pos = tick + spanLen;
-        continue;
-      }
-      if (partial !== null) {
-        // A tag opener whose ">" is not on this line. Usually the tag spans
-        // lines (carry PendingTag state); when malformed quoting hid an
-        // unquoted ">" from HTML_TAG, the tag still ends there per parse5.
-        const isClose = partial[1] === "/";
-        const tag = (partial[2] as string).toLowerCase();
-        const nameEnd = partial.index + partial[0].length;
-        if (tag === "include") {
-          if (!isClose) includeLines.push(i + 1);
-          result += line.slice(pos, partial.index);
-        }
-        const t = tagTerminator(line, nameEnd, null, false);
-        if (t.end === null) {
-          // The tail is opaque attribute text consuming to end of line (and
-          // possibly to EOF): keep the include scan alive in it too.
-          if (tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
-          pending = {
-            tag,
-            isClose,
-            line: i + 1,
-            attrs: line.slice(nameEnd),
-            quote: t.quote,
-            expectValue: t.expectValue,
-          };
-          pos = line.length;
-        } else {
-          if (tag !== "include") result += line.slice(pos, t.end + 1);
-          applyTag(tag, isClose, line.slice(nameEnd, t.end).trim().endsWith("/"), i + 1);
-          pos = t.end + 1;
+        // A run with no partner on its line may pair with one on a later line
+        // of the same paragraph, which the parser then reads as code from the
+        // run to the partner. Scan that stretch as markup rather than trust a
+        // pairing the parser may not make.
+        if (spanLen === backtickRunLength(line, tick) && forceRun === null) {
+          const closer = spanCloser.closerLine(i, spanLen);
+          if (closer !== -1) {
+            if (sameParagraph(lines, i, closer)) forceRun = spanLen;
+            else noSpans = true;
+          }
         }
         continue;
       }
-      const match = m as RegExpExecArray;
-      const tag = (match[2] as string).toLowerCase();
+      const match = opener as RegExpExecArray;
       const isClose = match[1] === "/";
-      result += line.slice(pos, match.index);
-      pos = match.index + match[0].length;
+      const tag = (match[2] as string).toLowerCase();
+      const nameEnd = match.index + match[0].length;
       if (tag === "include") {
-        // Open tag and body are dropped; a stray close tag is dropped too.
         if (!isClose) includeLines.push(i + 1);
-      } else {
-        result += match[0];
+        result += line.slice(pos, match.index);
       }
-      applyTag(tag, isClose, (match[3] as string).trim().endsWith("/"), i + 1);
+      const t = tagTerminator(line, nameEnd, null, false);
+      if (noSpans || forceRun !== null || match.index < suppressUntil) shadow = depth;
+      if (t.end === null) {
+        // The tail is opaque attribute text consuming to end of line (and
+        // possibly to EOF): keep the include scan alive in it too.
+        if (tag !== "include") result += stripIncludes(line.slice(pos), i + 1);
+        countShadow(line.slice(nameEnd), i + 1);
+        pending = {
+          tag,
+          isClose,
+          line: i + 1,
+          attrs: line.slice(nameEnd),
+          quote: t.quote,
+          expectValue: t.expectValue,
+        };
+        pos = line.length;
+      } else {
+        if (tag !== "include") result += line.slice(pos, t.end + 1);
+        countShadow(line.slice(nameEnd, t.end), i + 1);
+        applyTag(tag, isClose, line.slice(nameEnd, t.end).trim().endsWith("/"), i + 1);
+        if (rawTag === null) endShadow();
+        pos = t.end + 1;
+      }
     }
     if (result !== line) lines[i] = result.trimEnd();
   }
@@ -777,6 +942,68 @@ export function scanHtmlContent(content: string): HtmlScanResult {
     maxNestingDepth,
     maxNestingLine,
   };
+}
+
+/** Result of `scanMarkdownNesting`. */
+export interface MarkdownNesting {
+  /** Deepest blockquote and list nesting reached on any line outside code. */
+  maxDepth: number;
+  /** 1-based line where `maxDepth` was first reached (0 at depth 0). */
+  line: number;
+}
+
+const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const LIST_MARKER = /(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)/y;
+
+// The blockquote and list nesting one line opens: each `>` and each list
+// marker in its container prefix is one level, and a list item indented k
+// columns sits at most k/2 levels in, since a nested item must start at its
+// parent's content offset (two columns at least).
+function containerDepth(line: string): number {
+  if (THEMATIC_BREAK.test(line)) return 0;
+  let i = 0;
+  let indent = 0;
+  while (line[i] === " " || line[i] === "\t") {
+    indent += line[i] === "\t" ? 4 : 1;
+    i++;
+  }
+  let depth = 0;
+  let lists = 0;
+  while (i < line.length) {
+    if (line[i] === ">") {
+      depth++;
+      i++;
+    } else {
+      LIST_MARKER.lastIndex = i;
+      const marker = LIST_MARKER.exec(line);
+      if (!marker) break;
+      depth++;
+      lists++;
+      i += marker[0].length;
+    }
+    while (line[i] === " " || line[i] === "\t") i++;
+  }
+  return lists > 0 ? depth + Math.floor(indent / 2) : depth;
+}
+
+// Measure blockquote and list nesting line by line, outside fenced code and
+// raw HTML blocks, without parsing. A deeply nested container recurses in
+// every later stage (the Markdown parser takes minutes on it, then the
+// compile overflows the stack), so the sync caps it before anything parses.
+export function scanMarkdownNesting(content: string): MarkdownNesting {
+  let maxDepth = 0;
+  let line = 0;
+  mapLines(content, (text, info) => {
+    if (info.prose && !info.htmlBlock) {
+      const depth = containerDepth(text);
+      if (depth > maxDepth) {
+        maxDepth = depth;
+        line = info.index + 1;
+      }
+    }
+    return text;
+  });
+  return { maxDepth, line };
 }
 
 // Thrown by parseFrontmatter for an invalid leading YAML block, so callers can
@@ -985,6 +1212,39 @@ export function rewriteTarget(
 const REF_DEF =
   /^( {0,3}\[(?!\^)(?:\\.|[^\\[\]])+\]:[ \t]*)(<[^<>]*>|[^\s<]\S*)([ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
 
+// `](target)` and `](target "title")` links outside the angle-bracket form. A
+// hand-rolled scan rather than a global regex: on a failed start the regex
+// re-reads the same target run from every later `](` inside it, which is
+// quadratic on a long line of openers. Every start inside a failed run fails
+// the same way, so the scan resumes at the run's end.
+const INLINE_LINK = /\]\((?!<)([^)\s]+)(\s+"[^"]*")?\)/y;
+
+function rewriteInlineLinks(seg: string, currentRel: string, ctx: RewriteContext): string {
+  let out = "";
+  let last = 0;
+  let i = seg.indexOf("](");
+  while (i !== -1) {
+    INLINE_LINK.lastIndex = i;
+    const m = INLINE_LINK.exec(seg);
+    if (m) {
+      const next = rewriteTarget(m[1] as string, currentRel, ctx);
+      if (next) {
+        out += `${seg.slice(last, i)}](${next}${m[2] ?? ""})`;
+        last = i + m[0].length;
+      }
+      i = seg.indexOf("](", i + m[0].length);
+      continue;
+    }
+    let runEnd = i + 2;
+    if (seg[runEnd] !== "<") {
+      while (runEnd < seg.length && seg[runEnd] !== ")" && !/\s/.test(seg[runEnd] as string))
+        runEnd++;
+    }
+    i = seg.indexOf("](", Math.max(i + 1, runEnd));
+  }
+  return out + seg.slice(last);
+}
+
 function rewriteLine(line: string, currentRel: string, ctx: RewriteContext): string {
   // A reference definition owns the whole line, so handle it before the inline
   // scan; a dead target still routes through ctx so the resolvers record issues.
@@ -1010,13 +1270,7 @@ function rewriteLine(line: string, currentRel: string, ctx: RewriteContext): str
     // emitted: without it, a rewritten "](<href>)" is scanned again with the "<>"
     // included in the target, and an href holding a ".md#anchor" (a sourceLink
     // rewrite) re-enters resolveMd as garbage and records a spurious issue.
-    out = out.replace(
-      /(\]\()(?!<)([^)\s]+)(\s+"[^"]*")?(\))/g,
-      (full, open, target, title, close) => {
-        const next = rewriteTarget(target, currentRel, ctx);
-        return next ? `${open}${next}${title || ""}${close}` : full;
-      },
-    );
+    out = rewriteInlineLinks(out, currentRel, ctx);
     out = out.replace(/\b(src|href)=("|')([^"']+)\2/g, (full, attr, q, target) => {
       const next = rewriteTarget(target, currentRel, ctx);
       return next ? `${attr}=${q}${next}${q}` : full;

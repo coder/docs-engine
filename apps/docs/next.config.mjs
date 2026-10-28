@@ -45,6 +45,8 @@ export default keyMdxLoaders(
     trailingSlash: true,
     images: { unoptimized: true },
     generateBuildId: () => stableBuildId(process.env),
+    // Build-memory headroom on an 8 GB machine; neither changes the export, and dev keeps its source maps.
+    experimental: { turbopackSourceMaps: process.env.NODE_ENV !== "production", cpus: 1 },
     ...(basePath ? { basePath } : {}),
     ...(assetPrefix ? { assetPrefix } : {}),
   }),

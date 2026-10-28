@@ -1,20 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  CANONICAL_LAYOUT,
   DEV_KEY,
+  type Manifest,
   type ManifestReader,
   lineKey,
   parseManifestItems,
   tagKey,
 } from "@coder/docs-manifest";
-import { createArchiveHandler } from "./archive-handler.js";
+import { SHORT_LIVED } from "./archive.js";
+import { createArchiveHandler, redirectOrNotFound } from "./archive-handler.js";
 
 const STORE = "https://abc123.private.blob.vercel-storage.com";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const prefix = (id: string) => `versions/${id}/${SHA}`;
 const published = { sha: SHA, publishedAt: "2026-09-30T10:00:00Z" };
 
-const manifest = parseManifestItems({
+const items: Record<string, unknown> = {
   [lineKey("2.37")]: {
     ...published,
     id: "2.37",
@@ -38,8 +41,8 @@ const manifest = parseManifestItems({
   },
   [DEV_KEY]: { ...published, id: "main", ref: "main", deployment: `${STORE}/${prefix("main")}` },
   mainline: "2.37",
-});
-const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
+};
+const manifest = parseManifestItems(items);
 
 // The archives as they are stored today: the mainline at the base path, every
 // other version under its `@<id>` segment.
@@ -55,11 +58,14 @@ const pages: Record<string, string> = {
   [`${prefix("main")}/beta-docs/@main/get-started/index.html`]: "main get-started",
 };
 
-function handler() {
+function handler(current: Manifest, store: Record<string, string>) {
+  const reader: ManifestReader = {
+    read: async () => ({ manifest: current, fetchedAt: Date.now() }),
+  };
   const calls: string[] = [];
   const get = async (pathname: string) => {
     calls.push(pathname);
-    const body = pages[pathname];
+    const body = store[pathname];
     if (body === undefined) return null;
     const contentType = pathname.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8";
     return {
@@ -76,8 +82,8 @@ function handler() {
   return { serve, calls };
 }
 
-async function fetchPath(path: string) {
-  const { serve, calls } = handler();
+async function fetchPath(path: string, current = manifest, store = pages) {
+  const { serve, calls } = handler(current, store);
   const response = await serve(
     new Request(`https://docs.example/beta-docs${path}`, { redirect: "manual" }),
   );
@@ -136,12 +142,77 @@ test("beta's old @<id> forms keep serving, since published pages still link to t
   }
 });
 
-test("the classic-only forms get the not-found page, with no redirect", async () => {
+test("the classic-only forms redirect once to the line's canonical form, keeping the query", async () => {
+  const cases: Array<[string, string]> = [
+    ["/@v2.38/get-started/", "/beta-docs/v2.38/get-started/"],
+    ["/@v2.38/get-started", "/beta-docs/v2.38/get-started"],
+    ["/@v2.38", "/beta-docs/v2.38"],
+    ["/@v2.37/get-started/", "/beta-docs/v2.37/get-started/"],
+    ["/@release%2F2.38/get-started/", "/beta-docs/v2.38/get-started/"],
+    ["/@release%2f2.37/get-started/?x=1", "/beta-docs/v2.37/get-started/?x=1"],
+    ["/@release/2.38/get-started", "/beta-docs/v2.38/get-started"],
+    ["/@release%2F2.38", "/beta-docs/v2.38"],
+    ["/@release/2.38", "/beta-docs/v2.38"],
+  ];
+  for (const [path, location] of cases) {
+    const { response, calls } = await fetchPath(path);
+    assert.equal(response.status, 301, path);
+    assert.equal(response.headers.get("location"), location, path);
+    assert.equal(response.headers.get("cache-control"), SHORT_LIVED, path);
+    assert.deepEqual(calls, [], path);
+    const followed = await fetchPath(location.slice("/beta-docs".length));
+    assert.equal(followed.response.status, 200, location);
+  }
+});
+
+test("a query is carried as it came, a backslash or a // in it included", async () => {
+  const cases: Array<[string, string]> = [
+    ["/@v2.38/get-started/?x=\\y", "/beta-docs/v2.38/get-started/?x=\\y"],
+    ["/@release%2F2.37/get-started/?x=\\y", "/beta-docs/v2.37/get-started/?x=\\y"],
+    [
+      "/@v2.38/get-started/?next=//evil.example",
+      "/beta-docs/v2.38/get-started/?next=//evil.example",
+    ],
+  ];
+  for (const [path, location] of cases) {
+    const { response } = await fetchPath(path);
+    assert.equal(response.status, 301, path);
+    assert.equal(response.headers.get("location"), location, path);
+  }
+});
+
+test("a HEAD request for a classic-only form gets the same redirect", async () => {
+  const { serve, calls } = handler(manifest, pages);
+  const response = await serve(
+    new Request("https://docs.example/beta-docs/@v2.38/get-started/", {
+      method: "HEAD",
+      redirect: "manual",
+    }),
+  );
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get("location"), "/beta-docs/v2.38/get-started/");
+  assert.deepEqual(calls, []);
+});
+
+test("a redirect target the guard refuses gets the not-found page, never a 500", async () => {
+  const notFound = async () => new Response("not found", { status: 404 });
+  for (const location of ["/a\\b", "//evil.example/x"]) {
+    const response = await redirectOrNotFound(location, notFound);
+    assert.equal(response.status, 404, location);
+    assert.equal(response.headers.has("location"), false, location);
+  }
+  assert.equal((await redirectOrNotFound("/a?x=\\y", notFound)).status, 301);
+});
+
+test("a classic-only form for an unknown line, or with an unsafe rest, gets the not-found page", async () => {
   for (const path of [
-    "/@v2.38/get-started/",
-    "/@v2.37/get-started/",
-    "/@release%2F2.38/get-started/",
-    "/@release%2f2.37/get-started/?x=1",
+    "/@v2.99/get-started/",
+    "/@release%2F2.99/get-started/",
+    "/@release/2.99/get-started/",
+    "/@release%2F2.38.1/get-started/",
+    "/@v2.38/a%5Cb/",
+    "/@v2.38/x%2e%2e/get-started/",
+    "/@release/2.38/a%2Fb/",
   ]) {
     const { response, body } = await fetchPath(path);
     assert.equal(response.status, 404, path);
@@ -196,4 +267,68 @@ test("encoded tricks in the version segment never read outside a version's own o
   }
   const protocolRelative = await fetchPath("/v2.38//evil.example/x");
   assert.equal(protocolRelative.response.status, 404);
+});
+
+// Every entry republished: objects under each version's canonical segment,
+// with a republished tag's old `@<id>` objects still in its prefix.
+const withLayout = (pick: (key: string) => boolean) =>
+  parseManifestItems(
+    Object.fromEntries(
+      Object.entries(items).map(([key, value]) => [
+        key,
+        pick(key) && typeof value === "object" && value !== null
+          ? { ...value, layout: CANONICAL_LAYOUT }
+          : value,
+      ]),
+    ),
+  );
+const migrated = withLayout(() => true);
+const migratedPages: Record<string, string> = {
+  [`${prefix("2.37")}/beta-docs/get-started/index.html`]: "2.37 get-started",
+  [`${prefix("2.37")}/beta-docs/_not-found/index.html`]: "2.37 not found",
+  [`${prefix("2.38")}/beta-docs/v2.38/get-started/index.html`]: "2.38 get-started",
+  [`${prefix("2.38.1")}/beta-docs/@v2.38.1/get-started/index.html`]: "2.38.1 get-started",
+  [`${prefix("2.38.1")}/beta-docs/@2.38.1/get-started/index.html`]: "2.38.1 stale",
+  [`${prefix("main")}/beta-docs/@main/get-started/index.html`]: "main get-started",
+};
+
+test("once every entry is republished, the canonical forms read the canonical objects", async () => {
+  const cases: Array<[string, string]> = [
+    ["/get-started/", "2.37 get-started"],
+    ["/v2.37/get-started/", "2.37 get-started"],
+    ["/v2.38/get-started/", "2.38 get-started"],
+    ["/@v2.38.1/get-started/", "2.38.1 get-started"],
+    ["/@main/get-started/", "main get-started"],
+  ];
+  for (const [path, expected] of cases) {
+    const { response, body } = await fetchPath(path, migrated, migratedPages);
+    assert.equal(response.status, 200, path);
+    assert.equal(body, expected, path);
+  }
+});
+
+test("once every entry is republished, the old beta forms get the not-found page, not a redirect", async () => {
+  for (const path of ["/@2.38/get-started/", "/@2.38.1/get-started/", "/@2.37/get-started/"]) {
+    const { response, body, calls } = await fetchPath(path, migrated, migratedPages);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.has("location"), false, path);
+    assert.equal(body, "2.37 not found", path);
+    assert.ok(!calls.some((call) => call.includes("/@2.38")), `${path} read ${calls.join(", ")}`);
+  }
+});
+
+test("while one entry is still legacy, the old forms serve from each entry's own layout", async () => {
+  const mixed = withLayout((key) => key !== lineKey("2.38"));
+  const store = { ...pages, ...migratedPages };
+  const cases: Array<[string, string]> = [
+    ["/@2.38/get-started/", "2.38 get-started"],
+    ["/v2.38/get-started/", "2.38 get-started"],
+    ["/@2.38.1/get-started/", "2.38.1 get-started"],
+    ["/@v2.38.1/get-started/", "2.38.1 get-started"],
+  ];
+  for (const [path, expected] of cases) {
+    const { response, body } = await fetchPath(path, mixed, store);
+    assert.equal(response.status, 200, path);
+    assert.equal(body, expected, path);
+  }
 });

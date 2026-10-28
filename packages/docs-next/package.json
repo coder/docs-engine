@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@coder/docs-config": "workspace:*",
+    "@coder/docs-manifest": "workspace:*",
     "@coder/docs-ui": "workspace:*",
     "fumadocs-core": "catalog:",
     "fumadocs-ui": "catalog:",

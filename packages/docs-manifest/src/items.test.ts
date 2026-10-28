@@ -11,9 +11,11 @@ import {
   lineKey,
   parseBannerItem,
   parseManifestItems,
+  tagItemSchema,
   tagKey,
 } from "./items.js";
-import { fixtureItems } from "./test-fixtures.js";
+import { fixtureItems, withLayout } from "./test-fixtures.js";
+import { CANONICAL_LAYOUT } from "./version-segment.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
@@ -161,6 +163,13 @@ test("bannerItemSchema rejects unsafe or malformed bases and an oversized messag
     { ...banner, legacyBase: "https://coder.com/docs#" },
     { ...banner, legacyBase: "https://coder.com//docs" },
     { ...banner, betaBase: "https://coder.com/beta-docs " },
+    { ...banner, legacyBase: "https://evil.example/docs" },
+    { ...banner, betaBase: "https://evil.example/beta-docs" },
+    { ...banner, legacyBase: "https://coder.com.evil.example/docs" },
+    { ...banner, legacyBase: "https://user@coder.com/docs" },
+    { ...banner, betaBase: "https://coder.com:8443/beta-docs" },
+    { ...banner, betaBase: "https://coder.com:443/beta-docs" },
+    { ...banner, legacyBase: "https://Coder.com/docs" },
   ]) {
     assert.equal(bannerItemSchema.safeParse(bad).success, false, JSON.stringify(bad));
   }
@@ -194,4 +203,99 @@ test("parseBannerItem stays strict for producers", () => {
     () => parseBannerItem({ ...banner, legacyBase: " https://coder.com/docs" }),
     ManifestParseError,
   );
+});
+
+test("a version entry may record the canonical storage layout, and a missing one is the legacy layout", () => {
+  const manifest = parseManifestItems(withLayout(CANONICAL_LAYOUT));
+  assert.equal(manifest.lines.get("2.36")?.layout, CANONICAL_LAYOUT);
+  assert.equal(manifest.tags.get("2.36.4")?.layout, CANONICAL_LAYOUT);
+  assert.equal(manifest.dev?.layout, CANONICAL_LAYOUT);
+  assert.equal(parseManifestItems(fixtureItems).lines.get("2.36")?.layout, undefined);
+});
+
+test("an unknown storage layout fails the parse rather than being routed as legacy", () => {
+  assert.throws(() => parseManifestItems(withLayout("sideways")), ManifestParseError);
+});
+
+const tag = fixtureItems[tagKey("2.36.4")] as Record<string, unknown>;
+
+test("a tag's releaseUrl must be on github.com, spelled exactly", () => {
+  assert.equal(tagItemSchema.safeParse(tag).success, true);
+  for (const releaseUrl of [
+    "https://evil.example/coder/coder/releases/tag/v2.36.4",
+    "https://github.com.evil.example/coder/coder/releases/tag/v2.36.4",
+    "https://user@github.com/coder/coder/releases/tag/v2.36.4",
+    "https://github.com:8443/coder/coder/releases/tag/v2.36.4",
+    "https://github.com:443/coder/coder/releases/tag/v2.36.4",
+    "https://GitHub.com/coder/coder/releases/tag/v2.36.4",
+  ]) {
+    assert.equal(tagItemSchema.safeParse({ ...tag, releaseUrl }).success, false, releaseUrl);
+  }
+});
+
+test("a value that is not a URL at all is a parse failure naming the key, never a TypeError", () => {
+  for (const field of ["releaseUrl", "deployment"]) {
+    assert.equal(tagItemSchema.safeParse({ ...tag, [field]: "not a url" }).success, false, field);
+    assert.throws(
+      () =>
+        parseManifestItems({
+          ...fixtureItems,
+          [tagKey("2.36.4")]: { ...tag, [field]: "not a url" },
+        }),
+      (error) => error instanceof ManifestParseError && /tag_2-36-4/.test(error.message),
+      field,
+    );
+  }
+});
+
+const badLine = { ...(fixtureItems[lineKey("2.36")] as Record<string, unknown>), sha: "not-a-sha" };
+
+test("with onInvalidItem, one malformed item is reported and skipped and the rest still parse", () => {
+  const skipped: string[] = [];
+  const manifest = parseManifestItems(
+    { ...fixtureItems, [lineKey("2.36")]: badLine },
+    { onInvalidItem: (key) => skipped.push(key) },
+  );
+  assert.deepEqual(skipped, [lineKey("2.36")]);
+  assert.equal(manifest.lines.has("2.36"), false);
+  assert.equal(manifest.lines.has("2.37"), true);
+  assert.equal(manifest.mainline, "2.37");
+});
+
+test("with onInvalidItem, an item stored under another item's key is skipped", () => {
+  const skipped: string[] = [];
+  const manifest = parseManifestItems(
+    { ...fixtureItems, [lineKey("2.36")]: fixtureItems[lineKey("2.37")] },
+    { onInvalidItem: (key) => skipped.push(key) },
+  );
+  assert.deepEqual(skipped, [lineKey("2.36")]);
+  assert.equal(manifest.lines.has("2.36"), false);
+});
+
+test("with a previous manifest, a malformed item keeps its last good value", () => {
+  const previous = parseManifestItems(fixtureItems);
+  const manifest = parseManifestItems(
+    { ...fixtureItems, [lineKey("2.36")]: badLine, [MAINLINE_KEY]: 7, [SUPPORT_KEY]: [] },
+    { onInvalidItem: () => {}, previous },
+  );
+  assert.deepEqual(manifest.lines.get("2.36"), previous.lines.get("2.36"));
+  assert.equal(manifest.mainline, "2.37");
+  assert.deepEqual(manifest.support, previous.support);
+});
+
+test("without onInvalidItem, as writers and publishers parse, a malformed item still throws", () => {
+  assert.throws(
+    () => parseManifestItems({ ...fixtureItems, [lineKey("2.36")]: badLine }),
+    /line_2-36/,
+  );
+});
+
+test("with onInvalidItem, the keys dropped for want of a last good value are reported on the manifest", () => {
+  const previous = parseManifestItems(fixtureItems);
+  const items = { ...fixtureItems, [lineKey("2.36")]: badLine, [tagKey("2.36.4")]: { id: 1 } };
+  const cold = parseManifestItems(items, { onInvalidItem: () => {} });
+  assert.deepEqual([...cold.degraded], [lineKey("2.36"), tagKey("2.36.4")]);
+  const warm = parseManifestItems(items, { onInvalidItem: () => {}, previous });
+  assert.deepEqual([...warm.degraded], []);
+  assert.deepEqual([...parseManifestItems(fixtureItems).degraded], []);
 });

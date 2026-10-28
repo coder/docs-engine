@@ -51,7 +51,7 @@ export function DocsArticle({
   /** The page's markdown twin, root-relative and carrying the base path. */
   markdownUrl: string;
   pageActions?: PageActionsOption;
-  /** The version's URL prefix, as the loader's `baseUrl` has it (`""`, `"/"`, or `/@2.36`). */
+  /** The version's URL prefix, as the loader's `baseUrl` has it (`""`, `"/"`, or `/v2.36`). */
   versionBase?: string;
   /** Whether the version holds a page at this unprefixed route. */
   hasRoute?: (route: string) => boolean;

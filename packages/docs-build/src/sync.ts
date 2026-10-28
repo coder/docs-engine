@@ -13,6 +13,7 @@ import {
   extractTitle,
   findConditionalMarkerDefects,
   findFeatureFlags,
+  findTabClassTypos,
   findUnbackedManifestRoutes,
   flattenLoneIndexPages,
   normalizeFences,
@@ -20,11 +21,13 @@ import {
   rewriteContent,
   rewriteLegacyReleaseCalendar,
   scanHtmlContent,
+  scanMarkdownNesting,
   selfCloseVoidElements,
   stripHtmlComments,
 } from "@coder/docs-transforms";
 import { imageSize } from "@fumari/image-size";
 import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
+import { reservedAssetReason, reservedRouteReason } from "./reserved-routes.js";
 
 /**
  * Maximum HTML element nesting depth allowed in one page. The real corpus nests
@@ -33,6 +36,14 @@ import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
  * attributed issue instead of a bare RangeError mid-build.
  */
 const MAX_HTML_NESTING_DEPTH = 100;
+
+/**
+ * Maximum blockquote and list nesting depth allowed in one page. The real
+ * corpus nests a few levels; the Markdown parser takes minutes on a thousand
+ * and the compile overflows the stack, so deeper nesting fails here, before
+ * anything parses the page.
+ */
+const MAX_MARKDOWN_NESTING_DEPTH = 100;
 
 /**
  * Maximum length of a `premium_callout` frontmatter value. It renders as a
@@ -82,7 +93,7 @@ export interface SyncDocSourceOptions {
   publicDir: string;
   /**
    * URL prefix baked into rewritten inter-doc links so they carry the version
-   * prefix (for example `/@2.19`). Empty (the default) is the mainline version
+   * prefix (for example `/v2.19`). Empty (the default) is the mainline version
    * at the site root. A trailing slash is ignored. Pass `versionBaseUrl(version)`
    * from `@coder/docs-next`.
    */
@@ -173,6 +184,10 @@ export interface SyncIssues {
   } & IncludedVia)[];
   /** Files whose HTML element nesting exceeds `MAX_HTML_NESTING_DEPTH`. */
   excessiveNesting: ({ source: string; line: number; depth: number } & IncludedVia)[];
+  /** Files whose blockquote or list nesting exceeds `MAX_MARKDOWN_NESTING_DEPTH`. */
+  excessiveContainerNesting: ({ source: string; line: number; depth: number } & IncludedVia)[];
+  /** Pages and assets at a URL the docs apps own (`api/search`, `llms.txt`, `_next`, ...). */
+  reservedPaths: { source: string; path: string; reason: string }[];
   /** Files whose leading `---` block is not valid YAML frontmatter. */
   malformedFrontmatter: { source: string; reason: string }[];
   /** Output paths claimed by more than one source file. */
@@ -196,6 +211,11 @@ export interface SyncIssues {
    * also deriving it from the version's pipeline.
    */
   invalidManifestNodes: ManifestIssue[];
+  /**
+   * `<div class="tab">`, a typo for the `tabs` opener that renders its tab headings as real
+   * headings. Advisory only, like `imageCollisions`: published versions already carry it.
+   */
+  tabClassTypos: ({ source: string; line: number } & IncludedVia)[];
   /**
    * Conditional-content markers the MDX pipeline will not rewrite. Left alone
    * they are hidden from every reader by the theme's fail-closed rule, so the
@@ -262,6 +282,12 @@ export interface SyncResult {
    * (the version switcher under the per-version build) matches the URLs.
    */
   pages: string[];
+  /**
+   * Each written page's last change, keyed by its `pages` route: the newest
+   * `DocSource.lastModified` date among its own file and every file it
+   * includes. A page with any undated source is left out.
+   */
+  lastModified: Record<string, string>;
   issues: SyncIssues;
   /**
    * Whether `data-feature` flags were checked against a real
@@ -295,11 +321,14 @@ function emptyIssues(): SyncIssues {
     includeElements: [],
     unresolvedIncludes: [],
     excessiveNesting: [],
+    excessiveContainerNesting: [],
+    reservedPaths: [],
     malformedFrontmatter: [],
     outputCollisions: [],
     missingManifestRoutes: [],
     imageCollisions: [],
     invalidManifestNodes: [],
+    tabClassTypos: [],
     conditionalMarkers: [],
     unknownExperiments: [],
     invalidPremiumCallout: [],
@@ -308,7 +337,7 @@ function emptyIssues(): SyncIssues {
   };
 }
 
-// imageCollisions and invalidManifestNodes are deliberately absent: both are
+// imageCollisions, invalidManifestNodes and tabClassTypos are deliberately absent: all are
 // advisory only (see SyncIssues).
 function hasIssues(i: SyncIssues): boolean {
   return (
@@ -320,6 +349,8 @@ function hasIssues(i: SyncIssues): boolean {
     i.includeElements.length > 0 ||
     i.unresolvedIncludes.length > 0 ||
     i.excessiveNesting.length > 0 ||
+    i.excessiveContainerNesting.length > 0 ||
+    i.reservedPaths.length > 0 ||
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
     i.missingManifestRoutes.length > 0 ||
@@ -390,6 +421,20 @@ function formatIssues(i: SyncIssues): string {
     parts.push(
       `${i.excessiveNesting.length} file(s) with HTML nested deeper than ${MAX_HTML_NESTING_DEPTH} levels:\n${i.excessiveNesting
         .map((u) => `  ${at(u)} (depth ${u.depth})`)
+        .join("\n")}`,
+    );
+  }
+  if (i.excessiveContainerNesting.length > 0) {
+    parts.push(
+      `${i.excessiveContainerNesting.length} file(s) with blockquotes or lists nested deeper than ${MAX_MARKDOWN_NESTING_DEPTH} levels:\n${i.excessiveContainerNesting
+        .map((u) => `  ${at(u)} (depth ${u.depth})`)
+        .join("\n")}`,
+    );
+  }
+  if (i.reservedPaths.length > 0) {
+    parts.push(
+      `${i.reservedPaths.length} page(s) or asset(s) at a URL the docs apps own:\n${i.reservedPaths
+        .map((u) => `  ${u.source} -> /${u.path}: ${u.reason}`)
         .join("\n")}`,
     );
   }
@@ -552,6 +597,20 @@ export async function syncDocSource(
     }))
     .filter(({ sources }) => sources.length > 1);
 
+  for (const rel of manifestMd) {
+    const route = fileMap.get(rel)?.route;
+    const reason = route === undefined ? null : reservedRouteReason(route);
+    if (route !== undefined && reason !== null) {
+      issues.reservedPaths.push({ source: rel, path: route, reason });
+    }
+  }
+  for (const image of source.images) {
+    const servedPath = image.path.replace(/^\/+/, "");
+    const reason = reservedAssetReason(servedPath);
+    if (reason !== null)
+      issues.reservedPaths.push({ source: servedPath, path: servedPath, reason });
+  }
+
   // A manifest route with no backing file is dropped from the sidebar with no
   // page; collect each so a stale manifest entry fails the sync.
   const backedRoutes = new Set(
@@ -593,7 +652,7 @@ export async function syncDocSource(
   // The version's known data-feature flags, computed once: see the flag
   // validation below, per page.
   const knownFlags = source.experiments ? new Set(source.experiments.map((e) => e.id)) : undefined;
-  const pageWrites: { outRel: string; route: string; out: string }[] = [];
+  const pageWrites: { outRel: string; route: string; out: string; modified?: string }[] = [];
   for (const rel of manifestMd) {
     const mapped = fileMap.get(rel);
     const authored = contentByRel.get(rel);
@@ -685,6 +744,14 @@ export async function syncDocSource(
       });
     }
 
+    // Checked before anything parses the page: the parser itself is the first
+    // thing deep nesting breaks, so a page over the cap goes no further.
+    const nesting = scanMarkdownNesting(scanned.content);
+    if (nesting.maxDepth > MAX_MARKDOWN_NESTING_DEPTH) {
+      issues.excessiveContainerNesting.push({ ...locate(nesting.line), depth: nesting.maxDepth });
+      continue;
+    }
+
     // Gates and deployment values are rewritten at compile time only when they
     // match the authoring grammar exactly. A near miss renders as inert HTML
     // that the theme then hides, so report it here with a line the author can
@@ -695,6 +762,9 @@ export async function syncDocSource(
     // lines still point at the file the author edits.
     for (const defect of findConditionalMarkerDefects(scanned.content)) {
       issues.conditionalMarkers.push({ ...defect, ...locate(defect.line) });
+    }
+    for (const { line } of findTabClassTypos(scanned.content)) {
+      issues.tabClassTypos.push(locate(line));
     }
 
     // Flags a page names must exist for this version, or the in-product
@@ -837,7 +907,11 @@ export async function syncDocSource(
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
-    pageWrites.push({ outRel, route, out });
+    const modified = newestDate(
+      new Set(expanded.origins.map((origin) => origin.file)),
+      source.lastModified,
+    );
+    pageWrites.push({ outRel, route, out, ...(modified === undefined ? {} : { modified }) });
   }
 
   // pass 4: meta.json per directory, still in memory. Both the flattening and
@@ -859,12 +933,14 @@ export async function syncDocSource(
 
   let pagesWritten = 0;
   const pages: string[] = [];
-  for (const { outRel, route, out } of pageWrites) {
+  const lastModified: Record<string, string> = {};
+  for (const { outRel, route, out, modified } of pageWrites) {
     const dest = path.join(contentDir, outRel);
     await mkdir(path.dirname(dest), { recursive: true });
     await writeFile(dest, out);
     pagesWritten++;
     pages.push(route);
+    if (modified !== undefined) lastModified[route] = modified;
   }
 
   let metaFilesWritten = 0;
@@ -882,6 +958,8 @@ export async function syncDocSource(
   if (!imageRemote) {
     for (const image of source.images) {
       const rel = image.path.replace(/^\/+/, "");
+      // Reported above; lenient mode must not write it over an app-owned URL.
+      if (reservedAssetReason(rel) !== null) continue;
       const dest = path.join(publicDir, rel);
       await mkdir(path.dirname(dest), { recursive: true });
       // publicDir may be shared across versions (and main syncs last today), so
@@ -911,7 +989,24 @@ export async function syncDocSource(
     imageSizes,
     skippedNonManifest: allMd.length - manifestMd.length,
     pages,
+    lastModified,
     issues,
     experimentsValidated: knownFlags !== undefined,
   };
+}
+
+/** The newest of `files`' dates, or undefined when any of them has none. */
+function newestDate(
+  files: Iterable<string>,
+  dates: ReadonlyMap<string, string> | undefined,
+): string | undefined {
+  if (!dates) return undefined;
+  let newest: { date: string; time: number } | undefined;
+  for (const file of files) {
+    const date = dates.get(file);
+    const time = date === undefined ? Number.NaN : Date.parse(date);
+    if (date === undefined || Number.isNaN(time)) return undefined;
+    if (!newest || time > newest.time) newest = { date, time };
+  }
+  return newest?.date;
 }

@@ -2280,7 +2280,7 @@ The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a f
 
 ## Standing it up
 
-1. Create the store: `VERCEL_TOKEN=... VERCEL_TEAM_ID=team_tGkWfhEGGelkkqUUm9nXq17r pnpm --filter @coder/docs-manifest manifest -- create --slug docs-versions`.
+1. Create the store: `VERCEL_TOKEN=... VERCEL_TEAM_ID=<team id> pnpm --filter @coder/docs-manifest manifest -- create --slug docs-versions`.
    Record the printed id as `DOCS_VERSIONS_GLOBAL_CONFIG_ID`.
 2. In the Vercel dashboard, create the project `coder-docs-router` from this repository with Root Directory `apps/router` and the Next.js preset.
    Turn on Deployment Protection (Vercel Authentication) for all deployments.
