@@ -60,7 +60,7 @@ const byVersionDesc = (x, y) => {
 
 /**
  * The oldest line in the manifest's support matrix, as the reconciler's
- * floor: the hourly job keeps *supported* versions in step with GitHub, and
+ * floor: the daily job keeps *supported* versions in step with GitHub, and
  * every tag below the matrix is history that `backfill-versions.yml` publishes
  * in chunks on demand. Undefined when the matrix is empty, so the caller can
  * fall back to an explicit floor.
@@ -81,7 +81,7 @@ const isTag = (ref) => /^v\d+\.\d+\.\d+$/.test(ref);
  * within each group newest first. The cap bounds one cycle's fan-out:
  * the first run against an empty archive once dispatched 230 builds at once
  * and lost every Depot runner to it. What is left over waits for the next
- * hourly run, which sees it as still missing.
+ * daily run, which sees it as still missing.
  */
 export function dispatchPlan(publish, max, { engine = [], mainline } = {}) {
   const root = mainline ? `release/${mainline}` : undefined;

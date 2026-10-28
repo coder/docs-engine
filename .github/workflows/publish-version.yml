@@ -58,11 +58,10 @@
 # dispatched was assigned a runner that never connected to GitHub, so it is
 # not the default until that is fixed on Depot's side.
 #
-# The same concurrency group cancels an older run of the same ref to the same
-# site when a newer push arrives; if that lands between the manifest write and the
-# mirror or cleanup steps, /versions.json stays stale until the next publish
-# of any ref and the orphaned prefix waits for the next cleanup. Both are
-# self-healing and neither is reachable by readers before the manifest write.
+# Runs of one ref to one site queue rather than cancel: a running publish
+# always finishes, and a newer dispatch replaces the one pending behind it.
+# The pending run resolves the ref when its build job starts, so it builds the
+# branch's head at that moment, not at dispatch.
 #
 # Deployment preconditions (Task 9's runbook owns these; noted here so
 # neither is lost before then):
@@ -152,7 +151,7 @@ env:
 # in-flight check reads.
 concurrency:
   group: publish-${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }}-${{ inputs.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -770,7 +769,7 @@ jobs:
           pnpm run --silent publish:mirror
 
       - name: Prune unreferenced archive prefixes
-        # Housekeeping with a seven-day grace and an hourly reconciler behind
+        # Housekeeping with a seven-day grace and a daily reconciler behind
         # it: nothing is at risk if a single run's cleanup is skipped, and it
         # must never turn an already-successful publish into a failed job.
         if: steps.existing.outputs.skipped != 'true'

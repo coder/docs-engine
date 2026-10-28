@@ -86,7 +86,8 @@ Because the base path is baked into every page and asset, the same archive canno
 A checked-in site table, `apps/docs/scripts/publish/sites.mjs`, holds each site's base path, public URL, router URL, environment and analytics flag, and every publish goes to exactly one site: the workflow's `site` input, else the `DOCS_PUBLISH_SITE` repository variable, else `beta`.
 There is no fan-out to both sites; flipping the variable to `docs` freezes `/beta-docs` and sends every later publish, and the reconciler, to `/docs` (`apps/docs/README.md`, "Publishing sites").
 The table is checked in rather than kept in variables because the `build` job binds no environment and could read only repository-level values, one per repository.
-An hourly reconciler compares coder/coder's refs against the manifest and dispatches a publish for any ref that is missing or whose docs content has actually fallen behind, while only ever reporting, never automatically rebuilding, a moved tag, an orphan manifest entry, or engine drift, in one tracking GitHub issue.
+Publishing is event-driven: coder/coder's `docs-publish` workflows dispatch `publish-version.yml` for a branch push that changes `docs/` and for every release tag, and runs of one ref queue rather than cancel: one runs, a newer dispatch replaces the one pending behind it, and the pending run builds the branch's newest commit when it starts.
+A daily reconciler is the backstop: it compares coder/coder's refs against the manifest and dispatches a publish for any ref that is missing or whose docs content has actually fallen behind, while only ever reporting, never automatically rebuilding, a moved tag, an orphan manifest entry, or engine drift, in one tracking GitHub issue.
 
 ### In-product docs
 

@@ -217,7 +217,7 @@ The publisher writes to one public site at a time.
 
 A run's site is the `site` input of `publish-version.yml`, `republish-lines.yml` or `backfill-versions.yml` when one is given, else the repository variable `DOCS_PUBLISH_SITE`, else `beta`.
 An unknown site from either source fails the run; it never falls back to another site.
-The coder/coder triggers send no `site`, so they publish to whatever `DOCS_PUBLISH_SITE` names, and the hourly reconciler follows the same variable.
+The coder/coder triggers send no `site`, so they publish to whatever `DOCS_PUBLISH_SITE` names, and the daily reconciler follows the same variable.
 Each site has its own router, Global Config store, archive and mirror Blob stores and GitHub environment, because the base path is baked into every page and asset.
 The `beta` router is the `coder-docs-router` project; the `docs` router is the `coder-docs` project, whose production deployment serves `apps/router` once it is set up below.
 The run name is `Publish <ref> (<site>)`, and the concurrency group is per site and ref, so publishing a ref to one site never cancels a publish of it to the other.
@@ -276,7 +276,7 @@ Its git builds of `apps/docs` stopped when its root directory changed, so docs-s
    gh workflow run backfill-versions.yml -f site=docs -f lines=false -f tags=true -f tag_chunk=1
    ```
 
-   Deleting the variable (`gh variable delete DOCS_PUBLISH_SITE --repo coder/docs-engine`) switches publishing back to `beta`, and the reconciler catches `/beta-docs` up within hours.
+   Deleting the variable (`gh variable delete DOCS_PUBLISH_SITE --repo coder/docs-engine`) switches publishing back to `beta`, and the next push or the daily reconciler catches `/beta-docs` up.
 8. Smoke test the router host: `ROUTER_URL=https://coder-docs.coderite.app/docs node apps/router/scripts/smoke.mjs`.
 
 When coder.com starts serving `/docs` from `coder-docs` and 301s `/beta-docs` to it, point the smoke check and the weekly header check at the public site; `coder-docs-router` can be deleted once those 301s are live:
@@ -307,7 +307,7 @@ These are the `beta` site's stores; the `docs` site has its own pair, `docs-vers
 Each site's write secrets live in its own environment, `docs-publish` for `beta` and `docs-publish-docs` for `docs`, set up alike; the rest of this section describes `docs-publish`, and `docs-publish-docs` holds the same names for the `docs` site's stores and token.
 
 Create a GitHub environment named `docs-publish` on this repository, restricted to `main` under its deployment branch policy.
-It must not be reviewer-gated: the hourly reconciler dispatches into this environment unattended, and a required reviewer would stall it indefinitely.
+It must not be reviewer-gated: coder/coder's trigger and the daily reconciler dispatch into this environment unattended, and a required reviewer would stall it indefinitely.
 
 Secrets, environment-scoped, since only the `publish` job (the one job bound to this environment) ever reads them.
 This scoping is the whole security argument for the two-job split, and it is enforced rather than merely documented: `publish-version.yml`'s `build` job begins by failing the run if any of the three is readable there, so adding one as a repository secret — the obvious-looking fix for a "token must be set" failure — breaks loudly instead of quietly handing an archive write token to the job that compiles untrusted content.
@@ -343,7 +343,7 @@ One invalid rule fails the whole file, as it does for `apps/router/redirects.jso
 The error names the rule; the fix is a commit to `docs/redirects.json` on that branch.
 The normalized `_redirects.json` must be at most 1 MiB (`MAX_VERSION_REDIRECTS_BYTES`), which the router will not read past; `sync-docs.mjs` and `archive-layout.mjs` check its serialized size, and the upload checks the file again and fails the publish before anything is put.
 The router applies the rules on a miss inside that version (`apps/router/README.md`, "Redirects"); the check that a destination exists belongs to `coder/coder`'s CI and to the router's probe, not to the publisher.
-A change to only `docs/redirects.json` changes the docs tree, so reconcile sees the version as behind and republishes it within the hourly cycle.
+A change to only `docs/redirects.json` changes the docs tree, so coder/coder's trigger republishes the version on that push, and the daily reconciler would see it as behind if that push were missed.
 
 `DOCS_UPLOAD_REUSE` is also opt-in.
 Every upload writes `_objects.json` beside `_publish.json`, recording the SHA-256 and size of each object as the publish job itself read it; the untrusted `build` job never writes it.
@@ -381,7 +381,7 @@ Once the environment above exists:
 
 ### Reconciler
 
-`reconcile-versions.yml` runs hourly, through `apps/docs/scripts/publish/reconcile.mjs`, against the site `DOCS_PUBLISH_SITE` names (`beta` when unset), and every publish it dispatches names that site.
+`reconcile-versions.yml` is the backstop behind the coder/coder trigger (below): it runs once a day at 06:17 UTC, after the Americas' working day and before Europe's, and on demand, through `apps/docs/scripts/publish/reconcile.mjs`, against the site `DOCS_PUBLISH_SITE` names (`beta` when unset), and every publish it dispatches names that site.
 Its first step checks that the site's environment holds `DOCS_VERSIONS_WRITE_TOKEN`, `VERCEL_TEAM_ID`, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, and fails the run naming whichever is missing.
 It also creates the `docs-archive-drift` tracking label when it does not exist yet.
 `gh issue create --label` does not create a missing label; it fails the step instead.
@@ -393,7 +393,8 @@ It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
 Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
 It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
-It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref> (<site>)` run for the same site, so an hourly tick never races or cancels a wide matrix job.
+It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref> (<site>)` run for the same site, so a run never queues a duplicate build behind one already on its way.
+It catches what the trigger misses: a push while the trigger was down or misconfigured, a ref that existed before the trigger, and lines built by an older engine, which it republishes within the same cap of four a run, `main` and the mainline first; `republish-lines.yml` is the faster path after an engine change.
 Findings live in one open GitHub issue labelled `docs-archive-drift`, whichever site is active, opened when drift appears and closed when the archive matches GitHub again; its body names the site.
 
 ### Republish and backfill
@@ -426,19 +427,48 @@ The one window left is between that re-read and the store acting on the delete.
 
 ### coder/coder trigger
 
-`docs/superpowers/upstream/coder-coder-docs-publish-branches.yml` and `docs/superpowers/upstream/coder-coder-docs-publish-tags.yml` are the templates for the two workflows that land in coder/coder as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
-Between them they dispatch this repository's `publish-version.yml` on every qualifying push: the branch workflow on `main` and `release/**` when `docs/` changed outside `docs/.style/`, and the tag workflow on every `vX.Y.Z` tag.
+Publishing is event-driven.
+Two workflows in coder/coder, `.github/workflows/docs-publish.yaml` and `.github/workflows/docs-publish-tags.yaml`, start this repository's `publish-version.yml` on every qualifying push: the branch workflow on `main` and `release/X.Y` when `docs/` changed outside `docs/.style/`, and the tag workflow on every `vX.Y.Z` tag, whatever it changed.
+Each sends only the ref's name, never a commit, and exits without dispatching for any other ref.
+They send no `site`, so the publish goes to the site `DOCS_PUBLISH_SITE` names.
 
-The split is load-bearing, not cosmetic.
-GitHub combines filters of different kinds within one `push:` block with AND, so a single workflow carrying `branches`, `paths`, and `tags` together applies the path filter to tag pushes as well, and a release tag almost always points at a commit that touched nothing under `docs/`.
-Merged into one file, every tag push would be silently dropped: no run, no failure, and the tag would only ever appear up to an hour later through the reconciler's slow path.
+The split into two files keeps the path filter away from tags.
+A release tag almost always points at a commit that touched nothing under `docs/`, and GitHub's documentation is not explicit about how a `paths` filter combines with a `tags` filter in one `push:` block, so the tag workflow carries no path filter at all.
 
-To stand them up:
+A burst of merges does not pile up builds.
+`publish-version.yml` queues runs per site and ref instead of cancelling them: one runs to the end, the newest dispatch waits behind it, and each newer dispatch replaces the one waiting.
+The waiting run resolves the branch to a commit when its build job starts (`build`'s "Resolve the ref to a commit" step), so it builds the head at that moment, which includes every merge it replaced.
+A tag that is already published stops at the `check` job and the run ends green without building.
 
-1. In coder/docs-engine, create a fine-grained personal access token scoped to this repository only, with the Actions **write** permission and nothing else — enough to start `publish-version.yml`, nothing more.
-2. Add it as the `DOCS_ENGINE_PUBLISH_TOKEN` secret in coder/coder.
-3. Open a pull request in coder/coder that adds both templates above, unchanged, as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
-4. On the first release tag pushed after that pull request merges, confirm in coder/coder's Actions tab that the `docs-publish-tags` workflow actually ran for it, and that the publish it dispatched appears in this repository — the tag path is the half no branch push exercises.
+`reconcile-versions.yml` stays as the daily backstop (see "Reconciler"), so a missed event costs at most a day.
+
+#### The publish App
+
+The two workflows authenticate with a GitHub App that exists only for this: it can start workflows in coder/docs-engine and do nothing else.
+It is not the docs-engine read App coder/coder uses for docs previews (`DOCS_ENGINE_APP_ID`); keep the two apart, so neither ever gains the other's permission.
+Each run mints a token that lasts an hour, limited to this repository and to `actions: write`.
+
+Setting it up needs an organization owner:
+
+1. In the coder organization's settings, under Developer settings, then GitHub Apps, create a new GitHub App, for example `coder-docs-publish`.
+   Give it a homepage URL of `https://github.com/coder/docs-engine`, clear the webhook's Active box, and allow installation on this account only.
+2. Under Repository permissions, set Actions to Read and write.
+   Leave every other repository permission, and every organization and account permission, at No access; Metadata stays read-only, which GitHub requires.
+   Subscribe to no events.
+3. Note the App ID, then generate a private key and download it.
+4. Install the App on the coder organization with Only select repositories, and select `coder/docs-engine` alone.
+5. In coder/coder, under Settings, Secrets and variables, Actions, add two repository secrets: `DOCS_PUBLISH_APP_ID` with the App ID, and `DOCS_PUBLISH_APP_PRIVATE_KEY` with the whole private key file, header and footer lines included.
+   Delete the downloaded key afterwards.
+6. Merge the docs-engine change that queues publishes before the coder/coder pull request that adds the two workflows, ideally the same day.
+   Until the coder/coder workflows land, a new ref waits for the daily reconciler, or for a publish started by hand from this repository's Actions tab.
+7. After the coder/coder pull request merges, confirm the next `docs/` merge to `main` shows a `docs-publish` run in coder/coder's Actions tab and a `Publish main (<site>)` run here.
+   On the first release tag after that, confirm `docs-publish-tags` ran too, since no branch push exercises the tag path.
+
+A workflow missing either secret fails at its first step with a message naming both, rather than skipping silently.
+
+Actions write on this repository is more than starting `publish-version.yml`: a token can start any workflow here with any of its inputs, and cancel or re-run runs.
+The workflows in coder/coder only ever send `ref`, but repository secrets are readable by any workflow run from a branch of coder/coder (not from a fork), so treat them as able to start any workflow in this repository.
+Rotate the key by generating a new one on the App, replacing `DOCS_PUBLISH_APP_PRIVATE_KEY`, and deleting the old key on the App.
 
 ### Serving under a base path
 
