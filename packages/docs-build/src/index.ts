@@ -10,6 +10,12 @@ export {
   reservedRouteReason,
 } from "./reserved-routes.js";
 export { applyOpenApiReference, convertSwagger, tagSlug } from "./openapi-reference.js";
+export {
+  clearOpenApi,
+  openApiDataDir,
+  rendersOpenApi,
+  withOpenApiReference,
+} from "./openapi-output.js";
 export type {
   ApplyOpenApiReferenceOptions,
   OpenApiOperationRef,

@@ -14,15 +14,19 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
-import { parseReleaseSchedule } from "@coder/docs-config";
-import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import {
   clearOpenApi,
+  syncDocSource,
+  withOpenApiReference,
+  writeReleaseSchedule,
+} from "@coder/docs-build";
+import { parseReleaseSchedule } from "@coder/docs-config";
+import {
+  createGitRefsProvider,
+  createLocalTreeProvider,
   swaggerFromClone,
   swaggerFromTree,
-  withOpenApiReference,
-} from "../../docs/scripts/openapi-source.mjs";
+} from "@coder/docs-sources";
 import {
   assertDeployHasCorpus,
   exportVersionFromEnv,

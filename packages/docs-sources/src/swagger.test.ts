@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { swaggerFromTree } from "./openapi-source.mjs";
+import { swaggerFromClone, swaggerFromTree } from "./swagger.js";
 
 async function checkout() {
   const root = await mkdtemp(path.join(tmpdir(), "openapi-source-"));
@@ -26,7 +27,7 @@ test("a symlinked swagger.json is rejected and its target never surfaces", async
     path.join(outside, "secret.json"),
     path.join(root, "coderd", "apidoc", "swagger.json"),
   );
-  await assert.rejects(swaggerFromTree(path.join(root, "docs")), (error) => {
+  await assert.rejects(swaggerFromTree(path.join(root, "docs")), (error: Error) => {
     assert.match(error.message, /symbolic link/);
     assert.doesNotMatch(error.message, /do-not-leak/);
     return true;
@@ -36,9 +37,23 @@ test("a symlinked swagger.json is rejected and its target never surfaces", async
 test("invalid JSON is reported without the file's content", async () => {
   const root = await checkout();
   await writeFile(path.join(root, "coderd", "apidoc", "swagger.json"), "not json do-not-leak");
-  await assert.rejects(swaggerFromTree(path.join(root, "docs")), (error) => {
+  await assert.rejects(swaggerFromTree(path.join(root, "docs")), (error: Error) => {
     assert.match(error.message, /is not valid JSON/);
     assert.doesNotMatch(error.message, /do-not-leak/);
     return true;
   });
+});
+
+test("reads the Swagger document at a ref of a clone, and nothing at a ref without one", async () => {
+  const root = await checkout();
+  await writeFile(path.join(root, "coderd", "apidoc", "swagger.json"), '{"swagger":"2.0"}');
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-q", "-m", "swagger");
+  git("tag", "v1");
+  assert.deepEqual(await swaggerFromClone(root, "main"), { swagger: "2.0" });
+  assert.deepEqual(await swaggerFromClone(root, "v1"), { swagger: "2.0" });
+  assert.equal(await swaggerFromClone(root, "no-such-ref"), undefined);
 });

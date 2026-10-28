@@ -13,10 +13,21 @@ import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
+import {
+  clearOpenApi,
+  rendersOpenApi,
+  syncDocSource,
+  withOpenApiReference,
+  writeReleaseSchedule,
+} from "@coder/docs-build";
 import { parseReleaseSchedule, resolveVersionPipeline } from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
-import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
+import {
+  createGitRefsProvider,
+  createLocalTreeProvider,
+  swaggerFromClone,
+  swaggerFromTree,
+} from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
 import { assertPublishInputs, singleVersionFromEnv } from "./single-version.mjs";
 import {
@@ -31,13 +42,6 @@ import {
   releaseSchedulePath,
   slugManifestPath,
 } from "./sync-helpers.mjs";
-import {
-  clearOpenApi,
-  rendersOpenApi,
-  swaggerFromClone,
-  swaggerFromTree,
-  withOpenApiReference,
-} from "./openapi-source.mjs";
 import { readVersionRedirects } from "./version-redirects.mjs";
 
 const execFileAsync = promisify(execFile);
