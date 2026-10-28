@@ -2,12 +2,14 @@
 
 import { createShikiFactory } from "fumadocs-core/highlight/shiki";
 import type { CodeBlockProps } from "fumadocs-openapi";
-import { useCodeUsage, useOperation } from "fumadocs-openapi/operation";
+import { useOperation } from "fumadocs-openapi/operation";
 import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/generators";
 import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
 import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock.core";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { type ComponentProps, useState } from "react";
 import { SamplesNote } from "./samples-note.js";
+import { repairStoredServer } from "./stored-server.js";
 
 // Only the grammars and themes an API page uses (JSON, the code samples, TypeScript definitions), on the JavaScript regex engine (no WASM, no eval).
 const shiki = createShikiFactory({
@@ -60,31 +62,36 @@ function CodeBlock(props: CodeBlockProps) {
   );
 }
 
-function SampleCode({ id, lang }: { id: string; lang: string }) {
-  return <CodeBlock lang={lang} code={useCodeUsage(id) ?? ""} />;
-}
-
 // One tab per language, where fumadocs-openapi's default is a select in the code block's header.
+// The samples are the server-built text as is, never run through fumadocs-openapi's generators, which resolve the reader's stored server URL.
 function SampleTabs() {
-  const samples = Array.from(useOperation().codeUsages.map(), ([id, sample]) => ({
-    id,
-    lang: sample.lang,
-    label: sample.label ?? sample.lang,
-  }));
+  const samples = (useOperation().operation["x-codeSamples"] ?? []).flatMap((sample) =>
+    typeof sample.source === "string"
+      ? [
+          {
+            id: sample.id ?? sample.lang,
+            lang: sample.lang,
+            label: sample.label ?? sample.lang,
+            source: sample.source,
+          },
+        ]
+      : [],
+  );
   if (samples.length === 0) return null;
   return (
     <Tabs groupId="coder-api-sample" items={samples.map((sample) => sample.label)} className="mb-4">
       {samples.map((sample) => (
         <Tab key={sample.id} value={sample.label}>
-          <SampleCode id={sample.id} lang={sample.lang} />
+          <CodeBlock lang={sample.lang} code={sample.source} />
         </Tab>
       ))}
     </Tabs>
   );
 }
 
-/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built code samples. */
-export const ApiPage = createOpenAPIPageBase({
+const STORAGE_KEY_PREFIX = "coder-api-";
+
+const OpenApiPage = createOpenAPIPageBase({
   shiki,
   shikiOptions,
   components: { CodeBlock },
@@ -92,7 +99,7 @@ export const ApiPage = createOpenAPIPageBase({
   playground: { enabled: false },
   // Empty, or fumadocs-openapi adds its own generators beside the operation's x-codeSamples.
   codeUsages: createCodeUsageGeneratorRegistry(),
-  storageKeyPrefix: "coder-api-",
+  storageKeyPrefix: STORAGE_KEY_PREFIX,
   content: {
     renderAPIExampleUsageTabs: () => <SampleTabs />,
     renderAPIExampleLayout: ({ selector, usageTabs, responseTabs }) => (
@@ -105,3 +112,12 @@ export const ApiPage = createOpenAPIPageBase({
     ),
   },
 });
+
+/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built code samples. */
+export function ApiPage(props: ComponentProps<typeof OpenApiPage>) {
+  // Before fumadocs-openapi's server store restores the value, in an effect of a child.
+  useState(() => {
+    if (typeof window !== "undefined") repairStoredServer(`${STORAGE_KEY_PREFIX}server-url`);
+  });
+  return <OpenApiPage {...props} />;
+}
