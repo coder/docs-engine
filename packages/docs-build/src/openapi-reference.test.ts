@@ -52,6 +52,15 @@ test("each documented operation gets a page under its tag, named by the old anch
   );
 });
 
+test("each operation page records its method for the sidebar's method badge", async () => {
+  const { source: out } = await applyOpenApiReference(source, swagger);
+  const page = out.files.find((file) => file.path === "reference/api/users/create-new-user.md");
+  assert.match(
+    page?.content ?? "",
+    /^---\ntitle: "Create new user"\n_openapi:\n {2}method: post\n---\n/,
+  );
+});
+
 test("old tag and schema anchors redirect to the operation pages", async () => {
   const { reference } = await applyOpenApiReference(source, swagger);
   assert.equal(

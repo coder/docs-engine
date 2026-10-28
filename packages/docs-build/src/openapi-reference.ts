@@ -8,6 +8,7 @@ import { buildDirRoutes, mapMdPath } from "@coder/docs-transforms";
 import GithubSlugger from "github-slugger";
 import { validate } from "oas-validator";
 import { convertObj } from "swagger2openapi";
+import { HTTP_METHODS } from "./http-methods.js";
 
 type Json = Record<string, unknown>;
 
@@ -36,8 +37,6 @@ export interface ApplyOpenApiReferenceOptions {
   server?: { url: string; variables?: Record<string, { default: string; description?: string }> };
 }
 
-const METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"] as const;
-
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -50,7 +49,8 @@ const linkText = (text: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
-const frontmatter = (title: string): string => `---\ntitle: ${JSON.stringify(title)}\n---\n\n`;
+const frontmatter = (title: string, method?: string): string =>
+  `---\ntitle: ${JSON.stringify(title)}\n${method ? `_openapi:\n  method: ${method}\n` : ""}---\n\n`;
 
 function collectRefs(value: unknown, into: Set<string>): void {
   if (Array.isArray(value)) {
@@ -105,7 +105,7 @@ export async function convertSwagger(
   const schemes = isObject(components.securitySchemes) ? components.securitySchemes : {};
   for (const [route, item] of Object.entries(isObject(document.paths) ? document.paths : {})) {
     if (!isObject(item)) continue;
-    for (const method of METHODS) {
+    for (const method of HTTP_METHODS) {
       const operation = item[method];
       if (!isObject(operation)) continue;
       if (Array.isArray(operation.security)) {
@@ -194,7 +194,7 @@ export async function applyOpenApiReference(
   const byTag = new Map<string, { slugger: GithubSlugger; ops: Op[] }>();
   for (const [route, item] of Object.entries(paths)) {
     if (!isObject(item)) continue;
-    for (const method of METHODS) {
+    for (const method of HTTP_METHODS) {
       const operation = item[method];
       if (!isObject(operation)) continue;
       const apidocgen = operation["x-apidocgen"];
@@ -237,7 +237,7 @@ export async function applyOpenApiReference(
       const lines = [`\`${op.method.toUpperCase()} ${op.path}\``];
       if (op.deprecated) lines.push("This endpoint is deprecated.");
       if (op.description) lines.push(op.description);
-      generated.set(op.file, `${frontmatter(op.summary)}${lines.join("\n\n")}\n`);
+      generated.set(op.file, `${frontmatter(op.summary, op.method)}${lines.join("\n\n")}\n`);
     }
   }
 

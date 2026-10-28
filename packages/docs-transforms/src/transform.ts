@@ -1050,6 +1050,8 @@ export function parseFrontmatter(content: string): {
    * anything else against the file.
    */
   tocDepthRaw?: unknown;
+  /** The raw `_openapi` frontmatter value, on the same terms; the sync validates it. */
+  openapiRaw?: unknown;
   endLine: number;
 } {
   const none = { title: null, description: null, premiumCallout: null, endLine: 0 };
@@ -1085,6 +1087,7 @@ export function parseFrontmatter(content: string): {
     endLine,
     ...(obj.premium_callout !== undefined ? { premiumCalloutRaw: obj.premium_callout } : {}),
     ...(obj.toc_depth !== undefined ? { tocDepthRaw: obj.toc_depth } : {}),
+    ...(obj._openapi !== undefined ? { openapiRaw: obj._openapi } : {}),
   };
 }
 
@@ -1105,6 +1108,8 @@ export function extractTitle(
   premiumCalloutRaw?: unknown;
   /** See `parseFrontmatter`'s `tocDepthRaw`; threaded through unchanged. */
   tocDepthRaw?: unknown;
+  /** See `parseFrontmatter`'s `openapiRaw`; threaded through unchanged. */
+  openapiRaw?: unknown;
 } {
   const fm = parseFrontmatter(content);
   const body = fm.endLine > 0 ? content.split("\n").slice(fm.endLine).join("\n") : content;
@@ -1138,6 +1143,7 @@ export function extractTitle(
     premiumCallout: fm.premiumCallout,
     ...(fm.premiumCalloutRaw !== undefined ? { premiumCalloutRaw: fm.premiumCalloutRaw } : {}),
     ...(fm.tocDepthRaw !== undefined ? { tocDepthRaw: fm.tocDepthRaw } : {}),
+    ...(fm.openapiRaw !== undefined ? { openapiRaw: fm.openapiRaw } : {}),
   };
 }
 

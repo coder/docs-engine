@@ -677,8 +677,15 @@ samp {
   transition-property: width, inset-block, transform, translate, background-color, visibility;
 }
 
-/* fumadocs-openapi's method badges and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast) on its card surface; the playground dialog is portalled out of the page. */
-:root:not(.dark) :is(.coder-api-page, [data-base-ui-portal] > [role="dialog"]) {
+/* fumadocs-openapi's method badges (on API pages, the landing cards and the sidebar) and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast); the playground dialog is portalled out of the page. */
+:root:not(.dark)
+  :is(
+    .coder-api-page,
+    .coder-api-cards,
+    #nd-sidebar,
+    #nd-sidebar-mobile,
+    [data-base-ui-portal] > [role="dialog"]
+  ) {
   --color-green-600: oklch(45% 0.13 150);
   --color-blue-600: oklch(48% 0.2 262);
   --color-orange-600: oklch(50% 0.15 50);
@@ -687,7 +694,13 @@ samp {
 }
 
 :root[data-contrast="more"]:not(.dark)
-  :is(.coder-api-page, [data-base-ui-portal] > [role="dialog"]) {
+  :is(
+    .coder-api-page,
+    .coder-api-cards,
+    #nd-sidebar,
+    #nd-sidebar-mobile,
+    [data-base-ui-portal] > [role="dialog"]
+  ) {
   --color-green-600: oklch(38% 0.1 150);
   --color-blue-600: oklch(40% 0.18 262);
   --color-orange-600: oklch(42% 0.13 50);
@@ -695,7 +708,14 @@ samp {
   --color-red-600: oklch(42% 0.17 27);
 }
 
-:root[data-contrast="more"].dark :is(.coder-api-page, [data-base-ui-portal] > [role="dialog"]) {
+:root[data-contrast="more"].dark
+  :is(
+    .coder-api-page,
+    .coder-api-cards,
+    #nd-sidebar,
+    #nd-sidebar-mobile,
+    [data-base-ui-portal] > [role="dialog"]
+  ) {
   --color-green-400: oklch(88% 0.15 150);
   --color-blue-400: oklch(85% 0.1 262);
   --color-orange-400: oklch(86% 0.1 60);
@@ -705,7 +725,13 @@ samp {
 
 @media (prefers-contrast: more) {
   :root:not([data-contrast="standard"]):not(.dark)
-    :is(.coder-api-page, [data-base-ui-portal] > [role="dialog"]) {
+    :is(
+      .coder-api-page,
+      .coder-api-cards,
+      #nd-sidebar,
+      #nd-sidebar-mobile,
+      [data-base-ui-portal] > [role="dialog"]
+    ) {
     --color-green-600: oklch(38% 0.1 150);
     --color-blue-600: oklch(40% 0.18 262);
     --color-orange-600: oklch(42% 0.13 50);
@@ -714,7 +740,13 @@ samp {
   }
 
   :root:not([data-contrast="standard"]).dark
-    :is(.coder-api-page, [data-base-ui-portal] > [role="dialog"]) {
+    :is(
+      .coder-api-page,
+      .coder-api-cards,
+      #nd-sidebar,
+      #nd-sidebar-mobile,
+      [data-base-ui-portal] > [role="dialog"]
+    ) {
     --color-green-400: oklch(88% 0.15 150);
     --color-blue-400: oklch(85% 0.1 262);
     --color-orange-400: oklch(86% 0.1 60);

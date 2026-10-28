@@ -26,6 +26,7 @@ import {
   stripHtmlComments,
 } from "@coder/docs-transforms";
 import { imageSize } from "@fumari/image-size";
+import { HTTP_METHODS } from "./http-methods.js";
 import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
 import { reservedAssetReason, reservedRouteReason } from "./reserved-routes.js";
 
@@ -258,6 +259,11 @@ export interface SyncIssues {
    * colour to render as a pill.
    */
   invalidState: { source: string; value: string }[];
+  /**
+   * Pages whose `_openapi` frontmatter is not `{ method }` with an HTTP
+   * method, the only shape the sidebar's method badge reads.
+   */
+  invalidOpenApi: { source: string; reason: string }[];
 }
 
 /** Summary returned by a successful `syncDocSource`. */
@@ -334,6 +340,7 @@ function emptyIssues(): SyncIssues {
     invalidPremiumCallout: [],
     invalidTocDepth: [],
     invalidState: [],
+    invalidOpenApi: [],
   };
 }
 
@@ -358,7 +365,8 @@ function hasIssues(i: SyncIssues): boolean {
     i.unknownExperiments.length > 0 ||
     i.invalidPremiumCallout.length > 0 ||
     i.invalidTocDepth.length > 0 ||
-    i.invalidState.length > 0
+    i.invalidState.length > 0 ||
+    i.invalidOpenApi.length > 0
   );
 }
 
@@ -504,8 +512,17 @@ function formatIssues(i: SyncIssues): string {
         .join("\n")}`,
     );
   }
+  if (i.invalidOpenApi.length > 0) {
+    parts.push(
+      `${i.invalidOpenApi.length} page(s) with an invalid _openapi:\n${i.invalidOpenApi
+        .map((u) => `  ${u.source}: ${u.reason}`)
+        .join("\n")}`,
+    );
+  }
   return `docs sync found ${parts.length} blocking issue group(s):\n${parts.join("\n\n")}`;
 }
+
+const OPENAPI_METHODS = new Set<string>(HTTP_METHODS);
 
 function yamlString(s: string): string {
   return JSON.stringify(String(s));
@@ -696,6 +713,7 @@ export async function syncDocSource(
       description: fmDescription,
       premiumCalloutRaw,
       tocDepthRaw,
+      openapiRaw,
     } = extracted;
     const title =
       route === "" && options.rootTitle !== undefined ? options.rootTitle : extractedTitle;
@@ -827,6 +845,28 @@ export async function syncDocSource(
       }
     }
 
+    let openapiMethod: string | null = null;
+    if (openapiRaw !== undefined) {
+      const method =
+        typeof openapiRaw === "object" && openapiRaw !== null && !Array.isArray(openapiRaw)
+          ? (openapiRaw as Record<string, unknown>).method
+          : undefined;
+      const keys =
+        typeof openapiRaw === "object" && openapiRaw !== null ? Object.keys(openapiRaw) : [];
+      if (
+        typeof method === "string" &&
+        OPENAPI_METHODS.has(method.toLowerCase()) &&
+        keys.length === 1
+      ) {
+        openapiMethod = method.toLowerCase();
+      } else {
+        issues.invalidOpenApi.push({
+          source: rel,
+          reason: `_openapi must be { method } with one of ${HTTP_METHODS.join(", ")}`,
+        });
+      }
+    }
+
     // The manifest's state list, deduped in manifest order; an unknown value
     // is reported and (in lenient mode) dropped, so the page schema never
     // sees a value it cannot render.
@@ -904,6 +944,7 @@ export async function syncDocSource(
     if (states.length > 0) fm.push(`state: ${JSON.stringify(states)}`);
     if (navTitle !== undefined) fm.push(`nav_title: ${yamlString(navTitle)}`);
     if (tocDepth !== null) fm.push(`toc_depth: ${tocDepth}`);
+    if (openapiMethod !== null) fm.push(`_openapi: ${JSON.stringify({ method: openapiMethod })}`);
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
