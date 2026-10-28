@@ -6,7 +6,7 @@ import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/gene
 import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
 import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock.core";
 
-// Only the grammars and themes an API page uses (JSON, the cURL sample, TypeScript definitions), on the JavaScript regex engine (no WASM, no eval).
+// Only the grammars and themes an API page uses (JSON, the code samples, TypeScript definitions), on the JavaScript regex engine (no WASM, no eval).
 const shiki = createShikiFactory({
   async init() {
     const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
@@ -19,6 +19,9 @@ const shiki = createShikiFactory({
         import("shiki/langs/json.mjs"),
         import("shiki/langs/shellscript.mjs"),
         import("shiki/langs/typescript.mjs"),
+        import("shiki/langs/javascript.mjs"),
+        import("shiki/langs/python.mjs"),
+        import("shiki/langs/go.mjs"),
       ],
       themes: [
         import("shiki/themes/github-light-high-contrast.mjs"),
@@ -47,7 +50,7 @@ function CodeBlock(props: CodeBlockProps) {
   );
 }
 
-/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built curl sample and the playground. */
+/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built code samples and the playground. */
 export const ApiPage = createOpenAPIPageBase({
   shiki,
   shikiOptions,
