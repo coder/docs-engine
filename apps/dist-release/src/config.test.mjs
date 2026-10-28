@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  LICENSE,
   PACKAGE_ALLOW,
   PUBLISHED_PACKAGES,
   kitTarballName,
@@ -8,6 +10,16 @@ import {
   releaseBaseUrl,
   releaseTarballNames,
 } from "./config.mjs";
+
+test("a release ships the dist repository's license, pointed to from each manifest", () => {
+  assert.equal(LICENSE.spdx, "SEE LICENSE IN LICENSE");
+  assert.equal(
+    LICENSE.text,
+    readFileSync(new URL("../dist-repo/LICENSE", import.meta.url), "utf8"),
+  );
+  assert.match(LICENSE.text, /^License Agreement\n/);
+  assert.doesNotMatch(LICENSE.text, /USAGE DATA/);
+});
 
 test("release URLs and asset names", () => {
   assert.equal(
