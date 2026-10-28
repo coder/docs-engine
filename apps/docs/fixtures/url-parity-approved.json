@@ -46,5 +46,53 @@
     "url": "/docs/reference/api/schemas",
     "anchor": "codersdkworkspacesresponse",
     "reason": "schemas render on the operation pages; the schemas page redirects the anchor"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/reference/api/users",
+    "anchor": "create-new-user",
+    "reason": "main renders the per-operation reference; the tag page's anchor redirect sends it to the operation page"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/reference/api/users",
+    "anchor": "get-user-by-name",
+    "reason": "main renders the per-operation reference; the tag page's anchor redirect sends it to the operation page"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/reference/api/users",
+    "anchor": "responses",
+    "reason": "per-operation subsection, now on the operation page; not redirected, so the link lands at the top of the tag page"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/reference/api/users",
+    "anchor": "responses-1",
+    "reason": "per-operation subsection, now on the operation page; not redirected, so the link lands at the top of the tag page"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/reference/api/workspaces",
+    "anchor": "list-workspaces",
+    "reason": "main renders the per-operation reference; the tag page's anchor redirect sends it to the operation page"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/reference/api/workspaces",
+    "anchor": "responses",
+    "reason": "per-operation subsection, now on the operation page; not redirected, so the link lands at the top of the tag page"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/reference/api/schemas",
+    "anchor": "codersdkuser",
+    "reason": "main renders the per-operation reference; the schemas page's anchor redirect sends it to the operation page that shows the schema"
+  },
+  {
+    "kind": "anchor-missing",
+    "url": "/docs/@main/reference/api/schemas",
+    "anchor": "codersdkworkspacesresponse",
+    "reason": "main renders the per-operation reference; the schemas page's anchor redirect sends it to the operation page that shows the schema"
   }
 ]
