@@ -184,3 +184,11 @@ test("section ids never repeat a heading the landing page already has", async ()
   assert.equal(reference.landing.sections[0]?.id, "users-1");
   assert.equal(reference.landing.sections[1]?.id, "workspaces");
 });
+
+test("the appended setup section follows the page's text, not its trailing blank lines", async () => {
+  const { source: out } = await applyOpenApiReference(
+    withLanding(`# REST API\n\nIntro.\n\n\n \n`),
+    swagger,
+  );
+  assert.match(landingPage(out), /Intro\.\n\n## Set up your environment\n/);
+});

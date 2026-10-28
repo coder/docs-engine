@@ -435,7 +435,7 @@ function withSetupSection(content: string): {
   setupId ??= slugger.slug(SETUP_HEADING);
   const next =
     at === undefined
-      ? `${content.replace(/\n*$/, "")}\n\n${SETUP_SECTION}`
+      ? `${content.trimEnd()}\n\n${SETUP_SECTION}`
       : [...lines.slice(0, at), SETUP_SECTION, ...lines.slice(at)].join("\n");
   return { content: next, setupId, slugger };
 }
