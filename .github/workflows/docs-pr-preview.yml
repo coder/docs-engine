@@ -321,12 +321,14 @@ jobs:
           rm -rf "$stage"
           mkdir -p "$stage/.vercel" "$stage/$VERCEL_ROOT_DIRECTORY"
           mv .vercel/output "$stage/.vercel/output"
+          meta=(--meta content_repository="$CONTENT_REPOSITORY" --meta content_ref="$CONTENT_REF")
+          # Vercel rejects an empty meta value.
+          if [[ -n "$PR_NUMBER" ]]; then
+            meta+=(--meta pr_number="$PR_NUMBER")
+          fi
           stop=$(openssl rand -hex 16)
           echo "::stop-commands::${stop}"
-          url=$(pnpm exec vercel deploy --cwd "$stage" --prebuilt --target=preview --archive=tgz --yes \
-            --meta content_repository="$CONTENT_REPOSITORY" \
-            --meta content_ref="$CONTENT_REF" \
-            --meta pr_number="$PR_NUMBER")
+          url=$(pnpm exec vercel deploy --cwd "$stage" --prebuilt --target=preview --archive=tgz --yes "${meta[@]}")
           echo "::${stop}::"
           [[ "$url" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "the Vercel CLI did not print a deployment URL" >&2; exit 1; }
           echo "url=$url" >> "$GITHUB_OUTPUT"
