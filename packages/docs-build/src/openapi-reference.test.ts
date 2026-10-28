@@ -107,6 +107,56 @@ test("summaries are escaped where the tag and schemas pages put them in Markdown
   assert.match(tagPage ?? "", /- \[List \\\[all\\\] a\\\|b \\\\ \\\*workspaces\\\*\]\(/);
 });
 
+function retagged(changes: { tag?: string; summary?: string }[]) {
+  const doc = structuredClone(swagger);
+  const ops = [
+    doc.paths["/api/v2/workspaces"].get,
+    doc.paths["/api/v2/users"].post,
+    doc.paths["/api/v2/users/{user}"].get,
+  ];
+  changes.forEach((change, index) => {
+    if (change.tag !== undefined) ops[index].tags = [change.tag];
+    if (change.summary !== undefined) ops[index].summary = change.summary;
+  });
+  return doc;
+}
+
+test("two tags that differ only in case or punctuation fail instead of overwriting each other", async () => {
+  await assert.rejects(
+    applyOpenApiReference(source, retagged([{ tag: "Templates" }, { tag: "templates" }])),
+    /reference\/api\/templates\.md is generated twice/,
+  );
+});
+
+test("a tag named Schemas or Index fails instead of replacing the schemas or landing page", async () => {
+  await assert.rejects(
+    applyOpenApiReference(source, retagged([{ tag: "Schemas" }])),
+    /reference\/api\/schemas\.md is generated twice/,
+  );
+  await assert.rejects(
+    applyOpenApiReference(source, retagged([{ tag: "Index" }])),
+    /reference\/api\/index\.md is generated twice/,
+  );
+});
+
+test("an operation summarised as Index fails instead of taking its tag page's route", async () => {
+  await assert.rejects(
+    applyOpenApiReference(source, retagged([{}, { summary: "Index" }])),
+    /reference\/api\/users\/index\.md and reference\/api\/users\.md share the route reference\/api\/users/,
+  );
+});
+
+test("a tag or summary with nothing to slug fails instead of writing a nameless page", async () => {
+  await assert.rejects(
+    applyOpenApiReference(source, retagged([{ tag: "!!!" }])),
+    /tag "!!!" has no characters to name its page by/,
+  );
+  await assert.rejects(
+    applyOpenApiReference(source, retagged([{ summary: "!!!" }])),
+    /summary "!!!" has no characters to name its page by/,
+  );
+});
+
 const withLanding = (content: string): DocSource => ({
   ...source,
   files: source.files.map((file) =>

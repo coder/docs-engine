@@ -70,6 +70,8 @@ export interface ApplyOpenApiReferenceOptions {
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const UNNAMEABLE = "has no characters to name its page by";
+
 export const tagSlug = (tag: string): string => tag.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // Summaries are plain text: escape what Markdown would read as link, table, or emphasis syntax.
@@ -249,25 +251,32 @@ export async function applyOpenApiReference(
         Array.isArray(operation.tags) && typeof operation.tags[0] === "string"
           ? operation.tags[0]
           : "General";
+      if (!tagSlug(tag)) throw new Error(`tag ${JSON.stringify(tag)} ${UNNAMEABLE}`);
       let group = byTag.get(tag);
       if (!group) byTag.set(tag, (group = { slugger: new GithubSlugger(), ops: [] }));
       const summary =
         typeof operation.summary === "string"
           ? operation.summary
           : `${method.toUpperCase()} ${route}`;
+      const slug = group.slugger.slug(summary);
+      if (!slug) throw new Error(`summary ${JSON.stringify(summary)} ${UNNAMEABLE}`);
       group.ops.push({
         method,
         path: route,
         summary,
         description: typeof operation.description === "string" ? operation.description : undefined,
         deprecated: operation.deprecated === true,
-        file: `${dir}/${tagSlug(tag)}/${group.slugger.slug(summary)}.md`,
+        file: `${dir}/${tagSlug(tag)}/${slug}.md`,
         depths: schemaDepths([operation, item.parameters], schemas),
       });
     }
   }
 
   const generated = new Map<string, string>();
+  const put = (path: string, content: string) => {
+    if (generated.has(path)) throw new Error(`${path} is generated twice`);
+    generated.set(path, content);
+  };
   const tagFile = (tag: string) => `${dir}/${tagSlug(tag)}.md`;
   for (const [tag, { ops }] of byTag) {
     const items = ops.map(
@@ -275,7 +284,7 @@ export async function applyOpenApiReference(
         `- [${linkText(op.summary)}](./${op.file.slice(dir.length + 1)}): \`${op.method.toUpperCase()} ${op.path}\``,
     );
     const description = tagInfo.get(tag);
-    generated.set(
+    put(
       tagFile(tag),
       `${frontmatter(tag)}${description ? `${description}\n\n` : ""}${items.join("\n")}\n`,
     );
@@ -283,7 +292,7 @@ export async function applyOpenApiReference(
       const lines = [`\`${op.method.toUpperCase()} ${op.path}\``];
       if (op.deprecated) lines.push("This endpoint is deprecated.");
       if (op.description) lines.push(op.description);
-      generated.set(op.file, `${frontmatter(op.summary, op.method)}${lines.join("\n\n")}\n`);
+      put(op.file, `${frontmatter(op.summary, op.method)}${lines.join("\n\n")}\n`);
     }
   }
 
@@ -315,7 +324,7 @@ export async function applyOpenApiReference(
     }
   }
   const schemasFile = `${dir}/schemas.md`;
-  generated.set(
+  put(
     schemasFile,
     `${frontmatter("Schemas")}Each endpoint's page documents the request and response schemas it uses. This table names, for each schema, the endpoint page that shows it most directly.\n\n| Schema | Shown on |\n| --- | --- |\n${schemaRows.join("\n")}\n`,
   );
@@ -324,7 +333,7 @@ export async function applyOpenApiReference(
   const landingSource = source.files.find((file) => file.path === landingFile);
   if (!landingSource) throw new Error(`the source has no ${landingFile}`);
   const landing = withSetupSection(landingSource.content);
-  generated.set(landingFile, landing.content);
+  put(landingFile, landing.content);
 
   const files: DocFile[] = [
     ...source.files.filter((file) => !generated.has(file.path)),
@@ -358,6 +367,15 @@ export async function applyOpenApiReference(
   const mdPaths = files.map((file) => file.path).filter((path) => path.endsWith(".md"));
   const dirRoutes = buildDirRoutes(mdPaths);
   const routeOf = (file: string) => mapMdPath(file, dirRoutes).route;
+  const fileByRoute = new Map<string, string>();
+  for (const path of mdPaths) {
+    const route = routeOf(path);
+    const other = fileByRoute.get(route);
+    if (other !== undefined && (generated.has(path) || generated.has(other))) {
+      throw new Error(`${path} and ${other} share the route ${route}`);
+    }
+    fileByRoute.set(route, path);
+  }
   const operations: Record<string, OpenApiOperationRef> = {};
   const anchors: Record<string, Record<string, string>> = {};
   for (const [tag, { ops }] of byTag) {
