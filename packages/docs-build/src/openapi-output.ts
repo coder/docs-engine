@@ -8,6 +8,12 @@ import { applyOpenApiReference } from "./openapi-reference.js";
 export const openApiDataDir = (appDir: string): string =>
   path.join(appDir, ".generated", "openapi");
 
+export interface WithOpenApiReferenceOptions {
+  logger?: Pick<Console, "log" | "warn">;
+  /** Throw instead of keeping the Markdown reference when there is no Swagger document: set for a publish. */
+  required?: boolean;
+}
+
 /** The oldest line whose Swagger document converts cleanly; older lines repeat operation ids. */
 export const OPENAPI_MIN_LINE = "2.24";
 
@@ -35,10 +41,13 @@ export async function withOpenApiReference(
   version: { id: string },
   source: DocSource,
   swagger: unknown,
-  logger: Pick<Console, "log" | "warn"> = console,
+  options: WithOpenApiReferenceOptions = {},
 ): Promise<DocSource> {
+  const { logger = console, required = false } = options;
   if (swagger === undefined) {
-    logger.warn(`[sync] ${version.id}: no Swagger document; keeping the Markdown API reference`);
+    const message = `${version.id}: no Swagger document (coderd/apidoc/swagger.json)`;
+    if (required) throw new Error(`${message}, so a publish would ship the Markdown API reference`);
+    logger.warn(`[sync] ${message}; keeping the Markdown API reference`);
     return source;
   }
   const started = Date.now();

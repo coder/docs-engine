@@ -23,3 +23,4 @@ export type {
   OpenApiReference,
   OpenApiSchemas,
 } from "./openapi-reference.js";
+export type { WithOpenApiReferenceOptions } from "./openapi-output.js";

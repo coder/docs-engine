@@ -69,7 +69,9 @@ if ((process.env.DOCS_ROOT || process.env.DOCS_REPO) && rendersOpenApi(version))
   const swagger = process.env.DOCS_ROOT
     ? await swaggerFromTree(process.env.DOCS_ROOT)
     : await swaggerFromClone(path.join(appDir, ".cache", "docs-clone"), version.ref);
-  source = await withOpenApiReference(appDir, version, source, swagger);
+  source = await withOpenApiReference(appDir, version, source, swagger, {
+    required: process.env.DOCS_PUBLISH === "1",
+  });
 }
 const result = await syncDocSource(source, {
   contentDir: path.join(appDir, "content", "docs"),

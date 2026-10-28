@@ -147,7 +147,9 @@ for (const version of latestLastSyncOrder(versions)) {
       const swagger = single
         ? await swaggerFromTree(process.env.DOCS_ROOT)
         : await swaggerFromClone(cacheDir, version.ref);
-      source = await withOpenApiReference(appDir, version, source, swagger);
+      source = await withOpenApiReference(appDir, version, source, swagger, {
+        required: process.env.DOCS_PUBLISH === "1",
+      });
     }
     result = await syncDocSource(source, {
       contentDir: path.join(appDir, "content", version.id),

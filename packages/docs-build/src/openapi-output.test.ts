@@ -64,7 +64,9 @@ test("a corpus with its own versions, such as the fixture, can set its own floor
 
 test("the version's reference data is written where the page renderer reads it", async () => {
   const appDir = await mkdtemp(path.join(tmpdir(), "openapi-output-"));
-  const next = await withOpenApiReference(appDir, { id: "2.38" }, source, swagger, quiet);
+  const next = await withOpenApiReference(appDir, { id: "2.38" }, source, swagger, {
+    logger: quiet,
+  });
   assert.ok(next.files.some((file) => file.path === "reference/api/users/create-new-user.md"));
   const data = JSON.parse(await readFile(path.join(openApiDataDir(appDir), "2.38.json"), "utf8"));
   assert.deepEqual(Object.keys(data).sort(), [
@@ -81,7 +83,21 @@ test("the version's reference data is written where the page renderer reads it",
 
 test("a version without a Swagger document keeps its Markdown reference and writes nothing", async () => {
   const appDir = await mkdtemp(path.join(tmpdir(), "openapi-output-"));
-  const next = await withOpenApiReference(appDir, { id: "2.10" }, source, undefined, quiet);
+  const next = await withOpenApiReference(appDir, { id: "2.10" }, source, undefined, {
+    logger: quiet,
+  });
   assert.equal(next, source);
+  await assert.rejects(stat(openApiDataDir(appDir)), { code: "ENOENT" });
+});
+
+test("a publish fails rather than ship a selected version without its Swagger document", async () => {
+  const appDir = await mkdtemp(path.join(tmpdir(), "openapi-output-"));
+  await assert.rejects(
+    withOpenApiReference(appDir, { id: "2.38" }, source, undefined, {
+      logger: quiet,
+      required: true,
+    }),
+    /2\.38: no Swagger document \(coderd\/apidoc\/swagger\.json\)/,
+  );
   await assert.rejects(stat(openApiDataDir(appDir)), { code: "ENOENT" });
 });
