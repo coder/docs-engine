@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import type { DocSource } from "@coder/docs-config";
+import { createProcessor } from "@mdx-js/mdx";
 import { applyOpenApiReference } from "./openapi-reference.js";
 
 const swagger = JSON.parse(
@@ -174,6 +175,26 @@ test("a tag or summary with nothing to slug fails instead of writing a nameless 
     applyOpenApiReference(source, retagged([{ summary: "!!!" }])),
     /summary "!!!" has no characters to name its page by/,
   );
+});
+
+function inlineCode(markdown: string): string[] {
+  const values: string[] = [];
+  const visit = (node: { type: string; value?: string; children?: unknown[] }) => {
+    if (node.type === "inlineCode" && node.value !== undefined) values.push(node.value);
+    for (const child of node.children ?? []) visit(child as typeof node);
+  };
+  visit(createProcessor({ format: "md" }).parse(markdown.replace(/^---\n[\s\S]*?\n---\n/, "")));
+  return values;
+}
+
+test("a path with a backtick stays one code span on its tag page and its own page", async () => {
+  const odd = structuredClone(swagger);
+  odd.paths["/api/v2/a`b``c"] = odd.paths["/api/v2/workspaces"];
+  delete odd.paths["/api/v2/workspaces"];
+  const { source: out } = await applyOpenApiReference(source, odd);
+  const page = (path: string) => out.files.find((file) => file.path === path)?.content ?? "";
+  for (const path of ["reference/api/workspaces.md", "reference/api/workspaces/list-workspaces.md"])
+    assert.deepEqual(inlineCode(page(path)), ["GET /api/v2/a`b``c"], path);
 });
 
 const withLanding = (content: string): DocSource => ({

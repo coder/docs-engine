@@ -81,6 +81,14 @@ const linkText = (text: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** `text` as one Markdown code span, fenced by a backtick run longer than any inside it. */
+function codeSpan(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const pad = /^[`\s]|[`\s]$/.test(text) ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
+
 const frontmatter = (title: string, method?: string): string =>
   `---\ntitle: ${JSON.stringify(title)}\n${method ? `_openapi:\n  method: ${method}\n` : ""}---\n\n`;
 
@@ -291,7 +299,7 @@ export async function applyOpenApiReference(
   for (const [tag, { ops }] of byTag) {
     const items = ops.map(
       (op) =>
-        `- [${linkText(op.summary)}](./${op.file.slice(dir.length + 1)}): \`${op.method.toUpperCase()} ${op.path}\``,
+        `- [${linkText(op.summary)}](./${op.file.slice(dir.length + 1)}): ${codeSpan(`${op.method.toUpperCase()} ${op.path}`)}`,
     );
     const description = tagInfo.get(tag);
     put(
@@ -299,7 +307,7 @@ export async function applyOpenApiReference(
       `${frontmatter(tag)}${description ? `${description}\n\n` : ""}${items.join("\n")}\n`,
     );
     for (const op of ops) {
-      const lines = [`\`${op.method.toUpperCase()} ${op.path}\``];
+      const lines = [codeSpan(`${op.method.toUpperCase()} ${op.path}`)];
       if (op.deprecated) lines.push("This endpoint is deprecated.");
       if (op.description) lines.push(op.description);
       put(op.file, `${frontmatter(op.summary, op.method)}${lines.join("\n\n")}\n`);
