@@ -132,6 +132,11 @@ function withBasePathInPaths(swagger: unknown): unknown {
   };
 }
 
+/** Schemes coderd authenticates with but its Swagger document never declares, as `httpmw` reads them. */
+const UNDECLARED_SCHEMES: Record<string, Json> = {
+  CoderProvisionerKey: { type: "apiKey", in: "header", name: "Coder-Provisioner-Daemon-Key" },
+};
+
 /** Converts Swagger 2.0 to OpenAPI 3, repairs the defects that make it invalid, and validates it. */
 export async function convertSwagger(
   swagger: unknown,
@@ -149,8 +154,10 @@ export async function convertSwagger(
   for (const warning of converted.warnings ?? [])
     warnings.push(`swagger2openapi: ${JSON.stringify(warning)}`);
 
-  const components = isObject(document.components) ? document.components : {};
-  const schemes = isObject(components.securitySchemes) ? components.securitySchemes : {};
+  if (!isObject(document.components)) document.components = {};
+  const components = document.components as Json;
+  if (!isObject(components.securitySchemes)) components.securitySchemes = {};
+  const schemes = components.securitySchemes as Json;
   for (const [route, item] of Object.entries(isObject(document.paths) ? document.paths : {})) {
     if (!isObject(item)) continue;
     for (const method of HTTP_METHODS) {
@@ -158,9 +165,12 @@ export async function convertSwagger(
       if (!isObject(operation)) continue;
       if (Array.isArray(operation.security)) {
         operation.security = operation.security.filter((requirement) => {
-          const unknown = Object.keys(isObject(requirement) ? requirement : {}).filter(
-            (name) => !(name in schemes),
-          );
+          const unknown = Object.keys(isObject(requirement) ? requirement : {}).filter((name) => {
+            if (Object.hasOwn(schemes, name)) return false;
+            if (!Object.hasOwn(UNDECLARED_SCHEMES, name)) return true;
+            schemes[name] = UNDECLARED_SCHEMES[name];
+            return false;
+          });
           for (const name of unknown) {
             warnings.push(
               `${method.toUpperCase()} ${route}: security scheme ${name} is not defined; dropped`,

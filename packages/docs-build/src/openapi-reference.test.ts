@@ -107,6 +107,25 @@ test("summaries are escaped where the tag and schemas pages put them in Markdown
   assert.match(tagPage ?? "", /- \[List \\\[all\\\] a\\\|b \\\\ \\\*workspaces\\\*\]\(/);
 });
 
+test("the undeclared CoderProvisionerKey scheme is defined as the header coderd reads", async () => {
+  const doc = structuredClone(swagger);
+  doc.paths["/api/v2/users/{user}"].get.security = [{ CoderProvisionerKey: [] }];
+  doc.paths["/api/v2/users"].post.security = [{ Undeclared: [] }];
+  const { reference } = await applyOpenApiReference(source, doc);
+  const { document: converted, warnings } = reference;
+  const components = converted.components as { securitySchemes: Record<string, unknown> };
+  assert.deepEqual(components.securitySchemes.CoderProvisionerKey, {
+    type: "apiKey",
+    in: "header",
+    name: "Coder-Provisioner-Daemon-Key",
+  });
+  const paths = converted.paths as Record<string, Record<string, { security?: unknown }>>;
+  assert.deepEqual(paths["/api/v2/users/{user}"]?.get?.security, [{ CoderProvisionerKey: [] }]);
+  assert.deepEqual(paths["/api/v2/users"]?.post?.security, []);
+  assert.ok(warnings.some((warning) => warning.includes("Undeclared is not defined")));
+  assert.ok(!warnings.some((warning) => warning.includes("CoderProvisionerKey")));
+});
+
 function retagged(changes: { tag?: string; summary?: string }[]) {
   const doc = structuredClone(swagger);
   const ops = [
