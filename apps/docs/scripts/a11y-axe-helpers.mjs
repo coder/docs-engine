@@ -24,7 +24,11 @@ export const DEFAULT_PAGES = [
   "/reference/api/users/create-new-user",
   "/reference/api/workspaces/list-workspaces",
 ];
-export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables", "/reference/api/users/create-new-user"];
+export const DEFAULT_MOBILE_PAGES = [
+  "/",
+  "/authoring/tables",
+  "/reference/api/users/create-new-user",
+];
 // The search dialog is scanned open on this page, with a query the fixture corpus matches.
 export const SEARCH_PAGE = "/";
 export const SEARCH_QUERY = "code";

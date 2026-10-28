@@ -695,7 +695,6 @@ samp {
 }
 
 :root[data-contrast="more"].dark .coder-api-page {
-  --color-fd-primary: hsl(213 94% 82%);
   --color-green-400: oklch(88% 0.15 150);
   --color-blue-400: oklch(85% 0.1 262);
   --color-orange-400: oklch(86% 0.1 60);
@@ -713,11 +712,20 @@ samp {
   }
 
   :root:not([data-contrast="standard"]).dark .coder-api-page {
-    --color-fd-primary: hsl(213 94% 82%);
     --color-green-400: oklch(88% 0.15 150);
     --color-blue-400: oklch(85% 0.1 262);
     --color-orange-400: oklch(86% 0.1 60);
     --color-yellow-400: oklch(90% 0.13 95);
     --color-red-400: oklch(85% 0.1 25);
+  }
+}
+
+:root[data-contrast="more"].dark .coder-api-page .text-fd-primary {
+  color: hsl(213 94% 82%);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]).dark .coder-api-page .text-fd-primary {
+    color: hsl(213 94% 82%);
   }
 }
