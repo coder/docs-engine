@@ -101,3 +101,13 @@ test("a publish fails rather than ship a selected version without its Swagger do
   );
   await assert.rejects(stat(openApiDataDir(appDir)), { code: "ENOENT" });
 });
+
+test("a caller can name the data file, as the single-version offline export does", async () => {
+  const appDir = await mkdtemp(path.join(tmpdir(), "openapi-output-"));
+  await withOpenApiReference(appDir, { id: "2.38.1" }, source, swagger, {
+    logger: quiet,
+    dataId: "docs",
+  });
+  const data = JSON.parse(await readFile(path.join(openApiDataDir(appDir), "docs.json"), "utf8"));
+  assert.equal(data.landing.route, "reference/api");
+});

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,11 +9,14 @@ import {
   compileVercelHeaders,
   headersForPath,
 } from "../../docs/scripts/vercel-headers.mjs";
+import { withOpenApiReference } from "@coder/docs-build";
 import { buildOutputConfig } from "./build-output-helpers.mjs";
 import {
+  OPENAPI_DATA_ID,
   assertDeployHasCorpus,
   exportVersionFromEnv,
   githubBlobSourceLink,
+  openApiDataFile,
   redactRepoUrl,
 } from "./sync-helpers.mjs";
 
@@ -201,4 +205,44 @@ test("a DOCS_VERSION that isn't a version or main fails the sync", () => {
   for (const value of ["latest", "v2", "2.38.1-rc.1", "release/2.38", " v2.38.1"]) {
     assert.throws(() => exportVersionFromEnv({ DOCS_VERSION: value }), /DOCS_VERSION/, value);
   }
+});
+
+const swagger = JSON.parse(
+  await readFile(new URL("../../docs/fixtures/openapi/swagger.json", import.meta.url), "utf8"),
+);
+
+const source = {
+  files: [
+    { path: "reference/api/index.md", content: "# REST API\n" },
+    { path: "reference/api/users.md", content: "# Users\n" },
+    { path: "reference/api/workspaces.md", content: "# Workspaces\n" },
+    { path: "reference/api/schemas.md", content: "# Schemas\n" },
+  ],
+  images: [],
+  manifest: {
+    versions: ["main"],
+    routes: [
+      {
+        title: "REST API",
+        path: "./reference/api/index.md",
+        children: [
+          { title: "Users", path: "./reference/api/users.md" },
+          { title: "Workspaces", path: "./reference/api/workspaces.md" },
+          { title: "Schemas", path: "./reference/api/schemas.md" },
+        ],
+      },
+    ],
+  },
+};
+
+test("the reference data of a release export is where lib/openapi.ts reads it", async () => {
+  const exportDir = await mkdtemp(path.join(tmpdir(), "offline-openapi-"));
+  const version = exportVersionFromEnv({ DOCS_VERSION: "v2.38.1" });
+  assert.equal(version.id, "2.38.1");
+  await withOpenApiReference(exportDir, version, source, swagger, {
+    logger: { log() {}, warn() {} },
+    dataId: OPENAPI_DATA_ID,
+  });
+  const data = JSON.parse(await readFile(openApiDataFile(exportDir), "utf8"));
+  assert.ok(data.operations["reference/api/users/create-new-user"]);
 });

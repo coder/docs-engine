@@ -12,6 +12,8 @@ export interface WithOpenApiReferenceOptions {
   logger?: Pick<Console, "log" | "warn">;
   /** Throw instead of keeping the Markdown reference when there is no Swagger document: set for a publish. */
   required?: boolean;
+  /** The data file's name, without `.json`; defaults to the version id. */
+  dataId?: string;
 }
 
 /** The oldest line whose Swagger document converts cleanly; older lines repeat operation ids. */
@@ -43,7 +45,7 @@ export async function withOpenApiReference(
   swagger: unknown,
   options: WithOpenApiReferenceOptions = {},
 ): Promise<DocSource> {
-  const { logger = console, required = false } = options;
+  const { logger = console, required = false, dataId = version.id } = options;
   if (swagger === undefined) {
     const message = `${version.id}: no Swagger document (coderd/apidoc/swagger.json)`;
     if (required) throw new Error(`${message}, so a publish would ship the Markdown API reference`);
@@ -54,7 +56,7 @@ export async function withOpenApiReference(
   const { source: next, reference } = await applyOpenApiReference(source, swagger);
   await mkdir(openApiDataDir(appDir), { recursive: true });
   await writeFile(
-    path.join(openApiDataDir(appDir), `${version.id}.json`),
+    path.join(openApiDataDir(appDir), `${dataId}.json`),
     JSON.stringify({
       document: reference.document,
       operations: reference.operations,

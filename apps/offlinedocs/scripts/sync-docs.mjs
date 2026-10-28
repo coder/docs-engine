@@ -30,6 +30,7 @@ import {
 } from "@coder/docs-sources";
 import {
   assertDeployHasCorpus,
+  OPENAPI_DATA_ID,
   exportVersionFromEnv,
   githubBlobSourceLink,
   redactRepoUrl,
@@ -71,6 +72,7 @@ if ((process.env.DOCS_ROOT || process.env.DOCS_REPO) && rendersOpenApi(version))
     : await swaggerFromClone(path.join(appDir, ".cache", "docs-clone"), version.ref);
   source = await withOpenApiReference(appDir, version, source, swagger, {
     required: process.env.DOCS_PUBLISH === "1",
+    dataId: OPENAPI_DATA_ID,
   });
 }
 const result = await syncDocSource(source, {
