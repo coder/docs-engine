@@ -132,6 +132,11 @@ test("image optimization is disabled and raw HTML is preserved", () => {
   assert.deepEqual(coderMdxOptions.remarkRehypeOptions, { allowDangerousHtml: true });
 });
 
+test("fumadocs' fence tab syntax is disabled", () => {
+  assert.equal(coderMdxOptions.remarkCodeTabOptions, false);
+  assert.equal(createCoderMdxOptions({ linkPrefix: "/docs" }).remarkCodeTabOptions, false);
+});
+
 test("shiki falls back to plain text for unknown fences", () => {
   const code = coderMdxOptions.rehypeCodeOptions;
   assert.ok(code);

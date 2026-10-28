@@ -6,15 +6,16 @@ The license stays unset until Legal decides it, and the release step refuses to 
 
 ## Usage
 
-`node apps/dist-release/src/cli.mjs build --tag v0.0.0 --out dist-out` builds a dry run: it packs every published package into `dist-out` and writes `SHA256SUMS`.
+`node apps/dist-release/src/cli.mjs build --tag v0.0.0 --out dist-out` builds a dry run: it packs every published package and the kit into `dist-out` and writes `SHA256SUMS`.
 `dist-out` must be empty or missing, and `SHA256SUMS` lists exactly the expected assets for the tag.
 A dry run stamps every manifest `UNLICENSED` and replaces each `LICENSE` with a notice that the build is not a release.
 `--release` does the same but stamps the configured license id into each manifest and writes the configured license text as each `LICENSE`, and it refuses to run until both are set.
 
 The build deletes each published package's `dist/` in this checkout and rebuilds it without source maps or comments, so a tarball holds only what that build produced; rebuild with maps afterwards if you need them, and don't run it under `pnpm dev`.
 The tests never touch `packages/*/dist`: they pack throwaway workspaces under the system temporary directory.
-Each tarball is repacked with `pnpm pack`, which fixes owners, timestamps and entry order, and the dependency fields are sorted, so rebuilding the same tag with the same Node, pnpm and gzip reproduces the hashes in `SHA256SUMS`.
+Each package tarball is repacked with `pnpm pack`, which fixes owners, timestamps and entry order, and the dependency fields are sorted, so rebuilding the same tag with the same Node, pnpm and gzip reproduces its hash in `SHA256SUMS`.
 Bytes such as gzip's OS field differ between toolchains, so the release workflow's runner is the only builder whose hashes count.
+The kit tarball is still written by the system `tar`, so its hash can differ between builds.
 
 Each package tarball may hold only `package.json`, `README.md`, `LICENSE` and the paths that `PACKAGE_ALLOW` in `src/config.mjs` names for that package, whatever the package's own `files` field says.
 TypeScript source files other than declarations fail the pack wherever they are, as do `.map` files, `sourceMappingURL` comments, and entries that are not regular files or directories.

@@ -23,19 +23,19 @@ import {
   swaggerFromTree,
   withOpenApiReference,
 } from "../../docs/scripts/openapi-source.mjs";
-import { assertDeployHasCorpus, githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
+import {
+  assertDeployHasCorpus,
+  exportVersionFromEnv,
+  githubBlobSourceLink,
+  redactRepoUrl,
+} from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // A deploy must never silently publish the fixture corpus.
 assertDeployHasCorpus(process.env);
 
-const version = {
-  id: "main",
-  label: "main",
-  ref: process.env.DOCS_REF ?? "main",
-  latest: true,
-};
+const version = exportVersionFromEnv(process.env);
 
 let provider;
 let sourceLink;

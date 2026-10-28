@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { renderToFragment } from "../test/dom.js";
-import { DisplayPreferencesScript } from "./display-preferences.js";
+import {
+  DISPLAY_PREFERENCES,
+  DisplayPreferencesScript,
+  THEME_PREFERENCE,
+} from "./display-preferences.js";
 
 const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 
@@ -10,6 +14,7 @@ afterEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-contrast");
   document.documentElement.removeAttribute("data-motion");
+  document.documentElement.removeAttribute("class");
 });
 
 // Runs the rendered inline script against the jsdom document, as the browser does before first paint.
@@ -74,4 +79,55 @@ test("storage that throws leaves both attributes off without throwing", () => {
   const html = runRenderedScript();
   assert.equal(html.hasAttribute("data-contrast"), false);
   assert.equal(html.hasAttribute("data-motion"), false);
+});
+
+test("a stored theme that is not light, dark, or system is cleared", () => {
+  for (const stored of ["sr-only", "hidden", "", "Dark", "dark "]) {
+    localStorage.setItem("theme", stored);
+    runRenderedScript();
+    assert.equal(localStorage.getItem("theme"), null, `theme ${JSON.stringify(stored)} is removed`);
+  }
+});
+
+test("a valid stored theme is left in place", () => {
+  for (const stored of ["light", "dark", "system"]) {
+    localStorage.setItem("theme", stored);
+    runRenderedScript();
+    assert.equal(localStorage.getItem("theme"), stored);
+  }
+});
+
+test("clearing a bad theme leaves other keys and the <html> class alone", () => {
+  localStorage.setItem("theme", "sr-only");
+  localStorage.setItem("docs-contrast", "more");
+  localStorage.setItem("unrelated", "x");
+  document.documentElement.className = "keep";
+  const html = runRenderedScript();
+  assert.equal(localStorage.getItem("theme"), null);
+  assert.equal(localStorage.getItem("unrelated"), "x");
+  assert.equal(html.getAttribute("data-contrast"), "more");
+  assert.equal(html.className, "keep");
+});
+
+test("a bad stored theme does not stop the other preferences being applied", () => {
+  localStorage.setItem("theme", "hidden");
+  localStorage.setItem("docs-motion", "reduced");
+  assert.equal(runRenderedScript().getAttribute("data-motion"), "reduced");
+});
+
+test("the head script matches the exported preference constants", () => {
+  for (const { storageKey, attribute, values } of Object.values(DISPLAY_PREFERENCES)) {
+    for (const value of values) {
+      localStorage.clear();
+      localStorage.setItem(storageKey, value);
+      assert.equal(runRenderedScript().getAttribute(attribute), value);
+      document.documentElement.removeAttribute(attribute);
+    }
+  }
+  for (const value of THEME_PREFERENCE.values) {
+    localStorage.clear();
+    localStorage.setItem(THEME_PREFERENCE.storageKey, value);
+    runRenderedScript();
+    assert.equal(localStorage.getItem(THEME_PREFERENCE.storageKey), value);
+  }
 });

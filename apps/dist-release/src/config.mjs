@@ -31,5 +31,7 @@ export const packageTarballName = (pkg, version) => `coder-${pkg}-${version}.tgz
 
 export const kitTarballName = (version) => `${KIT_NAME}-${version}.tgz`;
 
-export const releaseTarballNames = (version) =>
-  PUBLISHED_PACKAGES.map((pkg) => packageTarballName(pkg, version));
+export const releaseTarballNames = (version) => [
+  ...PUBLISHED_PACKAGES.map((pkg) => packageTarballName(pkg, version)),
+  kitTarballName(version),
+];
