@@ -11,6 +11,7 @@ import {
   engineTouchesOutput,
   floorFromSupport,
   parseLsRemote,
+  republishOrder,
 } from "./reconcile.mjs";
 
 const A = "a".repeat(40);
@@ -281,22 +282,29 @@ test("engine republishes skip current, content-drifted, orphaned, and unrecorded
   assert.deepEqual(engineRepublishes({ refs, manifest, floor: "2.9" }), []);
 });
 
-test("the dispatch plan puts main and the mainline first and engine republishes after content drift", () => {
-  const publish = ["v2.37.1", "release/2.35"];
-  const engine = ["release/2.37", "release/2.36", "release/2.34", "main"];
-  const plan = dispatchPlan(publish, 4, { engine, mainline: "2.36" });
-  assert.deepEqual(plan.dispatch, ["main", "release/2.36", "release/2.35", "v2.37.1"]);
-  assert.deepEqual(plan.deferred, ["release/2.37", "release/2.34"]);
-  // The cap holds however much engine drift there is.
-  assert.deepEqual(dispatchPlan([], 2, { engine, mainline: "2.36" }).dispatch, [
-    "main",
-    "release/2.36",
-  ]);
-  // Content drift on the mainline also goes first.
+test("the dispatch plan puts main and the mainline first", () => {
+  const plan = dispatchPlan(["v2.37.1", "release/2.35", "release/2.36", "main"], 3, {
+    mainline: "2.36",
+  });
+  assert.deepEqual(plan.dispatch, ["main", "release/2.36", "release/2.35"]);
+  assert.deepEqual(plan.deferred, ["v2.37.1"]);
   assert.deepEqual(
     dispatchPlan(["release/2.37", "release/2.36"], 1, { mainline: "2.36" }).dispatch,
     ["release/2.36"],
   );
+});
+
+test("engine republishes go to one republish-lines run, uncapped, main and the mainline first", () => {
+  const engine = ["release/2.34", "release/2.37", "release/2.36", "main", "release/2.9"];
+  assert.deepEqual(republishOrder(engine, { mainline: "2.36" }), [
+    "main",
+    "release/2.36",
+    "release/2.37",
+    "release/2.34",
+    "release/2.9",
+  ]);
+  assert.deepEqual(republishOrder([], { mainline: "2.36" }), []);
+  assert.deepEqual(dispatchPlan([], 2, { engine, mainline: "2.36" }).dispatch, []);
 });
 
 test("engineTouchesOutput ignores docs, workflows, READMEs, and tests", () => {

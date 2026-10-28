@@ -74,31 +74,44 @@ export function floorFromSupport(support) {
 const isLine = (ref) => /^release\/\d+\.\d+$/.test(ref);
 const isTag = (ref) => /^v\d+\.\d+\.\d+$/.test(ref);
 
+/** The default per-run cap on individual publishes; see reconcile-versions.yml. */
+export const DEFAULT_MAX_DISPATCH = 12;
+
+// `main` and the mainline line (the site root) present in `refs`, then its other lines, newest first.
+function mainlineFirst(refs, mainline) {
+  const root = mainline ? `release/${mainline}` : undefined;
+  const first = ["main", root].filter((ref) => ref && refs.includes(ref));
+  const lines = refs
+    .filter((ref) => isLine(ref) && !first.includes(ref))
+    .toSorted((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
+  return [...first, ...lines];
+}
+
 /**
- * Which of the refs to publish this cycle, and in what order. `main` and the
- * mainline line (the site root) go first, then the other release lines and
- * tags with content drift, then lines republished only for an engine change;
- * within each group newest first. The cap bounds one cycle's fan-out:
+ * Which missing or behind refs to publish this cycle, and in what order:
+ * `main` and the mainline line first, then the other release lines, then
+ * tags, newest first within each. The cap bounds one cycle's fan-out:
  * the first run against an empty archive once dispatched 230 builds at once
  * and lost every Depot runner to it. What is left over waits for the next
  * daily run, which sees it as still missing.
  */
-export function dispatchPlan(publish, max, { engine = [], mainline } = {}) {
-  const root = mainline ? `release/${mainline}` : undefined;
-  const all = [...publish, ...engine];
-  const first = ["main", root].filter((ref) => ref && all.includes(ref));
-  const newestLines = (refs) =>
-    refs
-      .filter((ref) => isLine(ref) && !first.includes(ref))
-      .toSorted((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
-  const lines = newestLines(publish);
+export function dispatchPlan(publish, max, { mainline } = {}) {
   const tags = publish.filter(isTag).toSorted((x, y) => byVersionDesc(x.slice(1), y.slice(1)));
   // Anything else `classifyDrift` might one day emit goes last, in its own
   // order, rather than falling out of both lists unnoticed.
   const rest = publish.filter((ref) => ref !== "main" && !isLine(ref) && !isTag(ref));
-  const ordered = [...first, ...lines, ...tags, ...newestLines(engine), ...rest];
+  const ordered = [...mainlineFirst(publish, mainline), ...tags, ...rest];
   const limit = Number.isFinite(max) && max > 0 ? max : ordered.length;
   return { dispatch: ordered.slice(0, limit), deferred: ordered.slice(limit) };
+}
+
+/**
+ * Lines and `main` behind only on the engine, in the order one
+ * republish-lines.yml run should build them. Not capped: that run's
+ * `max_parallel` bounds how many build at once.
+ */
+export function republishOrder(engine, { mainline } = {}) {
+  return mainlineFirst(engine, mainline);
 }
 
 /**
@@ -252,11 +265,15 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
       return touched.get(sha);
     },
   });
-  const plan = dispatchPlan(report.publish, Number(flag(args, "--max-dispatch") ?? 4), {
-    engine: engineRepublish,
-    mainline: manifest.mainline,
-  });
-  process.stdout.write(`${JSON.stringify({ ...report, engineRepublish, ...plan }, null, 2)}\n`);
+  const plan = dispatchPlan(
+    report.publish,
+    Number(flag(args, "--max-dispatch") ?? DEFAULT_MAX_DISPATCH),
+    { mainline: manifest.mainline },
+  );
+  const republish = republishOrder(engineRepublish, { mainline: manifest.mainline });
+  process.stdout.write(
+    `${JSON.stringify({ ...report, engineRepublish: republish, ...plan }, null, 2)}\n`,
+  );
   if (process.env.GITHUB_OUTPUT) {
     const clean =
       report.publish.length +
@@ -266,7 +283,7 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
       0;
     await appendFile(
       process.env.GITHUB_OUTPUT,
-      `publish=${JSON.stringify(report.publish)}\nrepublish=${JSON.stringify(engineRepublish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\n`,
+      `publish=${JSON.stringify(report.publish)}\nrepublish=${JSON.stringify(republish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\n`,
     );
   }
 }

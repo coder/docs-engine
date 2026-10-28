@@ -14,6 +14,8 @@
 #
 # The site is the `site` input, else DOCS_PUBLISH_SITE, else `beta`
 # (apps/docs/scripts/publish/sites.mjs); its manifest decides what to rebuild.
+# The `refs` input narrows that to a list; the reconciler passes the lines its
+# engine-drift check found.
 #
 # Runner choice: this workflow only dispatches publish-version runs, which do
 # the actual compiling on their own runner, so it needs nothing beyond
@@ -38,6 +40,10 @@ on:
         default: 2
       site:
         description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        type: string
+        default: ""
+      refs:
+        description: Only these refs, separated by spaces, in this order; empty means every line and main
         type: string
         default: ""
 
@@ -96,16 +102,10 @@ jobs:
           VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
           DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
           WITH_TAGS: ${{ inputs.tags }}
+          ONLY: ${{ inputs.refs }}
         run: |
           set -euo pipefail
-          # shellcheck disable=SC2016 # the single quotes hold a Node script; its ${...} are JS template literals, not shell expansions
-          refs=$(pnpm --filter @coder/docs-manifest --silent manifest show | node -e '
-            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s); const out=[];
-            for (const [key, value] of Object.entries(j.items)) {
-              if (key.startsWith("line_")) out.push(`release/${value.id}`);
-              else if (key==="dev_main") out.push("main");
-              else if (process.env.WITH_TAGS==="true" && key.startsWith("tag_")) out.push(`v${value.id}`);
-            } process.stdout.write(JSON.stringify(out))})')
+          refs=$(pnpm --filter @coder/docs-manifest --silent manifest show | node apps/docs/scripts/publish/republish-refs.mjs)
           echo "refs=$refs" >> "$GITHUB_OUTPUT"
           echo "$refs"
 

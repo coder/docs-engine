@@ -10,9 +10,10 @@
 #
 # A line or `main` built by an older engine commit is republished too when
 # the engine diff since then touches built output (see ENGINE_OUTPUT_PATHS in
-# reconcile.mjs), so an engine merge rolls out over the following days:
-# `main` and the mainline line first, then the other lines, newest first,
-# inside the same per-run cap. Tags are never republished for the engine;
+# reconcile.mjs). Those go to one republish-lines.yml run with a `refs` list
+# (`main` and the mainline line first, then the other lines, newest first),
+# whose max_parallel bounds the load on the archive store, instead of one
+# publish-version run each. Tags are never republished for the engine;
 # republish-lines.yml with `tags: true` is the manual path for that.
 #
 # It reconciles the active site only: DOCS_PUBLISH_SITE, else `beta`, from
@@ -45,9 +46,9 @@ on:
         type: boolean
         default: true
       max_dispatch:
-        description: Publishes to start this run (main and the mainline first, then lines, tags, and engine-only republishes, newest first); 0 for no cap
+        description: Publishes of missing or behind refs to start this run (main and the mainline first, then lines, then tags, newest first); 0 for no cap. Engine-only republishes go to one republish-lines run instead.
         type: number
-        default: 4
+        default: 12
 
 permissions:
   contents: read
@@ -240,15 +241,15 @@ jobs:
           # but a workflow_dispatch from a branch would otherwise report every
           # version as drifted.
           ENGINE: ${{ github.workflow_sha }}
-          # The schedule has no inputs; four a run is the steady-state cap.
-          # A manual run carries its own input, default 4, and `0` must reach
+          # The schedule has no inputs; twelve covers a busy release day.
+          # A manual run carries its own input, default 12, and `0` must reach
           # the script as the documented "no cap": GitHub's `||` treats 0 as
           # false, so the fallback is keyed on the event, not on the value.
           # The floor is not passed: the script takes it from the manifest's
           # support matrix (the oldest supported line), falling back to 2.9
           # only when the matrix is empty. Everything below the floor is
           # backfill-versions.yml's job, in chunks, on demand.
-          MAX_DISPATCH: ${{ github.event_name == 'schedule' && '4' || inputs.max_dispatch }}
+          MAX_DISPATCH: ${{ github.event_name == 'schedule' && '12' || inputs.max_dispatch }}
         run: |
           set -euo pipefail
           pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --max-dispatch "$MAX_DISPATCH" | tee "$RUNNER_TEMP/report.json"
@@ -263,9 +264,11 @@ jobs:
         if: github.event_name == 'schedule' || inputs.dispatch
         env:
           GH_TOKEN: ${{ github.token }}
-          # The capped, ordered slice of `publish` and `republish`; the rest is reported on
+          # The capped, ordered slice of `publish`; the rest is reported on
           # the tracking issue and picked up by later runs.
           PUBLISH: ${{ steps.drift.outputs.dispatch }}
+          # Lines and main behind only on the engine, ordered, for one republish-lines run.
+          REPUBLISH: ${{ steps.drift.outputs.republish }}
           SITE: ${{ needs.site.outputs.site }}
         run: |
           set -euo pipefail
@@ -324,6 +327,22 @@ jobs:
             echo "$ref" >> "$RUNNER_TEMP/dispatched.txt"
           done
 
+          : > "$RUNNER_TEMP/republish.txt"
+          for ref in $(node -e 'for (const r of JSON.parse(process.argv[1])) console.log(r)' "$REPUBLISH"); do
+            if grep -qxF "Publish $ref ($SITE)" <<<"$in_flight"; then
+              echo "skipping $ref: already queued or in progress for site $SITE"
+              echo "$ref" >> "$RUNNER_TEMP/skipped.txt"
+              continue
+            fi
+            echo "$ref" >> "$RUNNER_TEMP/republish.txt"
+          done
+          if [[ -s "$RUNNER_TEMP/republish.txt" ]]; then
+            refs=$(paste -sd' ' "$RUNNER_TEMP/republish.txt")
+            echo "dispatching one republish-lines run for the engine to site $SITE: $refs"
+            gh workflow run republish-lines.yml -R "$GITHUB_REPOSITORY" -f refs="$refs" -f site="$SITE"
+            mv "$RUNNER_TEMP/republish.txt" "$RUNNER_TEMP/republished.txt"
+          fi
+
       - name: Keep the tracking issue in step
         id: issue
         if: always() && steps.drift.outcome == 'success'
@@ -346,7 +365,7 @@ jobs:
             if [[ -f "$RUNNER_TEMP/busy-run.txt" ]]; then
               dispatch_note="dispatch skipped: a republish/backfill run is in progress: $(cat "$RUNNER_TEMP/busy-run.txt")"
             elif [[ -f "$RUNNER_TEMP/dispatched.txt" ]]; then
-              dispatch_note=$(printf 'Dispatched: %s\nSkipped as already in flight: %s' "$(list_or_none "$RUNNER_TEMP/dispatched.txt")" "$(list_or_none "$RUNNER_TEMP/skipped.txt")")
+              dispatch_note=$(printf 'Dispatched: %s\nRepublished for the engine in one republish-lines run: %s\nSkipped as already in flight: %s' "$(list_or_none "$RUNNER_TEMP/dispatched.txt")" "$(list_or_none "$RUNNER_TEMP/republished.txt")" "$(list_or_none "$RUNNER_TEMP/skipped.txt")")
             else
               dispatch_note="The dispatch step did not finish; see the run for what was and was not started."
             fi

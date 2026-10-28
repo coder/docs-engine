@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_MAX_DISPATCH } from "./reconcile.mjs";
 
 const workflows = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -10,6 +11,7 @@ const workflows = path.resolve(
 );
 const publish = readFileSync(path.join(workflows, "publish-version.yml"), "utf8");
 const reconcile = readFileSync(path.join(workflows, "reconcile-versions.yml"), "utf8");
+const republish = readFileSync(path.join(workflows, "republish-lines.yml"), "utf8");
 
 const SITE = "${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }}";
 const REF = "${{ inputs.ref }}";
@@ -46,6 +48,27 @@ test("a queued run resolves its commit when the build job runs, not at dispatch"
   assert.ok(resolve, "the build job has a resolve step");
   assert.match(resolve[1], /git ls-remote "https:\/\/github\.com\/\$CONTENT_REPOSITORY\.git"/);
   assert.match(publish, /ref: \$\{\{ steps\.resolve\.outputs\.sha \}\}/);
+});
+
+test("the reconciler's scheduled and manual caps match the script's default", () => {
+  assert.ok(reconcile.includes(`github.event_name == 'schedule' && '${DEFAULT_MAX_DISPATCH}' ||`));
+  assert.match(
+    reconcile,
+    new RegExp(`max_dispatch:\\n(?: {8}.*\\n)*? {8}default: ${DEFAULT_MAX_DISPATCH}\\n`),
+  );
+});
+
+test("engine republishes go to one republish-lines run that names the site and the refs", () => {
+  const dispatches = [...reconcile.matchAll(/gh workflow run (\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(dispatches, ["publish-version.yml", "republish-lines.yml"]);
+  assert.ok(
+    reconcile.includes(
+      'gh workflow run republish-lines.yml -R "$GITHUB_REPOSITORY" -f refs="$refs" -f site="$SITE"',
+    ),
+  );
+  assert.match(republish, /^ {6}refs:\n {8}description:/m);
+  assert.match(republish, /ONLY: \$\{\{ inputs\.refs \}\}/);
+  assert.match(republish, /node apps\/docs\/scripts\/publish\/republish-refs\.mjs/);
 });
 
 test("the reconciler runs once a day", () => {
