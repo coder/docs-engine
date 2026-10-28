@@ -11,6 +11,8 @@ import {
   SEARCH_PAGE,
   SEARCH_QUERY,
   SETTINGS_LABEL,
+  SWITCHER_DOCUMENT,
+  SWITCHER_LABEL,
   applyAllowlist,
   axeOptions,
   colorSchemeOf,
@@ -55,7 +57,24 @@ async function openSettings(page) {
   await settle(page);
 }
 
-async function scan({ browser, base, page: pagePath, mode, axeSource, search, settings }) {
+async function openSwitcher(page) {
+  await page.locator('#nd-sidebar button[aria-haspopup="dialog"]', { hasText: "v0.2" }).click();
+  const toggle = page.locator('[role="dialog"][aria-label="Versions"] [data-version-group-toggle]');
+  await toggle.click();
+  await page.locator('[role="dialog"] a[href$="/v0.0"]').waitFor();
+  await settle(page);
+}
+
+async function scan({
+  browser,
+  base,
+  page: pagePath,
+  mode,
+  axeSource,
+  search,
+  settings,
+  switcher,
+}) {
   const scheme = colorSchemeOf(mode);
   const contrast = contrastOf(mode);
   const mobile = MOBILE_MODES.includes(mode)
@@ -67,6 +86,8 @@ async function scan({ browser, base, page: pagePath, mode, axeSource, search, se
     await context.addInitScript((value) => localStorage.setItem("docs-contrast", value), contrast);
   try {
     const page = await context.newPage();
+    if (switcher)
+      await page.route("**/versions.json", (route) => route.fulfill({ json: SWITCHER_DOCUMENT }));
     const response = await page.goto(base + pagePath, { waitUntil: "networkidle" });
     if (!response?.ok()) throw new Error(`${pagePath} answered ${response?.status()}`);
     const rendered = await page.evaluate(() => ({
@@ -78,13 +99,20 @@ async function scan({ browser, base, page: pagePath, mode, axeSource, search, se
     await page.addScriptTag({ content: axeSource });
     if (search) await openSearchWithMatch(page);
     if (settings) await openSettings(page);
+    if (switcher) await openSwitcher(page);
     const results = await page.evaluate(
       (options) => window.axe.run(document, options),
       axeOptions(mode),
     );
     return results.violations.map((v) => ({
       mode,
-      page: search ? SEARCH_LABEL : settings ? SETTINGS_LABEL : pagePath,
+      page: search
+        ? SEARCH_LABEL
+        : settings
+          ? SETTINGS_LABEL
+          : switcher
+            ? SWITCHER_LABEL
+            : pagePath,
       rule: v.id,
       impact: v.impact,
       help: v.help,
@@ -119,6 +147,7 @@ async function main() {
       search: true,
     })),
     ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, settings: true })),
+    ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, switcher: true })),
   ];
   const found = [];
   try {
@@ -146,7 +175,7 @@ async function main() {
   }
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
   console.log(
-    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, and the open display settings in ${desktopModes.length}): ` +
+    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, and the open display settings and version switcher in ${desktopModes.length} each): ` +
       `${violations.length} WCAG rule violations, ${allowed.length} allowlisted, ${failures.length} new; ` +
       `${bestPractice.length} best-practice findings (reported, not failing).`,
   );
