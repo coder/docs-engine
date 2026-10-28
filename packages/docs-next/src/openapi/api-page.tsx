@@ -106,6 +106,24 @@ const OpenApiPage = createOpenAPIPageBase({
   storageKeyPrefix: STORAGE_KEY_PREFIX,
   content: {
     renderAPIExampleUsageTabs: () => <SampleTabs />,
+    // fumadocs-openapi 12.5.4's operation layout (ui/operation/index.js), with the example column half the width, between 400px and 640px, instead of a fixed 400px.
+    renderOperationLayout: (slots) => (
+      <div className="flex flex-col gap-x-6 gap-y-4 @4xl:flex-row @4xl:items-start">
+        <div className="min-w-0 flex-1">
+          {slots.header}
+          {slots.apiPlayground}
+          {slots.description}
+          {slots.authSchemes}
+          {slots.parameters}
+          {slots.body}
+          {slots.responses}
+          {slots.callbacks}
+        </div>
+        <div className="@4xl:sticky @4xl:top-[calc(var(--fd-docs-row-3,0px)+1rem)] @4xl:flex @4xl:max-h-[calc(var(--fd-docs-height,100dvh)-var(--fd-docs-row-3,0px)-2rem)] @4xl:w-[clamp(400px,50%,640px)] @4xl:shrink-0 @4xl:flex-col">
+          {slots.apiExample}
+        </div>
+      </div>
+    ),
     renderAPIExampleLayout: ({ selector, usageTabs, responseTabs }) => (
       <div className="flex min-h-0 flex-col prose-no-margin">
         {selector}
