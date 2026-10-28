@@ -119,7 +119,8 @@ function withBasePathInPaths(swagger: unknown): unknown {
   if (!isObject(swagger) || typeof swagger.basePath !== "string" || !isObject(swagger.paths)) {
     return swagger;
   }
-  const base = swagger.basePath.replace(/\/+$/, "");
+  let base = swagger.basePath;
+  while (base.endsWith("/")) base = base.slice(0, -1);
   const { basePath: _, ...rest } = swagger;
   return {
     ...rest,

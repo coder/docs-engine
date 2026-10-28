@@ -217,3 +217,18 @@ test("the schemas page's rows name each schema and the operation page that shows
   });
   assert.equal(reference.schemas.rows.length, Object.keys(swagger.definitions).length);
 });
+
+test("a basePath's trailing slashes are dropped, and a root basePath adds nothing", async () => {
+  for (const [basePath, expected] of [
+    ["/api/v2//", "/api/v2/users/{user}"],
+    ["/", "/users/{user}"],
+  ] as const) {
+    const old = structuredClone(swagger);
+    old.basePath = basePath;
+    old.paths = Object.fromEntries(
+      Object.entries(old.paths).map(([route, item]) => [route.replace(/^\/api\/v2/, ""), item]),
+    );
+    const { reference } = await applyOpenApiReference(source, old);
+    assert.equal(reference.operations["reference/api/users/get-user-by-name"]?.path, expected);
+  }
+});
