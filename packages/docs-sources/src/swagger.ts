@@ -28,28 +28,50 @@ export async function swaggerFromTree(docsRoot: string): Promise<unknown> {
   return text === undefined ? undefined : parseSwagger(text, checkout);
 }
 
+const errorCode = (error: unknown): unknown =>
+  error instanceof Error && "code" in error ? error.code : undefined;
+
+/** The object id `spec` names in the clone, or undefined when it names nothing; any other git failure throws. */
+async function resolveObject(cacheDir: string, spec: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await execFileAsync("git", [
+      "-C",
+      cacheDir,
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--end-of-options",
+      spec,
+    ]);
+    return stdout.trim();
+  } catch (error) {
+    if (errorCode(error) === 1) return undefined;
+    throw error;
+  }
+}
+
 /** The Swagger document at a ref of a git clone, or undefined when the ref has none. */
 export async function swaggerFromClone(cacheDir: string, ref: string): Promise<unknown> {
   for (const rev of [`refs/remotes/origin/${ref}`, `refs/tags/${ref}`, ref]) {
+    const commit = await resolveObject(cacheDir, `${rev}^{commit}`);
+    if (commit === undefined) continue;
+    const blob = await resolveObject(cacheDir, `${commit}:${SWAGGER_PATH}`);
+    if (blob === undefined) return undefined;
     let stdout: string;
     try {
       // A blob over the cap fails the read rather than being buffered.
-      ({ stdout } = await execFileAsync("git", ["-C", cacheDir, "show", `${rev}:${SWAGGER_PATH}`], {
+      ({ stdout } = await execFileAsync("git", ["-C", cacheDir, "cat-file", "blob", blob], {
         maxBuffer: DEFAULT_MAX_FILE_BYTES,
       }));
     } catch (error) {
-      if (
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
-      ) {
+      if (errorCode(error) === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
         throw new Error(
           `${SWAGGER_PATH} at ${ref} is over the ${DEFAULT_MAX_FILE_BYTES}-byte limit`,
         );
       }
-      continue;
+      throw error;
     }
     return parseSwagger(stdout, ref);
   }
-  return undefined;
+  throw new Error(`${JSON.stringify(ref)} is not a branch, tag or commit of the clone`);
 }

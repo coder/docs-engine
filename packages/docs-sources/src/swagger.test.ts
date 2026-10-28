@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -44,16 +44,42 @@ test("invalid JSON is reported without the file's content", async () => {
   });
 });
 
-test("reads the Swagger document at a ref of a clone, and nothing at a ref without one", async () => {
+async function clone() {
   const root = await checkout();
-  await writeFile(path.join(root, "coderd", "apidoc", "swagger.json"), '{"swagger":"2.0"}');
+  await writeFile(path.join(root, "docs", "index.md"), "# Docs\n");
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
   git("init", "-q", "-b", "main");
   git("add", "-A");
+  git("commit", "-q", "-m", "docs only");
+  git("tag", "v0");
+  await writeFile(path.join(root, "coderd", "apidoc", "swagger.json"), '{"swagger":"2.0"}');
+  git("add", "-A");
   git("commit", "-q", "-m", "swagger");
   git("tag", "v1");
+  return root;
+}
+
+test("reads the Swagger document at a ref of a clone, and nothing at a ref without one", async () => {
+  const root = await clone();
   assert.deepEqual(await swaggerFromClone(root, "main"), { swagger: "2.0" });
   assert.deepEqual(await swaggerFromClone(root, "v1"), { swagger: "2.0" });
-  assert.equal(await swaggerFromClone(root, "no-such-ref"), undefined);
+  assert.equal(await swaggerFromClone(root, "v0"), undefined);
+});
+
+test("a ref the clone doesn't have fails rather than reading as no Swagger document", async () => {
+  const root = await clone();
+  await assert.rejects(swaggerFromClone(root, "no-such-ref"), /no-such-ref/);
+});
+
+test("a broken clone fails rather than reading as no Swagger document", async () => {
+  const notAClone = await mkdtemp(path.join(tmpdir(), "openapi-source-"));
+  await assert.rejects(swaggerFromClone(notAClone, "main"));
+});
+
+test("a ref that starts with a dash is never read as a git option", async () => {
+  const root = await clone();
+  const out = path.join(await mkdtemp(path.join(tmpdir(), "openapi-source-")), "written");
+  await assert.rejects(swaggerFromClone(root, `--output=${out}`));
+  await assert.rejects(stat(out), { code: "ENOENT" });
 });
