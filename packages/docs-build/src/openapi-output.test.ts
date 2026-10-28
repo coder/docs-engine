@@ -52,9 +52,21 @@ test(`main and every line or tag from ${OPENAPI_MIN_LINE} render the reference; 
   for (const id of ["2.23", "2.23.9", "2.9"]) assert.equal(rendersOpenApi({ id }, {}), false, id);
 });
 
-test("DOCS_OPENAPI=0 keeps Markdown for every version", () => {
-  for (const id of ["main", "2.38"])
-    assert.equal(rendersOpenApi({ id }, { DOCS_OPENAPI: "0" }), false);
+test("DOCS_OPENAPI=0, false, off or no, in any case, keeps Markdown for every version", () => {
+  for (const value of ["0", "false", "off", "no", "FALSE", "Off", " no "])
+    for (const id of ["main", "2.38"])
+      assert.equal(rendersOpenApi({ id }, { DOCS_OPENAPI: value }), false, value);
+});
+
+test("DOCS_OPENAPI unset, empty, 1, true, on or yes renders the reference", () => {
+  assert.equal(rendersOpenApi({ id: "main" }, {}), true);
+  for (const value of ["", "1", "true", "on", "yes", "TRUE"])
+    assert.equal(rendersOpenApi({ id: "main" }, { DOCS_OPENAPI: value }), true, value);
+});
+
+test("an unrecognised DOCS_OPENAPI fails the sync rather than being ignored", () => {
+  for (const value of ["disabled", "nope", "2"])
+    assert.throws(() => rendersOpenApi({ id: "main" }, { DOCS_OPENAPI: value }), /DOCS_OPENAPI/);
 });
 
 test("a corpus with its own versions, such as the fixture, can set its own floor line", () => {

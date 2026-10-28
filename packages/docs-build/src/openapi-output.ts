@@ -19,13 +19,22 @@ export interface WithOpenApiReferenceOptions {
 /** The oldest line whose Swagger document converts cleanly; older lines repeat operation ids. */
 export const OPENAPI_MIN_LINE = "2.24";
 
-/** Whether a version renders the generated reference: main and every line or tag from `minLine`, unless DOCS_OPENAPI=0. */
+const OPENAPI_OFF = new Set(["0", "false", "off", "no"]);
+const OPENAPI_ON = new Set(["", "1", "true", "on", "yes"]);
+
+/** Whether a version renders the generated reference: main and every line or tag from `minLine`, unless DOCS_OPENAPI turns it off. */
 export function rendersOpenApi(
   version: { id: string },
   env: Record<string, string | undefined> = process.env,
   minLine: string = OPENAPI_MIN_LINE,
 ): boolean {
-  if (env.DOCS_OPENAPI === "0") return false;
+  const value = (env.DOCS_OPENAPI ?? "").trim().toLowerCase();
+  if (OPENAPI_OFF.has(value)) return false;
+  if (!OPENAPI_ON.has(value)) {
+    throw new Error(
+      `DOCS_OPENAPI must be 0, false, off or no to keep the Markdown reference, or 1, true, on, yes or unset to render it; got ${JSON.stringify(env.DOCS_OPENAPI)}`,
+    );
+  }
   return isLineAtLeast(version.id, minLine);
 }
 
