@@ -7,6 +7,7 @@ import { ApiPage } from "./api-page-lazy.js";
 import { withCodeSamples } from "./code-samples.js";
 import { ApiLanding, type OpenApiLandingData } from "./landing.js";
 import { SetupHrefProvider } from "./samples-note.js";
+import { type SchemaRow, SchemaTables } from "./schemas.js";
 
 type Json = Record<string, unknown>;
 
@@ -16,6 +17,7 @@ export interface OpenApiPagesData {
   operations: Record<string, { method: string; path: string }>;
   anchors: Record<string, Record<string, string>>;
   landing: OpenApiLandingData;
+  schemas: { route: string; rows: SchemaRow[] };
 }
 
 const isObject = (value: unknown): value is Json =>
@@ -139,7 +141,20 @@ export function createOpenApiRenderBody(
       const href = hrefFor(target);
       if (href) targets[anchor] = href;
     }
-    return { after: <AnchorRedirect targets={targets} /> };
+    const redirect = <AnchorRedirect targets={targets} />;
+    if (route !== data.schemas.route) return { after: redirect };
+    return {
+      replace: (
+        <>
+          <p>
+            Each endpoint&apos;s page documents the request and response schemas it uses. These
+            tables name, for each schema, the endpoint page that shows it most directly.
+          </p>
+          <SchemaTables rows={data.schemas.rows} hrefFor={hrefFor} />
+        </>
+      ),
+      after: redirect,
+    };
   };
 }
 

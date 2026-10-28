@@ -67,7 +67,13 @@ test("the version's reference data is written where the page renderer reads it",
   const next = await withOpenApiReference(appDir, { id: "2.38" }, source, swagger, quiet);
   assert.ok(next.files.some((file) => file.path === "reference/api/users/create-new-user.md"));
   const data = JSON.parse(await readFile(path.join(openApiDataDir(appDir), "2.38.json"), "utf8"));
-  assert.deepEqual(Object.keys(data).sort(), ["anchors", "document", "landing", "operations"]);
+  assert.deepEqual(Object.keys(data).sort(), [
+    "anchors",
+    "document",
+    "landing",
+    "operations",
+    "schemas",
+  ]);
   assert.equal(data.landing.route, "reference/api");
   await clearOpenApi(appDir);
   await assert.rejects(stat(openApiDataDir(appDir)), { code: "ENOENT" });

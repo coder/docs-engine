@@ -206,3 +206,14 @@ test("an older document's basePath is folded into its paths, as newer documents 
   });
   assert.ok(Object.keys(reference.document.paths as object).every((p) => p.startsWith("/api/v2/")));
 });
+
+test("the schemas page's rows name each schema and the operation page that shows it", async () => {
+  const { reference } = await applyOpenApiReference(source, swagger);
+  assert.equal(reference.schemas.route, "reference/api/schemas");
+  const byName = new Map(reference.schemas.rows.map((row) => [row.name, row]));
+  assert.deepEqual(byName.get("codersdk.Workspace"), {
+    name: "codersdk.Workspace",
+    operation: { title: "List workspaces", route: "reference/api/workspaces/list-workspaces" },
+  });
+  assert.equal(reference.schemas.rows.length, Object.keys(swagger.definitions).length);
+});

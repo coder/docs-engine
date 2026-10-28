@@ -28,7 +28,14 @@ export interface OpenApiReference {
   operations: Record<string, OpenApiOperationRef>;
   anchors: Record<string, Record<string, string>>;
   landing: OpenApiLanding;
+  schemas: OpenApiSchemas;
   warnings: string[];
+}
+
+/** The schemas page: its route, and each schema with the operation page that shows it most directly. */
+export interface OpenApiSchemas {
+  route: string;
+  rows: { name: string; operation?: { title: string; route: string } }[];
 }
 
 /** An operation's card on the landing page. */
@@ -284,6 +291,7 @@ export async function applyOpenApiReference(
   const schemaTargets = new Map<string, Op>();
   const schemaSlugger = new GithubSlugger();
   const schemaAnchors: Record<string, string> = {};
+  const schemaList: { name: string; op?: Op }[] = [];
   for (const name of Object.keys(schemas)) {
     let best: Op | undefined;
     let bestDepth = Number.POSITIVE_INFINITY;
@@ -295,6 +303,7 @@ export async function applyOpenApiReference(
       }
     }
     const anchor = schemaSlugger.slug(name);
+    schemaList.push(best ? { name, op: best } : { name });
     if (best) {
       schemaTargets.set(anchor, best);
       schemaRows.push(
@@ -390,6 +399,12 @@ export async function applyOpenApiReference(
       operations,
       anchors,
       landing: { route: routeOf(landingFile), setupId: landing.setupId, sections },
+      schemas: {
+        route: routeOf(schemasFile),
+        rows: schemaList.map(({ name, op }) =>
+          op ? { name, operation: { title: op.summary, route: routeOf(op.file) } } : { name },
+        ),
+      },
       warnings,
     },
   };

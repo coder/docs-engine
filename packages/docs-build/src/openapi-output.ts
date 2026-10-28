@@ -51,6 +51,7 @@ export async function withOpenApiReference(
       operations: reference.operations,
       anchors: reference.anchors,
       landing: reference.landing,
+      schemas: reference.schemas,
     }),
   );
   logger.log(

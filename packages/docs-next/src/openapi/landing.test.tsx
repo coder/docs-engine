@@ -94,6 +94,7 @@ test("the landing route gets the cards after its body and their headings in its 
     document: {},
     operations: {},
     anchors: {},
+    schemas: { route: "reference/api/schemas", rows: [] },
     landing,
   }));
   const result = await renderBody({ versionId: undefined, slugs: ["reference", "api"], hrefFor });

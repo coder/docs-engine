@@ -21,4 +21,5 @@ export type {
   ApplyOpenApiReferenceOptions,
   OpenApiOperationRef,
   OpenApiReference,
+  OpenApiSchemas,
 } from "./openapi-reference.js";

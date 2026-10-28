@@ -799,3 +799,48 @@ samp {
   outline: 2px solid var(--color-fd-ring);
   outline-offset: 2px;
 }
+
+.coder-schema-filter {
+  display: grid;
+  gap: 0.375rem;
+  margin-block: 1.5rem 1rem;
+}
+
+.coder-schema-filter label {
+  font-weight: 500;
+}
+
+.coder-schema-filter input {
+  min-height: 2.5rem;
+  max-width: 28rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--docs-control-border);
+  border-radius: 0.5rem;
+  background-color: var(--color-fd-background);
+  color: var(--color-fd-foreground);
+}
+
+.coder-schema-filter p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+.coder-schema-group > summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.coder-schema-group > table {
+  margin-top: 0.25rem;
+}
+
+@media (pointer: coarse) {
+  .coder-schema-filter input,
+  .coder-schema-group > summary {
+    min-height: 2.75rem;
+  }
+}

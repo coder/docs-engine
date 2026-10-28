@@ -83,6 +83,14 @@
     }
   },
   "definitions": {
+    "Response": {
+      "type": "object",
+      "properties": { "message": { "type": "string" } }
+    },
+    "agentsdk.Manifest": {
+      "type": "object",
+      "properties": { "agent_id": { "type": "string" } }
+    },
     "codersdk.CreateUserRequest": {
       "type": "object",
       "required": ["email", "username"],
