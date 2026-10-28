@@ -6,10 +6,8 @@ import type { SortedResult } from "fumadocs-core/search";
 /** Tokens per embedded section: the title and heading lead, so truncation drops only the tail. */
 export const MAX_TOKENS = 256;
 
-/** Pages the vector search returns, best first. */
-const VECTOR_CANDIDATES = 30;
-/** Highlighted matches kept under each keyword page. */
-const KEYWORD_MATCHES = 2;
+const VECTOR_SECTION_CANDIDATES = 30;
+const VECTOR_PAGE_CANDIDATES = 30;
 /** Reciprocal rank fusion constant and the vector side's share. */
 const RRF_K = 60;
 const VECTOR_WEIGHT = 0.75;
@@ -53,6 +51,35 @@ export interface EmbeddingModel {
   vocab: Map<string, number>;
   table: Int8Array;
   dims: number;
+}
+
+/** Downweight tokens found across many pages, using the same weighted table for sections and queries. */
+export function createCorpusEmbeddingModel(
+  sections: (SemanticSection & { text: string })[],
+  model: EmbeddingModel,
+): EmbeddingModel {
+  const pages = new Map<number, Set<number>>();
+  for (const section of sections) {
+    let tokens = pages.get(section.page);
+    if (!tokens) {
+      tokens = new Set();
+      pages.set(section.page, tokens);
+    }
+    for (const token of tokenize(section.text, model.vocab)) tokens.add(token);
+  }
+  if (pages.size === 0) return model;
+  const frequencies = new Uint32Array(model.vocab.size);
+  for (const tokens of pages.values()) {
+    for (const token of tokens) frequencies[token] = (frequencies[token] ?? 0) + 1;
+  }
+  const weights = Float32Array.from(frequencies, (count) => Math.log(1 + pages.size / (1 + count)));
+  const table = quantize(
+    Float32Array.from(
+      model.table,
+      (value, i) => value * (weights[Math.floor(i / model.dims)] ?? 1),
+    ),
+  );
+  return { ...model, table };
 }
 
 export function createEmbeddingModel(
@@ -222,7 +249,7 @@ export interface SemanticIndex {
   vectors: Int8Array;
 }
 
-/** The best-scoring section of each page, best pages first, from the given product's pages only when one is named. */
+/** The strongest sections plus each top page's best match, so long pages cannot crowd out other pages; only the given product's pages when one is named. */
 export function vectorSearch(
   query: string,
   index: SemanticIndex,
@@ -230,7 +257,7 @@ export function vectorSearch(
 ): SemanticSection[] {
   const { meta, model, vectors } = index;
   const q = embed(query, model);
-  const best = new Map<number, { section: SemanticSection; score: number }>();
+  const candidates: { section: SemanticSection; score: number }[] = [];
   const inProduct = meta.pages.map(
     (page) => product === undefined || productForUrl(page.url).id === product,
   );
@@ -239,75 +266,125 @@ export function vectorSearch(
     let score = 0;
     for (let d = 0; d < model.dims; d++)
       score += (q[d] ?? 0) * (vectors[row * model.dims + d] ?? 0);
-    const previous = best.get(section.page);
-    if (score > 0 && (!previous || previous.score < score))
-      best.set(section.page, { section, score });
+    if (score > 0) candidates.push({ section, score });
   });
-  return [...best.values()]
+  const pages = new Set<number>();
+  return candidates
     .sort((a, b) => b.score - a.score)
-    .slice(0, VECTOR_CANDIDATES)
+    .filter(({ section }, rank) => {
+      const firstOnPage = !pages.has(section.page) && pages.size < VECTOR_PAGE_CANDIDATES;
+      if (firstOnPage) pages.add(section.page);
+      return firstOnPage || rank < VECTOR_SECTION_CANDIDATES;
+    })
     .map(({ section }) => section);
 }
 
 const pageKey = (url: string) => url.split("#")[0] ?? url;
 
-// Vector #1, then keyword #1 (an exact term the vectors miss), then weighted reciprocal rank over both.
+function exactResultMatch(query: string, item: SortedResult): number {
+  const normalize = (text: string) =>
+    text
+      .replace(/<\/?mark>/g, "")
+      .replace(/[`*]|\\(?=[\p{P}\p{S}])/gu, "")
+      .trim()
+      .toLowerCase();
+  return query.trim() && normalize(item.content) === normalize(query)
+    ? item.type === "text"
+      ? 1
+      : 2
+    : 0;
+}
+
+interface RankedMatch {
+  item: SortedResult;
+  exact: number;
+  score: number;
+}
+
+// Fuse section URLs; a page's best section sets its position, without promoting its siblings.
 export function fuseResults(
   query: string,
   keyword: SortedResult[],
   vector: SemanticSection[],
   pages: SemanticPage[],
 ): SortedResult[] {
-  const groups = new Map<string, SortedResult[]>();
-  let current: SortedResult[] | undefined;
+  if (vector.length === 0) return keyword;
+  const headers = new Map<string, SortedResult>();
+  const candidates = new Map<string, RankedMatch>();
+  const vectorWeight = hasExactMatch(query, keyword) ? EXACT_VECTOR_WEIGHT : VECTOR_WEIGHT;
   for (const item of keyword) {
-    if (item.type === "page") {
-      current = [item];
-      groups.set(pageKey(item.url), current);
-    } else if (current && current.length <= KEYWORD_MATCHES) {
-      current.push(item);
+    if (item.type === "page") headers.set(pageKey(item.url), item);
+    const exact = exactResultMatch(query, item);
+    const match = candidates.get(item.url);
+    if (!match) {
+      candidates.set(item.url, {
+        item,
+        exact,
+        score: (1 - vectorWeight) / (RRF_K + candidates.size + 1),
+      });
+    } else if (
+      exact > match.exact ||
+      (exact === match.exact && item.type === "heading" && match.item.type === "text")
+    ) {
+      match.item = item;
+      match.exact = exact;
     }
   }
-  const semantic = new Map<string, SortedResult[]>();
-  for (const section of vector) {
+  const seen = new Set<string>();
+  vector.forEach((section, rank) => {
     const page = pages[section.page];
-    if (!page) continue;
+    if (!page || seen.has(section.url)) return;
+    seen.add(section.url);
     const key = pageKey(page.url);
-    const [head, ...matches] = groups.get(key) ?? [];
-    const best: SortedResult[] =
-      section.heading && !matches.some((match) => match.url === section.url)
-        ? [
-            {
-              id: `semantic:${section.url}`,
-              type: "heading",
-              url: section.url,
-              content: section.heading,
-            },
-          ]
-        : [];
-    semantic.set(key, [
-      head ?? {
+    let head = headers.get(key);
+    if (!head) {
+      head = {
         id: `semantic:${key}`,
         type: "page",
         url: page.url,
         content: page.title,
         breadcrumbs: page.breadcrumbs,
-      },
-      ...best,
-      ...matches,
-    ]);
+      };
+      headers.set(key, head);
+    }
+    let match = candidates.get(section.url);
+    if (!match) {
+      const item: SortedResult = section.heading
+        ? {
+            id: `semantic:${section.url}`,
+            type: "heading",
+            url: section.url,
+            content: section.heading,
+          }
+        : head;
+      match = { item, exact: exactResultMatch(query, item), score: 0 };
+      candidates.set(section.url, match);
+    }
+    match.score += vectorWeight / (RRF_K + rank + 1);
+  });
+  const ranked = [...candidates.values()].sort((a, b) => b.exact - a.exact || b.score - a.score);
+  const groups = new Map<string, SortedResult[]>();
+  for (const { item } of ranked) {
+    const key = pageKey(item.url);
+    const head = headers.get(key);
+    if (!head) continue;
+    let group = groups.get(key);
+    if (!group) {
+      group = [head];
+      groups.set(key, group);
+    }
+    if (item.type !== "page") group.push(item);
   }
-  const scores = new Map<string, number>();
-  const score = (keys: Iterable<string>, weight: number) =>
-    [...keys].forEach((key, rank) => {
-      scores.set(key, (scores.get(key) ?? 0) + weight / (RRF_K + rank + 1));
-    });
-  const vectorWeight = hasExactMatch(query, keyword) ? EXACT_VECTOR_WEIGHT : VECTOR_WEIGHT;
-  score(semantic.keys(), vectorWeight);
-  score(groups.keys(), 1 - vectorWeight);
-  const [first] = semantic.keys();
-  const [topKeyword] = groups.keys();
-  const ranked = [...scores.keys()].sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0));
-  const order = new Set([first, topKeyword, ...ranked]);
-  return [...order].flatMap((key) => (key ? (semantic.get(key) ?? groups.get(key) ?? []) : []));
+  const exactPages = ranked.filter((match) => match.exact).map(({ item }) => pageKey(item.url));
+  const firstVector = vector
+    .map((section) => pages[section.page])
+    .find((page) => page !== undefined);
+  const firstKeyword = keyword.find((item) => item.type === "page");
+  const order = new Set([
+    ...exactPages,
+    firstVector && pageKey(firstVector.url),
+    firstKeyword && pageKey(firstKeyword.url),
+    ...groups.keys(),
+  ]);
+  return [...order].flatMap((key) => (key ? (groups.get(key) ?? []) : []));
 }

@@ -4,6 +4,7 @@ import type { SortedResult } from "fumadocs-core/search";
 import golden from "./semantic-search.golden.json" with { type: "json" };
 import {
   createEmbeddingModel,
+  createCorpusEmbeddingModel,
   embed,
   embedSections,
   fuseResults,
@@ -124,7 +125,7 @@ test("sectionsFromExport groups records per heading, leads with title and headin
   assert.throws(() => sectionsFromExport({ type: "simple" }), /advanced static search export/);
 });
 
-test("vectorSearch returns each page's best section, best pages first", () => {
+test("vectorSearch ranks matching sections, including multiple sections from the same page", () => {
   const table = new Int8Array(VOCAB.length * 2);
   table.set([100, 0], 3 * 2);
   table.set([0, 100], 4 * 2);
@@ -144,16 +145,18 @@ test("vectorSearch returns each page's best section, best pages first", () => {
       { page: 0, url: "/a" },
       { page: 0, url: "/a#daemon", heading: "Daemon" },
       { page: 1, url: "/b" },
+      { page: 0, url: "/a#agent", heading: "Agent" },
     ],
   };
-  const vectors = Int8Array.from([127, 0, 10, 120, 90, 90]);
+  const vectors = Int8Array.from([127, 0, 10, 120, 90, 90, 100, 70]);
   assert.deepEqual(
     vectorSearch("daemon", { meta, model, vectors }).map((section) => section.url),
-    ["/a#daemon", "/b"],
+    ["/a#daemon", "/b", "/a#agent"],
   );
+  assert.deepEqual(vectorSearch("unknown", { meta, model, vectors }), []);
 });
 
-test("fuseResults leads with the top vector page then the top keyword page, orders the rest by weighted reciprocal rank, links each page row to the page with its best section below, keeps two keyword hits per page, and appends keyword-only pages", () => {
+test("fuseResults keeps the leading search sources and distinct keyword matches with their highlights", () => {
   const keyword: SortedResult[] = [
     { id: "/k", type: "page", url: "/k", content: "Keyword only" },
     { id: "k1", type: "text", url: "/k#x", content: "match" },
@@ -184,28 +187,136 @@ test("fuseResults leads with the top vector page then the top keyword page, orde
       ["page", "/k", "Keyword only"],
       ["text", "/k#x", "match"],
       ["text", "/k#y", "match 2"],
+      ["text", "/k#z", "match 3"],
+      ["page", "/mid", "Vector second"],
       ["page", "/both", "Both"],
       ["heading", "/both#y", "Why"],
-      ["page", "/mid", "Vector second"],
       ["page", "/kw2", "Keyword second"],
     ],
   );
 });
 
-test("hasExactMatch finds the whole query in a keyword hit, ignoring case", () => {
+test("vectorSearch can return all 30 strongest sections from one page", () => {
+  const model = createEmbeddingModel(["agent"], Int8Array.from([127]), 1);
+  const sections = Array.from({ length: 34 }, (_, i) => ({
+    page: 0,
+    url: `/agents#section-${i}`,
+    heading: `Section ${i}`,
+  }));
+  const meta = {
+    format: 1 as const,
+    model: "test",
+    dims: 1,
+    tokens: "",
+    vectors: "",
+    vocab: ["agent"],
+    pages: [{ url: "/agents", title: "Agents" }],
+    sections,
+  };
+  assert.deepEqual(
+    vectorSearch("agent", { meta, model, vectors: Int8Array.from(sections, (_, i) => i - 1) }),
+    sections.slice(4).reverse(),
+  );
+});
+
+test("vectorSearch keeps page coverage when one long page has many strong section matches", () => {
+  const model = createEmbeddingModel(["agent"], Int8Array.from([127]), 1);
+  const pages = Array.from({ length: 31 }, (_, i) => ({ url: `/page-${i}`, title: `Page ${i}` }));
+  const sections = [
+    ...Array.from({ length: 32 }, (_, i) => ({ page: 0, url: `/page-0#section-${i}` })),
+    ...pages.slice(1).map((page, i) => ({ page: i + 1, url: page.url })),
+  ];
+  const meta = {
+    format: 1 as const,
+    model: "test",
+    dims: 1,
+    tokens: "",
+    vectors: "",
+    vocab: ["agent"],
+    pages,
+    sections,
+  };
+  const result = vectorSearch("agent", {
+    meta,
+    model,
+    vectors: Int8Array.from(sections, (_, i) => 127 - i),
+  });
+  assert.deepEqual(result.slice(0, 30), sections.slice(0, 30));
+  assert.deepEqual(
+    [...new Set(result.map((section) => section.page))],
+    pages.slice(0, 30).map((_, i) => i),
+  );
+  assert.equal(result.length, 59);
+});
+
+test("fuseResults groups all semantic sections and deduplicates only overlapping section URLs", () => {
+  const url = "/beta-docs/@v2.38.1/admin/networking/port-forwarding";
+  const keyword: SortedResult[] = [
+    { id: url, type: "page", url, content: "<mark>Port</mark> forwarding" },
+    { id: "ssh", type: "heading", url: `${url}#ssh`, content: "<mark>SSH</mark>" },
+    {
+      id: "protocol",
+      type: "heading",
+      url: `${url}#configure-port-protocol`,
+      content: "Configure <mark>port</mark> protocol",
+    },
+    {
+      id: "sharing",
+      type: "heading",
+      url: `${url}#configure-maximum-port-sharing-level`,
+      content: "Configure maximum <mark>port</mark> sharing level",
+    },
+  ];
+  const pages = [
+    { url, title: "Port forwarding" },
+    { url: "/other", title: "Other" },
+  ];
+  const vector = [
+    {
+      page: 0,
+      url: `${url}#the-coder-port-forward-command`,
+      heading: "The coder port-forward command",
+    },
+    { page: 1, url: "/other#ssh", heading: "SSH" },
+    { page: 0, url: `${url}#ssh`, heading: "SSH" },
+    { page: 0, url: `${url}#dashboard`, heading: "Dashboard" },
+    { page: 0, url: `${url}#dashboard`, heading: "Dashboard" },
+    { page: 0, url },
+  ];
+  const result = fuseResults("port forwarding", keyword, vector, pages);
+  assert.deepEqual(
+    result.map((item) => item.url),
+    [
+      url,
+      `${url}#ssh`,
+      `${url}#configure-port-protocol`,
+      `${url}#configure-maximum-port-sharing-level`,
+      `${url}#the-coder-port-forward-command`,
+      `${url}#dashboard`,
+      "/other",
+      "/other#ssh",
+    ],
+  );
+  assert.deepEqual(
+    result.filter((item) => keyword.some((hit) => hit.id === item.id)),
+    keyword,
+  );
+});
+
+test("hasExactMatch finds the whole query in a keyword hit, ignoring case and highlights", () => {
   const keyword: SortedResult[] = [
     { id: "/a", type: "page", url: "/a", content: "Networking" },
     {
       id: "a1",
       type: "text",
       url: "/a#x",
-      content: "Set --wildcard-access-url first",
+      content: "Set <mark>--wildcard-access-url</mark> first",
     },
     {
       id: "a2",
       type: "text",
       url: "/a#y",
-      content: "Port forwarding works",
+      content: "<mark>Port</mark> <mark>forwarding</mark> works",
     },
   ];
   for (const query of ["--wildcard-access-url", "port forwarding", " Port Forwarding "])
@@ -223,14 +334,146 @@ test("fuseResults ranks every keyword hit for an exact match above a full list o
       id: `${url}#flag`,
       type: "text",
       url: `${url}#flag`,
-      content: "--wildcard-access-url",
+      content: "<mark>--wildcard-access-url</mark>",
     },
   ]);
   const order = (query: string) =>
     fuseResults(query, keyword, vector, pages)
       .filter((item) => item.type === "page")
       .map((item) => item.url);
-  assert.deepEqual(order("--wildcard-access-url").slice(0, 5), ["/v0", "/k1", "/k2", "/k3", "/v1"]);
+  assert.deepEqual(order("--wildcard-access-url").slice(0, 5), ["/k1", "/k2", "/k3", "/v0", "/v1"]);
   // No hit quotes the query, so the vectors keep the lead: keyword #2 and #3 follow the vector list.
   assert.deepEqual(order("wildcard access url").slice(0, 3), ["/v0", "/k1", "/v1"]);
+});
+
+test("exact section matches precede a semantic page and its weaker sibling headings", () => {
+  const lifecycle = "/user-guides/workspace-lifecycle";
+  const cli = "/reference/cli";
+  const keyword: SortedResult[] = [
+    { id: cli, type: "page", url: cli, content: "Command Line" },
+    { id: "create", type: "text", url: `${cli}#subcommands`, content: "Create a workspace" },
+    {
+      id: "delete",
+      type: "text",
+      url: `${cli}#subcommands`,
+      content: "<mark>Delete</mark> <mark>a</mark> <mark>workspace</mark>",
+    },
+  ];
+  const vector = [
+    { page: 0, url: `${lifecycle}#delete-workspaces`, heading: "Delete workspaces" },
+    { page: 0, url: `${lifecycle}#next-steps`, heading: "Next steps" },
+  ];
+  const result = fuseResults("delete a workspace", keyword, vector, [
+    { url: lifecycle, title: "Workspace lifecycle" },
+  ]);
+  assert.deepEqual(result.slice(0, 2), [keyword[0], keyword[2]]);
+  assert.equal(result.filter((item) => item.url === `${cli}#subcommands`).length, 1);
+  assert.deepEqual(
+    result.slice(3).map((item) => item.url),
+    vector.map((item) => item.url),
+  );
+});
+
+test("section evidence is fused by anchor, without boosting a different section on that page", () => {
+  const keyword: SortedResult[] = [
+    { id: "/a", type: "page", url: "/a", content: "A" },
+    { id: "a1", type: "heading", url: "/a#keyword", content: "Keyword" },
+    { id: "a2", type: "heading", url: "/a#both", content: "Both" },
+    { id: "a3", type: "heading", url: "/a#last", content: "Last" },
+  ];
+  const vector = [
+    { page: 0, url: "/a#semantic", heading: "Semantic" },
+    { page: 0, url: "/a#both", heading: "Both" },
+  ];
+  const result = fuseResults("related concept", keyword, vector, [{ url: "/a", title: "A" }]);
+  assert.deepEqual(
+    result.map((item) => item.url),
+    ["/a", "/a#both", "/a#semantic", "/a#keyword", "/a#last"],
+  );
+});
+
+test("an exact page title precedes a loosely related semantic page even when it has child matches", () => {
+  const keyword: SortedResult[] = [
+    { id: "/stun", type: "page", url: "/stun", content: "<mark>STUN</mark>" },
+    { id: "stun1", type: "heading", url: "/stun#overview", content: "Overview" },
+  ];
+  const result = fuseResults(
+    "STUN",
+    keyword,
+    [{ page: 0, url: "/networking" }],
+    [{ url: "/networking", title: "Networking" }],
+  );
+  assert.equal(result[0]?.url, "/stun");
+});
+
+test("an exact escaped CLI heading precedes an exact snippet and the leading semantic page", () => {
+  const keyword: SortedResult[] = [
+    { id: "/guide", type: "page", url: "/guide", content: "Guide" },
+    {
+      id: "guide1",
+      type: "text",
+      url: "/guide#flag",
+      content: "<mark>--wildcard-access-url</mark>",
+    },
+  ];
+  const result = fuseResults(
+    "--wildcard-access-url",
+    keyword,
+    [
+      { page: 0, url: "/networking" },
+      { page: 1, url: "/cli#flag", heading: "`\\--wildcard-access-url`" },
+    ],
+    [
+      { url: "/networking", title: "Networking" },
+      { url: "/cli", title: "CLI" },
+    ],
+  );
+  assert.deepEqual(
+    result.filter((item) => item.type === "page").map((item) => item.url),
+    ["/cli", "/guide", "/networking"],
+  );
+});
+
+test("corpus weights let a rare query term distinguish pages sharing a common topic", () => {
+  const vocab = ["login", "expires", "logout"];
+  const model = createEmbeddingModel(vocab, Int8Array.from([100, 0, 0, 50, 30, 30]), 2);
+  const sections = [
+    ...Array.from({ length: 10 }, (_, page) => ({ page, url: `/page-${page}`, text: "login" })),
+    { page: 9, url: "/page-9#expiration", heading: "Expiration", text: "expires" },
+  ];
+  const meta = {
+    format: 1 as const,
+    model: "test",
+    dims: 2,
+    tokens: "",
+    vectors: "",
+    vocab,
+    pages: sections.slice(0, 10).map((s) => ({ url: s.url, title: "Login" })),
+    sections,
+  };
+  const weighted = createCorpusEmbeddingModel(sections, model);
+  const results = vectorSearch("login expires", {
+    meta,
+    model: weighted,
+    vectors: quantize(embedSections(sections, weighted)),
+  });
+  assert.equal(results[0]?.url, "/page-9#expiration");
+  assert.deepEqual([...model.table], [100, 0, 0, 50, 30, 30]);
+  assert.ok(embed("logout", weighted).some((value) => value !== 0));
+});
+
+test("corpus weights count each token once per page regardless of repetitions or section count", () => {
+  const model = createEmbeddingModel(["login", "expires"], Int8Array.from([100, 0, 0, 50]), 2);
+  const sections = [
+    { page: 0, url: "/a", text: "login expires" },
+    { page: 1, url: "/b", text: "login" },
+  ];
+  assert.deepEqual(
+    createCorpusEmbeddingModel(sections, model).table,
+    createCorpusEmbeddingModel(
+      [...sections, { page: 0, url: "/a#extra", text: "login login expires expires" }],
+      model,
+    ).table,
+  );
+  assert.deepEqual(createCorpusEmbeddingModel([], model), model);
 });

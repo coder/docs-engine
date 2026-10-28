@@ -111,8 +111,20 @@ On the public site each build pass indexes only its own version and the stitch k
 
 With `DOCS_SEMANTIC_SEARCH=1`, `apps/docs/scripts/semantic-index.mjs` runs after the stitch (and after `next build` in `apps/offlinedocs`) and embeds each section of that `api/search` file with the Model2Vec static model `minishlab/potion-base-8M` (MIT), vendored as an int8 table in `apps/docs/semantic-model/`, so no build downloads a model.
 It writes `api/search-semantic/meta.json` (vocabulary, pages, sections) and two content-hashed int8 tables under `_next/static/semantic-search/`, so they share the immutable caching and asset prefix of the other build assets.
-With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from the keyword index at once and fuses in vector results once the semantic index has loaded: vector #1 first, keyword #1 second, then weighted reciprocal rank over both lists.
-Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75 so the keyword hits for an exact term such as a CLI flag or error message come before the vector-only pages.
+The build weights each token by `log(1 + pageCount / (1 + pagesContainingToken))`, counting occurrences once per page so long pages do not distort the frequencies.
+This reduces the influence of corpus-wide terms such as "workspace" while retaining distinguishing terms such as "expires".
+Both section vectors and browser query embeddings use the resulting weighted token table; the vendored model and table dimensions remain unchanged.
+With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from the keyword index at once and fuses in vector results once the semantic index has loaded.
+Hybrid keyword retrieval requires all informative query words (`threshold: 0`), omitting common English function words while preserving flags and identifiers.
+The original query still drives semantic embedding and exact-match promotion.
+Weighted reciprocal rank combines matches by full section URL, so evidence for one anchor never boosts a different section on the same page.
+Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75.
+Whole-result exact matches lead (titles and headings before text snippets), followed by the best vector page, the best keyword page, and the remaining pages ordered by their strongest section.
+Exact comparison ignores case, highlights, and Markdown emphasis or escapes; partial text matches retain their normal fused rank.
+Vector candidates include the 30 strongest sections and the best section from each of the 30 strongest pages, so multiple sections can match without long pages crowding out other pages.
+Fusion groups sections under their parent pages, keeps the strongest keyword representative and its highlights for each full URL, and avoids duplicate semantic headings.
+The dialog initially shows two matches per page, with the remaining matches available through a keyboard-accessible expansion action that keeps the dialog open.
+Changing the query collapses the groups again.
 Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
 
 The generated REST API reference (pages under `reference/api/`, not its index page) is indexed by what names an endpoint or schema: the page title and description, the H2 headings (`Get workspace metadata by ID`, `codersdk.Workspace`), any text directly under an H2, and each endpoint's `` `METHOD /path` `` line, moved up to its H2.
