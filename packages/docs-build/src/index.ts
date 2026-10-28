@@ -11,6 +11,7 @@ export {
 } from "./reserved-routes.js";
 export { applyOpenApiReference, convertSwagger, tagSlug } from "./openapi-reference.js";
 export {
+  OPENAPI_MIN_LINE,
   clearOpenApi,
   openApiDataDir,
   rendersOpenApi,

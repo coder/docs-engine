@@ -4,6 +4,7 @@ import { fixtureItems, withLayout } from "./test-fixtures.js";
 import { parseManifestItems } from "./items.js";
 import {
   CANONICAL_LAYOUT,
+  isLineAtLeast,
   isVersionShapedSegment,
   oldFormsServed,
   parseVersionSegment,
@@ -144,4 +145,18 @@ test("a segment that only resembles a version parses to null", () => {
   ]) {
     assert.equal(parseVersionSegment(segment, manifest), null, JSON.stringify(segment));
   }
+});
+
+test("isLineAtLeast compares a line or tag's minor line with a floor line, and main is newest", () => {
+  assert.equal(isLineAtLeast("2.24", "2.24"), true);
+  assert.equal(isLineAtLeast("2.38", "2.24"), true);
+  assert.equal(isLineAtLeast("2.39", "2.24"), true);
+  assert.equal(isLineAtLeast("2.24.3", "2.24"), true);
+  assert.equal(isLineAtLeast("2.23", "2.24"), false);
+  assert.equal(isLineAtLeast("2.23.9", "2.24"), false);
+  assert.equal(isLineAtLeast("2.9", "2.24"), false, "minors compare as numbers, not text");
+  assert.equal(isLineAtLeast("3.0", "2.24"), true);
+  assert.equal(isLineAtLeast("main", "2.24"), true);
+  assert.throws(() => isLineAtLeast("2.24", "main"), /not a line id/);
+  assert.throws(() => isLineAtLeast("v2.24", "2.24"), /not a version id/);
 });

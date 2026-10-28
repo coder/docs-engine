@@ -1,19 +1,24 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { DocSource } from "@coder/docs-config";
+import { isLineAtLeast } from "@coder/docs-manifest/version-segment";
 import { applyOpenApiReference } from "./openapi-reference.js";
 
 /** Where a sync leaves each version's REST API reference data, which the page renderer reads. */
 export const openApiDataDir = (appDir: string): string =>
   path.join(appDir, ".generated", "openapi");
 
-/** Which versions render the generated reference: the mainline only, unless DOCS_OPENAPI_VERSIONS=all. */
+/** The oldest line whose Swagger document converts cleanly; older lines repeat operation ids. */
+export const OPENAPI_MIN_LINE = "2.24";
+
+/** Whether a version renders the generated reference: main and every line or tag from `minLine`, unless DOCS_OPENAPI=0. */
 export function rendersOpenApi(
-  version: { latest?: boolean },
+  version: { id: string },
   env: Record<string, string | undefined> = process.env,
+  minLine: string = OPENAPI_MIN_LINE,
 ): boolean {
   if (env.DOCS_OPENAPI === "0") return false;
-  return env.DOCS_OPENAPI_VERSIONS === "all" || version.latest === true;
+  return isLineAtLeast(version.id, minLine);
 }
 
 export async function clearOpenApi(appDir: string): Promise<void> {

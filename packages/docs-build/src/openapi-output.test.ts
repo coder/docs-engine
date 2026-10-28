@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import type { DocSource } from "@coder/docs-config";
 import {
+  OPENAPI_MIN_LINE,
   clearOpenApi,
   openApiDataDir,
   rendersOpenApi,
@@ -44,11 +45,21 @@ const source: DocSource = {
 
 const quiet = { log() {}, warn() {} };
 
-test("only the mainline renders the reference, unless every version is asked for or it is off", () => {
-  assert.equal(rendersOpenApi({ id: "2.38", latest: true }, {}), true);
-  assert.equal(rendersOpenApi({ id: "2.37" }, {}), false);
-  assert.equal(rendersOpenApi({ id: "2.37" }, { DOCS_OPENAPI_VERSIONS: "all" }), true);
-  assert.equal(rendersOpenApi({ id: "2.38", latest: true }, { DOCS_OPENAPI: "0" }), false);
+test(`main and every line or tag from ${OPENAPI_MIN_LINE} render the reference; older ones keep Markdown`, () => {
+  assert.equal(OPENAPI_MIN_LINE, "2.24");
+  for (const id of ["main", "2.38", "2.24", "2.24.1", "2.39"])
+    assert.equal(rendersOpenApi({ id }, {}), true, id);
+  for (const id of ["2.23", "2.23.9", "2.9"]) assert.equal(rendersOpenApi({ id }, {}), false, id);
+});
+
+test("DOCS_OPENAPI=0 keeps Markdown for every version", () => {
+  for (const id of ["main", "2.38"])
+    assert.equal(rendersOpenApi({ id }, { DOCS_OPENAPI: "0" }), false);
+});
+
+test("a corpus with its own versions, such as the fixture, can set its own floor line", () => {
+  assert.equal(rendersOpenApi({ id: "0.2" }, {}, "0.2"), true);
+  assert.equal(rendersOpenApi({ id: "0.1" }, {}, "0.2"), false);
 });
 
 test("the version's reference data is written where the page renderer reads it", async () => {

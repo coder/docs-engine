@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   clearOpenApi,
+  rendersOpenApi,
   syncDocSource,
   withOpenApiReference,
   writeReleaseSchedule,
@@ -64,7 +65,7 @@ if (process.env.DOCS_ROOT) {
 
 await clearOpenApi(appDir);
 let source = await provider.loadVersion(version);
-if (process.env.DOCS_ROOT || process.env.DOCS_REPO) {
+if ((process.env.DOCS_ROOT || process.env.DOCS_REPO) && rendersOpenApi(version)) {
   const swagger = process.env.DOCS_ROOT
     ? await swaggerFromTree(process.env.DOCS_ROOT)
     : await swaggerFromClone(path.join(appDir, ".cache", "docs-clone"), version.ref);

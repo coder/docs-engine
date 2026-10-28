@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
+  OPENAPI_MIN_LINE,
   clearOpenApi,
   rendersOpenApi,
   syncDocSource,
@@ -47,6 +48,7 @@ import { readVersionRedirects } from "./version-redirects.mjs";
 const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const cacheDir = path.join(appDir, ".cache", "docs-clone");
+const FIXTURE_OPENAPI_MIN_LINE = "0.2";
 
 async function git(cwd, args, env) {
   await execFileAsync("git", args, { cwd, ...(env ? { env: { ...process.env, ...env } } : {}) });
@@ -114,6 +116,9 @@ if (single) {
   );
   provider = createGitRefsProvider({ repo, versions, cacheDir, lastModified: true });
 }
+// The fixture's 0.2 renders the generated reference and its 0.1 keeps Markdown, as 2.24 and 2.23 do.
+const usesFixture = !single && !process.env.DOCS_REPO;
+const openApiMinLine = usesFixture ? FIXTURE_OPENAPI_MIN_LINE : OPENAPI_MIN_LINE;
 
 // Start from an empty content/ so switching between the fixture and a real
 // corpus never leaves a stale version directory behind. Clear the slug
@@ -138,7 +143,7 @@ for (const version of latestLastSyncOrder(versions)) {
   let result;
   try {
     let source = await provider.loadVersion(version);
-    if (rendersOpenApi(version)) {
+    if (rendersOpenApi(version, process.env, openApiMinLine)) {
       const swagger = single
         ? await swaggerFromTree(process.env.DOCS_ROOT)
         : await swaggerFromClone(cacheDir, version.ref);

@@ -317,6 +317,9 @@ importers:
       '@coder/docs-config':
         specifier: workspace:*
         version: link:../docs-config
+      '@coder/docs-manifest':
+        specifier: workspace:*
+        version: link:../docs-manifest
       '@coder/docs-transforms':
         specifier: workspace:*
         version: link:../docs-transforms

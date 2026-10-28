@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@coder/docs-config": "workspace:*",
+    "@coder/docs-manifest": "workspace:*",
     "@coder/docs-transforms": "workspace:*",
     "@fumari/image-size": "0.1.1",
     "github-slugger": "2.0.0",
