@@ -184,7 +184,7 @@ export function curlSample(request: ExampleRequest): string {
       lines.push(`-F ${shellDoubleQuoted(`${name}=${placeholder(name)}`)}`);
   }
   if (body?.kind === "binary")
-    lines.push(`--data-binary ${shellDoubleQuoted(`@${placeholder("file")}`)}`);
+    lines.push(`--data-binary ${shellDoubleQuoted("@".concat(placeholder("file")))}`);
   return lines.join(" \\\n  ");
 }
 
