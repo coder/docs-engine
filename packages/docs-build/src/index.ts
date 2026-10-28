@@ -9,3 +9,9 @@ export {
   reservedAssetReason,
   reservedRouteReason,
 } from "./reserved-routes.js";
+export { applyOpenApiReference, convertSwagger, tagSlug } from "./openapi-reference.js";
+export type {
+  ApplyOpenApiReferenceOptions,
+  OpenApiOperationRef,
+  OpenApiReference,
+} from "./openapi-reference.js";

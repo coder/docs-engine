@@ -1,7 +1,8 @@
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import { analyticsEnabled, stripCodeTitle } from "@coder/docs-config";
-import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
+import { DocsShell, resolveSlug, versionBaseUrl, versionSwitcherOptions } from "@coder/docs-next";
+import { collapseFoldersUnder } from "@coder/docs-next/openapi";
 import { BetaBanner, CookiePreferencesButton, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import {
@@ -72,9 +73,16 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
   // two share one fetch). Where there is no router, a preview or a raw
   // deployment URL, the fetch fails and the build-time options stand.
   const versionsUrl = `${basePath}/versions.json`;
+  // Operation pages are listed in the sidebar only while reading the API reference.
+  const inApiReference = resolved?.slug[0] === "reference" && resolved.slug[1] === "api";
+  const versionBase = resolved ? versionBaseUrl(resolved.version).replace(/\/$/, "") : "";
+  const tree = inApiReference
+    ? undefined
+    : collapseFoldersUnder(source.pageTree, `${versionBase}/reference/api/`);
   return (
     <DocsShell
       source={source}
+      tree={tree}
       sidebarBanner={
         <RuntimeVersionSwitcher
           options={options}

@@ -17,6 +17,12 @@ import { fileURLToPath } from "node:url";
 import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
 import { parseReleaseSchedule } from "@coder/docs-config";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
+import {
+  clearOpenApi,
+  swaggerFromClone,
+  swaggerFromTree,
+  withOpenApiReference,
+} from "../../docs/scripts/openapi-source.mjs";
 import { assertDeployHasCorpus, githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -52,7 +58,14 @@ if (process.env.DOCS_ROOT) {
   console.log("[sync] corpus: committed fixture (set DOCS_ROOT or DOCS_REPO for the real corpus)");
 }
 
-const source = await provider.loadVersion(version);
+await clearOpenApi(appDir);
+let source = await provider.loadVersion(version);
+if (process.env.DOCS_ROOT || process.env.DOCS_REPO) {
+  const swagger = process.env.DOCS_ROOT
+    ? await swaggerFromTree(process.env.DOCS_ROOT)
+    : await swaggerFromClone(path.join(appDir, ".cache", "docs-clone"), version.ref);
+  source = await withOpenApiReference(appDir, version, source, swagger);
+}
 const result = await syncDocSource(source, {
   contentDir: path.join(appDir, "content", "docs"),
   publicDir: path.join(appDir, "public"),

@@ -1,0 +1,39 @@
+"use client";
+
+import { createShikiFactory } from "fumadocs-core/highlight/shiki";
+import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/generators";
+import { curl } from "fumadocs-openapi/requests/generators/curl";
+import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
+
+// Only the grammars and themes an API page uses (JSON, the cURL sample, TypeScript definitions), on the JavaScript regex engine (no WASM, no eval).
+const shiki = createShikiFactory({
+  async init() {
+    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
+      import("shiki/core"),
+      import("shiki/engine/javascript"),
+    ]);
+    return createHighlighterCore({
+      engine: createJavaScriptRegexEngine(),
+      langs: [
+        import("shiki/langs/json.mjs"),
+        import("shiki/langs/shellscript.mjs"),
+        import("shiki/langs/typescript.mjs"),
+      ],
+      themes: [
+        import("shiki/themes/github-light-high-contrast.mjs"),
+        import("shiki/themes/github-dark-default.mjs"),
+      ],
+    });
+  },
+});
+
+const codeUsages = createCodeUsageGeneratorRegistry();
+codeUsages.add("curl", curl);
+
+/** One REST API operation, rendered by fumadocs-openapi from the document its page was given. */
+export const ApiPage = createOpenAPIPageBase({
+  shiki,
+  shikiOptions: { themes: { light: "github-light-high-contrast", dark: "github-dark-default" } },
+  codeUsages,
+  storageKeyPrefix: "coder-api-",
+});

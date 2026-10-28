@@ -31,6 +31,13 @@ import {
   releaseSchedulePath,
   slugManifestPath,
 } from "./sync-helpers.mjs";
+import {
+  clearOpenApi,
+  rendersOpenApi,
+  swaggerFromClone,
+  swaggerFromTree,
+  withOpenApiReference,
+} from "./openapi-source.mjs";
 import { readVersionRedirects } from "./version-redirects.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -61,6 +68,11 @@ async function ensureFixtureRepo() {
     await writeFile(
       path.join(repo, "docs", "README.md"),
       `# About\n\nFixture corpus at **${marker}**.\n\nRefer to [administration](./admin/index.md), and see the ![logo](./images/logo.svg).\n`,
+    );
+    await mkdir(path.join(repo, "coderd", "apidoc"), { recursive: true });
+    await cp(
+      path.join(appDir, "fixtures", "openapi", "swagger.json"),
+      path.join(repo, "coderd", "apidoc", "swagger.json"),
     );
     await git(repo, ["add", "-A"]);
     await git(repo, ["commit", "-m", `docs at ${marker}`, "--allow-empty"], {
@@ -108,6 +120,7 @@ await rm(slugManifestPath(appDir), { force: true });
 await rm(imageSizesPath(appDir), { force: true });
 await rm(lastModifiedPath(appDir), { force: true });
 await rm(releaseSchedulePath(appDir), { force: true });
+await clearOpenApi(appDir);
 
 // Latest syncs last: images share one unversioned public/, so the version
 // synced last wins path collisions, and that must be the pinned release.
@@ -120,7 +133,13 @@ for (const version of latestLastSyncOrder(versions)) {
   const { strict } = resolveVersionPipeline(version);
   let result;
   try {
-    const source = await provider.loadVersion(version);
+    let source = await provider.loadVersion(version);
+    if (rendersOpenApi(version)) {
+      const swagger = single
+        ? await swaggerFromTree(process.env.DOCS_ROOT)
+        : await swaggerFromClone(cacheDir, version.ref);
+      source = await withOpenApiReference(appDir, version, source, swagger);
+    }
     result = await syncDocSource(source, {
       contentDir: path.join(appDir, "content", version.id),
       publicDir: path.join(appDir, "public"),

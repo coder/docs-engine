@@ -178,7 +178,10 @@ jobs:
           repository: ${{ inputs.content_repository }}
           ref: ${{ inputs.content_ref }}
           path: content
-          sparse-checkout: docs
+          # coderd/apidoc holds the Swagger document the API reference is built from.
+          sparse-checkout: |
+            docs
+            coderd/apidoc
           sparse-checkout-cone-mode: true
           persist-credentials: false
 

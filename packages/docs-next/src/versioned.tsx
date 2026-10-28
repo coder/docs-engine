@@ -9,7 +9,8 @@ import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { pageNeighbours } from "./slim-tree.js";
-import type { DocsSource } from "./types.js";
+import { resolveBody } from "./render-body.js";
+import type { DocsSource, RenderBody } from "./types.js";
 import {
   resolveSlug,
   versionBaseUrl,
@@ -62,6 +63,8 @@ export interface VersionedDocsOptions {
   source: (versionId: string) => DocsSource | undefined;
   /** Render mode; defaults to `static`. */
   mode?: DocsRenderMode;
+  /** Replaces or extends a page's rendered body; refer to `RenderBody`. */
+  renderBody?: RenderBody;
 }
 
 /**
@@ -80,6 +83,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     pageActions,
     editLink,
     openGraph,
+    renderBody,
   } = options;
 
   function pick(slug: string[] | undefined) {
@@ -97,9 +101,22 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     if (!found) notFound();
 
     const MDX = found.page.data.body;
+    const { body, full } = await resolveBody(
+      renderBody,
+      found.source,
+      found.version.id,
+      found.page.slugs,
+      assetBasePath,
+      <MDX
+        components={getMDXComponents(
+          { a: createRelativeLink(found.source, found.page) },
+          { assetBasePath },
+        )}
+      />,
+    );
     return (
       <DocsArticle
-        page={found.page.data}
+        page={full ? { ...found.page.data, full } : found.page.data}
         markdownUrl={markdownTwinUrl(versionPrefix(found.version), found.page.slugs, assetBasePath)}
         pageActions={pageActions}
         versionBase={versionBaseUrl(found.version)}
@@ -107,12 +124,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
         editLink={editLink}
         neighbours={pageNeighbours(found.source.pageTree, found.page.url)}
       >
-        <MDX
-          components={getMDXComponents(
-            { a: createRelativeLink(found.source, found.page) },
-            { assetBasePath },
-          )}
-        />
+        {body}
       </DocsArticle>
     );
   }
