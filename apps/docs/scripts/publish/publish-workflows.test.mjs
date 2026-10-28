@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_MAX_DISPATCH } from "./reconcile.mjs";
+import { SCOPES } from "./republish-refs.mjs";
 
 const workflows = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -58,17 +59,45 @@ test("the reconciler's scheduled and manual caps match the script's default", ()
   );
 });
 
-test("engine republishes go to one republish-lines run that names the site and the refs", () => {
+test("the reconciler starts only publishes, never an engine republish", () => {
   const dispatches = [...reconcile.matchAll(/gh workflow run (\S+)/g)].map((m) => m[1]);
-  assert.deepEqual(dispatches, ["publish-version.yml", "republish-lines.yml"]);
-  assert.ok(
-    reconcile.includes(
-      'gh workflow run republish-lines.yml -R "$GITHUB_REPOSITORY" -f refs="$refs" -f site="$SITE"',
-    ),
-  );
-  assert.match(republish, /^ {6}refs:\n {8}description:/m);
-  assert.match(republish, /ONLY: \$\{\{ inputs\.refs \}\}/);
-  assert.match(republish, /node apps\/docs\/scripts\/publish\/republish-refs\.mjs/);
+  assert.deepEqual(dispatches, ["publish-version.yml"]);
+  assert.ok(!reconcile.includes("republish="));
+});
+
+test("the reconciler holds a missing tag until its release is published", () => {
+  assert.match(reconcile, /select\(\.draft == false and \.prerelease == false\) \| \.tag_name'/);
+  assert.match(reconcile, /--released "\$RUNNER_TEMP\/released\.txt"/);
+});
+
+const SCOPE =
+  "${{ github.event_name == 'push' && 'supported' || github.event_name == 'schedule' && 'unsupported' || inputs.scope }}";
+
+test("an engine push to main republishes the supported lines, the weekly schedule the rest", () => {
+  const push = republish.match(/^ {2}push:\n((?: {4}.*\n)+)/m);
+  assert.ok(push, "republish-lines.yml runs on push");
+  assert.match(push[1], /branches:\n {6}- main\n/);
+  for (const glob of ["packages/**", "apps/docs/**", "pnpm-lock.yaml", "package.json"])
+    assert.ok(push[1].includes(`- "${glob}"\n`), glob);
+  const crons = [...republish.matchAll(/cron: "([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(crons.length, 1);
+  assert.match(crons[0], /^\d+ \d+ \* \* [0-6]$/);
+  assert.ok(republish.includes(`  SCOPE: ${SCOPE}\n`));
+});
+
+test("the scope input offers exactly the scopes republish-refs.mjs knows, defaulting to all", () => {
+  const input = republish.match(/^ {6}scope:\n((?: {8}.*\n)+)/m);
+  assert.ok(input, "republish-lines.yml has a scope input");
+  const options = [...input[1].matchAll(/^ {10}- (\S+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(options.toSorted(), SCOPES.toSorted());
+  assert.match(input[1], /default: all\n/);
+});
+
+test("a burst of engine pushes leaves one republish running and the newest pending", () => {
+  const block = republish.match(/^concurrency:\n((?: {2}.*\n)+)/m);
+  assert.ok(block, "republish-lines.yml has a workflow-level concurrency block");
+  assert.match(block[1], /^ {2}cancel-in-progress: false$/m);
+  assert.ok(block[1].includes(`group: republish-lines-${SITE}-${SCOPE}\n`));
 });
 
 test("the reconciler runs once a day", () => {

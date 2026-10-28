@@ -1,34 +1,47 @@
 #!/usr/bin/env node
 // The refs one republish-lines.yml run rebuilds, from the manifest on stdin.
-// Dependency-free so it runs straight from a checkout.
-const PUBLISHABLE = /^(main|release\/\d+\.\d+|v\d+\.\d+\.\d+)$/;
+import { assembleVersionsDocument, parseManifestItems } from "@coder/docs-manifest";
+
+export const SCOPES = ["supported", "unsupported", "all"];
+
+const inScope = (scope, support) =>
+  scope === "all" || (scope === "supported") === (support !== "unsupported");
 
 /**
- * Every line and `main` in the manifest's items, and every tag when `tags` is
- * on. A non-empty `only` (refs separated by spaces or commas) narrows that to
- * the listed refs, in the listed order; a listed ref the manifest does not
- * hold is left out, and one that is not a publishable ref name is refused.
+ * The lines and `main` in `scope`, judged by the same support status
+ * /versions.json shows: `supported` is `main`, the development line and every
+ * line in the support matrix; `unsupported` is every other line. Tags are
+ * added only when `tags` is on, by their line's status. `main` and the
+ * mainline come first, then lines and tags newest first.
  */
-export function republishRefs(items, { tags = false, only = "" } = {}) {
-  const all = [];
-  for (const [key, value] of Object.entries(items)) {
-    if (key.startsWith("line_")) all.push(`release/${value.id}`);
-    else if (key === "dev_main") all.push("main");
-    else if (tags && key.startsWith("tag_")) all.push(`v${value.id}`);
+export function republishRefs(items, { scope = "all", tags = false } = {}) {
+  if (!SCOPES.includes(scope))
+    throw new Error(`scope must be one of ${SCOPES.join(", ")}: ${scope}`);
+  const manifest = parseManifestItems(items);
+  const document = assembleVersionsDocument(manifest, new Date(0));
+  const status = new Map(document.lines.map((line) => [line.id, line.support]));
+  const refs = [];
+  if (manifest.dev && inScope(scope, "development")) refs.push("main");
+  const lines = document.lines
+    .filter((line) => inScope(scope, line.support))
+    .map((line) => line.id)
+    .toSorted((a, b) => (a === manifest.mainline ? -1 : b === manifest.mainline ? 1 : 0));
+  refs.push(...lines.map((id) => `release/${id}`));
+  if (tags) {
+    const chosen = document.tags.filter((tag) =>
+      inScope(scope, status.get(tag.line) ?? "unsupported"),
+    );
+    refs.push(...chosen.map((tag) => `v${tag.id}`));
   }
-  const wanted = only.split(/[\s,]+/).filter(Boolean);
-  if (wanted.length === 0) return all;
-  const bad = wanted.filter((ref) => !PUBLISHABLE.test(ref));
-  if (bad.length > 0) throw new Error(`refs must be main, release/X.Y or vX.Y.Z: ${bad.join(" ")}`);
-  return wanted.filter((ref) => all.includes(ref));
+  return refs;
 }
 
 if (process.argv[1]?.endsWith("republish-refs.mjs")) {
   let input = "";
   for await (const chunk of process.stdin) input += chunk;
   const refs = republishRefs(JSON.parse(input).items, {
+    scope: process.env.SCOPE ?? "all",
     tags: process.env.WITH_TAGS === "true",
-    only: process.env.ONLY ?? "",
   });
   process.stdout.write(JSON.stringify(refs));
 }

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // Compare GitHub's refs with the manifest and say what to do about each gap.
-import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
 import { need } from "./env.mjs";
@@ -106,15 +105,6 @@ export function dispatchPlan(publish, max, { mainline } = {}) {
 }
 
 /**
- * Lines and `main` behind only on the engine, in the order one
- * republish-lines.yml run should build them. Not capped: that run's
- * `max_parallel` bounds how many build at once.
- */
-export function republishOrder(engine, { mainline } = {}) {
-  return mainlineFirst(engine, mainline);
-}
-
-/**
  * A line or `main` whose manifest sha differs from GitHub's head is behind
  * only when its docs/ content actually differs. `main` and backport lines
  * move on plenty of non-docs commits, so the raw sha comparison alone would
@@ -135,9 +125,15 @@ function isBehind(manifestSha, headSha, contentIds) {
   return true;
 }
 
-export function classifyDrift({ refs, manifest: items, floor, engine, contentIds }) {
+/**
+ * `released`, when given, is the set of tags with a published, non-prerelease
+ * GitHub release: a missing tag outside it waits in `unreleased` instead of
+ * publishing, since its tag is pushed before the release workflow publishes it.
+ */
+export function classifyDrift({ refs, manifest: items, floor, engine, contentIds, released }) {
   const manifest = parseManifestItems(items);
   const publish = new Set();
+  const unreleased = [];
   const movedTags = [];
   const orphans = [];
   const engineDrift = [];
@@ -153,7 +149,8 @@ export function classifyDrift({ refs, manifest: items, floor, engine, contentIds
     const id = name.slice(1);
     if (!atOrAbove(id, floor)) continue;
     const item = manifest.tags.get(id);
-    if (!item) publish.add(name);
+    if (!item && released && !released.has(name)) unreleased.push(name);
+    else if (!item) publish.add(name);
     else if (item.sha !== sha) movedTags.push({ ref: name, manifestSha: item.sha, githubSha: sha });
   }
   for (const line of manifest.lines.values())
@@ -168,68 +165,7 @@ export function classifyDrift({ refs, manifest: items, floor, engine, contentIds
     if (manifest.dev?.engine && manifest.dev.engine !== engine)
       engineDrift.push({ id: "main", engine: manifest.dev.engine });
   }
-  return { floor, publish: [...publish], movedTags, orphans, engineDrift };
-}
-
-/**
- * Paths whose change alters what a publish builds. Docs, workflows, READMEs,
- * tests, and fixtures do not, so an engine merge touching only those leaves
- * every published archive current.
- */
-export const ENGINE_OUTPUT_PATHS = [
-  ":(top)packages",
-  ":(top)apps/docs",
-  ":(top)package.json",
-  ":(top)pnpm-lock.yaml",
-  ":(top)pnpm-workspace.yaml",
-  ":(top)turbo.json",
-  ":(top)tsconfig.base.json",
-  ":(top,exclude,glob)**/README.md",
-  ":(top,exclude,glob)**/*.test.*",
-  ":(top,exclude,glob)**/*.e2e.*",
-  ":(top,exclude,glob)**/test/**",
-  ":(top,exclude,glob)apps/docs/fixtures/**",
-];
-
-/** True or false from `git diff`; undefined when either commit is not in `cwd`'s repository. */
-export function engineTouchesOutput(from, to, cwd) {
-  try {
-    execFileSync("git", ["diff", "--quiet", from, to, "--", ...ENGINE_OUTPUT_PATHS], {
-      cwd,
-      stdio: "ignore",
-    });
-    return false;
-  } catch (error) {
-    return error.status === 1 ? true : undefined;
-  }
-}
-
-/**
- * Lines at or above the floor, and `main`, built by an engine commit whose
- * diff to `engine` changes built output. Tags are immutable snapshots and are
- * never republished here (republish-lines.yml has the manual path), and refs
- * already in `publish` for content drift are not listed twice. An engine sha
- * the check cannot resolve counts as changed.
- */
-export function engineRepublishes({
-  refs,
-  manifest: items,
-  floor,
-  engine,
-  publish = [],
-  engineTouchesOutput: touches,
-}) {
-  if (!engine) return [];
-  const manifest = parseManifestItems(items);
-  const drifted = (recorded) =>
-    recorded !== undefined && recorded !== engine && touches?.(recorded) !== false;
-  const out = [];
-  for (const line of manifest.lines.values()) {
-    const ref = `release/${line.id}`;
-    if (ref in refs.heads && atOrAbove(line.id, floor) && drifted(line.engine)) out.push(ref);
-  }
-  if (manifest.dev && "main" in refs.heads && drifted(manifest.dev.engine)) out.push("main");
-  return out.filter((ref) => !publish.includes(ref));
+  return { floor, publish: [...publish], unreleased, movedTags, orphans, engineDrift };
 }
 
 function flag(args, name) {
@@ -252,38 +188,22 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
   const manifest = parseManifestItems(items);
   const floor = flag(args, "--floor") ?? floorFromSupport(manifest.support) ?? DEFAULT_FLOOR;
   const engine = flag(args, "--engine");
-  const report = classifyDrift({ refs, manifest: items, floor, engine, contentIds });
-  const touched = new Map();
-  const engineRepublish = engineRepublishes({
-    refs,
-    manifest: items,
-    floor,
-    engine,
-    publish: report.publish,
-    engineTouchesOutput: (sha) => {
-      if (!touched.has(sha)) touched.set(sha, engineTouchesOutput(sha, engine));
-      return touched.get(sha);
-    },
-  });
+  const releasedPath = flag(args, "--released");
+  const released = releasedPath
+    ? new Set((await readFile(releasedPath, "utf8")).split("\n").filter(Boolean))
+    : undefined;
+  const report = classifyDrift({ refs, manifest: items, floor, engine, contentIds, released });
   const plan = dispatchPlan(
     report.publish,
     Number(flag(args, "--max-dispatch") ?? DEFAULT_MAX_DISPATCH),
     { mainline: manifest.mainline },
   );
-  const republish = republishOrder(engineRepublish, { mainline: manifest.mainline });
-  process.stdout.write(
-    `${JSON.stringify({ ...report, engineRepublish: republish, ...plan }, null, 2)}\n`,
-  );
+  process.stdout.write(`${JSON.stringify({ ...report, ...plan }, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) {
-    const clean =
-      report.publish.length +
-        engineRepublish.length +
-        report.movedTags.length +
-        report.orphans.length ===
-      0;
+    const clean = report.publish.length + report.movedTags.length + report.orphans.length === 0;
     await appendFile(
       process.env.GITHUB_OUTPUT,
-      `publish=${JSON.stringify(report.publish)}\nrepublish=${JSON.stringify(republish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\n`,
+      `publish=${JSON.stringify(report.publish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\n`,
     );
   }
 }

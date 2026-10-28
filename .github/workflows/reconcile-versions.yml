@@ -8,13 +8,12 @@
 # its release branches advance on plenty of non-docs commits, so a raw sha
 # comparison would dispatch a rebuild of identical documentation every day.
 #
-# A line or `main` built by an older engine commit is republished too when
-# the engine diff since then touches built output (see ENGINE_OUTPUT_PATHS in
-# reconcile.mjs). Those go to one republish-lines.yml run with a `refs` list
-# (`main` and the mainline line first, then the other lines, newest first),
-# whose max_parallel bounds the load on the archive store, instead of one
-# publish-version run each. Tags are never republished for the engine;
-# republish-lines.yml with `tags: true` is the manual path for that.
+# A missing tag publishes only once coder/coder has published it as a final
+# GitHub release, the same signal its docs-publish-releases workflow follows.
+#
+# Engine changes are not this run's job: republish-lines.yml rebuilds the
+# supported lines on every engine push to main and the unsupported ones
+# weekly. `engineDrift` in the report is for information only.
 #
 # It reconciles the active site only: DOCS_PUBLISH_SITE, else `beta`, from
 # apps/docs/scripts/publish/sites.mjs. The `site` job resolves it, the
@@ -46,7 +45,7 @@ on:
         type: boolean
         default: true
       max_dispatch:
-        description: Publishes of missing or behind refs to start this run (main and the mainline first, then lines, then tags, newest first); 0 for no cap. Engine-only republishes go to one republish-lines run instead.
+        description: Publishes of missing or behind refs to start this run (main and the mainline first, then lines, then tags, newest first); 0 for no cap
         type: number
         default: 12
 
@@ -94,8 +93,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          # The engine diff since each version's recorded engine commit needs history.
-          fetch-depth: 0
       - name: Validate the publishing configuration
         id: config
         env:
@@ -140,6 +137,15 @@ jobs:
         run: |
           set -euo pipefail
           git ls-remote --heads --tags https://github.com/coder/coder.git > "$RUNNER_TEMP/refs.txt"
+
+      - name: List coder/coder's published releases
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/coder/coder/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/released.txt"
+          wc -l < "$RUNNER_TEMP/released.txt"
 
       - name: Compute content ids for lines and main whose commit moved
         id: contentids
@@ -252,7 +258,7 @@ jobs:
           MAX_DISPATCH: ${{ github.event_name == 'schedule' && '12' || inputs.max_dispatch }}
         run: |
           set -euo pipefail
-          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --max-dispatch "$MAX_DISPATCH" | tee "$RUNNER_TEMP/report.json"
+          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --released "$RUNNER_TEMP/released.txt" --max-dispatch "$MAX_DISPATCH" | tee "$RUNNER_TEMP/report.json"
 
       - name: Dispatch publishes for drift
         id: dispatch
@@ -267,8 +273,6 @@ jobs:
           # The capped, ordered slice of `publish`; the rest is reported on
           # the tracking issue and picked up by later runs.
           PUBLISH: ${{ steps.drift.outputs.dispatch }}
-          # Lines and main behind only on the engine, ordered, for one republish-lines run.
-          REPUBLISH: ${{ steps.drift.outputs.republish }}
           SITE: ${{ needs.site.outputs.site }}
         run: |
           set -euo pipefail
@@ -327,22 +331,6 @@ jobs:
             echo "$ref" >> "$RUNNER_TEMP/dispatched.txt"
           done
 
-          : > "$RUNNER_TEMP/republish.txt"
-          for ref in $(node -e 'for (const r of JSON.parse(process.argv[1])) console.log(r)' "$REPUBLISH"); do
-            if grep -qxF "Publish $ref ($SITE)" <<<"$in_flight"; then
-              echo "skipping $ref: already queued or in progress for site $SITE"
-              echo "$ref" >> "$RUNNER_TEMP/skipped.txt"
-              continue
-            fi
-            echo "$ref" >> "$RUNNER_TEMP/republish.txt"
-          done
-          if [[ -s "$RUNNER_TEMP/republish.txt" ]]; then
-            refs=$(paste -sd' ' "$RUNNER_TEMP/republish.txt")
-            echo "dispatching one republish-lines run for the engine to site $SITE: $refs"
-            gh workflow run republish-lines.yml -R "$GITHUB_REPOSITORY" -f refs="$refs" -f site="$SITE"
-            mv "$RUNNER_TEMP/republish.txt" "$RUNNER_TEMP/republished.txt"
-          fi
-
       - name: Keep the tracking issue in step
         id: issue
         if: always() && steps.drift.outcome == 'success'
@@ -365,7 +353,7 @@ jobs:
             if [[ -f "$RUNNER_TEMP/busy-run.txt" ]]; then
               dispatch_note="dispatch skipped: a republish/backfill run is in progress: $(cat "$RUNNER_TEMP/busy-run.txt")"
             elif [[ -f "$RUNNER_TEMP/dispatched.txt" ]]; then
-              dispatch_note=$(printf 'Dispatched: %s\nRepublished for the engine in one republish-lines run: %s\nSkipped as already in flight: %s' "$(list_or_none "$RUNNER_TEMP/dispatched.txt")" "$(list_or_none "$RUNNER_TEMP/republished.txt")" "$(list_or_none "$RUNNER_TEMP/skipped.txt")")
+              dispatch_note=$(printf 'Dispatched: %s\nSkipped as already in flight: %s' "$(list_or_none "$RUNNER_TEMP/dispatched.txt")" "$(list_or_none "$RUNNER_TEMP/skipped.txt")")
             else
               dispatch_note="The dispatch step did not finish; see the run for what was and was not started."
             fi
@@ -396,6 +384,7 @@ jobs:
           CONFIG: ${{ steps.config.outcome }}
           INSTALL: ${{ steps.install.outcome }}
           REFS: ${{ steps.refs.outcome }}
+          RELEASES: ${{ steps.releases.outcome }}
           CONTENTIDS: ${{ steps.contentids.outcome }}
           DRIFT: ${{ steps.drift.outcome }}
           DISPATCH: ${{ steps.dispatch.outcome }}
@@ -414,6 +403,7 @@ jobs:
           [[ "$CONFIG" == "failure" ]] && failed_step="Validate the publishing configuration"
           [[ "$INSTALL" == "failure" ]] && failed_step="Install and build the packages"
           [[ "$REFS" == "failure" ]] && failed_step="Fetch coder/coder's refs"
+          [[ "$RELEASES" == "failure" ]] && failed_step="List coder/coder's published releases"
           [[ "$CONTENTIDS" == "failure" ]] && failed_step="Compute content ids for lines and main whose commit moved"
           [[ "$DRIFT" == "failure" ]] && failed_step="Compare GitHub with the manifest"
           [[ "$DISPATCH" == "failure" ]] && failed_step="Dispatch publishes for drift"

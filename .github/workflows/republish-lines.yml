@@ -1,6 +1,15 @@
-# After a docs-engine change (theme, components, engine packages): rebuild
-# every release line and main from the store. Frozen tags are excluded unless
-# `tags` is set, the emergency path for a defect in shared client code.
+# Rebuild release lines and main from the store under the current engine.
+# Which lines is the `scope`, judged by the manifest's support matrix the same
+# way /versions.json shows it (apps/docs/scripts/publish/republish-refs.mjs):
+#
+#   supported   — main, the development line and every line in the support
+#                 matrix. A push to main that changes what the build reads
+#                 runs this, so an engine change reaches them right away.
+#   unsupported — every other line. The weekly schedule runs this.
+#   all         — both; the default for a manual run.
+#
+# Frozen tags are excluded unless `tags` is set, the emergency path for a
+# defect in shared client code.
 #
 # `tags: true` rewrites each tag's archive prefix (versions/<tag>/<sha>) in
 # place with a rebuild of byte-identical docs content under the new engine.
@@ -14,8 +23,6 @@
 #
 # The site is the `site` input, else DOCS_PUBLISH_SITE, else `beta`
 # (apps/docs/scripts/publish/sites.mjs); its manifest decides what to rebuild.
-# The `refs` input narrows that to a list; the reconciler passes the lines its
-# engine-drift check found.
 #
 # Runner choice: this workflow only dispatches publish-version runs, which do
 # the actual compiling on their own runner, so it needs nothing beyond
@@ -23,10 +30,39 @@
 name: republish-lines
 
 on:
+  push:
+    branches:
+      - main
+    # What the publish build reads; the router and offline apps are not part of it.
+    paths:
+      - "packages/**"
+      - "apps/docs/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "turbo.json"
+      - "tsconfig.base.json"
+      - ".github/workflows/publish-version.yml"
+      - "!**/README.md"
+      - "!**/*.test.*"
+      - "!**/*.e2e.*"
+      - "!**/test/**"
+      - "!apps/docs/fixtures/**"
+  schedule:
+    # Sundays 09:17 UTC, after that day's reconcile-versions run has finished.
+    - cron: "17 9 * * 0"
   workflow_dispatch:
     inputs:
+      scope:
+        description: Which lines, by the manifest's support matrix
+        type: choice
+        options:
+          - all
+          - supported
+          - unsupported
+        default: all
       tags:
-        description: Also republish every frozen tag (emergency only)
+        description: Also republish the frozen tags of those lines (emergency only)
         type: boolean
         default: false
       fresh_build_id:
@@ -42,14 +78,17 @@ on:
         description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
         type: string
         default: ""
-      refs:
-        description: Only these refs, separated by spaces, in this order; empty means every line and main
-        type: string
-        default: ""
 
 permissions:
   contents: read
 
+# One run per site and scope, and one pending behind it: a burst of engine merges ends in one more run, of the newest commit.
+concurrency:
+  group: republish-lines-${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }}-${{ github.event_name == 'push' && 'supported' || github.event_name == 'schedule' && 'unsupported' || inputs.scope }}
+  cancel-in-progress: false
+
+env:
+  SCOPE: ${{ github.event_name == 'push' && 'supported' || github.event_name == 'schedule' && 'unsupported' || inputs.scope }}
 jobs:
   # Resolved once, so every publish below goes to the site enumerated here.
   site:
@@ -101,8 +140,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
           DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
-          WITH_TAGS: ${{ inputs.tags }}
-          ONLY: ${{ inputs.refs }}
+          WITH_TAGS: ${{ inputs.tags == true }}
         run: |
           set -euo pipefail
           refs=$(pnpm --filter @coder/docs-manifest --silent manifest show | node apps/docs/scripts/publish/republish-refs.mjs)
@@ -117,13 +155,13 @@ jobs:
       actions: write
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(inputs.max_parallel) }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && fromJSON(inputs.max_parallel) || 2 }}
       matrix:
         ref: ${{ fromJSON(needs.enumerate.outputs.refs) }}
     uses: ./.github/workflows/publish-version.yml
     with:
       ref: ${{ matrix.ref }}
-      force: ${{ inputs.tags }}
-      fresh_build_id: ${{ inputs.fresh_build_id }}
+      force: ${{ inputs.tags == true }}
+      fresh_build_id: ${{ inputs.fresh_build_id == true }}
       site: ${{ needs.site.outputs.site }}
     secrets: inherit
