@@ -1,3 +1,4 @@
+import { assertInDocumentRefs } from "@coder/docs-config";
 import type { Document } from "fumadocs-openapi";
 import { createOpenAPI } from "fumadocs-openapi/server";
 import type { RenderBody } from "../types.js";
@@ -78,6 +79,8 @@ export function createOpenApiRenderBody(
   const bundle = (versionId: string | undefined, document: Json): Promise<Json> => {
     let cached = bundled.get(versionId);
     if (!cached) {
+      // The bundler fetches or reads any other reference, so only in-document ones may reach it.
+      assertInDocumentRefs(document, "the API document");
       const server = createOpenAPI({ input: { coder: () => document as Document } });
       cached = server.getSchema("coder").then((schema) => schema.bundled as Json);
       bundled.set(versionId, cached);

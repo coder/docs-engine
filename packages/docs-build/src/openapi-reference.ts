@@ -1,4 +1,4 @@
-import type { DocFile, DocSource, ManifestNode } from "@coder/docs-config";
+import { assertInDocumentRefs, type DocFile, type DocSource, type ManifestNode } from "@coder/docs-config";
 import { buildDirRoutes, mapMdPath } from "@coder/docs-transforms";
 import GithubSlugger from "github-slugger";
 import { validate } from "oas-validator";
@@ -77,7 +77,13 @@ function schemaDepths(roots: unknown, schemas: Json): Map<string, number> {
 /** Converts Swagger 2.0 to OpenAPI 3, repairs the defects that make it invalid, and validates it. */
 export async function convertSwagger(swagger: unknown): Promise<{ document: Json; warnings: string[] }> {
   const warnings: string[] = [];
-  const converted = await convertObj(swagger, { patch: true, warnOnly: true });
+  assertInDocumentRefs(swagger, "swagger.json");
+  const converted = await convertObj(swagger, {
+    patch: true,
+    warnOnly: true,
+    resolve: false,
+    resolveInternal: false,
+  });
   const document = converted.openapi;
   if (converted.patches) warnings.push(`swagger2openapi patched ${converted.patches} defect(s)`);
   for (const warning of converted.warnings ?? []) warnings.push(`swagger2openapi: ${JSON.stringify(warning)}`);
@@ -113,7 +119,13 @@ export async function convertSwagger(swagger: unknown): Promise<{ document: Json
     }
   }
 
-  const result = await validate(document, { lint: false, prettify: false, warnOnly: true });
+  assertInDocumentRefs(document, "the converted OpenAPI document");
+  const result = await validate(document, {
+    lint: false,
+    prettify: false,
+    warnOnly: true,
+    resolve: false,
+  });
   if (!result.valid) throw new Error("the converted OpenAPI document is not valid");
   return { document, warnings };
 }
@@ -195,14 +207,14 @@ export async function applyOpenApiReference(
   const generated = new Map<string, string>();
   const tagFile = (tag: string) => `${dir}/${tagSlug(tag)}.md`;
   for (const [tag, { ops }] of byTag) {
-    const rows = ops.map(
+    const items = ops.map(
       (op) =>
-        `| [${cell(op.summary)}](./${op.file.slice(dir.length + 1)}) | \`${op.method.toUpperCase()} ${op.path}\` |`,
+        `- [${op.summary}](./${op.file.slice(dir.length + 1)}): \`${op.method.toUpperCase()} ${op.path}\``,
     );
     const description = tagInfo.get(tag);
     generated.set(
       tagFile(tag),
-      `${frontmatter(tag)}${description ? `${description}\n\n` : ""}| Endpoint | Request |\n| --- | --- |\n${rows.join("\n")}\n`,
+      `${frontmatter(tag)}${description ? `${description}\n\n` : ""}${items.join("\n")}\n`,
     );
     for (const op of ops) {
       const lines = [`\`${op.method.toUpperCase()} ${op.path}\``];

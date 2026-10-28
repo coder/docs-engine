@@ -106,3 +106,4 @@ export {
 } from "./analytics.js";
 
 export { USER_CONTENT_PREFIX } from "./user-content.js";
+export { assertInDocumentRefs, findExternalRef } from "./openapi-refs.js";

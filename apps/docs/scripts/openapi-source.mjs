@@ -1,38 +1,54 @@
 // Where a version's Swagger document comes from, and where the sync leaves the
 // generated API reference data for the page renderer.
 import { execFile } from "node:child_process";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { applyOpenApiReference } from "@coder/docs-build";
+import { DEFAULT_MAX_FILE_BYTES, readContainedFile } from "@coder/docs-sources";
 
 const execFileAsync = promisify(execFile);
 export const SWAGGER_PATH = "coderd/apidoc/swagger.json";
 
 export const openApiDir = (appDir) => path.join(appDir, ".generated", "openapi");
 
-/** The Swagger document beside a `docs/` tree on disk, or undefined when there is none. */
-export async function swaggerFromTree(docsRoot) {
-  const file = process.env.DOCS_OPENAPI_FILE ?? path.join(docsRoot, "..", SWAGGER_PATH);
+function parseSwagger(text, where) {
   try {
-    return JSON.parse(await readFile(file, "utf8"));
-  } catch (error) {
-    if (error?.code === "ENOENT") return undefined;
-    throw error;
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${SWAGGER_PATH} at ${where} is not valid JSON`);
   }
+}
+
+/**
+ * The Swagger document of the checkout a `docs/` tree sits in, or undefined
+ * when there is none. Read with the docs tree's own guarantees: no symbolic
+ * links, a regular file under the per-file cap, inside the checkout.
+ */
+export async function swaggerFromTree(docsRoot) {
+  const checkout = path.dirname(path.resolve(docsRoot));
+  const text = await readContainedFile(checkout, SWAGGER_PATH, DEFAULT_MAX_FILE_BYTES);
+  return text === undefined ? undefined : parseSwagger(text, checkout);
 }
 
 /** The Swagger document at a ref of the sync's cached clone, or undefined when the ref has none. */
 export async function swaggerFromClone(cacheDir, ref) {
   for (const rev of [`refs/remotes/origin/${ref}`, `refs/tags/${ref}`, ref]) {
+    let stdout;
     try {
-      const { stdout } = await execFileAsync("git", ["-C", cacheDir, "show", `${rev}:${SWAGGER_PATH}`], {
-        maxBuffer: 64 * 1024 * 1024,
-      });
-      return JSON.parse(stdout);
-    } catch {
-      // try the next form of the ref
+      // A blob over the cap fails the read rather than being buffered.
+      ({ stdout } = await execFileAsync("git", ["-C", cacheDir, "show", `${rev}:${SWAGGER_PATH}`], {
+        maxBuffer: DEFAULT_MAX_FILE_BYTES,
+      }));
+    } catch (error) {
+      if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+        throw new Error(
+          `${SWAGGER_PATH} at ${ref} is over the ${DEFAULT_MAX_FILE_BYTES}-byte limit`,
+        );
+      }
+      continue;
     }
+    return parseSwagger(stdout, ref);
   }
   return undefined;
 }
@@ -71,6 +87,7 @@ export async function withOpenApiReference(appDir, version, source, swagger) {
   console.log(
     `[sync] ${version.id}: API reference from ${SWAGGER_PATH}, ${Object.keys(reference.operations).length} operation pages in ${Date.now() - started} ms`,
   );
-  for (const warning of reference.warnings) console.warn(`[sync] ${version.id}: openapi: ${warning}`);
+  for (const warning of reference.warnings)
+    console.warn(`[sync] ${version.id}: openapi: ${warning}`);
   return next;
 }
