@@ -473,7 +473,11 @@ function withSetupSection(content: string): {
 
 /** The first sentence of an operation's Markdown description, as plain text for its card. */
 function firstSentence(markdown: string | undefined): string | undefined {
-  const paragraph = markdown?.trim().split(/\n\s*\n/)[0];
+  // The link pattern below is quadratic, and only the first 200 characters are kept.
+  const paragraph = markdown
+    ?.trim()
+    .slice(0, 2000)
+    .split(/\n\s*\n/)[0];
   if (!paragraph) return undefined;
   const text = paragraph
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
@@ -482,5 +486,6 @@ function firstSentence(markdown: string | undefined): string | undefined {
     .trim();
   const sentence = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
   if (sentence.length <= 200) return sentence || undefined;
-  return `${sentence.slice(0, sentence.lastIndexOf(" ", 199))}…`;
+  const space = sentence.lastIndexOf(" ", 199);
+  return `${sentence.slice(0, space > 0 ? space : 199)}…`;
 }

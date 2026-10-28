@@ -175,6 +175,15 @@ test("a card's description is the first sentence of the operation's, as plain te
   assert.equal(op?.description, "Lists workspaces with q.");
 });
 
+test("a description that opens with a long run of [ takes no longer than an ordinary one", async () => {
+  const hostile = structuredClone(swagger);
+  hostile.paths["/api/v2/workspaces"].get.description = "[".repeat(100_000);
+  const started = performance.now();
+  const { reference } = await applyOpenApiReference(source, hostile);
+  assert.ok(performance.now() - started < 1000, `took ${performance.now() - started} ms`);
+  assert.ok((reference.landing.sections[1]?.operations[0]?.description?.length ?? 0) <= 201);
+});
+
 test("section ids never repeat a heading the landing page already has", async () => {
   const { reference } = await applyOpenApiReference(
     withLanding("# REST API\n\n## Users\n\n## Set up your environment\n"),
