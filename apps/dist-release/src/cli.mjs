@@ -1,10 +1,14 @@
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { LICENSE, PUBLISHED_PACKAGES, releaseTarballNames } from "./config.mjs";
+import { assembleKit, packKit } from "./kit.mjs";
 import { licenseFor } from "./license.mjs";
+import { generateKitLockfile } from "./lockfile.mjs";
 import { buildPackagesForRelease, packPackage } from "./pack.mjs";
+import { smokeTestKit } from "./smoke.mjs";
 import { writeSha256Sums } from "./sums.mjs";
 import { parseReleaseTag } from "./tag.mjs";
 
@@ -50,5 +54,19 @@ for (const pkg of PUBLISHED_PACKAGES) {
   console.log(
     `packed ${path.basename(await packPackage({ repoRoot, pkg, version, license, outDir, secretScan }))}`,
   );
+}
+const workDir = await mkdtemp(path.join(tmpdir(), "kit-"));
+try {
+  const kitDir = await assembleKit({ repoRoot, version, license, workDir });
+  await generateKitLockfile({
+    kitDir,
+    assetsDir: outDir,
+    version,
+    workspaceLockfile: path.join(repoRoot, "pnpm-lock.yaml"),
+  });
+  await smokeTestKit({ kitDir, assetsDir: outDir, version });
+  console.log(`packed ${path.basename(await packKit({ workDir, version, outDir }))}`);
+} finally {
+  await rm(workDir, { recursive: true, force: true });
 }
 console.log(`wrote ${await writeSha256Sums(outDir, releaseTarballNames(version))}`);

@@ -25,6 +25,14 @@ DOCS_ROOT=~/git/coder/coder/docs pnpm build   # the real corpus
 pnpm build                                    # the fixture (offline, what CI runs)
 ```
 
+`DOCS_VERSION` names the version the export renders: `v2.38.1`, `2.38.1`, `v2.38` or `main` (the default).
+Anything else fails the sync.
+It sets the label and id the export shows; `DOCS_REF` still picks the git ref a `DOCS_REPO` clone loads, so a release build sets both.
+
+```sh
+DOCS_VERSION=v2.38.1 DOCS_REF=v2.38.1 DOCS_REPO=https://github.com/coder/coder pnpm build
+```
+
 The `DOCS_REPO` path uses an explicit `main` ref for now; it switches to `createGitRefsProviderFromContent` once coder/coder ships `docs/versions.json`.
 
 ## Markdown twins and llms.txt

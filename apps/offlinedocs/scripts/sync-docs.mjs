@@ -17,19 +17,19 @@ import { fileURLToPath } from "node:url";
 import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
 import { parseReleaseSchedule } from "@coder/docs-config";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
-import { assertDeployHasCorpus, githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
+import {
+  assertDeployHasCorpus,
+  exportVersionFromEnv,
+  githubBlobSourceLink,
+  redactRepoUrl,
+} from "./sync-helpers.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // A deploy must never silently publish the fixture corpus.
 assertDeployHasCorpus(process.env);
 
-const version = {
-  id: "main",
-  label: "main",
-  ref: process.env.DOCS_REF ?? "main",
-  latest: true,
-};
+const version = exportVersionFromEnv(process.env);
 
 let provider;
 let sourceLink;
