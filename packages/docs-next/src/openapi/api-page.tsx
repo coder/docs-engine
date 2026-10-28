@@ -47,14 +47,14 @@ function CodeBlock(props: CodeBlockProps) {
   );
 }
 
-/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built curl sample instead of a playground. */
+/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built curl sample and the playground. */
 export const ApiPage = createOpenAPIPageBase({
   shiki,
   shikiOptions,
   components: { CodeBlock },
   // Empty, or fumadocs-openapi adds its own generators beside the operation's x-codeSamples.
   codeUsages: createCodeUsageGeneratorRegistry(),
-  playground: { enabled: false },
+  storageKeyPrefix: "coder-api-",
   content: {
     renderAPIExampleLayout: ({ selector, usageTabs, responseTabs }) => (
       <div className="flex min-h-0 flex-col prose-no-margin">

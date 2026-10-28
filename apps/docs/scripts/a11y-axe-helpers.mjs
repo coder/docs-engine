@@ -35,6 +35,9 @@ export const SEARCH_QUERY = "code";
 export const SEARCH_LABEL = `${SEARCH_PAGE}#search`;
 // The display settings popover, scanned open on the search page.
 export const SETTINGS_LABEL = `${SEARCH_PAGE}#settings`;
+// The API playground dialog, scanned open on an operation page with a request body.
+export const PLAYGROUND_PAGE = "/reference/api/users/create-new-user";
+export const PLAYGROUND_LABEL = `${PLAYGROUND_PAGE}#playground`;
 export const MODES = ["light", "dark"];
 export const MOBILE_MODES = MODES.map((mode) => `mobile-${mode}`);
 // The More contrast setting, held to WCAG AAA contrast.

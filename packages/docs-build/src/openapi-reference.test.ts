@@ -64,9 +64,19 @@ test("old tag and schema anchors redirect to the operation pages", async () => {
   );
 });
 
-test("the API document names no server, since readers call their own deployment", async () => {
+test("the try-it server is the reader's deployment, not the docs site", async () => {
   const { reference } = await applyOpenApiReference(source, swagger);
-  assert.equal(reference.document.servers, undefined);
+  assert.deepEqual(reference.document.servers, [
+    {
+      url: "{deployment}",
+      variables: {
+        deployment: {
+          default: "https://coder.example.com",
+          description: "The URL of your Coder deployment",
+        },
+      },
+    },
+  ]);
 });
 
 test("a Swagger document with an external $ref is rejected before conversion", async () => {

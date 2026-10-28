@@ -60,6 +60,7 @@ export function pruneDocument(document: Json, path: string, method: string): Jso
   return {
     openapi: document.openapi,
     info: { title: info.title, version: info.version },
+    servers: document.servers,
     ...(document.security ? { security: document.security } : {}),
     paths: { [path]: pathItem },
     components: kept,
