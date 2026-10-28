@@ -7,8 +7,6 @@ import {
   DEFAULT_MOBILE_PAGES,
   DEFAULT_PAGES,
   MORE_MODES,
-  PLAYGROUND_LABEL,
-  PLAYGROUND_PAGE,
   SEARCH_LABEL,
   SEARCH_PAGE,
   SEARCH_QUERY,
@@ -155,18 +153,6 @@ test("the search dialog scan names a default page and gets its own allowlist lab
   const { failures } = applyAllowlist(
     [{ mode: "light", page: SEARCH_LABEL, rule: "color-contrast" }],
     [`tracked-x axe light ${SEARCH_PAGE} color-contrast`],
-    DEFAULT_PAGES,
-  );
-  assert.equal(failures.length, 1);
-});
-
-test("the playground scan opens on a scanned API page and gets its own allowlist label", () => {
-  assert.ok(DEFAULT_PAGES.includes(PLAYGROUND_PAGE));
-  assert.ok(DEFAULT_MOBILE_PAGES.includes(PLAYGROUND_PAGE));
-  assert.notEqual(PLAYGROUND_LABEL, PLAYGROUND_PAGE);
-  const { failures } = applyAllowlist(
-    [{ mode: "light", page: PLAYGROUND_LABEL, rule: "color-contrast" }],
-    [`tracked-x axe light ${PLAYGROUND_PAGE} color-contrast`],
     DEFAULT_PAGES,
   );
   assert.equal(failures.length, 1);

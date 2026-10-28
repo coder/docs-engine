@@ -7,8 +7,6 @@ import {
   MOBILE_VIEWPORT,
   MODES,
   MORE_MODES,
-  PLAYGROUND_LABEL,
-  PLAYGROUND_PAGE,
   SEARCH_LABEL,
   SEARCH_PAGE,
   SEARCH_QUERY,
@@ -57,22 +55,7 @@ async function openSettings(page) {
   await settle(page);
 }
 
-async function openPlayground(page) {
-  await page.getByRole("button", { name: "Try in Playground" }).click();
-  await page.locator('[role="dialog"]').getByRole("button", { name: /^Send/ }).waitFor();
-  await settle(page);
-}
-
-async function scan({
-  browser,
-  base,
-  page: pagePath,
-  mode,
-  axeSource,
-  search,
-  settings,
-  playground,
-}) {
+async function scan({ browser, base, page: pagePath, mode, axeSource, search, settings }) {
   const scheme = colorSchemeOf(mode);
   const contrast = contrastOf(mode);
   const mobile = MOBILE_MODES.includes(mode)
@@ -95,20 +78,13 @@ async function scan({
     await page.addScriptTag({ content: axeSource });
     if (search) await openSearchWithMatch(page);
     if (settings) await openSettings(page);
-    if (playground) await openPlayground(page);
     const results = await page.evaluate(
       (options) => window.axe.run(document, options),
       axeOptions(mode),
     );
     return results.violations.map((v) => ({
       mode,
-      page: search
-        ? SEARCH_LABEL
-        : settings
-          ? SETTINGS_LABEL
-          : playground
-            ? PLAYGROUND_LABEL
-            : pagePath,
+      page: search ? SEARCH_LABEL : settings ? SETTINGS_LABEL : pagePath,
       rule: v.id,
       impact: v.impact,
       help: v.help,
@@ -143,11 +119,6 @@ async function main() {
       search: true,
     })),
     ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, settings: true })),
-    ...[...desktopModes, ...MOBILE_MODES].map((mode) => ({
-      page: PLAYGROUND_PAGE,
-      mode,
-      playground: true,
-    })),
   ];
   const found = [];
   try {
@@ -175,7 +146,7 @@ async function main() {
   }
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
   console.log(
-    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, the open display settings in ${desktopModes.length}, and the open API playground in ${desktopModes.length + MOBILE_MODES.length}): ` +
+    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, and the open display settings in ${desktopModes.length}): ` +
       `${violations.length} WCAG rule violations, ${allowed.length} allowlisted, ${failures.length} new; ` +
       `${bestPractice.length} best-practice findings (reported, not failing).`,
   );

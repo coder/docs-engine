@@ -83,11 +83,13 @@ function SampleTabs() {
   );
 }
 
-/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built code samples and the playground. */
+/** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built code samples. */
 export const ApiPage = createOpenAPIPageBase({
   shiki,
   shikiOptions,
   components: { CodeBlock },
+  // Off until there is a decision on sending requests and holding the reader's token.
+  playground: { enabled: false },
   // Empty, or fumadocs-openapi adds its own generators beside the operation's x-codeSamples.
   codeUsages: createCodeUsageGeneratorRegistry(),
   storageKeyPrefix: "coder-api-",
