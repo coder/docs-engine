@@ -181,8 +181,9 @@ export function curlSample(request: ExampleRequest): string {
   ];
   if (body?.kind === "json") lines.push(`-d ${shellSingleQuoted(jsonText(body.value))}`);
   if (body?.kind === "form") {
-    for (const name of body.fields)
-      lines.push(`-F ${shellDoubleQuoted(`${name}=${placeholder(name)}`)}`);
+    // curl splits a field at its first =, so such a name can't be written.
+    for (const name of body.fields.filter((field) => !field.includes("=")))
+      lines.push(`--form-string ${shellDoubleQuoted(`${name}=${placeholder(name)}`)}`);
   }
   if (body?.kind === "binary")
     lines.push(`--data-binary ${shellDoubleQuoted("@".concat(placeholder("file")))}`);

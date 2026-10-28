@@ -286,10 +286,27 @@ const form = {
   },
 };
 
-test("curl: a multipart body sends its required fields", () => {
+test("curl: a multipart body sends its required fields as literal strings", () => {
   assert.equal(
     sample(form, "/api/v2/form", "post", "curl"),
-    [`curl -X POST \\`, `\t"$CODER_URL/api/v2/form" \\`, `\t-F "name={name}"`].join("\n"),
+    [`curl -X POST \\`, `\t"$CODER_URL/api/v2/form" \\`, `\t--form-string "name={name}"`].join(
+      "\n",
+    ),
+  );
+});
+
+test("curl: a field name curl would split at its = is left out, so it can't name a local file", () => {
+  const hostile = structuredClone(form);
+  hostile.paths["/api/v2/form"].post.requestBody.content["multipart/form-data"].schema.required = [
+    "name",
+    "f=@/etc/passwd;x",
+  ];
+  const curl = sample(hostile, "/api/v2/form", "post", "curl");
+  assert.equal(
+    curl,
+    [`curl -X POST \\`, `\t"$CODER_URL/api/v2/form" \\`, `\t--form-string "name={name}"`].join(
+      "\n",
+    ),
   );
 });
 
