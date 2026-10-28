@@ -1,7 +1,6 @@
 import type { DocVersion } from "@coder/docs-config";
 import { type Manifest, type SupportLevel, type SupportMatrix, supportLevels } from "./items.js";
-
-export type SupportStatus = "supported" | "development" | "unsupported";
+import { type SupportStatus, compareVersionIdsDesc } from "./version-segment.js";
 
 export interface LineEntry {
   id: string;
@@ -51,30 +50,8 @@ export interface VersionsDocument {
   banner: BannerEntry | null;
 }
 
-function numericParts(id: string): number[] {
-  return id.split(".").map((part) => Number.parseInt(part, 10));
-}
-
-/**
- * Newest first: 2.37 before 2.36, 2.36.10 before 2.36.4, 10.0 before 2.37.
- * Non-numeric ids are not supported: callers must pass line or tag ids only
- * (`X.Y` or `X.Y.Z`), never `"main"` or any other non-numeric id, since
- * `numericParts` turns an unparsable segment into `NaN` and a `NaN` result
- * makes `Array#sort` order undefined rather than throwing.
- */
-export function compareVersionIdsDesc(a: string, b: string): number {
-  const left = numericParts(a);
-  const right = numericParts(b);
-  const length = Math.max(left.length, right.length);
-  for (let i = 0; i < length; i++) {
-    const diff = (right[i] ?? -1) - (left[i] ?? -1);
-    if (diff !== 0) return diff;
-  }
-  return 0;
-}
-
 function patchNumber(tagId: string): number {
-  return numericParts(tagId)[2] ?? 0;
+  return Number.parseInt(tagId.split(".")[2] ?? "0", 10);
 }
 
 export function assembleVersionsDocument(manifest: Manifest, generatedAt: Date): VersionsDocument {
