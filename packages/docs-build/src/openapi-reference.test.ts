@@ -345,3 +345,13 @@ test("a basePath's trailing slashes are dropped, and a root basePath adds nothin
     assert.equal(reference.operations["reference/api/users/get-user-by-name"]?.path, expected);
   }
 });
+
+test("section ids follow the ids the landing page renders, not its heading source", async () => {
+  const { reference } = await applyOpenApiReference(
+    withLanding("# REST API\n\n### _Users_\n\n   ## <kbd>Workspaces</kbd>\n"),
+    swagger,
+  );
+  assert.equal(reference.landing.setupId, "set-up-your-environment");
+  assert.equal(reference.landing.sections[0]?.id, "users-1");
+  assert.equal(reference.landing.sections[1]?.id, "workspaces-1");
+});

@@ -7,7 +7,7 @@ import {
   escapeCurlyBraces,
   extractTitle,
   findIncludeDirectives,
-  findHeadings,
+  headingIds,
   isIndexFile,
   lastSeg,
   normalizeAngleBrackets,
@@ -1269,12 +1269,10 @@ test("scanMarkdownNesting stays linear on a long line of container markers", () 
   }
 });
 
-test("findHeadings lists the prose ATX headings with their line, depth and plain text", () => {
+test("headingIds gives each heading the id the synced page renders with", () => {
   assert.deepEqual(
-    findHeadings(
+    headingIds(
       [
-        "# Title",
-        "",
         "```md",
         "## In a fence",
         "```",
@@ -1284,13 +1282,24 @@ test("findHeadings lists the prose ATX headings with their line, depth and plain
         "</div>",
         "",
         "## Use `coder` with [links](./x.md) ##",
-        "### Deeper",
+        "### An _emphasis_ heading",
+        "   ## Indented",
+        "## Use <kbd>Ctrl</kbd> keys",
+        "## Step 1: Install",
+        "## Intro",
+        "## Intro",
+        "## __next data",
       ].join("\n"),
     ),
     [
-      { line: 0, depth: 1, text: "Title" },
-      { line: 10, depth: 2, text: "Use coder with links" },
-      { line: 11, depth: 3, text: "Deeper" },
+      { line: 8, depth: 2, id: "use-coder-with-links" },
+      { line: 9, depth: 3, id: "an-emphasis-heading" },
+      { line: 10, depth: 2, id: "indented" },
+      { line: 11, depth: 2, id: "use-ctrl-keys" },
+      { line: 12, depth: 2, id: "step-1-install" },
+      { line: 13, depth: 2, id: "intro" },
+      { line: 14, depth: 2, id: "intro-1" },
+      { line: 15, depth: 2, id: "user-content-__next-data" },
     ],
   );
 });

@@ -11,7 +11,13 @@ import {
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
 import type { MdastNode } from "./mdx-plugins/mdast.js";
-import { classicHeadingText } from "./mdx-plugins/remark-classic-heading-ids.js";
+import {
+  classicHeadingId,
+  classicHeadingText,
+  remarkClassicHeadingIds,
+  visitHeadings,
+} from "./mdx-plugins/remark-classic-heading-ids.js";
+import { safeHeadingId } from "./mdx-plugins/remark-safe-heading-ids.js";
 
 // The asset-extension set (images and videos) comes from the shared
 // @coder/docs-config contract so this link rewriter and the content loader
@@ -1147,20 +1153,21 @@ export function extractTitle(
   };
 }
 
-/** The prose ATX headings of a Markdown body, with their inline Markdown reduced to the text a slugger sees. */
-export function findHeadings(content: string): { line: number; depth: number; text: string }[] {
-  const headings: { line: number; depth: number; text: string }[] = [];
-  mapLines(stripHtmlComments(content).content, (line, info) => {
-    const match =
-      info.prose && !info.htmlBlock ? /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line) : null;
-    if (match) {
-      const text = (match[2] as string)
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/[`*]/g, "")
-        .trim();
-      headings.push({ line: info.index, depth: (match[1] as string).length, text });
+/**
+ * The id each heading of a page body renders with, from the passes the sync
+ * and the MDX pipeline run: `normalizeStepHeadings`, `remarkClassicHeadingIds`
+ * and `safeHeadingId`. `line` is the heading's 0-based line in `body`.
+ */
+export function headingIds(body: string): { line: number; depth: number; id: string }[] {
+  const tree = fromMarkdown(stripHtmlComments(normalizeStepHeadings(body)).content) as MdastNode;
+  remarkClassicHeadingIds()(tree);
+  const headings: { line: number; depth: number; id: string }[] = [];
+  visitHeadings(tree, (heading) => {
+    const id = classicHeadingId(heading);
+    const line = heading.position?.start?.line;
+    if (id !== undefined && line !== undefined && heading.depth !== undefined) {
+      headings.push({ line: line - 1, depth: heading.depth, id: safeHeadingId(id) });
     }
-    return line;
   });
   return headings;
 }

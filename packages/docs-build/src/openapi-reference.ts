@@ -15,7 +15,13 @@ import {
   type OpenApiPagesData,
   SESSION_TOKEN_ENV,
 } from "@coder/docs-config";
-import { buildDirRoutes, findHeadings, mapMdPath, parseFrontmatter } from "@coder/docs-transforms";
+import {
+  buildDirRoutes,
+  extractTitle,
+  headingIds,
+  mapMdPath,
+  parseFrontmatter,
+} from "@coder/docs-transforms";
 import GithubSlugger from "github-slugger";
 import { validate } from "oas-validator";
 import { convertObj } from "swagger2openapi";
@@ -435,36 +441,51 @@ export ${SESSION_TOKEN_ENV}="$(cat /run/secrets/coder-token)"
 Keep the token out of your shell history and out of committed files.
 `;
 
+/** The ids the page renders for a landing source's headings, by 0-based line; the sync drops the H1, so it takes none. */
+function landingHeadingIds(content: string): Map<number, { depth: number; id: string }> {
+  const { endLine } = parseFrontmatter(content);
+  const { h1Line } = extractTitle(content, API_REFERENCE_DIR);
+  const body = content
+    .split("\n")
+    .map((line, index) => (index === h1Line ? "" : line))
+    .slice(endLine)
+    .join("\n");
+  return new Map(
+    headingIds(body).map(({ line, depth, id }) => [line + endLine, { depth, id }] as const),
+  );
+}
+
 /**
  * The landing page with the environment setup section before its first
- * section, and a slugger that has seen every heading the rendered page will
- * have, so the setup and card section ids match the page's own.
+ * section, and a slugger that has seen every id the rendered page will have,
+ * so the setup and card section ids match the page's own.
  */
 function withSetupSection(content: string): {
   content: string;
   setupId: string;
   slugger: GithubSlugger;
 } {
-  const { endLine } = parseFrontmatter(content);
+  const at = [...landingHeadingIds(content)].find(([, heading]) => heading.depth === 2)?.[0];
   const lines = content.split("\n");
-  // The sync drops the H1, so it never takes a slug.
-  const headings = findHeadings(lines.slice(endLine).join("\n"))
-    .filter((heading) => heading.depth > 1)
-    .map((heading) => ({ ...heading, line: heading.line + endLine }));
-  const at = headings.find((heading) => heading.depth === 2)?.line;
-  const slugger = new GithubSlugger();
-  let setupId: string | undefined;
-  for (const heading of headings) {
-    if (heading.line === at) setupId = slugger.slug(SETUP_HEADING);
-    slugger.slug(heading.text);
-  }
-  setupId ??= slugger.slug(SETUP_HEADING);
   const next =
     at === undefined
       ? `${content.trimEnd()}\n\n${SETUP_SECTION}`
       : [...lines.slice(0, at), SETUP_SECTION, ...lines.slice(at)].join("\n");
+  const ids = landingHeadingIds(next);
+  const setupId = ids.get(at ?? `${content.trimEnd()}\n`.split("\n").length)?.id;
+  if (setupId === undefined) throw new Error("the landing page's setup heading has no id");
+  const slugger = new GithubSlugger();
+  for (const { id } of ids.values()) slugger.slug(id);
   return { content: next, setupId, slugger };
 }
+
+/** Inline Markdown as plain text: links and images by their text, without code or emphasis markers. */
+const inlineMarkdownText = (markdown: string): string =>
+  markdown
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** The first sentence of an operation's Markdown description, as plain text for its card. */
 function firstSentence(markdown: string | undefined): string | undefined {
@@ -474,11 +495,7 @@ function firstSentence(markdown: string | undefined): string | undefined {
     .slice(0, 2000)
     .split(/\n\s*\n/)[0];
   if (!paragraph) return undefined;
-  const text = paragraph
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[`*]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const text = inlineMarkdownText(paragraph);
   const sentence = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
   if (sentence.length <= 200) return sentence || undefined;
   const space = sentence.lastIndexOf(" ", 199);
