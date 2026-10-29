@@ -3,11 +3,10 @@ import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import type { DocSource } from "@coder/docs-config";
+import { type DocSource, openApiDataDir } from "@coder/docs-config";
 import {
   OPENAPI_MIN_LINE,
   clearOpenApi,
-  openApiDataDir,
   rendersOpenApi,
   withOpenApiReference,
 } from "./openapi-output.js";

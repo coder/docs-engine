@@ -13,7 +13,6 @@ export { applyOpenApiReference, convertSwagger, tagSlug } from "./openapi-refere
 export {
   OPENAPI_MIN_LINE,
   clearOpenApi,
-  openApiDataDir,
   rendersOpenApi,
   withOpenApiReference,
 } from "./openapi-output.js";

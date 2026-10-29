@@ -141,4 +141,5 @@ export function createOpenApiRenderBody(
   };
 }
 
+export { createOpenApiDataLoader } from "./data.js";
 export { collapseFoldersUnder } from "./tree.js";

@@ -10,13 +10,13 @@ import {
   headersForPath,
 } from "../../docs/scripts/vercel-headers.mjs";
 import { withOpenApiReference } from "@coder/docs-build";
+import { openApiDataFile } from "@coder/docs-config";
 import { buildOutputConfig } from "./build-output-helpers.mjs";
 import {
   OPENAPI_DATA_ID,
   assertDeployHasCorpus,
   exportVersionFromEnv,
   githubBlobSourceLink,
-  openApiDataFile,
   redactRepoUrl,
 } from "./sync-helpers.mjs";
 
@@ -243,6 +243,6 @@ test("the reference data of a release export is where lib/openapi.ts reads it", 
     logger: { log() {}, warn() {} },
     dataId: OPENAPI_DATA_ID,
   });
-  const data = JSON.parse(await readFile(openApiDataFile(exportDir), "utf8"));
+  const data = JSON.parse(await readFile(openApiDataFile(exportDir, OPENAPI_DATA_ID), "utf8"));
   assert.ok(data.operations["reference/api/users/create-new-user"]);
 });

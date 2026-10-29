@@ -2,8 +2,6 @@
 // tested without running a sync. Kept app-local (duplicated in offlinedocs)
 // until @coder/docs-sources exports shared equivalents.
 
-import path from "node:path";
-
 /**
  * Strip URL userinfo (`user:token@`) from a repo URL before it reaches any
  * console output or error message, so a token-in-URL setup never leaks to
@@ -83,7 +81,3 @@ export function exportVersionFromEnv(env) {
 
 /** The API reference data's file name: fixed, not the version id, so any DOCS_VERSION finds it. */
 export const OPENAPI_DATA_ID = "docs";
-
-/** Where `lib/openapi.ts` reads the API reference data the sync wrote. */
-export const openApiDataFile = (appDir) =>
-  path.join(appDir, ".generated", "openapi", `${OPENAPI_DATA_ID}.json`);

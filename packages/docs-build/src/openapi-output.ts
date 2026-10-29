@@ -1,12 +1,12 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import type { DocSource, OpenApiPagesData } from "@coder/docs-config";
+import {
+  type DocSource,
+  type OpenApiPagesData,
+  openApiDataDir,
+  openApiDataFile,
+} from "@coder/docs-config";
 import { isLineAtLeast } from "@coder/docs-manifest/version-segment";
 import { applyOpenApiReference } from "./openapi-reference.js";
-
-/** Where a sync leaves each version's REST API reference data, which the page renderer reads. */
-export const openApiDataDir = (appDir: string): string =>
-  path.join(appDir, ".generated", "openapi");
 
 export interface WithOpenApiReferenceOptions {
   logger?: Pick<Console, "log" | "warn">;
@@ -65,7 +65,7 @@ export async function withOpenApiReference(
   const { source: next, reference } = await applyOpenApiReference(source, swagger);
   await mkdir(openApiDataDir(appDir), { recursive: true });
   await writeFile(
-    path.join(openApiDataDir(appDir), `${dataId}.json`),
+    openApiDataFile(appDir, dataId),
     JSON.stringify({
       document: reference.document,
       operations: reference.operations,

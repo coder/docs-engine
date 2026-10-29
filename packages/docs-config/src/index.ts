@@ -107,4 +107,5 @@ export {
 
 export { USER_CONTENT_PREFIX } from "./user-content.js";
 export * from "./openapi.js";
+export { openApiDataDir, openApiDataFile } from "./openapi-data.js";
 export { isObject, type JsonObject } from "./json.js";
