@@ -1,7 +1,12 @@
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
-import { analyticsEnabled, stripCodeTitle } from "@coder/docs-config";
-import { DocsShell, resolveSlug, versionBaseUrl, versionSwitcherOptions } from "@coder/docs-next";
+import {
+  API_REFERENCE_DIR,
+  analyticsEnabled,
+  isApiReferenceSlug,
+  stripCodeTitle,
+} from "@coder/docs-config";
+import { DocsShell, resolveSlug, versionHref, versionSwitcherOptions } from "@coder/docs-next";
 import { collapseFoldersUnder } from "@coder/docs-next/openapi";
 import { BetaBanner, CookiePreferencesButton, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
@@ -74,11 +79,13 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
   // deployment URL, the fetch fails and the build-time options stand.
   const versionsUrl = `${basePath}/versions.json`;
   // Operation pages are listed in the sidebar only while reading the API reference.
-  const inApiReference = resolved?.slug[0] === "reference" && resolved.slug[1] === "api";
-  const versionBase = resolved ? versionBaseUrl(resolved.version).replace(/\/$/, "") : "";
+  const inApiReference = resolved !== undefined && isApiReferenceSlug(resolved.slug);
+  const apiReference = resolved
+    ? versionHref(resolved.version, API_REFERENCE_DIR.split("/"))
+    : `/${API_REFERENCE_DIR}`;
   const tree = inApiReference
     ? undefined
-    : collapseFoldersUnder(source.pageTree, `${versionBase}/reference/api/`);
+    : collapseFoldersUnder(source.pageTree, `${apiReference}/`);
   return (
     <DocsShell
       source={source}

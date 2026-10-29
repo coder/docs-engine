@@ -1,4 +1,4 @@
-import { stripCodeTitle } from "@coder/docs-config";
+import { API_REFERENCE_DIR, isApiReferenceSlug, stripCodeTitle } from "@coder/docs-config";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { findPath } from "fumadocs-core/page-tree";
 import { createFromSource } from "fumadocs-core/search/server";
@@ -185,9 +185,9 @@ async function loadToc(data: IndexablePageData): Promise<TableOfContents> {
   throw new Error("Cannot find the table of contents of an API reference page.");
 }
 
-/** The generated REST API reference pages under `reference/api/`, not its hand-written index. */
+/** The generated REST API reference pages, not its hand-written index. */
 function isApiReferencePage(slugs: readonly string[]): boolean {
-  return slugs.length > 2 && slugs[0] === "reference" && slugs[1] === "api";
+  return isApiReferenceSlug(slugs) && slugs.join("/") !== API_REFERENCE_DIR;
 }
 
 const API_ROUTE = /^`?(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/\S*`?$/;
