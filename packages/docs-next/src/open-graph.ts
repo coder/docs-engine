@@ -14,6 +14,7 @@
  */
 import { stripCodeTitle } from "@coder/docs-config";
 import type { Metadata } from "next";
+import { pageHref } from "./version-routing.js";
 
 /**
  * The header line the generator prints above the title.
@@ -210,7 +211,5 @@ function pageUrl(
   siteUrl: string | undefined,
   segments: readonly string[] = [],
 ): string | undefined {
-  if (!siteUrl) return undefined;
-  const href = `${siteUrl}/${segments.join("/")}`;
-  return href.endsWith("/") ? href : `${href}/`;
+  return siteUrl ? pageHref(siteUrl, `/${segments.join("/")}`) : undefined;
 }

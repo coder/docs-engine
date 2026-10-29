@@ -1,7 +1,7 @@
 import type { TableOfContents } from "fumadocs-core/toc";
 import type { ReactNode } from "react";
 import type { DocsSource, RenderBody } from "./types.js";
-import { normalizeBasePath } from "./version-routing.js";
+import { normalizeBasePath, pageHref } from "./version-routing.js";
 
 /** The page body after an optional `renderBody` hook has had its say, with the page data it changes. */
 export async function resolveBody<Data extends { toc: TableOfContents; full?: boolean }>(
@@ -18,8 +18,7 @@ export async function resolveBody<Data extends { toc: TableOfContents; full?: bo
     slugs,
     hrefFor: (route) => {
       const url = source.getPage(route.split("/"))?.url;
-      if (url === undefined) return undefined;
-      return `${normalizeBasePath(assetBasePath)}${url.endsWith("/") ? url : `${url}/`}`;
+      return url === undefined ? undefined : pageHref(normalizeBasePath(assetBasePath), url);
     },
   });
   if (!custom) return { body: markdown, data };
