@@ -117,10 +117,14 @@ const choices = withCodeSamples(
 test("every select in the example column has a name, and each code region is named by its tab", async (t) => {
   const container = await renderPage(t, choices, "/api/v2/templates", "post");
   const selects = [...container.querySelectorAll('[role="combobox"]')];
-  assert.ok(selects.length >= 3, `${selects.length} selects`);
+  // Each name against the value its select shows, so a reshuffled DOM can't swap two names unnoticed.
   assert.deepEqual(
-    selects.map((select) => select.getAttribute("aria-label")),
-    ["Request example", "Response status", "Response example"],
+    selects.map((select) => [select.getAttribute("aria-label"), select.textContent]),
+    [
+      ["Request example", "Minimal"],
+      ["Response status", "201"],
+      ["Response example", "New"],
+    ],
   );
   const regions = [...container.querySelectorAll('.coder-sample-tabs [role="region"]')];
   assert.deepEqual(
