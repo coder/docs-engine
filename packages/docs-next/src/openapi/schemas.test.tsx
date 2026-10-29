@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { act } from "react";
-import { hydrateRoot } from "react-dom/client";
-import { renderToString } from "react-dom/server";
-import { renderToFragment } from "../../test/dom.js";
-import { createOpenApiRenderBody } from "./index.js";
 import type { OpenApiSchemaRow } from "@coder/docs-config/client";
+import { mountClient, renderToFragment, typeInto } from "../../test/dom.js";
+import { createOpenApiRenderBody } from "./index.js";
 import { SchemaTables } from "./schemas.js";
 
 const rows: OpenApiSchemaRow[] = [
@@ -57,25 +54,10 @@ test("the server HTML holds every row, in closed package groups, with Other last
 });
 
 async function mount(t: TestContext) {
-  const container = document.createElement("div");
-  container.innerHTML = renderToString(page());
-  document.body.appendChild(container);
-  let root: ReturnType<typeof hydrateRoot> | undefined;
-  await act(async () => {
-    root = hydrateRoot(container, page());
-  });
-  t.after(async () => {
-    await act(async () => root?.unmount());
-    container.remove();
-  });
-  const input = container.querySelector("input") as HTMLInputElement;
-  const type = async (text: string) => {
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(input, text);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  };
+  const container = await mountClient(t, page(), { hydrate: true });
+  const input = container.querySelector("input");
+  assert.ok(input);
+  const type = (text: string) => typeInto(input, text);
   const visibleRows = () =>
     [...container.querySelectorAll("tbody tr")]
       .filter((tr) => !(tr as HTMLElement).hidden)

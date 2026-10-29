@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { act, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
+import type { ReactNode } from "react";
+import { mountClient, typeInto } from "../../test/dom.js";
 import { AnchorRedirect } from "./anchor-redirect.js";
 import { SchemaTables } from "./schemas.js";
 
@@ -10,16 +10,9 @@ const PAGE = "/reference/api/schemas/";
 const TARGET = `${PAGE}#redirected`;
 const targets = { codersdkuser: TARGET };
 
-async function mount(t: TestContext, url: string, node: ReactNode) {
+function mount(t: TestContext, url: string, node: ReactNode): Promise<HTMLElement> {
   window.history.replaceState(null, "", url);
-  const container = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(container);
-  await act(async () => root.render(node));
-  t.after(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-  });
-  return container;
+  return mountClient(t, node);
 }
 
 // jsdom reports a navigation away from the document, which it doesn't implement, through console.error.
@@ -41,11 +34,9 @@ test("a hash that arrives after the page loaded, with a filter typed, still redi
       <AnchorRedirect targets={targets} />
     </>,
   );
-  const input = container.querySelector("input") as HTMLInputElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "user");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  const input = container.querySelector("input");
+  assert.ok(input);
+  await typeInto(input, "user");
   assert.equal(container.querySelector('[aria-live="polite"]')?.textContent, "1 of 2 schemas");
   assert.equal(window.location.hash, "");
   window.location.hash = "codersdkuser";
