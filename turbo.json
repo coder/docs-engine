@@ -55,6 +55,8 @@
     // next.config.mjs; stripped, that input would silently do nothing.
     // DOCS_ANALYTICS turns on coder.com's consent manager and tag manager;
     // stripped, the public site would ship with neither and nothing failing.
+    // NEXT_PUBLIC_SENTRY_DSN is the browser error reporting's public key;
+    // stripped, the public site would ship without reporting and nothing failing.
     "@coder/docs-site#build": {
       "cache": false,
       "dependsOn": ["^build", "sync"],
@@ -78,7 +80,8 @@
         "VERCEL_ENV",
         "VERCEL_URL",
         "DOCS_SEMANTIC_SEARCH",
-        "DOCS_ANALYTICS"
+        "DOCS_ANALYTICS",
+        "NEXT_PUBLIC_SENTRY_DSN"
       ],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },

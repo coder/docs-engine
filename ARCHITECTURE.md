@@ -221,6 +221,7 @@ The `csp:check` scripts in both apps enumerate every inline and external script 
 It names no `default-src`, so `img-src`, `media-src`, `style-src`, `connect-src`, and `frame-src` are unrestricted, and what closes those is the sanitizer again rather than the policy: its tag allowlist admits no `iframe`, `object`, or `embed`.
 It does admit `img`, `video`, `source`, and `track` with a protocol-checked `http(s)` `src`, so a corpus page can load a remote image or screencast and the policy will not stop that request from reporting a reader's address to the host serving it.
 Naming a `default-src` is the cheaper half of the hardening path below and does not depend on the hashes.
+It would also have to allow `connect-src https://o4511351204937728.ingest.us.sentry.io`, the host the browser error reporting in `apps/docs/instrumentation-client.ts` posts to, or that reporting goes silent; coder.com's restated copy of the policy needs the same entry.
 
 The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
 coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and "Serving through coder.com" in `apps/docs/README.md` names both.

@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { withoutOpenApiPlayground } from "@coder/docs-next/next-config";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import { createMDX } from "fumadocs-mdx/next";
 import { keyMdxLoaders, mdxPipelineDigest } from "./scripts/mdx-cache-key.mjs";
 import { releaseSchedulePath } from "./scripts/sync-helpers.mjs";
@@ -37,21 +38,45 @@ const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const appDir = fileURLToPath(new URL(".", import.meta.url));
 
 // Keys the Turbopack MDX loaders only; see mdx-cache-key.mjs for why webpack isn't covered.
-export default withoutOpenApiPlayground(
-  keyMdxLoaders(
-    withMDX({
-      // A static, serverless bundle: no live search route, no ISR. `next build`
-      // sets NODE_ENV=production, so builds always export; `next dev` stays a
-      // normal dev server.
-      output: process.env.NODE_ENV === "production" ? "export" : undefined,
-      trailingSlash: true,
-      images: { unoptimized: true },
-      generateBuildId: () => stableBuildId(process.env),
-      // Build-memory headroom on an 8 GB machine; neither changes the export, and dev keeps its source maps.
-      experimental: { turbopackSourceMaps: process.env.NODE_ENV !== "production", cpus: 1 },
-      ...(basePath ? { basePath } : {}),
-      ...(assetPrefix ? { assetPrefix } : {}),
-    }),
-    await mdxPipelineDigest(repoRoot, [releaseSchedulePath(appDir)]),
-  ),
+const config = keyMdxLoaders(
+  withMDX({
+    // A static, serverless bundle: no live search route, no ISR. `next build`
+    // sets NODE_ENV=production, so builds always export; `next dev` stays a
+    // normal dev server.
+    output: process.env.NODE_ENV === "production" ? "export" : undefined,
+    trailingSlash: true,
+    images: { unoptimized: true },
+    generateBuildId: () => stableBuildId(process.env),
+    // Build-memory headroom on an 8 GB machine; neither changes the export, and dev keeps its source maps.
+    experimental: { turbopackSourceMaps: process.env.NODE_ENV !== "production", cpus: 1 },
+    ...(basePath ? { basePath } : {}),
+    ...(assetPrefix ? { assetPrefix } : {}),
+    // Sentry's release and the site and version tags, read by instrumentation-client.ts.
+    env: {
+      ...(process.env.DOCS_ENGINE_SHA
+        ? { NEXT_PUBLIC_SENTRY_RELEASE: process.env.DOCS_ENGINE_SHA }
+        : {}),
+      ...(process.env.DOCS_VERSION_ID
+        ? { NEXT_PUBLIC_DOCS_VERSION_ID: process.env.DOCS_VERSION_ID }
+        : {}),
+      ...(basePath ? { NEXT_PUBLIC_DOCS_SITE: basePath.replace(/^\//, "") } : {}),
+    },
+  }),
+  await mdxPipelineDigest(repoRoot, [releaseSchedulePath(appDir)]),
 );
+
+// Outermost, so its Turbopack rules for the instrumentation file land in the keyed config.
+// Source maps stay off: uploading needs a token the untrusted-content build must not hold.
+export default withSentryConfig(withoutOpenApiPlayground(config), {
+  org: "coder-3d",
+  project: "docs-engine",
+  silent: !process.env.CI,
+  telemetry: false,
+  sourcemaps: { disable: true },
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeReplayIframe: true,
+    excludeReplayShadowDom: true,
+    excludeReplayWorker: true,
+  },
+});
