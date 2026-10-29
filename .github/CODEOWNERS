@@ -1,13 +1,13 @@
 # Code owners for coder/docs-engine.
 #
-# Individuals are listed by GitHub handle (@nickvigilante = Nick Vigilante,
-# @bpmct = Ben Potter) because no team handle exists for this repository yet.
+# Individuals are listed by GitHub handle (@nickvigilante = Nick Vigilante) 
+# because no team handle exists for this repository yet.
 # Replace these individual owners with a team handle (e.g. @coder/docs-engine)
 # once one is created, so review load does not sit on two people.
 
 # Default owners for everything in the repo, unless a later, more specific
 # rule below overrides it.
-* @nickvigilante @bpmct
+* @nickvigilante
 
 # The sanitizer boundary: the plugins and config that keep untrusted
 # corpus-authored Markdown/HTML from producing script execution or DOM
@@ -21,15 +21,15 @@
 # handle exists, add it here as an additional owner alongside (or instead
 # of) the individuals, so these specific paths get a narrower, genuinely
 # stricter reviewer set than the rest of the repo.
-packages/docs-transforms/src/mdx-config.ts @nickvigilante @bpmct
-packages/docs-transforms/src/mdx-plugins/rehype-sanitize-coder-docs.ts @nickvigilante @bpmct
-packages/docs-transforms/src/mdx-plugins/html-delimiters.ts @nickvigilante @bpmct
-packages/docs-build/src/sync.ts @nickvigilante @bpmct
+packages/docs-transforms/src/mdx-config.ts @nickvigilante
+packages/docs-transforms/src/mdx-plugins/rehype-sanitize-coder-docs.ts @nickvigilante
+packages/docs-transforms/src/mdx-plugins/html-delimiters.ts @nickvigilante
+packages/docs-build/src/sync.ts @nickvigilante
 
 # CI/CD and security workflows. Same "documentary until a team handle
 # exists" caveat as above.
-.github/workflows/ @nickvigilante @bpmct
+.github/workflows/ @nickvigilante
 
 # The threat model the security review gates PRs against. Narrowing it
 # (removing a boundary, probe or path, relaxing an invariant) needs Security.
-.security/ @nickvigilante @bpmct
+.security/ @nickvigilante
