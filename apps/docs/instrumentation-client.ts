@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/nextjs";
+import { browserTracingIntegration, captureRouterTransitionStart, init } from "@sentry/nextjs";
 
 // Static export: only the browser runs Sentry. The DSN is set only by the publish build.
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -7,7 +7,7 @@ const isAutomatedBrowser = () =>
   navigator.webdriver === true || /HeadlessChrome/.test(navigator.userAgent);
 
 if (dsn) {
-  Sentry.init({
+  init({
     dsn,
     environment: process.env.NEXT_PUBLIC_DOCS_SITE ?? "production",
     release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
@@ -15,7 +15,7 @@ if (dsn) {
     tracesSampleRate: 0.1,
     // The span quota is shared across the org: skip tracker requests and resource timings.
     integrations: [
-      Sentry.browserTracingIntegration({
+      browserTracingIntegration({
         shouldCreateSpanForRequest: (url) => {
           try {
             return new URL(url, window.location.origin).origin === window.location.origin;
@@ -39,4 +39,4 @@ if (dsn) {
   });
 }
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+export const onRouterTransitionStart = captureRouterTransitionStart;

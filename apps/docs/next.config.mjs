@@ -52,8 +52,12 @@ const config = keyMdxLoaders(
     ...(assetPrefix ? { assetPrefix } : {}),
     // Sentry's release and the site and version tags, read by instrumentation-client.ts.
     env: {
-      ...(process.env.DOCS_ENGINE_SHA ? { NEXT_PUBLIC_SENTRY_RELEASE: process.env.DOCS_ENGINE_SHA } : {}),
-      ...(process.env.DOCS_VERSION_ID ? { NEXT_PUBLIC_DOCS_VERSION_ID: process.env.DOCS_VERSION_ID } : {}),
+      ...(process.env.DOCS_ENGINE_SHA
+        ? { NEXT_PUBLIC_SENTRY_RELEASE: process.env.DOCS_ENGINE_SHA }
+        : {}),
+      ...(process.env.DOCS_VERSION_ID
+        ? { NEXT_PUBLIC_DOCS_VERSION_ID: process.env.DOCS_VERSION_ID }
+        : {}),
       ...(basePath ? { NEXT_PUBLIC_DOCS_SITE: basePath.replace(/^\//, "") } : {}),
     },
   }),
