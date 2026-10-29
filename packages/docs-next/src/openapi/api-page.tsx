@@ -131,7 +131,7 @@ const OpenApiPage = createOpenAPIPageBase({
   shiki,
   shikiOptions,
   components: { CodeBlock },
-  // Off until there is a decision on sending requests and holding the reader's token.
+  // Never rendered; withoutOpenApiPlayground in each app's Next config also keeps its code out of the build.
   playground: { enabled: false },
   // Empty, or fumadocs-openapi adds its own generators beside the operation's x-codeSamples.
   codeUsages: createCodeUsageGeneratorRegistry(),

@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { withoutOpenApiPlayground } from "@coder/docs-next/next-config";
 import { createMDX } from "fumadocs-mdx/next";
 import { keyMdxLoaders, mdxPipelineDigest } from "./scripts/mdx-cache-key.mjs";
 import { releaseSchedulePath } from "./scripts/sync-helpers.mjs";
@@ -36,19 +37,21 @@ const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const appDir = fileURLToPath(new URL(".", import.meta.url));
 
 // Keys the Turbopack MDX loaders only; see mdx-cache-key.mjs for why webpack isn't covered.
-export default keyMdxLoaders(
-  withMDX({
-    // A static, serverless bundle: no live search route, no ISR. `next build`
-    // sets NODE_ENV=production, so builds always export; `next dev` stays a
-    // normal dev server.
-    output: process.env.NODE_ENV === "production" ? "export" : undefined,
-    trailingSlash: true,
-    images: { unoptimized: true },
-    generateBuildId: () => stableBuildId(process.env),
-    // Build-memory headroom on an 8 GB machine; neither changes the export, and dev keeps its source maps.
-    experimental: { turbopackSourceMaps: process.env.NODE_ENV !== "production", cpus: 1 },
-    ...(basePath ? { basePath } : {}),
-    ...(assetPrefix ? { assetPrefix } : {}),
-  }),
-  await mdxPipelineDigest(repoRoot, [releaseSchedulePath(appDir)]),
+export default withoutOpenApiPlayground(
+  keyMdxLoaders(
+    withMDX({
+      // A static, serverless bundle: no live search route, no ISR. `next build`
+      // sets NODE_ENV=production, so builds always export; `next dev` stays a
+      // normal dev server.
+      output: process.env.NODE_ENV === "production" ? "export" : undefined,
+      trailingSlash: true,
+      images: { unoptimized: true },
+      generateBuildId: () => stableBuildId(process.env),
+      // Build-memory headroom on an 8 GB machine; neither changes the export, and dev keeps its source maps.
+      experimental: { turbopackSourceMaps: process.env.NODE_ENV !== "production", cpus: 1 },
+      ...(basePath ? { basePath } : {}),
+      ...(assetPrefix ? { assetPrefix } : {}),
+    }),
+    await mdxPipelineDigest(repoRoot, [releaseSchedulePath(appDir)]),
+  ),
 );

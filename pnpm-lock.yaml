@@ -407,6 +407,9 @@ importers:
       '@scalar/json-magic':
         specifier: 0.16.1
         version: 0.16.1
+      es-module-lexer:
+        specifier: 1.7.0
+        version: 1.7.0
       fumadocs-core:
         specifier: 'catalog:'
         version: 16.15.14(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.2.17)(lucide-react@1.46.0(react@19.2.7))(next@16.4.1(@types/node@22.20.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(zod@4.6.6)

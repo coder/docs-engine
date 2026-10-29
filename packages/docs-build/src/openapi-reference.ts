@@ -63,7 +63,7 @@ export interface OpenApiLanding {
 export interface ApplyOpenApiReferenceOptions {
   /** The docs-relative directory of the generated reference; defaults to `reference/api`. */
   dir?: string;
-  /** The server URL template the try-it panel sends to; the reader fills in `{deployment}`. */
+  /** The server URL template of the document, which an operation page shows with its path. */
   server?: { url: string; variables?: Record<string, { default: string; description?: string }> };
 }
 
