@@ -22,12 +22,7 @@ import {
   writeReleaseSchedule,
 } from "@coder/docs-build";
 import { parseReleaseSchedule } from "@coder/docs-config";
-import {
-  createGitRefsProvider,
-  createLocalTreeProvider,
-  swaggerFromClone,
-  swaggerFromTree,
-} from "@coder/docs-sources";
+import { SWAGGER_PATH, createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import {
   assertDeployHasCorpus,
   OPENAPI_DATA_ID,
@@ -46,13 +41,18 @@ const version = exportVersionFromEnv(process.env);
 let provider;
 let sourceLink;
 if (process.env.DOCS_ROOT) {
-  provider = createLocalTreeProvider({ docsRoot: process.env.DOCS_ROOT, version });
+  provider = createLocalTreeProvider({
+    docsRoot: process.env.DOCS_ROOT,
+    version,
+    apiDocument: SWAGGER_PATH,
+  });
   console.log(`[sync] corpus: local tree at ${process.env.DOCS_ROOT}`);
 } else if (process.env.DOCS_REPO) {
   provider = createGitRefsProvider({
     repo: process.env.DOCS_REPO,
     versions: [version],
     cacheDir: path.join(appDir, ".cache", "docs-clone"),
+    apiDocument: SWAGGER_PATH,
   });
   sourceLink = githubBlobSourceLink(process.env.DOCS_REPO, version.ref);
   console.log(`[sync] corpus: git ${redactRepoUrl(process.env.DOCS_REPO)} @ ${version.ref}`);
@@ -67,10 +67,7 @@ if (process.env.DOCS_ROOT) {
 await clearOpenApi(appDir);
 let source = await provider.loadVersion(version);
 if ((process.env.DOCS_ROOT || process.env.DOCS_REPO) && rendersOpenApi(version)) {
-  const swagger = process.env.DOCS_ROOT
-    ? await swaggerFromTree(process.env.DOCS_ROOT)
-    : await swaggerFromClone(path.join(appDir, ".cache", "docs-clone"), version.ref);
-  source = await withOpenApiReference(appDir, version, source, swagger, {
+  source = await withOpenApiReference(appDir, version, source, source.apiDocument, {
     required: process.env.DOCS_PUBLISH === "1",
     dataId: OPENAPI_DATA_ID,
   });

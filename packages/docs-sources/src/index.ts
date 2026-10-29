@@ -22,4 +22,4 @@ export {
 } from "./git-refs.js";
 export { readGitLastModified } from "./last-modified.js";
 export { readContainedFile } from "./contained-file.js";
-export { SWAGGER_PATH, swaggerFromClone, swaggerFromTree } from "./swagger.js";
+export { SWAGGER_PATH, readApiDocument } from "./api-document.js";

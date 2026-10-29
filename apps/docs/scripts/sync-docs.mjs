@@ -23,12 +23,7 @@ import {
 } from "@coder/docs-build";
 import { parseReleaseSchedule, resolveVersionPipeline } from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
-import {
-  createGitRefsProvider,
-  createLocalTreeProvider,
-  swaggerFromClone,
-  swaggerFromTree,
-} from "@coder/docs-sources";
+import { SWAGGER_PATH, createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
 import { assertPublishInputs, singleVersionFromEnv } from "./single-version.mjs";
 import {
@@ -107,14 +102,25 @@ if (single) {
   }
   // Fail before the build, not after it, when this commit's redirects are invalid.
   await readVersionRedirects(docsRoot);
-  provider = createLocalTreeProvider({ docsRoot, version: single, lastModified: true });
+  provider = createLocalTreeProvider({
+    docsRoot,
+    version: single,
+    lastModified: true,
+    apiDocument: SWAGGER_PATH,
+  });
   console.log(`[sync] corpus: local tree at ${docsRoot} as version ${single.id} (${single.ref})`);
 } else {
   const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
   console.log(
     `[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`,
   );
-  provider = createGitRefsProvider({ repo, versions, cacheDir, lastModified: true });
+  provider = createGitRefsProvider({
+    repo,
+    versions,
+    cacheDir,
+    lastModified: true,
+    apiDocument: SWAGGER_PATH,
+  });
 }
 // The fixture's 0.2 renders the generated reference and its 0.1 keeps Markdown, as 2.24 and 2.23 do.
 const usesFixture = !single && !process.env.DOCS_REPO;
@@ -145,10 +151,7 @@ for (const version of latestLastSyncOrder(versions)) {
   try {
     let source = await provider.loadVersion(version);
     if (rendersOpenApi(version, process.env, openApiMinLine)) {
-      const swagger = single
-        ? await swaggerFromTree(process.env.DOCS_ROOT)
-        : await swaggerFromClone(cacheDir, version.ref);
-      source = await withOpenApiReference(appDir, version, source, swagger, {
+      source = await withOpenApiReference(appDir, version, source, source.apiDocument, {
         required: process.env.DOCS_PUBLISH === "1",
       });
     }
