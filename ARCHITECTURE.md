@@ -61,7 +61,8 @@ The `latest` version serves at the site root, and the layout resolves `versionSw
 The site is a static export, not a server: `createVersionedDocs` runs in its default `static` mode, the page sets `dynamicParams = false`, `next.config.mjs` sets `output: "export"`, and the exported `out/` is plain static files with no framework preset (`framework: null` in `vercel.json`).
 The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicParams: true`) is unused by both apps, so there are no on-demand branch previews; the per-version publishing design in `docs/superpowers/specs/` is where previews of unlisted refs are planned.
 The multi-version build (`pnpm build`, used locally and checked against the monolithic export by the stitch parity e2e) runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
-Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
+Each version's images are copied under that version's own URL prefix (`syncDocSource`'s `baseUrl`): `public/@main/images/x.png` is served at `/@main/images/x.png`, and the root version's at `/images/x.png`.
+A page only ever references its own version's images, so in the archive every image request is answered from the same version's prefix as the page, never from the mainline.
 Alongside each version's pages the build emits that version's machine-readable outputs — a per-page Markdown twin at the page's own URL with `.md` in place of the trailing slash, plus `<version base>/llms.txt` and `<version base>/llms-full.txt` — served as plain text with `nosniff`, and every page links to its own twin through a `text/markdown` alternate and fumadocs' Copy Markdown and Open actions (`apps/docs/README.md`, "Markdown twins and llms.txt").
 The mainline build alone also emits `<base path>/sitemap.xml`, listing each mainline page at its canonical URL; the other versions are `noindex` and publish none (`apps/docs/README.md`, "Sitemap").
 Each entry's `<lastmod>` comes from git, not the clock: the providers read one `git log` over the docs tree into `DocSource.lastModified`, the sync takes the newest date among a page's own file and the files it includes, and a page with any undated source gets no `<lastmod>`.
@@ -238,7 +239,5 @@ The design and Security's requirements are in `docs/superpowers/specs/2026-09-30
 
 ## Open decisions
 
-- Per-version asset strategy, since `publicDir` images are additive across versions.
-  In archive mode this is sharper than in the stitched build: a non-root version's `images/` land under the base path, not its asset prefix, so an image that exists only in an older version is a 404 rather than "last version wins".
 - Search index shape for the multi-version site.
 - Versions published before `_redirects.json` existed have no per-version rules and keep using the engine's one `apps/router/redirects.json` until they are republished.

@@ -109,8 +109,9 @@ await rm(imageSizesPath(appDir), { force: true });
 await rm(lastModifiedPath(appDir), { force: true });
 await rm(releaseSchedulePath(appDir), { force: true });
 
-// Latest syncs last: images share one unversioned public/, so the version
-// synced last wins path collisions, and that must be the pinned release.
+// Latest syncs last. Each version's images are copied under its own URL
+// prefix in public/ (refer to syncDocSource's baseUrl), so no version's
+// images overwrite another's.
 const slugEntries = [];
 const imageSizes = {};
 const lastModified = {};

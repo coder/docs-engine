@@ -84,7 +84,8 @@ function warnMissingExperiments(): void {
  * `contentDir` and `publicDir` are the only required inputs: one version's
  * Markdown and `meta.json` are written under `contentDir` (the app's
  * `fumadocs-mdx` content root), and its images are copied under `publicDir` at
- * the root-absolute path they are served from.
+ * the root-absolute path they are served from: under the version's own
+ * `baseUrl` prefix, so a version's pages only ever load that version's images.
  */
 export interface SyncDocSourceOptions {
   /** Content root the version's `.md` + `meta.json` are written to. */
@@ -96,6 +97,13 @@ export interface SyncDocSourceOptions {
    * prefix (for example `/v2.19`). Empty (the default) is the mainline version
    * at the site root. A trailing slash is ignored. Pass `versionBaseUrl(version)`
    * from `@coder/docs-next`.
+   *
+   * Images live under the same prefix: `images/x.png` is copied to
+   * `publicDir/v2.19/images/x.png` and referenced as `/v2.19/images/x.png`, so
+   * each version serves its own copy and the router answers the request from
+   * that version's archive. An unprefixed image URL would be answered by the
+   * mainline instead, which shows another version's file or a 404 for an image
+   * the mainline does not have.
    */
   baseUrl?: string;
   /**
@@ -197,9 +205,10 @@ export interface SyncIssues {
   /**
    * Images copied over an existing `publicDir` file with different bytes, with
    * the incoming source path (the prior writer is unknown). Advisory only,
-   * never a strict failure: the multi-version apps intentionally share one
-   * `publicDir` until per-version image paths are decided, so every sync
-   * after the first would otherwise fail on a legitimately changed image.
+   * never a strict failure. Each version copies under its own `baseUrl`, so
+   * versions sharing one `publicDir` never collide; this only fires when two
+   * syncs with the same `baseUrl` write the same path, such as a re-sync over
+   * an earlier `publicDir` after an image changed.
    */
   imageCollisions: { path: string; source: string }[];
   /**
@@ -267,7 +276,8 @@ export interface SyncResult {
   imagesCopied: number;
   /**
    * Intrinsic width and height of every copied image, keyed by served path
-   * (`/images/x.png`), for the MDX pipeline's `imageSizes` option. Files the
+   * (`/images/x.png`, or `/v2.19/images/x.png` under a `baseUrl`), for the MDX
+   * pipeline's `imageSizes` option. Files the
    * probe cannot read (videos, unknown formats) are absent, and so is
    * everything under `imageRemote`.
    */
@@ -528,8 +538,8 @@ function yamlString(s: string): string {
  *   relies on (fence, step-heading, and comment normalization, plus void-tag
  *   self-closing; the `.mdx`-forward brace/angle escapes are deferred).
  * - `contentDir/**\/meta.json`: per-directory ordering derived from the manifest.
- * - `publicDir/**`: every image, copied to its served path (unless `imageRemote`
- *   serves them remotely).
+ * - `publicDir/<baseUrl>/**`: every image, copied to its served path under the
+ *   version's own prefix (unless `imageRemote` serves them remotely).
  *
  * Only pages named by the manifest are written, so the generated sidebar matches
  * `manifest.json` exactly. The build-time MDX pipeline (`coderMdxOptions` in
@@ -558,6 +568,25 @@ export async function syncDocSource(
   }
   let baseUrl = options.baseUrl ?? "";
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
+  // baseUrl also names the directory under publicDir the images are copied
+  // into, so it must stay a plain root-absolute prefix.
+  if (
+    baseUrl !== "" &&
+    (!baseUrl.startsWith("/") ||
+      baseUrl
+        .slice(1)
+        .split("/")
+        .some(
+          (segment) =>
+            segment === "" || segment === "." || segment === ".." || segment.includes("\\"),
+        ))
+  ) {
+    throw new Error(
+      `@coder/docs-build: baseUrl must be "" or a root-absolute prefix such as "/v2.19": ${JSON.stringify(options.baseUrl)}`,
+    );
+  }
+  // The served path of a docs-relative image: under the version's own prefix.
+  const imageHref = (rel: string): string => `${baseUrl}/${rel}`;
   const imageRemote = options.imageRemote ?? "";
   const clean = options.clean ?? true;
   const strict = options.strict ?? true;
@@ -639,7 +668,7 @@ export async function syncDocSource(
       return null;
     },
     copyImage: (resolvedRel) => {
-      if (imagesByRel.has(resolvedRel)) return `/${resolvedRel}`;
+      if (imagesByRel.has(resolvedRel)) return imageHref(resolvedRel);
       issues.unresolvedImages.push({ source: sourceRel, target: resolvedRel });
       return null;
     },
@@ -960,12 +989,12 @@ export async function syncDocSource(
       const rel = image.path.replace(/^\/+/, "");
       // Reported above; lenient mode must not write it over an app-owned URL.
       if (reservedAssetReason(rel) !== null) continue;
-      const dest = path.join(publicDir, rel);
+      const dest = path.join(publicDir, ...imageHref(rel).slice(1).split("/"));
       await mkdir(path.dirname(dest), { recursive: true });
-      // publicDir may be shared across versions (and main syncs last today), so
-      // overwriting an existing copy with different bytes silently changes what
-      // an already-synced version serves. Record it — advisory only, never a
-      // strict failure (see SyncIssues.imageCollisions) — before overwriting.
+      // Every version copies under its own baseUrl, so a collision here means
+      // an earlier sync with the same baseUrl left a different file behind.
+      // Record it — advisory only, never a strict failure (see
+      // SyncIssues.imageCollisions) — before overwriting.
       const bytes = await readFile(image.sourcePath);
       const existing = await readFile(dest).catch(() => null);
       if (existing !== null && !existing.equals(bytes)) {
@@ -977,7 +1006,7 @@ export async function syncDocSource(
       const width = size ? Math.round(size.width) : 0;
       const height = size ? Math.round(size.height) : 0;
       if (width > 0 && height > 0) {
-        imageSizes[`/${rel}`] = { width, height };
+        imageSizes[imageHref(rel)] = { width, height };
       }
     }
   }

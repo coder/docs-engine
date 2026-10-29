@@ -90,7 +90,6 @@ The alias copies are dropped from both outputs — by `layoutPlan` in the publis
 Each of these is an open decision.
 
 - Search indexes the latest version only.
-- Images share one `public/` root, so the last-synced version wins a path collision.
 - No cross-version redirect fallback when a page moves between versions.
 
 ## Previewing through a proxy or on mobile
