@@ -21,6 +21,14 @@ This package defines the data contract for that seam.
 
 Provider implementations live in `@coder/docs-sources`; this package only owns the types and the `versions.json` validation.
 
+## GitHub credentials
+
+`createGitHubTokenResolver()` returns the token the release-schedule fetch sends, for the router and the build scripts alike: an installation token of the GitHub App in `DOCS_GITHUB_APP_ID` and `DOCS_GITHUB_APP_PRIVATE_KEY`, then `DOCS_GITHUB_TOKEN`, then none.
+With `DOCS_GITHUB_APP_INSTALLATION_ID` unset, it looks up the app's installation on the `coder` organization (`GET /orgs/coder/installation`) once.
+It signs the app's JWT with WebCrypto, so it runs on Node and edge runtimes, and accepts the PKCS#1 key GitHub issues as well as PKCS#8.
+It keeps the installation token until five minutes before it expires, and never throws: any failure to mint is logged without the key and falls back.
+`resolveGitHubToken()` is the one-shot form the scripts use.
+
 ## Client entry
 
 The package root re-exports the zod schemas, so importing it from a client component bundles zod into every page.

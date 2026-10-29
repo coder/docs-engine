@@ -228,6 +228,7 @@ The sync gets the schedule once per build (`writeReleaseSchedule` in `@coder/doc
 In a publish, a separate `Fetch the release schedule` step fetches it with the job's token before the content checkout, and the sync reads that file through `DOCS_RELEASE_SCHEDULE_FILE` instead of fetching.
 That keeps the invariant that there is no token in the build step's environment, the step that compiles untrusted content, so never pass that step a token.
 A publish fails if the fetch does.
+Every fetch sends the first credential that works, from `createGitHubTokenResolver` in `@coder/docs-config`: a GitHub App installation token (`DOCS_GITHUB_APP_ID`, `DOCS_GITHUB_APP_PRIVATE_KEY`), then `DOCS_GITHUB_TOKEN`, then none, so production need not run on a personal token's rate limit.
 A tag build is never rebuilt, so on the public site `ReleasesTable` refreshes from the router's `/releases.json`, which fetches GitHub at most once an hour per isolate; the offline export keeps its build-time table.
 Older refs carry a static table between `RELEASE_CALENDAR_START/END` comments; the sync strips comments, so `rewriteLegacyReleaseCalendar` turns that region into the marker first, line for line.
 
