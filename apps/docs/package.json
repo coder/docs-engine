@@ -13,6 +13,7 @@
     "build": "node --import tsx scripts/build-versions.mjs",
     "archive:layout": "node scripts/archive-layout.mjs",
     "csp:check": "node ../offlinedocs/scripts/csp-check.mjs .",
+    "playground:check": "node ../offlinedocs/scripts/playground-check.mjs out",
     "first-load:check": "node scripts/first-load-js.mjs",
     "pretypecheck": "[ -n \"$TURBO_HASH\" ] || pnpm run sync",
     "typecheck": "tsc -p tsconfig.json --noEmit",
