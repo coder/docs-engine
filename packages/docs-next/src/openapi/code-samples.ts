@@ -203,15 +203,19 @@ const width = (line: string): number => line.replace(/\t/g, "    ").length;
 const fitOrBreak = (limit: number, oneLine: string[], broken: string[]): string[] =>
   oneLine.every((line) => width(line) <= limit) ? oneLine : broken;
 
+/** The body of a JSON string literal, escaped for single quotes instead: ' escaped, " unescaped. */
+const singleQuotedBody = (jsonBody: string): string =>
+  jsonBody.replace(/\\(.)|(')/gs, (match, escaped?: string) =>
+    escaped === undefined ? "\\'" : escaped === '"' ? '"' : match,
+  );
+
 /** A JavaScript string literal as Prettier writes it: double quotes unless the text holds more of them than single quotes. */
 function jsString(text: string): string {
   const doubles = text.split('"').length - 1;
   const singles = text.split("'").length - 1;
   const inner = JSON.stringify(text).slice(1, -1);
   if (doubles <= singles) return `"${inner}"`;
-  return `'${inner.replace(/\\(.)|(')/gs, (match, escaped?: string) =>
-    escaped === undefined ? "\\'" : escaped === '"' ? '"' : match,
-  )}'`;
+  return `'${singleQuotedBody(inner)}'`;
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -256,9 +260,7 @@ function jsLiteral(value: unknown, indent: string, before: number, after: number
 /** A Python string literal as Black writes it: double quotes, unless single quotes need fewer escapes. */
 function pythonString(text: string): string {
   const inner = JSON.stringify(text).slice(1, -1);
-  const single = inner.replace(/\\(.)|(')/gs, (match, escaped?: string) =>
-    escaped === undefined ? "\\'" : escaped === '"' ? '"' : match,
-  );
+  const single = singleQuotedBody(inner);
   const escapes = (body: string) => body.split("\\").length - 1;
   return escapes(single) < escapes(inner) ? `'${single}'` : `"${inner}"`;
 }
