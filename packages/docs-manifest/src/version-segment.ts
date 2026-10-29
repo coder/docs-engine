@@ -85,18 +85,11 @@ export function versionKind(id: string): VersionKind {
   throw new Error(`not a version id: ${JSON.stringify(id)}`);
 }
 
-const minorParts = (id: string): [number, number] => {
-  const [major, minor] = id.split(".").map(Number);
-  return [major ?? 0, minor ?? 0];
-};
-
 /** Whether a version is on the `floor` line or a newer one: a line or tag by its minor line, and main as the newest. */
 export function isLineAtLeast(id: string, floor: string): boolean {
   if (!LINE_ID_PATTERN.test(floor)) throw new Error(`not a line id: ${JSON.stringify(floor)}`);
   if (versionKind(id) === "dev") return true;
-  const [major, minor] = minorParts(id);
-  const [floorMajor, floorMinor] = minorParts(floor);
-  return major > floorMajor || (major === floorMajor && minor >= floorMinor);
+  return compareVersionIdsDesc(id.split(".").slice(0, 2).join("."), floor) <= 0;
 }
 
 /** The canonical first segment: `v2.38` for a line, `@v2.38.1` for a tag, `@main` for main. */
