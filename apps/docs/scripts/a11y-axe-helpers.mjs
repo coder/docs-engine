@@ -37,6 +37,21 @@ export const SEARCH_QUERY = "code";
 export const SEARCH_LABEL = `${SEARCH_PAGE}#search`;
 // The display settings popover, scanned open on the search page.
 export const SETTINGS_LABEL = `${SEARCH_PAGE}#settings`;
+// The version switcher, scanned open with Unsupported expanded, fed a /versions.json shaped like production's.
+export const SWITCHER_LABEL = `${SEARCH_PAGE}#version-switcher`;
+const fixtureTag = (id, line) => ({ id, line, ref: `v${id}` });
+export const SWITCHER_DOCUMENT = {
+  schemaVersion: 1,
+  banner: null,
+  development: { id: "main", label: "main", ref: "main" },
+  lines: [
+    { id: "0.3", label: "v0.3", root: false, support: "development" },
+    { id: "0.2", label: "v0.2", root: true, channel: "mainline", support: "supported" },
+    { id: "0.1", label: "v0.1", root: false, channel: "stable", support: "supported" },
+    { id: "0.0", label: "v0.0", root: false, support: "unsupported" },
+  ],
+  tags: [fixtureTag("0.2.1", "0.2"), fixtureTag("0.2.0", "0.2"), fixtureTag("0.0.4", "0.0")],
+};
 export const MODES = ["light", "dark"];
 export const MOBILE_MODES = MODES.map((mode) => `mobile-${mode}`);
 // The More contrast setting, held to WCAG AAA contrast.

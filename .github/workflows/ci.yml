@@ -279,6 +279,7 @@ jobs:
             mkdir -p "$d" && tar -xzf "$f" -C "$d"
           done
           gitleaks dir --no-banner --redact "$RUNNER_TEMP/unpacked"
+          gitleaks dir --no-banner --redact "$RUNNER_TEMP/dist-out"
 
   check:
     name: build & check

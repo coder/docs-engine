@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  LINE_ID_PATTERN,
+  SUPPORT_STATUSES,
+  type SupportStatus,
+  TAG_ID_PATTERN,
+  compareVersionIdsDesc,
+} from "@coder/docs-manifest/version-segment";
 import { CaretDown, CaretUpDown, Check, MagnifyingGlass } from "@phosphor-icons/react/ssr";
 import { Popover, PopoverContent, PopoverTrigger } from "fumadocs-ui/components/ui/popover";
 import { type KeyboardEvent, useId, useState } from "react";
@@ -18,6 +25,43 @@ export interface VersionSwitcherOption {
   current?: boolean;
   /** Published tags nested under this line, newest first. */
   tags?: VersionSwitcherOption[];
+  /** The group the option is listed in; inferred from `channel` and `id` when absent. */
+  support?: SupportStatus;
+}
+
+const GROUP_LABELS: Record<SupportStatus, string> = {
+  development: "Development",
+  supported: "Supported",
+  unsupported: "Unsupported",
+};
+
+function isNumbered(id: string): boolean {
+  return LINE_ID_PATTERN.test(id) || TAG_ID_PATTERN.test(id);
+}
+
+function supportOf(option: VersionSwitcherOption): SupportStatus {
+  if (option.support) return option.support;
+  if (option.channel === "development" || !isNumbered(option.id)) return "development";
+  return option.channel ? "supported" : "unsupported";
+}
+
+function compareOptions(a: VersionSwitcherOption, b: VersionSwitcherOption): number {
+  const numbered = Number(isNumbered(a.id)) - Number(isNumbered(b.id));
+  if (numbered !== 0 || !isNumbered(a.id)) return numbered;
+  return compareVersionIdsDesc(a.id, b.id);
+}
+
+interface VersionSwitcherGroup {
+  support: SupportStatus;
+  options: VersionSwitcherOption[];
+}
+
+/** Options split by support status, in display order, newest first; empty groups are left out. */
+function groupVersionSwitcherOptions(options: VersionSwitcherOption[]): VersionSwitcherGroup[] {
+  return SUPPORT_STATUSES.map((support) => ({
+    support,
+    options: options.filter((option) => supportOf(option) === support).toSorted(compareOptions),
+  })).filter((group) => group.options.length > 0);
 }
 
 // Display text for the known support-line channels. An unknown channel falls
@@ -70,6 +114,8 @@ function currentOf(options: VersionSwitcherOption[]): VersionSwitcherOption | un
 function holdsCurrent(option: VersionSwitcherOption): boolean {
   return option.current === true || option.tags?.some((tag) => tag.current) === true;
 }
+
+const LIST_MAX_HEIGHT = "min(24rem, var(--radix-popover-content-available-height))";
 
 const ITEM_CLASS =
   "flex items-center gap-2 rounded-lg p-1.5 text-sm hover:bg-fd-accent hover:text-fd-accent-foreground";
@@ -142,11 +188,14 @@ export function VersionSwitcher({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [unsupportedToggled, setUnsupportedToggled] = useState<boolean>();
   const baseId = useId();
   const current = currentOf(options) ?? options[0];
   if (!current) return null;
   const searchable = options.some((option) => option.tags?.length);
+  const searching = query.trim() !== "";
   const visible = filterVersionSwitcherOptions(options, query);
+  const groups = groupVersionSwitcherOptions(visible);
   const close = () => setOpen(false);
 
   const onOpenChange = (next: boolean) => {
@@ -160,6 +209,94 @@ export function VersionSwitcher({
       : (toggled.get(option.id) ?? holdsCurrent(option));
   const toggle = (option: VersionSwitcherOption) =>
     setToggled((previous) => new Map(previous).set(option.id, !isExpanded(option)));
+  const isGroupOpen = (group: VersionSwitcherGroup) =>
+    group.support !== "unsupported" ||
+    searching ||
+    (unsupportedToggled ?? group.options.some(holdsCurrent));
+
+  const renderOption = (option: VersionSwitcherOption) => {
+    if (!option.tags?.length) {
+      return <OptionLink key={option.id} option={option} badge onPick={close} />;
+    }
+    const isOpen = isExpanded(option);
+    const tagsId = `${baseId}-${option.id}`;
+    return (
+      <div key={option.id} className="flex flex-col gap-1">
+        <div className="flex items-center gap-0.5">
+          <OptionLink option={option} badge className="min-w-0 flex-1" onPick={close} />
+          <button
+            type="button"
+            aria-label={`${option.label} tags`}
+            aria-expanded={isOpen}
+            aria-controls={tagsId}
+            onClick={() => toggle(option)}
+            className="shrink-0 rounded-lg p-1.5 text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground"
+          >
+            <CaretDown
+              className={`size-3.5 transition-transform ${isOpen ? "" : "-rotate-90 rtl:rotate-90"}`.trim()}
+            />
+          </button>
+        </div>
+        <div
+          id={tagsId}
+          hidden={!isOpen}
+          className="relative flex flex-col gap-1 before:absolute before:inset-y-1 before:inset-s-2.5 before:w-px before:bg-fd-border before:content-['']"
+        >
+          {isOpen
+            ? option.tags.map((tag) => (
+                <OptionLink
+                  key={tag.id}
+                  option={tag}
+                  badge={false}
+                  className="ps-5"
+                  onPick={close}
+                />
+              ))
+            : null}
+        </div>
+      </div>
+    );
+  };
+
+  const renderGroup = (group: VersionSwitcherGroup) => {
+    const headingId = `${baseId}-${group.support}-heading`;
+    const listId = `${baseId}-${group.support}-list`;
+    const isOpen = isGroupOpen(group);
+    const count = group.options.length;
+    const noun = count === 1 ? "version" : "versions";
+    return (
+      <div
+        key={group.support}
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset implies form controls; this groups links.
+        role="group"
+        aria-labelledby={headingId}
+        className="flex flex-col gap-1"
+      >
+        <div id={headingId} className="px-1.5 pt-1.5 text-xs font-medium text-fd-muted-foreground">
+          {GROUP_LABELS[group.support]}
+        </div>
+        {group.support === "unsupported" && !searching ? (
+          <button
+            type="button"
+            data-version-item=""
+            data-version-group-toggle=""
+            aria-expanded={isOpen}
+            aria-controls={listId}
+            onClick={() => setUnsupportedToggled(!isOpen)}
+            className={`${ITEM_CLASS} text-fd-muted-foreground`}
+          >
+            <CaretDown
+              className={`size-3.5 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90 rtl:rotate-90"}`.trim()}
+            />
+            {`${isOpen ? "Hide" : "Show"} ${count} unsupported ${noun}`}
+          </button>
+        ) : null}
+        <div id={listId} hidden={!isOpen} className="flex flex-col gap-1">
+          {isOpen ? group.options.map(renderOption) : null}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -175,10 +312,11 @@ export function VersionSwitcher({
       <PopoverContent
         aria-label="Versions"
         onKeyDown={moveFocus}
-        className="flex w-(--radix-popover-trigger-width) flex-col gap-1 p-1 fd-scroll-container"
+        style={{ maxHeight: LIST_MAX_HEIGHT }}
+        className="flex w-(--radix-popover-trigger-width) flex-col gap-1 overflow-hidden p-1"
       >
         {searchable ? (
-          <label className="mb-1 flex items-center gap-2 rounded-lg border bg-fd-secondary/50 px-2 py-1.5 text-fd-muted-foreground focus-within:border-fd-ring">
+          <label className="mb-1 flex shrink-0 items-center gap-2 rounded-lg border bg-fd-secondary/50 px-2 py-1.5 text-fd-muted-foreground focus-within:border-fd-ring">
             <MagnifyingGlass className="size-4 shrink-0" aria-hidden />
             <input
               type="search"
@@ -202,52 +340,15 @@ export function VersionSwitcher({
             />
           </label>
         ) : null}
-        {visible.length === 0 ? (
-          <output className="p-1.5 text-sm text-fd-muted-foreground">No matching versions</output>
-        ) : null}
-        {visible.map((option) => {
-          if (!option.tags?.length) {
-            return <OptionLink key={option.id} option={option} badge onPick={close} />;
-          }
-          const isOpen = isExpanded(option);
-          const groupId = `${baseId}-${option.id}`;
-          return (
-            <div key={option.id} className="flex flex-col gap-1">
-              <div className="flex items-center gap-0.5">
-                <OptionLink option={option} badge className="min-w-0 flex-1" onPick={close} />
-                <button
-                  type="button"
-                  aria-label={`${option.label} tags`}
-                  aria-expanded={isOpen}
-                  aria-controls={groupId}
-                  onClick={() => toggle(option)}
-                  className="shrink-0 rounded-lg p-1.5 text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground"
-                >
-                  <CaretDown
-                    className={`size-3.5 transition-transform ${isOpen ? "" : "-rotate-90 rtl:rotate-90"}`.trim()}
-                  />
-                </button>
-              </div>
-              <div
-                id={groupId}
-                hidden={!isOpen}
-                className="relative flex flex-col gap-1 before:absolute before:inset-y-1 before:inset-s-2.5 before:w-px before:bg-fd-border before:content-['']"
-              >
-                {isOpen
-                  ? option.tags.map((tag) => (
-                      <OptionLink
-                        key={tag.id}
-                        option={tag}
-                        badge={false}
-                        className="ps-5"
-                        onPick={close}
-                      />
-                    ))
-                  : null}
-              </div>
-            </div>
-          );
-        })}
+        <div
+          data-version-list=""
+          className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 fd-scroll-container"
+        >
+          {visible.length === 0 ? (
+            <output className="p-1.5 text-sm text-fd-muted-foreground">No matching versions</output>
+          ) : null}
+          {groups.map(renderGroup)}
+        </div>
       </PopoverContent>
     </Popover>
   );

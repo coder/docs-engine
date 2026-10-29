@@ -93,6 +93,7 @@ test("versionSwitcherOptionsFromDocument lists every line then main, same slug, 
         href: "/beta-docs/@main/admin/users",
         channel: "development",
         current: false,
+        support: "development",
       },
     ],
   );
@@ -297,11 +298,11 @@ test("RuntimeVersionSwitcher lists the document's versions once /versions.json a
   assert.deepEqual(
     links.map((link) => link.getAttribute("href")),
     [
+      "/beta-docs/@main/admin/users",
       "/beta-docs/admin/users",
       "/beta-docs/@v2.37.0/admin/users",
       "/beta-docs/v2.36/admin/users",
       "/beta-docs/v2.29/admin/users",
-      "/beta-docs/@main/admin/users",
     ],
   );
   const current = links.find((link) => link.getAttribute("aria-current") === "true");
@@ -351,4 +352,42 @@ test("versionSwitcherOptionsFromDocument skips an entry whose id is not a versio
   assert.ok(options);
   const ids = options.flatMap((option) => [option.id, ...(option.tags ?? []).map((t) => t.id)]);
   for (const id of ["../2.35", "2.36.x", "nick/preview"]) assert.ok(!ids.includes(id), id);
+});
+
+test("versionSwitcherOptionsFromDocument passes each line's support through, own entry included", () => {
+  const supported = {
+    ...document,
+    lines: [
+      { id: "2.38", label: "v2.38", root: false, support: "development" },
+      { id: "2.37", label: "v2.37", root: true, channel: "mainline", support: "supported" },
+      { id: "2.35", label: "v2.35", root: false, support: "unsupported" },
+      { id: "2.34", label: "v2.34", root: false, support: "retired" },
+    ],
+  };
+  const options = versionSwitcherOptionsFromDocument(
+    supported,
+    "2.37",
+    slug,
+    own("2.37", "v2.37", "/beta-docs/admin/users", "mainline"),
+    base,
+  );
+  assert.ok(options);
+  assert.deepEqual(
+    options.map((option) => [option.id, option.support]),
+    [
+      ["2.38", "development"],
+      ["2.37", "supported"],
+      ["2.35", "unsupported"],
+      ["2.34", undefined],
+      ["main", "development"],
+    ],
+  );
+});
+
+test("versionSwitcherOptionsFromDocument leaves support unset for a document without it", () => {
+  const options = versionSwitcherOptionsFromDocument(document, "2.37", slug, undefined, base);
+  assert.ok(options);
+  assert.ok(
+    options.filter((option) => option.id !== "main").every((option) => !("support" in option)),
+  );
 });

@@ -41,6 +41,39 @@ export function isVersionShapedSegment(segment: string): boolean {
   return segment.startsWith(VERSION_SIGIL) || isLineSegment(segment);
 }
 
+export type SupportStatus = "supported" | "development" | "unsupported";
+
+/** Every support status, in the order the version switcher groups them. */
+export const SUPPORT_STATUSES: readonly SupportStatus[] = [
+  "development",
+  "supported",
+  "unsupported",
+];
+
+export function isSupportStatus(value: unknown): value is SupportStatus {
+  return SUPPORT_STATUSES.some((status) => status === value);
+}
+
+function numericParts(id: string): number[] {
+  return id.split(".").map((part) => Number.parseInt(part, 10));
+}
+
+/**
+ * Newest first: 2.37 before 2.36, 2.36.10 before 2.36.4, 10.0 before 2.37.
+ * Line and tag ids only: a non-numeric id such as `main` parses to `NaN`,
+ * which leaves `Array#sort` order undefined rather than throwing.
+ */
+export function compareVersionIdsDesc(a: string, b: string): number {
+  const left = numericParts(a);
+  const right = numericParts(b);
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const diff = (right[i] ?? -1) - (left[i] ?? -1);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
 function isVersionId(id: string): boolean {
   return LINE_ID_PATTERN.test(id) || TAG_ID_PATTERN.test(id) || id === DEV_ID;
 }

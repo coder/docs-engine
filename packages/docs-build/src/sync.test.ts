@@ -174,13 +174,53 @@ test("generates per-directory meta.json in manifest order", async () => {
   assert.deepEqual(await readMeta("admin"), { title: "Administration", pages: ["users"] });
 });
 
-test("baseUrl prefixes inter-doc links but not root-absolute image paths", async () => {
+test("baseUrl prefixes inter-doc links and image paths alike", async () => {
   await syncDocSource(source(), { contentDir, publicDir, baseUrl: "/@2.19" });
   const index = await read("index.md");
   assert.match(index, /\[admin\]\(\/@2\.19\/admin\)/);
   const admin = await read("admin/index.md");
-  assert.match(admin, /\[logo\]\(\/images\/logo\.svg\)/);
+  assert.match(admin, /\[logo\]\(\/@2\.19\/images\/logo\.svg\)/);
+  const users = await read("admin/users.md");
+  assert.match(users, /<source src="\/@2\.19\/images\/demo\.mp4" type="video\/mp4" \/>/);
 });
+
+test("baseUrl copies images under the version's own prefix and keys their sizes there", async () => {
+  await writeFile(imageSrc, '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"/>');
+  const result = await syncDocSource(source(), { contentDir, publicDir, baseUrl: "/@main" });
+  assert.equal(result.imagesCopied, 2);
+  assert.ok((await stat(path.join(publicDir, "@main", "images", "logo.svg"))).isFile());
+  assert.ok((await stat(path.join(publicDir, "@main", "images", "demo.mp4"))).isFile());
+  // Nothing lands at the unprefixed path, which the router serves from the mainline.
+  await assert.rejects(() => stat(path.join(publicDir, "images", "logo.svg")));
+  assert.deepEqual(result.imageSizes, { "/@main/images/logo.svg": { width: 120, height: 40 } });
+});
+
+test("two versions sharing one publicDir each keep their own copy of a same-path image", async () => {
+  await writeFile(imageSrc, "<svg><title>v2.38</title></svg>");
+  await syncDocSource(source(), { contentDir, publicDir, baseUrl: "/v2.38" });
+  const mainSrc = path.join(dir, "src-images", "logo-main.svg");
+  await writeFile(mainSrc, "<svg><title>main</title></svg>");
+  const main = source();
+  main.images = [
+    { path: "/images/logo.svg", sourcePath: mainSrc },
+    { path: "/images/demo.mp4", sourcePath: videoSrc },
+  ];
+  const result = await syncDocSource(main, { contentDir, publicDir, baseUrl: "/@main" });
+  assert.deepEqual(result.issues.imageCollisions, []);
+  const older = await readFile(path.join(publicDir, "v2.38", "images", "logo.svg"), "utf8");
+  assert.match(older, /v2\.38/);
+  const newer = await readFile(path.join(publicDir, "@main", "images", "logo.svg"), "utf8");
+  assert.match(newer, /main/);
+});
+
+for (const baseUrl of ["v2.19", "/../escape", "/a/./b", "/a//b", "/a\\b"]) {
+  test(`baseUrl ${JSON.stringify(baseUrl)} is refused, since it also names a publicDir directory`, async () => {
+    await assert.rejects(
+      () => syncDocSource(source(), { contentDir, publicDir, baseUrl }),
+      /baseUrl must be/,
+    );
+  });
+}
 
 test("baseUrl drops every trailing slash", async () => {
   await syncDocSource(source(), { contentDir, publicDir, baseUrl: "/@2.19//" });
@@ -754,11 +794,10 @@ test("counts source files the manifest omits without writing them", async () => 
   await assert.rejects(() => read("orphan.md"));
 });
 
-test("overwriting a shared publicDir image with different bytes is recorded, not fatal", async () => {
-  // Two versions share one publicDir today (main syncs last), so a same-path
-  // copy with different bytes silently changes what the earlier-synced version
-  // serves. That is recorded as an advisory issue — never a strict failure —
-  // until per-version image paths are decided.
+test("overwriting a same-path image with different bytes is recorded, not fatal", async () => {
+  // Two syncs with the same baseUrl (here the root) write the same served path,
+  // so a copy with different bytes replaces what the earlier sync left there.
+  // That is recorded as an advisory issue — never a strict failure.
   await syncDocSource(source(), { contentDir, publicDir });
   const otherSrc = path.join(dir, "src-images", "logo-v2.svg");
   await writeFile(otherSrc, "<svg><title>changed</title></svg>");

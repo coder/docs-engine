@@ -4,7 +4,9 @@ import { fixtureItems, withLayout } from "./test-fixtures.js";
 import { parseManifestItems } from "./items.js";
 import {
   CANONICAL_LAYOUT,
+  compareVersionIdsDesc,
   isLineAtLeast,
+  isSupportStatus,
   isVersionShapedSegment,
   oldFormsServed,
   parseVersionSegment,
@@ -14,6 +16,22 @@ import {
 } from "./version-segment.js";
 
 const manifest = parseManifestItems(fixtureItems);
+
+test("compareVersionIdsDesc orders version ids newest first, numerically", () => {
+  const ids = ["2.9", "2.37", "2.36.4", "2.10", "2.36", "10.0", "2.36.10"].toSorted(
+    compareVersionIdsDesc,
+  );
+  assert.deepEqual(ids, ["10.0", "2.37", "2.36.10", "2.36.4", "2.36", "2.10", "2.9"]);
+});
+
+test("isSupportStatus accepts the three statuses and nothing else", () => {
+  for (const status of ["development", "supported", "unsupported"]) {
+    assert.equal(isSupportStatus(status), true);
+  }
+  for (const value of ["", "Supported", "deprecated", undefined, null, 1]) {
+    assert.equal(isSupportStatus(value), false);
+  }
+});
 
 test("versionSegment gives v for a line, @v for a tag, and @main for main", () => {
   assert.equal(versionSegment("2.38"), "v2.38");

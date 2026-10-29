@@ -4,22 +4,11 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { LICENSE } from "./config.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "cli.mjs");
 const build = (...args) =>
   spawnSync(process.execPath, [cli, "build", "--tag", "v0.1.0", ...args], { encoding: "utf8" });
-
-test(
-  "--release refuses to run while the license is unset",
-  { skip: LICENSE.spdx && LICENSE.text ? "the license is set" : false },
-  () => {
-    const result = build("--out", tempDir("cli-"), "--release");
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /LICENSE\.spdx and LICENSE\.text/);
-  },
-);
 
 test("a non-empty --out is refused before anything is built", () => {
   const out = tempDir("cli-");

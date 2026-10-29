@@ -2,11 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureItems } from "./test-fixtures.js";
 import { BANNER_KEY, lineKey, parseManifestItems, tagKey } from "./items.js";
-import {
-  assembleVersionsDocument,
-  compareVersionIdsDesc,
-  deriveSupportMatrix,
-} from "./versions-document.js";
+import { assembleVersionsDocument, deriveSupportMatrix } from "./versions-document.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
@@ -15,11 +11,6 @@ const NOW = new Date("2026-09-05T12:00:00Z");
 function manifestWith(extra: Record<string, unknown> = {}) {
   return parseManifestItems({ ...fixtureItems, ...extra });
 }
-
-test("orders version ids newest first, numerically", () => {
-  const ids = ["2.9", "2.37", "2.36.4", "2.36", "10.0", "2.36.10"].toSorted(compareVersionIdsDesc);
-  assert.deepEqual(ids, ["10.0", "2.37", "2.36.10", "2.36.4", "2.36", "2.9"]);
-});
 
 test("assembles lines with derived support, hotfixes, tags, and root", () => {
   const doc = assembleVersionsDocument(manifestWith(), NOW);

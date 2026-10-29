@@ -52,7 +52,8 @@ const stubComponents: MDXComponents = {
 };
 
 // Doc images are copied into the bundle by the sync step and referenced by
-// root-absolute paths (/images/...). Render a plain <img>: next/image needs a
+// root-absolute paths under their version's own prefix (/images/... for the
+// root version, /@main/images/... or /v2.38/images/... otherwise). Render a plain <img>: next/image needs a
 // running server to optimize, which a static export does not have, and the
 // bundle is meant to work fully offline.
 //
@@ -91,7 +92,8 @@ function flag(value: unknown): boolean | undefined {
 /**
  * Prefix a root-relative asset URL with the site's base path.
  *
- * The sync writes corpus images as `/images/...`, and Next's `basePath`
+ * The sync writes corpus images as `/images/...` (under the version's own
+ * prefix, such as `/@main/images/...`, for a non-root version), and Next's `basePath`
  * config prefixes routes and `_next/` assets but not plain `<img src>`, so a
  * site served under `/beta-docs` would otherwise request `/images/...` from
  * the host's root. Only root-relative paths are touched: relative paths,
