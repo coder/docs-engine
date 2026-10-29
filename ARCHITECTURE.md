@@ -119,7 +119,8 @@ Hybrid keyword retrieval requires all informative query words (`threshold: 0`), 
 The original query still drives semantic embedding and exact-match promotion.
 Weighted reciprocal rank combines matches by full section URL, so evidence for one anchor never boosts a different section on the same page.
 Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75.
-Whole-result exact matches lead (titles and headings before text snippets), followed by the best vector page, the best keyword page, and the remaining pages ordered by their strongest section.
+Exact page titles lead, followed by titles containing every query word, exact headings, exact text snippets, and the best vector page.
+The best keyword page is also promoted for queries without a literal keyword match; otherwise, the fused section ranks determine the remaining page order.
 Exact comparison ignores case, highlights, and Markdown emphasis or escapes; partial text matches retain their normal fused rank.
 Vector candidates include the 30 strongest sections and the best section from each of the 30 strongest pages, so multiple sections can match without long pages crowding out other pages.
 Fusion groups sections under their parent pages, keeps the strongest keyword representative and its highlights for each full URL, and avoids duplicate semantic headings.

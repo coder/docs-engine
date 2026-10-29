@@ -394,6 +394,7 @@ test("section evidence is fused by anchor, without boosting a different section 
 
 test("an exact page title precedes a loosely related semantic page even when it has child matches", () => {
   const keyword: SortedResult[] = [
+    { id: "/nat", type: "page", url: "/nat", content: "STUN and NAT" },
     { id: "/stun", type: "page", url: "/stun", content: "<mark>STUN</mark>" },
     { id: "stun1", type: "heading", url: "/stun#overview", content: "Overview" },
   ];
@@ -404,6 +405,52 @@ test("an exact page title precedes a loosely related semantic page even when it 
     [{ url: "/networking", title: "Networking" }],
   );
   assert.equal(result[0]?.url, "/stun");
+});
+
+test("page titles matching all query words precede exact headings without matching word fragments", () => {
+  const keyword: SortedResult[] = [
+    { id: "/guide", type: "page", url: "/guide", content: "Guide" },
+    { id: "heading", type: "heading", url: "/guide#stun", content: "STUN" },
+    { id: "/stun", type: "page", url: "/stun", content: "<mark>STUN</mark> and NAT" },
+  ];
+  for (const query of ["STUN", "nat stun", "stu", "STUN missing", ""]) {
+    const result = fuseResults(
+      query,
+      keyword,
+      [{ page: 0, url: "/networking" }],
+      [{ url: "/networking", title: "Networking" }],
+    );
+    assert.equal(result[0]?.url, ["STUN", "nat stun"].includes(query) ? "/stun" : "/networking");
+  }
+});
+
+test("literal queries let agreement between sources outrank a keyword-only page", () => {
+  const keyword: SortedResult[] = [
+    { id: "/support", type: "page", url: "/support", content: "Support bundle" },
+    {
+      id: "files",
+      type: "text",
+      url: "/support#files",
+      content: "Workspace files can contain tokens.",
+    },
+    { id: "/browser", type: "page", url: "/browser", content: "File Browser" },
+  ];
+  const result = fuseResults(
+    "workspace files",
+    keyword,
+    [
+      { page: 0, url: "/vscode#extensions", heading: "Add extensions to custom images" },
+      { page: 1, url: "/browser" },
+    ],
+    [
+      { url: "/vscode", title: "Visual Studio Code" },
+      { url: "/browser", title: "File Browser" },
+    ],
+  );
+  assert.deepEqual(
+    result.filter((item) => item.type === "page").map((item) => item.url),
+    ["/vscode", "/browser", "/support"],
+  );
 });
 
 test("an exact escaped CLI heading precedes an exact snippet and the leading semantic page", () => {

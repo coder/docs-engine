@@ -288,11 +288,12 @@ function exactResultMatch(query: string, item: SortedResult): number {
       .replace(/[`*]|\\(?=[\p{P}\p{S}])/gu, "")
       .trim()
       .toLowerCase();
-  return query.trim() && normalize(item.content) === normalize(query)
-    ? item.type === "text"
-      ? 1
-      : 2
-    : 0;
+  const needle = normalize(query);
+  const content = normalize(item.content);
+  if (!needle) return 0;
+  if (content === needle) return item.type === "page" ? 4 : item.type === "heading" ? 2 : 1;
+  const words = content.split(/[^\p{L}\p{N}_-]+/u);
+  return item.type === "page" && needle.split(/\s+/).every((word) => words.includes(word)) ? 3 : 0;
 }
 
 interface RankedMatch {
@@ -383,7 +384,7 @@ export function fuseResults(
   const order = new Set([
     ...exactPages,
     firstVector && pageKey(firstVector.url),
-    firstKeyword && pageKey(firstKeyword.url),
+    vectorWeight === VECTOR_WEIGHT && firstKeyword && pageKey(firstKeyword.url),
     ...groups.keys(),
   ]);
   return [...order].flatMap((key) => (key ? (groups.get(key) ?? []) : []));
