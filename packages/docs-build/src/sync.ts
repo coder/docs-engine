@@ -1,6 +1,14 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DOC_STATE_IDS, experimentDisplayName, isCodeTitle, isDocState } from "@coder/docs-config";
+import {
+  DOC_STATE_IDS,
+  experimentDisplayName,
+  HTTP_METHODS,
+  isCodeTitle,
+  isDocState,
+  isHttpMethod,
+  isObject,
+} from "@coder/docs-config";
 import type { DocImage, DocSource, ManifestIssue } from "@coder/docs-config";
 import {
   FrontmatterError,
@@ -26,7 +34,6 @@ import {
   stripHtmlComments,
 } from "@coder/docs-transforms";
 import { imageSize } from "@fumari/image-size";
-import { HTTP_METHODS } from "./http-methods.js";
 import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
 import { reservedAssetReason, reservedRouteReason } from "./reserved-routes.js";
 
@@ -532,8 +539,6 @@ function formatIssues(i: SyncIssues): string {
   return `docs sync found ${parts.length} blocking issue group(s):\n${parts.join("\n\n")}`;
 }
 
-const OPENAPI_METHODS = new Set<string>(HTTP_METHODS);
-
 function yamlString(s: string): string {
   return JSON.stringify(String(s));
 }
@@ -877,17 +882,12 @@ export async function syncDocSource(
     let openapiMethod: string | null = null;
     if (openapiRaw !== undefined) {
       const method =
-        typeof openapiRaw === "object" && openapiRaw !== null && !Array.isArray(openapiRaw)
-          ? (openapiRaw as Record<string, unknown>).method
+        isObject(openapiRaw) && Object.keys(openapiRaw).length === 1
+          ? openapiRaw.method
           : undefined;
-      const keys =
-        typeof openapiRaw === "object" && openapiRaw !== null ? Object.keys(openapiRaw) : [];
-      if (
-        typeof method === "string" &&
-        OPENAPI_METHODS.has(method.toLowerCase()) &&
-        keys.length === 1
-      ) {
-        openapiMethod = method.toLowerCase();
+      const lower = typeof method === "string" ? method.toLowerCase() : undefined;
+      if (isHttpMethod(lower)) {
+        openapiMethod = lower;
       } else {
         issues.invalidOpenApi.push({
           source: rel,

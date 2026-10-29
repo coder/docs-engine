@@ -1,15 +1,10 @@
+import type { OpenApiSchemaRow } from "@coder/docs-config/client";
 import { SchemaFilter } from "./schema-filter.js";
-
-/** One row of the schemas page: a schema and the operation page that shows it, if any does. */
-export interface SchemaRow {
-  name: string;
-  operation?: { title: string; route: string };
-}
 
 const OTHER = "Other";
 
-function groupsOf(rows: SchemaRow[]): { name: string; rows: SchemaRow[] }[] {
-  const byPackage = new Map<string, SchemaRow[]>();
+function groupsOf(rows: OpenApiSchemaRow[]): { name: string; rows: OpenApiSchemaRow[] }[] {
+  const byPackage = new Map<string, OpenApiSchemaRow[]>();
   for (const row of rows) {
     const dot = row.name.indexOf(".");
     const name = dot > 0 ? row.name.slice(0, dot) : OTHER;
@@ -33,7 +28,7 @@ export function SchemaTables({
   rows,
   hrefFor,
 }: {
-  rows: SchemaRow[];
+  rows: OpenApiSchemaRow[];
   hrefFor: (route: string) => string | undefined;
 }) {
   return (

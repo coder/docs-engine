@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToFragment } from "../../test/dom.js";
 import { createOpenApiRenderBody } from "./index.js";
-import { ApiLanding, type OpenApiLandingData } from "./landing.js";
+import type { OpenApiLanding } from "@coder/docs-config/client";
+import { ApiLanding } from "./landing.js";
 
-const landing: OpenApiLandingData = {
+const landing: OpenApiLanding = {
   route: "reference/api",
   setupId: "set-up-your-environment",
   sections: [

@@ -1,6 +1,6 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { DocSource } from "@coder/docs-config";
+import type { DocSource, OpenApiPagesData } from "@coder/docs-config";
 import { isLineAtLeast } from "@coder/docs-manifest/version-segment";
 import { applyOpenApiReference } from "./openapi-reference.js";
 
@@ -72,7 +72,7 @@ export async function withOpenApiReference(
       anchors: reference.anchors,
       landing: reference.landing,
       schemas: reference.schemas,
-    }),
+    } satisfies OpenApiPagesData),
   );
   logger.log(
     `[sync] ${version.id}: API reference, ${Object.keys(reference.operations).length} operation pages in ${Date.now() - started} ms`,

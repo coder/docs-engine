@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { type OpenApiPagesData, createOpenApiRenderBody } from "@coder/docs-next/openapi";
+import type { OpenApiPagesData } from "@coder/docs-config";
+import { createOpenApiRenderBody } from "@coder/docs-next/openapi";
 
 const cache = new Map<string, Promise<OpenApiPagesData | undefined>>();
 

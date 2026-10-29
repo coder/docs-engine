@@ -37,3 +37,25 @@ export { isCodeTitle, stripCodeTitle } from "./code-title.js";
 export { DOC_STATE_IDS, DOC_STATE_ROUTES, DOC_STATES, isDocState } from "./doc-states.js";
 export type { DocState, DocStateId, DocStateLink, DocStateTone } from "./doc-states.js";
 export { USER_CONTENT_PREFIX } from "./user-content.js";
+
+export {
+  API_REFERENCE_DIR,
+  collectRefs,
+  DEPLOYMENT_URL_ENV,
+  HTTP_METHODS,
+  isApiReferenceSlug,
+  isHttpMethod,
+  SESSION_TOKEN_ENV,
+  SESSION_TOKEN_HEADER,
+} from "./openapi.js";
+export type {
+  HttpMethod,
+  OpenApiLanding,
+  OpenApiLandingOperation,
+  OpenApiLandingSection,
+  OpenApiOperationRef,
+  OpenApiPagesData,
+  OpenApiSchemaRow,
+  OpenApiSchemas,
+} from "./openapi.js";
+export { isObject, type JsonObject } from "./json.js";

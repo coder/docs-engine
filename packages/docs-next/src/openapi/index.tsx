@@ -1,49 +1,32 @@
-import { assertInDocumentRefs } from "@coder/docs-config";
+import {
+  assertInDocumentRefs,
+  collectRefs,
+  type HttpMethod,
+  isObject,
+  type JsonObject,
+  type OpenApiPagesData,
+} from "@coder/docs-config";
 import type { Document } from "fumadocs-openapi";
 import { createOpenAPI } from "fumadocs-openapi/server";
 import type { RenderBody } from "../types.js";
 import { AnchorRedirect } from "./anchor-redirect.js";
 import { ApiPage } from "./api-page-lazy.js";
 import { withCodeSamples } from "./code-samples.js";
-import { ApiLanding, type OpenApiLandingData } from "./landing.js";
+import { ApiLanding } from "./landing.js";
 import { SetupHrefProvider } from "./samples-note.js";
-import { type SchemaRow, SchemaTables } from "./schemas.js";
-
-type Json = Record<string, unknown>;
-
-/** What the sync's `applyOpenApiReference` writes for one version. */
-export interface OpenApiPagesData {
-  document: Json;
-  operations: Record<string, { method: string; path: string }>;
-  anchors: Record<string, Record<string, string>>;
-  landing: OpenApiLandingData;
-  schemas: { route: string; rows: SchemaRow[] };
-}
-
-const isObject = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-function collectRefs(value: unknown, into: Set<string>): void {
-  if (Array.isArray(value)) for (const item of value) collectRefs(item, into);
-  else if (isObject(value)) {
-    for (const [key, child] of Object.entries(value)) {
-      if (key === "$ref" && typeof child === "string") into.add(child);
-      else collectRefs(child, into);
-    }
-  }
-}
+import { SchemaTables } from "./schemas.js";
 
 /**
  * The document cut down to one operation and the components it reaches, so a
  * page's props carry only what that page renders, not the whole API.
  */
-export function pruneDocument(document: Json, path: string, method: string): Json {
-  const paths = document.paths as Record<string, Json>;
+export function pruneDocument(document: JsonObject, path: string, method: HttpMethod): JsonObject {
+  const paths = document.paths as Record<string, JsonObject>;
   const item = paths[path];
   if (!item || !isObject(item[method])) throw new Error(`no ${method} ${path} in the API document`);
-  const components = (document.components ?? {}) as Record<string, Json>;
-  const kept: Record<string, Json> = { securitySchemes: components.securitySchemes ?? {} };
-  const pathItem: Json = { [method]: item[method] };
+  const components = (document.components ?? {}) as Record<string, JsonObject>;
+  const kept: Record<string, JsonObject> = { securitySchemes: components.securitySchemes ?? {} };
+  const pathItem: JsonObject = { [method]: item[method] };
   if (item.parameters) pathItem.parameters = item.parameters;
   const seen = new Set<string>();
   let frontier = new Set<string>();
@@ -61,7 +44,7 @@ export function pruneDocument(document: Json, path: string, method: string): Jso
     }
     frontier = next;
   }
-  const info = (document.info ?? {}) as Json;
+  const info = (document.info ?? {}) as JsonObject;
   return {
     openapi: document.openapi,
     info: { title: info.title, version: info.version },
@@ -81,14 +64,14 @@ export function pruneDocument(document: Json, path: string, method: string): Jso
 export function createOpenApiRenderBody(
   load: (versionId: string | undefined) => Promise<OpenApiPagesData | undefined>,
 ): RenderBody {
-  const bundled = new Map<string | undefined, Promise<Json>>();
-  const bundle = (versionId: string | undefined, document: Json): Promise<Json> => {
+  const bundled = new Map<string | undefined, Promise<JsonObject>>();
+  const bundle = (versionId: string | undefined, document: JsonObject): Promise<JsonObject> => {
     let cached = bundled.get(versionId);
     if (!cached) {
       // The bundler fetches or reads any other reference, so only in-document ones may reach it.
       assertInDocumentRefs(document, "the API document");
       const server = createOpenAPI({ input: { coder: () => document as Document } });
-      cached = server.getSchema("coder").then((schema) => schema.bundled as Json);
+      cached = server.getSchema("coder").then((schema) => schema.bundled as JsonObject);
       bundled.set(versionId, cached);
     }
     return cached;
@@ -126,7 +109,7 @@ export function createOpenApiRenderBody(
                 document="coder"
                 showTitle={false}
                 showDescription
-                operations={[{ path: operation.path, method: operation.method as "get" }]}
+                operations={[{ path: operation.path, method: operation.method }]}
                 payload={{ bundled: document as Document }}
               />
             </SetupHrefProvider>

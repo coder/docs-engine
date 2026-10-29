@@ -1,18 +1,8 @@
+import type { OpenApiLanding } from "@coder/docs-config/client";
 import { Card, Cards } from "fumadocs-ui/components/card";
 import { Heading } from "fumadocs-ui/components/heading";
 import { Fragment } from "react";
 import { MethodBadge } from "./method-badge.js";
-
-/** What the sync's `applyOpenApiReference` records for the landing page's cards. */
-export interface OpenApiLandingData {
-  route: string;
-  setupId: string;
-  sections: {
-    title: string;
-    id: string;
-    operations: { route: string; title: string; method: string; description?: string }[];
-  }[];
-}
 
 /**
  * A card for every operation, under a heading per tag in sidebar order. The
@@ -23,7 +13,7 @@ export function ApiLanding({
   sections,
   hrefFor,
 }: {
-  sections: OpenApiLandingData["sections"];
+  sections: OpenApiLanding["sections"];
   hrefFor: (route: string) => string | undefined;
 }) {
   return sections.map((section) => (

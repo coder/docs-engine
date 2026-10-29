@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { type OpenApiPagesData, createOpenApiRenderBody } from "@coder/docs-next/openapi";
+import type { OpenApiPagesData } from "@coder/docs-config";
+import { createOpenApiRenderBody } from "@coder/docs-next/openapi";
 import { openApiDataFile } from "../scripts/sync-helpers.mjs";
 
 let cached: Promise<OpenApiPagesData | undefined> | undefined;

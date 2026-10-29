@@ -1,63 +1,31 @@
 import {
+  API_REFERENCE_DIR,
   assertInDocumentRefs,
+  collectRefs,
+  DEPLOYMENT_URL_ENV,
   type DocFile,
   type DocSource,
+  HTTP_METHODS,
+  type HttpMethod,
+  isObject,
+  type JsonObject,
   type ManifestNode,
+  type OpenApiLandingSection,
+  type OpenApiOperationRef,
+  type OpenApiPagesData,
+  SESSION_TOKEN_ENV,
 } from "@coder/docs-config";
 import { buildDirRoutes, findHeadings, mapMdPath, parseFrontmatter } from "@coder/docs-transforms";
 import GithubSlugger from "github-slugger";
 import { validate } from "oas-validator";
 import { convertObj } from "swagger2openapi";
-import { HTTP_METHODS } from "./http-methods.js";
-
-type Json = Record<string, unknown>;
-
-export interface OpenApiOperationRef {
-  method: string;
-  path: string;
-}
 
 /**
  * The REST API reference built from coder/coder's Swagger 2.0 document: the
- * OpenAPI 3 document the pages render from, the page route of every
- * operation, and the old single-page anchors each tag page and the schemas
- * page redirect to.
+ * data the page renderer reads, and what the conversion warned about.
  */
-export interface OpenApiReference {
-  document: Json;
-  operations: Record<string, OpenApiOperationRef>;
-  anchors: Record<string, Record<string, string>>;
-  landing: OpenApiLanding;
-  schemas: OpenApiSchemas;
+export interface OpenApiReference extends OpenApiPagesData {
   warnings: string[];
-}
-
-/** The schemas page: its route, and each schema with the operation page that shows it most directly. */
-export interface OpenApiSchemas {
-  route: string;
-  rows: { name: string; operation?: { title: string; route: string } }[];
-}
-
-/** An operation's card on the landing page. */
-export interface LandingOperation {
-  route: string;
-  title: string;
-  method: string;
-  description?: string;
-}
-
-/** A tag's cards, under a heading of their own, in sidebar order. */
-export interface LandingSection {
-  title: string;
-  id: string;
-  operations: LandingOperation[];
-}
-
-/** The landing page (`index.md`): its route, its setup section's id, and its card sections. */
-export interface OpenApiLanding {
-  route: string;
-  setupId: string;
-  sections: LandingSection[];
 }
 
 export interface ApplyOpenApiReferenceOptions {
@@ -66,9 +34,6 @@ export interface ApplyOpenApiReferenceOptions {
   /** The server URL template of the document, which an operation page shows with its path. */
   server?: { url: string; variables?: Record<string, { default: string; description?: string }> };
 }
-
-const isObject = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const UNNAMEABLE = "has no characters to name its page by";
 
@@ -92,21 +57,10 @@ function codeSpan(text: string): string {
 const frontmatter = (title: string, method?: string): string =>
   `---\ntitle: ${JSON.stringify(title)}\n${method ? `_openapi:\n  method: ${method}\n` : ""}---\n\n`;
 
-function collectRefs(value: unknown, into: Set<string>): void {
-  if (Array.isArray(value)) {
-    for (const item of value) collectRefs(item, into);
-  } else if (isObject(value)) {
-    for (const [key, child] of Object.entries(value)) {
-      if (key === "$ref" && typeof child === "string") into.add(child);
-      else collectRefs(child, into);
-    }
-  }
-}
-
 const SCHEMA_REF = "#/components/schemas/";
 
 /** Each schema an operation reaches, with how many `$ref` hops away it is. */
-function schemaDepths(roots: unknown, schemas: Json): Map<string, number> {
+function schemaDepths(roots: unknown, schemas: JsonObject): Map<string, number> {
   const depths = new Map<string, number>();
   let frontier = new Set<string>();
   collectRefs(roots, frontier);
@@ -141,14 +95,14 @@ function withBasePathInPaths(swagger: unknown): unknown {
 }
 
 /** Schemes coderd authenticates with but its Swagger document never declares, as `httpmw` reads them. */
-const UNDECLARED_SCHEMES: Record<string, Json> = {
+const UNDECLARED_SCHEMES: Record<string, JsonObject> = {
   CoderProvisionerKey: { type: "apiKey", in: "header", name: "Coder-Provisioner-Daemon-Key" },
 };
 
 /** Converts Swagger 2.0 to OpenAPI 3, repairs the defects that make it invalid, and validates it. */
 export async function convertSwagger(
   swagger: unknown,
-): Promise<{ document: Json; warnings: string[] }> {
+): Promise<{ document: JsonObject; warnings: string[] }> {
   const warnings: string[] = [];
   assertInDocumentRefs(swagger, "swagger.json");
   const converted = await convertObj(withBasePathInPaths(swagger), {
@@ -163,9 +117,9 @@ export async function convertSwagger(
     warnings.push(`swagger2openapi: ${JSON.stringify(warning)}`);
 
   if (!isObject(document.components)) document.components = {};
-  const components = document.components as Json;
+  const components = document.components as JsonObject;
   if (!isObject(components.securitySchemes)) components.securitySchemes = {};
-  const schemes = components.securitySchemes as Json;
+  const schemes = components.securitySchemes as JsonObject;
   for (const [route, item] of Object.entries(isObject(document.paths) ? document.paths : {})) {
     if (!isObject(item)) continue;
     for (const method of HTTP_METHODS) {
@@ -205,7 +159,7 @@ export async function convertSwagger(
 }
 
 /** Throws when a converted document holds a `$ref` the renderer's bundler would fetch or read, or is not valid OpenAPI. */
-export async function assertConvertedDocument(spec: Json): Promise<void> {
+export async function assertConvertedDocument(spec: JsonObject): Promise<void> {
   assertInDocumentRefs(spec, "the converted OpenAPI document");
   const result = await validate(spec, {
     lint: false,
@@ -229,7 +183,7 @@ export async function applyOpenApiReference(
   swagger: unknown,
   options: ApplyOpenApiReferenceOptions = {},
 ): Promise<{ source: DocSource; reference: OpenApiReference }> {
-  const dir = options.dir ?? "reference/api";
+  const dir = options.dir ?? API_REFERENCE_DIR;
   const { document, warnings } = await convertSwagger(swagger);
   document.servers = [
     options.server ?? {
@@ -254,7 +208,7 @@ export async function applyOpenApiReference(
   }
 
   interface Op {
-    method: string;
+    method: HttpMethod;
     path: string;
     summary: string;
     description?: string;
@@ -414,7 +368,7 @@ export async function applyOpenApiReference(
   anchors[routeOf(schemasFile)] = schemaAnchors;
 
   const tagByFile = new Map([...byTag.keys()].map((tag) => [manifestPath(tagFile(tag)), tag]));
-  const sections: LandingSection[] = [];
+  const sections: OpenApiLandingSection[] = [];
   for (const child of children) {
     const tag = child.path === undefined ? undefined : tagByFile.get(child.path);
     const group = tag === undefined ? undefined : byTag.get(tag);
@@ -456,13 +410,13 @@ const SETUP_HEADING = "Set up your environment";
 
 const SETUP_SECTION = `## ${SETUP_HEADING}
 
-The code samples on each endpoint's page read your deployment URL and a session token from two environment variables, \`CODER_URL\` and \`CODER_SESSION_TOKEN\`, the same ones the Coder CLI reads.
+The code samples on each endpoint's page read your deployment URL and a session token from two environment variables, \`${DEPLOYMENT_URL_ENV}\` and \`${SESSION_TOKEN_ENV}\`, the same ones the Coder CLI reads.
 
 If you are logged in with the Coder CLI v2.31.1 or later and have \`jq\` installed, set both from your login:
 
 \`\`\`sh
-export CODER_URL="$(coder whoami -o json | jq -r '.[0].url')"
-export CODER_SESSION_TOKEN="$(coder login token)"
+export ${DEPLOYMENT_URL_ENV}="$(coder whoami -o json | jq -r '.[0].url')"
+export ${SESSION_TOKEN_ENV}="$(coder login token)"
 \`\`\`
 
 For scripts and CI, create a long-lived token instead, with \`coder tokens create\` or under **Settings** > **Tokens** in the dashboard:
@@ -474,8 +428,8 @@ coder tokens create --name ci --lifetime 30d
 Store the token in your secret store, and set the variables from it where the script runs:
 
 \`\`\`sh
-export CODER_URL="https://coder.example.com"
-export CODER_SESSION_TOKEN="$(cat /run/secrets/coder-token)"
+export ${DEPLOYMENT_URL_ENV}="https://coder.example.com"
+export ${SESSION_TOKEN_ENV}="$(cat /run/secrets/coder-token)"
 \`\`\`
 
 Keep the token out of your shell history and out of committed files.

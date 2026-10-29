@@ -5,9 +5,10 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { renderToFragment } from "../../test/dom.js";
 import { createOpenApiRenderBody } from "./index.js";
-import { SchemaTables, type SchemaRow } from "./schemas.js";
+import type { OpenApiSchemaRow } from "@coder/docs-config/client";
+import { SchemaTables } from "./schemas.js";
 
-const rows: SchemaRow[] = [
+const rows: OpenApiSchemaRow[] = [
   {
     name: "codersdk.User",
     operation: { title: "Get user", route: "reference/api/users/get-user" },

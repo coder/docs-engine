@@ -1,16 +1,14 @@
 import { type JsonSchema, dereference, sample } from "@fumadocs/json-schema";
 import { createMagicProxy, getRaw } from "@scalar/json-magic/magic-proxy";
+import {
+  DEPLOYMENT_URL_ENV,
+  isObject,
+  type JsonObject,
+  SESSION_TOKEN_ENV,
+  SESSION_TOKEN_HEADER,
+} from "@coder/docs-config/client";
 
-type Json = Record<string, unknown>;
-
-/** The environment variables every sample reads, named as the `coder` CLI reads them. */
-export const DEPLOYMENT_URL_ENV = "CODER_URL";
-export const SESSION_TOKEN_ENV = "CODER_SESSION_TOKEN";
-
-const isObject = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const resolve = (node: unknown): Json | undefined => {
+const resolve = (node: unknown): JsonObject | undefined => {
   const value = dereference(node);
   return isObject(value) ? value : undefined;
 };
@@ -23,7 +21,7 @@ interface Parameter {
   required?: boolean;
 }
 
-function parametersOf(pathItem: Json, operation: Json): Parameter[] {
+function parametersOf(pathItem: JsonObject, operation: JsonObject): Parameter[] {
   const byKey = new Map<string, Parameter>();
   for (const list of [pathItem.parameters, operation.parameters]) {
     if (!Array.isArray(list)) continue;
@@ -58,15 +56,15 @@ export interface ExampleRequest {
 }
 
 /** The auth headers of the first security alternative, preferring the session token; none when auth is optional. */
-function authHeaders(document: Json, operation: Json): Header[] {
-  const requirements = (operation.security ?? document.security) as Json[] | undefined;
+function authHeaders(document: JsonObject, operation: JsonObject): Header[] {
+  const requirements = (operation.security ?? document.security) as JsonObject[] | undefined;
   if (!Array.isArray(requirements) || requirements.length === 0) return [];
   if (requirements.some((item) => isObject(item) && Object.keys(item).length === 0)) return [];
   const schemes = resolve(resolve(document.components)?.securitySchemes) ?? {};
   const header = (key: string): Header | undefined => {
     const scheme = resolve(schemes[key]);
     if (scheme?.type === "apiKey" && scheme.in === "header" && typeof scheme.name === "string") {
-      return scheme.name === "Coder-Session-Token"
+      return scheme.name === SESSION_TOKEN_HEADER
         ? { name: scheme.name, token: true }
         : { name: scheme.name, value: placeholder(key) };
     }
@@ -77,7 +75,7 @@ function authHeaders(document: Json, operation: Json): Header[] {
   };
   const chosen =
     requirements.find((item) =>
-      Object.keys(item).some((key) => resolve(schemes[key])?.name === "Coder-Session-Token"),
+      Object.keys(item).some((key) => resolve(schemes[key])?.name === SESSION_TOKEN_HEADER),
     ) ?? requirements[0];
   return Object.keys(chosen ?? {})
     .map(header)
@@ -100,7 +98,7 @@ function jsonSample(schema: JsonSchema, method: string): unknown {
 }
 
 /** `contentType` replaces the declared media type when the operation takes it as a header parameter. */
-function bodyOf(operation: Json, method: string, contentType?: string): Body | undefined {
+function bodyOf(operation: JsonObject, method: string, contentType?: string): Body | undefined {
   const body = resolve(operation.requestBody);
   const content = resolve(body?.content);
   if (!content) return undefined;
@@ -132,8 +130,8 @@ function bodyOf(operation: Json, method: string, contentType?: string): Body | u
  * parameters stay `{name}` placeholders for the reader to fill in; a JSON body
  * is the schema's example, or a sample of its required fields.
  */
-export function exampleRequest(bundled: Json, path: string, method: string): ExampleRequest {
-  const document = createMagicProxy(bundled) as Json;
+export function exampleRequest(bundled: JsonObject, path: string, method: string): ExampleRequest {
+  const document = createMagicProxy(bundled) as JsonObject;
   const pathItem = resolve(resolve(document.paths)?.[path]);
   const operation = resolve(pathItem?.[method]);
   if (!pathItem || !operation) throw new Error(`no ${method} ${path} in the API document`);
@@ -481,7 +479,7 @@ export interface CodeSample {
 }
 
 /** The operation's example request in each language the reference shows, in tab order. */
-export function codeSamples(bundled: Json, path: string, method: string): CodeSample[] {
+export function codeSamples(bundled: JsonObject, path: string, method: string): CodeSample[] {
   const request = exampleRequest(bundled, path, method);
   return [
     { id: "curl", lang: "bash", label: "cURL", source: curlSample(request) },
@@ -497,17 +495,17 @@ export function codeSamples(bundled: Json, path: string, method: string): CodeSa
 }
 
 /** The document with the operation's code samples as its only ones, leaving the input untouched. */
-export function withCodeSamples(bundled: Json, path: string, method: string): Json {
+export function withCodeSamples(bundled: JsonObject, path: string, method: string): JsonObject {
   const samples = codeSamples(bundled, path, method);
-  const paths = bundled.paths as Record<string, Json>;
-  const pathItem = paths[path] as Json;
+  const paths = bundled.paths as Record<string, JsonObject>;
+  const pathItem = paths[path] as JsonObject;
   return {
     ...bundled,
     paths: {
       ...paths,
       [path]: {
         ...pathItem,
-        [method]: { ...(pathItem[method] as Json), "x-codeSamples": samples },
+        [method]: { ...(pathItem[method] as JsonObject), "x-codeSamples": samples },
       },
     },
   };

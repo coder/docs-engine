@@ -1,5 +1,6 @@
 "use client";
 
+import { DEPLOYMENT_URL_ENV, SESSION_TOKEN_ENV } from "@coder/docs-config/client";
 import { type ReactNode, createContext, useContext } from "react";
 
 const SetupHref = createContext<string | undefined>(undefined);
@@ -14,7 +15,7 @@ export function SamplesNote() {
   const href = useContext(SetupHref);
   return (
     <p className="mb-2 text-sm text-fd-muted-foreground">
-      The samples read <code>CODER_URL</code> and <code>CODER_SESSION_TOKEN</code>
+      The samples read <code>{DEPLOYMENT_URL_ENV}</code> and <code>{SESSION_TOKEN_ENV}</code>
       {href ? (
         <>
           : <a href={href}>set up your environment</a>.

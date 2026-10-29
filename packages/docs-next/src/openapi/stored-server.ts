@@ -1,5 +1,4 @@
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+import { isObject } from "@coder/docs-config/client";
 
 function repaired(raw: string): string | undefined {
   let value: unknown;
@@ -8,7 +7,7 @@ function repaired(raw: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (!isRecord(value) || typeof value.url !== "string" || !isRecord(value.variables))
+  if (!isObject(value) || typeof value.url !== "string" || !isObject(value.variables))
     return undefined;
   const variables: Record<string, string> = {};
   let url = value.url;

@@ -12,12 +12,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { convertSwagger } from "@coder/docs-build";
+import { HTTP_METHODS } from "@coder/docs-config";
 import { codeSamples } from "@coder/docs-next/openapi/code-samples";
 
 const run = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const oxfmt = path.join(appDir, "..", "..", "node_modules", ".bin", "oxfmt");
-const METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 const EXTENSIONS = { curl: "sh", javascript: "mjs", python: "py", go: "go" };
 
 function parseArgs(argv) {
@@ -33,7 +33,7 @@ async function writeSamples(swagger, dir) {
   const { document } = await convertSwagger(swagger);
   let count = 0;
   for (const [route, item] of Object.entries(document.paths ?? {})) {
-    for (const method of METHODS) {
+    for (const method of HTTP_METHODS) {
       if (!item?.[method]) continue;
       const name = `${method}${route.replace(/[^\w]+/g, "_")}`;
       for (const sample of codeSamples(document, route, method)) {
