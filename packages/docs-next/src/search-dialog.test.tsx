@@ -9,7 +9,9 @@ import type {
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { FORBIDDEN_ELEMENTS, corpusIndexTexts } from "../test/search-xss.js";
+import { SearchDialog } from "fumadocs-ui/components/dialog/search";
 import { SearchDialogView } from "./search-dialog.js";
+import { SearchResultItem as DocsSearchResultItem } from "./search-markdown.js";
 
 const EMPTY_HAST: SearchResultRecord["hastContent"] = { type: "root", children: [] };
 
@@ -335,4 +337,33 @@ test("results can change from plain items to a table without breaking the list",
   assert.equal(document.querySelectorAll('[role="option"]').length, 4);
   await render({ items: ITEMS });
   assert.equal(document.querySelectorAll('[role="option"]').length, 3);
+});
+
+test("a caller cannot replace the safe renderer of a result item", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  await act(async () => {
+    root.render(
+      <FrameworkProvider
+        usePathname={() => "/"}
+        useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
+        useParams={() => ({})}
+      >
+        <SearchDialog open onOpenChange={() => {}} search="" onSearchChange={() => {}}>
+          <DocsSearchResultItem
+            item={record("a", "text", 'Safe <iframe src="https://example.invalid/">', "/a")}
+            renderMarkdown={() => <iframe title="unsafe" />}
+            onClick={() => {}}
+          />
+        </SearchDialog>
+      </FrameworkProvider>,
+    );
+  });
+  assert.equal(container.querySelector("iframe"), null);
+  assert.match(container.textContent ?? "", /Safe/);
 });

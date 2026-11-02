@@ -1259,3 +1259,46 @@ test("e2e: a tab whose label slugs to a Next.js bootstrap global gets a prefixed
   const ids = findAll(tree, "Tab").map((tab) => tab.props.id);
   assert.deepEqual(ids, ["user-content-__next_f", "other"]);
 });
+
+function searchRecords(file: Awaited<ReturnType<typeof compileMdFile>>): string {
+  return JSON.stringify((file.data as { structuredData: unknown }).structuredData);
+}
+
+const IN_BLOCKQUOTE = (gate: string, body: string) =>
+  `> Quote intro.\n>\n> <div ${gate}>\n>\n> ${body}\n>\n> </div>\n\nPublic.\n`;
+
+test("e2e: an Experimental block inside a blockquote stays out of the blockquote's search record", async () => {
+  const frontmatter = { experiments: { f: "F" } };
+  for (const md of [
+    IN_BLOCKQUOTE('data-feature="f"', "SECRET_BQ."),
+    `- item\n\n  ${IN_BLOCKQUOTE('data-feature="f"', "SECRET_BQ.").split("\n").join("\n  ")}`,
+  ]) {
+    const records = searchRecords(await compileMdFile(md, { frontmatter }));
+    assert.doesNotMatch(records, /SECRET_BQ/);
+    assert.doesNotMatch(records, /Experimental/);
+    assert.match(records, /Quote intro/);
+    assert.match(records, /Public/);
+  }
+});
+
+test("e2e: a Premium gate inside a blockquote keeps its body but no tag or callout text in search", async () => {
+  const records = searchRecords(
+    await compileMdFile(IN_BLOCKQUOTE('data-cond="premium"', "PREMIUM_BQ.")),
+  );
+  assert.match(records, /PREMIUM_BQ/);
+  assert.doesNotMatch(records, /Premium(Note|Callout)?>|<Premium/);
+  assert.doesNotMatch(records, /Requires a Coder Premium license/);
+  assert.doesNotMatch(records, /data-cond/);
+});
+
+test("e2e: a static context's gate tags stay out of search records too", async () => {
+  const context: StaticDocsRenderContext = { license: "oss", features: "all", vars: {} };
+  const options = createCoderMdxOptions({ renderContext: context });
+  for (const gate of ['data-cond="premium"', 'data-feature="f"']) {
+    const records = searchRecords(
+      await compileMdFile(IN_BLOCKQUOTE(gate, "BODY_TEXT."), { options }),
+    );
+    assert.match(records, /BODY_TEXT/);
+    assert.doesNotMatch(records, /<(Premium|Experimental)|Requires a Coder Premium license/);
+  }
+});

@@ -89,8 +89,8 @@ export function SearchResultItem({
       <SearchDialogListItem
         item={item}
         table={table}
-        renderMarkdown={renderSearchMarkdown}
         {...props}
+        renderMarkdown={renderSearchMarkdown}
       />
     );
   }

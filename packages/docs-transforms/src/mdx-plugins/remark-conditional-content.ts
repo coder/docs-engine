@@ -37,7 +37,7 @@ import type { StaticDocsRenderContext } from "@coder/docs-config";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { divDelta, splitAtClosingDiv } from "./html-delimiters.js";
 import { twinHref } from "../processed-markdown.js";
-import { isHtml, type MdastNode, stripPositions } from "./mdast.js";
+import { isHtml, type MdastNode, positionedNodes, stripPositions } from "./mdast.js";
 import { withBasePath } from "./remark-twin-base-path.js";
 import {
   type ReplaceSource,
@@ -402,12 +402,17 @@ function annotation(kind: string, value: string, ctx: CompileCtx): Annotation {
   };
 }
 
-// The twin is sliced from the authored source, so the gate's raw marker nodes
-// are replaced there by the tags the page compiles to.
-function rewriteTwin(ctx: CompileCtx, node: MdastNode, text: string): void {
-  if (ctx.file && node.position?.start?.offset !== undefined) {
-    ctx.replaceSource(ctx.file, node as SourceNode, text);
-  }
+// Twin and search records are sliced from the authored source, so the gate's
+// raw marker nodes are replaced there: by the tags the page compiles to in the
+// twin, and by the text around them in search, where tags are not content.
+function hideFromSearch(ctx: CompileCtx, node: MdastNode): void {
+  if (ctx.file) ctx.replaceSource(ctx.file, node as SourceNode, "", "search");
+}
+
+function rewriteSource(ctx: CompileCtx, node: MdastNode, twin: string, search: string): void {
+  if (!ctx.file || node.position?.start?.offset === undefined) return;
+  ctx.replaceSource(ctx.file, node as SourceNode, twin);
+  ctx.replaceSource(ctx.file, node as SourceNode, search, "search");
 }
 
 type Built = { nodes: MdastNode[]; endIndex: number; after: string };
@@ -430,17 +435,36 @@ function buildGate(children: MdastNode[], openIndex: number, ctx: CompileCtx): B
   const close = findGateClose(children, openIndex);
   if (!close || close.kind === "unclosed") return null;
   const tags = annotation(kind, value, ctx);
+  // A runtime `Experimental` block is hidden unless its flag is on, so a
+  // search record, a parent's included, must not carry its text.
+  const hidden = kind.toLowerCase() === "feature" && !ctx.context;
+  if (hidden) {
+    for (const node of positionedNodes(close.between)) hideFromSearch(ctx, node);
+  }
   const nodes = tags.wrap(transformList(close.between, ctx));
+  const openSearch = hidden ? "" : close.openText;
   if (close.kind === "swallows") {
-    rewriteTwin(ctx, openNode, tags.open + close.openText);
+    rewriteSource(ctx, openNode, tags.open + close.openText, openSearch);
     return { nodes, endIndex: children.length - 1, after: "" };
   }
   const closeNode = children[close.endIndex];
   if (closeNode === openNode) {
-    rewriteTwin(ctx, openNode, tags.open + close.openText + tags.close + close.after);
+    rewriteSource(
+      ctx,
+      openNode,
+      tags.open + close.openText + tags.close + close.after,
+      openSearch + close.after,
+    );
   } else {
-    rewriteTwin(ctx, openNode, tags.open + close.openText);
-    if (closeNode) rewriteTwin(ctx, closeNode, close.closeText + tags.close + close.after);
+    rewriteSource(ctx, openNode, tags.open + close.openText, openSearch);
+    if (closeNode) {
+      rewriteSource(
+        ctx,
+        closeNode,
+        close.closeText + tags.close + close.after,
+        (hidden ? "" : close.closeText) + close.after,
+      );
+    }
   }
   return { nodes, endIndex: close.endIndex, after: close.after };
 }

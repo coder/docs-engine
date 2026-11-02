@@ -18,6 +18,13 @@ export function stripPositions(node: MdastNode): void {
   for (const child of node.children ?? []) stripPositions(child);
 }
 
+/** The positioned nodes a list holds, looking through those without a position. */
+export function positionedNodes(nodes: MdastNode[]): MdastNode[] {
+  return nodes.flatMap((node) =>
+    node.position?.start?.offset === undefined ? positionedNodes(node.children ?? []) : [node],
+  );
+}
+
 export function isHtml(node: MdastNode | undefined): node is MdastNode & { value: string } {
   return !!node && node.type === "html" && typeof node.value === "string";
 }
