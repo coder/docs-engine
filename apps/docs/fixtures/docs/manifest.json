@@ -29,7 +29,7 @@
         {
           "title": "Feature states",
           "path": "./authoring/states.md",
-          "state": ["early access", "beta"]
+          "state": ["early access", "beta", "deprecated", "enterprise", "premium"]
         }
       ]
     }

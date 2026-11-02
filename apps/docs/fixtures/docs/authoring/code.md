@@ -76,3 +76,11 @@ No highlighting here.
 ```
 
 Inline code such as `coder server --help` sits in running text.
+
+## Diff
+
+```diff
+- replicaCount: 1
++ replicaCount: 2
+  image: codercom/coder
+```

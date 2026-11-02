@@ -5,6 +5,7 @@ import {
   DEFAULT_MOBILE_PAGES,
   MOBILE_MODES,
   MOBILE_VIEWPORT,
+  COLOR_VISION_PAGES,
   MODES,
   MORE_MODES,
   SEARCH_LABEL,
@@ -13,9 +14,12 @@ import {
   SETTINGS_LABEL,
   SWITCHER_DOCUMENT,
   SWITCHER_LABEL,
+  VISION_MODES,
+  VISION_MORE_MODES,
   applyAllowlist,
   axeOptions,
   colorSchemeOf,
+  colorVisionOf,
   contrastOf,
   parseArgs,
   splitBestPractice,
@@ -77,6 +81,7 @@ async function scan({
 }) {
   const scheme = colorSchemeOf(mode);
   const contrast = contrastOf(mode);
+  const colorVision = colorVisionOf(mode);
   const mobile = MOBILE_MODES.includes(mode)
     ? { viewport: MOBILE_VIEWPORT, isMobile: true, hasTouch: true, deviceScaleFactor: 3 }
     : {};
@@ -84,6 +89,12 @@ async function scan({
   // The key is DISPLAY_PREFERENCES.contrast.storageKey in docs-next; the data-contrast check below catches a drift.
   if (contrast)
     await context.addInitScript((value) => localStorage.setItem("docs-contrast", value), contrast);
+  // Likewise DISPLAY_PREFERENCES.colorVision.storageKey, with the data-color-vision check below.
+  if (colorVision)
+    await context.addInitScript(
+      (value) => localStorage.setItem("docs-color-vision", value),
+      colorVision,
+    );
   try {
     const page = await context.newPage();
     if (switcher)
@@ -93,8 +104,13 @@ async function scan({
     const rendered = await page.evaluate(() => ({
       dark: document.documentElement.classList.contains("dark"),
       contrast: document.documentElement.getAttribute("data-contrast") ?? undefined,
+      colorVision: document.documentElement.getAttribute("data-color-vision") ?? undefined,
     }));
-    if (rendered.dark !== (scheme === "dark") || rendered.contrast !== contrast)
+    if (
+      rendered.dark !== (scheme === "dark") ||
+      rendered.contrast !== contrast ||
+      rendered.colorVision !== colorVision
+    )
       throw new Error(`${pagePath} did not render in ${mode} mode`);
     await page.addScriptTag({ content: axeSource });
     if (search) await openSearchWithMatch(page);
@@ -138,15 +154,21 @@ async function main() {
     executablePath: options.chromium ?? process.env.A11Y_CHROMIUM ?? undefined,
   });
   const desktopModes = [...MODES, ...MORE_MODES];
+  const visionModes = [...VISION_MODES, ...VISION_MORE_MODES];
   const runs = [
     ...options.pages.flatMap((page) => desktopModes.map((mode) => ({ page, mode }))),
+    ...COLOR_VISION_PAGES.flatMap((page) => visionModes.map((mode) => ({ page, mode }))),
     ...mobilePages.flatMap((page) => MOBILE_MODES.map((mode) => ({ page, mode }))),
     ...[...desktopModes, ...MOBILE_MODES].map((mode) => ({
       page: SEARCH_PAGE,
       mode,
       search: true,
     })),
-    ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, settings: true })),
+    ...[...desktopModes, ...visionModes].map((mode) => ({
+      page: SEARCH_PAGE,
+      mode,
+      settings: true,
+    })),
     ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, switcher: true })),
   ];
   const found = [];
@@ -175,7 +197,7 @@ async function main() {
   }
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
   console.log(
-    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, and the open display settings and version switcher in ${desktopModes.length} each): ` +
+    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${COLOR_VISION_PAGES.length} x ${visionModes.length} with color vision on, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, and the open display settings in all ${desktopModes.length + visionModes.length}, and the open version switcher in ${desktopModes.length}): ` +
       `${violations.length} WCAG rule violations, ${allowed.length} allowlisted, ${failures.length} new; ` +
       `${bestPractice.length} best-practice findings (reported, not failing).`,
   );

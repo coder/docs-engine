@@ -6,7 +6,10 @@ import { test } from "node:test";
 import {
   DEFAULT_MOBILE_PAGES,
   DEFAULT_PAGES,
+  COLOR_VISION_PAGES,
   MORE_MODES,
+  VISION_MODES,
+  VISION_MORE_MODES,
   SEARCH_LABEL,
   SEARCH_PAGE,
   SEARCH_QUERY,
@@ -15,6 +18,7 @@ import {
   applyAllowlist,
   axeOptions,
   colorSchemeOf,
+  colorVisionOf,
   contrastOf,
   idOf,
   parseArgs,
@@ -167,6 +171,38 @@ test("More contrast modes scan both color schemes with the AAA contrast rule ena
   assert.deepEqual(axeOptions("more-dark").rules, { "color-contrast-enhanced": { enabled: true } });
   assert.equal(axeOptions("dark").rules, undefined);
   assert.deepEqual(axeOptions("light").runOnly, axeOptions("more-light").runOnly);
+});
+
+test("color vision modes scan both color schemes, standard and More, on the pages that carry color", () => {
+  assert.deepEqual(VISION_MODES, ["vision-light", "vision-dark"]);
+  assert.deepEqual(VISION_MORE_MODES, ["vision-more-light", "vision-more-dark"]);
+  for (const mode of [...VISION_MODES, ...VISION_MORE_MODES])
+    assert.equal(colorVisionOf(mode), "protan-deuter", mode);
+  assert.deepEqual([...VISION_MODES, ...VISION_MORE_MODES].map(colorSchemeOf), [
+    "light",
+    "dark",
+    "light",
+    "dark",
+  ]);
+  assert.deepEqual(VISION_MORE_MODES.map(contrastOf), ["more", "more"]);
+  assert.equal(contrastOf("vision-light"), undefined);
+  assert.equal(colorVisionOf("more-dark"), undefined);
+  assert.equal(colorVisionOf("light"), undefined);
+  assert.deepEqual(axeOptions("vision-more-dark").rules, {
+    "color-contrast-enhanced": { enabled: true },
+  });
+  assert.equal(axeOptions("vision-dark").rules, undefined);
+  for (const page of COLOR_VISION_PAGES) assert.ok(DEFAULT_PAGES.includes(page), page);
+  for (const page of [
+    "/authoring/callouts",
+    "/authoring/states",
+    "/authoring/code",
+    "/authoring/tables",
+  ])
+    assert.ok(
+      COLOR_VISION_PAGES.includes(page),
+      `${page} carries callouts, pills, a diff or ✅/❌`,
+    );
 });
 
 test("splitBestPractice fails the AAA contrast rule", () => {

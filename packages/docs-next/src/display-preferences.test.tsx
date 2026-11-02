@@ -13,6 +13,7 @@ afterEach(() => {
   if (storageDescriptor) Object.defineProperty(globalThis, "localStorage", storageDescriptor);
   localStorage.clear();
   document.documentElement.removeAttribute("data-contrast");
+  document.documentElement.removeAttribute("data-color-vision");
   document.documentElement.removeAttribute("data-motion");
   document.documentElement.removeAttribute("class");
 });
@@ -57,6 +58,23 @@ test("the other stored values are copied too", () => {
 test("an unknown stored value is ignored", () => {
   localStorage.setItem("docs-contrast", "high");
   localStorage.setItem("docs-motion", "system");
+  const html = runRenderedScript();
+  assert.equal(html.hasAttribute("data-contrast"), false);
+  assert.equal(html.hasAttribute("data-motion"), false);
+});
+
+test("a stored color-vision choice is copied onto <html>, and anything else is ignored", () => {
+  localStorage.setItem("docs-color-vision", "protan-deuter");
+  assert.equal(runRenderedScript().getAttribute("data-color-vision"), "protan-deuter");
+  document.documentElement.removeAttribute("data-color-vision");
+  for (const stored of ["tritan", "Protan-Deuter", "", "system"]) {
+    localStorage.setItem("docs-color-vision", stored);
+    assert.equal(runRenderedScript().hasAttribute("data-color-vision"), false, stored);
+  }
+});
+
+test("color vision uses its own key and leaves contrast and motion alone", () => {
+  localStorage.setItem("docs-color-vision", "protan-deuter");
   const html = runRenderedScript();
   assert.equal(html.hasAttribute("data-contrast"), false);
   assert.equal(html.hasAttribute("data-motion"), false);

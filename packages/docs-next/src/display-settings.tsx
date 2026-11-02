@@ -6,6 +6,7 @@ import { useTheme } from "fumadocs-ui/provider/base";
 import { type LucideIcon, Monitor, Moon, SlidersHorizontal, Sun } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import {
+  type ColorVisionPreference,
   type DisplayPreference,
   type DisplayPreferenceChoice,
   THEME_PREFERENCE,
@@ -33,6 +34,11 @@ const CONTRAST_OPTIONS: Option<DisplayPreferenceChoice<"contrast">>[] = [
   { value: "more", label: "More" },
 ];
 
+const COLOR_VISION_OPTIONS: Option<ColorVisionPreference>[] = [
+  { value: "standard", label: "Standard" },
+  { value: "protan-deuter", label: "Protanopia and deuteranopia" },
+];
+
 const MOTION_OPTIONS: Option<DisplayPreferenceChoice<"motion">>[] = [
   { value: "system", label: "System" },
   { value: "full", label: "Full" },
@@ -49,19 +55,21 @@ function SegmentedGroup<V extends string>({
   value,
   onChange,
   hint,
+  stacked,
 }: {
   legend: string;
   options: Option<V>[];
   value: V;
   onChange: (value: V) => void;
   hint?: ReactNode;
+  stacked?: boolean;
 }): ReactElement {
   const name = useId();
   const hintId = useId();
   return (
     <fieldset className="docs-segmented-group" aria-describedby={hint ? hintId : undefined}>
       <legend>{legend}</legend>
-      <div className="docs-segmented">
+      <div className="docs-segmented" data-layout={stacked ? "stacked" : undefined}>
         {options.map((option) => (
           <label key={option.value} className="docs-segment">
             <input
@@ -99,6 +107,7 @@ function usePreference<K extends DisplayPreference>(key: K) {
 function DisplaySettingsPanel(): ReactElement {
   const { theme, systemTheme, setTheme } = useTheme();
   const [contrast, setContrast] = usePreference("contrast");
+  const [colorVision, setColorVision] = usePreference("colorVision");
   const [motion, setMotion] = usePreference("motion");
   const themeChoice = THEME_OPTIONS.find((o) => o.value === theme)?.value ?? "system";
   return (
@@ -121,6 +130,14 @@ function DisplaySettingsPanel(): ReactElement {
         onChange={setContrast}
       />
       <SegmentedGroup
+        legend="Color vision"
+        options={COLOR_VISION_OPTIONS}
+        value={colorVision === "protan-deuter" ? colorVision : "standard"}
+        onChange={(next) => setColorVision(next === "standard" ? "system" : next)}
+        hint="For people who find reds and greens hard to tell apart."
+        stacked
+      />
+      <SegmentedGroup
         legend="Motion"
         options={MOTION_OPTIONS}
         value={motion}
@@ -132,7 +149,7 @@ function DisplaySettingsPanel(): ReactElement {
 
 /**
  * The layout's `slots.themeSwitch`: one button in the sidebar footer and the mobile drawer that
- * opens the theme, contrast, and motion settings.
+ * opens the theme, contrast, color vision, and motion settings.
  */
 export function DisplaySettings({ className }: ThemeSwitchProps): ReactElement {
   const titleId = useId();

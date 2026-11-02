@@ -47,6 +47,16 @@ export const MODES = ["light", "dark"];
 export const MOBILE_MODES = MODES.map((mode) => `mobile-${mode}`);
 // The More contrast setting, held to WCAG AAA contrast.
 export const MORE_MODES = MODES.map((mode) => `more-${mode}`);
+// The color vision setting (protanopia and deuteranopia), alone and with More contrast.
+export const VISION_MODES = MODES.map((mode) => `vision-${mode}`);
+export const VISION_MORE_MODES = MODES.map((mode) => `vision-more-${mode}`);
+// The pages with callouts, state pills, ✅/❌ and a diff, where the setting recolors content.
+export const COLOR_VISION_PAGES = [
+  "/authoring/callouts",
+  "/authoring/states",
+  "/authoring/code",
+  "/authoring/tables",
+];
 const AAA_CONTRAST_RULE = "color-contrast-enhanced";
 export const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
@@ -91,9 +101,13 @@ export const violationId = (mode, page, rule) => `axe ${mode} ${page} ${rule}`;
 
 export const idOf = (v) => violationId(v.mode, v.page, v.rule);
 
-export const colorSchemeOf = (mode) => mode.replace(/^(?:mobile|more)-/, "");
+export const colorSchemeOf = (mode) => mode.replace(/^(?:mobile-|more-|vision-more-|vision-)/, "");
 
-export const contrastOf = (mode) => (MORE_MODES.includes(mode) ? "more" : undefined);
+export const contrastOf = (mode) =>
+  MORE_MODES.includes(mode) || VISION_MORE_MODES.includes(mode) ? "more" : undefined;
+
+export const colorVisionOf = (mode) =>
+  VISION_MODES.includes(mode) || VISION_MORE_MODES.includes(mode) ? "protan-deuter" : undefined;
 
 export function axeOptions(mode) {
   return {

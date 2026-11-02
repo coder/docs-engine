@@ -13,6 +13,7 @@ function reset(): void {
   if (storageDescriptor) Object.defineProperty(globalThis, "localStorage", storageDescriptor);
   localStorage.clear();
   html.removeAttribute("data-contrast");
+  html.removeAttribute("data-color-vision");
   html.removeAttribute("data-motion");
   html.removeAttribute("class");
   html.removeAttribute("style");
@@ -92,7 +93,7 @@ test("the server render is the trigger alone, with no panel and no inline script
   assert.equal(fragment.querySelector("script"), null);
 });
 
-test("the panel is a dialog named by its title, with three radio groups of three", async (t) => {
+test("the panel is a dialog named by its title, with four radio groups", async (t) => {
   const { dialog } = await open(t);
   const titleId = dialog.getAttribute("aria-labelledby");
   assert.ok(titleId);
@@ -108,6 +109,7 @@ test("the panel is a dialog named by its title, with three radio groups of three
     [
       { legend: "Theme", options: ["System", "Light", "Dark"] },
       { legend: "Contrast", options: ["System", "Standard", "More"] },
+      { legend: "Color vision", options: ["Standard", "Protanopia and deuteranopia"] },
       { legend: "Motion", options: ["System", "Full", "Reduced"] },
     ],
   );
@@ -119,7 +121,38 @@ test("the panel is a dialog named by its title, with three radio groups of three
       `${row.legend} options share one name, so arrows move between them`,
     );
   }
-  assert.equal(new Set(rows.flatMap((r) => [...r.names])).size, 3, "each group has its own name");
+  assert.equal(new Set(rows.flatMap((r) => [...r.names])).size, 4, "each group has its own name");
+});
+
+test("the color vision row starts on Standard and describes what the other choice is for", async (t) => {
+  const { dialog } = await open(t);
+  assert.equal(checkedLabel(dialog, "Color vision"), "Standard");
+  const hintId = group(dialog, "Color vision").getAttribute("aria-describedby");
+  assert.ok(hintId);
+  assert.equal(
+    document.getElementById(hintId)?.textContent,
+    "For people who find reds and greens hard to tell apart.",
+  );
+});
+
+test("choosing protanopia and deuteranopia sets the attribute and storage, and Standard clears them", async (t) => {
+  const { dialog } = await open(t);
+  await choose(radio(dialog, "Color vision", "Protanopia and deuteranopia"));
+  assert.equal(html.getAttribute("data-color-vision"), "protan-deuter");
+  assert.equal(localStorage.getItem("docs-color-vision"), "protan-deuter");
+  assert.equal(checkedLabel(dialog, "Color vision"), "Protanopia and deuteranopia");
+  assert.equal(html.hasAttribute("data-contrast"), false, "contrast is untouched");
+  await choose(radio(dialog, "Color vision", "Standard"));
+  assert.equal(html.hasAttribute("data-color-vision"), false);
+  assert.equal(localStorage.getItem("docs-color-vision"), null);
+  assert.equal(checkedLabel(dialog, "Color vision"), "Standard");
+});
+
+test("the panel opens on the applied color vision choice", async (t) => {
+  localStorage.setItem("docs-color-vision", "protan-deuter");
+  html.setAttribute("data-color-vision", "protan-deuter");
+  const { dialog } = await open(t);
+  assert.equal(checkedLabel(dialog, "Color vision"), "Protanopia and deuteranopia");
 });
 
 test("every row starts on System, and the theme row says what the system resolves to", async (t) => {

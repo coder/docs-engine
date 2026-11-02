@@ -58,6 +58,7 @@ export {
   writeDisplayPreference,
 } from "./display-preferences.js";
 export type {
+  ColorVisionPreference,
   ContrastPreference,
   DisplayPreference,
   DisplayPreferenceChoice,

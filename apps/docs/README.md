@@ -637,7 +637,8 @@ Unpause the project only after that setting is on `main`, or the next push to `m
 The pages are `/`, `/admin/users`, `/admin/reference`, `/@0.1/admin`, and the `/authoring` section, whose pages carry tabs (with labels of several words), fenced code in several languages with comments, wide tables (two of them under one heading), a table with an empty header cell and a ✅/❌ support matrix, every callout type with inline code in it (some highlighted), feature-state pills, a GFM task list, and an image with alt text.
 Two of them, `/` and `/authoring/tables`, are also scanned at a 390px mobile viewport with touch, in both modes, as `mobile-light` and `mobile-dark`.
 Every desktop page is also scanned with the Contrast setting on More, as `more-light` and `more-dark`, with axe's `color-contrast-enhanced` rule on, so More is held to WCAG AAA contrast (7:1 for text).
-The open search dialog is scanned in every mode, and the open display settings popover in the four desktop modes, as `/#search` and `/#settings`.
+The pages with callouts, state pills, ✅/❌ and a diff (`/authoring/callouts`, `/authoring/states`, `/authoring/code`, `/authoring/tables`) are scanned again with Color vision on Protanopia and deuteranopia, as `vision-light` and `vision-dark`, and with More contrast on top, as `vision-more-light` and `vision-more-dark`.
+The open search dialog is scanned in every desktop and mobile mode, and the open display settings popover in the four desktop modes and the four color vision modes, as `/#search` and `/#settings`.
 
 It fails on any WCAG violation not listed in `.github/a11y-allowlist.json`.
 Each entry is `<owner> axe <mode> <page> <rule>`, where the owner is `pr-<number>` for the open pull request that fixes it, or `tracked-<topic>` for a known failure whose fix has no pull request yet.

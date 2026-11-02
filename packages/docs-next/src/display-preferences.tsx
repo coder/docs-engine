@@ -8,11 +8,17 @@ export const DISPLAY_PREFERENCES = {
     attribute: "data-contrast",
     values: ["standard", "more"],
   },
+  colorVision: {
+    storageKey: "docs-color-vision",
+    attribute: "data-color-vision",
+    values: ["standard", "protan-deuter"],
+  },
   motion: MOTION_PREFERENCE,
 } as const;
 
 export type DisplayPreference = keyof typeof DISPLAY_PREFERENCES;
 export type ContrastPreference = (typeof DISPLAY_PREFERENCES.contrast.values)[number];
+export type ColorVisionPreference = (typeof DISPLAY_PREFERENCES.colorVision.values)[number];
 export type MotionPreference = (typeof DISPLAY_PREFERENCES.motion.values)[number];
 
 /** The next-themes key and the only values the theme layer accepts; anything else is cleared before it can reach `<html>`. */
@@ -22,7 +28,7 @@ export const THEME_PREFERENCE = {
 } as const;
 
 /** Clears an unrecognised stored theme, then copies the stored preferences onto `<html>` before first paint; a storage error means follow the system. */
-export const DISPLAY_PREFERENCES_SCRIPT = `(function(){var d=document.documentElement;var t=["theme",["system","light","dark"]];try{var s=localStorage.getItem(t[0]);if(s!==null&&t[1].indexOf(s)<0)localStorage.removeItem(t[0])}catch(e){}[["docs-contrast","data-contrast",["standard","more"]],["docs-motion","data-motion",["full","reduced"]]].forEach(function(p){try{var v=localStorage.getItem(p[0]);if(p[2].indexOf(v)>=0)d.setAttribute(p[1],v)}catch(e){}})})()`;
+export const DISPLAY_PREFERENCES_SCRIPT = `(function(){var d=document.documentElement;var t=["theme",["system","light","dark"]];try{var s=localStorage.getItem(t[0]);if(s!==null&&t[1].indexOf(s)<0)localStorage.removeItem(t[0])}catch(e){}[["docs-contrast","data-contrast",["standard","more"]],["docs-color-vision","data-color-vision",["standard","protan-deuter"]],["docs-motion","data-motion",["full","reduced"]]].forEach(function(p){try{var v=localStorage.getItem(p[0]);if(p[2].indexOf(v)>=0)d.setAttribute(p[1],v)}catch(e){}})})()`;
 
 /** The inline script above, for a root layout's `<head>`. */
 export function DisplayPreferencesScript(): ReactElement {
