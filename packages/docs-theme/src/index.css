@@ -15,6 +15,7 @@
  */
 
 @import "./brand.css";
+@import "./color-vision.css";
 
 /*
  * Reserve the scrollbar gutter so the page width does not shift when a route

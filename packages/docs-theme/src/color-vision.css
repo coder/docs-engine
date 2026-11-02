@@ -1,0 +1,59 @@
+/* Color vision (protanopia and deuteranopia); the `html` prefix out-ranks the More contrast pill rules in index.css. */
+
+/* Callout type colors and state pills. */
+html:root[data-color-vision="protan-deuter"]:not(.dark) {
+  --color-fd-info: #272a5c;
+  --color-fd-success: #06607e;
+  --color-fd-idea: #480ab0;
+  --color-fd-warning: #621035;
+  --color-fd-error: #76370c;
+  --docs-state-purple-bg: #bf9df8;
+  --docs-state-purple-fg: #2b1949;
+  --docs-state-sky-bg: #acd3e3;
+  --docs-state-sky-fg: #0a2531;
+  --docs-state-orange-bg: #fbe1b7;
+  --docs-state-orange-fg: #48320e;
+  --docs-state-red-bg: #e3afad;
+  --docs-state-red-fg: #421e1d;
+  --docs-state-teal-bg: #d0f9ef;
+  --docs-state-teal-fg: #145345;
+}
+
+html:root[data-color-vision="protan-deuter"].dark {
+  --color-fd-info: #a1bff3;
+  --color-fd-success: #32d6cc;
+  --color-fd-idea: #b882ec;
+  --color-fd-warning: #d981a6;
+  --color-fd-error: #fd8660;
+  --docs-state-purple-bg: #530ba4;
+  --docs-state-purple-fg: #e1c8fd;
+  --docs-state-sky-bg: #122d3f;
+  --docs-state-sky-fg: #d4ebfb;
+  --docs-state-orange-bg: #6e3f0b;
+  --docs-state-orange-fg: #fbe9d5;
+  --docs-state-red-bg: #460b09;
+  --docs-state-red-fg: #e8c5c3;
+  --docs-state-teal-bg: #0a5344;
+  --docs-state-teal-fg: #cffdf3;
+}
+
+/* Code: green becomes blue, so diff additions and tags differ from deletions and keywords. */
+html:root[data-color-vision="protan-deuter"]
+  :is([style*="--shiki-light:#024c1a" i], [style*="--shiki-light: #024c1a" i]) {
+  --shiki-light: #0a5670 !important;
+}
+
+html:root[data-color-vision="protan-deuter"]
+  :is([style*="--shiki-dark:#7ee787" i], [style*="--shiki-dark: #7ee787" i]) {
+  --shiki-dark: #a5f3fc !important;
+}
+
+/* Display settings: this row's long label gets one full-width option per line. */
+.docs-segmented[data-layout="stacked"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.docs-segmented[data-layout="stacked"] .docs-segment {
+  justify-content: flex-start;
+  padding-inline: 0.5rem;
+}

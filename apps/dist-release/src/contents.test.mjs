@@ -85,6 +85,7 @@ test("the allowlist comes from config, not from the package's files field", () =
     checkPackageEntries("docs-theme", [
       "package/src/index.css",
       "package/src/brand.css",
+      "package/src/color-vision.css",
       "package/assets/favicons/favicon-dark.svg",
       "package/src/tokens.ts",
     ]),

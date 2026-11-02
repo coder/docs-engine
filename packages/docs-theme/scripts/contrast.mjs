@@ -27,6 +27,11 @@ export const PAIRS = [
   { name: "focus ring on card", fg: "ring", bg: "card", kind: "ui" },
   { name: "social icon", fg: "foreground", bg: "muted", kind: "ui" },
   { name: "social icon on hover", fg: "background", bg: "foreground", kind: "ui" },
+  ...["info", "success", "idea", "warning", "error"].flatMap((type) => [
+    { name: `${type} callout title`, fg: type, bg: "background", kind: "text" },
+    // The callout paints a 9% tint of its type color; More contrast draws it on the page instead.
+    { name: `${type} callout title on tint`, fg: type, bg: "background", tint: 0.09, kind: "text" },
+  ]),
   ...["purple", "sky", "orange", "red", "teal"].map((tone) => ({
     name: `${tone} state pill`,
     fg: `state-${tone}-fg`,
@@ -72,6 +77,11 @@ export function contrastRatio(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+// color-mix(in srgb, <fg> <amount>, <bg>)
+export function tintOver(fg, bg, amount) {
+  return fg.map((c, i) => Math.round(c * amount + bg[i] * (1 - amount)));
+}
+
 function blockTokens(css, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const blocks = [...css.matchAll(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, "g"))];
@@ -103,12 +113,19 @@ const MORE_LAYERS = [
   [`${MORE}.dark`, ["dark"]],
 ];
 
-// The More palette is the standard one with the forced More overrides on top; the media twins must match them.
-export function parsePalettes(css) {
-  const standard = parseThemeTokens(css);
-  const layers = new Map(MORE_LAYERS.map(([selector]) => [selector, {}]));
+const CV = 'html:root[data-color-vision="protan-deuter"]';
+
+// Same cascade order as More: a plain block applies to both modes, and the mode-scoped blocks beat it.
+const CV_LAYERS = [
+  [CV, ["light", "dark"]],
+  [`${CV}:not(.dark)`, ["light"]],
+  [`${CV}.dark`, ["dark"]],
+];
+
+function collectLayers(css, root, layerDefs) {
+  const layers = new Map(layerDefs.map(([selector]) => [selector, {}]));
   postcss.parse(css).walkRules((rule) => {
-    if (rule.parent.type !== "root" || !rule.selector.startsWith(MORE)) return;
+    if (rule.parent.type !== "root" || !rule.selector.startsWith(root)) return;
     const tokens = {};
     rule.walkDecls(TOKEN, (decl) => {
       tokens[decl.prop.match(TOKEN)[1]] = decl.value.trim();
@@ -121,19 +138,40 @@ export function parsePalettes(css) {
       );
     Object.assign(layer, tokens);
   });
-  const more = (mode) =>
+  return layers;
+}
+
+function applyLayers(base, layerDefs, layers) {
+  return (mode) =>
     Object.assign(
-      { ...standard[mode] },
-      ...MORE_LAYERS.filter(([, modes]) => modes.includes(mode)).map(([s]) => layers.get(s)),
+      { ...base[mode] },
+      ...layerDefs.filter(([, modes]) => modes.includes(mode)).map(([s]) => layers.get(s)),
     );
+}
+
+// The More palette is the standard one with the forced More overrides on top; the media twins must match them.
+export function parsePalettes(css) {
+  const standard = parseThemeTokens(css);
+  const more = applyLayers(standard, MORE_LAYERS, collectLayers(css, MORE, MORE_LAYERS));
   return { standard, more: { light: more("light"), dark: more("dark") } };
 }
 
+// The color-vision overrides sit on top of both the standard and the More palette.
+export function parseColorVisionPalettes(css) {
+  const { standard, more } = parsePalettes(css);
+  const layers = collectLayers(css, CV, CV_LAYERS);
+  const on = (base) => {
+    const apply = applyLayers(base, CV_LAYERS, layers);
+    return { light: apply("light"), dark: apply("dark") };
+  };
+  return { standard: on(standard), more: on(more) };
+}
+
 // Shiki writes `--shiki-light:#abc` on the server and `--shiki-light: #abc` after client navigation.
-export function parseCodeOverrides(css) {
+export function parseCodeOverrides(css, root = MORE) {
   const overrides = { light: {}, dark: {} };
   postcss.parse(css).walkRules((rule) => {
-    if (rule.parent.type !== "root" || !rule.selector.startsWith(MORE)) return;
+    if (rule.parent.type !== "root" || !rule.selector.startsWith(root)) return;
     rule.walkDecls(/^--shiki-(light|dark)$/, (decl) => {
       const mode = decl.prop.slice("--shiki-".length);
       const found = [
@@ -156,16 +194,24 @@ function verdicts(ratio, kind) {
   return { ratio, min: aa, pass: ratio >= aa, aaaMin: aaa, aaaPass: ratio >= aaa };
 }
 
+export const isMorePalette = (palette) => palette === "more" || palette === "color-vision-more";
+
 export function checkPairs(tokens, pairs, palette = "standard") {
+  const drawn = pairs.filter((pair) => !(pair.tint && isMorePalette(palette)));
   return Object.entries(tokens).flatMap(([mode, values]) =>
-    pairs.map(({ name, fg, bg, kind }) => ({
-      palette,
-      mode,
-      name,
-      fg: values[fg],
-      bg: values[bg],
-      ...verdicts(contrastRatio(parseColor(values[fg]), parseColor(values[bg])), kind),
-    })),
+    drawn.map(({ name, fg, bg, kind, tint }) => {
+      const bgColor = tint
+        ? tintOver(parseColor(values[fg]), parseColor(values[bg]), tint)
+        : parseColor(values[bg]);
+      return {
+        palette,
+        mode,
+        name,
+        fg: values[fg],
+        bg: tint ? `${tint * 100}% ${values[fg]} over ${values[bg]}` : values[bg],
+        ...verdicts(contrastRatio(parseColor(values[fg]), bgColor), kind),
+      };
+    }),
   );
 }
 
@@ -205,10 +251,18 @@ export function checkCodeTokens(tokens, shikiThemes, overrides = {}, palette = "
   });
 }
 
-export const resultId = (r) => `contrast ${r.palette === "more" ? "more " : ""}${r.mode} ${r.name}`;
+const PALETTE_IDS = {
+  standard: "",
+  more: "more ",
+  "color-vision": "color-vision ",
+  "color-vision-more": "color-vision more ",
+};
+
+export const resultId = (r) =>
+  `contrast ${PALETTE_IDS[r.palette ?? "standard"]}${r.mode} ${r.name}`;
 
 // Standard contrast must meet AA; More contrast must meet AAA.
-export const meetsTarget = (r) => (r.palette === "more" ? r.aaaPass : r.pass);
+export const meetsTarget = (r) => (isMorePalette(r.palette) ? r.aaaPass : r.pass);
 
 export function applyAllowlist(results, entries) {
   const allowed = new Set(entries.map((entry) => entry.replace(/^pr-\d+ /, "")));
@@ -247,18 +301,29 @@ export async function loadShikiTheme(mode) {
 
 export async function loadThemeCss() {
   const read = (file) => readFile(new URL(`../src/${file}`, import.meta.url), "utf8");
-  return (await Promise.all(["brand.css", "index.css"].map(read))).join("\n");
+  return (await Promise.all(["brand.css", "index.css", "color-vision.css"].map(read))).join("\n");
 }
 
 export async function runContrastCheck() {
   const css = await loadThemeCss();
   const { standard, more } = parsePalettes(css);
+  const colorVision = parseColorVisionPalettes(css);
   const shiki = { light: await loadShikiTheme("light"), dark: await loadShikiTheme("dark") };
+  const moreCode = parseCodeOverrides(css);
+  const visionCode = parseCodeOverrides(css, CV);
+  const visionMoreCode = {
+    light: { ...moreCode.light, ...visionCode.light },
+    dark: { ...moreCode.dark, ...visionCode.dark },
+  };
   return [
     ...checkPairs(standard, PAIRS),
     ...checkCodeTokens(standard, shiki),
     ...checkPairs(more, PAIRS, "more"),
-    ...checkCodeTokens(more, shiki, parseCodeOverrides(css), "more"),
+    ...checkCodeTokens(more, shiki, moreCode, "more"),
+    ...checkPairs(colorVision.standard, PAIRS, "color-vision"),
+    ...checkCodeTokens(colorVision.standard, shiki, visionCode, "color-vision"),
+    ...checkPairs(colorVision.more, PAIRS, "color-vision-more"),
+    ...checkCodeTokens(colorVision.more, shiki, visionMoreCode, "color-vision-more"),
   ];
 }
 
@@ -283,7 +348,12 @@ export function formatResult(r, { level, known }) {
   // --level aaa --enforce fails on every AAA miss, allowlisted or not, so nothing is "known" there.
   const mark = ok ? "ok   " : known && level === "aa" ? "known" : "FAIL ";
   const detail = r.scopes ? ` (${r.scopes.slice(0, 3).join(", ")})` : ` [${r.fg} on ${r.bg}]`;
-  const mode = r.palette === "more" ? `more ${r.mode}` : r.mode;
+  const mode = {
+    standard: "",
+    more: "more ",
+    "color-vision": "cv ",
+    "color-vision-more": "cv more ",
+  }[r.palette ?? "standard"].concat(r.mode);
   return `${mark} ${mode.padEnd(10)} ${r.ratio.toFixed(2).padStart(5)}:1  AA ${aa} (${r.min})  AAA ${aaa} (${r.aaaMin})  ${r.name}${detail}`;
 }
 
@@ -310,6 +380,13 @@ async function main() {
     `\nStandard: ${aa}/${standard.length} pairs meet WCAG AA; ${aaa}/${standard.length} meet AAA${options.level === "aaa" && !options.enforce ? " (report only; add --enforce to fail on it)" : ""}.`,
   );
   console.log(`More: ${moreAaa}/${more.length} pairs meet WCAG AAA.`);
+  for (const palette of ["color-vision", "color-vision-more"]) {
+    const set = results.filter((r) => r.palette === palette);
+    const met = set.filter(meetsTarget).length;
+    console.log(
+      `${palette}: ${met}/${set.length} pairs meet WCAG ${isMorePalette(palette) ? "AAA" : "AA"}.`,
+    );
+  }
   console.log(`${allowed.length} known failures allowlisted, ${failures.length} new.`);
   process.exitCode = exitCode({ newFailures: failures.length, results }, options);
 }

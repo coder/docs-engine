@@ -22,7 +22,7 @@ export const LICENSE = {
 // What each tarball may hold besides package.json, README.md and LICENSE, whatever its `files` says.
 export const PACKAGE_ALLOW = {
   default: ["dist/"],
-  "docs-theme": ["src/index.css", "src/brand.css", "assets/"],
+  "docs-theme": ["src/index.css", "src/brand.css", "src/color-vision.css", "assets/"],
 };
 
 export const KIT_NAME = "coder-docs-builder";
