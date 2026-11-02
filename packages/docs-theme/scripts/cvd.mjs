@@ -5,6 +5,11 @@ const MATRICES = {
     [0.114503, 0.786281, 0.099216],
     [-0.003882, -0.048116, 1.051998],
   ],
+  tritanopia: [
+    [1.255528, -0.076749, -0.178779],
+    [-0.078411, 0.930809, 0.147602],
+    [0.004733, 0.691367, 0.3039],
+  ],
   deuteranopia: [
     [0.367322, 0.860646, -0.227968],
     [0.280085, 0.672501, 0.047413],
@@ -12,7 +17,8 @@ const MATRICES = {
   ],
 };
 
-export const SIMULATIONS = Object.keys(MATRICES);
+export const RED_GREEN = ["protanopia", "deuteranopia"];
+export const TRITAN = ["tritanopia"];
 
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
@@ -90,7 +96,7 @@ export function deltaE2000(rgb1, rgb2) {
   return Math.sqrt((dL / sl) ** 2 + (dC / sc) ** 2 + (dH / sh) ** 2 + rt * (dC / sc) * (dH / sh));
 }
 
-/** The smaller CIEDE2000 distance between two colors across the red-green simulations. */
-export function simulatedDistance(rgb1, rgb2) {
-  return Math.min(...SIMULATIONS.map((k) => deltaE2000(simulate(rgb1, k), simulate(rgb2, k))));
+/** The smaller CIEDE2000 distance between two colors across the given simulations (red-green by default). */
+export function simulatedDistance(rgb1, rgb2, kinds = RED_GREEN) {
+  return Math.min(...kinds.map((k) => deltaE2000(simulate(rgb1, k), simulate(rgb2, k))));
 }

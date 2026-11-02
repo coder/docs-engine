@@ -9,21 +9,24 @@ import {
   loadThemeCss,
   parseCodeOverrides,
   parseColor,
+  cvSelector,
   parseColorVisionPalettes,
   parsePalettes,
   resultId,
   runContrastCheck,
 } from "./contrast.mjs";
-import { deltaE2000, simulate, simulatedDistance } from "./cvd.mjs";
+import { RED_GREEN, TRITAN, deltaE2000, simulate, simulatedDistance } from "./cvd.mjs";
 
 const MIN_DISTANCE = 10;
 const CALLOUTS = ["info", "success", "idea", "warning", "error"];
 const TONES = ["purple", "sky", "orange", "red", "teal"];
-const CV = 'html:root[data-color-vision="protan-deuter"]';
+const CV = cvSelector("protan-deuter");
+const TR = cvSelector("tritan");
 
 const css = await loadThemeCss();
 const { standard, more } = parsePalettes(css);
 const vision = parseColorVisionPalettes(css);
+const tritan = parseColorVisionPalettes(css, TR);
 
 function pairs(names) {
   return names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b]));
@@ -36,7 +39,7 @@ test("simulation leaves greys alone and pulls red and green together", () => {
   const green = [30, 140, 60];
   assert.ok(deltaE2000(red, green) > 50);
   assert.ok(simulatedDistance(red, green) < 20);
-  assert.throws(() => simulate(red, "tritanopia"), /Unknown/);
+  assert.throws(() => simulate(red, "achromatopsia"), /Unknown/);
 });
 
 test("CIEDE2000 is zero for one color and about 100 between black and white", () => {
@@ -122,7 +125,10 @@ test("every theme-token and code-color rule in color-vision.css is scoped to the
     );
     if (!setsColour) return;
     assert.ok(
-      rule.selectors.every((s) => s.replace(/\s+/g, " ").startsWith(CV)),
+      rule.selectors.every((s) => {
+        const sel = s.replace(/\s+/g, " ");
+        return sel.startsWith(CV) || sel.startsWith(TR);
+      }),
       rule.selector,
     );
     checked++;
@@ -157,12 +163,84 @@ for (const mode of ["light", "dark"]) {
 }
 
 test("the color-vision palettes meet AA, and AAA with More contrast, on every pair and code token", async () => {
-  const results = (await runContrastCheck()).filter((r) => r.palette.startsWith("color-vision"));
-  assert.ok(results.some((r) => r.palette === "color-vision"));
-  assert.ok(results.some((r) => r.palette === "color-vision-more"));
+  const results = (await runContrastCheck()).filter(
+    (r) => r.palette !== "standard" && r.palette !== "more",
+  );
+  for (const palette of ["color-vision", "color-vision-more", "tritan", "tritan-more"])
+    assert.ok(
+      results.some((r) => r.palette === palette),
+      palette,
+    );
   const { failures } = applyAllowlist(results, await loadAllowlist());
   assert.deepEqual(
     failures.map((r) => `${resultId(r)} ${r.ratio.toFixed(2)} < ${r.min}`),
     [],
   );
+});
+
+for (const mode of ["light", "dark"]) {
+  test(`every ${mode} tritan callout color is ${MIN_DISTANCE} CIEDE2000 from every other under tritanopia`, () => {
+    for (const [a, b] of pairs(CALLOUTS)) {
+      const d = simulatedDistance(
+        parseColor(tritan.standard[mode][a]),
+        parseColor(tritan.standard[mode][b]),
+        TRITAN,
+      );
+      assert.ok(d >= MIN_DISTANCE, `${mode} ${a} vs ${b}: ${d.toFixed(1)}`);
+    }
+  });
+
+  test(`every ${mode} tritan state pill background is ${MIN_DISTANCE} CIEDE2000 from every other under tritanopia`, () => {
+    for (const [a, b] of pairs(TONES)) {
+      const d = simulatedDistance(
+        parseColor(tritan.standard[mode][`state-${a}-bg`]),
+        parseColor(tritan.standard[mode][`state-${b}-bg`]),
+        TRITAN,
+      );
+      assert.ok(d >= MIN_DISTANCE, `${mode} ${a} vs ${b} pill: ${d.toFixed(1)}`);
+    }
+  });
+
+  test(`${mode} diff additions and deletions stay ${MIN_DISTANCE} apart under tritanopia`, async () => {
+    const theme = await loadShikiTheme(mode);
+    const scoped = (scope) =>
+      theme.tokenColors.find((t) => [].concat(t.scope).includes(scope)).settings.foreground;
+    const overrides = parseCodeOverrides(css, TR)[mode];
+    const shown = (color) => overrides[color.toLowerCase()] ?? color;
+    const d = simulatedDistance(
+      parseColor(shown(scoped("markup.inserted"))),
+      parseColor(shown(scoped("markup.deleted"))),
+      TRITAN,
+    );
+    assert.ok(d >= MIN_DISTANCE, `${mode} inserted vs deleted: ${d.toFixed(1)}`);
+  });
+
+  test(`More contrast keeps the ${mode} tritan callouts and pills`, () => {
+    for (const token of [...CALLOUTS, ...TONES.flatMap((t) => [`state-${t}-bg`, `state-${t}-fg`])])
+      assert.equal(tritan.more[mode][token], tritan.standard[mode][token], token);
+  });
+}
+
+test("the tritan palette changes callouts and pills and nothing else", () => {
+  for (const mode of ["light", "dark"]) {
+    const changed = Object.keys(tritan.standard[mode]).filter(
+      (k) => tritan.standard[mode][k] !== standard[mode][k],
+    );
+    assert.deepEqual(
+      changed.filter((k) => !CALLOUTS.includes(k) && !k.startsWith("state-")),
+      [],
+    );
+    assert.ok(changed.length >= CALLOUTS.length + TONES.length * 2, mode);
+  }
+});
+
+test("a tritan rule that sets tokens under a selector the check can't place throws", () => {
+  const sheet = `:root { --color-fd-success: #111; }\n.dark { --color-fd-success: #eee; }\n${TR} .x { --color-fd-success: #00f; }`;
+  assert.throws(() => parseColorVisionPalettes(sheet, TR), /sets theme tokens/);
+});
+
+test("the protan-deuter and tritan selectors never match each other's rules", () => {
+  const sheet = `:root { --color-fd-success: #111; }\n.dark { --color-fd-success: #eee; }\n${CV} { --color-fd-success: #00f; }`;
+  assert.equal(parseColorVisionPalettes(sheet, TR).standard.light.success, "#111");
+  assert.equal(RED_GREEN.length, 2);
 });

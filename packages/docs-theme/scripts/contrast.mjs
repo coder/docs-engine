@@ -113,13 +113,15 @@ const MORE_LAYERS = [
   [`${MORE}.dark`, ["dark"]],
 ];
 
-const CV = 'html:root[data-color-vision="protan-deuter"]';
+export const cvSelector = (value) => `html:root[data-color-vision="${value}"]`;
+const CV = cvSelector("protan-deuter");
+const TRITAN = cvSelector("tritan");
 
 // Same cascade order as More: a plain block applies to both modes, and the mode-scoped blocks beat it.
-const CV_LAYERS = [
-  [CV, ["light", "dark"]],
-  [`${CV}:not(.dark)`, ["light"]],
-  [`${CV}.dark`, ["dark"]],
+const cvLayers = (root) => [
+  [root, ["light", "dark"]],
+  [`${root}:not(.dark)`, ["light"]],
+  [`${root}.dark`, ["dark"]],
 ];
 
 function collectLayers(css, root, layerDefs) {
@@ -157,11 +159,12 @@ export function parsePalettes(css) {
 }
 
 // The color-vision overrides sit on top of both the standard and the More palette.
-export function parseColorVisionPalettes(css) {
+export function parseColorVisionPalettes(css, root = CV) {
   const { standard, more } = parsePalettes(css);
-  const layers = collectLayers(css, CV, CV_LAYERS);
+  const layerDefs = cvLayers(root);
+  const layers = collectLayers(css, root, layerDefs);
   const on = (base) => {
-    const apply = applyLayers(base, CV_LAYERS, layers);
+    const apply = applyLayers(base, layerDefs, layers);
     return { light: apply("light"), dark: apply("dark") };
   };
   return { standard: on(standard), more: on(more) };
@@ -194,7 +197,7 @@ function verdicts(ratio, kind) {
   return { ratio, min: aa, pass: ratio >= aa, aaaMin: aaa, aaaPass: ratio >= aaa };
 }
 
-export const isMorePalette = (palette) => palette === "more" || palette === "color-vision-more";
+export const isMorePalette = (palette) => palette?.endsWith("more") ?? false;
 
 export function checkPairs(tokens, pairs, palette = "standard") {
   const drawn = pairs.filter((pair) => !(pair.tint && isMorePalette(palette)));
@@ -256,6 +259,8 @@ const PALETTE_IDS = {
   more: "more ",
   "color-vision": "color-vision ",
   "color-vision-more": "color-vision more ",
+  tritan: "tritan ",
+  "tritan-more": "tritan more ",
 };
 
 export const resultId = (r) =>
@@ -310,11 +315,13 @@ export async function runContrastCheck() {
   const colorVision = parseColorVisionPalettes(css);
   const shiki = { light: await loadShikiTheme("light"), dark: await loadShikiTheme("dark") };
   const moreCode = parseCodeOverrides(css);
+  const tritan = parseColorVisionPalettes(css, TRITAN);
+  const merged = (own) => ({
+    light: { ...moreCode.light, ...own.light },
+    dark: { ...moreCode.dark, ...own.dark },
+  });
   const visionCode = parseCodeOverrides(css, CV);
-  const visionMoreCode = {
-    light: { ...moreCode.light, ...visionCode.light },
-    dark: { ...moreCode.dark, ...visionCode.dark },
-  };
+  const tritanCode = parseCodeOverrides(css, TRITAN);
   return [
     ...checkPairs(standard, PAIRS),
     ...checkCodeTokens(standard, shiki),
@@ -323,7 +330,11 @@ export async function runContrastCheck() {
     ...checkPairs(colorVision.standard, PAIRS, "color-vision"),
     ...checkCodeTokens(colorVision.standard, shiki, visionCode, "color-vision"),
     ...checkPairs(colorVision.more, PAIRS, "color-vision-more"),
-    ...checkCodeTokens(colorVision.more, shiki, visionMoreCode, "color-vision-more"),
+    ...checkCodeTokens(colorVision.more, shiki, merged(visionCode), "color-vision-more"),
+    ...checkPairs(tritan.standard, PAIRS, "tritan"),
+    ...checkCodeTokens(tritan.standard, shiki, tritanCode, "tritan"),
+    ...checkPairs(tritan.more, PAIRS, "tritan-more"),
+    ...checkCodeTokens(tritan.more, shiki, merged(tritanCode), "tritan-more"),
   ];
 }
 
@@ -353,6 +364,8 @@ export function formatResult(r, { level, known }) {
     more: "more ",
     "color-vision": "cv ",
     "color-vision-more": "cv more ",
+    tritan: "tritan ",
+    "tritan-more": "tritan more ",
   }[r.palette ?? "standard"].concat(r.mode);
   return `${mark} ${mode.padEnd(10)} ${r.ratio.toFixed(2).padStart(5)}:1  AA ${aa} (${r.min})  AAA ${aaa} (${r.aaaMin})  ${r.name}${detail}`;
 }
@@ -380,7 +393,7 @@ async function main() {
     `\nStandard: ${aa}/${standard.length} pairs meet WCAG AA; ${aaa}/${standard.length} meet AAA${options.level === "aaa" && !options.enforce ? " (report only; add --enforce to fail on it)" : ""}.`,
   );
   console.log(`More: ${moreAaa}/${more.length} pairs meet WCAG AAA.`);
-  for (const palette of ["color-vision", "color-vision-more"]) {
+  for (const palette of ["color-vision", "color-vision-more", "tritan", "tritan-more"]) {
     const set = results.filter((r) => r.palette === palette);
     const met = set.filter(meetsTarget).length;
     console.log(

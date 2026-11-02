@@ -29,10 +29,10 @@ The theme references host-owned resources it deliberately does not ship:
   `data-contrast="more"` or `data-motion="reduced"` forces the rule on, and `data-contrast="standard"` or `data-motion="full"` forces it off.
   The host sets the attributes before first paint by rendering `DisplayPreferencesScript` from `@coder/docs-next` in its root layout's `<head>`.
   Write every new preference rule in both forms; `scripts/preference-overrides.test.mjs` fails when one is missing.
-- **Color vision.** `data-color-vision="protan-deuter"` on `<html>` applies `src/color-vision.css`, which recolors the callout and state pill tokens and the green code colors for readers with protanopia or deuteranopia.
+- **Color vision.** `data-color-vision="protan-deuter"` or `"tritan"` on `<html>` applies `src/color-vision.css`, which recolors the callout and state pill tokens for readers with protanopia or deuteranopia, or tritanopia; the protanopia and deuteranopia palette also recolors the green code colors.
   No browser setting reports this, so the preference has no media query and no "follow the system" state: a missing attribute is the standard palette.
-  Every rule in that file starts with `html:root[data-color-vision="protan-deuter"]`, which out-ranks the More contrast rules, so the palette also holds with More contrast on.
-  `scripts/color-vision.test.mjs` keeps every callout color, state pill background, and diff color at least 10 CIEDE2000 apart under simulated protanopia and deuteranopia.
+  Every rule in that file starts with `html:root[data-color-vision="protan-deuter"]` or `html:root[data-color-vision="tritan"]`, which out-ranks the More contrast rules, so the palette also holds with More contrast on.
+  `scripts/color-vision.test.mjs` keeps every callout color, state pill background, and diff color at least 10 CIEDE2000 apart under simulated protanopia and deuteranopia, and in the tritan palette under simulated tritanopia.
 - **Fonts.** The stack is `Geist Variable` / `Geist Mono Variable` with a system fallback.
   The theme ships no font files, so the app must load the faces or the fallback applies.
   `apps/docs` and `apps/offlinedocs` import `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` in their `global.css`.
@@ -62,7 +62,7 @@ It checks each callout type color on the page and on its 9% tint, both at 4.5:1.
 
 It checks the More palette too: the same pairs and code colors with the `:root[data-contrast="more"]:not(.dark)` and `:root[data-contrast="more"].dark` overrides applied, at WCAG AAA.
 More mode keeps the Shiki themes and recolors only the code tokens below 7:1, with `[style*="--shiki-light:#..."]` rules that set the token's variable; the checker reads those rules and measures the replacement colors.
-The color-vision palette is checked the same way, once on its own at AA and once layered over More at AAA (`color-vision` and `color-vision more` in the output), with the code-color replacements in `color-vision.css` measured too.
+The color-vision palette is checked the same way, once on its own at AA and once layered over More at AAA (`color-vision`, `color-vision more`, `tritan` and `tritan more` in the output), with the code-color replacements in `color-vision.css` measured too.
 A rule in `color-vision.css` that sets theme tokens under any selector other than the three the checker reads fails the run, as a More rule does.
 CI runs it on every pull request and fails on any standard pair below AA or More pair below AAA that is not in `.github/a11y-allowlist.json`.
 

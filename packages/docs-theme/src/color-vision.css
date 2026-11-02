@@ -1,4 +1,4 @@
-/* Color vision (protanopia and deuteranopia); the `html` prefix out-ranks the More contrast pill rules in index.css. */
+/* Color vision (protanopia and deuteranopia, and tritanopia); the `html` prefix out-ranks the More contrast pill rules in index.css. */
 
 /* Callout type colors and state pills. */
 html:root[data-color-vision="protan-deuter"]:not(.dark) {
@@ -48,6 +48,43 @@ html:root[data-color-vision="protan-deuter"]
   --shiki-dark: #a5f3fc !important;
 }
 
+/* Tritanopia: success moves to blue and warning to magenta, as in the dashboard, with red kept for errors. */
+html:root[data-color-vision="tritan"]:not(.dark) {
+  --color-fd-info: #120f5b;
+  --color-fd-success: #0f5991;
+  --color-fd-idea: #5a18a0;
+  --color-fd-warning: #5a1b40;
+  --color-fd-error: #aa1c10;
+  --docs-state-purple-bg: #ba95f1;
+  --docs-state-purple-fg: #210d3f;
+  --docs-state-sky-bg: #e3eff6;
+  --docs-state-sky-fg: #0f3a52;
+  --docs-state-orange-bg: #fde5c5;
+  --docs-state-orange-fg: #2f2519;
+  --docs-state-red-bg: #f39782;
+  --docs-state-red-fg: #361912;
+  --docs-state-teal-bg: #8ffaf9;
+  --docs-state-teal-fg: #072525;
+}
+
+html:root[data-color-vision="tritan"].dark {
+  --color-fd-info: #a8aee0;
+  --color-fd-success: #5dc0e8;
+  --color-fd-idea: #ba86f9;
+  --color-fd-warning: #f958da;
+  --color-fd-error: #dca99c;
+  --docs-state-purple-bg: #410f8c;
+  --docs-state-purple-fg: #e2d8f3;
+  --docs-state-sky-bg: #0f2639;
+  --docs-state-sky-fg: #d8edff;
+  --docs-state-orange-bg: #4e3019;
+  --docs-state-orange-fg: #fbf0e8;
+  --docs-state-red-bg: #981614;
+  --docs-state-red-fg: #ffefee;
+  --docs-state-teal-bg: #245b4a;
+  --docs-state-teal-fg: #f3f9f8;
+}
+
 /* Display settings: this row's long label gets one full-width option per line. */
 .docs-segmented[data-layout="stacked"] {
   grid-template-columns: minmax(0, 1fr);
@@ -56,4 +93,9 @@ html:root[data-color-vision="protan-deuter"]
 .docs-segmented[data-layout="stacked"] .docs-segment {
   justify-content: flex-start;
   padding-inline: 0.5rem;
+}
+
+/* Reserve the room for the longest hint, so choosing an option never resizes the panel. */
+.docs-segmented-hint[data-lines="3"] {
+  min-height: 3lh;
 }
