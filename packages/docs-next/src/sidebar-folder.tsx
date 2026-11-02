@@ -17,7 +17,7 @@ import { CollapsibleTrigger } from "fumadocs-ui/components/ui/collapsible";
 import { useTreePath } from "fumadocs-ui/contexts/tree";
 import { type ReactNode, useRef } from "react";
 
-// Adapted from fumadocs-ui 16.15.11 dist/layouts/docs/slots/sidebar.js (SidebarFolder*, SidebarItem).
+// Adapted from fumadocs-ui 16.17.9 dist/layouts/docs/slots/sidebar.js (SidebarFolder*, SidebarItem).
 const itemClass =
   "relative flex flex-row items-center gap-2 p-2 text-start text-fd-muted-foreground wrap-anywhere [&_svg]:size-4 [&_svg]:shrink-0";
 const pageLinkClass =
