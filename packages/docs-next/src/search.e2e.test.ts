@@ -6,6 +6,7 @@ import { createProcessor, run } from "@mdx-js/mdx";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { createContentHighlighter } from "fumadocs-core/search";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
+import type { TableOfContents } from "fumadocs-core/toc";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -443,4 +444,134 @@ test("e2e: a code-title folder's breadcrumb keeps its command text, not its back
     doc?.breadcrumbs?.includes("oauth2-provider"),
     `the code-title folder is missing from the breadcrumbs: ${JSON.stringify(doc?.breadcrumbs)}`,
   );
+});
+
+// Real generated markup from coder/coder's docs/reference/api/workspaces.md and schemas.md.
+const API_REFERENCE_MD = [
+  "## Get workspace metadata by ID",
+  "",
+  "### Code samples",
+  "",
+  "```sh",
+  "# Example request using curl",
+  "curl -X GET http://coder-server:8080/api/v2/workspaces/{workspace} \\",
+  "  -H 'Accept: application/json' \\",
+  "  -H 'Coder-Session-Token: API_KEY'",
+  "```",
+  "",
+  "`GET /api/v2/workspaces/{workspace}`",
+  "",
+  "### Parameters",
+  "",
+  "| Name              | In    | Type         | Required | Description                                                 |",
+  "|-------------------|-------|--------------|----------|-------------------------------------------------------------|",
+  "| `workspace`       | path  | string(uuid) | true     | Workspace ID                                                |",
+  "| `include_deleted` | query | boolean      | false    | Return data instead of HTTP 404 if the workspace is deleted |",
+  "",
+  "### Example responses",
+  "",
+  "> 200 Response",
+  "",
+  "```json",
+  '{ "automatic_updates": "always" }',
+  "```",
+  "",
+  "### Responses",
+  "",
+  "| Status | Meaning                                                 | Description | Schema                                             |",
+  "|--------|---------------------------------------------------------|-------------|----------------------------------------------------|",
+  "| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1) | OK          | [codersdk.Workspace](schemas.md#codersdkworkspace) |",
+  "",
+  "## codersdk.WorkspaceTransition",
+  "",
+  "```json",
+  '"start"',
+  "```",
+  "",
+  "### Properties",
+  "",
+  "#### Enumerated Values",
+  "",
+  "| Value(s)                  |",
+  "|---------------------------|",
+  "| `delete`, `start`, `stop` |",
+  "",
+].join("\n");
+
+async function compilePage(md: string) {
+  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+  const processor = createProcessor({ ...resolved, format: "md", outputFormat: "function-body" });
+  const file = await processor.process({ value: md, path: "e2e.md" });
+  const exported = (await run(String(file), { ...runtime, baseUrl: import.meta.url })) as {
+    structuredData?: StructuredData;
+    toc?: TableOfContents;
+  };
+  assert.ok(exported.structuredData && exported.toc, "expected structuredData and toc exports");
+  return { structuredData: exported.structuredData, toc: exported.toc };
+}
+
+async function exportPages(pages: Record<string, string>): Promise<IndexedDoc[]> {
+  const files: VirtualFile<{
+    pageData: DocsPageData & { structuredData: StructuredData };
+    metaData: MetaData;
+  }>[] = [];
+  for (const [path, md] of Object.entries(pages)) {
+    const { structuredData, toc } = await compilePage(md);
+    files.push({
+      type: "page",
+      path,
+      data: { title: "Workspaces", body: () => createElement("p"), toc, structuredData },
+    });
+  }
+  const route = createDocsSearchRoute(loader({ baseUrl: "/", source: { files } }));
+  return indexedDocs(await (await route.GET()).json());
+}
+
+test("e2e: an API reference page indexes its title, H2 headings and route lines, not its field bodies", async () => {
+  const docs = (await exportPages({ "reference/api/workspaces.md": API_REFERENCE_MD })).map(
+    ({ type, url, content }) => ({ type, url, content }),
+  );
+  assert.deepEqual(docs, [
+    { type: "page", url: "/reference/api/workspaces", content: "Workspaces" },
+    {
+      type: "heading",
+      url: "/reference/api/workspaces#get-workspace-metadata-by-id",
+      content: "Get workspace metadata by ID",
+    },
+    {
+      type: "heading",
+      url: "/reference/api/workspaces#codersdkworkspacetransition",
+      content: "codersdk.WorkspaceTransition",
+    },
+    {
+      type: "text",
+      url: "/reference/api/workspaces#get-workspace-metadata-by-id",
+      content: "`GET /api/v2/workspaces/{workspace}`",
+    },
+  ]);
+});
+
+test("e2e: the slim API reference rule applies only below reference/api", async () => {
+  const docs = await exportPages({
+    "reference/api/index.md": API_REFERENCE_MD,
+    "admin/api-guide.md": API_REFERENCE_MD,
+  });
+  for (const url of ["/reference/api", "/admin/api-guide"]) {
+    const contents = docs.filter((doc) => doc.url.split("#")[0] === url).map((doc) => doc.content);
+    assert.ok(contents.includes("Parameters"), `${url} lost its H3 headings`);
+    assert.ok(contents.includes("Workspace ID"), `${url} lost its table text`);
+  }
+});
+
+test("e2e: an API reference heading missing from the table of contents fails the build", async () => {
+  const { structuredData } = await compilePage(API_REFERENCE_MD);
+  const files: VirtualFile<{ pageData: DocsPageData; metaData: MetaData }>[] = [
+    {
+      type: "page",
+      path: "reference/api/workspaces.md",
+      data: { title: "Workspaces", body: () => createElement("p"), toc: [], structuredData },
+    },
+  ];
+  const route = createDocsSearchRoute(loader({ baseUrl: "/", source: { files } }));
+  await assert.rejects(route.GET(), /get-workspace-metadata-by-id/);
 });

@@ -161,10 +161,18 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(files.includes("beta-docs/v0.1/api/search"), "search index under the version prefix");
   // Root-relative image and favicon URLs must carry the base path, or the host
   // (coder.com) would be asked for /images/... and /favicon-*.svg at its root.
+  // Corpus images also carry the version prefix and ship under it: an
+  // unprefixed /beta-docs/images/... is answered by the mainline, which has
+  // another version's file or none at all.
   const nonRoot = documentOf(await readFile(path.join(out, "beta-docs/v0.1/index.html"), "utf8"));
   assert.ok(
-    nonRoot.querySelector('img[src="/beta-docs/images/logo.svg"]'),
-    "image src carries the base path",
+    nonRoot.querySelector('img[src="/beta-docs/v0.1/images/logo.svg"]'),
+    "image src carries the base path and the version prefix",
+  );
+  assert.ok(files.includes("beta-docs/v0.1/images/logo.svg"), "image under the version prefix");
+  assert.ok(
+    !files.some((f) => f.startsWith("beta-docs/images/")),
+    "no corpus image outside the version prefix",
   );
   assert.ok(
     nonRoot.querySelector('link[href="/beta-docs/favicon-light.svg"]'),
@@ -288,12 +296,12 @@ async function assertRoundTrip(out, { id, root }) {
   );
   // The corpus video the sync ships (see stitch-parity.e2e.mjs) is uploaded
   // as video, not as an untyped blob: Safari refuses to play an
-  // application/octet-stream video. Corpus media stays under the base path
-  // with no version prefix, like the image assertions above. More generally,
+  // application/octet-stream video. Corpus media ships under the version
+  // prefix, like the image assertions above. More generally,
   // nothing the layout produces may fall through to octet-stream; a new file
   // kind needs a type in archive-layout-helpers.mjs before it can ship.
   assert.equal(
-    index.files.find((f) => f.path === "beta-docs/images/demo.mp4")?.contentType,
+    index.files.find((f) => f.path === "beta-docs/v0.1/images/demo.mp4")?.contentType,
     "video/mp4",
   );
   assert.deepEqual(

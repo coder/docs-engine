@@ -3,11 +3,15 @@
 import { posix } from "node:path";
 import { IMAGE_EXTENSIONS } from "@coder/docs-config";
 import { frontmatter as parseYamlFrontmatter } from "fumadocs-core/content/md/frontmatter";
+import GithubSlugger from "github-slugger";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import {
   PLAINTEXT_ELEMENT,
   isRawTextElement,
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
+import type { MdastNode } from "./mdx-plugins/mdast.js";
+import { classicHeadingText } from "./mdx-plugins/remark-classic-heading-ids.js";
 
 // The asset-extension set (images and videos) comes from the shared
 // @coder/docs-config contract so this link rewriter and the content loader
@@ -287,13 +291,18 @@ export function normalizeFences(content: string): string {
   });
 }
 
-// Rewrite Coder "## Step N: Title" headings into Fumadocs' "## Title [step]" form.
+const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+
+// Rewrite "## Step N: Title" to "## Title [#step-n-title] [step]", keeping the classic id.
 export function normalizeStepHeadings(content: string): string {
   const stepHeading = /^(#{1,6})[ \t]+Step[ \t]+\d+:(.*)$/i;
+  const slugger = new GithubSlugger();
   return mapLines(content, (line, info) => {
-    if (!info.prose) return line;
+    if (!info.prose || info.htmlBlock || !ATX_HEADING.test(line)) return line;
+    const heading = fromMarkdown(line.trim()).children[0] as MdastNode | undefined;
+    const id = slugger.slug(heading ? classicHeadingText(heading) : "");
     const m = stepHeading.exec(line);
-    return m ? `${m[1]} ${(m[2] as string).trim()} [step]` : line;
+    return m ? `${m[1]} ${(m[2] as string).trim()} [#${id}] [step]` : line;
   });
 }
 

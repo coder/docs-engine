@@ -42,8 +42,12 @@ jobs:
         run: pnpm --filter @coder/offlinedocs csp:check
       - name: Annotations check (apps/offlinedocs)
         run: pnpm --filter @coder/offlinedocs annotations:check
+      - name: Analytics check (apps/offlinedocs)
+        run: pnpm --filter @coder/offlinedocs analytics:check
       - name: CSP check (apps/docs)
         run: pnpm --filter @coder/docs-site csp:check
+      - name: No zod in first-load JavaScript (apps/docs)
+        run: pnpm --filter @coder/docs-site first-load:check
       - name: URL and anchor parity (apps/docs)
         run: pnpm --filter @coder/docs-site parity:urls
 
@@ -198,10 +202,50 @@ jobs:
           shellcheck --version
           actionlint -color
 
+  # The CLI smoke-builds the kit from the packed files alone before packing it.
+  dist-dry-run:
+    name: public release dry run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tarball"
+          echo "$GITLEAKS_SHA256  $tarball" | sha256sum -c -
+          tar -xzf "$tarball" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: gitleaks catches a planted secret
+        run: |
+          if gitleaks dir --no-banner apps/dist-release/fixtures/leak; then
+            echo "::error::gitleaks did not flag the planted secret"
+            exit 1
+          fi
+      - name: Pack, assemble and smoke-test the kit
+        run: node apps/dist-release/src/cli.mjs build --tag v0.0.0 --out "$RUNNER_TEMP/dist-out"
+      - name: Scan the unpacked assets
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/unpacked"
+          for f in "$RUNNER_TEMP"/dist-out/*.tgz; do
+            d="$RUNNER_TEMP/unpacked/$(basename "$f" .tgz)"
+            mkdir -p "$d" && tar -xzf "$f" -C "$d"
+          done
+          gitleaks dir --no-banner --redact "$RUNNER_TEMP/unpacked"
+          gitleaks dir --no-banner --redact "$RUNNER_TEMP/dist-out"
+
   check:
     name: build & check
     if: always()
-    needs: [lint, build, e2e-stitch, e2e-single, a11y, test, test-matrix-guard, actionlint]
+    needs:
+      [lint, build, e2e-stitch, e2e-single, a11y, test, test-matrix-guard, actionlint, dist-dry-run]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

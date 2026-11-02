@@ -148,6 +148,17 @@ test(
     );
     assert.ok(stitched.includes(path.join("v0.1", "admin", "index.html")));
     assert.ok(stitched.includes(path.join("images", "logo.svg")), "public/ is copied once");
+    // Each version's images ship under its own prefix, so an archived page
+    // never loads the mainline's copy of an image (or a 404 for one the
+    // mainline dropped).
+    assert.ok(
+      stitched.includes(path.join("v0.1", "images", "logo.svg")),
+      "v0.1's images are under v0.1/",
+    );
+    assert.ok(
+      stitched.includes(path.join("@main", "images", "logo.svg")),
+      "main's images are under @main/",
+    );
     // Videos ride along with images: the corpus embeds screencasts as raw
     // <video><source src="../images/x.mp4?raw=true">, so the file must be
     // copied and the reference rewritten to its served path with GitHub's

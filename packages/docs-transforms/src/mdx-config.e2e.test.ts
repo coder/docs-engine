@@ -61,6 +61,10 @@ async function renderMd(
       "Tabs",
       "Tab",
       "OSTab",
+      "CodeBlockTabs",
+      "CodeBlockTabsList",
+      "CodeBlockTabsTrigger",
+      "CodeBlockTab",
       "Callout",
       "Accordions",
       "Accordion",
@@ -95,6 +99,27 @@ function collectText(node: unknown, skipType?: string): string {
   if (!isRendered(node) || node.type === skipType) return "";
   return collectText(node.props.children, skipType);
 }
+
+test("e2e: fence meta cannot create a storage-backed tab group", async () => {
+  // Fumadocs' fence tab syntax would persist the author's `tab-group` value
+  // verbatim as a localStorage/sessionStorage key on the serving origin.
+  const md = [
+    '```bash tab="sr-only" tab-group="theme"',
+    "echo one",
+    "```",
+    "",
+    '```bash tab="hidden" tab-group="theme"',
+    "echo two",
+    "```",
+    "",
+  ].join("\n");
+  const rendered = await renderMd(md);
+  assert.equal(findAll(rendered, "CodeBlockTabs").length, 0);
+  assert.equal(findAll(rendered, "CodeBlockTab").length, 0);
+  assert.equal(findAll(rendered, "pre").length, 2);
+  assert.match(collectText(rendered), /echo one/);
+  assert.match(collectText(rendered), /echo two/);
+});
 
 test("e2e: the corpus cannot author an MDX expression, component, or ESM statement", async () => {
   // The sanitizer's passthrough allowlist is only safe because the corpus
@@ -954,6 +979,17 @@ test("e2e: prose ✅ compiles to an icon with an equivalent screen-reader label"
   assert.doesNotMatch(collectText(rendered), /✅/);
 });
 
+test("e2e: inline code with a {:lang} marker is highlighted and plain inline code is not", async () => {
+  const tree = await renderMd("Run `kubectl get pods{:sh}`, then check `status`.\n");
+  const [highlighted, plain] = findAll(tree, "code");
+  assert.ok(highlighted && plain);
+  assert.match(String(highlighted.props.className), /\bshiki\b/);
+  assert.equal(collectText(highlighted), "kubectl get pods");
+  assert.ok(findAll(highlighted.props.children, "span").some((span) => span.props.style));
+  assert.equal(plain.props.className, undefined);
+  assert.equal(plain.props.children, "status");
+});
+
 test("e2e: inline code and a fenced code block keep the literal emoji", async () => {
   const out = await compileMd("Use `✅` as a marker.\n\n```\n- [x] ✅ done\n```\n");
   assert.doesNotMatch(out, /docs-emoji-check/);
@@ -1143,6 +1179,15 @@ test("e2e: a fence or raw code block naming an inherited object key compiles as 
   }
 });
 
+test("e2e: inline code whose {:lang} marker names an inherited object key compiles as plain text", async () => {
+  for (const lang of ["constructor", "__proto__", "toString"]) {
+    const tree = await renderMd(`Run \`let x = 1{:${lang}}\` now.\n`);
+    const [code] = findAll(tree, "code");
+    assert.ok(code, lang);
+    assert.equal(collectText(code), "let x = 1", lang);
+  }
+});
+
 test("e2e: a fence in a language Shiki bundles is still highlighted", async () => {
   const out = await compileMd("```go\npackage main\n```\n");
   assert.match(out, /--shiki-/);
@@ -1172,4 +1217,35 @@ test("e2e: ordinary heading ids stay bare, including ones with underscores", asy
   assert.match(out, /id:\s*"__host-prefix-cookies"/);
   assert.match(out, /id:\s*"install"/);
   assert.match(out, /id:\s*"create-a-template_file"/);
+});
+
+test("e2e: the step id the sync writes becomes the heading's id and leaves its text", async () => {
+  const tree = await renderMd(
+    "## Install and start Coder [#step-2-install-and-start-coder] [step]\n",
+  );
+  const [heading] = findAll(tree, "h2") as [Rendered];
+  assert.equal(heading.props.id, "step-2-install-and-start-coder");
+  assert.equal(collectText(heading).trim(), "Install and start Coder");
+});
+
+test("e2e: an author's [#id] stays text unless it is a sync-shaped step id on a step heading", async () => {
+  for (const md of [
+    "## Section [#step-1-section]\n",
+    "## Section [#Step-1-Section] [step]\n",
+    "## Section [#__next_f] [step]\n",
+    "## Section [#step-1-a b] [step]\n",
+  ]) {
+    const tree = await renderMd(md);
+    const [heading] = findAll(tree, "h2") as [Rendered];
+    assert.match(String(heading.props.id), /^section-/, md);
+    assert.match(collectText(heading), /\[#/, md);
+  }
+});
+
+test("e2e: a tab whose label slugs to a Next.js bootstrap global gets a prefixed panel id", async () => {
+  const tree = await renderMd(
+    '<div class="tabs">\n\n## __next_f\n\nOne\n\n## Other\n\nTwo\n\n</div>\n',
+  );
+  const ids = findAll(tree, "Tab").map((tab) => tab.props.id);
+  assert.deepEqual(ids, ["user-content-__next_f", "other"]);
 });

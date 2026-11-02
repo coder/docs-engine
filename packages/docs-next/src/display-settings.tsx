@@ -8,11 +8,12 @@ import { type ReactElement, type ReactNode, useId, useState } from "react";
 import {
   type DisplayPreference,
   type DisplayPreferenceChoice,
+  THEME_PREFERENCE,
   readDisplayPreference,
   writeDisplayPreference,
 } from "./display-preferences.js";
 
-type ThemeChoice = "system" | "light" | "dark";
+type ThemeChoice = (typeof THEME_PREFERENCE.values)[number];
 
 interface Option<V extends string> {
   value: V;

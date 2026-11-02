@@ -402,6 +402,8 @@ jobs:
           # coder.com's consent manager and tag manager, on for a site whose
           # table entry says so (apps/docs/README.md, "Analytics").
           DOCS_ANALYTICS: ${{ needs.check.outputs.analytics }}
+          # The browser error reporting's public DSN; this build never holds an auth token.
+          NEXT_PUBLIC_SENTRY_DSN: https://49db34f5970f7762187cef53a4f23592@o4511351204937728.ingest.us.sentry.io/4512336198172672
           # Turns a stripped or incomplete single-version environment (e.g. a
           # turbo.json env array missing a variable) into a hard failure
           # instead of a silent fixture-corpus build.

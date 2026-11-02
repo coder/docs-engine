@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 export const DIST_REPO = "coder/docs-engine-dist";
 
 export const PUBLISHED_PACKAGES = [
@@ -11,8 +13,11 @@ export const PUBLISHED_PACKAGES = [
   "docs-ui",
 ];
 
-// Set both from Legal's decision; --release refuses to run until they are.
-export const LICENSE = { spdx: null, text: null };
+// Legal's proprietary license, byte for byte the LICENSE in coder/docs-engine-dist; npm's form for a non-SPDX license.
+export const LICENSE = {
+  spdx: "SEE LICENSE IN LICENSE",
+  text: readFileSync(new URL("../dist-repo/LICENSE", import.meta.url), "utf8"),
+};
 
 // What each tarball may hold besides package.json, README.md and LICENSE, whatever its `files` says.
 export const PACKAGE_ALLOW = {
@@ -31,5 +36,7 @@ export const packageTarballName = (pkg, version) => `coder-${pkg}-${version}.tgz
 
 export const kitTarballName = (version) => `${KIT_NAME}-${version}.tgz`;
 
-export const releaseTarballNames = (version) =>
-  PUBLISHED_PACKAGES.map((pkg) => packageTarballName(pkg, version));
+export const releaseTarballNames = (version) => [
+  ...PUBLISHED_PACKAGES.map((pkg) => packageTarballName(pkg, version)),
+  kitTarballName(version),
+];

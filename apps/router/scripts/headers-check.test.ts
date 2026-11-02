@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { docsContentSecurityPolicy } from "@coder/docs-config";
 import {
   TARGETS,
   WIDENABLE,
@@ -180,4 +182,35 @@ test("formatReport marks each URL and ends with a verdict", () => {
       .at(-1),
     "All 1 URLs carry the router's headers.",
   );
+});
+
+test("the scheduled check expects the analytics policy whenever the publisher builds with analytics", async () => {
+  const workflow = await readFile(
+    new URL("../../../.github/workflows/security.yml", import.meta.url),
+    "utf8",
+  );
+  const step = workflow.split(/\n(?= {6}- )/).find((block) => block.includes("headers:check"));
+  assert.ok(step, "no step runs headers:check");
+  assert.match(step, /\n {10}DOCS_ANALYTICS: \$\{\{ steps\.site\.outputs\.analytics \}\}\n/);
+  const choose = workflow.split(/\n(?= {6}- )/).find((block) => block.includes("id: site\n"));
+  assert.ok(choose, "no step chooses the site");
+  assert.match(choose, /\n {8}run: node scripts\/publish\/sites\.mjs\n/);
+});
+
+test("expectedHeadersFor follows DOCS_ANALYTICS for pages only", () => {
+  const saved = process.env.DOCS_ANALYTICS;
+  process.env.DOCS_ANALYTICS = "1";
+  try {
+    assert.equal(
+      expectedHeadersFor("/beta-docs/install")["content-security-policy"],
+      docsContentSecurityPolicy({ analytics: true }),
+    );
+    assert.equal(
+      expectedHeadersFor("/beta-docs/images/ide-icons.svg")["content-security-policy"],
+      svg["content-security-policy"],
+    );
+  } finally {
+    if (saved === undefined) delete process.env.DOCS_ANALYTICS;
+    else process.env.DOCS_ANALYTICS = saved;
+  }
 });

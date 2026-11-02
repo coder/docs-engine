@@ -14,12 +14,14 @@ export const HEADING_ID_PREFIX = "user-content-";
 // Slugs are lowercase, so only the lowercase bootstrap globals can be hit.
 const RESERVED_HEADING_ID = /^__next/;
 
+export function safeHeadingId(id: string): string {
+  return RESERVED_HEADING_ID.test(id) ? `${HEADING_ID_PREFIX}${id}` : id;
+}
+
 function visit(node: MdastNode): void {
   if (node.type === "heading") {
     const props = (node.data as { hProperties?: { id?: unknown } } | undefined)?.hProperties;
-    if (typeof props?.id === "string" && RESERVED_HEADING_ID.test(props.id)) {
-      props.id = `${HEADING_ID_PREFIX}${props.id}`;
-    }
+    if (typeof props?.id === "string") props.id = safeHeadingId(props.id);
     return;
   }
   for (const child of node.children ?? []) visit(child);

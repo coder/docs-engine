@@ -25,6 +25,14 @@ DOCS_ROOT=~/git/coder/coder/docs pnpm build   # the real corpus
 pnpm build                                    # the fixture (offline, what CI runs)
 ```
 
+`DOCS_VERSION` names the version the export renders: `v2.38.1`, `2.38.1`, `v2.38` or `main` (the default).
+Anything else fails the sync.
+It sets the label and id the export shows; `DOCS_REF` still picks the git ref a `DOCS_REPO` clone loads, so a release build sets both.
+
+```sh
+DOCS_VERSION=v2.38.1 DOCS_REF=v2.38.1 DOCS_REPO=https://github.com/coder/coder pnpm build
+```
+
 The `DOCS_REPO` path uses an explicit `main` ref for now; it switches to `createGitRefsProviderFromContent` once coder/coder ships `docs/versions.json`.
 
 ## Markdown twins and llms.txt
@@ -46,6 +54,9 @@ Nothing is hidden in the offline docs; only the in-product docs hide an experime
 A page replaces the default Premium callout with `premium_callout` frontmatter (Markdown), and the sync validates `data-feature` flags against the corpus's `experiments.json` when that version has one.
 `pnpm --filter @coder/offlinedocs annotations:check` (wired into CI after the build) asserts this contract against `out/`: the fixture page carries one labelled premium block with its callout override and one labelled experimental block, and no page anywhere in the export still carries a raw `data-cond`/`data-feature` marker.
 apps/docs asserts the same contract as part of its stitch-parity e2e (`pnpm --filter @coder/docs-site test:e2e`), since that app already rebuilds twice per run.
+
+The export never loads coder.com's consent manager or tag manager, which only the public site may.
+`pnpm --filter @coder/offlinedocs analytics:check` (wired into CI after the build) fails if any page in `out/` carries Osano, Google Tag Manager, the consent bootstrap, or the "Cookie preferences" control.
 
 ## Content Security Policy
 

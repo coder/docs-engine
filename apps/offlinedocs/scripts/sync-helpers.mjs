@@ -59,3 +59,22 @@ export function assertDeployHasCorpus(env) {
     );
   }
 }
+
+const VERSION = /^v?(\d+\.\d+(?:\.\d+)?)$/;
+
+/**
+ * The single version an offline export renders, from DOCS_VERSION (`v2.38.1`, `2.38`, or `main`).
+ *
+ * @param {Record<string, string | undefined>} env - process.env
+ */
+export function exportVersionFromEnv(env) {
+  const ref = env.DOCS_REF ?? "main";
+  const value = env.DOCS_VERSION ?? "";
+  if (value === "" || value === "main") return { id: "main", label: "main", ref, latest: true };
+  const match = VERSION.exec(value);
+  if (!match)
+    throw new Error(
+      `DOCS_VERSION must look like v2.38.1, v2.38 or main, got ${JSON.stringify(value)}`,
+    );
+  return { id: match[1], label: `v${match[1]}`, ref, latest: true };
+}

@@ -10,6 +10,7 @@ import {
   rehypeRestoreTrustedIds,
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
+import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-ids.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
@@ -29,7 +30,7 @@ test("remarkPlugins prepends the Coder remark stack, then the caller's plugins",
     [remarkHeading, { customId: false }],
     callerPlugin,
   ]);
-  const [conditionalContent, releasesTable, ...rest] = out.slice(0, 6) as [
+  const [conditionalContent, releasesTable, ...rest] = out.slice(0, 7) as [
     [unknown, unknown],
     [unknown, unknown],
     ...unknown[],
@@ -37,12 +38,13 @@ test("remarkPlugins prepends the Coder remark stack, then the caller's plugins",
   assert.equal(conditionalContent[0], remarkConditionalContent);
   assert.equal(releasesTable[0], remarkReleasesTable);
   assert.deepEqual(rest, [
+    remarkClassicHeadingIds,
     remarkGithubCallouts,
     remarkCoderTabs,
     remarkDetailsAccordion,
     remarkSteps,
   ]);
-  assert.deepEqual(out.slice(6), [
+  assert.deepEqual(out.slice(7), [
     [remarkHeading, { customId: false }],
     remarkSafeHeadingIds,
     callerPlugin,
@@ -130,11 +132,21 @@ test("image optimization is disabled and raw HTML is preserved", () => {
   assert.deepEqual(coderMdxOptions.remarkRehypeOptions, { allowDangerousHtml: true });
 });
 
+test("fumadocs' fence tab syntax is disabled", () => {
+  assert.equal(coderMdxOptions.remarkCodeTabOptions, false);
+  assert.equal(createCoderMdxOptions({ linkPrefix: "/docs" }).remarkCodeTabOptions, false);
+});
+
 test("shiki falls back to plain text for unknown fences", () => {
   const code = coderMdxOptions.rehypeCodeOptions;
   assert.ok(code);
   assert.equal((code as { fallbackLanguage?: string }).fallbackLanguage, "text");
   assert.equal((code as { lazy?: boolean }).lazy, true);
+});
+
+test("inline code highlights only when it ends in a {:lang} marker", () => {
+  const code = coderMdxOptions.rehypeCodeOptions as { inline?: string | false };
+  assert.equal(code.inline, "tailing-curly-colon");
 });
 
 test("shiki themes keep every token at 4.5:1 on the code-block surface", () => {

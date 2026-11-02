@@ -39,7 +39,7 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 - `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the `StaticDocsRenderContext` a static compile resolves the `premium` condition against).
 - `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
 - `@coder/docs-next` depends on `docs-config`, `docs-ui`, and the dependency-free `version-segment` subpath of `docs-manifest`.
-- `@coder/docs-ui` depends on `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read, and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
+- `@coder/docs-ui` depends on the zod-free `client` subpath of `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read (loading the zod parser only when a fetched context arrives), and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
 - `@coder/docs-manifest` depends on `docs-config` only.
 
@@ -61,7 +61,8 @@ The `latest` version serves at the site root, and the layout resolves `versionSw
 The site is a static export, not a server: `createVersionedDocs` runs in its default `static` mode, the page sets `dynamicParams = false`, `next.config.mjs` sets `output: "export"`, and the exported `out/` is plain static files with no framework preset (`framework: null` in `vercel.json`).
 The `server` mode that `createVersionedDocs` also offers (it only sets `dynamicParams: true`) is unused by both apps, so there are no on-demand branch previews; the per-version publishing design in `docs/superpowers/specs/` is where previews of unlisted refs are planned.
 The multi-version build (`pnpm build`, used locally and checked against the monolithic export by the stitch parity e2e) runs one `next build` per version, with only that version's content materialized so the other collections compile empty, and stitches the exports into one `out/`, latest last, so the files every pass emits at the root (`404.html`, `_not-found`, the search index) come from the latest version.
-Images from every version are copied into one shared `public/`, latest last, so a path present in several versions serves the latest version's file (refer to the open decision on per-version assets).
+Each version's images are copied under that version's own URL prefix (`syncDocSource`'s `baseUrl`): `public/@main/images/x.png` is served at `/@main/images/x.png`, and the root version's at `/images/x.png`.
+A page only ever references its own version's images, so in the archive every image request is answered from the same version's prefix as the page, never from the mainline.
 Alongside each version's pages the build emits that version's machine-readable outputs — a per-page Markdown twin at the page's own URL with `.md` in place of the trailing slash, plus `<version base>/llms.txt` and `<version base>/llms-full.txt` — served as plain text with `nosniff`, and every page links to its own twin through a `text/markdown` alternate and fumadocs' Copy Markdown and Open actions (`apps/docs/README.md`, "Markdown twins and llms.txt").
 The mainline build alone also emits `<base path>/sitemap.xml`, listing each mainline page at its canonical URL; the other versions are `noindex` and publish none (`apps/docs/README.md`, "Sitemap").
 Each entry's `<lastmod>` comes from git, not the clock: the providers read one `git log` over the docs tree into `DocSource.lastModified`, the sync takes the newest date among a page's own file and the files it includes, and a page with any undated source gets no `<lastmod>`.
@@ -109,6 +110,21 @@ It writes `api/search-semantic/meta.json` (vocabulary, pages, sections) and two 
 With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from the keyword index at once and fuses in vector results once the semantic index has loaded: vector #1 first, keyword #1 second, then weighted reciprocal rank over both lists.
 Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75 so the keyword hits for an exact term such as a CLI flag or error message come before the vector-only pages.
 Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
+
+The generated REST API reference (pages under `reference/api/`, not its index page) is indexed by what names an endpoint or schema: the page title and description, the H2 headings (`Get workspace metadata by ID`, `codersdk.Workspace`), any text directly under an H2, and each endpoint's `` `METHOD /path` `` line, moved up to its H2.
+Its H3-and-deeper sections (code samples, parameter, response and property tables, example JSON) are left out, as are their headings, which are the same few labels under every endpoint; they were about half of the keyword index.
+The semantic index already skips the whole API reference.
+
+#### Search quality
+
+`apps/docs/scripts/search-quality.mjs` checks a search change against the fixed query set in `search-quality-queries.json`.
+`run <out> <file>` records the top 10 pages of every query for keyword, vector and hybrid search over a built `out/`, and `compare <before> <after>` prints overlap@5, overlap@10 and every query whose top 3 changed.
+Record a run on `main`, build the change with the same corpus, and compare.
+
+The vendored model's vocabulary is not pruned to the tokens the corpus uses, although that would shrink `tokens.i8` from 7.6 MB to between 1.6 and 6 MB.
+The section vectors stay byte-identical under any such prune, but a query word outside the docs (`ipad`, `neovim`, `coworker`) loses its own row and embeds differently.
+Pruning to the corpus tokens alone moved the top 3 of realistic queries such as `save money on idle machines`.
+Keeping every subword piece and the first 5,000 or more vocabulary rows as well left the realistic queries unchanged, but every such prune, up to 20,000 rows, still moved the top 3 of a query in the `words-not-in-the-docs` group, and `ipad` lost its workspace-access pages.
 
 ## The content pipeline
 
@@ -183,6 +199,7 @@ The `csp:check` scripts in both apps enumerate every inline and external script 
 It names no `default-src`, so `img-src`, `media-src`, `style-src`, `connect-src`, and `frame-src` are unrestricted, and what closes those is the sanitizer again rather than the policy: its tag allowlist admits no `iframe`, `object`, or `embed`.
 It does admit `img`, `video`, `source`, and `track` with a protocol-checked `http(s)` `src`, so a corpus page can load a remote image or screencast and the policy will not stop that request from reporting a reader's address to the host serving it.
 Naming a `default-src` is the cheaper half of the hardening path below and does not depend on the hashes.
+It would also have to allow `connect-src https://o4511351204937728.ingest.us.sentry.io`, the host the browser error reporting in `apps/docs/instrumentation-client.ts` posts to, or that reporting goes silent; coder.com's restated copy of the policy needs the same entry.
 
 The site is served through a same-origin rewrite from coder.com, and Vercel applies the coder.com project's own header rules to the proxied responses, replacing any upstream header of the same name.
 coder.com therefore restates this exact policy for the `/beta-docs` path (plus its own `frame-ancestors` list) in its `next.config.js`; a change to the policy here has to be mirrored there, and "Serving through coder.com" in `apps/docs/README.md` names both.
@@ -223,7 +240,5 @@ The design and Security's requirements are in `docs/superpowers/specs/2026-09-30
 
 ## Open decisions
 
-- Per-version asset strategy, since `publicDir` images are additive across versions.
-  In archive mode this is sharper than in the stitched build: a non-root version's `images/` land under the base path, not its asset prefix, so an image that exists only in an older version is a 404 rather than "last version wins".
 - Search index shape for the multi-version site.
 - Versions published before `_redirects.json` existed have no per-version rules and keep using the engine's one `apps/router/redirects.json` until they are republished.

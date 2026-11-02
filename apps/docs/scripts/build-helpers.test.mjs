@@ -8,6 +8,7 @@ import {
   countPages,
   dirSize,
   holdPaths,
+  nextBuildEnv,
   pathsToHold,
   restorePaths,
   unionInto,
@@ -224,4 +225,13 @@ test("clearNextDir tolerates a missing .next either way", async () => {
   await clearNextDir(path.join(dir, ".next"), { keepCache: true });
   await clearNextDir(path.join(dir, ".next"), { keepCache: false });
   assert.equal(await exists(".next"), false);
+});
+
+test("nextBuildEnv caps Turbopack's loader pools at one worker unless the caller set a value", () => {
+  assert.equal(nextBuildEnv({ PATH: "/bin" }).TURBO_TASKS_AVAILABLE_PARALLELISM, "1");
+  assert.equal(nextBuildEnv({ PATH: "/bin" }).PATH, "/bin");
+  assert.equal(
+    nextBuildEnv({ TURBO_TASKS_AVAILABLE_PARALLELISM: "4" }).TURBO_TASKS_AVAILABLE_PARALLELISM,
+    "4",
+  );
 });

@@ -22,6 +22,7 @@ import {
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 import { rehypeSafeCodeLanguage } from "./mdx-plugins/rehype-safe-code-language.js";
 import { rehypeTaskListLabels } from "./mdx-plugins/rehype-task-list-labels.js";
+import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-ids.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
   DEFAULT_PREMIUM_CALLOUT,
@@ -193,6 +194,8 @@ export function createCoderMdxOptions({
       // inside them.
       [remarkConditionalContent, { context: renderContext, linkPrefix }],
       [remarkReleasesTable, { schedule: releaseSchedule, refreshUrl: releaseScheduleUrl }],
+      // Before anything rewrites a heading, so each keeps its classic id.
+      remarkClassicHeadingIds,
       remarkGithubCallouts,
       remarkCoderTabs,
       remarkDetailsAccordion,
@@ -237,6 +240,9 @@ export function createCoderMdxOptions({
     // image to inject width/height and hard-fails on any missing file; images
     // render as plain <img> and the bundle is served unoptimized.
     remarkImageOptions: false,
+    // The engine has its own tab syntax; Fumadocs' fence `tab`/`tab-group` meta would
+    // persist the author-chosen group as a raw browser storage key.
+    remarkCodeTabOptions: false,
     // No author-chosen ids: `## Title [#id]` would emit any string, bare, as an
     // element id. Heading ids come from the title's slug alone.
     remarkHeadingOptions: { customId: false },
@@ -312,6 +318,8 @@ export function createCoderMdxOptions({
     rehypeCodeOptions: {
       lazy: true,
       fallbackLanguage: "text",
+      // Only inline code ending in `{:lang}` is highlighted; plain inline code stays plain.
+      inline: "tailing-curly-colon",
       themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
     },
   };
