@@ -6,11 +6,17 @@ export type MdastNode = {
   depth?: number;
   children?: MdastNode[];
   position?: {
-    start?: { line?: number; column?: number };
-    end?: { line?: number; column?: number };
+    start?: { line?: number; column?: number; offset?: number };
+    end?: { line?: number; column?: number; offset?: number };
   };
   [key: string]: unknown;
 };
+
+/** Drops the source positions of a subtree, for nodes whose offsets belong to another source. */
+export function stripPositions(node: MdastNode): void {
+  delete node.position;
+  for (const child of node.children ?? []) stripPositions(child);
+}
 
 export function isHtml(node: MdastNode | undefined): node is MdastNode & { value: string } {
   return !!node && node.type === "html" && typeof node.value === "string";

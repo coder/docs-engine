@@ -99,7 +99,7 @@ A coder/coder repo writer already decides what the docs say, so publishing their
    Markdown twins and `llms*.txt` carry raw corpus HTML on purpose and are safe only as `text/markdown` / `text/plain` with `nosniff`.
    The two `dangerouslySetInnerHTML` uses in shipped code (`apps/docs/app/layout.tsx`, `packages/docs-next/src/display-preferences.tsx`) inject engine-authored constants, not corpus text.
 2. **Index text to DOM (`search-client-sinks`).**
-   The search index is corpus text; fumadocs' highlighter turns it into Markdown with `html` nodes, and fumadocs' default list item renders those with `rehype-raw`.
+   The search index is corpus text, Markdown that fumadocs' default list item parses with raw HTML allowed.
    The engine's `SearchResultItem` replaces that renderer in both dialogs and is the only safe path.
 3. **Build job to publish job (`publish-build-split`).**
    Authority moves only through the build job's step outputs (sha, kind, id, root, packages digest), recorded before the content checkout, and two artifacts: content (served, never executed) and packages (executed only after the digest matches).

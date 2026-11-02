@@ -3,6 +3,15 @@
 // `unist-util-visit`, which is not guaranteed to resolve under pnpm here.
 
 import type { MdastNode } from "./mdast.js";
+import {
+  type ReplaceSource,
+  type SourceFile,
+  type SourceNode,
+  ownReplaceSource,
+} from "./source-edit.js";
+
+// The marker as written, with the line break and quote prefix after it.
+const SOURCE_MARKER = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n[ \t]*>[ \t]*)?/;
 
 type GithubAlert = "NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION";
 
@@ -26,7 +35,11 @@ const LABEL_MAP: Record<GithubAlert, string> = {
 // Strict on purpose: matches only GitHub's canonical marker (uppercase, no space after `!`).
 const MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/;
 
-function toCallout(blockquote: MdastNode): MdastNode | null {
+function toCallout(
+  blockquote: MdastNode,
+  file: SourceFile | undefined,
+  replaceSource: ReplaceSource,
+): MdastNode | null {
   const firstParagraph = blockquote.children?.[0];
   if (!firstParagraph || firstParagraph.type !== "paragraph" || !firstParagraph.children) {
     return null;
@@ -40,6 +53,16 @@ function toCallout(blockquote: MdastNode): MdastNode | null {
   const match = MARKER.exec(firstText.value);
   if (!match) return null;
   const kind = match[1] as GithubAlert;
+
+  // Search records are sliced from the authored source, marker included.
+  const start = firstText.position?.start?.offset;
+  const end = firstText.position?.end?.offset;
+  const marker =
+    !file || start === undefined ? null : SOURCE_MARKER.exec(String(file).slice(start));
+  if (file && marker && start !== undefined && end !== undefined) {
+    const from = start + marker[0].length;
+    replaceSource(file, firstText as SourceNode, (s) => s.slice(from, end), "search");
+  }
 
   firstText.value = firstText.value.slice(match[0].length);
   if (firstText.value === "") {
@@ -64,24 +87,26 @@ function toCallout(blockquote: MdastNode): MdastNode | null {
   };
 }
 
-function walk(node: MdastNode): void {
+function walk(node: MdastNode, file: SourceFile | undefined, replaceSource: ReplaceSource): void {
   if (!node.children) return;
   for (let i = 0; i < node.children.length; i++) {
     const child = node.children[i] as MdastNode;
     if (child.type === "blockquote") {
-      const callout = toCallout(child);
+      const callout = toCallout(child, file, replaceSource);
       if (callout) {
         node.children[i] = callout;
-        walk(callout); // handle nested alerts inside the callout body
+        walk(callout, file, replaceSource); // handle nested alerts inside the callout body
         continue;
       }
     }
-    walk(child);
+    walk(child, file, replaceSource);
   }
 }
 
-export function remarkGithubCallouts() {
-  return (tree: MdastNode): void => {
-    walk(tree);
+export function remarkGithubCallouts({
+  replaceSource = ownReplaceSource,
+}: { replaceSource?: ReplaceSource } = {}) {
+  return (tree: MdastNode, file?: SourceFile): void => {
+    walk(tree, file, replaceSource);
   };
 }

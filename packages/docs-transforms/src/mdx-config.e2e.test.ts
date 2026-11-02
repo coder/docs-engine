@@ -791,6 +791,16 @@ test("e2e: an accordion title with character references renders the literal text
   assert.equal(accordions[0]?.props.title, "Use <code> blocks");
 });
 
+test("e2e: a callout's search record omits the alert marker", async () => {
+  const file = await compileMdFile("> [!WARNING]\n> careful here\n\n> [!NOTE]\n> second\n> line\n");
+  const records = (file.data as { structuredData: { contents: { content: string }[] } })
+    .structuredData.contents;
+  assert.deepEqual(
+    records.map((record) => record.content),
+    ["careful here", "second\nline"],
+  );
+});
+
 test("e2e: premium content renders in the page body and is searchable, but its callout is not", async () => {
   // Premium content is public documentation of a paid feature, so unlike an
   // Experimental block it is not withheld from `remarkStructure`'s

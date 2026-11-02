@@ -6,6 +6,7 @@ import {
   createCoderMdxOptions,
   processedMarkdownOptions,
 } from "@coder/docs-transforms/mdx-config";
+import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { applyMdxPreset, defineConfig, defineDocs } from "fumadocs-mdx/config";
 import imageSizes from "./.generated/image-sizes.json" with { type: "json" };
 import releaseScheduleJson from "./.generated/release-schedule.json" with { type: "json" };
@@ -39,6 +40,8 @@ const coderMdxOptionsFor = (version: DocVersion | undefined) =>
     renderContext: STATIC_DOCS_RENDER_CONTEXT,
     linkPrefix: versionLinkPrefix(version),
     imageSizes,
+    basePath: process.env.DOCS_BASE_PATH,
+    replaceSource,
     releaseSchedule,
     releaseScheduleUrl,
   });
@@ -67,16 +70,10 @@ const versionDocs = (version: DocVersion | undefined) =>
       // Keep each page's post-rendered Markdown (`page.data.getText`), which
       // the routes under app/llms.mdx/ emit as that page's Markdown twin and
       // llms-full.txt concatenates. Without it those routes have nothing to
-      // serve and fail the build rather than shipping empty files.
-      //
-      // The base path has to be passed in: Next applies its own `basePath` to
-      // the links a PAGE renders, but this snapshot is taken in the remark
-      // phase and never passes through that, so without it every link in
-      // every twin would point outside the deployment.
+      // serve and fail the build rather than shipping empty files. The base
+      // path reaches the twins through `createCoderMdxOptions({ basePath })`.
       postprocess: {
-        includeProcessedMarkdown: processedMarkdownOptions({
-          basePath: process.env.DOCS_BASE_PATH,
-        }),
+        includeProcessedMarkdown: processedMarkdownOptions(),
       },
     },
   });

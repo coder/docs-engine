@@ -62,7 +62,7 @@ That is coder.com's own convention for Markdown-for-agents copies, so a reader w
 `<version base>` is the site's base path plus the version's own prefix: `/beta-docs/llms.txt` for the mainline, `/beta-docs/v2.36/llms.txt` for v2.36.
 The version prefix comes first, so the router resolves the version from the leading segment and reads the file from that version's own archive prefix.
 
-The twin is the page's post-rendered Markdown (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
+The twin is the page's processed Markdown, sliced from the authored source (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
 
 No route can serve a twin at its page's URL: `app/llms.mdx/[...slug]/route.ts` and the page catch-all resolve the same paths, and a route segment cannot match on a file extension.
 So the routes generate the twins into `llms.mdx/`, the staging directory, and every build ends by relocating them — `relocateMarkdownTwins` in `scripts/archive-layout-helpers.mjs`, run by the stitch, by the offline build, and by the monolithic export the parity check compares against; `layoutPlan` maps the same destinations, so `_publish.json` records the keys the router reads.
@@ -73,10 +73,10 @@ Both are plain text, never HTML, always with `X-Content-Type-Options: nosniff`: 
 That section also records what these outputs do **not** do: the snapshot predates the sanitize stage, so a twin carries the corpus's raw HTML as authored.
 `scripts/archive-layout-helpers.mjs` pins the pair for the published archive, and `vercel.json` pins it for a Vercel deployment of the export (every `.md` path, since a twin is the only one either export holds).
 
-Every URL inside a twin carries the site's base path, which the docs collection passes to `processedMarkdownOptions` in `source.config.ts`.
+Every URL inside a twin carries the site's base path, which the docs collection passes to `createCoderMdxOptions` in `source.config.ts`.
 Next applies its own `basePath` to the links a page renders; this snapshot never passes through that, so without it every link in every twin would point outside the deployment.
 The one exception is a link written inside a raw `<details>` block, whose body reaches the snapshot as text rather than as a link node: it keeps the form the corpus wrote (2 of 5,818 links in the current corpus).
-`processedMarkdownOptions` also turns off Fumadocs' `[#id]` suffix on twin headings, which is Fumadocs-only syntax that plain-Markdown readers see as noise.
+`processedMarkdownOptions` turns off Fumadocs' `[#id]` suffix on twin headings, which is Fumadocs-only syntax that plain-Markdown readers see as noise.
 That is the same remark-phase boundary the threat-model note below describes.
 
 Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and shows fumadocs' **Copy Markdown** button and our **Open** dropdown to the right of the description, in the same row (they drop beneath it on a narrow viewport), both pointed at the same URL.
