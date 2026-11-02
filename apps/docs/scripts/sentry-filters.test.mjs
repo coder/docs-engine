@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { sentryEventFilters } from "../lib/sentry-filters.ts";
+
+// Node resolves the SDK's CommonJS server build, which shares the browser's event filter.
+const { eventFiltersIntegration } = createRequire(import.meta.url)("@sentry/nextjs");
+const filters = eventFiltersIntegration();
+const client = { getOptions: () => sentryEventFilters };
+const ourFrame = { filename: "app:///_next/static/chunks/2b4xhs5-xo4sk.js", in_app: true };
+
+function exception(type, value, frames) {
+  return { exception: { values: [{ type, value, stacktrace: frames && { frames } }] } };
+}
+
+function kept(event) {
+  return filters.processEvent(event, {}, client) !== null;
+}
+
+test("drops the ZoomInfo tag's blocked fetch even with one of our frames on the stack", () => {
+  const thirdParty = { filename: "app:///zi-tag.js", in_app: true };
+  const event = exception("TypeError", "Failed to fetch (js.zi-scripts.com)", [
+    thirdParty,
+    ourFrame,
+  ]);
+  assert.equal(kept(event), false);
+});
+
+test("drops the embedded-Chromium bridge rejection for any method name", () => {
+  for (const method of ["update", "simulateEvent"]) {
+    const value = `Non-Error promise rejection captured with value: Object Not Found Matching Id:5, MethodName:${method}, ParamCount:4`;
+    assert.equal(kept(exception("UnhandledRejection", value)), false, method);
+  }
+});
+
+test("drops a clipboard write the browser refused", () => {
+  assert.equal(kept(exception("Error", "NotAllowedError: Write permission denied.")), false);
+});
+
+test("keeps errors thrown by this build's code", () => {
+  const frames = [ourFrame];
+  assert.equal(
+    kept(exception("TypeError", "O.filter(...).toSorted is not a function", frames)),
+    true,
+  );
+  assert.equal(kept(exception("TypeError", "Failed to fetch", frames)), true);
+  assert.equal(kept(exception("TypeError", "Failed to fetch (coder.com)", frames)), true);
+});
+
+test("drops errors whose top frame is outside this build's chunks", () => {
+  const frames = [{ filename: "https://js.zi-scripts.com/zi-tag.js", in_app: false }];
+  assert.equal(kept(exception("TypeError", "Something else", frames)), false);
+});
