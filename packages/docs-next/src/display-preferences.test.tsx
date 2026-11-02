@@ -67,7 +67,10 @@ test("a stored color-vision choice is copied onto <html>, and anything else is i
   localStorage.setItem("docs-color-vision", "protan-deuter");
   assert.equal(runRenderedScript().getAttribute("data-color-vision"), "protan-deuter");
   document.documentElement.removeAttribute("data-color-vision");
-  for (const stored of ["tritan", "Protan-Deuter", "", "system"]) {
+  localStorage.setItem("docs-color-vision", "tritan");
+  assert.equal(runRenderedScript().getAttribute("data-color-vision"), "tritan");
+  document.documentElement.removeAttribute("data-color-vision");
+  for (const stored of ["tritanopia", "Tritan", "Protan-Deuter", "", "system"]) {
     localStorage.setItem("docs-color-vision", stored);
     assert.equal(runRenderedScript().hasAttribute("data-color-vision"), false, stored);
   }

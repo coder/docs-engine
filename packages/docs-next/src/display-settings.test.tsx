@@ -109,7 +109,10 @@ test("the panel is a dialog named by its title, with four radio groups", async (
     [
       { legend: "Theme", options: ["System", "Light", "Dark"] },
       { legend: "Contrast", options: ["System", "Standard", "More"] },
-      { legend: "Color vision", options: ["Standard", "Protanopia and deuteranopia"] },
+      {
+        legend: "Color vision",
+        options: ["Standard", "Protanopia and deuteranopia", "Tritanopia"],
+      },
       { legend: "Motion", options: ["System", "Full", "Reduced"] },
     ],
   );
@@ -124,15 +127,42 @@ test("the panel is a dialog named by its title, with four radio groups", async (
   assert.equal(new Set(rows.flatMap((r) => [...r.names])).size, 4, "each group has its own name");
 });
 
-test("the color vision row starts on Standard and describes what the other choice is for", async (t) => {
+test("the color vision row starts on Standard and its hint describes the selected choice", async (t) => {
   const { dialog } = await open(t);
   assert.equal(checkedLabel(dialog, "Color vision"), "Standard");
   const hintId = group(dialog, "Color vision").getAttribute("aria-describedby");
   assert.ok(hintId);
+  const hint = () => document.getElementById(hintId)?.textContent;
+  assert.equal(hint(), "The default colors.");
+  await choose(radio(dialog, "Color vision", "Protanopia and deuteranopia"));
+  assert.equal(hint(), "For people who find reds and greens hard to tell apart.");
+  await choose(radio(dialog, "Color vision", "Tritanopia"));
   assert.equal(
-    document.getElementById(hintId)?.textContent,
-    "For people who find reds and greens hard to tell apart.",
+    hint(),
+    "For people who find blues and greens, or yellows and purples, hard to tell apart.",
   );
+});
+
+test("choosing Tritanopia sets the attribute and storage, switches between all three, and Standard clears them", async (t) => {
+  const { dialog } = await open(t);
+  await choose(radio(dialog, "Color vision", "Tritanopia"));
+  assert.equal(html.getAttribute("data-color-vision"), "tritan");
+  assert.equal(localStorage.getItem("docs-color-vision"), "tritan");
+  assert.equal(checkedLabel(dialog, "Color vision"), "Tritanopia");
+  await choose(radio(dialog, "Color vision", "Protanopia and deuteranopia"));
+  assert.equal(html.getAttribute("data-color-vision"), "protan-deuter");
+  assert.equal(localStorage.getItem("docs-color-vision"), "protan-deuter");
+  await choose(radio(dialog, "Color vision", "Tritanopia"));
+  await choose(radio(dialog, "Color vision", "Standard"));
+  assert.equal(html.hasAttribute("data-color-vision"), false);
+  assert.equal(localStorage.getItem("docs-color-vision"), null);
+});
+
+test("the panel opens on a stored Tritanopia choice", async (t) => {
+  localStorage.setItem("docs-color-vision", "tritan");
+  html.setAttribute("data-color-vision", "tritan");
+  const { dialog } = await open(t);
+  assert.equal(checkedLabel(dialog, "Color vision"), "Tritanopia");
 });
 
 test("choosing protanopia and deuteranopia sets the attribute and storage, and Standard clears them", async (t) => {

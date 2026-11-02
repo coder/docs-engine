@@ -16,6 +16,8 @@ import {
   SWITCHER_LABEL,
   VISION_MODES,
   VISION_MORE_MODES,
+  VISION_TRITAN_MODES,
+  VISION_TRITAN_MORE_MODES,
   applyAllowlist,
   axeOptions,
   colorSchemeOf,
@@ -154,7 +156,12 @@ async function main() {
     executablePath: options.chromium ?? process.env.A11Y_CHROMIUM ?? undefined,
   });
   const desktopModes = [...MODES, ...MORE_MODES];
-  const visionModes = [...VISION_MODES, ...VISION_MORE_MODES];
+  const visionModes = [
+    ...VISION_MODES,
+    ...VISION_MORE_MODES,
+    ...VISION_TRITAN_MODES,
+    ...VISION_TRITAN_MORE_MODES,
+  ];
   const runs = [
     ...options.pages.flatMap((page) => desktopModes.map((mode) => ({ page, mode }))),
     ...COLOR_VISION_PAGES.flatMap((page) => visionModes.map((mode) => ({ page, mode }))),

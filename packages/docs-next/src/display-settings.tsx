@@ -37,7 +37,14 @@ const CONTRAST_OPTIONS: Option<DisplayPreferenceChoice<"contrast">>[] = [
 const COLOR_VISION_OPTIONS: Option<ColorVisionPreference>[] = [
   { value: "standard", label: "Standard" },
   { value: "protan-deuter", label: "Protanopia and deuteranopia" },
+  { value: "tritan", label: "Tritanopia" },
 ];
+
+const COLOR_VISION_HINTS: Record<ColorVisionPreference, string> = {
+  standard: "The default colors.",
+  "protan-deuter": "For people who find reds and greens hard to tell apart.",
+  tritan: "For people who find blues and greens, or yellows and purples, hard to tell apart.",
+};
 
 const MOTION_OPTIONS: Option<DisplayPreferenceChoice<"motion">>[] = [
   { value: "system", label: "System" },
@@ -56,6 +63,7 @@ function SegmentedGroup<V extends string>({
   onChange,
   hint,
   stacked,
+  hintLines,
 }: {
   legend: string;
   options: Option<V>[];
@@ -63,6 +71,7 @@ function SegmentedGroup<V extends string>({
   onChange: (value: V) => void;
   hint?: ReactNode;
   stacked?: boolean;
+  hintLines?: number;
 }): ReactElement {
   const name = useId();
   const hintId = useId();
@@ -86,7 +95,7 @@ function SegmentedGroup<V extends string>({
         ))}
       </div>
       {hint ? (
-        <p id={hintId} className="docs-segmented-hint">
+        <p id={hintId} className="docs-segmented-hint" data-lines={hintLines}>
           {hint}
         </p>
       ) : null}
@@ -132,9 +141,10 @@ function DisplaySettingsPanel(): ReactElement {
       <SegmentedGroup
         legend="Color vision"
         options={COLOR_VISION_OPTIONS}
-        value={colorVision === "protan-deuter" ? colorVision : "standard"}
+        value={colorVision === "system" ? "standard" : colorVision}
         onChange={(next) => setColorVision(next === "standard" ? "system" : next)}
-        hint="For people who find reds and greens hard to tell apart."
+        hint={COLOR_VISION_HINTS[colorVision === "system" ? "standard" : colorVision]}
+        hintLines={3}
         stacked
       />
       <SegmentedGroup

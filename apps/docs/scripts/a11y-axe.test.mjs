@@ -10,6 +10,8 @@ import {
   MORE_MODES,
   VISION_MODES,
   VISION_MORE_MODES,
+  VISION_TRITAN_MODES,
+  VISION_TRITAN_MORE_MODES,
   SEARCH_LABEL,
   SEARCH_PAGE,
   SEARCH_QUERY,
@@ -203,6 +205,23 @@ test("color vision modes scan both color schemes, standard and More, on the page
       COLOR_VISION_PAGES.includes(page),
       `${page} carries callouts, pills, a diff or ✅/❌`,
     );
+});
+
+test("tritan modes scan both color schemes, standard and More", () => {
+  assert.deepEqual(VISION_TRITAN_MODES, ["vision-tritan-light", "vision-tritan-dark"]);
+  assert.deepEqual(VISION_TRITAN_MORE_MODES, [
+    "vision-tritan-more-light",
+    "vision-tritan-more-dark",
+  ]);
+  const all = [...VISION_TRITAN_MODES, ...VISION_TRITAN_MORE_MODES];
+  for (const mode of all) assert.equal(colorVisionOf(mode), "tritan", mode);
+  assert.deepEqual(all.map(colorSchemeOf), ["light", "dark", "light", "dark"]);
+  assert.deepEqual(all.map(contrastOf), [undefined, undefined, "more", "more"]);
+  assert.equal(colorVisionOf("vision-dark"), "protan-deuter");
+  assert.deepEqual(axeOptions("vision-tritan-more-dark").rules, {
+    "color-contrast-enhanced": { enabled: true },
+  });
+  assert.equal(axeOptions("vision-tritan-dark").rules, undefined);
 });
 
 test("splitBestPractice fails the AAA contrast rule", () => {
