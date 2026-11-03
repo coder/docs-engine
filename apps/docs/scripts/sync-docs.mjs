@@ -14,7 +14,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
-import { parseReleaseSchedule, resolveVersionPipeline } from "@coder/docs-config";
+import {
+  parseReleaseSchedule,
+  resolveGitHubToken,
+  resolveVersionPipeline,
+} from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
@@ -166,19 +170,21 @@ const fixtureCorpus = !single && !process.env.DOCS_REPO;
 // A schedule fetched earlier by a step that held the token, so the build that
 // compiles the corpus never needs one.
 const scheduleFile = process.env.DOCS_RELEASE_SCHEDULE_FILE;
+const knownSchedule = scheduleFile
+  ? parseReleaseSchedule(JSON.parse(await readFile(scheduleFile, "utf8")))
+  : fixtureCorpus
+    ? parseReleaseSchedule(
+        JSON.parse(await readFile(path.join(appDir, "fixtures", "release-schedule.json"), "utf8")),
+      )
+    : undefined;
 const schedule = await writeReleaseSchedule({
   outFile: releaseSchedulePath(appDir),
-  token: process.env.DOCS_GITHUB_TOKEN || undefined,
-  required: process.env.DOCS_PUBLISH === "1",
-  schedule: scheduleFile
-    ? parseReleaseSchedule(JSON.parse(await readFile(scheduleFile, "utf8")))
-    : fixtureCorpus
-      ? parseReleaseSchedule(
-          JSON.parse(
-            await readFile(path.join(appDir, "fixtures", "release-schedule.json"), "utf8"),
-          ),
-        )
+  token:
+    knownSchedule === undefined
+      ? (await resolveGitHubToken({ log: (message) => console.warn(`[sync] ${message}`) })).token
       : undefined,
+  required: process.env.DOCS_PUBLISH === "1",
+  schedule: knownSchedule,
 });
 console.log(`[sync] release schedule: ${schedule ? schedule.generatedAt : "unavailable"}`);
 

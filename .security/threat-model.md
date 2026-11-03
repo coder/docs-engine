@@ -153,6 +153,7 @@ The most load-bearing:
 - Build-time code execution from corpus content has not been found, but the split assumes it, and a compromised build dependency is equivalent.
 - The two-job split protects secrets, not content: a compromised build job can ship an unsanitized `index.html` in its own version's prefix, and only the CSP and the version-prefix confinement limit that.
 - Whether the coder/coder trigger token will be a fine-grained PAT or a GitHub App token, and which coder/coder workflows can read it, is outside this repository.
+- The router's `/releases.json` can use an installation token of a GitHub App that needs no repository permission (`DOCS_GITHUB_APP_*`) in place of a personal token; until it is configured, it falls back to `DOCS_GITHUB_TOKEN`, whose owner and scope are not readable from this repository.
 - Whether the `docs-preview` environment in coder/coder will have required reviewers and self-review prevention is outside this repository.
 - coder.com's header rules for `/beta-docs` are outside this repository and are trusted to keep restating the policy; the weekly check is the detector.
 - If the repository goes public: fork-PR workflow approval, Vercel fork protection, revoking `DOCS_ENGINE_READ_TOKEN`, and the SARIF upload on fork PRs need checking before the switch.

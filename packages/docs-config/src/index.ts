@@ -93,6 +93,21 @@ export type {
   ReleaseStatus,
 } from "./release-schedule.js";
 
+export {
+  createGitHubTokenResolver,
+  GITHUB_APP_OWNER,
+  githubAppJwt,
+  pkcs8FromPem,
+  resolveGitHubToken,
+} from "./github-token.js";
+export type {
+  GitHubAppJwtInput,
+  GitHubCredential,
+  GitHubToken,
+  GitHubTokenEnv,
+  GitHubTokenResolverOptions,
+} from "./github-token.js";
+
 export { isCodeTitle, stripCodeTitle } from "./code-title.js";
 export {
   ANALYTICS_SCRIPT_ORIGINS,

@@ -153,12 +153,15 @@ The `coder-docs` project is now the `/docs` router (`README.md`, "Vercel project
 
 ## Environment
 
-| Variable                      | Purpose                                                                                              |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `DOCS_VERSIONS_GLOBAL_CONFIG` | Connection string of the `docs-versions` store, created when the store is connected to this project  |
-| `ROUTER_BASE_PATH`            | Optional base path                                                                                   |
-| `DOCS_GITHUB_TOKEN`           | Optional read-only GitHub token for `/releases.json`; without it, requests share the anonymous limit |
-| `DOCS_ANALYTICS`              | Optional; `1` widens a page's `Content-Security-Policy` for coder.com's analytics (the `/docs` site) |
+| Variable                          | Purpose                                                                                              |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `DOCS_VERSIONS_GLOBAL_CONFIG`     | Connection string of the `docs-versions` store, created when the store is connected to this project  |
+| `ROUTER_BASE_PATH`                | Optional base path                                                                                   |
+| `DOCS_GITHUB_TOKEN`               | Optional read-only GitHub token for `/releases.json`; without it, requests share the anonymous limit |
+| `DOCS_GITHUB_APP_ID`              | Optional GitHub App ID; with the key below, `/releases.json` uses the app's installation token       |
+| `DOCS_GITHUB_APP_PRIVATE_KEY`     | The app's PEM private key, PKCS#1 as GitHub issues it or PKCS#8                                      |
+| `DOCS_GITHUB_APP_INSTALLATION_ID` | Optional; without it, the app's installation on the `coder` organization is looked up                |
+| `DOCS_ANALYTICS`                  | Optional; `1` widens a page's `Content-Security-Policy` for coder.com's analytics (the `/docs` site) |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
 
@@ -171,6 +174,11 @@ A router deployed without that connection still serves `/versions.json`, but eve
 A minor that is released but sits above mainline, such as a new release before the release team promotes the previous one, is listed as `pending` and shown to readers as Development.
 It is fetched once per isolate per hour, and the response is cached for an hour at every hop (`s-maxage=3600, stale-while-revalidate=86400`), so GitHub sees a handful of requests an hour at most.
 A failed refresh keeps serving the last good copy and is not retried for a minute, so a GitHub outage costs at most one request a minute per isolate; with no copy at all the answer is an uncached 503, and the page keeps the table it was built with.
+
+The requests carry the first credential that works, from `createGitHubTokenResolver` in `@coder/docs-config`: an installation token of the GitHub App in `DOCS_GITHUB_APP_ID` and `DOCS_GITHUB_APP_PRIVATE_KEY`, then `DOCS_GITHUB_TOKEN`, then none.
+The installation token is minted with a JWT signed through WebCrypto and kept per isolate until five minutes before its hour runs out.
+A failure to mint is logged as `docs-router: GitHub App token unavailable` with the reason, never the key, and that request falls back, so a broken app setting costs the app's rate limit, not the page.
+The app needs no permission beyond the default metadata read, because everything it reads is public; it only has to be installed on the `coder` organization, on any repository.
 
 ## Standing it up
 

@@ -32,6 +32,9 @@
         "DOCS_ENGINE_SHA",
         "DOCS_PUBLISH",
         "DOCS_GITHUB_TOKEN",
+        "DOCS_GITHUB_APP_ID",
+        "DOCS_GITHUB_APP_PRIVATE_KEY",
+        "DOCS_GITHUB_APP_INSTALLATION_ID",
         "DOCS_RELEASE_SCHEDULE_FILE"
       ]
     },
