@@ -54,3 +54,5 @@ jobs:
       comment_repository: ${{ github.repository }}
       status_sha: ${{ github.event.pull_request.head.sha }}
       deploy_engine_ref: ${{ github.event.pull_request.base.sha }}
+    # Without it the deploy job can't read docs-preview's VERCEL_TOKEN; the build job refuses to run if one is visible.
+    secrets: inherit
