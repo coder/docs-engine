@@ -1,6 +1,6 @@
-// Keyboard and focus checks axe cannot make: the skip link's Tab order and
-// focus hand-off, and the version switcher's outline contrast in the mobile
-// drawer. Runs in Chromium and Firefox, at desktop and phone widths.
+// Keyboard, focus and pointer checks axe cannot make: button cursors, the skip
+// link's Tab order and focus hand-off, and the version switcher's outline
+// contrast in the mobile drawer. Runs in Chromium and Firefox, at desktop and phone widths.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPlaywright, serve } from "./a11y-browser.mjs";
@@ -112,6 +112,24 @@ async function checkDrawerSwitcher(page, fail) {
   return `switcher outline ${ratio.toFixed(2)}:1`;
 }
 
+async function checkButtonCursor(page, fail) {
+  const buttons = await page.evaluate(() =>
+    [...document.querySelectorAll('button, [role="button"]')].map((el) => ({
+      label: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40),
+      disabled: el.matches(":disabled"),
+      cursor: getComputedStyle(el).cursor,
+    })),
+  );
+  for (const button of buttons) {
+    const arrow = button.cursor === "default" || button.cursor === "auto";
+    if (button.disabled ? button.cursor === "pointer" : arrow) {
+      const state = button.disabled ? "disabled" : "enabled";
+      fail(`the ${state} button "${button.label}" shows cursor ${button.cursor}`);
+    }
+  }
+  return `${buttons.length} button cursors`;
+}
+
 async function check({ browsers, base, pagePath, run }) {
   const failures = [];
   const fail = (message) => failures.push(`FAIL  ${runName(run)} ${pagePath}: ${message}`);
@@ -128,6 +146,7 @@ async function check({ browsers, base, pagePath, run }) {
     const page = await context.newPage();
     const response = await page.goto(base + pagePath, { waitUntil: "networkidle" });
     if (!response?.ok()) throw new Error(`${pagePath} answered ${response?.status()}`);
+    notes.push(await checkButtonCursor(page, fail));
     await checkSkipLink(page, fail);
     if (mobile) {
       await page.goto(base + pagePath, { waitUntil: "networkidle" });
