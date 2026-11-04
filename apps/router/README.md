@@ -1,6 +1,6 @@
 # @coder/docs-router
 
-The router is the production deployment readers reach through coder.com's `/beta-docs` rewrite.
+The router is the production deployment readers reach through coder.com's `/docs` rewrite.
 It reads the version manifest from Global Config and answers every request from the version the manifest names; `/versions.json` publishes the manifest without deployment URLs.
 `/versions.json` also carries a `banner` field, the beta banner switch, read by the docs builds at runtime.
 A miss is answered with the docs site's own not-found page from the archive; the router's own pages are a plain-HTML 404, shown only when no archive carries that page, and a placeholder root shown only when no mainline is published, both from `lib/pages.ts`.
@@ -27,7 +27,7 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
   The proxy in front must forward `%2F` in the first segment as it came: coder.com's rewrite to the router allowlists the path's characters, and `%` has to be allowed for the `@release%2F<line>` form.
 - Any other path, including `/_next/*` and images, goes to the mainline.
 - Unknown versions in any form, a `v<major>.<minor>` segment the manifest lacks, a version segment with an encoded dot, slash, or backslash, and a classic-only form for a line the manifest lacks are a miss, answered with the mainline's not-found page (below).
-- `ROUTER_BASE_PATH` (for example `/beta-docs`) is stripped before matching and kept in the archive key.
+- `ROUTER_BASE_PATH` (for example `/docs`) is stripped before matching and kept in the archive key.
 - A path containing `//` or a backslash is rejected outright.
 - Under a configured `ROUTER_BASE_PATH`, the router's own routes move under it too: `<basePath>/versions.json` and `<basePath>/releases.json` (each also with a trailing slash) serve their documents, and `<basePath>/favicon.ico` (any case) is the plain 404, all without reading the manifest.
 
@@ -79,7 +79,7 @@ This covers every such page on every line without a rule per page (`dottedSlugPa
 ### The static rules
 
 `redirects.json` holds the redirects for retired docs URLs, in the same shape as coder.com's `redirects.json` and rooted at `/docs`.
-`next.config.ts` swaps `/docs` for `ROUTER_BASE_PATH` in every source and every on-site destination, so the same file serves `/beta-docs` today and `/docs` after the cutover; absolute destinations are left alone.
+`next.config.ts` swaps `/docs` for `ROUTER_BASE_PATH` in every source and every on-site destination, so the same file serves whatever base path the deployment is given; absolute destinations are left alone.
 Next answers these before any route handler, and lets every source match its trailing-slash form, so a rule never needs a slash variant.
 Rules are evaluated in order and the first match wins: keep a specific rule above any wildcard rule that would also match it.
 A rule carries only `source`, `destination`, and `permanent` or `statusCode`, and an on-site destination carries no query: `docsRedirects` refuses anything else (`has`, `missing`, `basePath`, `locale`), because the runtime matcher below would ignore it and disagree with Next.
@@ -183,18 +183,18 @@ export VERCEL_TEAM_ID=team_...
 export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output
 ```
 
-1. Create the store: `pnpm --filter @coder/docs-manifest manifest create --slug docs-versions`.
+1. Create the store: `pnpm --filter @coder/docs-manifest manifest create --slug <slug>` (the `docs` site's is `docs-versions-new`).
    Record the printed id and export it as `DOCS_VERSIONS_GLOBAL_CONFIG_ID`.
-2. In the Vercel dashboard, create the project `coder-docs-router` from this repository with Root Directory `apps/router` and the Next.js preset.
-   Turn on Deployment Protection (Vercel Authentication) for all deployments.
-   Under Storage, connect the `docs-versions` store to the project and name the environment variable `DOCS_VERSIONS_GLOBAL_CONFIG`.
+2. In the Vercel dashboard, create or repoint the project (the `docs` site's is `coder-docs`) to build this repository with Root Directory `apps/router` and the Next.js preset, and set `ROUTER_BASE_PATH` to the site's base path.
+   Turn on Deployment Protection (Vercel Authentication), with "Standard protection" once the site is public.
+   Under Storage, connect the manifest store to the project and name the environment variable `DOCS_VERSIONS_GLOBAL_CONFIG`.
 3. Create the archive store and connect it to this project: see `apps/docs/README.md`, "Blob stores".
    A Blob store has no retention policy to configure — an object stays until something deletes it — which is why the archive is a Blob store rather than a Vercel deployment; version content is the production content, and the router is what makes it one site.
 4. Publish `main` and the release lines into the archive (`publish-version.yml`, or `republish-lines.yml` for every line at once); each publish writes its own manifest item.
 5. Deploy the router (push to `main`, or `vercel deploy` from `apps/router`) and run the smoke test with the router's own bypass secret: `ROUTER_URL=... ROUTER_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs`.
 
-coder.com rewrites `/beta-docs` to this project's domain (see `apps/docs/README.md`, "Serving through coder.com").
+coder.com rewrites `/docs` to this project's domain (see `apps/docs/README.md`, "Serving through coder.com").
 
-The `/docs` site is a second deployment of this same app: the existing `coder-docs` project, repointed at `apps/router`, with `ROUTER_BASE_PATH=/docs`, `DOCS_ANALYTICS=1`, and its own manifest and archive stores, on `coder-docs.coderite.app`.
-One deployment serves one base path from one manifest and one archive, and `/beta-docs` keeps serving from `coder-docs-router` while `/docs` is filled; `coder-docs-router` is deleted once coder.com 301s `/beta-docs` to `/docs`.
-`apps/docs/README.md`, "Standing up the `docs` site", has the commands.
+The `/docs` site is the `coder-docs` project, repointed at `apps/router`, with `ROUTER_BASE_PATH=/docs`, `DOCS_ANALYTICS=1`, and its own manifest and archive stores, on `coder-docs.coderite.app`.
+One deployment serves one base path from one manifest and one archive.
+`apps/docs/README.md`, "Standing up the `docs` site", has the commands, and "Retiring the beta site" lists what is left of the retired `/beta-docs` deployment, `coder-docs-router`.
