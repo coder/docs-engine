@@ -668,8 +668,48 @@ samp {
   transition-property: opacity, visibility;
 }
 
-.group\/heading > button:focus-visible {
+[data-heading-anchor] {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  margin-inline-start: 0.25rem;
+  border-radius: 0.375rem;
+  color: var(--color-fd-muted-foreground);
+  text-decoration: none;
+  opacity: 0;
+  transition-property: opacity, color;
+  transition-duration: 100ms;
+}
+
+[data-heading-anchor]::before {
+  content: "#";
+}
+
+.group\/heading:hover > [data-heading-anchor],
+[data-heading-anchor]:focus-visible {
   opacity: 1;
+}
+
+[data-heading-anchor]:hover {
+  color: var(--color-fd-foreground);
+}
+
+@media (hover: none) {
+  [data-heading-anchor] {
+    opacity: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  [data-heading-anchor]::after {
+    content: "";
+    position: absolute;
+    inset: -0.625rem;
+  }
 }
 
 #nd-sidebar[data-collapsed="true"]:not([data-hovered="true"]) {

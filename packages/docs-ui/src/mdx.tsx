@@ -17,6 +17,7 @@ import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js"
 import { Callout } from "./callout.js";
 import { Experimental, Premium, Var } from "./docs-context.js";
 import { ExternalLink } from "./external-link.js";
+import { Heading } from "./heading.js";
 import { LocalVideoPlayer } from "./local-video.js";
 import { OSTab } from "./os-tab.js";
 import { ReleasesTable } from "./releases-table.js";
@@ -338,6 +339,21 @@ function createCodeBlock() {
 export interface MdxComponentOptions {
   /** Base path the site is served under (`""` for the root); refer to `prefixAssetPath`. */
   assetBasePath?: string;
+  /** Make each heading's text a link to its section too, besides its `#` link. */
+  headingTextLinks?: boolean;
+}
+
+// Set to true to make heading text link to its section again, as in Fumadocs.
+const HEADING_TEXT_LINKS = false;
+
+function createHeadings(textLink: boolean): MDXComponents {
+  const levels = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+  return Object.fromEntries(
+    levels.map((level) => [
+      level,
+      (props: ComponentProps<"h1">) => <Heading as={level} textLink={textLink} {...props} />,
+    ]),
+  );
 }
 
 export function getMDXComponents(components?: MDXComponents, options: MdxComponentOptions = {}) {
@@ -350,6 +366,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
   return {
     ...defaultMdxComponents,
     ...stubComponents,
+    ...createHeadings(options.headingTextLinks ?? HEADING_TEXT_LINKS),
     Callout,
     Accordions,
     Accordion,

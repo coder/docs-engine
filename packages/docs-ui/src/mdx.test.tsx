@@ -418,3 +418,25 @@ test("the MDX map renders tables through the keyboard-scrollable wrapper", () =>
   assert.ok(wrapper.classList.contains("overflow-auto"));
   assert.equal(wrapper.querySelector(":scope > table td")?.textContent, "cell");
 });
+
+test("the MDX map renders headings as plain text followed by a # section link", () => {
+  const components = getMDXComponents();
+  for (const level of ["h2", "h3", "h4"] as const) {
+    const H = components[level] as ElementType;
+    const heading = renderToFragment(<H id="next-steps">Next steps</H>).querySelector(level);
+    assert.ok(heading, level);
+    assert.equal(heading.querySelector("button"), null, `${level} has no copy button`);
+    const links = [...heading.querySelectorAll("a")];
+    assert.equal(links.length, 1, `${level} has only the # link`);
+    assert.ok(links[0]?.hasAttribute("data-heading-anchor"));
+    assert.equal(links[0]?.getAttribute("href"), "#next-steps");
+  }
+});
+
+test("headingTextLinks makes the MDX map's heading text a link again", () => {
+  const H = getMDXComponents(undefined, { headingTextLinks: true }).h2 as ElementType;
+  const heading = renderToFragment(<H id="next-steps">Next steps</H>).querySelector("h2");
+  const text = heading?.querySelector("a:not([data-heading-anchor])");
+  assert.equal(text?.getAttribute("href"), "#next-steps");
+  assert.equal(text?.textContent, "Next steps");
+});

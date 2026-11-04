@@ -191,9 +191,13 @@ test(
     );
     const tocEntry = (doc, id) => doc.querySelector(`#nd-toc a[href="#${id}"]`);
     assert.equal(
-      users.querySelector('h2#next-steps > a[href="#next-steps"]')?.textContent,
+      users.querySelector("h2#next-steps")?.textContent,
       "Next steps",
       "the heading renders in the body",
+    );
+    assert.ok(
+      users.querySelector('h2#next-steps > a[data-heading-anchor][href="#next-steps"]'),
+      "the heading has its # section link",
     );
     assert.ok(
       tocEntry(users, "next-steps"),

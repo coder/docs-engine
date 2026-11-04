@@ -1,5 +1,5 @@
 // Keyboard, focus and pointer checks axe cannot make: button cursors, the skip
-// link's Tab order and focus hand-off, and the version switcher's outline
+// link's Tab order and focus hand-off, the heading # links, and the version switcher's outline
 // contrast in the mobile drawer. Runs in Chromium and Firefox, at desktop and phone widths.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,6 +67,98 @@ async function checkSkipLink(page, fail) {
   const next = await activeElement(page);
   if (!next.inArticle) fail(`the Tab after the skip link left the article for "${next.label}"`);
   if ((await articleTabindex(page)) !== null) fail("the article keeps its tabindex after blur");
+}
+
+const HEADING = "#nd-page h2[id]:has(> [data-heading-anchor])";
+
+// The last heading's # link: shown on focus and hover without moving the heading,
+// named after the heading, and scrolling smoothly unless motion is reduced.
+async function checkHeadingAnchor(page, fail) {
+  const heading = page.locator(HEADING).last();
+  if ((await page.locator(HEADING).count()) === 0) {
+    fail("no heading carries a # link");
+    return "no heading # link";
+  }
+  const anchor = heading.locator("[data-heading-anchor]");
+  const shown = () =>
+    anchor.evaluate(
+      (link) =>
+        new Promise((resolve) => {
+          const deadline = performance.now() + 2000;
+          const frame = () => {
+            const opacity = Number(getComputedStyle(link).opacity);
+            if (opacity === 1 || performance.now() > deadline) return resolve(opacity);
+            requestAnimationFrame(frame);
+          };
+          frame();
+        }),
+    );
+  const state = () =>
+    anchor.evaluate((link) => {
+      const box = link.parentElement.getBoundingClientRect();
+      return {
+        size: `${box.width}x${box.height}`,
+        name: link
+          .getAttribute("aria-labelledby")
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? "")
+          .join(" "),
+        text: link.parentElement.textContent,
+        links: link.parentElement.querySelectorAll("a").length,
+      };
+    });
+  const idle = await state();
+  if (idle.links !== 1)
+    fail(`the heading "${idle.text}" holds ${idle.links} links, not just its #`);
+  if (idle.name !== idle.text) fail(`the # link is named "${idle.name}", not "${idle.text}"`);
+
+  await anchor.focus();
+  const focusedOpacity = await shown();
+  if (focusedOpacity !== 1) fail(`the focused # link has opacity ${focusedOpacity}`);
+  await anchor.blur();
+  await heading.hover();
+  const hoveredOpacity = await shown();
+  const hovered = await state();
+  if (hoveredOpacity !== 1) fail(`the # link has opacity ${hoveredOpacity} on hover`);
+  if (hovered.size !== idle.size)
+    fail(`the heading resized on hover (${idle.size} to ${hovered.size})`);
+
+  const id = await heading.getAttribute("id");
+  const scrollAfterClick = async (motion) => {
+    await page.evaluate((value) => {
+      document.documentElement.setAttribute("data-motion", value);
+      history.replaceState(null, "", location.pathname);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }, motion);
+    await anchor.evaluate((link) => link.click());
+    const first = await page.evaluate(() => window.scrollY);
+    // Settled once the position holds for ten frames.
+    const last = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          let y = window.scrollY;
+          let still = 0;
+          const frame = () => {
+            if (window.scrollY !== y) [y, still] = [window.scrollY, 0];
+            else if (++still >= 10) return resolve(y);
+            requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        }),
+    );
+    return { first, last, hash: await page.evaluate(() => location.hash) };
+  };
+  const reduced = await scrollAfterClick("reduced");
+  if (reduced.first !== reduced.last)
+    fail(`with reduced motion the # link scrolled from ${reduced.first} instead of jumping`);
+  const full = await scrollAfterClick("full");
+  if (full.first >= full.last)
+    fail(`with full motion the # link jumped to ${full.last} instead of scrolling`);
+  for (const { hash } of [reduced, full]) {
+    if (hash !== `#${id}`) fail(`the # link left the address at "${hash}", not "#${id}"`);
+  }
+  await page.evaluate(() => document.documentElement.removeAttribute("data-motion"));
+  return `heading # link "${idle.text}"`;
 }
 
 async function checkDrawerSwitcher(page, fail) {
@@ -151,6 +243,9 @@ async function check({ browsers, base, pagePath, run }) {
     if (mobile) {
       await page.goto(base + pagePath, { waitUntil: "networkidle" });
       notes.push(await checkDrawerSwitcher(page, fail));
+    } else {
+      await page.goto(base + pagePath, { waitUntil: "networkidle" });
+      notes.push(await checkHeadingAnchor(page, fail));
     }
   } finally {
     await context.close();
