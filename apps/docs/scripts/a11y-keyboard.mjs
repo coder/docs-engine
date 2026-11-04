@@ -72,8 +72,8 @@ async function checkSkipLink(page, fail) {
 const HEADING = "#nd-page h2[id]:has(> [data-heading-anchor])";
 
 // The last heading's # link: shown on focus and hover without moving the heading,
-// named after the heading, and scrolling smoothly unless motion is reduced.
-async function checkHeadingAnchor(page, fail) {
+// titled and named after the heading; it and its TOC entry scroll smoothly unless motion is reduced.
+async function checkHeadingAnchor(page, browserName, fail) {
   const heading = page.locator(HEADING).last();
   if ((await page.locator(HEADING).count()) === 0) {
     fail("no heading carries a # link");
@@ -98,11 +98,7 @@ async function checkHeadingAnchor(page, fail) {
       const box = link.parentElement.getBoundingClientRect();
       return {
         size: `${box.width}x${box.height}`,
-        name: link
-          .getAttribute("aria-labelledby")
-          .split(/\s+/)
-          .map((id) => document.getElementById(id)?.textContent ?? "")
-          .join(" "),
+        title: link.title,
         text: link.parentElement.textContent,
         links: link.parentElement.querySelectorAll("a").length,
       };
@@ -110,7 +106,23 @@ async function checkHeadingAnchor(page, fail) {
   const idle = await state();
   if (idle.links !== 1)
     fail(`the heading "${idle.text}" holds ${idle.links} links, not just its #`);
-  if (idle.name !== idle.text) fail(`the # link is named "${idle.name}", not "${idle.text}"`);
+  if (idle.title !== idle.text) fail(`the # link's tooltip is "${idle.title}", not "${idle.text}"`);
+  const named = await heading.getByRole("link", { name: idle.text, exact: true }).count();
+  if (named !== 1) fail(`no # link is named "${idle.text}"`);
+  if (browserName === "chromium") {
+    // Playwright's own name computation misses a doubled heading name, so read Chromium's tree.
+    const cdp = await page.context().newCDPSession(page);
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    await cdp.detach();
+    const text = (node) => node.name?.value ?? "";
+    const headings = nodes.filter((node) => node.role?.value === "heading");
+    if (!headings.some((node) => text(node) === idle.text))
+      fail(`no heading is named exactly "${idle.text}"`);
+    for (const node of nodes) {
+      if (node.role?.value === "link" && text(node) === idle.text && node.description?.value)
+        fail(`a link named "${idle.text}" repeats it as its description`);
+    }
+  }
 
   await anchor.focus();
   const focusedOpacity = await shown();
@@ -124,13 +136,13 @@ async function checkHeadingAnchor(page, fail) {
     fail(`the heading resized on hover (${idle.size} to ${hovered.size})`);
 
   const id = await heading.getAttribute("id");
-  const scrollAfterClick = async (motion) => {
+  const scrollAfterClick = async (link, motion) => {
     await page.evaluate((value) => {
       document.documentElement.setAttribute("data-motion", value);
       history.replaceState(null, "", location.pathname);
       window.scrollTo({ top: 0, behavior: "instant" });
     }, motion);
-    await anchor.evaluate((link) => link.click());
+    await link.evaluate((element) => element.click());
     const first = await page.evaluate(() => window.scrollY);
     // Settled once the position holds for ten frames.
     const last = await page.evaluate(
@@ -148,17 +160,25 @@ async function checkHeadingAnchor(page, fail) {
     );
     return { first, last, hash: await page.evaluate(() => location.hash) };
   };
-  const reduced = await scrollAfterClick("reduced");
-  if (reduced.first !== reduced.last)
-    fail(`with reduced motion the # link scrolled from ${reduced.first} instead of jumping`);
-  const full = await scrollAfterClick("full");
-  if (full.first >= full.last)
-    fail(`with full motion the # link jumped to ${full.last} instead of scrolling`);
-  for (const { hash } of [reduced, full]) {
-    if (hash !== `#${id}`) fail(`the # link left the address at "${hash}", not "#${id}"`);
+  const tocEntry = page.locator(`#nd-toc a[href="#${id}"]`);
+  if ((await tocEntry.count()) !== 1) fail(`the On this page list has no entry for #${id}`);
+  for (const [what, link] of [
+    ["the # link", anchor],
+    ["the On this page entry", tocEntry],
+  ]) {
+    if ((await link.count()) !== 1) continue;
+    const reduced = await scrollAfterClick(link, "reduced");
+    if (reduced.first !== reduced.last)
+      fail(`with reduced motion ${what} scrolled from ${reduced.first} instead of jumping`);
+    const full = await scrollAfterClick(link, "full");
+    if (full.first >= full.last)
+      fail(`with full motion ${what} jumped to ${full.last} instead of scrolling`);
+    for (const { hash } of [reduced, full]) {
+      if (hash !== `#${id}`) fail(`${what} left the address at "${hash}", not "#${id}"`);
+    }
   }
   await page.evaluate(() => document.documentElement.removeAttribute("data-motion"));
-  return `heading # link "${idle.text}"`;
+  return `heading # link and TOC entry "${idle.text}"`;
 }
 
 async function checkDrawerSwitcher(page, fail) {
@@ -245,7 +265,7 @@ async function check({ browsers, base, pagePath, run }) {
       notes.push(await checkDrawerSwitcher(page, fail));
     } else {
       await page.goto(base + pagePath, { waitUntil: "networkidle" });
-      notes.push(await checkHeadingAnchor(page, fail));
+      notes.push(await checkHeadingAnchor(page, run.browser, fail));
     }
   } finally {
     await context.close();

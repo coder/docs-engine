@@ -432,11 +432,3 @@ test("the MDX map renders headings as plain text followed by a # section link", 
     assert.equal(links[0]?.getAttribute("href"), "#next-steps");
   }
 });
-
-test("headingTextLinks makes the MDX map's heading text a link again", () => {
-  const H = getMDXComponents(undefined, { headingTextLinks: true }).h2 as ElementType;
-  const heading = renderToFragment(<H id="next-steps">Next steps</H>).querySelector("h2");
-  const text = heading?.querySelector("a:not([data-heading-anchor])");
-  assert.equal(text?.getAttribute("href"), "#next-steps");
-  assert.equal(text?.textContent, "Next steps");
-});

@@ -1,7 +1,7 @@
 "use client";
 
-import { type ComponentPropsWithoutRef, type MouseEvent, useId } from "react";
-import { prefersReducedMotion } from "./motion-preference.js";
+import { type ComponentPropsWithoutRef, type ReactNode, isValidElement, useId } from "react";
+import { followSectionLink } from "./section-scroll.js";
 
 type Level = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
 
@@ -11,29 +11,23 @@ export type HeadingProps = ComponentPropsWithoutRef<"h1"> & {
   textLink?: boolean;
 };
 
-const isPlainClick = (event: MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-
-function scrollToSection(event: MouseEvent<HTMLAnchorElement>, id: string): void {
-  if (event.defaultPrevented || !isPlainClick(event) || prefersReducedMotion()) return;
-  const target = document.getElementById(id);
-  if (!target) return;
-  event.preventDefault();
-  const oldURL = window.location.href;
-  if (window.location.hash !== `#${id}`) {
-    window.history.pushState(null, "", `#${id}`);
-    // pushState fires no hashchange; listeners such as the TOC still need one.
-    window.dispatchEvent(
-      new HashChangeEvent("hashchange", { oldURL, newURL: window.location.href }),
-    );
-  }
-  target.scrollIntoView({ behavior: "smooth", block: "start" });
+/** The text a reader sees in rendered children, with whitespace collapsed. */
+export function plainText(node: ReactNode): string {
+  const walk = (child: ReactNode): string => {
+    if (typeof child === "string" || typeof child === "number") return String(child);
+    if (Array.isArray(child)) return child.map(walk).join("");
+    if (isValidElement<{ children?: ReactNode }>(child)) return walk(child.props.children);
+    return "";
+  };
+  return walk(node).replace(/\s+/g, " ").trim();
 }
 
 /**
  * A docs heading followed by a `#` link to its own section, shown on hover and
- * focus and named after the heading text. Replaces Fumadocs' `Heading`
- * (fumadocs-ui 16.15.14), whose icon beside the text copies the URL instead.
+ * focus. Its `title` is the heading text, which is both its tooltip and its
+ * accessible name; an `aria-label` as well would expose the same text again as
+ * its description. Replaces Fumadocs' `Heading` (fumadocs-ui 16.15.14), whose
+ * icon beside the text copies the URL instead.
  */
 export function Heading({ as: As, textLink = false, children, ...props }: HeadingProps) {
   const textId = useId();
@@ -43,21 +37,27 @@ export function Heading({ as: As, textLink = false, children, ...props }: Headin
     .filter(Boolean)
     .join(" ");
   return (
-    <As {...props} className={className}>
+    // Labelled by its text so the # link's name isn't added to the heading's.
+    <As {...props} aria-labelledby={props["aria-labelledby"] ?? textId} className={className}>
       {textLink ? (
-        <a id={textId} data-card="" href={`#${id}`}>
+        <a
+          id={textId}
+          data-card=""
+          href={`#${id}`}
+          onClick={(event) => followSectionLink(event, event.currentTarget)}
+        >
           {children}
         </a>
       ) : (
         <span id={textId}>{children}</span>
       )}
-      {/* oxlint-disable-next-line jsx-a11y/anchor-has-content -- named by aria-labelledby; the # is CSS content so it stays out of the heading text. */}
+      {/* oxlint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label -- the title names it; an aria-label would repeat it as the description. */}
       <a
         data-heading-anchor=""
         data-card=""
         href={`#${id}`}
-        aria-labelledby={textId}
-        onClick={(event) => scrollToSection(event, id)}
+        title={plainText(children)}
+        onClick={(event) => followSectionLink(event, event.currentTarget)}
       />
     </As>
   );

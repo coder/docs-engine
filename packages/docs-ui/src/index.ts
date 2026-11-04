@@ -32,6 +32,7 @@ export {
   onMotionPreferenceChange,
   prefersReducedMotion,
 } from "./motion-preference.js";
+export { followSectionLink, type SectionLinkClick } from "./section-scroll.js";
 export { ExternalLink } from "./external-link.js";
 export { ReleasesTable, type ReleasesTableProps } from "./releases-table.js";
 export { CoderMark } from "./coder-mark.js";

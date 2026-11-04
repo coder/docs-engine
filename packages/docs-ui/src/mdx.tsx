@@ -339,8 +339,6 @@ function createCodeBlock() {
 export interface MdxComponentOptions {
   /** Base path the site is served under (`""` for the root); refer to `prefixAssetPath`. */
   assetBasePath?: string;
-  /** Make each heading's text a link to its section too, besides its `#` link. */
-  headingTextLinks?: boolean;
 }
 
 // Set to true to make heading text link to its section again, as in Fumadocs.
@@ -356,6 +354,8 @@ function createHeadings(textLink: boolean): MDXComponents {
   );
 }
 
+const headings = createHeadings(HEADING_TEXT_LINKS);
+
 export function getMDXComponents(components?: MDXComponents, options: MdxComponentOptions = {}) {
   const assetBasePath = options.assetBasePath ?? "";
   // The docs page passes `a` as Fumadocs' relative-link resolver. Pull it out
@@ -366,7 +366,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
   return {
     ...defaultMdxComponents,
     ...stubComponents,
-    ...createHeadings(options.headingTextLinks ?? HEADING_TEXT_LINKS),
+    ...headings,
     Callout,
     Accordions,
     Accordion,

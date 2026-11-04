@@ -11,6 +11,7 @@ import { SidebarLandmarks } from "./sidebar-landmarks.js";
 import { SidebarScrollbar } from "./sidebar-scrollbar.js";
 import { SkipLinkFocus } from "./skip-link-focus.js";
 import { slimPageTree } from "./slim-tree.js";
+import { TocSmoothScroll } from "./toc-smooth-scroll.js";
 import type { DocsSource } from "./types.js";
 import { UserContentAnchors } from "./user-content-anchors.js";
 
@@ -150,6 +151,7 @@ export function DocsShell({
         {children}
       </DocsLayout>
       <UserContentAnchors />
+      <TocSmoothScroll />
       <SkipLinkFocus />
     </DocsProvider>
   );

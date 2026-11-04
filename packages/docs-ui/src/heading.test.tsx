@@ -31,7 +31,7 @@ function anchorOf(host: HTMLElement): HTMLAnchorElement {
 
 function accessibleName(element: Element): string | null {
   const labelledBy = element.getAttribute("aria-labelledby");
-  if (!labelledBy) return element.getAttribute("aria-label");
+  if (!labelledBy) return element.getAttribute("aria-label") ?? element.getAttribute("title");
   return labelledBy
     .split(/\s+/)
     .map((id) => document.getElementById(id)?.textContent ?? "")
@@ -67,6 +67,17 @@ test("the heading text is plain text and a # link follows it, named after the he
   assert.equal(anchor.getAttribute("href"), "#coder-workspaces");
   assert.equal(anchor.textContent, "");
   assert.equal(accessibleName(anchor), "Coder Workspaces");
+  assert.equal(anchor.title, "Coder Workspaces", "the tooltip is the heading text");
+  assert.equal(
+    anchor.hasAttribute("aria-label") || anchor.hasAttribute("aria-labelledby"),
+    false,
+    "the title alone names it, so the text isn't repeated as its description",
+  );
+  assert.equal(
+    accessibleName(heading),
+    "Coder Workspaces",
+    "the heading's name holds its text once",
+  );
   assert.equal(heading.lastElementChild, anchor);
 });
 

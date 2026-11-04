@@ -689,6 +689,13 @@ samp {
   content: "#";
 }
 
+/* Empty alt text keeps the # out of the link's name, so its title names it. */
+@supports (content: "#" / "") {
+  [data-heading-anchor]::before {
+    content: "#" / "";
+  }
+}
+
 .group\/heading:hover > [data-heading-anchor],
 [data-heading-anchor]:focus-visible {
   opacity: 1;
