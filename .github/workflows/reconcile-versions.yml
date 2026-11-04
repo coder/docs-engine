@@ -13,7 +13,7 @@
 # inside the same per-run cap. Tags are never republished for the engine;
 # republish-lines.yml with `tags: true` is the manual path for that.
 #
-# It reconciles the active site only: DOCS_PUBLISH_SITE, else `beta`, from
+# It reconciles the active site only: DOCS_PUBLISH_SITE, else `docs`, from
 # apps/docs/scripts/publish/sites.mjs. The `site` job resolves it, the
 # `reconcile` job binds that site's environment and reads its manifest, and
 # every dispatch names the site, so a variable flipped mid-run cannot send a
