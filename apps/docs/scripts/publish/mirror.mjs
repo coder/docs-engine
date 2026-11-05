@@ -39,6 +39,6 @@ if (process.argv[1]?.endsWith("mirror.mjs")) {
     { key: "versions.json" },
   );
   console.log(
-    `mirrored ${document.lines.length} lines and ${document.tags.length} tags to ${result.url}`,
+    `mirrored ${document.lines.length} lines and ${document.tags.length} tags to ${new URL(result.url).pathname}`,
   );
 }
