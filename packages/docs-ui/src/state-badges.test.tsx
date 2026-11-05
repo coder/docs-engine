@@ -18,6 +18,7 @@ test("the sidebar pills are plain spans, one per state, in one wrapper span, nev
       tone: el.getAttribute("data-tone"),
       variant: el.getAttribute("data-variant"),
       label: el.getAttribute("aria-label"),
+      title: el.getAttribute("title"),
       text: el.textContent,
     })),
     [
@@ -28,6 +29,7 @@ test("the sidebar pills are plain spans, one per state, in one wrapper span, nev
         tone: "purple",
         variant: "sidebar",
         label: "Premium",
+        title: null,
         text: "Premium",
       },
       {
@@ -37,7 +39,8 @@ test("the sidebar pills are plain spans, one per state, in one wrapper span, nev
         tone: "orange",
         variant: "sidebar",
         label: "Early Access",
-        text: "Early Access",
+        title: "Early Access",
+        text: "EA",
       },
     ],
   );
@@ -71,5 +74,6 @@ test("the alias spelling renders the same pill as the manifest spelling", () => 
     '[data-state="early_access"]',
   );
   assert.equal(pill?.dataset.tone, "orange");
-  assert.equal(pill?.textContent, "Early Access");
+  assert.equal(pill?.textContent, "EA");
+  assert.equal(pill?.getAttribute("aria-label"), "Early Access");
 });

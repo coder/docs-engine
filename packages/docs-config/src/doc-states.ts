@@ -11,13 +11,20 @@ export type DocStateLink = "feature-stages" | "licensing";
 
 export interface DocState {
   label: string;
+  /** Shown in the sidebar instead of `label`, where width is tight. */
+  shortLabel?: string;
   tone: DocStateTone;
   link?: DocStateLink;
 }
 
 const alpha: DocState = { label: "Alpha", tone: "orange", link: "feature-stages" };
 const experimental: DocState = { label: "Experimental", tone: "orange", link: "feature-stages" };
-const earlyAccess: DocState = { label: "Early Access", tone: "orange", link: "feature-stages" };
+const earlyAccess: DocState = {
+  label: "Early Access",
+  shortLabel: "EA",
+  tone: "orange",
+  link: "feature-stages",
+};
 const beta: DocState = { label: "Beta", tone: "sky", link: "feature-stages" };
 const deprecated: DocState = { label: "Deprecated", tone: "red" };
 const enterprise: DocState = { label: "Enterprise", tone: "teal", link: "licensing" };
