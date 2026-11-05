@@ -10,6 +10,7 @@ import {
   resolveRoute,
 } from "@coder/docs-manifest";
 import {
+  type ArchiveDeps,
   type Getter,
   isArchiveDeployment,
   isStoreKeyRefusal,
@@ -39,6 +40,8 @@ export interface ArchiveHandlerDeps {
   basePath?: string;
   /** Test seam: the store's headers timeout, `STORE_HEADERS_TIMEOUT_MS` by default. */
   headersTimeoutMs?: number;
+  /** Test seam: the wait between store read attempts. */
+  sleep?: ArchiveDeps["sleep"];
   /** Serves `/releases.json` under a base path; a plain 404 without it. */
   releases?: () => Promise<Response>;
   /** `redirects.json`, also applied to a miss under a version prefix. */
@@ -81,8 +84,13 @@ export function createArchiveHandler(
   const basePath = normalizeRouterBasePath(deps.basePath);
   const versions = createVersionsHandler(deps.getReader);
   const matchRedirect = redirectMatcher(docsRedirects(deps.redirects ?? [], basePath));
+  const archiveDepsFor = (): ArchiveDeps => ({
+    get: deps.get(),
+    headersTimeoutMs: deps.headersTimeoutMs,
+    sleep: deps.sleep,
+  });
   const versionRules = createVersionRules({
-    archive: () => ({ get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs }),
+    archive: archiveDepsFor,
     now: deps.now,
   });
   const now = deps.now ?? Date.now;
@@ -127,10 +135,7 @@ export function createArchiveHandler(
       );
       for (const deployment of candidates) {
         try {
-          const page = await serveNotFoundPage(deployment, basePath, request, {
-            get: deps.get(),
-            headersTimeoutMs: deps.headersTimeoutMs,
-          });
+          const page = await serveNotFoundPage(deployment, basePath, request, archiveDepsFor());
           if (page) return page;
         } catch (error) {
           if (!request.signal.aborted) {
@@ -162,7 +167,7 @@ export function createArchiveHandler(
     // treated as unpublished.
     if (!isArchiveDeployment(target.deployment)) return notFound();
 
-    const archiveDeps = { get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs };
+    const archiveDeps = archiveDepsFor();
     // A moved page redirects within its version, only to a page that version has.
     let probeFailed = false;
     const redirectIfPage = async (location: string, status: number): Promise<Response | null> => {

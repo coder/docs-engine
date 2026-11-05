@@ -1,10 +1,56 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseManifestItems, resolveRoute } from "@coder/docs-manifest";
-import { archiveKey, isArchiveDeployment, responseHeadersFor, serveArchive } from "./archive.js";
+import {
+  archiveKey,
+  isArchiveDeployment,
+  isStoreKeyRefusal,
+  isTransientStoreFailure,
+  responseHeadersFor,
+  serveArchive,
+  storeRetryDelayMs,
+} from "./archive.js";
 
 const deployment =
   "https://abc123.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+
+test("only a 403, a 429, or a 5xx from the store is transient; a key refusal is not", () => {
+  const failure = (status: string) => new Error(`Vercel Blob: Failed to fetch blob: ${status}`);
+  for (const status of ["403 Forbidden", "429 Too Many Requests", "500 Internal Server Error"]) {
+    assert.equal(isTransientStoreFailure(failure(status)), true, status);
+  }
+  for (const status of ["502", "503", "504"]) {
+    assert.equal(isTransientStoreFailure(failure(status)), true, status);
+  }
+  for (const status of ["400 Bad Request", "414 URI Too Long", "401 Unauthorized", "404"]) {
+    assert.equal(isTransientStoreFailure(failure(status)), false, status);
+  }
+  assert.equal(isStoreKeyRefusal(failure("414 URI Too Long")), true);
+  assert.equal(
+    isTransientStoreFailure(new Error("the store did not answer within 10000 ms")),
+    false,
+  );
+  assert.equal(isTransientStoreFailure("Failed to fetch blob: 503"), false);
+});
+
+test("the retry waits double from 100 ms and stay under 400 ms", () => {
+  assert.equal(
+    storeRetryDelayMs(1, () => 0),
+    100,
+  );
+  assert.equal(
+    storeRetryDelayMs(1, () => 0.999),
+    199,
+  );
+  assert.equal(
+    storeRetryDelayMs(2, () => 0),
+    200,
+  );
+  assert.equal(
+    storeRetryDelayMs(2, () => 0.999),
+    399,
+  );
+});
 
 test("archive deployments are recognised by host", () => {
   assert.equal(isArchiveDeployment(deployment), true);
