@@ -4,17 +4,9 @@
 // else the DOCS_PUBLISH_SITE repository variable, else DEFAULT_SITE.
 // Dependency-free so it runs straight from a sparse checkout, before `pnpm install`.
 
-export const DEFAULT_SITE = "beta";
+export const DEFAULT_SITE = "docs";
 
 export const SITES = Object.freeze({
-  beta: Object.freeze({
-    id: "beta",
-    basePath: "/beta-docs",
-    siteUrl: "https://coder.com/beta-docs",
-    routerUrl: "https://coder-docs-router.coderite.app/beta-docs",
-    environment: "docs-publish",
-    analytics: false,
-  }),
   docs: Object.freeze({
     id: "docs",
     basePath: "/docs",

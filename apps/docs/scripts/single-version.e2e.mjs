@@ -223,17 +223,15 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(files.includes("beta-docs/v0.1/admin/users.md"), "a child page's twin");
   // Each twin is published at its page's own URL with `.md` in place of the
   // trailing slash, and nothing under the staging directory the routes
-  // generate into. Every key must also stay inside the /beta-docs rewrite
-  // allowlist in vercel.json: the stitched deployment serves the same file
-  // set through that rewrite, so a key the archive accepts but the allowlist
-  // rejects would be reachable in one mode and not the other.
+  // generate into. Every key must also stay inside the path allowlist of
+  // coder.com's rewrite to the router, or it would be published but unreachable.
   assert.deepEqual(
     files.filter((f) => f.split("/").includes("llms.mdx")),
     [],
     "no staging directory is published",
   );
   for (const key of files.filter((f) => f.endsWith(".md"))) {
-    assert.match(key, /^[A-Za-z0-9@._/-]*$/, `${key} matches the /beta-docs rewrite allowlist`);
+    assert.match(key, /^[A-Za-z0-9@._/-]*$/, `${key} matches the rewrite allowlist`);
   }
   assert.ok(files.includes("beta-docs/v0.1/llms.txt"), "llms.txt under the version prefix");
   assert.ok(
