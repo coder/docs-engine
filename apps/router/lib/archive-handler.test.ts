@@ -6,9 +6,11 @@ import {
   createManifestReader,
   lineKey,
   parseManifestItems,
+  tagKey,
 } from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
 import type { ArchiveDeps, Getter } from "./archive.js";
+import { notFoundResponse } from "./pages.js";
 
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
 const PREFIX = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
@@ -601,11 +603,11 @@ function linesOf(fn: { mock: { calls: { arguments: unknown[] }[] } }): string[] 
   return fn.mock.calls.map((call) => call.arguments.map(String).join(" "));
 }
 
-test("a read the store fails with 403 is retried and served, logging the retry and no failure", async () => {
+test("a read the store fails with 429 is retried and served, logging the retry and no failure", async () => {
   const error = mock.method(console, "error", () => {});
   const warn = mock.method(console, "warn", () => {});
   try {
-    const getter = flakyGet(["403 Forbidden"]);
+    const getter = flakyGet(["429 Too Many Requests"]);
     const { sleep, waits } = recordingSleep();
     const { handler } = handlerWith(getter, { sleep });
     const response = await handler(new Request("https://docs.example/@2.36/admin/"));
@@ -615,7 +617,7 @@ test("a read the store fails with 403 is retried and served, logging the retry a
     assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY]);
     assert.equal(waits.length, 1);
     assert.deepEqual(linesOf(warn), [
-      `docs-router: archive read retry (status 403, attempt 1 of 3, key ${ADMIN_KEY})`,
+      `docs-router: archive read retry (status 429, attempt 1 of 3, key ${ADMIN_KEY})`,
     ]);
     assert.equal(error.mock.callCount(), 0);
   } finally {
@@ -649,7 +651,6 @@ test("a read the store fails with 500 twice is served on the third attempt, afte
 
 test("a store that keeps failing transiently is given up on after two retries, with the same 503", async () => {
   for (const status of [
-    "403 Forbidden",
     "429 Too Many Requests",
     "500 Internal Server Error",
     "502 Bad Gateway",
@@ -681,7 +682,12 @@ test("a key refusal, another 4xx, or a miss is never retried", async () => {
   const error = mock.method(console, "error", () => {});
   const warn = mock.method(console, "warn", () => {});
   try {
-    for (const status of ["400 Bad Request", "414 URI Too Long", "401 Unauthorized"]) {
+    for (const status of [
+      "400 Bad Request",
+      "414 URI Too Long",
+      "401 Unauthorized",
+      "403 Forbidden",
+    ]) {
       const getter = refusingGet(status, () => true);
       const { handler } = handlerWith(getter);
       const response = await handler(new Request("https://docs.example/@2.36/admin/"));
@@ -705,7 +711,7 @@ test("a read failed after the client disconnected is not retried or logged", asy
   const warn = mock.method(console, "warn", () => {});
   try {
     const client = new AbortController();
-    const getter = flakyGet(["403 Forbidden"], () => client.abort());
+    const getter = flakyGet(["503 Service Unavailable"], () => client.abort());
     const { handler } = handlerWith(getter);
     const response = await handler(
       new Request("https://docs.example/@2.36/admin/", { signal: client.signal }),
@@ -725,7 +731,7 @@ test("a client that disconnects during the wait ends it at once, with no further
   const warn = mock.method(console, "warn", () => {});
   try {
     const client = new AbortController();
-    const getter = flakyGet(["403 Forbidden"]);
+    const getter = flakyGet(["503 Service Unavailable"]);
     // The production wait, which must end when the request's signal aborts.
     const { handler } = handlerWith(getter, { sleep: undefined });
     const started = Date.now();
@@ -934,5 +940,139 @@ test("a version a cold reader dropped as malformed gets a not-found page that is
     assert.equal(mainline.headers.get("cache-control"), SHORT_LIVED);
   } finally {
     error.mock.restore();
+  }
+});
+
+const STORE_ORIGIN = "https://abc123.private.blob.vercel-storage.com";
+const scannedManifest = parseManifestItems({
+  ...items,
+  [lineKey("2.38")]: {
+    id: "2.38",
+    label: "v2.38",
+    ref: "release/2.38",
+    sha: "b".repeat(40),
+    deployment: `${STORE_ORIGIN}/versions/2.38/${"b".repeat(40)}`,
+    publishedAt: "2026-09-04T10:17:00Z",
+  },
+  [tagKey("2.38.1")]: {
+    id: "2.38.1",
+    line: "2.38",
+    ref: "v2.38.1",
+    sha: "c".repeat(40),
+    deployment: `${STORE_ORIGIN}/versions/2.38.1/${"c".repeat(40)}`,
+    publishedAt: "2026-09-04T10:18:00Z",
+  },
+});
+const scannedReader: ManifestReader = {
+  read: async () => ({ manifest: scannedManifest, fetchedAt: Date.now() }),
+};
+
+test("a path no archive object can have is the plain 404, cached like one, without a store read", async () => {
+  const plain = notFoundResponse();
+  const plainBody = await plain.text();
+  for (const path of [
+    "/.env",
+    "/.env.production",
+    "/.aws/credentials",
+    "/.git/config",
+    "/admin/.git/HEAD",
+    "/.well-known/security.txt",
+    "/..../..../..../proc/self/environ",
+    "/wp-login.php",
+    "/wp-admin/setup-config.php",
+    "/backup.sql",
+    "/config.PHP",
+    "/app.env",
+    "/@2.36/.env",
+    "/@2.36/admin/x.php",
+    "/v2.38/.env",
+    "/v2.38/admin/.aws/credentials",
+    "/@v2.38.1/x.php",
+    "/@v2.38.1/dump.sql",
+  ]) {
+    for (const method of ["GET", "HEAD"]) {
+      const { handler, calls } = handlerWith(fakeGet(store), { reader: scannedReader });
+      const response = await handler(new Request(`https://docs.example${path}`, { method }));
+      assert.equal(response.status, 404, `${method} ${path}`);
+      assert.deepEqual(calls, [], `${method} ${path}`);
+      for (const name of [
+        "content-type",
+        "cache-control",
+        "cdn-cache-control",
+        "content-security-policy",
+        "x-content-type-options",
+      ]) {
+        assert.equal(response.headers.get(name), plain.headers.get(name), `${path} ${name}`);
+      }
+      assert.equal(response.headers.get("cache-control"), SHORT_LIVED, path);
+      if (method === "GET") assert.equal(await response.text(), plainBody, path);
+    }
+  }
+});
+
+test("a path no archive object can have logs nothing", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  const log = mock.method(console, "log", () => {});
+  try {
+    const { handler } = handlerWith();
+    await handler(new Request("https://docs.example/.env"));
+    await handler(new Request("https://docs.example/@2.36/wp-login.php"));
+    assert.equal(error.mock.callCount() + warn.mock.callCount() + log.mock.callCount(), 0);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+    log.mock.restore();
+  }
+});
+
+test("pages and every kind of file an export holds are still read from the store", async () => {
+  const object = (body: string, contentType: string): Stored => ({
+    body,
+    contentType,
+    etag: '"x"',
+  });
+  const files: Record<string, Stored> = {
+    ...store,
+    [`${MAINLINE_PREFIX}/admin/index.html`]: object("<html>admin</html>", "text/html"),
+    [`${MAINLINE_PREFIX}/admin/__next._tree.txt`]: object("tree", "text/plain"),
+    [`${MAINLINE_PREFIX}/admin/users.md`]: object("# Users", "text/markdown"),
+    [`${MAINLINE_PREFIX}/api/search`]: object("[]", "application/json"),
+    [`${MAINLINE_PREFIX}/sitemap.xml`]: object("<urlset/>", "application/xml"),
+    [`${MAINLINE_PREFIX}/favicon-dark.svg`]: object("<svg/>", "image/svg+xml"),
+    [`${MAINLINE_PREFIX}/favicon-light.png`]: object("png", "image/png"),
+    [`${MAINLINE_PREFIX}/_next/static/media/geist.woff2`]: object("font", "font/woff2"),
+    [`${MAINLINE_PREFIX}/images/stun2.1.png`]: object("png", "image/png"),
+    [`${PREFIX}/@2.36/favicon.ico`]: object("ico", "image/x-icon"),
+  };
+  for (const [path, key] of [
+    ["/admin", `${MAINLINE_PREFIX}/admin/index.html`],
+    ["/admin/__next._tree.txt", `${MAINLINE_PREFIX}/admin/__next._tree.txt`],
+    ["/admin/users.md", `${MAINLINE_PREFIX}/admin/users.md`],
+    ["/api/search", `${MAINLINE_PREFIX}/api/search`],
+    ["/sitemap.xml", `${MAINLINE_PREFIX}/sitemap.xml`],
+    ["/favicon-dark.svg", `${MAINLINE_PREFIX}/favicon-dark.svg`],
+    ["/favicon-light.png", `${MAINLINE_PREFIX}/favicon-light.png`],
+    ["/_next/static/media/geist.woff2", `${MAINLINE_PREFIX}/_next/static/media/geist.woff2`],
+    ["/images/stun2.1.png", `${MAINLINE_PREFIX}/images/stun2.1.png`],
+    ["/@2.36/admin/", `${PREFIX}/@2.36/admin/index.html`],
+    ["/@2.36/images/upper.SVG", `${PREFIX}/@2.36/images/upper.SVG`],
+    ["/@2.36/_next/static/chunks/a.js", `${PREFIX}/@2.36/_next/static/chunks/a.js`],
+    ["/@2.36/favicon.ico", `${PREFIX}/@2.36/favicon.ico`],
+  ]) {
+    const { handler, calls } = handlerWith(fakeGet(files));
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 200, path);
+    assert.deepEqual(calls, [key], path);
+  }
+});
+
+test("a miss with a shape the archive can hold still gets the version's own not-found page", async () => {
+  for (const path of ["/@2.36/images/missing.png", "/@2.36/no-such-page"]) {
+    const { handler, calls } = handlerWith();
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+    assert.equal(await response.text(), "<html>2.36 not found</html>", path);
+    assert.ok(calls.includes(`${PREFIX}/_not-found/index.html`), path);
   }
 });

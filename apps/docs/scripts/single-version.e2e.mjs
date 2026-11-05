@@ -297,7 +297,7 @@ async function assertRoundTrip(out, { id, root }) {
   // application/octet-stream video. Corpus media ships under the version
   // prefix, like the image assertions above. More generally,
   // nothing the layout produces may fall through to octet-stream; a new file
-  // kind needs a type in archive-layout-helpers.mjs before it can ship.
+  // kind needs a type in @coder/docs-manifest/content-types before it can ship.
   assert.equal(
     index.files.find((f) => f.path === "beta-docs/v0.1/images/demo.mp4")?.contentType,
     "video/mp4",
