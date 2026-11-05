@@ -31,6 +31,7 @@ import {
 } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
+import { remarkLikeC4View } from "./mdx-plugins/remark-likec4-view.js";
 import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
 import { remarkSafeHeadingIds } from "./mdx-plugins/remark-safe-heading-ids.js";
 
@@ -194,6 +195,8 @@ export function createCoderMdxOptions({
       // inside them.
       [remarkConditionalContent, { context: renderContext, linkPrefix }],
       [remarkReleasesTable, { schedule: releaseSchedule, refreshUrl: releaseScheduleUrl }],
+      // `<div data-likec4-view>` markers into `LikeC4View`, keeping the fallback.
+      remarkLikeC4View,
       // Before anything rewrites a heading, so each keeps its classic id.
       remarkClassicHeadingIds,
       remarkGithubCallouts,

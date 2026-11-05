@@ -23,6 +23,7 @@ import {
   githubBlobSourceLink,
   redactRepoUrl,
 } from "./sync-helpers.mjs";
+import { buildLikeC4Bundle } from "./likec4.mjs";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -96,3 +97,12 @@ await cp(path.join(themeAssets, "favicons"), path.join(appDir, "public"), { recu
 await cp(path.join(themeAssets, "brand"), path.join(appDir, "public", "brand"), {
   recursive: true,
 });
+
+// Interactive diagrams: the LikeC4 web component bundle for docs/diagrams/*.c4.
+const likec4Models = await buildLikeC4Bundle({
+  docsRoot: process.env.DOCS_ROOT,
+  publicDir: path.join(appDir, "public"),
+});
+console.log(
+  `[sync] likec4: ${likec4Models ? `${likec4Models} model file(s) compiled` : "no diagrams"}`,
+);

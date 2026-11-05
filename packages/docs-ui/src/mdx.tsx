@@ -19,6 +19,7 @@ import { Experimental, Premium, Var } from "./docs-context.js";
 import { ExternalLink } from "./external-link.js";
 import { LocalVideoPlayer } from "./local-video.js";
 import { OSTab } from "./os-tab.js";
+import { LikeC4ViewPlayer } from "./likec4-view.js";
 import { ReleasesTable } from "./releases-table.js";
 import { ScrollTable } from "./scroll-table.js";
 import { Tab, Tabs } from "./tabs.js";
@@ -335,6 +336,24 @@ function createCodeBlock() {
   };
 }
 
+/**
+ * `<LikeC4View viewId>`, emitted by docs-transforms' remark-likec4-view for a
+ * `<div data-likec4-view>` marker. Loads the bundle the sync generates at
+ * `/likec4/likec4-views.js` (under the site's base path); the marker's
+ * fallback content renders until it loads or when the corpus has no model.
+ */
+function createLikeC4View(assetBasePath: string) {
+  const src = prefixAssetPath("/likec4/likec4-views.js", assetBasePath) as string;
+  return function LikeC4View({ viewId, children }: { viewId?: string; children?: ReactNode }) {
+    if (typeof viewId !== "string") return <>{children}</>;
+    return (
+      <LikeC4ViewPlayer viewId={viewId} src={src}>
+        {children}
+      </LikeC4ViewPlayer>
+    );
+  };
+}
+
 export interface MdxComponentOptions {
   /** Base path the site is served under (`""` for the root); refer to `prefixAssetPath`. */
   assetBasePath?: string;
@@ -363,6 +382,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
     ExperimentalNote,
     Var,
     ReleasesTable,
+    LikeC4View: createLikeC4View(assetBasePath),
     table: ScrollTable,
     pre: createCodeBlock(),
     img: createLocalImg(assetBasePath),

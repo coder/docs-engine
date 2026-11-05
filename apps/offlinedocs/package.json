@@ -44,6 +44,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "jsdom": "25.0.1",
+    "likec4": "1.60.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4",
     "typescript": "catalog:",
