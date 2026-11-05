@@ -32,6 +32,7 @@ import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
 import { versionedRedirectPath } from "./versioned-redirects";
 import { createVersionRules } from "./version-rules";
 import { createVersionsHandler } from "./versions-handler";
+import type { StoreFailureKind, StoreFailureReporter } from "./store-failure-report";
 
 export interface ArchiveHandlerDeps {
   getReader: () => ManifestReader;
@@ -49,6 +50,8 @@ export interface ArchiveHandlerDeps {
   redirects?: readonly DocsRedirect[];
   /** Test seam: the clock the version redirects cache expires entries by. */
   now?: () => number;
+  /** Reports an archive or not-found page read failure; nothing is reported without it. */
+  reportStoreFailure?: StoreFailureReporter;
 }
 
 /** A path's shape for a log line, without the path itself. */
@@ -95,6 +98,13 @@ export function createArchiveHandler(
     now: deps.now,
   });
   const now = deps.now ?? Date.now;
+  const reportStoreFailure = (kind: StoreFailureKind, error: unknown): void => {
+    try {
+      deps.reportStoreFailure?.(kind, error);
+    } catch {
+      // Reporting must never change the response.
+    }
+  };
   let keyRefusalLoggedAt = Number.NEGATIVE_INFINITY;
   return async (request) => {
     // The archive only ever answers reads; refuse anything else before the
@@ -141,6 +151,7 @@ export function createArchiveHandler(
         } catch (error) {
           if (!request.signal.aborted) {
             console.error("docs-router: not-found page read failed", error);
+            reportStoreFailure("not-found-page-read", error);
           }
         }
       }
@@ -283,7 +294,10 @@ export function createArchiveHandler(
       // gets, but log it distinctly so an operator is not sent chasing the
       // versions store for what is actually a Blob problem. A client that
       // disconnected cancelled the read itself; that is not a store failure.
-      if (!request.signal.aborted) console.error("docs-router: archive read failed", error);
+      if (!request.signal.aborted) {
+        console.error("docs-router: archive read failed", error);
+        reportStoreFailure("archive-read", error);
+      }
       return unavailableResponse();
     }
   };

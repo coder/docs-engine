@@ -11,6 +11,12 @@ import {
 import { createArchiveHandler } from "./archive-handler.js";
 import type { ArchiveDeps, Getter } from "./archive.js";
 import { notFoundResponse } from "./pages.js";
+import {
+  type StoreFailureEvent,
+  type StoreFailureKind,
+  type StoreFailureReporter,
+  createStoreFailureReporter,
+} from "./store-failure-report.js";
 
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
 const PREFIX = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
@@ -116,6 +122,7 @@ function handlerWith(
     headersTimeoutMs?: number;
     now?: () => number;
     sleep?: ArchiveDeps["sleep"];
+    reportStoreFailure?: StoreFailureReporter;
   } = {},
 ) {
   const handler = createArchiveHandler({
@@ -124,6 +131,7 @@ function handlerWith(
     basePath: overrides.basePath,
     headersTimeoutMs: overrides.headersTimeoutMs,
     now: overrides.now,
+    reportStoreFailure: overrides.reportStoreFailure,
     sleep: "sleep" in overrides ? overrides.sleep : async () => {},
   });
   return { handler, calls: getter.calls };
@@ -1075,4 +1083,174 @@ test("a miss with a shape the archive can hold still gets the version's own not-
     assert.equal(await response.text(), "<html>2.36 not found</html>", path);
     assert.ok(calls.includes(`${PREFIX}/_not-found/index.html`), path);
   }
+});
+
+function recordingReporter() {
+  const reports: { kind: StoreFailureKind; error: unknown }[] = [];
+  const report: StoreFailureReporter = (kind, error) => {
+    reports.push({ kind, error });
+  };
+  return { report, reports };
+}
+
+async function quietly<T>(run: () => Promise<T>): Promise<T> {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    return await run();
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+}
+
+test("a failed archive read is reported as an archive-read failure, and still logged", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    const { report, reports } = recordingReporter();
+    const { handler } = handlerWith(
+      refusingGet("403 Forbidden", () => true),
+      {
+        reportStoreFailure: report,
+      },
+    );
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    assert.deepEqual(
+      reports.map(({ kind }) => kind),
+      ["archive-read"],
+    );
+    assert.match(linesOf(error)[0] ?? "", /^docs-router: archive read failed /);
+  } finally {
+    error.mock.restore();
+  }
+});
+
+test("a failed not-found page read is reported as a not-found-page-read failure", async () => {
+  const { report, reports } = recordingReporter();
+  const { handler } = handlerWith(
+    refusingGet("403 Forbidden", (key) => key.endsWith("/_not-found/index.html")),
+    { reportStoreFailure: report },
+  );
+  const response = await quietly(() => handler(new Request("https://docs.example/@2.36/nope/")));
+  assert.equal(response.status, 404);
+  assert.ok(reports.length > 0);
+  assert.ok(reports.every(({ kind }) => kind === "not-found-page-read"));
+});
+
+test("a miss, a key refusal and a disconnected client are not reported", async () => {
+  const { report, reports } = recordingReporter();
+  await quietly(async () => {
+    await handlerWith(fakeGet(store), { reportStoreFailure: report }).handler(
+      new Request("https://docs.example/@2.36/nowhere/"),
+    );
+    await handlerWith(
+      refusingGet("414 URI Too Long", () => true),
+      {
+        reportStoreFailure: report,
+      },
+    ).handler(new Request("https://docs.example/@2.36/admin/"));
+    const aborted = new AbortController();
+    aborted.abort();
+    await handlerWith(
+      refusingGet("403 Forbidden", () => true),
+      {
+        reportStoreFailure: report,
+      },
+    ).handler(new Request("https://docs.example/@2.36/admin/", { signal: aborted.signal }));
+  });
+  assert.deepEqual(reports, []);
+});
+
+test("a reporter that throws never changes the 503 or the not-found page", async () => {
+  const throwing: StoreFailureReporter = () => {
+    throw new Error("reporting broke");
+  };
+  const failing = () => refusingGet("403 Forbidden", () => true);
+  const baseline = await quietly(() =>
+    handlerWith(failing()).handler(new Request("https://docs.example/@2.36/admin/")),
+  );
+  const reported = await quietly(() =>
+    handlerWith(failing(), { reportStoreFailure: throwing }).handler(
+      new Request("https://docs.example/@2.36/admin/"),
+    ),
+  );
+  assert.equal(reported.status, 503);
+  assert.deepEqual([...reported.headers], [...baseline.headers]);
+  assert.equal(await reported.text(), await baseline.text());
+
+  const notFound = await quietly(() =>
+    handlerWith(
+      refusingGet("403 Forbidden", (key) => key.endsWith("/_not-found/index.html")),
+      { reportStoreFailure: throwing },
+    ).handler(new Request("https://docs.example/@2.36/nope/")),
+  );
+  assert.equal(notFound.status, 404);
+});
+
+test("a Sentry capture that throws never changes the 503", async () => {
+  const report = createStoreFailureReporter({
+    enabled: true,
+    capture: () => {
+      throw new Error("sdk broke");
+    },
+    flush: async () => true,
+    after: () => {},
+  });
+  const response = await quietly(() =>
+    handlerWith(
+      refusingGet("403 Forbidden", () => true),
+      { reportStoreFailure: report },
+    ).handler(new Request("https://docs.example/@2.36/admin/")),
+  );
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(await response.text(), "Documentation is temporarily unavailable.");
+});
+
+test("a report from a hostile request carries none of its path, key or query", async () => {
+  const captured: StoreFailureEvent[] = [];
+  const report = createStoreFailureReporter({
+    enabled: true,
+    capture: (_message, event) => {
+      captured.push(event);
+    },
+    flush: async () => true,
+    after: () => {},
+  });
+  const leaky: Getter = async (pathname) => {
+    throw new TypeError(`fetch failed: https://abc123.private.blob.vercel-storage.com/${pathname}`);
+  };
+  await quietly(() =>
+    handlerWith({ get: leaky, calls: [] }, { reportStoreFailure: report }).handler(
+      new Request("https://docs.example/@2.36/%3Cscript%3Eevil%3C%2Fscript%3E?token=secret"),
+    ),
+  );
+  assert.equal(captured.length, 1);
+  const sent = JSON.stringify(captured);
+  for (const fragment of ["script", "evil", "token", "secret", PREFIX, "blob.vercel-storage"]) {
+    assert.ok(!sent.includes(fragment), fragment);
+  }
+});
+
+test("a store that never answers is reported with the timeout status", async () => {
+  const captured: StoreFailureEvent[] = [];
+  const report = createStoreFailureReporter({
+    enabled: true,
+    capture: (_message, event) => {
+      captured.push(event);
+    },
+    flush: async () => true,
+    after: () => {},
+  });
+  const hanging: Getter = () => new Promise(() => {});
+  const response = await quietly(() =>
+    handlerWith(
+      { get: hanging, calls: [] },
+      { headersTimeoutMs: 20, reportStoreFailure: report },
+    ).handler(new Request("https://docs.example/@2.36/admin/")),
+  );
+  assert.equal(response.status, 503);
+  assert.equal(captured[0]?.tags["store.status"], "timeout");
+  assert.equal(captured[0]?.tags["failure.kind"], "archive-read");
 });

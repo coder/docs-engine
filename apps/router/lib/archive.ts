@@ -52,8 +52,16 @@ const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
 // `@vercel/blob`'s MAXIMUM_PATHNAME_LENGTH, which it does not export: no stored key is longer.
 const MAX_KEY_LENGTH = 950;
 
+/** A store read the router gave up on after `STORE_HEADERS_TIMEOUT_MS`. */
+export class StoreTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`the store did not answer within ${timeoutMs} ms`);
+    this.name = "StoreTimeoutError";
+  }
+}
+
 /** The HTTP status of a failed store read; the SDK carries it only in the message. */
-function storeStatusOf(error: unknown): number | null {
+export function storeStatusOf(error: unknown): number | null {
   const match =
     error instanceof Error ? /Failed to fetch blob: (\d{3})\b/.exec(error.message) : null;
   return match === null ? null : Number(match[1]);
@@ -138,7 +146,7 @@ async function readObject(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      const error = new Error(`the store did not answer within ${timeoutMs} ms`);
+      const error = new StoreTimeoutError(timeoutMs);
       headersTimeout.abort(error);
       reject(error);
     }, timeoutMs);
