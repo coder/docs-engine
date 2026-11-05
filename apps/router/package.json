@@ -20,6 +20,7 @@
   "dependencies": {
     "@coder/docs-config": "workspace:*",
     "@coder/docs-manifest": "workspace:*",
+    "@sentry/nextjs": "11.9.0",
     "@vercel/blob": "catalog:",
     "@vercel/global-config": "catalog:",
     "next": "catalog:",
