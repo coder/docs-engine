@@ -8,7 +8,7 @@ import {
   parseManifestItems,
 } from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
-import type { Getter } from "./archive.js";
+import type { ArchiveDeps, Getter } from "./archive.js";
 
 const DEPLOYMENT = "https://coder-docs-versions-abc123-codercom.vercel.app";
 const PREFIX = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
@@ -113,6 +113,7 @@ function handlerWith(
     basePath?: string;
     headersTimeoutMs?: number;
     now?: () => number;
+    sleep?: ArchiveDeps["sleep"];
   } = {},
 ) {
   const handler = createArchiveHandler({
@@ -121,6 +122,7 @@ function handlerWith(
     basePath: overrides.basePath,
     headersTimeoutMs: overrides.headersTimeoutMs,
     now: overrides.now,
+    sleep: "sleep" in overrides ? overrides.sleep : async () => {},
   });
   return { handler, calls: getter.calls };
 }
@@ -549,6 +551,7 @@ test("a store 400 or 414 on an ordinary key is a 503 that is never cached, logge
 
 test("any other 4xx from the store is a 503 that is never cached, not a miss", async () => {
   const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
   try {
     for (const status of [
       "401 Unauthorized",
@@ -566,6 +569,204 @@ test("any other 4xx from the store is a 503 that is never cached, not a miss", a
     }
   } finally {
     error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+const ADMIN_KEY = `${PREFIX}/@2.36/admin/index.html`;
+
+/** The fixture store, failing the first `failures.length` reads of any key with those statuses in turn. */
+function flakyGet(failures: string[], onRead?: (attempt: number) => void) {
+  const inner: Getter = fakeGet(store).get;
+  const calls: string[] = [];
+  const get: Getter = async (pathname, options) => {
+    calls.push(pathname);
+    onRead?.(calls.length);
+    const status = failures[calls.length - 1];
+    if (status) throw new Error(`Vercel Blob: Failed to fetch blob: ${status}`);
+    return inner(pathname, options);
+  };
+  return { get, calls };
+}
+
+function recordingSleep() {
+  const waits: number[] = [];
+  const sleep = async (ms: number) => {
+    waits.push(ms);
+  };
+  return { sleep, waits };
+}
+
+function linesOf(fn: { mock: { calls: { arguments: unknown[] }[] } }): string[] {
+  return fn.mock.calls.map((call) => call.arguments.map(String).join(" "));
+}
+
+test("a read the store fails with 403 is retried and served, logging the retry and no failure", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const getter = flakyGet(["403 Forbidden"]);
+    const { sleep, waits } = recordingSleep();
+    const { handler } = handlerWith(getter, { sleep });
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), SHORT_LIVED);
+    assert.equal(await response.text(), page.body);
+    assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY]);
+    assert.equal(waits.length, 1);
+    assert.deepEqual(linesOf(warn), [
+      `docs-router: archive read retry (status 403, attempt 1 of 3, key ${ADMIN_KEY})`,
+    ]);
+    assert.equal(error.mock.callCount(), 0);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+test("a read the store fails with 500 twice is served on the third attempt, after short jittered waits", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const getter = flakyGet(["500 Internal Server Error", "500 Internal Server Error"]);
+    const { sleep, waits } = recordingSleep();
+    const { handler } = handlerWith(getter, { sleep });
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), page.body);
+    assert.equal(getter.calls.length, 3);
+    const [first = 0, second = 0] = waits;
+    assert.equal(waits.length, 2);
+    assert.ok(first >= 100 && first < 200, `first wait ${first}`);
+    assert.ok(second >= 200 && second < 400, `second wait ${second}`);
+    assert.match(linesOf(warn)[1] ?? "", /status 500, attempt 2 of 3/);
+    assert.equal(error.mock.callCount(), 0);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+test("a store that keeps failing transiently is given up on after two retries, with the same 503", async () => {
+  for (const status of [
+    "403 Forbidden",
+    "429 Too Many Requests",
+    "500 Internal Server Error",
+    "502 Bad Gateway",
+    "503 Service Unavailable",
+    "504 Gateway Timeout",
+  ]) {
+    const error = mock.method(console, "error", () => {});
+    const warn = mock.method(console, "warn", () => {});
+    try {
+      const getter = flakyGet([status, status, status, status]);
+      const { handler } = handlerWith(getter);
+      const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+      assert.equal(response.status, 503, status);
+      assert.equal(response.headers.get("cache-control"), "no-store", status);
+      assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY, ADMIN_KEY], status);
+      assert.equal(warn.mock.callCount(), 2, status);
+      assert.equal(error.mock.callCount(), 1, status);
+      const failure = linesOf(error)[0] ?? "";
+      assert.match(failure, /^docs-router: archive read failed /, status);
+      assert.ok(failure.includes(`Failed to fetch blob: ${status}`), status);
+    } finally {
+      error.mock.restore();
+      warn.mock.restore();
+    }
+  }
+});
+
+test("a key refusal, another 4xx, or a miss is never retried", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    for (const status of ["400 Bad Request", "414 URI Too Long", "401 Unauthorized"]) {
+      const getter = refusingGet(status, () => true);
+      const { handler } = handlerWith(getter);
+      const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+      assert.equal(response.status, 503, status);
+      assert.deepEqual(getter.calls, [ADMIN_KEY], status);
+    }
+    const missing = fakeGet(store);
+    const { handler } = handlerWith(missing);
+    const response = await handler(new Request("https://docs.example/@2.36/nowhere/"));
+    assert.equal(response.status, 404);
+    assert.equal(new Set(missing.calls).size, missing.calls.length);
+    assert.equal(warn.mock.callCount(), 0);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+test("a read failed after the client disconnected is not retried or logged", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const client = new AbortController();
+    const getter = flakyGet(["403 Forbidden"], () => client.abort());
+    const { handler } = handlerWith(getter);
+    const response = await handler(
+      new Request("https://docs.example/@2.36/admin/", { signal: client.signal }),
+    );
+    assert.equal(response.status, 503);
+    assert.deepEqual(getter.calls, [ADMIN_KEY]);
+    assert.equal(warn.mock.callCount(), 0);
+    assert.equal(error.mock.callCount(), 0);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+test("a client that disconnects during the wait ends it at once, with no further read", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const client = new AbortController();
+    const getter = flakyGet(["403 Forbidden"]);
+    // The production wait, which must end when the request's signal aborts.
+    const { handler } = handlerWith(getter, { sleep: undefined });
+    const started = Date.now();
+    const pending = handler(
+      new Request("https://docs.example/@2.36/admin/", { signal: client.signal }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    client.abort();
+    const response = await pending;
+    assert.equal(response.status, 503);
+    assert.ok(Date.now() - started < 100, "the wait ended when the client left");
+    assert.deepEqual(getter.calls, [ADMIN_KEY]);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.equal(error.mock.callCount(), 0);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+test("retries never stretch a read past the headers timeout", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const getter = flakyGet(["503 Service Unavailable", "503 Service Unavailable"]);
+    const never = (_ms: number, signal: AbortSignal) =>
+      new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+    const { handler } = handlerWith(getter, { headersTimeoutMs: 20, sleep: never });
+    const started = Date.now();
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    assert.ok(Date.now() - started < 1_000, "answered at the timeout, not after it");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(getter.calls, [ADMIN_KEY], "no attempt starts after the timeout");
+    assert.deepEqual(
+      linesOf(error).map((line) => line.includes("the store did not answer within 20 ms")),
+      [true],
+    );
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
   }
 });
 

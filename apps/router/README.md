@@ -137,7 +137,10 @@ While the router's own `DOCS_ANALYTICS` is `1`, a page's `Content-Security-Polic
 An empty `ETag` from the store is omitted rather than echoed.
 Both the archive's not-found page and the plain 404 carry the same short-lived cache rule as a page, so a probe for a version that is not published is answered from the edge too; a version published after that is visible within the minute the manifest cache already imposes.
 The 503 is never cached.
-A store read that has not answered with its status and headers within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; the limit never applies to the body, so a large object such as the search index streams for as long as it takes.
+A store read that fails with 403, 429, 500, 502, 503, or 504 is asked again up to twice, after a jittered wait of 100 to 200 ms and then 200 to 400 ms, because the store answers these in short bursts for reads that succeed moments later, with any credential.
+Each retry logs `docs-router: archive read retry` with the status, the attempt, and the key; a read that still fails logs `docs-router: archive read failed` and gets the 503.
+A key refusal (400 or 414), a miss, any other status, and a read whose client has disconnected are never retried.
+A store read that has not answered with its status and headers within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; the limit spans every attempt and the waits between them, and never applies to the body, so a large object such as the search index streams for as long as it takes.
 A client that disconnects cancels the store read, body included, and is not logged as a store failure.
 Reads go through the Blob store's own CDN cache (the SDK's default, rather than `useCache: false`, which would fetch from origin storage on every miss at the router's edge): the publisher uploads every archive object with a one-year TTL, since a key under `versions/<id>/<sha>/` never changes content, and the one in-place rewrite (an emergency tag republish) is covered by the store's overwrite propagation, which Vercel documents at up to 60 seconds regardless of the object's TTL.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
