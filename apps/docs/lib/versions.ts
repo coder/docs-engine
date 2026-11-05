@@ -11,11 +11,11 @@ import { scopeVersionsForEnv } from "../scripts/version-scope.mjs";
 // that checkout's remote-tracking branches, so tags work against both a local
 // clone and the GitHub URL (and pin the preview to an exact release).
 const real: DocVersion[] = [
-  { id: "2.38", label: "v2.38", ref: "v2.38.0", channel: "mainline", latest: true },
-  { id: "2.37", label: "v2.37", ref: "v2.37.4", channel: "stable" },
-  { id: "2.36", label: "v2.36", ref: "v2.36.7", channel: "security" },
-  { id: "2.34", label: "v2.34", ref: "v2.34.12", channel: "esr" },
-  { id: "2.29", label: "v2.29", ref: "v2.29.19", channel: "esr" },
+  { id: "2.39", label: "v2.39", ref: "v2.39.0", channel: "mainline", latest: true },
+  { id: "2.38", label: "v2.38", ref: "v2.38.6", channel: "stable" },
+  { id: "2.37", label: "v2.37", ref: "v2.37.10", channel: "security" },
+  { id: "2.34", label: "v2.34", ref: "v2.34.17", channel: "esr" },
+  { id: "2.29", label: "v2.29", ref: "v2.29.26", channel: "esr" },
   { id: "main", label: "main", ref: "main", channel: "development" },
 ];
 

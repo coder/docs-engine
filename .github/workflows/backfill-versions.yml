@@ -4,7 +4,7 @@
 # GitHub caps a matrix at 256 jobs; run the tags in two chunks, split by
 # minor-version parity (Y % 2 of vX.Y.Z) rather than list position, so a tag
 # cut between the two dispatches never shifts which chunk any tag belongs to.
-# The site is the `site` input, else DOCS_PUBLISH_SITE, else `beta`
+# The site is the `site` input, else DOCS_PUBLISH_SITE, else `docs`
 # (apps/docs/scripts/publish/sites.mjs).
 #
 # Runner choice: this workflow only dispatches publish-version runs, which do
@@ -37,7 +37,7 @@ on:
         # Three, not more: the archive Blob store caps concurrent requests per store, and each publish already uploads sixteen at a time.
         default: 3
       site:
-        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or docs
         type: string
         default: ""
 

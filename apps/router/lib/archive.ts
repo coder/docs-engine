@@ -4,6 +4,7 @@ import {
   type ObjectPath,
   type RouteTarget,
   VERSION_REDIRECTS_KEY,
+  couldBeArchiveObject,
   hasUnsafePathSegment,
   objectPath,
   readBlobTextWithLimit,
@@ -29,26 +30,102 @@ export function archiveGet(): Getter {
  */
 export const STORE_HEADERS_TIMEOUT_MS = 10_000;
 
+/** How many times a read the store failed transiently is asked again, after the first attempt. */
+export const STORE_READ_RETRIES = 2;
+// The first retry waits 100 to 200 ms, the second 200 to 400 ms.
+const STORE_RETRY_BASE_MS = 100;
+
 type GetOptions = Parameters<Getter>[1];
-export type ArchiveDeps = { get: Getter; headersTimeoutMs?: number };
+export type ArchiveDeps = {
+  get: Getter;
+  headersTimeoutMs?: number;
+  /** Test seam: the wait between attempts, which must end early when `signal` aborts. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** Test seam: a number in [0, 1) that spreads the wait, `Math.random` by default. */
+  jitter?: () => number;
+};
 
 // The statuses the store answers for a key it cannot take; still failures, since a broken token gets a 400 too.
 const KEY_REFUSAL_STATUSES = new Set([400, 414]);
+// The store answers these in short bursts for reads that succeed moments later; a 403 comes back on every retry.
+const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
 // `@vercel/blob`'s MAXIMUM_PATHNAME_LENGTH, which it does not export: no stored key is longer.
 const MAX_KEY_LENGTH = 950;
 
-/** Whether the store refused the requested key itself; the SDK carries the status only in the message. */
-export function isStoreKeyRefusal(error: unknown): boolean {
+/** The HTTP status of a failed store read; the SDK carries it only in the message. */
+function storeStatusOf(error: unknown): number | null {
   const match =
     error instanceof Error ? /Failed to fetch blob: (\d{3})\b/.exec(error.message) : null;
-  return match !== null && KEY_REFUSAL_STATUSES.has(Number(match[1]));
+  return match === null ? null : Number(match[1]);
+}
+
+/** Whether the store refused the requested key itself. */
+export function isStoreKeyRefusal(error: unknown): boolean {
+  const status = storeStatusOf(error);
+  return status !== null && KEY_REFUSAL_STATUSES.has(status);
+}
+
+/** Whether a failed store read is worth asking again. */
+export function isTransientStoreFailure(error: unknown): boolean {
+  const status = storeStatusOf(error);
+  return status !== null && TRANSIENT_STATUSES.has(status);
+}
+
+/** The wait before retry `attempt` (1 for the first): doubling from the base, in the upper half of each step. */
+export function storeRetryDelayMs(attempt: number, jitter: () => number): number {
+  const ceiling = STORE_RETRY_BASE_MS * 2 ** attempt;
+  return Math.floor(ceiling / 2 + jitter() * (ceiling / 2));
+}
+
+function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done);
+  });
 }
 
 /**
- * `get`, cancelled when the client disconnects (for the whole read, body
- * included) or when the store has not answered within the headers timeout.
- * The race means a getter that ignores its signal still cannot hold the
- * request open past the timeout.
+ * `get`, asked again up to `STORE_READ_RETRIES` times when the store fails
+ * with a transient status (see `isTransientStoreFailure`). A miss, any other
+ * error, and a read whose signal has aborted are never retried, and the last
+ * error is rethrown as is, so the caller logs the store's own message.
+ */
+async function getWithRetries(
+  key: string,
+  options: GetOptions,
+  signal: AbortSignal,
+  deps: ArchiveDeps,
+): ReturnType<Getter> {
+  const sleep = deps.sleep ?? sleepUnlessAborted;
+  const jitter = deps.jitter ?? Math.random;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await deps.get(key, { ...options, abortSignal: signal });
+    } catch (error) {
+      if (attempt > STORE_READ_RETRIES || signal.aborted || !isTransientStoreFailure(error)) {
+        throw error;
+      }
+      console.warn(
+        `docs-router: archive read retry (status ${storeStatusOf(error)}, attempt ${attempt} of ${STORE_READ_RETRIES + 1}, key ${key})`,
+      );
+      await sleep(storeRetryDelayMs(attempt, jitter), signal);
+      if (signal.aborted) throw signal.reason;
+    }
+  }
+}
+
+/**
+ * `get` with its retries, cancelled when the client disconnects (for the
+ * whole read, body included) or when the store has not answered within the
+ * headers timeout. The timeout spans every attempt and the waits between
+ * them, so a retry never holds a request longer than one read could. The race
+ * means a getter that ignores its signal still cannot hold the request open
+ * past the timeout.
  */
 async function readObject(
   key: string,
@@ -68,10 +145,7 @@ async function readObject(
   });
   try {
     return await Promise.race([
-      deps.get(key, {
-        ...options,
-        abortSignal: AbortSignal.any([request.signal, headersTimeout.signal]),
-      }),
+      getWithRetries(key, options, AbortSignal.any([request.signal, headersTimeout.signal]), deps),
       timedOut,
     ]);
   } finally {
@@ -305,7 +379,7 @@ export async function serveArchive(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
   }
-  if (hasUnsafePathSegment(target.path)) return null;
+  if (hasUnsafePathSegment(target.path) || !couldBeArchiveObject(target.path)) return null;
 
   const mapped = archiveKey(target);
   const prefix = prefixFor(target);

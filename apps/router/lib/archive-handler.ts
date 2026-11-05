@@ -1,6 +1,7 @@
 import {
   type ManifestReader,
   classicVersionRedirect,
+  couldBeArchiveObject,
   hasUnsafePathSegment,
   resolveVersionRedirect,
   versionSegment,
@@ -10,6 +11,7 @@ import {
   resolveRoute,
 } from "@coder/docs-manifest";
 import {
+  type ArchiveDeps,
   type Getter,
   isArchiveDeployment,
   isStoreKeyRefusal,
@@ -39,6 +41,8 @@ export interface ArchiveHandlerDeps {
   basePath?: string;
   /** Test seam: the store's headers timeout, `STORE_HEADERS_TIMEOUT_MS` by default. */
   headersTimeoutMs?: number;
+  /** Test seam: the wait between store read attempts. */
+  sleep?: ArchiveDeps["sleep"];
   /** Serves `/releases.json` under a base path; a plain 404 without it. */
   releases?: () => Promise<Response>;
   /** `redirects.json`, also applied to a miss under a version prefix. */
@@ -81,8 +85,13 @@ export function createArchiveHandler(
   const basePath = normalizeRouterBasePath(deps.basePath);
   const versions = createVersionsHandler(deps.getReader);
   const matchRedirect = redirectMatcher(docsRedirects(deps.redirects ?? [], basePath));
+  const archiveDepsFor = (): ArchiveDeps => ({
+    get: deps.get(),
+    headersTimeoutMs: deps.headersTimeoutMs,
+    sleep: deps.sleep,
+  });
   const versionRules = createVersionRules({
-    archive: () => ({ get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs }),
+    archive: archiveDepsFor,
     now: deps.now,
   });
   const now = deps.now ?? Date.now;
@@ -127,10 +136,7 @@ export function createArchiveHandler(
       );
       for (const deployment of candidates) {
         try {
-          const page = await serveNotFoundPage(deployment, basePath, request, {
-            get: deps.get(),
-            headersTimeoutMs: deps.headersTimeoutMs,
-          });
+          const page = await serveNotFoundPage(deployment, basePath, request, archiveDepsFor());
           if (page) return page;
         } catch (error) {
           if (!request.signal.aborted) {
@@ -161,8 +167,10 @@ export function createArchiveHandler(
     // a Vercel deployment; the router fetches from no such origin, so it is
     // treated as unpublished.
     if (!isArchiveDeployment(target.deployment)) return notFound();
+    // A path no archive object can have (a scanner's `.env` or `.php`) never reaches the store.
+    const archivable = couldBeArchiveObject(target.path);
 
-    const archiveDeps = { get: deps.get(), headersTimeoutMs: deps.headersTimeoutMs };
+    const archiveDeps = archiveDepsFor();
     // A moved page redirects within its version, only to a page that version has.
     let probeFailed = false;
     const redirectIfPage = async (location: string, status: number): Promise<Response | null> => {
@@ -201,6 +209,13 @@ export function createArchiveHandler(
       if (rest.includes("//") || hasUnsafePathSegment(rest)) return null;
       const root = prefixed ? `${basePath}/${versionSegment(target.versionId)}` : basePath;
 
+      const versioned = async (): Promise<Response | null> => {
+        if (!prefixed) return null;
+        const redirect = versionedRedirectPath(matchRedirect, basePath, target.versionId, rest);
+        return redirect ? redirectIfPage(redirect.location, redirect.status) : null;
+      };
+      if (!archivable) return versioned();
+
       const dotted = dottedSlugPath(rest);
       const slugged = dotted === null ? null : await redirectIfPage(`${root}${dotted}`, 308);
       if (slugged) return slugged;
@@ -237,16 +252,17 @@ export function createArchiveHandler(
         if (ownRedirect) return ownRedirect;
       }
 
-      if (!prefixed) return null;
-      const redirect = versionedRedirectPath(matchRedirect, basePath, target.versionId, rest);
-      return redirect ? redirectIfPage(redirect.location, redirect.status) : null;
+      return versioned();
     };
 
     try {
       const served = await serveArchive(target, request, archiveDeps);
       // A miss, or a path with an unsafe segment, is answered with the
       // not-found page of the version the path named.
-      const response = served ?? (await movedPage()) ?? (await notFound(target.deployment));
+      const response =
+        served ??
+        (await movedPage()) ??
+        (archivable ? await notFound(target.deployment) : notFoundResponse());
       // A store blip must not pin a not-found page at the edge for a page that redirects.
       if (probeFailed) setCacheRule(response.headers, "no-store");
       return response;
