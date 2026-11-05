@@ -92,9 +92,7 @@ jobs:
           pnpm turbo run build --filter=@coder/docs-manifest
       - id: list
         env:
-          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG }}
           WITH_TAGS: ${{ inputs.tags }}
         run: |
           set -euo pipefail

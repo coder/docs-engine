@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile as readFileFromDisk } from "node:fs/promises";
 import { BANNER_KEY, parseBannerItem, parseManifestItems } from "./items.js";
+import { readManifestItemsWithConnection } from "./read-connection.js";
 import { assembleVersionsDocument } from "./versions-document.js";
 import {
   type GlobalConfigTarget,
@@ -22,6 +23,7 @@ export interface CliDeps {
   now: () => Date;
   writeItems?: (target: GlobalConfigTarget, writes: ManifestWrite[]) => Promise<void>;
   readItems?: (target: GlobalConfigTarget) => Promise<Record<string, unknown>>;
+  readItemsWithConnection?: (connection: string) => Promise<Record<string, unknown>>;
   createStore?: (
     target: Omit<GlobalConfigTarget, "configId"> & { slug: string },
   ) => Promise<{ id: string; slug: string }>;
@@ -124,8 +126,10 @@ export async function runCli(command: CliCommand, deps: CliDeps): Promise<string
       return `wrote ${writes.length} item${writes.length === 1 ? "" : "s"} in one request`;
     }
     case "show": {
-      const target = targetFrom(deps.env);
-      const items = await (deps.readItems ?? readManifestItems)(target);
+      const connection = deps.env.DOCS_VERSIONS_GLOBAL_CONFIG;
+      const items = connection
+        ? await (deps.readItemsWithConnection ?? readManifestItemsWithConnection)(connection)
+        : await (deps.readItems ?? readManifestItems)(targetFrom(deps.env));
       const manifest = parseManifestItems(items);
       return JSON.stringify(
         { items, versions: assembleVersionsDocument(manifest, deps.now()) },
