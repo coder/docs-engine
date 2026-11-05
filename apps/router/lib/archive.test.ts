@@ -14,15 +14,21 @@ import {
 const deployment =
   "https://abc123.private.blob.vercel-storage.com/versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
 
-test("only a 403, a 429, or a 5xx from the store is transient; a key refusal is not", () => {
+test("only a 429 or a 5xx from the store is transient; a 403 or a key refusal is not", () => {
   const failure = (status: string) => new Error(`Vercel Blob: Failed to fetch blob: ${status}`);
-  for (const status of ["403 Forbidden", "429 Too Many Requests", "500 Internal Server Error"]) {
+  for (const status of ["429 Too Many Requests", "500 Internal Server Error"]) {
     assert.equal(isTransientStoreFailure(failure(status)), true, status);
   }
   for (const status of ["502", "503", "504"]) {
     assert.equal(isTransientStoreFailure(failure(status)), true, status);
   }
-  for (const status of ["400 Bad Request", "414 URI Too Long", "401 Unauthorized", "404"]) {
+  for (const status of [
+    "400 Bad Request",
+    "403 Forbidden",
+    "414 URI Too Long",
+    "401 Unauthorized",
+    "404",
+  ]) {
     assert.equal(isTransientStoreFailure(failure(status)), false, status);
   }
   assert.equal(isStoreKeyRefusal(failure("414 URI Too Long")), true);

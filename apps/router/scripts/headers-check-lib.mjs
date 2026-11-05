@@ -1,6 +1,5 @@
 // Helpers for headers-check.mjs; nothing here touches the network.
-import { objectPath } from "@coder/docs-manifest";
-import { contentTypeFor } from "../../docs/scripts/archive-layout-helpers.mjs";
+import { contentTypeFor, objectPath } from "@coder/docs-manifest";
 import { responseHeadersFor } from "../lib/archive.js";
 
 /**

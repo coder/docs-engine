@@ -4,6 +4,7 @@ import {
   type ObjectPath,
   type RouteTarget,
   VERSION_REDIRECTS_KEY,
+  couldBeArchiveObject,
   hasUnsafePathSegment,
   objectPath,
   readBlobTextWithLimit,
@@ -46,8 +47,8 @@ export type ArchiveDeps = {
 
 // The statuses the store answers for a key it cannot take; still failures, since a broken token gets a 400 too.
 const KEY_REFUSAL_STATUSES = new Set([400, 414]);
-// The store answers these in short bursts for reads that succeed moments later, whatever the credential.
-const TRANSIENT_STATUSES = new Set([403, 429, 500, 502, 503, 504]);
+// The store answers these in short bursts for reads that succeed moments later; a 403 comes back on every retry.
+const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
 // `@vercel/blob`'s MAXIMUM_PATHNAME_LENGTH, which it does not export: no stored key is longer.
 const MAX_KEY_LENGTH = 950;
 
@@ -378,7 +379,7 @@ export async function serveArchive(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
   }
-  if (hasUnsafePathSegment(target.path)) return null;
+  if (hasUnsafePathSegment(target.path) || !couldBeArchiveObject(target.path)) return null;
 
   const mapped = archiveKey(target);
   const prefix = prefixFor(target);
