@@ -197,6 +197,7 @@ A failed refresh keeps serving the last good copy and is not retried for a minut
 
 Export these once, in the shell every command below runs in.
 `create`, `write`, and `show` all read `VERCEL_TOKEN` and `VERCEL_TEAM_ID`; `write` and `show` also read `DOCS_VERSIONS_GLOBAL_CONFIG_ID`; `validate` reads none of them.
+When `DOCS_VERSIONS_GLOBAL_CONFIG` holds the store's connection string, `show` reads with its read token instead and needs none of the other three.
 
 ```sh
 export VERCEL_TOKEN=...

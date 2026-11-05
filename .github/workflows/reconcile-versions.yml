@@ -96,22 +96,18 @@ jobs:
         id: config
         env:
           GH_TOKEN: ${{ github.token }}
-          HAS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN != '' }}
-          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          HAS_READ_CONNECTION: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG != '' }}
           ENVIRONMENT: ${{ needs.site.outputs.environment }}
         run: |
           set -euo pipefail
-          # Each of these is read by the manifest CLI two steps down, which
+          # The manifest CLI two steps down reads this secret; it
           # reports a missing value on stderr and exits non-zero; the inline
           # node consumer of its stdout then fails first, on empty input, and
           # the run's only visible error is "Unexpected end of JSON input".
           # Name the actual gap instead, with the runbook section that fills it.
           where='apps/docs/README.md, "GitHub environments"'
           missing=0
-          [[ "$HAS_WRITE_TOKEN" == "true" ]] || { echo "secrets.DOCS_VERSIONS_WRITE_TOKEN is empty in the $ENVIRONMENT environment ($where)" >&2; missing=1; }
-          [[ -n "$VERCEL_TEAM_ID" ]] || { echo "secrets.VERCEL_TEAM_ID is empty in the $ENVIRONMENT environment ($where)" >&2; missing=1; }
-          [[ -n "$DOCS_VERSIONS_GLOBAL_CONFIG_ID" ]] || { echo "secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID is empty in the $ENVIRONMENT environment ($where)" >&2; missing=1; }
+          [[ "$HAS_READ_CONNECTION" == "true" ]] || { echo "secrets.DOCS_VERSIONS_GLOBAL_CONFIG is empty in the $ENVIRONMENT environment ($where)" >&2; missing=1; }
           [[ "$missing" == 0 ]] || exit 1
           # The tracking issue's label. `gh issue create --label` fails on a
           # label that does not exist, so make sure it does before any step
@@ -140,9 +136,7 @@ jobs:
       - name: Compute content ids for lines and main whose commit moved
         id: contentids
         env:
-          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG }}
         run: |
           set -euo pipefail
           # Every manifest line/dev whose recorded sha differs from GitHub's
@@ -228,9 +222,7 @@ jobs:
         id: drift
         working-directory: apps/docs
         env:
-          DOCS_VERSIONS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG }}
           # The publisher records github.workflow_sha as each version's
           # engine commit, so engine drift must be measured against the same
           # value. They coincide for the scheduled run on the default branch,
