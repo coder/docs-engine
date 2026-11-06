@@ -26,10 +26,8 @@
 #            pnpm-lock.yaml pins.
 #
 # The `docs-preview` environment holds the secret VERCEL_TOKEN and the
-# variables VERCEL_ORG_ID and VERCEL_PROJECT_ID (coder-docs). DOCS_ENGINE_READ_TOKEN, if
-# used, must be an ordinary repository secret: `build` has no `environment:`
-# and could not read an environment-scoped one. VERCEL_TOKEN must stay scoped
-# to the environment.
+# variables VERCEL_ORG_ID and VERCEL_PROJECT_ID (coder-docs).
+# VERCEL_TOKEN must stay scoped to the environment.
 #
 # Run by hand (workflow_dispatch) from any docs-engine branch to preview that
 # engine against a coder/coder commit; `github.workflow_sha` is the commit of
@@ -141,10 +139,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          # docs-engine is private. A caller in another repository supplies a
-          # read token as a repository secret; a run inside docs-engine itself
-          # can use the job token.
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -249,7 +244,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm

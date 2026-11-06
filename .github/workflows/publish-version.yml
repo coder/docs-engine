@@ -66,10 +66,6 @@
 #
 # Deployment preconditions (Task 9's runbook owns these; noted here so
 # neither is lost before then):
-#   - DOCS_ENGINE_READ_TOKEN, if set, must be an ordinary repository
-#     secret, not one scoped to a site's environment: `build` has no
-#     `environment:` and could not read an environment-scoped secret (see
-#     its engine-checkout step below).
 #   - The base path, site URL and analytics flag come from the site table
 #     through `check`'s outputs, never from a variable, so `build` (which
 #     has no environment) and `publish` (which binds one) cannot disagree.
@@ -176,7 +172,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
           sparse-checkout: apps/docs/scripts/publish
           sparse-checkout-cone-mode: true
@@ -286,10 +282,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          # docs-engine is private; DOCS_ENGINE_READ_TOKEN is an ordinary
-          # repository secret (not scoped to a site's environment),
-          # since this job must never hold the site's write tokens.
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -481,7 +474,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm
