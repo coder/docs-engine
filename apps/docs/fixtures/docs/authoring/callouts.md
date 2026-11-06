@@ -17,3 +17,6 @@ Inline code can be highlighted with a language marker, as in `coder list --outpu
 
 > [!CAUTION]
 > A caution about `rm -rf ~/.config/coderv2 # careful{:sh}`.
+
+> [!NOTE]
+> A note dense with inline code that wraps over several lines: set `CODER_ACCESS_URL`, `CODER_WILDCARD_ACCESS_URL`, `CODER_PG_CONNECTION_URL` and `CODER_TLS_ENABLE`, then run `coder server --http-address 0.0.0.0:3000` and `coder login https://coder.example.com`, and check `coder whoami --output json` before `coder templates push`.
