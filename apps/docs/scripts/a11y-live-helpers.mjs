@@ -7,7 +7,7 @@ export const liveTags = ({ aaa }) => [
   ...(aaa ? [AAA_TAG] : []),
   ...BEST_PRACTICE_TAGS,
 ];
-export const DEFAULT_LIVE_BASE = "https://coder.com/beta-docs";
+export const DEFAULT_LIVE_BASE = "https://coder.com/docs";
 
 export function parseLiveArgs(argv, env = {}) {
   const options = {

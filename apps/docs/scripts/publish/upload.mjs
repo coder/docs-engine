@@ -7,12 +7,12 @@ import {
   DEV_KEY,
   MAX_VERSION_REDIRECTS_BYTES,
   VERSION_REDIRECTS_KEY,
+  contentTypeFor,
   lineKey,
   readBlobTextWithLimit,
   tagKey,
 } from "@coder/docs-manifest";
 import { copy, get, put } from "@vercel/blob";
-import { contentTypeFor } from "../archive-layout-helpers.mjs";
 import { logBlobRetry, withBlobRetry } from "./blob-retry.mjs";
 import { describeForLog, isSafeArtifactPath, readPublishIndex } from "./publish-index.mjs";
 

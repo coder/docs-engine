@@ -407,3 +407,23 @@ test("a chain is temporary when any of its rules is", () => {
     status: 307,
   });
 });
+
+test("a static rule still redirects a path no archive object can have, probing only its destination", async () => {
+  const install = `${prefix("2.38")}/beta-docs/@2.38/install/index.html`;
+  const calls: string[] = [];
+  const get = storeGetter({ ...pages, [install]: "2.38 install" }, calls);
+  const { response } = await fetchPath("/v2.38/install.sh", { get, redirects: realRules });
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get("location"), "/beta-docs/v2.38/install");
+  assert.deepEqual(calls, [install]);
+});
+
+test("a static rule that carries an impossible path along never reaches the store", async () => {
+  const calls: string[] = [];
+  const get = storeGetter(pages, calls);
+  for (const path of ["/v2.38/coder-oss/wp-login.php", "/v2.38/coder-oss/.env"]) {
+    const { response } = await fetchPath(path, { get, redirects: realRules });
+    assert.equal(response.status, 404, path);
+  }
+  assert.deepEqual(calls, []);
+});

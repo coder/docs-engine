@@ -5,6 +5,7 @@ import { CANONICAL_LAYOUT } from "./version-segment.js";
 import { MAINLINE_KEY, lineKey, parseManifestItems, tagKey } from "./items.js";
 import {
   classicVersionRedirect,
+  couldBeArchiveObject,
   normalizeRouterBasePath,
   objectPath,
   namesDegradedVersion,
@@ -499,5 +500,57 @@ test("namesDegradedVersion is true only for a path under a version whose item wa
   }
   for (const path of ["/@2.37/admin/", "/admin/", "/@2.30/", "/"]) {
     assert.equal(namesDegradedVersion(path, degraded), false, path);
+  }
+});
+
+test("couldBeArchiveObject refuses a dot-led segment anywhere and an extension the archive never holds", () => {
+  for (const path of [
+    "/docs/.env",
+    "/docs/.env.production",
+    "/docs/.aws/credentials",
+    "/docs/.git/config",
+    "/docs/.well-known/security.txt",
+    "/docs/..../..../proc/self/environ",
+    "/docs/v2.38/.env",
+    "/docs/admin/.DS_Store",
+    "/docs/wp-login.php",
+    "/docs/@v2.38.1/x.php",
+    "/docs/backup.sql",
+    "/docs/config.PHP",
+    "/docs/site.tar.gz",
+    "/docs/install.sh",
+  ]) {
+    assert.equal(couldBeArchiveObject(path), false, path);
+  }
+});
+
+test("couldBeArchiveObject admits pages and every kind of file an export holds", () => {
+  for (const path of [
+    "/docs",
+    "/docs/",
+    "/docs/admin",
+    "/docs/admin/",
+    "/docs/v2.38",
+    "/docs/@v2.38.1/",
+    "/docs/install/releases/esr-2.24-2.29-upgrade",
+    "/docs/install/upgrade-2.24",
+    "/docs/admin/users.md",
+    "/docs/llms.txt",
+    "/docs/admin/__next._tree.txt",
+    "/docs/admin/__next.$oc$slug.__PAGE__.txt",
+    "/docs/_next/static/chunks/app.js",
+    "/docs/_next/static/css/app.css",
+    "/docs/_next/static/media/geist.woff2",
+    "/docs/_next/static/semantic-search/vectors.0123.i8",
+    "/docs/api/search",
+    "/docs/api/search-semantic/index.json",
+    "/docs/sitemap.xml",
+    "/docs/favicon-dark.svg",
+    "/docs/v2.38/favicon.ico",
+    "/docs/images/logo.PNG",
+    "/docs/images/demo.mp4",
+    "/docs/index.html",
+  ]) {
+    assert.equal(couldBeArchiveObject(path), true, path);
   }
 });

@@ -9,7 +9,7 @@
 //   node --import tsx scripts/url-parity.mjs --out out
 //     Checks a built export. Lines come from lib/versions.ts; the corpus is
 //     DOCS_REPO, or the fixture repo the sync generated.
-//   node --import tsx scripts/url-parity.mjs --live https://coder.com/beta-docs --repo ../coder
+//   node --import tsx scripts/url-parity.mjs --live https://coder.com/docs --repo ../coder
 //     Checks a deployed site. Lines come from its versions.json (the mainline
 //     and every supported line), refs are read from the coder/coder clone, and
 //     the version prefixes the classic site accepts (v2.36, @v2.36.6, ...)

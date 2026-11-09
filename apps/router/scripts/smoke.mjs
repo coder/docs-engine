@@ -2,7 +2,7 @@
 // Smoke-test a deployed router: /versions.json, the root, one versioned path,
 // the v/@v version URL forms, beta's old @<id> forms, an unknown version, and
 // a missing page (both the docs site's not-found page). Usage:
-//   ROUTER_URL=https://coder-docs-router-....vercel.app \
+//   ROUTER_URL=https://coder-docs-....vercel.app \
 //   ROUTER_BYPASS_SECRET=... [ROUTER_OLD_FORMS=served|retired] \
 //   node apps/router/scripts/smoke.mjs
 // ROUTER_BYPASS_SECRET is the router project's own Protection Bypass secret,
