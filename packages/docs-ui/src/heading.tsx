@@ -1,6 +1,11 @@
 "use client";
 
-import { type ComponentPropsWithoutRef, type ReactNode, isValidElement, useId } from "react";
+import {
+  type ComponentPropsWithoutRef,
+  type MouseEvent,
+  type ReactNode,
+  isValidElement,
+} from "react";
 import { followSectionLink } from "./section-scroll.js";
 
 type Level = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
@@ -23,42 +28,37 @@ export function plainText(node: ReactNode): string {
 }
 
 /**
- * A docs heading followed by a `#` link to its own section, shown on hover and
- * focus. Its `title` is the heading text, which is both its tooltip and its
- * accessible name; an `aria-label` as well would expose the same text again as
- * its description. Replaces Fumadocs' `Heading` (fumadocs-ui 16.15.14), whose
- * icon beside the text copies the URL instead.
+ * A docs heading with a `#` link to its own section beside it, shown on hover and
+ * focus. The link sits outside the heading, so its name, visually hidden text,
+ * isn't added to the heading's. Replaces Fumadocs' `Heading` (fumadocs-ui
+ * 16.15.14), whose icon beside the text copies the URL instead.
  */
 export function Heading({ as: As, textLink = false, children, ...props }: HeadingProps) {
-  const textId = useId();
   const { id } = props;
   if (!id) return <As {...props}>{children}</As>;
-  const className = ["group/heading flex scroll-m-28 flex-row items-center", props.className]
-    .filter(Boolean)
-    .join(" ");
+  const className = ["scroll-m-28", props.className].filter(Boolean).join(" ");
+  const follow = (event: MouseEvent<HTMLAnchorElement>) =>
+    followSectionLink(event, event.currentTarget);
   return (
-    // Labelled by its text so the # link's name isn't added to the heading's.
-    <As {...props} aria-labelledby={props["aria-labelledby"] ?? textId} className={className}>
-      {textLink ? (
-        <a
-          id={textId}
-          data-card=""
-          href={`#${id}`}
-          onClick={(event) => followSectionLink(event, event.currentTarget)}
-        >
-          {children}
-        </a>
-      ) : (
-        <span id={textId}>{children}</span>
-      )}
-      {/* oxlint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label -- the title names it; an aria-label would repeat it as the description. */}
+    <div data-heading="">
+      <As {...props} className={className}>
+        {textLink ? (
+          <a data-card="" href={`#${id}`} onClick={follow}>
+            {children}
+          </a>
+        ) : (
+          children
+        )}
+      </As>
       <a
         data-heading-anchor=""
         data-card=""
         href={`#${id}`}
-        title={plainText(children)}
-        onClick={(event) => followSectionLink(event, event.currentTarget)}
-      />
-    </As>
+        title="Link to this section"
+        onClick={follow}
+      >
+        <span className="sr-only">{plainText(children)}</span>
+      </a>
+    </div>
   );
 }

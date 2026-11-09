@@ -69,17 +69,19 @@ async function checkSkipLink(page, fail) {
   if ((await articleTabindex(page)) !== null) fail("the article keeps its tabindex after blur");
 }
 
-const HEADING = "#nd-page h2[id]:has(> [data-heading-anchor])";
+const HEADING = "#nd-page [data-heading]:has(> h2[id] + [data-heading-anchor])";
+const ANCHOR_TITLE = "Link to this section";
 
 // The last heading's # link: shown on focus and hover without moving the heading,
-// titled and named after the heading; it and its TOC entry scroll smoothly unless motion is reduced.
+// beside the heading and named after it; it and its TOC entry scroll smoothly unless motion is reduced.
 async function checkHeadingAnchor(page, browserName, fail) {
-  const heading = page.locator(HEADING).last();
+  const wrapper = page.locator(HEADING).last();
   if ((await page.locator(HEADING).count()) === 0) {
-    fail("no heading carries a # link");
+    fail("no heading has a # link beside it");
     return "no heading # link";
   }
-  const anchor = heading.locator("[data-heading-anchor]");
+  const heading = wrapper.locator(":scope > h2");
+  const anchor = wrapper.locator(":scope > [data-heading-anchor]");
   const shown = () =>
     anchor.evaluate(
       (link) =>
@@ -99,15 +101,19 @@ async function checkHeadingAnchor(page, browserName, fail) {
       return {
         size: `${box.width}x${box.height}`,
         title: link.title,
-        text: link.parentElement.textContent,
-        links: link.parentElement.querySelectorAll("a").length,
+        text: link.previousElementSibling.textContent,
+        links: link.previousElementSibling.querySelectorAll("a").length,
+        aria: [link.parentElement, ...link.parentElement.querySelectorAll("*")].flatMap((el) =>
+          [...el.attributes].filter((a) => a.name.startsWith("aria-")).map((a) => a.name),
+        ),
       };
     });
   const idle = await state();
-  if (idle.links !== 1)
-    fail(`the heading "${idle.text}" holds ${idle.links} links, not just its #`);
-  if (idle.title !== idle.text) fail(`the # link's tooltip is "${idle.title}", not "${idle.text}"`);
-  const named = await heading.getByRole("link", { name: idle.text, exact: true }).count();
+  if (idle.links !== 0) fail(`the heading "${idle.text}" holds ${idle.links} links`);
+  if (idle.aria.length > 0) fail(`the heading and its # link carry ${idle.aria.join(", ")}`);
+  if (idle.title !== ANCHOR_TITLE)
+    fail(`the # link's tooltip is "${idle.title}", not "${ANCHOR_TITLE}"`);
+  const named = await wrapper.getByRole("link", { name: idle.text, exact: true }).count();
   if (named !== 1) fail(`no # link is named "${idle.text}"`);
   if (browserName === "chromium") {
     // Playwright's own name computation misses a doubled heading name, so read Chromium's tree.
@@ -119,7 +125,11 @@ async function checkHeadingAnchor(page, browserName, fail) {
     if (!headings.some((node) => text(node) === idle.text))
       fail(`no heading is named exactly "${idle.text}"`);
     for (const node of nodes) {
-      if (node.role?.value === "link" && text(node) === idle.text && node.description?.value)
+      if (
+        node.role?.value === "link" &&
+        text(node) === idle.text &&
+        node.description?.value === idle.text
+      )
         fail(`a link named "${idle.text}" repeats it as its description`);
     }
   }

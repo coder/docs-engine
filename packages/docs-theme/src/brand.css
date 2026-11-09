@@ -668,16 +668,35 @@ samp {
   transition-property: opacity, visibility;
 }
 
-[data-heading-anchor] {
+/* No block padding or border, so the heading's prose margins still collapse through it. */
+[data-heading] {
   position: relative;
+  width: fit-content;
+  max-width: 100%;
+  padding-inline-end: 1.75rem;
+}
+
+.prose :where([data-heading]:has(> :is(h2, h3, h4)) + *),
+.prose :where([data-heading]:has(> :is(h2, h3, h4)) + [data-heading] > :first-child) {
+  margin-top: 0;
+}
+
+.prose > [data-heading]:first-child > :first-child {
+  margin-top: 0;
+}
+
+[data-heading-anchor] {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  translate: 0 -50%;
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   min-width: 1.5rem;
   min-height: 1.5rem;
-  margin-inline-start: 0.25rem;
   border-radius: 0.375rem;
+  font-weight: 600;
   color: var(--color-fd-muted-foreground);
   text-decoration: none;
   opacity: 0;
@@ -689,14 +708,22 @@ samp {
   content: "#";
 }
 
-/* Empty alt text keeps the # out of the link's name, so its title names it. */
+[data-heading]:has(> h2) > [data-heading-anchor] {
+  font-size: 1.5em;
+}
+
+[data-heading]:has(> h3) > [data-heading-anchor] {
+  font-size: 1.25em;
+}
+
+/* Empty alt text keeps the # out of the link's name, so its hidden text names it. */
 @supports (content: "#" / "") {
   [data-heading-anchor]::before {
     content: "#" / "";
   }
 }
 
-.group\/heading:hover > [data-heading-anchor],
+[data-heading]:hover > [data-heading-anchor],
 [data-heading-anchor]:focus-visible {
   opacity: 1;
 }

@@ -425,10 +425,9 @@ test("the MDX map renders headings as plain text followed by a # section link", 
     const H = components[level] as ElementType;
     const heading = renderToFragment(<H id="next-steps">Next steps</H>).querySelector(level);
     assert.ok(heading, level);
-    assert.equal(heading.querySelector("button"), null, `${level} has no copy button`);
-    const links = [...heading.querySelectorAll("a")];
-    assert.equal(links.length, 1, `${level} has only the # link`);
-    assert.ok(links[0]?.hasAttribute("data-heading-anchor"));
-    assert.equal(links[0]?.getAttribute("href"), "#next-steps");
+    assert.equal(heading.querySelector("a, button"), null, `${level} holds no control`);
+    const anchor = heading.nextElementSibling;
+    assert.ok(anchor?.hasAttribute("data-heading-anchor"), `${level} is followed by its # link`);
+    assert.equal(anchor?.getAttribute("href"), "#next-steps");
   }
 });

@@ -196,7 +196,7 @@ test(
       "the heading renders in the body",
     );
     assert.ok(
-      users.querySelector('h2#next-steps > a[data-heading-anchor][href="#next-steps"]'),
+      users.querySelector('h2#next-steps + a[data-heading-anchor][href="#next-steps"]'),
       "the heading has its # section link",
     );
     assert.ok(

@@ -29,13 +29,16 @@ function anchorOf(host: HTMLElement): HTMLAnchorElement {
   return anchor;
 }
 
-function accessibleName(element: Element): string | null {
-  const labelledBy = element.getAttribute("aria-labelledby");
-  if (!labelledBy) return element.getAttribute("aria-label") ?? element.getAttribute("title");
-  return labelledBy
-    .split(/\s+/)
-    .map((id) => document.getElementById(id)?.textContent ?? "")
-    .join(" ");
+// Name from content: the element's text, with no ARIA naming to override it.
+function accessibleName(element: Element): string {
+  assert.equal(
+    [...element.querySelectorAll("*"), element].some((node) =>
+      [...node.attributes].some((attribute) => attribute.name.startsWith("aria-")),
+    ),
+    false,
+    "no ARIA attributes",
+  );
+  return element.textContent ?? "";
 }
 
 // Spies on scrollIntoView for one test and reports each call's options.
@@ -52,7 +55,7 @@ function spyScroll(): { calls: (ScrollIntoViewOptions | boolean | undefined)[]; 
 const click = (element: Element, init: MouseEventInit = {}) =>
   element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
 
-test("the heading text is plain text and a # link follows it, named after the heading", async () => {
+test("the heading is plain text and a # link beside it is named by hidden text", async () => {
   const host = await mount(
     <Heading as="h2" id="coder-workspaces">
       Coder <code>Workspaces</code>
@@ -60,25 +63,15 @@ test("the heading text is plain text and a # link follows it, named after the he
   );
   const heading = host.querySelector("h2#coder-workspaces");
   assert.ok(heading);
-  assert.equal(heading.textContent, "Coder Workspaces");
-  assert.equal(heading.querySelectorAll("a").length, 1);
-  assert.equal(heading.querySelector("button"), null);
+  assert.equal(heading.querySelector("a, button"), null, "the heading holds no control");
+  assert.equal(accessibleName(heading), "Coder Workspaces", "the heading's name is its text");
   const anchor = anchorOf(host);
+  assert.equal(heading.nextElementSibling, anchor, "the # link follows the heading");
+  assert.ok(anchor.parentElement?.hasAttribute("data-heading"));
   assert.equal(anchor.getAttribute("href"), "#coder-workspaces");
-  assert.equal(anchor.textContent, "");
   assert.equal(accessibleName(anchor), "Coder Workspaces");
-  assert.equal(anchor.title, "Coder Workspaces", "the tooltip is the heading text");
-  assert.equal(
-    anchor.hasAttribute("aria-label") || anchor.hasAttribute("aria-labelledby"),
-    false,
-    "the title alone names it, so the text isn't repeated as its description",
-  );
-  assert.equal(
-    accessibleName(heading),
-    "Coder Workspaces",
-    "the heading's name holds its text once",
-  );
-  assert.equal(heading.lastElementChild, anchor);
+  assert.ok(anchor.querySelector(":scope > span.sr-only"), "the name is visually hidden text");
+  assert.equal(anchor.title, "Link to this section", "the tooltip doesn't repeat the name");
 });
 
 test("textLink makes the heading text a link to the section as well", async () => {
@@ -87,12 +80,12 @@ test("textLink makes the heading text a link to the section as well", async () =
       Install
     </Heading>,
   );
-  const links = [...host.querySelectorAll("h3 a")];
+  const links = [...host.querySelectorAll("a")];
   assert.deepEqual(
     links.map((link) => link.getAttribute("href")),
     ["#install", "#install"],
   );
-  assert.equal(links[0]?.textContent, "Install");
+  assert.equal(host.querySelector("h3 > a")?.textContent, "Install");
   assert.equal(accessibleName(anchorOf(host)), "Install");
 });
 
