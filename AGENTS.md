@@ -61,6 +61,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 ## Pull requests
 
 - Open PRs as drafts unless told otherwise, with no reviewers. Nick decides per PR who reviews.
+- `.github/CODEOWNERS` names the `@coder/docs` team, so GitHub requests its review when a PR leaves draft. Don't name individuals there; change the team's membership instead.
 - Request Jess only for TypeScript changes, and Ben only when Nick asks.
 - Agents never merge, never approve, never dismiss reviews, and never run `gh workflow run`. When told not to comment on a PR, post nothing there.
 - Body sections, in order: `## Merge order`, Summary, Design or Fix, `## QA`, `## Pages to compare`, Testing, `## Upstream`, the Linear link, and then a `---` rule followed by `🤖 Built with AI assistance.` as the last line.
