@@ -6,6 +6,7 @@ const ignoreErrors: RegExp[] = [
   /^TypeError: Failed to fetch \(js\.zi-scripts\.com\)$/,
   /Object Not Found Matching Id:\d+, MethodName:\w+, ParamCount:\d+$/,
   /^NotAllowedError: Write permission denied\.$/,
+  /^Error: Invalid call to runtime\.sendMessage\(\)\. Tab not found\.$/,
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };

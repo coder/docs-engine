@@ -37,6 +37,11 @@ test("drops a clipboard write the browser refused", () => {
   assert.equal(kept(exception("Error", "NotAllowedError: Write permission denied.")), false);
 });
 
+test("drops a browser extension's message to a closed tab", () => {
+  const value = "Invalid call to runtime.sendMessage(). Tab not found.";
+  assert.equal(kept(exception("Error", value)), false);
+});
+
 test("keeps errors thrown by this build's code", () => {
   const frames = [ourFrame];
   assert.equal(
