@@ -6,7 +6,7 @@ Coder's [security policy](https://coder.com/security/policy) covers it, and repo
 ## Reporting a vulnerability
 
 Email [security@coder.com](mailto:security@coder.com) with as much detail as you can: what you found, how to reproduce it, and the affected page, file or commit.
-Please don't open a public issue or pull request for a security problem.
+Please **do not** open a public issue or pull request for a security problem.
 
 ## Scope
 
