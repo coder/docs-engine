@@ -1,7 +1,10 @@
+import { captureMessage, flush } from "@sentry/nextjs";
+import { after } from "next/server";
 import { archiveGet } from "../../lib/archive";
 import { createArchiveHandler } from "../../lib/archive-handler";
 import { getManifestReader } from "../../lib/manifest";
 import { getReleasesHandler } from "../../lib/releases";
+import { createStoreFailureReporter } from "../../lib/store-failure-report";
 import rules from "../../redirects.json" with { type: "json" };
 
 // Run per request and let the response's own `Cache-Control` reach the CDN:
@@ -15,6 +18,15 @@ const handler = createArchiveHandler({
   basePath: process.env.ROUTER_BASE_PATH,
   releases: () => getReleasesHandler()(),
   redirects: rules,
+  reportStoreFailure: createStoreFailureReporter({
+    enabled: Boolean(process.env.SENTRY_DSN),
+    capture: (message, event) => {
+      captureMessage(message, event);
+    },
+    flush,
+    after,
+    region: process.env.VERCEL_REGION,
+  }),
 });
 
 // Every method is exported so a write reaches the handler's own 405 with

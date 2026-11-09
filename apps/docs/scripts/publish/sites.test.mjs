@@ -8,14 +8,6 @@ import { fileURLToPath } from "node:url";
 import { normalizeConfiguredBasePath, siteOriginFor } from "@coder/docs-manifest/path-safety";
 import { DEFAULT_SITE, SITES, selectSite, siteOutputs, validateSites } from "./sites.mjs";
 
-const beta = {
-  id: "beta",
-  basePath: "/beta-docs",
-  siteUrl: "https://coder.com/beta-docs",
-  routerUrl: "https://coder-docs-router.coderite.app/beta-docs",
-  environment: "docs-publish",
-  analytics: false,
-};
 const docs = {
   id: "docs",
   basePath: "/docs",
@@ -24,13 +16,21 @@ const docs = {
   environment: "docs-publish-docs",
   analytics: true,
 };
+// A second, made-up site for the collision checks.
+const other = {
+  id: "other",
+  basePath: "/other-docs",
+  siteUrl: "https://coder.com/other-docs",
+  routerUrl: "https://other.coderite.app/other-docs",
+  environment: "docs-publish-other",
+  analytics: false,
+};
 
-test("the site table names beta and docs, with beta as the default", () => {
-  assert.deepEqual(Object.keys(SITES).sort(), ["beta", "docs"]);
-  assert.equal(DEFAULT_SITE, "beta");
-  assert.deepEqual({ ...SITES.beta }, beta);
+test("the site table names docs alone, as the default", () => {
+  assert.deepEqual(Object.keys(SITES), ["docs"]);
+  assert.equal(DEFAULT_SITE, "docs");
   assert.deepEqual({ ...SITES.docs }, docs);
-  assert.ok(Object.isFrozen(SITES) && Object.isFrozen(SITES.beta) && Object.isFrozen(SITES.docs));
+  assert.ok(Object.isFrozen(SITES) && Object.isFrozen(SITES.docs));
   assert.doesNotThrow(() => validateSites(SITES));
 });
 
@@ -48,50 +48,63 @@ test("every site's base path, site URL and router URL agree, by the publisher's 
 test("validateSites refuses a table whose entries disagree or collide", () => {
   const table = (...sites) => Object.fromEntries(sites.map((s) => [s.id, s]));
   assert.throws(() => validateSites({}), /no sites/);
-  assert.throws(() => validateSites({ beta: { ...beta, id: "docs" } }), /key beta.*id docs/);
+  assert.throws(() => validateSites({ other: { ...other, id: "docs" } }), /key other.*id docs/);
   assert.throws(
-    () => validateSites(table(beta, { ...docs, siteUrl: "https://coder.com/beta-docs" })),
+    () => validateSites(table(other, { ...docs, siteUrl: "https://coder.com/other-docs" })),
     /site URL .* path is not its base path \/docs/,
   );
   assert.throws(
-    () => validateSites(table(beta, { ...docs, routerUrl: "https://r.coderite.app/beta-docs" })),
+    () => validateSites(table(other, { ...docs, routerUrl: "https://r.coderite.app/other-docs" })),
     /router URL .* path is not its base path \/docs/,
   );
   assert.throws(
-    () => validateSites(table(beta, { ...docs, siteUrl: "http://coder.com/docs" })),
+    () => validateSites(table(other, { ...docs, siteUrl: "http://coder.com/docs" })),
     /https/,
   );
   assert.throws(
-    () => validateSites(table(beta, { ...docs, routerUrl: "https://u:p@r.coderite.app/docs" })),
+    () => validateSites(table(other, { ...docs, routerUrl: "https://u:p@r.coderite.app/docs" })),
     /credentials, a query or a fragment/,
   );
   assert.throws(
-    () => validateSites(table(beta, { ...docs, siteUrl: "https://coder.com/docs?x" })),
+    () => validateSites(table(other, { ...docs, siteUrl: "https://coder.com/docs?x" })),
     /credentials, a query or a fragment/,
   );
-  assert.throws(() => validateSites(table(beta, { ...docs, basePath: "/beta-docs" })), /base path/);
   assert.throws(
-    () => validateSites(table(beta, { ...docs, environment: "docs-publish" })),
-    /environment docs-publish is used twice/,
+    () => validateSites(table(other, { ...docs, basePath: "/other-docs" })),
+    /base path/,
   );
-  assert.throws(() => validateSites(table(beta, { ...docs, basePath: "docs" })), /base path/);
-  assert.throws(() => validateSites(table(beta, { ...docs, basePath: "" })), /base path/);
   assert.throws(
-    () => validateSites(table(beta, { ...docs, environment: "docs publish\n::x::" })),
+    () => validateSites(table(other, { ...docs, environment: "docs-publish-other" })),
+    /environment docs-publish-other is used twice/,
+  );
+  assert.throws(() => validateSites(table(other, { ...docs, basePath: "docs" })), /base path/);
+  assert.throws(() => validateSites(table(other, { ...docs, basePath: "" })), /base path/);
+  assert.throws(
+    () => validateSites(table(other, { ...docs, environment: "docs publish\n::x::" })),
     /environment/,
   );
-  assert.throws(() => validateSites(table(beta, { ...docs, analytics: "1" })), /analytics/);
+  assert.throws(() => validateSites(table(other, { ...docs, analytics: "1" })), /analytics/);
 });
 
 test("selectSite takes the input, then the variable, then the default", () => {
-  assert.equal(selectSite({}).site.id, "beta");
-  assert.equal(selectSite({ input: "", variable: "" }).site.id, "beta");
+  const sites = { docs: SITES.docs, other };
+  assert.equal(selectSite({}).site.id, "docs");
+  assert.equal(selectSite({ input: "", variable: "" }).site.id, "docs");
   assert.equal(selectSite({ input: "", variable: "" }).source, "default");
   assert.equal(selectSite({ variable: "docs" }).site.id, "docs");
   assert.equal(selectSite({ variable: "docs" }).source, "DOCS_PUBLISH_SITE");
-  assert.equal(selectSite({ input: "beta", variable: "docs" }).site.id, "beta");
-  assert.equal(selectSite({ input: "beta", variable: "docs" }).source, "site input");
+  assert.equal(selectSite({ variable: "other" }, sites).site.id, "other");
+  assert.equal(selectSite({ input: "other", variable: "docs" }, sites).site.id, "other");
+  assert.equal(selectSite({ input: "other", variable: "docs" }, sites).source, "site input");
   assert.equal(selectSite({ input: "docs" }).site.id, "docs");
+});
+
+test("selectSite refuses the retired beta site from either source", () => {
+  assert.throws(() => selectSite({ input: "beta" }), /unknown site "beta" from the site input/);
+  assert.throws(
+    () => selectSite({ variable: "beta" }),
+    /unknown site "beta" from DOCS_PUBLISH_SITE/,
+  );
 });
 
 test("selectSite refuses an unknown site from either source, never falling back", () => {
@@ -125,7 +138,7 @@ test("siteOutputs prints the chosen site as GITHUB_OUTPUT lines", () => {
       "",
     ].join("\n"),
   );
-  assert.match(siteOutputs(SITES.beta), /^analytics=0$/m);
+  assert.match(siteOutputs(other), /^analytics=0$/m);
 });
 
 const cli = fileURLToPath(new URL("./sites.mjs", import.meta.url));
@@ -139,8 +152,9 @@ function runCli(env) {
 }
 
 test("the CLI appends the selected site to GITHUB_OUTPUT and refuses an unknown one", () => {
-  assert.equal(runCli({}), siteOutputs(SITES.beta));
+  assert.equal(runCli({}), siteOutputs(SITES.docs));
   assert.equal(runCli({ DOCS_PUBLISH_SITE: "docs" }), siteOutputs(SITES.docs));
-  assert.equal(runCli({ SITE_INPUT: "beta", DOCS_PUBLISH_SITE: "docs" }), siteOutputs(SITES.beta));
+  assert.equal(runCli({ SITE_INPUT: "docs", DOCS_PUBLISH_SITE: "" }), siteOutputs(SITES.docs));
   assert.throws(() => runCli({ SITE_INPUT: "staging" }), /unknown site "staging"/);
+  assert.throws(() => runCli({ DOCS_PUBLISH_SITE: "beta" }), /unknown site "beta"/);
 });

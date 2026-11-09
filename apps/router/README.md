@@ -1,6 +1,6 @@
 # @coder/docs-router
 
-The router is the production deployment readers reach through coder.com's `/beta-docs` rewrite.
+The router is the production deployment readers reach through coder.com's `/docs` rewrite.
 It reads the version manifest from Global Config and answers every request from the version the manifest names; `/versions.json` publishes the manifest without deployment URLs.
 `/versions.json` also carries a `banner` field, the beta banner switch, read by the docs builds at runtime.
 A miss is answered with the docs site's own not-found page from the archive; the router's own pages are a plain-HTML 404, shown only when no archive carries that page, and a placeholder root shown only when no mainline is published, both from `lib/pages.ts`.
@@ -27,7 +27,7 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
   The proxy in front must forward `%2F` in the first segment as it came: coder.com's rewrite to the router allowlists the path's characters, and `%` has to be allowed for the `@release%2F<line>` form.
 - Any other path, including `/_next/*` and images, goes to the mainline.
 - Unknown versions in any form, a `v<major>.<minor>` segment the manifest lacks, a version segment with an encoded dot, slash, or backslash, and a classic-only form for a line the manifest lacks are a miss, answered with the mainline's not-found page (below).
-- `ROUTER_BASE_PATH` (for example `/beta-docs`) is stripped before matching and kept in the archive key.
+- `ROUTER_BASE_PATH` (for example `/docs`) is stripped before matching and kept in the archive key.
 - A path containing `//` or a backslash is rejected outright.
 - Under a configured `ROUTER_BASE_PATH`, the router's own routes move under it too: `<basePath>/versions.json` and `<basePath>/releases.json` (each also with a trailing slash) serve their documents, and `<basePath>/favicon.ico` (any case) is the plain 404, all without reading the manifest.
 
@@ -58,7 +58,7 @@ The status is 308 for a permanent rule and 307 otherwise.
 An internal destination redirects only when that version's archive has the page, probed as for the static rules below; the docs root always exists and is not probed.
 An external destination is not probed, and its `Location` drops the request's query, since an allowlisted URL carries none.
 The path checks (`//`, a backslash, an unsafe segment) run before any matching, and a path with a segment outside `[A-Za-z0-9._-]` matches no rule.
-Order on a miss under a version prefix: the archive page, the dotted-slug redirect below, the version's own rules, then the static rules below.
+Order on a miss under a version prefix: the archive page, the dotted-slug redirect below, the version's own rules, then the static rules below; a path no archive object can have ("Serving the Blob archive") goes straight to the static rules.
 For the mainline served at the root, Next answers the static rules before the handler runs, so the order there is the static rules, the archive page, the dotted-slug redirect, then the version's own rules.
 Where both sets have a rule for the same source and disagree, the two URL forms of a mainline page can then land in different places, until the static content rules are removed.
 A version whose own rule matched but whose destination page is missing falls through to the static rules, which keeps links working while both sets exist; with no static match it gets its not-found page.
@@ -79,7 +79,7 @@ This covers every such page on every line without a rule per page (`dottedSlugPa
 ### The static rules
 
 `redirects.json` holds the redirects for retired docs URLs, in the same shape as coder.com's `redirects.json` and rooted at `/docs`.
-`next.config.ts` swaps `/docs` for `ROUTER_BASE_PATH` in every source and every on-site destination, so the same file serves `/beta-docs` today and `/docs` after the cutover; absolute destinations are left alone.
+`next.config.ts` swaps `/docs` for `ROUTER_BASE_PATH` in every source and every on-site destination, so the same file serves whatever base path the deployment is given; absolute destinations are left alone.
 Next answers these before any route handler, and lets every source match its trailing-slash form, so a rule never needs a slash variant.
 Rules are evaluated in order and the first match wins: keep a specific rule above any wildcard rule that would also match it.
 A rule carries only `source`, `destination`, and `permanent` or `statusCode`, and an on-site destination carries no query: `docsRedirects` refuses anything else (`has`, `missing`, `basePath`, `locale`), because the runtime matcher below would ignore it and disagree with Next.
@@ -123,7 +123,11 @@ The object key is the deployment's own path prefix (its pathname, without the or
 A bare page path is never redirected to the slash form: coder.com strips trailing slashes in front of this router, so a 308 adding one back would bounce every page between the two, and Next's proxy runtime rejects a relative `Location` outright (the failure that took the site down on the first archive-backed publish).
 Only `GET` and `HEAD` are served this way; any other method gets a 405 with `Allow: GET, HEAD`, and a `HEAD` gets the same headers as a `GET` with no body.
 A path with an unsafe segment (`.`, `..`, or a percent-encoded slash, dot, or backslash) is rejected before the store is ever asked and answered like a miss.
-Every miss — an object the store does not have, an unknown version id, an unsafe segment, or a path outside the base path — is answered with status 404 and the docs site's own not-found page, which every version's export writes as `_not-found/index.html` under the base path (never under the `@<id>` segment) and which renders inside the docs shell with the sidebar.
+A path no archive object can have is answered with the router's plain 404 (`lib/pages.ts`), with its short-lived cache rule, and nothing is read from the store: a segment that starts with a dot (`.env`, `.git`, `.well-known`, `....`), or a key whose extension is not in `ARCHIVE_EXTENSIONS` (`.php`, `.sql`, `.sh`).
+`couldBeArchiveObject` in `@coder/docs-manifest` decides it from the same extension table `contentTypeFor` uploads with, so the router serves every extension the publisher writes and no other; an extensionless path is a page and is read as before.
+Scanner traffic asks for such paths in bursts, and every miss the store answers counts towards the rapid 4xx responses for which Vercel's edge challenges the function's address, after which every read from that instance fails with a 403 until the challenge lifts.
+Such a path is not logged, gets no dotted-slug probe, and does not read the version's own rules or not-found page, since no version rule's source has such a segment; the static rules below still apply under a version prefix, where `/v2.38/install.sh` redirects to `/v2.38/install`, and their probe is refused the same way when the destination is another such path.
+Every other miss — an object the store does not have, an unknown version id, an unsafe segment, or a path outside the base path — is answered with status 404 and the docs site's own not-found page, which every version's export writes as `_not-found/index.html` under the base path (never under the `@<id>` segment) and which renders inside the docs shell with the sidebar.
 A miss inside a known version serves that version's own not-found page, so the sidebar is the version the reader was in; an unknown version, a miss on the mainline, or a version whose archive has no such object serves the mainline's.
 The router's plain-HTML 404 (`lib/pages.ts`) remains only when no archive carries the object: no mainline is published, or the archive was laid out without it.
 An archive published before the docs site shipped its own not-found page still carries the object, as Next's default not-found page outside the docs shell, and serves that until the version is republished.
@@ -137,7 +141,11 @@ While the router's own `DOCS_ANALYTICS` is `1`, a page's `Content-Security-Polic
 An empty `ETag` from the store is omitted rather than echoed.
 Both the archive's not-found page and the plain 404 carry the same short-lived cache rule as a page, so a probe for a version that is not published is answered from the edge too; a version published after that is visible within the minute the manifest cache already imposes.
 The 503 is never cached.
-A store read that has not answered with its status and headers within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; the limit never applies to the body, so a large object such as the search index streams for as long as it takes.
+A store read that fails with 429, 500, 502, 503, or 504 is asked again up to twice, after a jittered wait of 100 to 200 ms and then 200 to 400 ms, because the store answers these in short bursts for reads that succeed moments later, with any credential.
+A 403 is not retried: it comes from that challenge, which a retry from the same instance cannot pass, and each retry adds another 4xx from its address.
+Each retry logs `docs-router: archive read retry` with the status, the attempt, and the key; a read that still fails logs `docs-router: archive read failed` and gets the 503.
+A key refusal (400 or 414), a 403, a miss, any other status, and a read whose client has disconnected are never retried.
+A store read that has not answered with its status and headers within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; the limit spans every attempt and the waits between them, and never applies to the body, so a large object such as the search index streams for as long as it takes.
 A client that disconnects cancels the store read, body included, and is not logged as a store failure.
 Reads go through the Blob store's own CDN cache (the SDK's default, rather than `useCache: false`, which would fetch from origin storage on every miss at the router's edge): the publisher uploads every archive object with a one-year TTL, since a key under `versions/<id>/<sha>/` never changes content, and the one in-place rewrite (an emergency tag republish) is covered by the store's overwrite propagation, which Vercel documents at up to 60 seconds regardless of the object's TTL.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
@@ -159,11 +167,24 @@ The `coder-docs` project is now the `/docs` router (`README.md`, "Vercel project
 | `ROUTER_BASE_PATH`            | Optional base path                                                                                   |
 | `DOCS_GITHUB_TOKEN`           | Optional read-only GitHub token for `/releases.json`; without it, requests share the anonymous limit |
 | `DOCS_ANALYTICS`              | Optional; `1` widens a page's `Content-Security-Policy` for coder.com's analytics (the `/docs` site) |
+| `SENTRY_DSN`                  | Optional; reports store read failures to Sentry (below); unset, nothing is reported                 |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
 
 The archive store itself has no entry in the table above: it must be connected to the router project the same way the manifest store is, and Vercel then injects `BLOB_STORE_ID` and `VERCEL_OIDC_TOKEN` for the `@vercel/blob` SDK to read on its own, so no variable is set by hand.
 A router deployed without that connection still serves `/versions.json`, but every version request fails, logging `docs-router: archive read failed` and returning the same 503 a manifest outage would.
+
+### Store failure reports
+
+The two store read failures readers notice, `docs-router: archive read failed` (the 503) and `docs-router: not-found page read failed` (the plain 404), are also reported to Sentry as `docs-router: store read failed`.
+`SENTRY_DSN` is set on the `coder-docs` project for Production only; without it the SDK is never started and nothing is reported.
+Sentry runs on the server only, from `instrumentation.ts`, with no tracing, no browser SDK and no change to any response or `Content-Security-Policy`.
+Every report carries one fixed fingerprint, `docs-router-store-read-failure`, so a burst of failures of either kind is one Sentry issue with a count, and the Slack alert is a Sentry metric alert on that issue's project rather than one message per failure.
+A report carries only the tags `failure.kind` (`archive-read` or `not-found-page-read`), `store.status` (the store's HTTP status, `timeout` for the router's own headers timeout, or `unknown`) and `vercel.region`, plus the error's class name.
+It never carries the path, the key, the query, the error's message, breadcrumbs or request data, since a request path is attacker-chosen text; `beforeSend` drops every other field and every other event.
+Each instance sends at most one report per kind per minute, and the log line still records every failure.
+A report is flushed after the response with Next's `after`, within 2 seconds, and a failure to report never changes the response.
+`lib/store-failure-report.ts` holds it, covered by `lib/store-failure-report.test.ts` and `lib/archive-handler.test.ts`.
 
 ## Release schedule
 
@@ -183,18 +204,18 @@ export VERCEL_TEAM_ID=team_...
 export DOCS_VERSIONS_GLOBAL_CONFIG_ID=... # from step 1's output
 ```
 
-1. Create the store: `pnpm --filter @coder/docs-manifest manifest create --slug docs-versions`.
+1. Create the store: `pnpm --filter @coder/docs-manifest manifest create --slug <slug>` (the `docs` site's is `docs-versions-new`).
    Record the printed id and export it as `DOCS_VERSIONS_GLOBAL_CONFIG_ID`.
-2. In the Vercel dashboard, create the project `coder-docs-router` from this repository with Root Directory `apps/router` and the Next.js preset.
-   Turn on Deployment Protection (Vercel Authentication) for all deployments.
-   Under Storage, connect the `docs-versions` store to the project and name the environment variable `DOCS_VERSIONS_GLOBAL_CONFIG`.
+2. In the Vercel dashboard, create or repoint the project (the `docs` site's is `coder-docs`) to build this repository with Root Directory `apps/router` and the Next.js preset, and set `ROUTER_BASE_PATH` to the site's base path.
+   Turn on Deployment Protection (Vercel Authentication), with "Standard protection" once the site is public.
+   Under Storage, connect the manifest store to the project and name the environment variable `DOCS_VERSIONS_GLOBAL_CONFIG`.
 3. Create the archive store and connect it to this project: see `apps/docs/README.md`, "Blob stores".
    A Blob store has no retention policy to configure — an object stays until something deletes it — which is why the archive is a Blob store rather than a Vercel deployment; version content is the production content, and the router is what makes it one site.
 4. Publish `main` and the release lines into the archive (`publish-version.yml`, or `republish-lines.yml` for every line at once); each publish writes its own manifest item.
 5. Deploy the router (push to `main`, or `vercel deploy` from `apps/router`) and run the smoke test with the router's own bypass secret: `ROUTER_URL=... ROUTER_BYPASS_SECRET=... node apps/router/scripts/smoke.mjs`.
 
-coder.com rewrites `/beta-docs` to this project's domain (see `apps/docs/README.md`, "Serving through coder.com").
+coder.com rewrites `/docs` to this project's domain (see `apps/docs/README.md`, "Serving through coder.com").
 
-The `/docs` site is a second deployment of this same app: the existing `coder-docs` project, repointed at `apps/router`, with `ROUTER_BASE_PATH=/docs`, `DOCS_ANALYTICS=1`, and its own manifest and archive stores, on `coder-docs.coderite.app`.
-One deployment serves one base path from one manifest and one archive, and `/beta-docs` keeps serving from `coder-docs-router` while `/docs` is filled; `coder-docs-router` is deleted once coder.com 301s `/beta-docs` to `/docs`.
-`apps/docs/README.md`, "Standing up the `docs` site", has the commands.
+The `/docs` site is the `coder-docs` project, repointed at `apps/router`, with `ROUTER_BASE_PATH=/docs`, `DOCS_ANALYTICS=1`, and its own manifest and archive stores, on `coder-docs.coderite.app`.
+One deployment serves one base path from one manifest and one archive.
+`apps/docs/README.md`, "Standing up the `docs` site", has the commands, and "Retiring the beta site" lists what is left of the retired `/beta-docs` deployment, `coder-docs-router`.

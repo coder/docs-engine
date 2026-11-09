@@ -5,7 +5,7 @@
 #
 # A run publishes to one site from the table in
 # apps/docs/scripts/publish/sites.mjs: the `site` input when given, else the
-# DOCS_PUBLISH_SITE repository variable, else `beta`. The table holds each
+# DOCS_PUBLISH_SITE repository variable, else `docs`. The table holds each
 # site's base path, public URL, router URL, analytics flag and the GitHub
 # environment that holds its write secrets.
 #
@@ -85,7 +85,7 @@
 #     documented: its first step below fails the run if any of the three is
 #     visible there (see that step for why).
 name: publish-version
-run-name: Publish ${{ inputs.ref }} (${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }})
+run-name: Publish ${{ inputs.ref }} (${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'docs' }})
 
 on:
   workflow_call:
@@ -107,7 +107,7 @@ on:
         type: boolean
         default: false
       site:
-        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or docs
         type: string
         default: ""
     outputs:
@@ -136,7 +136,7 @@ on:
         type: boolean
         default: false
       site:
-        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or docs
         type: string
         default: ""
 
@@ -151,7 +151,7 @@ env:
 # Per site and ref; the same expression as run-name, which the reconciler's
 # in-flight check reads.
 concurrency:
-  group: publish-${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }}-${{ inputs.ref }}
+  group: publish-${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'docs' }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -242,7 +242,7 @@ jobs:
             if [[ -n "${!name:-}" ]]; then leaked+=("$name"); fi
           done
           if [[ ${#leaked[@]} -gt 0 ]]; then
-            echo "write token visible to the build job; it must be scoped to the site's environment (docs-publish or docs-publish-docs), not the repository: ${leaked[*]}" >&2
+            echo "write token visible to the build job; it must be scoped to the site's environment (docs-publish-docs), not the repository: ${leaked[*]}" >&2
             exit 1
           fi
           echo "no write-scoped secret is readable here"
@@ -287,8 +287,8 @@ jobs:
           ref: ${{ github.workflow_sha }}
           path: engine
           # docs-engine is private; DOCS_ENGINE_READ_TOKEN is an ordinary
-          # repository secret (not scoped to the docs-publish environment),
-          # since this job must never hold the docs-publish write tokens.
+          # repository secret (not scoped to a site's environment),
+          # since this job must never hold the site's write tokens.
           token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
           persist-credentials: false
 

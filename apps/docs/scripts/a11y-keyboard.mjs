@@ -1,10 +1,12 @@
 // Keyboard, focus and pointer checks axe cannot make: button cursors, the skip
-// link's Tab order and focus hand-off, the heading # links, and the version switcher's outline
-// contrast in the mobile drawer. Runs in Chromium and Firefox, at desktop and phone widths.
+// link's Tab order and focus hand-off, the heading # links, the version switcher's
+// outline contrast in the mobile drawer, and inline code that fits its line. Runs in
+// Chromium and Firefox, at desktop and phone widths.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPlaywright, serve } from "./a11y-browser.mjs";
 import {
+  INLINE_CODE_PAGES,
   MIN_BORDER_CONTRAST,
   VIEWPORTS,
   composite,
@@ -252,9 +254,37 @@ async function checkButtonCursor(page, fail) {
   return `${buttons.length} button cursors`;
 }
 
+async function checkInlineCodeFit(page, base, fail) {
+  let boxes = 0;
+  for (const pagePath of INLINE_CODE_PAGES) {
+    const response = await page.goto(base + pagePath, { waitUntil: "networkidle" });
+    if (!response?.ok()) throw new Error(`${pagePath} answered ${response?.status()}`);
+    const chips = await page.evaluate(() =>
+      [...document.querySelectorAll(".prose :not(pre) > code")].flatMap((code) => {
+        const line = parseFloat(getComputedStyle(code.parentElement).lineHeight);
+        return [...code.getClientRects()].map((rect) => ({
+          text: code.textContent.slice(0, 30),
+          height: rect.height,
+          line,
+        }));
+      }),
+    );
+    boxes += chips.length;
+    for (const chip of chips) {
+      if (chip.height > chip.line + 0.5) {
+        fail(
+          `inline code "${chip.text}" is ${chip.height.toFixed(1)}px tall on a ${chip.line.toFixed(1)}px line, so chips on adjacent lines overlap`,
+          pagePath,
+        );
+      }
+    }
+  }
+  return `${boxes} inline code boxes`;
+}
+
 async function check({ browsers, base, pagePath, run }) {
   const failures = [];
-  const fail = (message) => failures.push(`FAIL  ${runName(run)} ${pagePath}: ${message}`);
+  const fail = (message, at = pagePath) => failures.push(`FAIL  ${runName(run)} ${at}: ${message}`);
   const mobile = run.viewport === "mobile";
   const context = await browsers[run.browser].newContext({
     viewport: VIEWPORTS[run.viewport],
@@ -277,6 +307,7 @@ async function check({ browsers, base, pagePath, run }) {
       await page.goto(base + pagePath, { waitUntil: "networkidle" });
       notes.push(await checkHeadingAnchor(page, run.browser, fail));
     }
+    notes.push(await checkInlineCodeFit(page, base, fail));
   } finally {
     await context.close();
   }
