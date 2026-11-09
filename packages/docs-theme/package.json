@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Coder brand theme for the docs engine: Fumadocs --color-fd-* token overrides, font stack, and brand CSS (Tailwind v4 / Fumadocs CSS-first).",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "lint": "oxlint . && oxfmt --check . && stylelint \"**/*.css\"",
