@@ -26,6 +26,28 @@ test("drops the ZoomInfo tag's blocked fetch even with one of our frames on the 
   assert.equal(kept(event), false);
 });
 
+test("drops blocked tracker fetches through GTM and an extension's fetch wrapper", () => {
+  const gtm = { filename: "app:///gtm.js", in_app: true };
+  const wrapper = { filename: "app:///injectScriptAdjust.js", in_app: true };
+  for (const value of [
+    "Failed to fetch (ad.doubleclick.net)",
+    "Failed to fetch (a.usbrowserspeed.com)",
+    "Load failed (www.googletagmanager.com)",
+    "NetworkError when attempting to fetch resource. (pagead2.googlesyndication.com)",
+  ]) {
+    assert.equal(kept(exception("TypeError", value, [gtm, wrapper, ourFrame])), false, value);
+  }
+});
+
+test("keeps blocked fetches to hosts not on the tracker list", () => {
+  for (const value of [
+    "Failed to fetch (px.ads.linkedin.com)",
+    "Failed to fetch (ad.doubleclick.net.example.com)",
+  ]) {
+    assert.equal(kept(exception("TypeError", value, [ourFrame])), true, value);
+  }
+});
+
 test("drops the embedded-Chromium bridge rejection for any method name", () => {
   for (const method of ["update", "simulateEvent"]) {
     const value = `Non-Error promise rejection captured with value: Object Not Found Matching Id:5, MethodName:${method}, ParamCount:4`;
