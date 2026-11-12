@@ -9,8 +9,10 @@ The rendering engine behind Coder's documentation: the renderer, remark/rehype t
 
 Work in progress.
 The engine is implemented across the eight `@coder/*` packages below, each with its own tests.
-This repository's [LICENSE](LICENSE) reserves all rights to Coder.
-The license for the public package releases is still being finalized, and nothing here is published to npm.
+The source is available under the terms in [LICENSE](LICENSE).
+The engine is not supported for uses outside of building Coder's documentation.
+Nothing here is published to npm.
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Packages
 

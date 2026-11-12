@@ -19,6 +19,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - Never import a client component into `apps/docs/lib/sources.ts`, and keep the generated-collection imports after the package imports there. Doing otherwise once doubled a 60 MB server chunk.
   `apps/docs/scripts/source-import-order.test.mjs` pins the order, so keep Oxfmt's `sortImports` off and add no import-sorting lint rule.
 - Public docs use the Coder brand palette (brand.coder.com/brand). In-product docs may use Coder Kit tokens instead.
+- Never authorize a Vercel deployment of a fork's pull request. Vercel's Git fork protection holds those deployments until someone authorizes them, and a fork's build would run with the project's environment variables. Fork previews go only through the reviewed `docs-preview` environment in Actions.
 
 ## Working in the repository
 
