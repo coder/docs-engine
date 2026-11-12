@@ -2,7 +2,7 @@
 
 This private app packs the `@coder/*` engine packages for the public release repository, `coder/docs-engine-dist`.
 It checks each tarball, assembles the release assets, and holds the settings that name the dist repository, the published package list, the asset names and the license.
-The license is Coder's proprietary license agreement as Legal approved it: its text is `dist-repo/LICENSE`, byte for byte the `LICENSE` in `coder/docs-engine-dist`, and each release manifest says `SEE LICENSE IN LICENSE`.
+The license is Coder's proprietary license agreement as Legal approved it: its text is this repository's root `LICENSE`, byte for byte the `LICENSE` in `coder/docs-engine-dist`, and each release manifest says `SEE LICENSE IN LICENSE`.
 The release step still refuses to run if either is unset.
 
 ## Usage
@@ -33,9 +33,9 @@ A `workspace:`, `catalog:`, `file:`, `link:` or `npm:` specifier, a git or GitHu
 
 ## Dist repository files
 
-`dist-repo/` holds the files that live in `coder/docs-engine-dist` itself: `README.md`, `CODEOWNERS` and `LICENSE`.
-When Legal changes the license, change it in both repositories in the same release, so `dist-repo/LICENSE` and the dist repository's `LICENSE` stay identical.
-This repository's own root `LICENSE` is the same agreement, and `src/config.test.mjs` fails if it differs from `dist-repo/LICENSE`.
+`dist-repo/` holds the files that live in `coder/docs-engine-dist` itself: `README.md` and `CODEOWNERS`.
+That repository's `LICENSE` is a copy of this repository's root `LICENSE`.
+When Legal changes the license, change it in both repositories in the same release, so the two stay identical.
 Agents don't push to that repository, so these are copied there in a pull request (step 6 below).
 
 ## Release runbook
@@ -115,9 +115,9 @@ Step 1 needs an org owner or GitHub App manager.
 
    The workflow reads them as `vars.DIST_APP_ID` and `secrets.DIST_APP_PRIVATE_KEY`.
    Delete the downloaded `.pem` once the secret is set.
-5. The license is set: `LICENSE` in `apps/dist-release/src/config.mjs` reads `dist-repo/LICENSE`, the agreement Legal approved, and stamps `SEE LICENSE IN LICENSE` into each manifest.
+5. The license is set: `LICENSE` in `apps/dist-release/src/config.mjs` reads the repository's root `LICENSE`, the agreement Legal approved, and stamps `SEE LICENSE IN LICENSE` into each manifest.
    The release build fails if any tarball's `LICENSE` differs from that text.
-6. Merge the dist repository files into `coder/docs-engine-dist` in a pull request: `dist-repo/README.md`, `dist-repo/CODEOWNERS` and `dist-repo/LICENSE`.
+6. Merge the dist repository files into `coder/docs-engine-dist` in a pull request: `dist-repo/README.md`, `dist-repo/CODEOWNERS`, and the root `LICENSE` as its `LICENSE`.
    `LICENSE` is already there and identical.
 7. Protect the `v*` tags on `coder/docs-engine`.
    The workflow runs from the tagged commit, so its own check that the tag is on `main` only guards against mistakes.
