@@ -1,4 +1,5 @@
 import { browserTracingIntegration, captureRouterTransitionStart, init } from "@sentry/nextjs";
+import { sentryEventFilters } from "@/lib/sentry-filters";
 
 // Static export: only the browser runs Sentry. The DSN is set only by the publish build.
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -26,8 +27,7 @@ if (dsn) {
       }),
     ],
     ignoreSpans: [{ op: /^resource\./ }],
-    // Third-party tags on coder.com/docs throw errors of their own; keep only this build's chunks.
-    allowUrls: [/\/_next\/static\//],
+    ...sentryEventFilters,
     beforeSend: (event) => (isAutomatedBrowser() ? null : event),
     dataCollection: {
       userInfo: false,
