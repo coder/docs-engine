@@ -20,7 +20,7 @@ Out of scope:
 - Uses of the engine outside of building Coder's documentation, which aren't supported.
 - Errors or inaccuracies in the documentation content, which lives in [`coder/coder`](https://github.com/coder/coder).
   Content that gets past the engine's sanitizer, or runs script on the docs site, is **in scope**.
-  A vulnerability in the Coder product itself goes to the same address.
+  Report a vulnerability in the Coder product itself the same way, by email to [security@coder.com](mailto:security@coder.com).
 - Volumetric denial of service and findings in third-party services, as in Coder's policy.
 
 ## Our commitments
