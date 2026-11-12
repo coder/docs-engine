@@ -21,6 +21,10 @@ test("a release ships the dist repository's license, pointed to from each manife
   assert.doesNotMatch(LICENSE.text, /USAGE DATA/);
 });
 
+test("the repository's own LICENSE is the same agreement the releases ship", () => {
+  assert.equal(readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8"), LICENSE.text);
+});
+
 test("release URLs and asset names", () => {
   assert.equal(
     releaseBaseUrl("0.1.0"),

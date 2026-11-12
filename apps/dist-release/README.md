@@ -35,6 +35,7 @@ A `workspace:`, `catalog:`, `file:`, `link:` or `npm:` specifier, a git or GitHu
 
 `dist-repo/` holds the files that live in `coder/docs-engine-dist` itself: `README.md`, `CODEOWNERS` and `LICENSE`.
 When Legal changes the license, change it in both repositories in the same release, so `dist-repo/LICENSE` and the dist repository's `LICENSE` stay identical.
+This repository's own root `LICENSE` is the same agreement, and `src/config.test.mjs` fails if it differs from `dist-repo/LICENSE`.
 Agents don't push to that repository, so these are copied there in a pull request (step 6 below).
 
 ## Release runbook
