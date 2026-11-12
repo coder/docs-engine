@@ -1,6 +1,7 @@
 # Previews a docs-engine pull request's apps/router as a login-protected
-# preview deployment of the coder-docs Vercel project, so router changes keep
-# a preview once Vercel's Git-triggered previews are turned off.
+# preview deployment of the coder-docs Vercel project. Vercel's own Git builds
+# run for main only (apps/router/vercel.json), so this is a router change's
+# only preview.
 #
 # Same split as docs-pr-preview.yml: `build` compiles the pull request's code
 # with no Vercel secret and no Vercel login (`vercel build --standalone` needs
