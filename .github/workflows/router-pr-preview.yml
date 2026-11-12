@@ -62,7 +62,8 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22.23.4
+          # The router's engines and coder-docs's runtime are Node 24.
+          node-version: 24.22.3
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -79,7 +80,7 @@ jobs:
           printf '%s\n' '{"projectId":"prj_offline","orgId":"team_offline","settings":{"framework":"nextjs","rootDirectory":"apps/router","nodeVersion":"24.x","installCommand":null,"buildCommand":null,"devCommand":null,"outputDirectory":null}}' > .vercel/project.json
           vercel=(pnpm --filter @coder/offlinedocs exec vercel)
           "${vercel[@]}" build --cwd "$GITHUB_WORKSPACE" --standalone --target=preview --yes
-          tar -C .vercel -czf "$RUNNER_TEMP/router-output.tgz" output
+          tar -C .vercel --hard-dereference -czf "$RUNNER_TEMP/router-output.tgz" output
 
       - name: Upload the build output
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -153,6 +154,9 @@ jobs:
           [[ "$bad" -eq 0 ]] || { echo "the archive holds $bad entries outside output/" >&2; exit 1; }
           bad=$(printf '%s\n' "$names" | grep -cE '(^|/)\.\.(/|$)' || true)
           [[ "$bad" -eq 0 ]] || { echo "the archive holds $bad entries with a .. segment" >&2; exit 1; }
+          # A hard link or an absolute symlink could let a later entry write outside the stage.
+          bad=$(tar -tvzf "$archive" | awk '$1 ~ /^h/ || ($1 ~ /^l/ && / -> \//)' | wc -l)
+          [[ "$bad" -eq 0 ]] || { echo "the archive holds $bad hard links or absolute symlinks" >&2; exit 1; }
           rm -rf "$stage"
           mkdir -p "$stage/.vercel"
           tar -xzf "$archive" -C "$stage/.vercel" --no-same-owner --no-same-permissions
