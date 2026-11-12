@@ -3,11 +3,11 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { contentTypeFor } from "@coder/docs-manifest/content-types";
 import {
   aliasPlainTextPaths,
   assertSingleVersionSynced,
   buildPublishIndex,
-  contentTypeFor,
   layoutPlan,
   markdownTwinRelocations,
   relocateMarkdownTwins,
@@ -83,25 +83,6 @@ test("two files cannot land on the same destination", () => {
       }),
     /collide/,
   );
-});
-
-test("content types follow the extension, with the search index as JSON", () => {
-  assert.equal(contentTypeFor("admin/index.html"), "text/html; charset=utf-8");
-  assert.equal(contentTypeFor("beta-docs/v2.36/api/search"), "application/json; charset=utf-8");
-  assert.equal(contentTypeFor("_next/static/chunks/a.js"), "text/javascript; charset=utf-8");
-  assert.equal(contentTypeFor("images/logo.svg"), "image/svg+xml");
-  assert.equal(contentTypeFor("fonts/x.woff2"), "font/woff2");
-  assert.equal(contentTypeFor("images/hero.avif"), "image/avif");
-  // Every extension the sync ships as a video has a video type: an
-  // octet-stream video does not play in Safari.
-  assert.equal(contentTypeFor("images/templates/open-in-coder.mp4"), "video/mp4");
-  assert.equal(contentTypeFor("images/x.webm"), "video/webm");
-  assert.equal(contentTypeFor("images/x.MOV"), "video/quicktime");
-  assert.equal(
-    contentTypeFor("_next/static/semantic-search/vectors.0123.i8"),
-    "application/octet-stream",
-  );
-  assert.equal(contentTypeFor("weird.bin"), "application/octet-stream");
 });
 
 test("assertSingleVersionSynced passes when the slug manifest has exactly the requested version", () => {

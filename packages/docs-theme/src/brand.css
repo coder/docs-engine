@@ -149,6 +149,7 @@
   background-color: color-mix(in srgb, var(--callout-color) 9%, var(--color-fd-background));
   border-color: color-mix(in srgb, var(--callout-color) 40%, var(--color-fd-background));
   box-shadow: none;
+  line-height: 1.5rem;
 }
 
 /* The tint holds titles at AA; readers who ask for more contrast get the page background, where every title is 7:1. */
@@ -186,7 +187,9 @@ samp {
   font-family: var(--font-mono);
 }
 
+/* Fumadocs pads 3px all round, which makes chips taller than a callout's or a table's line. */
 .prose :not(pre) > code {
+  padding-block: 1px;
   border-color: var(--docs-inline-code-border);
   background-color: var(--docs-inline-code-bg);
 }

@@ -1,6 +1,8 @@
 export const DEFAULT_PAGE = "/admin/users";
 // An API operation page with a request body, whose code-sample tabs are checked with the pointer.
 export const DEFAULT_API_PAGE = "/reference/api/users/create-new-user";
+/** Callouts and tables set smaller text than the body, so their inline code is the tightest fit. */
+export const INLINE_CODE_PAGES = ["/authoring/callouts", "/authoring/tables"];
 export const BROWSERS = ["chromium", "firefox"];
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },

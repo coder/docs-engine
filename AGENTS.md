@@ -8,14 +8,14 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 
 - The rendering engine for Coder's documentation, published as the `@coder/*` packages under `packages/` and deployed by the apps under `apps/`.
 - The documentation content lives in `coder/coder` under `docs/`, not here. Content fixes go to that repository.
-- `apps/docs` is the public docs site (served at `coder.com/beta-docs`), `apps/router` serves the per-version archive, `apps/offlinedocs` is the offline export, and `apps/dist-release` packs the public releases for `coder/docs-engine-dist`.
+- `apps/docs` is the public docs site (served at `coder.com/docs`), `apps/router` serves the per-version archive, `apps/offlinedocs` is the offline export, and `apps/dist-release` packs the public releases for `coder/docs-engine-dist`.
 
 ## Hard constraints
 
 - Never publish a package to the public npm registry. The `@coder/*` packages stay `private`; public releases go through `apps/dist-release` only.
 - The public site's Content Security Policy is `script-src 'self' 'unsafe-inline'`. Adding any third-party origin (script, frame, or connect) needs sign-off from Security (Lisa or JD). Write such a change behind a flag and mark it "needs security sign-off" in the PR.
 - No layout shift. Any change to the page chrome must keep cumulative layout shift at 0 through load, hydration, hover, and toggling.
-- The site is served under a base path in production (`/beta-docs`, and `/beta-docs/vX.Y`, `/beta-docs/@vX.Y.Z` or `/beta-docs/@main` for the other versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
+- The site is served under a base path in production (`/docs`, and `/docs/vX.Y`, `/docs/@vX.Y.Z` or `/docs/@main` for the other versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
 - Never import a client component into `apps/docs/lib/sources.ts`, and keep the generated-collection imports after the package imports there. Doing otherwise once doubled a 60 MB server chunk.
   `apps/docs/scripts/source-import-order.test.mjs` pins the order, so keep Oxfmt's `sortImports` off and add no import-sorting lint rule.
 - Public docs use the Coder brand palette (brand.coder.com/brand). In-product docs may use Coder Kit tokens instead.
@@ -28,7 +28,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - Stylelint checks the CSS in `packages/docs-theme` as part of that package's `lint` script, with `stylelint-config-recommended` only; formatting stays with Oxfmt, so add no Stylelint style rules.
 - For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.
 - Stop a dev server by its port (`kill $(lsof -ti tcp:<port>)`). Never use `pkill -f 'next dev'`, because other sessions run dev servers on the same machine.
-- Previews are behind Vercel SSO. Vercel builds only `apps/router`: each branch that changes it gets a stable alias on the `coder-docs` and `coder-docs-router` projects, built from the branch name with `/` replaced by `-`, which the Vercel bot comment on the PR links. A docs-site change is previewed by running `docs-pr-preview.yml` on the branch, which deploys a prebuilt preview to `coder-docs` and prints its URL.
+- Previews are behind Vercel SSO. Vercel builds only `apps/router`: each branch that changes it gets a stable alias on the `coder-docs` project, built from the branch name with `/` replaced by `-`, which the Vercel bot comment on the PR links. A docs-site change is previewed by running `docs-pr-preview.yml` on the branch, which deploys a prebuilt preview to `coder-docs` and prints its URL.
 
 ## Code
 
@@ -61,6 +61,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 ## Pull requests
 
 - Open PRs as drafts unless told otherwise, with no reviewers. Nick decides per PR who reviews.
+- `.github/CODEOWNERS` names the `@coder/docs` team, so GitHub requests its review when a PR leaves draft. Don't name individuals there; change the team's membership instead.
 - Request Jess only for TypeScript changes, and Ben only when Nick asks.
 - Agents never merge, never approve, never dismiss reviews, and never run `gh workflow run`. When told not to comment on a PR, post nothing there.
 - Body sections, in order: `## Merge order`, Summary, Design or Fix, `## QA`, `## Pages to compare`, Testing, `## Upstream`, the Linear link, and then a `---` rule followed by `🤖 Built with AI assistance.` as the last line.
@@ -72,7 +73,7 @@ Nick merges after checking each PR in his own browser, so QA must work there:
 
 - Browser-only steps, with no terminal. Each step names the page, the exact action, and the expected result in plain words; DevTools values are optional extras.
 - Steps work in both Firefox and Chrome. Where DevTools differ, give both. Mark any Firefox step that could not be verified.
-- A `## Pages to compare` table with the columns What to check, Production, and Preview. Both are full clickable URLs: production at `https://coder.com/beta-docs/<path>/` and the preview on the branch alias. Note that the preview alias always serves the PR's latest deploy and needs a Vercel login.
+- A `## Pages to compare` table with the columns What to check, Production, and Preview. Both are full clickable URLs: production at `https://coder.com/docs/<path>/` and the preview on the branch alias. Note that the preview alias always serves the PR's latest deploy and needs a Vercel login.
 - At most one before-and-after screenshot, for visible changes. Host it on an orphan branch `pr-assets/<pr-number>-<topic>` that is never merged, and embed it with `https://github.com/coder/docs-engine/blob/<branch>/<file>?raw=true`.
 - For CI, publish, or test-only changes, say there is nothing to see on the site and point to the GitHub or Vercel pages that show the change working.
 - Never put a Vercel share link or protection-bypass token in a PR body.

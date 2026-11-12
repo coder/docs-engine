@@ -280,6 +280,9 @@ importers:
       '@coder/docs-manifest':
         specifier: workspace:*
         version: link:../../packages/docs-manifest
+      '@sentry/nextjs':
+        specifier: 11.9.0
+        version: 11.9.0(next@16.4.1(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
       '@vercel/blob':
         specifier: 'catalog:'
         version: 2.8.0

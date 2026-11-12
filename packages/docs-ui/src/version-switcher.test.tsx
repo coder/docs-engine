@@ -310,6 +310,24 @@ test("VersionSwitcher groups versions as Development, Supported, Unsupported, ne
   ]);
 });
 
+test("VersionSwitcher groups versions in browsers without Array.prototype.toSorted", async () => {
+  const toSorted = Object.getOwnPropertyDescriptor(Array.prototype, "toSorted");
+  assert.ok(toSorted);
+  Reflect.deleteProperty(Array.prototype, "toSorted");
+  try {
+    await render(live);
+    await openPopover();
+    await click(unsupportedToggle());
+    assert.deepEqual(groupSummary(), [
+      { name: "Development", ids: ["main", "v2.39"] },
+      { name: "Supported", ids: ["v2.38", "v2.37", "v2.36", "v2.34", "v2.29"] },
+      { name: "Unsupported", ids: unsupportedIds.map((id) => `v${id}`) },
+    ]);
+  } finally {
+    Object.defineProperty(Array.prototype, "toSorted", toSorted);
+  }
+});
+
 test("VersionSwitcher labels each group with its visible heading", async () => {
   await render(live);
   await openPopover();

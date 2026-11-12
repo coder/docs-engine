@@ -71,6 +71,7 @@ const rules: DocsRedirect[] = [
 // Each version has the moved page; the tag still has the old one too.
 const pages: Record<string, string> = {
   [`${prefix("2.37")}/beta-docs/admin/templates/index.html`]: "2.37 templates",
+  [`${prefix("2.37")}/beta-docs/user-guides/workspace-access/index.html`]: "2.37 access",
   [`${prefix("2.37")}/beta-docs/_not-found/index.html`]: "2.37 not found",
   [`${prefix("2.38")}/beta-docs/@2.38/admin/templates/index.html`]: "2.38 templates",
   [`${prefix("2.38")}/beta-docs/@2.38/admin/networking/port-forwarding/index.html`]: "2.38 pf",
@@ -241,7 +242,7 @@ test("a store failure while probing for the new page is a miss, not an outage", 
 test("a rule's own status is kept under a prefix, as Next keeps it unprefixed", async () => {
   const cases: Array<[string, number, string]> = [
     ["/v2.38/install/cloud/ec2", 307, "/beta-docs/v2.38/install/server/cloud/aws-marketplace"],
-    ["/v2.38/templates", 308, "/beta-docs/v2.38/admin/templates"],
+    ["/v2.38/ides", 308, "/beta-docs/v2.38/user-guides/workspace-access"],
   ];
   for (const [path, status, location] of cases) {
     const { response } = await fetchPath(path, { redirects: realRules });
@@ -251,11 +252,11 @@ test("a rule's own status is kept under a prefix, as Next keeps it unprefixed", 
 });
 
 test("chained rules are followed to the final page, which is the only one probed", async () => {
-  const { response, calls } = await fetchPath("/v2.37/v2/templates", { redirects: realRules });
+  const { response, calls } = await fetchPath("/v2.37/v2/ides", { redirects: realRules });
   assert.equal(response.status, 308);
-  assert.equal(response.headers.get("location"), "/beta-docs/v2.37/admin/templates");
+  assert.equal(response.headers.get("location"), "/beta-docs/v2.37/user-guides/workspace-access");
   assert.deepEqual(
-    calls.filter((key) => key.includes("/beta-docs/templates")),
+    calls.filter((key) => key.includes("/beta-docs/ides")),
     [],
   );
 });
@@ -406,4 +407,24 @@ test("a chain is temporary when any of its rules is", () => {
     location: "/v2.38/c",
     status: 307,
   });
+});
+
+test("a static rule still redirects a path no archive object can have, probing only its destination", async () => {
+  const install = `${prefix("2.38")}/beta-docs/@2.38/install/index.html`;
+  const calls: string[] = [];
+  const get = storeGetter({ ...pages, [install]: "2.38 install" }, calls);
+  const { response } = await fetchPath("/v2.38/install.sh", { get, redirects: realRules });
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get("location"), "/beta-docs/v2.38/install");
+  assert.deepEqual(calls, [install]);
+});
+
+test("a static rule that carries an impossible path along never reaches the store", async () => {
+  const calls: string[] = [];
+  const get = storeGetter(pages, calls);
+  for (const path of ["/v2.38/coder-oss/wp-login.php", "/v2.38/coder-oss/.env"]) {
+    const { response } = await fetchPath(path, { get, redirects: realRules });
+    assert.equal(response.status, 404, path);
+  }
+  assert.deepEqual(calls, []);
 });

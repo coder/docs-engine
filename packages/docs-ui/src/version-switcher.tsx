@@ -60,7 +60,7 @@ interface VersionSwitcherGroup {
 function groupVersionSwitcherOptions(options: VersionSwitcherOption[]): VersionSwitcherGroup[] {
   return SUPPORT_STATUSES.map((support) => ({
     support,
-    options: options.filter((option) => supportOf(option) === support).toSorted(compareOptions),
+    options: options.filter((option) => supportOf(option) === support).sort(compareOptions),
   })).filter((group) => group.options.length > 0);
 }
 
