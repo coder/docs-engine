@@ -47,6 +47,6 @@
     "tailwindcss": "4.3.3",
     "tsx": "^4",
     "typescript": "catalog:",
-    "vercel": "59.3.0"
+    "vercel": "65.11.0"
   }
 }
