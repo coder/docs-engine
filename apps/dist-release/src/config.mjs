@@ -13,10 +13,10 @@ export const PUBLISHED_PACKAGES = [
   "docs-ui",
 ];
 
-// Legal's proprietary license, byte for byte the LICENSE in coder/docs-engine-dist; npm's form for a non-SPDX license.
+// The repository's own license agreement; npm's form for a non-SPDX license.
 export const LICENSE = {
   spdx: "SEE LICENSE IN LICENSE",
-  text: readFileSync(new URL("../dist-repo/LICENSE", import.meta.url), "utf8"),
+  text: readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8"),
 };
 
 // What each tarball may hold besides package.json, README.md and LICENSE, whatever its `files` says.
