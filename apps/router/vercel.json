@@ -4,6 +4,9 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "cd ../.. && pnpm turbo run build --filter=@coder/docs-router --cache=local:rw,remote:$([ \"$VERCEL_ENV\" = production ] && echo rw || echo r)",
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- :/apps/router :/packages :/package.json :/pnpm-lock.yaml :/pnpm-workspace.yaml :/turbo.json || exit 1",
+  "git": {
+    "deploymentEnabled": { "**": false, "main": true }
+  },
   "headers": [
     {
       "source": "/(.*)",
