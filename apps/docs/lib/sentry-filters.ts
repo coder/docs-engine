@@ -3,16 +3,16 @@ const allowUrls: RegExp[] = [/\/_next\/static\//];
 
 // Kept in sync with coder/coder.com's src/utils/sentryNoiseFilters.ts. px.ads.linkedin.com stays
 // reported until Marketing confirms they don't need it.
-const blockedTrackerHosts = [
-  "js.zi-scripts.com",
-  "ad.doubleclick.net",
-  "pagead2.googlesyndication.com",
-  "www.googletagmanager.com",
-  "app.revenuehero.io",
-  "a.usbrowserspeed.com",
+const blockedTrackerHosts: RegExp[] = [
+  /js\.zi-scripts\.com/,
+  /ad\.doubleclick\.net/,
+  /pagead2\.googlesyndication\.com/,
+  /www\.googletagmanager\.com/,
+  /app\.revenuehero\.io/,
+  /a\.usbrowserspeed\.com/,
 ];
 
-const trackerHostPattern = blockedTrackerHosts.map((host) => host.replace(/\./g, "\\.")).join("|");
+const trackerHostPattern = blockedTrackerHosts.map((host) => host.source).join("|");
 
 // Outside errors that pass allowUrls, by being stackless or by passing through one of our chunks.
 const ignoreErrors: RegExp[] = [
