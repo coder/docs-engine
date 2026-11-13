@@ -18,3 +18,6 @@ coverage/
 
 # Release dry runs
 dist-out/
+
+# Local `vercel build` output
+.vercel/
