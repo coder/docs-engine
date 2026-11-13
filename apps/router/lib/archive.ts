@@ -30,6 +30,12 @@ export function archiveGet(): Getter {
  */
 export const STORE_HEADERS_TIMEOUT_MS = 10_000;
 
+/**
+ * How long one attempt waits for the store's status and headers before it is
+ * cancelled and retried, within `STORE_HEADERS_TIMEOUT_MS`.
+ */
+export const STORE_ATTEMPT_TIMEOUT_MS = 4_000;
+
 /** How many times a read the store failed transiently is asked again, after the first attempt. */
 export const STORE_READ_RETRIES = 2;
 // The first retry waits 100 to 200 ms, the second 200 to 400 ms.
@@ -39,6 +45,7 @@ type GetOptions = Parameters<Getter>[1];
 export type ArchiveDeps = {
   get: Getter;
   headersTimeoutMs?: number;
+  attemptTimeoutMs?: number;
   /** Test seam: the wait between attempts, which must end early when `signal` aborts. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** Test seam: a number in [0, 1) that spreads the wait, `Math.random` by default. */
@@ -52,7 +59,7 @@ const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
 // `@vercel/blob`'s MAXIMUM_PATHNAME_LENGTH, which it does not export: no stored key is longer.
 const MAX_KEY_LENGTH = 950;
 
-/** A store read the router gave up on after `STORE_HEADERS_TIMEOUT_MS`. */
+/** A store read, or one attempt at it, that the router gave up waiting on. */
 export class StoreTimeoutError extends Error {
   constructor(timeoutMs: number) {
     super(`the store did not answer within ${timeoutMs} ms`);
@@ -98,10 +105,37 @@ function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
+ * `read`, given a signal that also aborts after `timeoutMs`, and rejected with
+ * a `StoreTimeoutError` then even if it ignores that signal. The timer stops
+ * once `read` settles, so a body still streaming is never cut off.
+ */
+async function withStoreTimeout<T>(
+  timeoutMs: number,
+  signal: AbortSignal,
+  read: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const timeout = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new StoreTimeoutError(timeoutMs);
+      timeout.abort(error);
+      reject(error);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([read(AbortSignal.any([signal, timeout.signal])), timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * `get`, asked again up to `STORE_READ_RETRIES` times when the store fails
- * with a transient status (see `isTransientStoreFailure`). A miss, any other
- * error, and a read whose signal has aborted are never retried, and the last
- * error is rethrown as is, so the caller logs the store's own message.
+ * with a transient status (see `isTransientStoreFailure`) or an attempt has
+ * not answered within `STORE_ATTEMPT_TIMEOUT_MS`. A miss, any other error,
+ * and a read whose signal has aborted are never retried, and the last error
+ * is rethrown as is, so the caller logs the store's own message.
  */
 async function getWithRetries(
   key: string,
@@ -111,15 +145,24 @@ async function getWithRetries(
 ): ReturnType<Getter> {
   const sleep = deps.sleep ?? sleepUnlessAborted;
   const jitter = deps.jitter ?? Math.random;
+  const attemptTimeoutMs = deps.attemptTimeoutMs ?? STORE_ATTEMPT_TIMEOUT_MS;
   for (let attempt = 1; ; attempt++) {
     try {
-      return await deps.get(key, { ...options, abortSignal: signal });
+      return await withStoreTimeout(attemptTimeoutMs, signal, (attemptSignal) =>
+        deps.get(key, { ...options, abortSignal: attemptSignal }),
+      );
     } catch (error) {
-      if (attempt > STORE_READ_RETRIES || signal.aborted || !isTransientStoreFailure(error)) {
+      const timedOut = error instanceof StoreTimeoutError;
+      if (
+        attempt > STORE_READ_RETRIES ||
+        signal.aborted ||
+        !(timedOut || isTransientStoreFailure(error))
+      ) {
         throw error;
       }
+      const status = timedOut ? "timeout" : storeStatusOf(error);
       console.warn(
-        `docs-router: archive read retry (status ${storeStatusOf(error)}, attempt ${attempt} of ${STORE_READ_RETRIES + 1}, key ${key})`,
+        `docs-router: archive read retry (status ${status}, attempt ${attempt} of ${STORE_READ_RETRIES + 1}, key ${key})`,
       );
       await sleep(storeRetryDelayMs(attempt, jitter), signal);
       if (signal.aborted) throw signal.reason;
@@ -131,9 +174,7 @@ async function getWithRetries(
  * `get` with its retries, cancelled when the client disconnects (for the
  * whole read, body included) or when the store has not answered within the
  * headers timeout. The timeout spans every attempt and the waits between
- * them, so a retry never holds a request longer than one read could. The race
- * means a getter that ignores its signal still cannot hold the request open
- * past the timeout.
+ * them, so a retry never holds a request longer than one read could.
  */
 async function readObject(
   key: string,
@@ -141,24 +182,11 @@ async function readObject(
   request: Request,
   deps: ArchiveDeps,
 ): ReturnType<Getter> {
-  const timeoutMs = deps.headersTimeoutMs ?? STORE_HEADERS_TIMEOUT_MS;
-  const headersTimeout = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const error = new StoreTimeoutError(timeoutMs);
-      headersTimeout.abort(error);
-      reject(error);
-    }, timeoutMs);
-  });
-  try {
-    return await Promise.race([
-      getWithRetries(key, options, AbortSignal.any([request.signal, headersTimeout.signal]), deps),
-      timedOut,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return withStoreTimeout(
+    deps.headersTimeoutMs ?? STORE_HEADERS_TIMEOUT_MS,
+    request.signal,
+    (signal) => getWithRetries(key, options, signal, deps),
+  );
 }
 
 /**

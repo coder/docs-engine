@@ -42,6 +42,8 @@ export interface ArchiveHandlerDeps {
   basePath?: string;
   /** Test seam: the store's headers timeout, `STORE_HEADERS_TIMEOUT_MS` by default. */
   headersTimeoutMs?: number;
+  /** Test seam: one store read attempt's timeout, `STORE_ATTEMPT_TIMEOUT_MS` by default. */
+  attemptTimeoutMs?: number;
   /** Test seam: the wait between store read attempts. */
   sleep?: ArchiveDeps["sleep"];
   /** Serves `/releases.json` under a base path; a plain 404 without it. */
@@ -91,6 +93,7 @@ export function createArchiveHandler(
   const archiveDepsFor = (): ArchiveDeps => ({
     get: deps.get(),
     headersTimeoutMs: deps.headersTimeoutMs,
+    attemptTimeoutMs: deps.attemptTimeoutMs,
     sleep: deps.sleep,
   });
   const versionRules = createVersionRules({

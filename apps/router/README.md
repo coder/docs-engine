@@ -145,7 +145,9 @@ A store read that fails with 429, 500, 502, 503, or 504 is asked again up to twi
 A 403 is not retried: it comes from that challenge, which a retry from the same instance cannot pass, and each retry adds another 4xx from its address.
 Each retry logs `docs-router: archive read retry` with the status, the attempt, and the key; a read that still fails logs `docs-router: archive read failed` and gets the 503.
 A key refusal (400 or 414), a 403, a miss, any other status, and a read whose client has disconnected are never retried.
-A store read that has not answered with its status and headers within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; the limit spans every attempt and the waits between them, and never applies to the body, so a large object such as the search index streams for as long as it takes.
+An attempt that has not answered with its status and headers within `STORE_ATTEMPT_TIMEOUT_MS` (4 seconds) is cancelled and retried the same way, logged with the status `timeout`, because the store occasionally leaves one read hanging while the next succeeds at once.
+A store read that has not answered within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; that limit spans every attempt and the waits between them.
+Neither limit applies to the body, so a large object such as the search index streams for as long as it takes.
 A client that disconnects cancels the store read, body included, and is not logged as a store failure.
 Reads go through the Blob store's own CDN cache (the SDK's default, rather than `useCache: false`, which would fetch from origin storage on every miss at the router's edge): the publisher uploads every archive object with a one-year TTL, since a key under `versions/<id>/<sha>/` never changes content, and the one in-place rewrite (an emergency tag republish) is covered by the store's overwrite propagation, which Vercel documents at up to 60 seconds regardless of the object's TTL.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
@@ -180,7 +182,7 @@ The two store read failures readers notice, `docs-router: archive read failed` (
 `SENTRY_DSN` is set on the `coder-docs` project for Production only; without it the SDK is never started and nothing is reported.
 Sentry runs on the server only, from `instrumentation.ts`, with no tracing, no browser SDK and no change to any response or `Content-Security-Policy`.
 Every report carries one fixed fingerprint, `docs-router-store-read-failure`, so a burst of failures of either kind is one Sentry issue with a count, and the Slack alert is a Sentry metric alert on that issue's project rather than one message per failure.
-A report carries only the tags `failure.kind` (`archive-read` or `not-found-page-read`), `store.status` (the store's HTTP status, `timeout` for the router's own headers timeout, or `unknown`) and `vercel.region`, plus the error's class name.
+A report carries only the tags `failure.kind` (`archive-read` or `not-found-page-read`), `store.status` (the store's HTTP status, `timeout` when the store did not answer within either of the router's timeouts, or `unknown`) and `vercel.region`, plus the error's class name.
 It never carries the path, the key, the query, the error's message, breadcrumbs or request data, since a request path is attacker-chosen text; `beforeSend` drops every other field and every other event.
 Each instance sends at most one report per kind per minute, and the log line still records every failure.
 A report is flushed after the response with Next's `after`, within 2 seconds, and a failure to report never changes the response.

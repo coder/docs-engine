@@ -120,6 +120,7 @@ function handlerWith(
     reader?: ManifestReader;
     basePath?: string;
     headersTimeoutMs?: number;
+    attemptTimeoutMs?: number;
     now?: () => number;
     sleep?: ArchiveDeps["sleep"];
     reportStoreFailure?: StoreFailureReporter;
@@ -130,6 +131,7 @@ function handlerWith(
     get: () => getter.get,
     basePath: overrides.basePath,
     headersTimeoutMs: overrides.headersTimeoutMs,
+    attemptTimeoutMs: overrides.attemptTimeoutMs,
     now: overrides.now,
     reportStoreFailure: overrides.reportStoreFailure,
     sleep: "sleep" in overrides ? overrides.sleep : async () => {},
@@ -784,6 +786,90 @@ test("retries never stretch a read past the headers timeout", async () => {
   }
 });
 
+/** The fixture store, never answering the first `hangs` reads; `honoursSignal` makes a hung read reject when its signal aborts. */
+function hangingGet(hangs: number, honoursSignal: boolean) {
+  const inner: Getter = fakeGet(store).get;
+  const calls: string[] = [];
+  const signals: AbortSignal[] = [];
+  const get: Getter = async (pathname, options) => {
+    calls.push(pathname);
+    signals.push(options.abortSignal as AbortSignal);
+    if (calls.length > hangs) return inner(pathname, options);
+    return new Promise((_, reject) => {
+      if (honoursSignal) {
+        options.abortSignal?.addEventListener("abort", () => reject(options.abortSignal?.reason));
+      }
+    });
+  };
+  return { get, calls, signals };
+}
+
+for (const honoursSignal of [true, false]) {
+  test(`an attempt the store does not answer in time is cancelled and retried (getter ${honoursSignal ? "honours" : "ignores"} its signal)`, async () => {
+    const error = mock.method(console, "error", () => {});
+    const warn = mock.method(console, "warn", () => {});
+    try {
+      const getter = hangingGet(1, honoursSignal);
+      const { handler } = handlerWith(getter, { headersTimeoutMs: 1_000, attemptTimeoutMs: 20 });
+      const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), page.body);
+      assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY]);
+      assert.equal(getter.signals[0]?.aborted, true, "the hung attempt is cancelled");
+      assert.equal(getter.signals[1]?.aborted, false);
+      assert.deepEqual(linesOf(warn), [
+        `docs-router: archive read retry (status timeout, attempt 1 of 3, key ${ADMIN_KEY})`,
+      ]);
+      assert.equal(error.mock.callCount(), 0);
+    } finally {
+      error.mock.restore();
+      warn.mock.restore();
+    }
+  });
+}
+
+test("a read whose every attempt times out gets the 503 once the retries run out", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const getter = hangingGet(3, true);
+    const { handler } = handlerWith(getter, { headersTimeoutMs: 1_000, attemptTimeoutMs: 10 });
+    const started = Date.now();
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    assert.ok(Date.now() - started < 500, "gave up after the attempts, not at the headers timeout");
+    assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY, ADMIN_KEY]);
+    assert.equal(warn.mock.callCount(), 2);
+    assert.deepEqual(
+      linesOf(error).map((line) => line.includes("the store did not answer within 10 ms")),
+      [true],
+    );
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+test("the headers timeout still bounds attempts that each time out", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const getter = hangingGet(3, true);
+    const { handler } = handlerWith(getter, { headersTimeoutMs: 50, attemptTimeoutMs: 40 });
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY], "no attempt starts after the timeout");
+    assert.deepEqual(
+      linesOf(error).map((line) => line.includes("the store did not answer within 50 ms")),
+      [true],
+    );
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
 test("a store refusal of a version's redirects object is logged and the miss is never cached", async () => {
   const error = mock.method(console, "error", () => {});
   try {
@@ -852,7 +938,7 @@ test("the headers timeout never cuts off a body that is still streaming", async 
     }) as never,
     calls: [],
   };
-  const { handler } = handlerWith(slowBody, { headersTimeoutMs: 20 });
+  const { handler } = handlerWith(slowBody, { headersTimeoutMs: 20, attemptTimeoutMs: 10 });
   const response = await handler(new Request("https://docs.example/@2.36/admin/"));
   assert.equal(response.status, 200);
   push?.("<html>");
