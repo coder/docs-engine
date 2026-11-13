@@ -14,7 +14,7 @@ const publish = readFileSync(path.join(workflows, "publish-version.yml"), "utf8"
 const reconcile = readFileSync(path.join(workflows, "reconcile-versions.yml"), "utf8");
 const republish = readFileSync(path.join(workflows, "republish-lines.yml"), "utf8");
 
-const SITE = "${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }}";
+const SITE = "${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'docs' }}";
 const REF = "${{ inputs.ref }}";
 
 const concurrency = () => {

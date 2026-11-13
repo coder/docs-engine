@@ -161,10 +161,18 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(files.includes("beta-docs/v0.1/api/search"), "search index under the version prefix");
   // Root-relative image and favicon URLs must carry the base path, or the host
   // (coder.com) would be asked for /images/... and /favicon-*.svg at its root.
+  // Corpus images also carry the version prefix and ship under it: an
+  // unprefixed /beta-docs/images/... is answered by the mainline, which has
+  // another version's file or none at all.
   const nonRoot = documentOf(await readFile(path.join(out, "beta-docs/v0.1/index.html"), "utf8"));
   assert.ok(
-    nonRoot.querySelector('img[src="/beta-docs/images/logo.svg"]'),
-    "image src carries the base path",
+    nonRoot.querySelector('img[src="/beta-docs/v0.1/images/logo.svg"]'),
+    "image src carries the base path and the version prefix",
+  );
+  assert.ok(files.includes("beta-docs/v0.1/images/logo.svg"), "image under the version prefix");
+  assert.ok(
+    !files.some((f) => f.startsWith("beta-docs/images/")),
+    "no corpus image outside the version prefix",
   );
   assert.ok(
     nonRoot.querySelector('link[href="/beta-docs/favicon-light.svg"]'),
@@ -215,17 +223,15 @@ async function assertRoundTrip(out, { id, root }) {
   assert.ok(files.includes("beta-docs/v0.1/admin/users.md"), "a child page's twin");
   // Each twin is published at its page's own URL with `.md` in place of the
   // trailing slash, and nothing under the staging directory the routes
-  // generate into. Every key must also stay inside the /beta-docs rewrite
-  // allowlist in vercel.json: the stitched deployment serves the same file
-  // set through that rewrite, so a key the archive accepts but the allowlist
-  // rejects would be reachable in one mode and not the other.
+  // generate into. Every key must also stay inside the path allowlist of
+  // coder.com's rewrite to the router, or it would be published but unreachable.
   assert.deepEqual(
     files.filter((f) => f.split("/").includes("llms.mdx")),
     [],
     "no staging directory is published",
   );
   for (const key of files.filter((f) => f.endsWith(".md"))) {
-    assert.match(key, /^[A-Za-z0-9@._/-]*$/, `${key} matches the /beta-docs rewrite allowlist`);
+    assert.match(key, /^[A-Za-z0-9@._/-]*$/, `${key} matches the rewrite allowlist`);
   }
   assert.ok(files.includes("beta-docs/v0.1/llms.txt"), "llms.txt under the version prefix");
   assert.ok(
@@ -288,12 +294,12 @@ async function assertRoundTrip(out, { id, root }) {
   );
   // The corpus video the sync ships (see stitch-parity.e2e.mjs) is uploaded
   // as video, not as an untyped blob: Safari refuses to play an
-  // application/octet-stream video. Corpus media stays under the base path
-  // with no version prefix, like the image assertions above. More generally,
+  // application/octet-stream video. Corpus media ships under the version
+  // prefix, like the image assertions above. More generally,
   // nothing the layout produces may fall through to octet-stream; a new file
-  // kind needs a type in archive-layout-helpers.mjs before it can ship.
+  // kind needs a type in @coder/docs-manifest/content-types before it can ship.
   assert.equal(
-    index.files.find((f) => f.path === "beta-docs/images/demo.mp4")?.contentType,
+    index.files.find((f) => f.path === "beta-docs/v0.1/images/demo.mp4")?.contentType,
     "video/mp4",
   );
   assert.deepEqual(

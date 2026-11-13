@@ -21,7 +21,7 @@
 # are updated to the new build. archivePrefix, cleanup.mjs, and upload.mjs
 # are unchanged by this path.
 #
-# The site is the `site` input, else DOCS_PUBLISH_SITE, else `beta`
+# The site is the `site` input, else DOCS_PUBLISH_SITE, else `docs`
 # (apps/docs/scripts/publish/sites.mjs); its manifest decides what to rebuild.
 #
 # Runner choice: this workflow only dispatches publish-version runs, which do
@@ -75,7 +75,7 @@ on:
         # Two, not more: the archive Blob store caps concurrent requests per store, and each publish already uploads sixteen at a time.
         default: 2
       site:
-        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or docs
         type: string
         default: ""
 
@@ -84,7 +84,7 @@ permissions:
 
 # One run per site and scope, and one pending behind it: a burst of engine merges ends in one more run, of the newest commit.
 concurrency:
-  group: republish-lines-${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'beta' }}-${{ github.event_name == 'push' && 'supported' || github.event_name == 'schedule' && 'unsupported' || inputs.scope }}
+  group: republish-lines-${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'docs' }}-${{ github.event_name == 'push' && 'supported' || github.event_name == 'schedule' && 'unsupported' || inputs.scope }}
   cancel-in-progress: false
 
 env:

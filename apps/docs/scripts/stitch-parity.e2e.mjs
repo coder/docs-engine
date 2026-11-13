@@ -148,6 +148,17 @@ test(
     );
     assert.ok(stitched.includes(path.join("v0.1", "admin", "index.html")));
     assert.ok(stitched.includes(path.join("images", "logo.svg")), "public/ is copied once");
+    // Each version's images ship under its own prefix, so an archived page
+    // never loads the mainline's copy of an image (or a 404 for one the
+    // mainline dropped).
+    assert.ok(
+      stitched.includes(path.join("v0.1", "images", "logo.svg")),
+      "v0.1's images are under v0.1/",
+    );
+    assert.ok(
+      stitched.includes(path.join("@main", "images", "logo.svg")),
+      "main's images are under @main/",
+    );
     // Videos ride along with images: the corpus embeds screencasts as raw
     // <video><source src="../images/x.mp4?raw=true">, so the file must be
     // copied and the reference rewritten to its served path with GitHub's
@@ -353,18 +364,17 @@ test(
       null,
       "the twin carries no raw annotation marker",
     );
-    // Every path in the plain-text channel must be reachable through the
-    // /beta-docs rewrite in vercel.json, whose allowlist the twins' `.md`
-    // names have to stay inside. (Next's own `__next.$oc$...` RSC payloads
-    // already fall outside it; that predates this channel and is not what
-    // this asserts.)
+    // Every path in the plain-text channel must stay inside the path allowlist
+    // of coder.com's rewrite to the router. (Next's own `__next.$oc$...` RSC
+    // payloads already fall outside it; that predates this channel and is not
+    // what this asserts.)
     const allowed = /^[A-Za-z0-9@._/-]*$/;
     const plainText = [...stitchedPaths].filter(
       (file) => file.endsWith(".md") || /(^|\/)llms(-full)?\.txt$/.test(file),
     );
     assert.ok(plainText.length > 0, "the export carries the plain-text channel");
     for (const file of plainText) {
-      assert.match(file, allowed, `${file} matches the /beta-docs rewrite allowlist`);
+      assert.match(file, allowed, `${file} matches the rewrite allowlist`);
     }
     const usersHtmlRel = path.join("admin", "users", "index.html");
     const archivedUsersHtmlRel = path.join("v0.1", "admin", "users", "index.html");

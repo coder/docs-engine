@@ -10,14 +10,10 @@
       "DOCS_REPO": "https://github.com/coder/coder",
       "DOCS_SEMANTIC_SEARCH": "1",
       "DOCS_OG_IMAGE_ENDPOINT": "https://coder.com/api/dynamic-og",
-      "DOCS_SITE_URL": "https://coder.com/beta-docs",
+      "DOCS_SITE_URL": "https://coder.com/docs",
       "DOCS_HOME_URL": "https://coder.com/"
     }
   },
-  "rewrites": [
-    { "source": "/beta-docs", "destination": "/" },
-    { "source": "/beta-docs/:path([A-Za-z0-9@._/-]*)", "destination": "/:path" }
-  ],
   "headers": [
     {
       "source": "/(.*)",

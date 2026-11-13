@@ -15,7 +15,7 @@
 # supported lines on every engine push to main and the unsupported ones
 # weekly. `engineDrift` in the report is for information only.
 #
-# It reconciles the active site only: DOCS_PUBLISH_SITE, else `beta`, from
+# It reconciles the active site only: DOCS_PUBLISH_SITE, else `docs`, from
 # apps/docs/scripts/publish/sites.mjs. The `site` job resolves it, the
 # `reconcile` job binds that site's environment and reads its manifest, and
 # every dispatch names the site, so a variable flipped mid-run cannot send a

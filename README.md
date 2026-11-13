@@ -9,8 +9,10 @@ The rendering engine behind Coder's documentation: the renderer, remark/rehype t
 
 Work in progress.
 The engine is implemented across the eight `@coder/*` packages below, each with its own tests.
-This repository's [LICENSE](LICENSE) reserves all rights to Coder.
-The license for the public package releases is still being finalized, and nothing here is published to npm.
+The source is available under the terms in [LICENSE](LICENSE).
+The engine is not supported for uses outside of building Coder's documentation.
+Nothing here is published to npm.
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Packages
 
@@ -46,13 +48,15 @@ pnpm format     # oxfmt
 
 ## Vercel projects
 
-The docs run on three Vercel projects on the `codercom` team.
+The docs run on two Vercel projects on the `codercom` team.
 
-| Project                 | Builds                                                                                                      | Serves                                                                                                                                    | Previews                                                                                                       |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `coder-docs`            | `apps/router` from Git (Root Directory `apps/router`), with `ROUTER_BASE_PATH=/docs` and `DOCS_ANALYTICS=1` | `coder-docs.coderite.app/docs`, from its own manifest and archive stores; coder.com rewrites `/docs` to it from go-live                   | Behind Vercel login: router branch previews from Git, and docs-site previews prebuilt by `docs-pr-preview.yml` |
-| `coder-docs-router`     | `apps/router` from Git, with `ROUTER_BASE_PATH=/beta-docs`                                                  | `coder-docs-router.coderite.app/beta-docs`, behind coder.com's `/beta-docs` rewrite; deleted once coder.com sends `/beta-docs` to `/docs` | Behind Vercel login: router branch previews from Git                                                           |
-| `coder-docs-pr-preview` | Nothing from this repository; coder/coder's own workflows deploy prebuilt output                            | No production site                                                                                                                        | Public coder/coder pull request previews only                                                                  |
+| Project                 | Builds                                                                                                      | Serves                                                                                                       | Previews                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `coder-docs`            | `apps/router` from Git on `main` only (Root Directory `apps/router`), with `ROUTER_BASE_PATH=/docs` and `DOCS_ANALYTICS=1` | `coder-docs.coderite.app/docs`, from its own manifest and archive stores, behind coder.com's `/docs` rewrite | Behind Vercel login: router previews from `router-pr-preview.yml`, and docs-site previews prebuilt by `docs-pr-preview.yml` |
+| `coder-docs-pr-preview` | Nothing from this repository; coder/coder's own workflows deploy prebuilt output                            | No production site                                                                                           | Public coder/coder pull request previews only                                                                  |
+
+The retired `/beta-docs` site's project, `coder-docs-router`, is deleted after this repository stops referring to it; see "Retiring the beta site" in `apps/docs/README.md`.
+coder.com answers `/beta-docs` paths with a 308 to the same path under `/docs`.
 
 `apps/docs` is never built by Vercel: the publisher builds each version in GitHub Actions and uploads it to the archive the router serves.
 

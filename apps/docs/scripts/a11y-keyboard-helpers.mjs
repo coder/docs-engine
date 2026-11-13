@@ -1,4 +1,6 @@
 export const DEFAULT_PAGE = "/admin/users";
+/** Callouts and tables set smaller text than the body, so their inline code is the tightest fit. */
+export const INLINE_CODE_PAGES = ["/authoring/callouts", "/authoring/tables"];
 export const BROWSERS = ["chromium", "firefox"];
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
