@@ -1,3 +1,4 @@
+import { ARCHIVE_EXTENSIONS } from "./content-types.js";
 import { DEV_KEY, LINE_KEY_PREFIX, type Manifest, TAG_KEY_PREFIX } from "./items.js";
 import { isUnsafePathSegment, normalizeConfiguredBasePath } from "./path-safety.js";
 import {
@@ -166,6 +167,22 @@ export function objectPath(pathname: string): ObjectPath {
   const isPage = !isSearchIndex && (isVersionShapedSegment(last) || !last.includes("."));
   if (isPage) return { kind: "object", key: `${pathname.slice(1)}/index.html` };
   return { kind: "object", key: pathname.slice(1) };
+}
+
+// Letters and digits with at least one letter, so a classic dotted slug (`esr-2.24-2.29-upgrade`) has none.
+const FILE_EXTENSION = /\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$/;
+
+/**
+ * Whether a request path could name an archive object, decided without asking
+ * the store: no segment starts with a dot, since no exported file or slug
+ * does, and the key `objectPath` maps it to has no file extension or one in
+ * `ARCHIVE_EXTENSIONS`, the publisher's own type table.
+ */
+export function couldBeArchiveObject(pathname: string): boolean {
+  if (pathname.split("/").some((segment) => segment.startsWith("."))) return false;
+  const name = objectPath(pathname).key.split("/").at(-1) ?? "";
+  const extension = FILE_EXTENSION.exec(name)?.[0].toLowerCase();
+  return extension === undefined || ARCHIVE_EXTENSIONS.has(extension);
 }
 
 /** The version id a line, tag or dev item key stands for; null for any other key. */

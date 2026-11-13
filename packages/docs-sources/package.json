@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Versions/content providers (bundled local tree and git refs) that load one docs version's DocSource for the Coder docs engine.",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

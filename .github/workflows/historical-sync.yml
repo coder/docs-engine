@@ -1,7 +1,7 @@
 # Sync the oldest supported coder/coder release (the newest tag on the
 # reconciler's support-matrix floor) through today's engine, so a pipeline
 # change that breaks historical content shows up before a publish does.
-# Scheduled and manual only: the floor lives in the docs-publish manifest,
+# Scheduled and manual only: the floor lives in the docs-publish-docs manifest,
 # whose credentials pull requests do not get.
 name: historical-sync
 
@@ -23,7 +23,7 @@ jobs:
     if: ${{ !inputs.floor }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: docs-publish
+    environment: docs-publish-docs
     outputs:
       floor: ${{ steps.floor.outputs.floor }}
     steps:
@@ -33,7 +33,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 24.22.1
+          node-version: 24.22.3
       - name: Install and build the packages
         run: |
           set -euo pipefail
@@ -63,7 +63,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 24.22.1
+          node-version: 24.22.3
       - name: Install and build the packages
         run: |
           set -euo pipefail

@@ -13,7 +13,7 @@
 # inside the same per-run cap. Tags are never republished for the engine;
 # republish-lines.yml with `tags: true` is the manual path for that.
 #
-# It reconciles the active site only: DOCS_PUBLISH_SITE, else `beta`, from
+# It reconciles the active site only: DOCS_PUBLISH_SITE, else `docs`, from
 # apps/docs/scripts/publish/sites.mjs. The `site` job resolves it, the
 # `reconcile` job binds that site's environment and reads its manifest, and
 # every dispatch names the site, so a variable flipped mid-run cannot send a
@@ -123,7 +123,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 24.22.1
+          node-version: 24.22.3
       - name: Install and build the packages
         id: install
         run: |

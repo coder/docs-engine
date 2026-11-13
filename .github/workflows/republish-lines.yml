@@ -12,7 +12,7 @@
 # are updated to the new build. archivePrefix, cleanup.mjs, and upload.mjs
 # are unchanged by this path.
 #
-# The site is the `site` input, else DOCS_PUBLISH_SITE, else `beta`
+# The site is the `site` input, else DOCS_PUBLISH_SITE, else `docs`
 # (apps/docs/scripts/publish/sites.mjs); its manifest decides what to rebuild.
 #
 # Runner choice: this workflow only dispatches publish-version runs, which do
@@ -37,7 +37,7 @@ on:
         # Two, not more: the archive Blob store caps concurrent requests per store, and each publish already uploads sixteen at a time.
         default: 2
       site:
-        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or beta
+        description: Site from apps/docs/scripts/publish/sites.mjs; empty means vars.DOCS_PUBLISH_SITE, or docs
         type: string
         default: ""
 
@@ -79,7 +79,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 24.22.1
+          node-version: 24.22.3
       - name: Install and build the manifest package
         # Through turbo, so the manifest package's workspace dependency
         # (@coder/docs-config) is built first; `pnpm --filter <pkg> build`
