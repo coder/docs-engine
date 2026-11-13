@@ -216,6 +216,7 @@ With `DOCS_ANALYTICS` on (coder.com's consent manager and tag manager, `apps/doc
 Each vendor is named by origin except jsDelivr, a public CDN for any npm package, which is named only by the one package directory its tag loads (`https://cdn.jsdelivr.net/npm/hockeystack@latest/`).
 The router applies that policy to archive responses when its own `DOCS_ANALYTICS` is on; `apps/docs/vercel.json`, which cannot vary by environment, keeps the policy above.
 Widening `script-src` this way is a security decision and needs sign-off before the flag is turned on anywhere.
+Both search dialogs send HockeyStack's `Docs Search` goal with a `search_term` property, once per trimmed, non-empty search (after a 1-second pause in typing, or at once when a result is selected), through `useSearchGoal` in `packages/docs-next/src/search-analytics.ts`; it is a no-op until the tag has loaded, and the goal and property names must match the goal set up in HockeyStack.
 
 Hardening path, not yet taken: the inline scripts in a static export are fixed at build time, so `csp:check` could emit their SHA-256 hashes and the policy could name them in place of `'unsafe-inline'`.
 That makes the policy a real barrier to injected inline scripts at the cost of regenerating the header on every build and keeping the router's archive headers in step per version.

@@ -5,8 +5,10 @@ import { FrameworkProvider } from "fumadocs-core/framework";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { stubHockeyStack } from "../test/hockeystack.js";
 import { CORPUS_PARAGRAPHS, FORBIDDEN_ELEMENTS } from "../test/search-xss.js";
 import HybridSearchDialog, { hybridSearchClient, preloadSemanticIndex } from "./hybrid-search.js";
+import { SEARCH_GOAL_DELAY_MS } from "./search-analytics.js";
 import { createDocsSearchRoute } from "./search.js";
 import type { DocsPageData } from "./types.js";
 
@@ -137,4 +139,43 @@ test("the hybrid dialog renders corpus-shaped hits as text and still highlights 
   assert.ok(dialog?.querySelector("span.text-fd-primary"), "expected highlighted hits");
   assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
   assert.equal(document.head.querySelector("meta[http-equiv]"), null);
+});
+
+test("the hybrid dialog sends one HockeyStack goal per settled search", async (t) => {
+  serve({ "/api/search": await corpusIndex() });
+  const goals = stubHockeyStack(t);
+  const warn = console.warn;
+  console.warn = () => {};
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    console.warn = warn;
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  await act(async () => {
+    root.render(
+      <FrameworkProvider
+        usePathname={() => "/"}
+        useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
+        useParams={() => ({})}
+      >
+        <HybridSearchDialog open onOpenChange={() => {}} />
+      </FrameworkProvider>,
+    );
+  });
+  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
+  assert.ok(input, "expected the search input to render");
+  for (const value of ["w", "work", "workspace"]) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  assert.deepEqual(goals, []);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_GOAL_DELAY_MS + 100));
+  });
+  assert.deepEqual(goals, [["Docs Search", { search_term: "workspace" }]]);
 });

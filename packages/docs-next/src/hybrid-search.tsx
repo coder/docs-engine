@@ -14,6 +14,7 @@ import {
 } from "fumadocs-ui/components/dialog/search";
 import type { SharedProps } from "fumadocs-ui/contexts/search";
 import { type ComponentProps, useEffect, useMemo, useState } from "react";
+import { useSearchGoal } from "./search-analytics.js";
 import { SearchResultItem } from "./search-markdown.js";
 import {
   type SemanticIndex,
@@ -105,8 +106,15 @@ export default function HybridSearchDialog({
   // Re-run the current query once the semantic index arrives.
   const deps = useMemo(() => [client, loaded], [client, loaded]);
   const { search, setSearch, query } = useDocsSearch({ client }, deps);
+  const sendSearchGoal = useSearchGoal(search);
   return (
-    <SearchDialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
+    <SearchDialog
+      search={search}
+      onSearchChange={setSearch}
+      isLoading={query.isLoading}
+      onSelect={sendSearchGoal}
+      {...props}
+    >
       <SearchDialogOverlay />
       <SearchDialogContent>
         <SearchDialogHeader>

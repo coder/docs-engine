@@ -4,7 +4,9 @@ import { FrameworkProvider } from "fumadocs-core/framework";
 import type { SearchItemType } from "fumadocs-ui/components/dialog/search";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { stubHockeyStack } from "../test/hockeystack.js";
 import { FORBIDDEN_ELEMENTS, highlightedIndexTexts } from "../test/search-xss.js";
+import { SEARCH_GOAL_DELAY_MS } from "./search-analytics.js";
 import { ComboboxSearchDialog } from "./search-dialog.js";
 
 const ITEMS: SearchItemType[] = [
@@ -282,4 +284,40 @@ test("a benign hit still highlights the matched word", async (t) => {
   await mount(t, [{ id: "a", type: "text", content: highlighted, url: "/guide" }]);
   const mark = document.querySelector('[role="option"] span.text-fd-primary');
   assert.equal(mark?.textContent, "workspace");
+});
+
+test("a search sends one HockeyStack goal with the trimmed term once typing settles", async (t) => {
+  const goals = stubHockeyStack(t);
+  const { render } = await mount(t, ITEMS, { search: "p" });
+  await render({ search: "pro" });
+  await render({ search: " proxy " });
+  assert.deepEqual(goals, []);
+  await wait(SEARCH_GOAL_DELAY_MS + 100);
+  assert.deepEqual(goals, [["Docs Search", { search_term: "proxy" }]]);
+  await render({ search: "proxy", items: [] });
+  await wait(SEARCH_GOAL_DELAY_MS + 100);
+  assert.equal(goals.length, 1, "a re-render with the same term sends nothing");
+});
+
+test("selecting a result sends the goal at once and not again when the delay ends", async (t) => {
+  const goals = stubHockeyStack(t);
+  await mount(t, ITEMS, { search: "proxy" });
+  await press("Enter");
+  assert.deepEqual(goals, [["Docs Search", { search_term: "proxy" }]]);
+  await wait(SEARCH_GOAL_DELAY_MS + 100);
+  assert.equal(goals.length, 1);
+});
+
+test("an empty or whitespace-only search sends no goal", async (t) => {
+  const goals = stubHockeyStack(t);
+  const { render } = await mount(t, null, { search: "" });
+  await render({ search: "   " });
+  await wait(SEARCH_GOAL_DELAY_MS + 100);
+  assert.deepEqual(goals, []);
+});
+
+test("a search before HockeyStack has loaded does not throw", async (t) => {
+  await mount(t, ITEMS, { search: "proxy" });
+  await press("Enter");
+  await wait(SEARCH_GOAL_DELAY_MS + 100);
 });

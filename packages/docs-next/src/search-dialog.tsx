@@ -27,6 +27,7 @@ import {
   useState,
 } from "react";
 import { focusAfterNavigation, returnFocusTo } from "./return-focus.js";
+import { useSearchGoal } from "./search-analytics.js";
 import { SearchResultItem } from "./search-markdown.js";
 
 const ActiveOptionContext = createContext<(id: string | null) => void>(() => {});
@@ -185,6 +186,7 @@ export function ComboboxSearchDialog({
   const listId = useId();
   const returnFocus = useReturnFocus();
   const { onSelect, ...contentProps } = returnFocus;
+  const sendSearchGoal = useSearchGoal(search);
   const [activeOption, setActiveOption] = useState<string | null>(null);
   const expanded = items !== null && items.length > 0;
   return (
@@ -194,7 +196,10 @@ export function ComboboxSearchDialog({
       search={search}
       onSearchChange={onSearchChange}
       isLoading={isLoading}
-      onSelect={onSelect}
+      onSelect={(item) => {
+        sendSearchGoal();
+        onSelect(item);
+      }}
     >
       <SearchDialogOverlay />
       <SearchDialogContent {...contentProps}>
