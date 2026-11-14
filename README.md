@@ -66,3 +66,4 @@ Preview builds cannot write to the remote cache, so a preview artifact cannot be
 Each app's `vercel.json` runs `turbo` with `--cache=local:rw,remote:rw` only when `VERCEL_ENV` is `production`, and `remote:r` (read-only) otherwise.
 Artifact signing (`remoteCache.signature`) was evaluated and rejected: its HMAC key is shared by every environment that uses the cache, so a preview build holding the key could sign artifacts that production accepts.
 The app `build` and `typecheck` tasks (`@coder/docs-site#build`, `@coder/offlinedocs#build`, and their `#typecheck` counterparts) are deliberately uncacheable (`"cache": false` in `turbo.json`): they consume the docs corpus fetched by the uncacheable `sync` task in the same run, and Turbo hashes inputs before dependencies execute, so a cached run could silently replay (or skip checking) a stale corpus on deploy.
+<!-- note: preview link rotation check, remove after verify -->
