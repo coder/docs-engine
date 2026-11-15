@@ -173,18 +173,27 @@ export function renderLlmsIndex({
   description,
   pages,
   basePath,
+  intro = [],
+  guides = [],
 }: {
   title: string;
   description: string;
   pages: readonly LlmsIndexEntry[];
   basePath?: string;
+  /** Site-authored Markdown sections, each starting with its `##` heading. */
+  intro?: readonly string[];
+  /** Pages listed under `## Guides`, ahead of the full index. */
+  guides?: readonly LlmsIndexEntry[];
 }): string {
   const base = normalizeBasePath(basePath);
-  const lines = [`# ${title}`, "", description, "", "## Pages", ""];
-  for (const page of pages) {
+  const entry = (page: LlmsIndexEntry): string => {
     const link = `- [${linkText(page.title)}](${pageHref(base, page.url)})`;
-    lines.push(page.description ? `${link}: ${oneLine(page.description)}` : link);
-  }
+    return page.description ? `${link}: ${oneLine(page.description)}` : link;
+  };
+  const lines = [`# ${title}`, "", description, ""];
+  for (const section of intro) lines.push(section.trim(), "");
+  if (guides.length > 0) lines.push("## Guides", "", ...guides.map(entry), "");
+  lines.push("## Pages", "", ...pages.map(entry));
   return `${lines.join("\n")}\n`;
 }
 

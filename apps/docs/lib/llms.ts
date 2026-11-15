@@ -1,4 +1,5 @@
 import { createVersionedLlmsRoutes } from "@coder/docs-next";
+import { llmsGuides, llmsIntro } from "@/lib/llms-intro";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import { normalizeBasePath } from "../scripts/single-version.mjs";
@@ -17,4 +18,6 @@ export const llms = createVersionedLlmsRoutes({
   versions,
   source: sourceFor,
   basePath: normalizeBasePath(process.env.DOCS_BASE_PATH),
+  intro: llmsIntro,
+  guides: llmsGuides,
 });

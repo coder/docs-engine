@@ -79,6 +79,45 @@ test("renderLlmsIndex writes the llmstxt.org shape with base-path-prefixed links
   );
 });
 
+test("renderLlmsIndex puts the intro sections and guides ahead of the page index", () => {
+  const rendered = renderLlmsIndex({
+    title: "Coder documentation",
+    description: "Documentation for Coder.",
+    basePath: "/docs",
+    intro: [
+      "## How to read these docs\n\nStart with the guides.\n",
+      "## Agent skills\n\n- [coder/skills](https://github.com/coder/skills)",
+    ],
+    guides: [{ title: "Install", url: "/install", description: "Install Coder." }],
+    pages: [{ title: "Home", url: "/" }],
+  });
+  assert.equal(
+    rendered,
+    [
+      "# Coder documentation",
+      "",
+      "Documentation for Coder.",
+      "",
+      "## How to read these docs",
+      "",
+      "Start with the guides.",
+      "",
+      "## Agent skills",
+      "",
+      "- [coder/skills](https://github.com/coder/skills)",
+      "",
+      "## Guides",
+      "",
+      "- [Install](/docs/install/): Install Coder.",
+      "",
+      "## Pages",
+      "",
+      "- [Home](/docs/)",
+      "",
+    ].join("\n"),
+  );
+});
+
 test("renderLlmsIndex without a base path keeps the loader's own root-relative URLs", () => {
   const rendered = renderLlmsIndex({
     title: "Coder documentation (v2.37)",

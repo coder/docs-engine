@@ -80,6 +80,21 @@ test("llms.txt lists every page and llms-full.txt inlines every body", async () 
   assert.doesNotMatch(fullBody, /^# Admin$/m);
 });
 
+test("llms.txt puts the intro and the configured guides before the page index", async () => {
+  const routes = createLlmsRoutes(sourceOf("", fixturePages), {
+    intro: ["## How to read these docs\n\nStart here."],
+    guides: ["admin/users", "missing", "admin"],
+  });
+  const body = await (await routes.index.GET()).text();
+  const guides = body.slice(body.indexOf("## Guides"), body.indexOf("## Pages"));
+  // In the configured order, and a slug this version lacks is skipped.
+  assert.deepEqual(
+    guides.split("\n").filter((line) => line.startsWith("- [")),
+    ["- [Users](/admin/users/)", "- [Admin](/admin/): Administer it."],
+  );
+  assert.ok(body.indexOf("## How to read these docs") < body.indexOf("## Guides"));
+});
+
 test("llms.txt and llms-full.txt list pages in URL order, whatever order the loader returns", async () => {
   const shuffled = [fixturePages[2], fixturePages[0], fixturePages[1]];
   const routes = createLlmsRoutes(sourceOf("", shuffled));

@@ -87,6 +87,10 @@ export interface LlmsRoutesOptions {
    * @defaultValue `"Coder documentation"`
    */
   siteTitle?: string;
+  /** Markdown sections, each with its own `##` heading, placed before the guides. */
+  intro?: readonly string[];
+  /** Page slugs listed under `## Guides` in order; missing slugs are skipped. */
+  guides?: readonly string[];
 }
 
 /** One version's pages, as these routes see them. */
@@ -245,11 +249,19 @@ function indexRoute(
       if (!current || pagesOf(current).length === 0) return notFound();
       const siteTitle = options.siteTitle ?? DEFAULT_SITE_TITLE;
       const basePath = options.basePath ?? "";
+      const pages = pagesOf(current);
+      const bySlug = new Map(pages.map((page) => [page.slugs.join("/"), page]));
+      const guides = (options.guides ?? []).flatMap((slug) => {
+        const page = bySlug.get(slug);
+        return page ? [indexEntry(page)] : [];
+      });
       return textResponse(
         renderLlmsIndex({
           title: titleOf(current, siteTitle),
           description: descriptionOf(current, siteTitle, basePath),
-          pages: pagesOf(current).map(indexEntry),
+          intro: options.intro,
+          guides,
+          pages: pages.map(indexEntry),
           basePath,
         }),
         LLMS_CONTENT_TYPE,
