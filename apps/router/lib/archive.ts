@@ -1,9 +1,7 @@
 import { analyticsEnabled, docsContentSecurityPolicy } from "@coder/docs-config";
 import {
-  MAX_VERSION_REDIRECTS_BYTES,
   type ObjectPath,
   type RouteTarget,
-  VERSION_REDIRECTS_KEY,
   couldBeArchiveObject,
   hasUnsafePathSegment,
   objectPath,
@@ -50,6 +48,8 @@ export type ArchiveDeps = {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** Test seam: a number in [0, 1) that spreads the wait, `Math.random` by default. */
   jitter?: () => number;
+  /** The keys a version's archive holds, relative to its prefix; null when unknown. */
+  objectIndex?: (deployment: string) => Promise<ReadonlySet<string> | null>;
 };
 
 // The statuses the store answers for a key it cannot take; still failures, since a broken token gets a 400 too.
@@ -371,34 +371,44 @@ export async function serveNotFoundPage(
   return new Response(result.stream, { status: 404, headers });
 }
 
-/** What the store holds at a version's `_redirects.json`. */
-export type VersionRedirectsRead =
+/** What the store holds at one of a version's own bookkeeping objects. */
+export type ArchiveTextRead =
   | { kind: "absent" }
+  | { kind: "not-modified" }
   | { kind: "too-large"; reportedSize: number }
-  | { kind: "text"; text: string };
+  | { kind: "text"; text: string; etag: string };
 
 /**
- * The version's own redirects object, `_redirects.json` beside `_publish.json`
- * under the deployment's archive prefix. An object over the size cap is
- * reported as `too-large` without its body being read: the store's reported
- * size is checked first, and the read itself stops at the cap in case the
- * size is missing or wrong. A store failure throws.
+ * One of the publisher's objects at the root of the deployment's archive
+ * prefix (`_redirects.json`, `_objects.json`), as text. An object over
+ * `maxBytes` is reported as `too-large` without its body being read: the
+ * store's reported size is checked first, and the read itself stops at the
+ * cap in case the size is missing or wrong. With `ifNoneMatch`, an unchanged
+ * object is `not-modified` and its body is not sent. A store failure throws.
  */
-export async function readVersionRedirectsText(
+export async function readArchiveText(
   deployment: string,
+  name: string,
+  maxBytes: number,
   request: Request,
   deps: ArchiveDeps,
-): Promise<VersionRedirectsRead> {
+  ifNoneMatch?: string,
+): Promise<ArchiveTextRead> {
   const prefix = prefixFor({ deployment, path: "/", versionId: "" });
-  const key = prefix ? `${prefix}/${VERSION_REDIRECTS_KEY}` : VERSION_REDIRECTS_KEY;
-  const result = await readObject(key, { access: "private" }, request, deps);
+  const key = prefix ? `${prefix}/${name}` : name;
+  const result = await readObject(
+    key,
+    { access: "private", ...(ifNoneMatch ? { ifNoneMatch } : {}) },
+    request,
+    deps,
+  );
+  if (result?.statusCode === 304) return { kind: "not-modified" };
   if (!result?.stream) return { kind: "absent" };
   const { stream, blob } = result;
-  const text = await readBlobTextWithLimit(
-    { stream, size: blob.size },
-    MAX_VERSION_REDIRECTS_BYTES,
-  );
-  return text === null ? { kind: "too-large", reportedSize: blob.size } : { kind: "text", text };
+  const text = await readBlobTextWithLimit({ stream, size: blob.size }, maxBytes);
+  return text === null
+    ? { kind: "too-large", reportedSize: blob.size }
+    : { kind: "text", text, etag: blob.etag };
 }
 
 function hasControlCharacter(value: string): boolean {
@@ -440,12 +450,23 @@ export async function serveArchive(
   if (prefix !== "" && !mapped.key.startsWith(`${prefix}/`)) return null;
   // The publisher's and build's own bookkeeping objects sit at the prefix root.
   // Refused here rather than sent: the store would answer 400 or 414, which the handler treats as a failure.
-  const relativeKey = decodedKey(prefix === "" ? mapped.key : mapped.key.slice(prefix.length + 1));
+  const storedKey = prefix === "" ? mapped.key : mapped.key.slice(prefix.length + 1);
+  const relativeKey = decodedKey(storedKey);
   if (
     relativeKey === null ||
     (relativeKey.startsWith("_") && !relativeKey.includes("/")) ||
     hasControlCharacter(relativeKey) ||
     (prefix === "" ? 0 : prefix.length + 1) + relativeKey.length > MAX_KEY_LENGTH
+  ) {
+    return null;
+  }
+  // An in-place republish puts new fingerprinted assets before it rewrites the index, so those skip it.
+  const listed = await deps.objectIndex?.(target.deployment);
+  if (
+    listed &&
+    !listed.has(relativeKey) &&
+    !listed.has(storedKey) &&
+    !isFingerprintedAsset(mapped.key, prefix)
   ) {
     return null;
   }
