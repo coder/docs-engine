@@ -5,8 +5,6 @@
 const KEY_ONLY = /^(["']?)([A-Za-z0-9_-]+)\1:\s*(?:#.*)?$/;
 const SECRET_READ = /(?<![\w.-])secrets\b(?:\.([A-Za-z0-9_]+)|\[\s*(['"])([A-Za-z0-9_]+)\2\s*\])?/g;
 const INHERIT = /^secrets:\s*inherit\s*(?:#.*)?$/;
-// Read by a caller in another repository; inside this one it falls back to the job token.
-const READ_TOKEN_FALLBACK = /secrets\.DOCS_ENGINE_READ_TOKEN\s*\|\|\s*github\.token/g;
 const UNPARSED = "<unparsed>";
 
 const indentOf = (line) => line.length - line.trimStart().length;
@@ -14,7 +12,7 @@ const unquote = (value) => value.replace(/^(["'])(.*)\1$/, "$2");
 
 function secretsReadOn(trimmed) {
   const names = new Set();
-  const value = trimmed.replace(READ_TOKEN_FALLBACK, "").replace(/^(?:- )?secrets:/, "");
+  const value = trimmed.replace(/^(?:- )?secrets:/, "");
   for (const match of value.matchAll(SECRET_READ)) {
     const name = match[1] ?? match[3] ?? "*";
     if (name !== "GITHUB_TOKEN") names.add(name);
