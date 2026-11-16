@@ -14,3 +14,5 @@ apps/docs/vercel.json @coder/docs
 apps/offlinedocs/vercel.json @coder/docs
 apps/router/vercel.json @coder/docs
 apps/docs/scripts/workflow-secrets.mjs @coder/docs
+apps/docs/scripts/workflow-secrets.test.mjs @coder/docs
+.github/CODEOWNERS @coder/docs

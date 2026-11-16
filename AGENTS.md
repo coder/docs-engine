@@ -111,7 +111,7 @@ The number after each rule is the PR where it was raised.
 
 ### Security and content handling
 
-- Fail closed: reject ambiguous or unsafe input, and throw when a size or shape can't be determined, instead of assuming it's safe. (#28, #51)
+- Fail closed: reject ambiguous or unsafe input, and throw when a size or shape can't be determined, instead of assuming it's safe. A checker that meets a shape it can't parse reports it rather than passing. (#28, #51, #347)
 - Refuse up front the input an upstream is known to reject, and treat its error statuses as failures (503) rather than misses (404): a crawler reads a 404 as gone and a 503 as try again. Never let a response produced from an error be cached. (#232)
 - When a reader tolerates one bad item, it keeps that item's last good value instead of dropping it, and refuses the refresh when nothing good is left for an item the site depends on. (#232)
 - CSS alone never gates or hides content. If gating is incomplete, say so. (#28, #49)
@@ -119,7 +119,7 @@ The number after each rule is the PR where it was raised.
 - When scanning HTML, treat raw-text elements (`script`, `style`, `textarea`, `title`) as text, and keep that list the same in every scanner. (#52, #53)
 - Never let one caller's temporary state live in another caller's directory or address space. (#51)
 - Keep every Actions secret in an environment with a branch rule, a tag rule or a required reviewer, never at repository level: a workflow pushed to any branch can read a repository secret or an unprotected environment's, with no pull request and no review. `docs-dist` deploys only from `v*` tags, which only admins can create. (#342, #343)
-- A job that reads a secret declares its `environment:`. The only exceptions are a step named `Refuse to run holding …`, which fails if a write secret is visible, and the `DOCS_ENGINE_READ_TOKEN || github.token` fallback for callers in other repositories. `apps/docs/scripts/workflow-secrets.test.mjs` enforces this. (#342, #343)
+- A job that reads a secret declares its `environment:`. The only exceptions are a guard step listed by job and step name in `GUARDS` in `apps/docs/scripts/workflow-secrets.test.mjs`, which fails if a write secret is visible, a `secrets: inherit` call to a workflow in this repository, and the `DOCS_ENGINE_READ_TOKEN || github.token` fallback for callers in other repositories. That test enforces this, and fails on any secret reference it can't place in a job. (#342, #343, #347)
 - Treat `vercel.json` and `.github/workflows/` as a deploy boundary: review any change to `git.deploymentEnabled`, an environment name, a trigger or a secret reference line by line, because a reformatted file can hide a one-line change. (#343)
 
 ### Accessibility and UI
