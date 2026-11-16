@@ -1,0 +1,98 @@
+# Previews a docs-engine pull request's docs site against coder/coder main on
+# every push, through docs-pr-preview.yml. Forks are skipped: their runs get
+# no secrets, and the deploy would only wait on an approval nobody should give.
+# The deploy runs this PR's own docs-pr-preview.yml, so a docs-preview approval is a review of its .github/workflows/ changes.
+name: engine-pr-preview
+
+on:
+  pull_request:
+    paths:
+      - apps/docs/**
+      - apps/offlinedocs/**
+      - packages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - turbo.json
+      - .github/workflows/docs-pr-preview.yml
+      - .github/workflows/engine-pr-preview.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-pr-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: resolve coder/coder main
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      content_ref: ${{ steps.main.outputs.sha }}
+    steps:
+      - id: main
+        run: |
+          set -euo pipefail
+          sha=$(git ls-remote https://github.com/coder/coder refs/heads/main | cut -f1)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "could not resolve coder/coder main" >&2; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "coder/coder main is $sha"
+
+  pending:
+    name: mark the preview pending
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          STATUS_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${REPO}/statuses/${STATUS_SHA}" \
+            -f state=pending -f context="docs preview" \
+            -f description="Building; the deploy awaits docs-preview approval" > /dev/null
+
+  preview:
+    needs: [resolve, pending]
+    uses: ./.github/workflows/docs-pr-preview.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    with:
+      content_repository: coder/coder
+      content_ref: ${{ needs.resolve.outputs.content_ref }}
+      pr_number: ${{ format('{0}', github.event.pull_request.number) }}
+      comment_repository: ${{ github.repository }}
+      status_sha: ${{ github.event.pull_request.head.sha }}
+      deploy_engine_ref: ${{ github.event.pull_request.base.sha }}
+    # Without it the deploy job can't read docs-preview's VERCEL_TOKEN; the build job refuses to run if one is visible.
+    secrets: inherit
+
+  failed:
+    name: mark the preview failed
+    needs: [pending, preview]
+    if: failure() && needs.pending.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          STATUS_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${REPO}/statuses/${STATUS_SHA}" \
+            -f state=failure -f context="docs preview" \
+            -f description="The preview was not deployed; see the run" \
+            -f target_url="$RUN_URL" > /dev/null

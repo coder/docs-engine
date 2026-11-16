@@ -256,7 +256,7 @@ Its git builds of `apps/docs` stopped when its root directory changed, so docs-s
    gh api -X POST repos/coder/docs-engine/environments/docs-publish-docs/deployment-branch-policies -f name=main -f type=branch > policy.json
    ```
 
-6. Set its secrets and variables; each `gh secret set` prompts for the value, `BLOB_READ_WRITE_TOKEN` taking the value of `DVA_READ_WRITE_TOKEN`, `BLOB_READ_WRITE_TOKEN_MIRROR` that of `DOCS_MIRROR_READ_WRITE_TOKEN`, `DOCS_VERSIONS_WRITE_TOKEN` the token from step 3, `VERCEL_TEAM_ID` the team id, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID` the id `manifest create` printed in step 1:
+6. Set its secrets and variables; each `gh secret set` prompts for the value, `BLOB_READ_WRITE_TOKEN` taking the value of `DVA_READ_WRITE_TOKEN`, `BLOB_READ_WRITE_TOKEN_MIRROR` that of `DOCS_MIRROR_READ_WRITE_TOKEN`, `DOCS_VERSIONS_WRITE_TOKEN` the token from step 3, `VERCEL_TEAM_ID` the team id, `DOCS_VERSIONS_GLOBAL_CONFIG_ID` the id `manifest create` printed in step 1, and `DOCS_VERSIONS_GLOBAL_CONFIG` the store's connection string, which holds a read-only token (Storage, the store, Tokens):
 
    ```sh
    gh secret set BLOB_READ_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
@@ -264,6 +264,7 @@ Its git builds of `apps/docs` stopped when its root directory changed, so docs-s
    gh secret set DOCS_VERSIONS_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
    gh secret set VERCEL_TEAM_ID --env docs-publish-docs --repo coder/docs-engine
    gh secret set DOCS_VERSIONS_GLOBAL_CONFIG_ID --env docs-publish-docs --repo coder/docs-engine
+   gh secret set DOCS_VERSIONS_GLOBAL_CONFIG --env docs-publish-docs --repo coder/docs-engine
    gh variable set DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine --body https://coder-docs.coderite.app/docs
    ```
 
@@ -331,6 +332,7 @@ This scoping is the whole security argument for the two-job split, and it is enf
 | `DOCS_VERSIONS_WRITE_TOKEN`       | A Vercel token with write access to the site's Global Config store (`docs-versions-new` for `docs`).                     |
 | `VERCEL_TEAM_ID`                  | The team id, for example `team_...`. Not a credential; a secret so run logs mask it.                                     |
 | `DOCS_VERSIONS_GLOBAL_CONFIG_ID`  | The site's Global Config store id. Not a credential; a secret so run logs mask it.                                       |
+| `DOCS_VERSIONS_GLOBAL_CONFIG`     | The site's Global Config connection string, with a read-only token. The workflows that only read the manifest use it.   |
 
 Variables, environment-scoped, for the same reason:
 
@@ -392,7 +394,8 @@ Once the environment above exists:
 ### Reconciler
 
 `reconcile-versions.yml` runs hourly, through `apps/docs/scripts/publish/reconcile.mjs`, against the site `DOCS_PUBLISH_SITE` names (`docs` when unset), and every publish it dispatches names that site.
-Its first step checks that the site's environment holds `DOCS_VERSIONS_WRITE_TOKEN`, `VERCEL_TEAM_ID`, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, and fails the run naming whichever is missing.
+Its first step checks that the site's environment holds `DOCS_VERSIONS_GLOBAL_CONFIG`, and fails the run if it doesn't.
+It only reads the manifest, so it never holds the write token.
 It also creates the `docs-archive-drift` tracking label when it does not exist yet.
 `gh issue create --label` does not create a missing label; it fails the step instead.
 
