@@ -127,6 +127,11 @@ export async function runCli(command: CliCommand, deps: CliDeps): Promise<string
     }
     case "show": {
       const connection = deps.env.DOCS_VERSIONS_GLOBAL_CONFIG;
+      const restVariables = ["VERCEL_TOKEN", "VERCEL_TEAM_ID", "DOCS_VERSIONS_GLOBAL_CONFIG_ID"];
+      if (!connection && deps.env.CI && !restVariables.some((name) => deps.env[name])) {
+        // In CI an unset secret is "", and pointing at VERCEL_TOKEN would invite adding the write token back.
+        throw new Error("DOCS_VERSIONS_GLOBAL_CONFIG must be set");
+      }
       const items = connection
         ? await (deps.readItemsWithConnection ?? readManifestItemsWithConnection)(connection)
         : await (deps.readItems ?? readManifestItems)(targetFrom(deps.env));
