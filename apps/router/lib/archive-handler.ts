@@ -240,25 +240,19 @@ export function createArchiveHandler(
           console.error("docs-router: version redirects read failed", error);
         probeFailed = true;
       }
-      // A moved page's twin goes to the new page's twin, never to its HTML.
+      // A moved page's twin goes to the new page's twin or nowhere, never to its HTML.
       const twinPage = pageOfTwin(rest);
       if (twinPage !== null) {
+        const twinRedirect = (page: string, status: number) =>
+          redirectIfPage(`${root}${twinOf(page)}`, status);
         const ownTwin = ownRules === null ? null : resolveVersionRedirect(ownRules, twinPage);
+        if (ownTwin?.kind === "external") return null;
         if (ownTwin?.kind === "route") {
-          const moved = await redirectIfPage(
-            `${root}${twinOf(`/${ownTwin.route}`)}`,
-            ownTwin.status,
-          );
+          const moved = await twinRedirect(`/${ownTwin.route}`, ownTwin.status);
           if (moved) return moved;
         }
         const staticTwin = followRedirects(matchRedirect, basePath, twinPage);
-        if (staticTwin) {
-          const moved = await redirectIfPage(
-            `${root}${twinOf(staticTwin.path)}`,
-            staticTwin.status,
-          );
-          if (moved) return moved;
-        }
+        return staticTwin ? twinRedirect(staticTwin.path, staticTwin.status) : null;
       }
 
       const version = ownRules === null ? null : resolveVersionRedirect(ownRules, rest);
