@@ -43,11 +43,12 @@ jobs:
         id: floor
         env:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
         run: |
           set -euo pipefail
           pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
+          node apps/docs/scripts/publish/mask-deployments.mjs < "$RUNNER_TEMP/manifest.json"
           floor=$(cd apps/docs && node --import tsx scripts/historical-ref.mjs floor < "$RUNNER_TEMP/manifest.json")
           echo "floor=$floor" >> "$GITHUB_OUTPUT"
 

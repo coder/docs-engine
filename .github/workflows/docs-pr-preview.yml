@@ -27,8 +27,9 @@
 #
 # A pull_request caller runs the PR's own copy of this file, so the docs-preview approval is a review of the PR's .github/workflows/ changes.
 #
-# The `docs-preview` environment holds the secret VERCEL_TOKEN and the
-# variables VERCEL_ORG_ID and VERCEL_PROJECT_ID (coder-docs). DOCS_ENGINE_READ_TOKEN, if
+# The `docs-preview` environment holds the secrets VERCEL_TOKEN,
+# VERCEL_ORG_ID and VERCEL_PROJECT_ID (coder-docs); the two ids are secrets
+# only so run logs mask them. DOCS_ENGINE_READ_TOKEN, if
 # used, must be an ordinary repository secret: `build` has no `environment:`
 # and could not read an environment-scoped one. VERCEL_TOKEN must stay scoped
 # to the environment.
@@ -257,13 +258,13 @@ jobs:
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           set -euo pipefail
           [[ -n "${VERCEL_TOKEN:-}" ]] || { echo "the docs-preview environment has no VERCEL_TOKEN secret" >&2; exit 1; }
-          [[ "${VERCEL_ORG_ID:-}" =~ ^team_[A-Za-z0-9]+$ ]] || { echo "the docs-preview environment's VERCEL_ORG_ID variable must be a team id" >&2; exit 1; }
-          [[ "${VERCEL_PROJECT_ID:-}" =~ ^prj_[A-Za-z0-9]+$ ]] || { echo "the docs-preview environment's VERCEL_PROJECT_ID variable must be a project id" >&2; exit 1; }
+          [[ "${VERCEL_ORG_ID:-}" =~ ^team_[A-Za-z0-9]+$ ]] || { echo "the docs-preview environment's VERCEL_ORG_ID secret must be a team id" >&2; exit 1; }
+          [[ "${VERCEL_PROJECT_ID:-}" =~ ^prj_[A-Za-z0-9]+$ ]] || { echo "the docs-preview environment's VERCEL_PROJECT_ID secret must be a project id" >&2; exit 1; }
 
       - name: Check out docs-engine for the deploy
         # The engine only. The pull request's content is never on this
@@ -328,8 +329,8 @@ jobs:
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           # coder-docs's Root Directory; the CLI refuses to deploy unless it exists under --cwd.
           VERCEL_ROOT_DIRECTORY: apps/router
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
