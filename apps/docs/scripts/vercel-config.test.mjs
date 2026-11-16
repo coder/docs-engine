@@ -5,6 +5,6 @@ import test from "node:test";
 const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
 
 test("Vercel never builds the docs site from Git, on any branch", () => {
-  // A branch's own vercel.json decides whether it builds, so every branch must be off here.
+  // Vercel reads this from each branch's own vercel.json, so this pins our branches; project settings stop a hostile one.
   assert.deepEqual(config.git?.deploymentEnabled, { "**": false });
 });
