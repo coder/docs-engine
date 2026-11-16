@@ -25,6 +25,8 @@
 #            script, and uploads the result with the Vercel CLI that
 #            pnpm-lock.yaml pins.
 #
+# A pull_request caller runs the PR's own copy of this file, so the docs-preview approval is a review of the PR's .github/workflows/ changes.
+#
 # The `docs-preview` environment holds the secret VERCEL_TOKEN and the
 # variables VERCEL_ORG_ID and VERCEL_PROJECT_ID (coder-docs). DOCS_ENGINE_READ_TOKEN, if
 # used, must be an ordinary repository secret: `build` has no `environment:`
@@ -70,7 +72,7 @@ on:
         type: string
         default: ""
       status_sha:
-        description: A commit of this repository to mark with a "docs preview" status linking the deployment; empty skips it
+        description: A commit of this repository to mark with a "docs preview" status linking the deployment; empty skips it. Every caller must grant statuses write, even with it empty, or the run fails at startup.
         type: string
         default: ""
       deploy_engine_ref:
