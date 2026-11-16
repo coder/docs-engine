@@ -29,7 +29,8 @@ import {
 import { dottedSlugPath } from "./dotted-slugs";
 import { routerOwnRoute, stripRouterBasePath } from "./paths";
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
-import { versionedRedirectPath } from "./versioned-redirects";
+import { pageOfTwin, twinOf } from "./markdown-twins";
+import { followRedirects, versionedRedirectPath } from "./versioned-redirects";
 import { createVersionRules } from "./version-rules";
 import { createVersionsHandler } from "./versions-handler";
 import type { StoreFailureKind, StoreFailureReporter } from "./store-failure-report";
@@ -239,6 +240,27 @@ export function createArchiveHandler(
           console.error("docs-router: version redirects read failed", error);
         probeFailed = true;
       }
+      // A moved page's twin goes to the new page's twin, never to its HTML.
+      const twinPage = pageOfTwin(rest);
+      if (twinPage !== null) {
+        const ownTwin = ownRules === null ? null : resolveVersionRedirect(ownRules, twinPage);
+        if (ownTwin?.kind === "route") {
+          const moved = await redirectIfPage(
+            `${root}${twinOf(`/${ownTwin.route}`)}`,
+            ownTwin.status,
+          );
+          if (moved) return moved;
+        }
+        const staticTwin = followRedirects(matchRedirect, basePath, twinPage);
+        if (staticTwin) {
+          const moved = await redirectIfPage(
+            `${root}${twinOf(staticTwin.path)}`,
+            staticTwin.status,
+          );
+          if (moved) return moved;
+        }
+      }
+
       const version = ownRules === null ? null : resolveVersionRedirect(ownRules, rest);
       if (version?.kind === "external") {
         try {
