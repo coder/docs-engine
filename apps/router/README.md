@@ -167,11 +167,24 @@ The `coder-docs` project is now the `/docs` router (`README.md`, "Vercel project
 | `ROUTER_BASE_PATH`            | Optional base path                                                                                   |
 | `DOCS_GITHUB_TOKEN`           | Optional read-only GitHub token for `/releases.json`; without it, requests share the anonymous limit |
 | `DOCS_ANALYTICS`              | Optional; `1` widens a page's `Content-Security-Policy` for coder.com's analytics (the `/docs` site) |
+| `SENTRY_DSN`                  | Optional; reports store read failures to Sentry (below); unset, nothing is reported                 |
 
 The manifest is fetched once per isolate per 60 seconds with one `getAll()`; a failed refresh keeps serving the last good copy.
 
 The archive store itself has no entry in the table above: it must be connected to the router project the same way the manifest store is, and Vercel then injects `BLOB_STORE_ID` and `VERCEL_OIDC_TOKEN` for the `@vercel/blob` SDK to read on its own, so no variable is set by hand.
 A router deployed without that connection still serves `/versions.json`, but every version request fails, logging `docs-router: archive read failed` and returning the same 503 a manifest outage would.
+
+### Store failure reports
+
+The two store read failures readers notice, `docs-router: archive read failed` (the 503) and `docs-router: not-found page read failed` (the plain 404), are also reported to Sentry as `docs-router: store read failed`.
+`SENTRY_DSN` is set on the `coder-docs` project for Production only; without it the SDK is never started and nothing is reported.
+Sentry runs on the server only, from `instrumentation.ts`, with no tracing, no browser SDK and no change to any response or `Content-Security-Policy`.
+Every report carries one fixed fingerprint, `docs-router-store-read-failure`, so a burst of failures of either kind is one Sentry issue with a count, and the Slack alert is a Sentry metric alert on that issue's project rather than one message per failure.
+A report carries only the tags `failure.kind` (`archive-read` or `not-found-page-read`), `store.status` (the store's HTTP status, `timeout` for the router's own headers timeout, or `unknown`) and `vercel.region`, plus the error's class name.
+It never carries the path, the key, the query, the error's message, breadcrumbs or request data, since a request path is attacker-chosen text; `beforeSend` drops every other field and every other event.
+Each instance sends at most one report per kind per minute, and the log line still records every failure.
+A report is flushed after the response with Next's `after`, within 2 seconds, and a failure to report never changes the response.
+`lib/store-failure-report.ts` holds it, covered by `lib/store-failure-report.test.ts` and `lib/archive-handler.test.ts`.
 
 ## Release schedule
 
