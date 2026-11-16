@@ -81,6 +81,12 @@ const store: Record<string, string> = {
   [`${prefix("main")}/beta-docs/@main/admin/templates/index.html`]: "main templates",
   [`${prefix("main")}/beta-docs/_not-found/index.html`]: "main not found",
   [`${prefix("main")}/_redirects.json`]: artifact(...rulesMain),
+  [`${prefix("2.37")}/beta-docs/admin/templates.md`]: "2.37 templates twin",
+  [`${prefix("2.38")}/beta-docs/v2.38/index.md`]: "2.38 home twin",
+  [`${prefix("2.38")}/beta-docs/v2.38/admin/templates.md`]: "2.38 templates twin",
+  [`${prefix("2.38")}/beta-docs/v2.38/ai-coder/ai-gateway/clients.md`]: "2.38 clients twin",
+  [`${prefix("2.38")}/beta-docs/v2.38/tutorials.md`]: "2.38 tutorials twin",
+  [`${prefix("main")}/beta-docs/@main/admin/main-only.md`]: "main only twin",
 };
 
 type Getter = (pathname: string) => Promise<unknown>;
@@ -151,6 +157,67 @@ test("a version applies its own rules on a miss: exact, wildcard, root, external
     assert.equal(response.status, status, path);
     assert.equal(location(response), to, path);
   }
+});
+
+test("a version's own rules move a Markdown twin to the new page's twin", async () => {
+  const { fetch } = serve();
+  const cases: Array<[string, number, string]> = [
+    ["/v2.38/templates.md", 308, "/beta-docs/v2.38/admin/templates.md"],
+    ["/v2.38/templates.md?x=1", 308, "/beta-docs/v2.38/admin/templates.md?x=1"],
+    [
+      "/v2.38/ai-coder/ai-bridge/clients.md",
+      308,
+      "/beta-docs/v2.38/ai-coder/ai-gateway/clients.md",
+    ],
+    ["/v2.38/old-tutorials/a/b.md", 308, "/beta-docs/v2.38/tutorials.md"],
+    ["/v2.38/frag.md", 308, "/beta-docs/v2.38/admin/templates.md"],
+    ["/v2.38/old/anything.md", 307, "/beta-docs/v2.38/index.md"],
+    ["/mainline-old.md", 308, "/beta-docs/admin/templates.md"],
+    ["/@main/templates.md", 308, "/beta-docs/@main/admin/main-only.md"],
+  ];
+  for (const [path, status, to] of cases) {
+    const { response } = await fetch(path);
+    assert.equal(response.status, status, path);
+    assert.equal(location(response), to, path);
+    const followed = await fetch(to.slice("/beta-docs".length));
+    assert.equal(followed.response.status, 200, to);
+  }
+  for (const path of ["/v2.38/contributing.md", "/v2.38/legacy.md", "/v2.38/frag-missing.md"]) {
+    const { response } = await fetch(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(location(response), null, path);
+  }
+});
+
+test("a twin whose new twin is missing gets the not-found page, never the HTML page a wildcard rule names", async () => {
+  const objects = Object.fromEntries(
+    Object.entries(store).filter(([key]) => !key.endsWith("/v2.38/tutorials.md")),
+  );
+  const { fetch } = serve({ objects });
+  const page = await fetch("/v2.38/old-tutorials/a/b");
+  assert.equal(page.response.status, 308);
+  assert.equal(location(page.response), "/beta-docs/v2.38/tutorials");
+  const twin = await fetch("/v2.38/old-tutorials/a/b.md");
+  assert.equal(twin.response.status, 404);
+  assert.equal(location(twin.response), null);
+});
+
+test("a twin follows its page off site when the version's own rule for the page is external", async () => {
+  const objects = {
+    ...store,
+    [`${prefix("2.38")}/_redirects.json`]: artifact(
+      rule("networking/port-forwarding", "https://coder.com/pricing"),
+    ),
+    [`${prefix("2.38")}/beta-docs/v2.38/admin/networking/port-forwarding/index.html`]: "2.38 pf",
+    [`${prefix("2.38")}/beta-docs/v2.38/admin/networking/port-forwarding.md`]: "2.38 pf twin",
+  };
+  const { fetch } = serve({ objects });
+  const page = await fetch("/v2.38/networking/port-forwarding");
+  assert.equal(page.response.status, 308);
+  assert.equal(location(page.response), "https://coder.com/pricing");
+  const twin = await fetch("/v2.38/networking/port-forwarding.md");
+  assert.equal(twin.response.status, 404);
+  assert.equal(location(twin.response), null);
 });
 
 test("each addressing form of a version applies that version's rules", async () => {

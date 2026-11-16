@@ -251,6 +251,11 @@ a.docs-state-pill:focus-visible {
   margin-inline-start: 0.125rem;
 }
 
+/* The desktop sidebar has room to keep the circles from touching; the phone drawer shares its row with more buttons. */
+#nd-sidebar * + a:has(> .docs-social-icon) {
+  margin-inline-start: 0.3125rem;
+}
+
 :is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .docs-social-icon):hover {
   background-color: var(--color-fd-foreground);
   color: var(--color-fd-background);
