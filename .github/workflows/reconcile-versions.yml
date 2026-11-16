@@ -149,8 +149,10 @@ jobs:
           # current head: collect the (manifest sha, head sha) pair. Shas
           # that already match need no content id (isBehind short-circuits
           # on equal shas), so only moved refs pay for a fetch.
+          pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
+          node apps/docs/scripts/publish/mask-deployments.mjs < "$RUNNER_TEMP/manifest.json"
           # shellcheck disable=SC2016 # the single quotes hold a Node script; its ${...} are JS template literals, not shell expansions
-          pairs=$(pnpm --filter @coder/docs-manifest --silent manifest show | node -e '
+          pairs=$(node -e '
             let s = "";
             process.stdin.on("data", (d) => { s += d; }).on("end", () => {
               const items = JSON.parse(s).items;
@@ -170,7 +172,7 @@ jobs:
                 }
               }
               process.stdout.write(JSON.stringify(out));
-            });' "$RUNNER_TEMP/refs.txt")
+            });' "$RUNNER_TEMP/refs.txt" < "$RUNNER_TEMP/manifest.json")
           echo "$pairs" > "$RUNNER_TEMP/pairs.json"
           shas=$(node -e 'const p = JSON.parse(process.argv[1]); const s = new Set(); for (const [a, b] of p) { s.add(a); s.add(b); } process.stdout.write([...s].join(" "))' "$pairs")
           if [[ -z "$shas" ]]; then
