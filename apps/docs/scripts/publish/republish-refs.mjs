@@ -25,6 +25,9 @@ export function republishRefs(items, { scope = "all", tags = false } = {}) {
   const lines = document.lines
     .filter((line) => inScope(scope, line.support))
     .map((line) => line.id)
+    // `toSorted` is stable, so the lines after the mainline keep
+    // `assembleVersionsDocument`'s newest-first order; a change to that order
+    // reorders the matrix too.
     .toSorted((a, b) => (a === manifest.mainline ? -1 : b === manifest.mainline ? 1 : 0));
   refs.push(...lines.map((id) => `release/${id}`));
   if (tags) {

@@ -400,6 +400,7 @@ It also creates the `docs-archive-drift` tracking label when it does not exist y
 
 Its floor is the oldest line in the manifest's support matrix (2.9 only when the matrix is empty), and it starts at most twelve publishes per run for missing or behind refs, `main` and the mainline first, then the other lines, then tags, newest first; the rest stays on the tracking issue for the next run, and everything below the floor is `backfill-versions.yml`'s job, in chunks, on demand.
 Twelve covers a busy day: coder/coder's busiest day of the past year published seven final releases, on six lines, so even a day the trigger missed entirely leaves at most one or two refs for the next run, and a normal day, when the trigger works, leaves none.
+The twelve are separate `publish-version.yml` runs with no shared `max_parallel`, so on a day the trigger missed they can all reach the archive Blob store at once, six times the republish limit (see "Republish and backfill"); a publish that loses an upload to the store's rate limit is still missing the next day, so the next run dispatches it again.
 The first run against an empty archive once dispatched 230 builds at once, which is what the cap is for.
 A missing `vX.Y.Z` tag publishes only once coder/coder has published it as a final GitHub release, the signal the trigger follows; until then the report lists it under `unreleased`, which does not open the tracking issue.
 A final tag is pushed before the release workflow builds and publishes its release, and a tag published before its release is frozen without its release date and link, so the reconciler reads the list of published releases from the GitHub API each run, and fails the run if it cannot.
@@ -471,6 +472,10 @@ A burst of merges does not pile up builds.
 `publish-version.yml` queues runs per site and ref instead of cancelling them: one runs to the end, the newest dispatch waits behind it, and each newer dispatch replaces the one waiting.
 The waiting run resolves the branch to a commit when its build job starts (`build`'s "Resolve the ref to a commit" step), so it builds the head at that moment, which includes every merge it replaced.
 A tag that is already published stops at the `check` job and the run ends green without building.
+
+A `republish-lines.yml` matrix job shares that group with the ref's standalone runs.
+While a coder/coder publish of `release/X.Y` runs, the matrix job for `release/X.Y` waits behind it, and a second coder/coder dispatch for the same ref replaces the waiting job, so the republish run ends red with that leg cancelled.
+That is expected and needs no re-run: the newer dispatch builds the ref under the newer engine commit.
 
 `reconcile-versions.yml` stays as the daily backstop (see "Reconciler"), so a missed event costs at most a day.
 
