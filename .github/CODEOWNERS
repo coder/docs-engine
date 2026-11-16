@@ -8,4 +8,9 @@ packages/docs-transforms/src/mdx-plugins/rehype-sanitize-coder-docs.ts @coder/do
 packages/docs-transforms/src/mdx-plugins/html-delimiters.ts @coder/docs
 packages/docs-build/src/sync.ts @coder/docs
 
+# The deploy boundary: which branches build on Vercel, and which jobs may hold a secret.
 .github/workflows/ @coder/docs
+apps/docs/vercel.json @coder/docs
+apps/offlinedocs/vercel.json @coder/docs
+apps/router/vercel.json @coder/docs
+apps/docs/scripts/workflow-secrets.mjs @coder/docs

@@ -118,6 +118,9 @@ The number after each rule is the PR where it was raised.
 - Surface authoring defects at sync or build time rather than swallowing errors at runtime. (#28, #44)
 - When scanning HTML, treat raw-text elements (`script`, `style`, `textarea`, `title`) as text, and keep that list the same in every scanner. (#52, #53)
 - Never let one caller's temporary state live in another caller's directory or address space. (#51)
+- Keep every Actions secret in an environment with a branch rule, a tag rule or a required reviewer, never at repository level: a workflow pushed to any branch can read a repository secret or an unprotected environment's, with no pull request and no review. `docs-dist` deploys only from `v*` tags, which only admins can create. (#342, #343)
+- A job that reads a secret declares its `environment:`. The only exceptions are a step named `Refuse to run holding …`, which fails if a write secret is visible, and the `DOCS_ENGINE_READ_TOKEN || github.token` fallback for callers in other repositories. `apps/docs/scripts/workflow-secrets.test.mjs` enforces this. (#342, #343)
+- Treat `vercel.json` and `.github/workflows/` as a deploy boundary: review any change to `git.deploymentEnabled`, an environment name, a trigger or a secret reference line by line, because a reformatted file can hide a one-line change. (#343)
 
 ### Accessibility and UI
 
