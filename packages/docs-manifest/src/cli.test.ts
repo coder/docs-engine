@@ -135,3 +135,20 @@ test("show without DOCS_VERSIONS_GLOBAL_CONFIG reads through the REST API", asyn
     /VERCEL_TOKEN/,
   );
 });
+
+test("show in CI with no credentials at all names the read connection, not the write token", async () => {
+  await assert.rejects(
+    runCli(
+      { name: "show" },
+      {
+        env: { CI: "true", DOCS_VERSIONS_GLOBAL_CONFIG: "" },
+        readFile: async () => "",
+        now: () => new Date(),
+      },
+    ),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message.includes("DOCS_VERSIONS_GLOBAL_CONFIG") &&
+      !error.message.includes("VERCEL_TOKEN"),
+  );
+});
