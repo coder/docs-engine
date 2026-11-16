@@ -1,6 +1,7 @@
+import { TWIN } from "./markdown-twins";
+
 const PLAIN_SEGMENT = /^[A-Za-z0-9._-]+$/;
 const VERSION_DOT = /\d\.\d/;
-const TWIN = ".md";
 
 function slug(segment: string): string {
   return segment.replace(/[^A-Za-z0-9_]+/g, "-").replace(/^-|-$/g, "");
