@@ -528,6 +528,15 @@ jobs:
           # the install ran before the packages were restored.
           [[ -x apps/docs/node_modules/.bin/docs-manifest ]] || { echo "docs-manifest bin was not linked; packages/*/dist must be restored before pnpm install" >&2; exit 1; }
 
+      - name: Mask the archive store's host
+        # Before any step that reads the manifest, whose deployments carry it.
+        working-directory: engine
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          pnpm --filter @coder/docs-manifest --silent manifest show | node apps/docs/scripts/publish/mask-deployments.mjs
+
       - name: Regenerate the plan
         # plan.json decides the manifest key, the whole support map, and
         # whether this becomes the mainline (items.mjs derives all of it
