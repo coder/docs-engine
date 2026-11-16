@@ -73,6 +73,10 @@ A store failure while reading the object is not cached: the reader gets the vers
 
 The classic site keeps a version number's dots in a page's URL (`/install/releases/esr-2.24-2.29-upgrade`), while the sync's slugs collapse them to dashes (`esr-2-24-2-29-upgrade`).
 On a miss, a path with a plain segment holding a digit, a dot and a digit gets a 308 to the same path with that segment slugged, in the same version and with the query kept, when that version's archive has the page; a Markdown twin keeps its `.md`.
+A missed Markdown twin (`<page>.md`) of a page that moved gets a redirect to the new page's twin, so an agent that asks for an old URL's Markdown gets Markdown rather than a 404 or the HTML page.
+The page path goes through the version's own rules, then the static rules below (chains included), with the rule's status and the query kept and the fragment dropped; a move to a version's root goes to its `index.md`.
+It redirects only when that version's archive has the new twin, and an external destination is never followed.
+This runs before the version's own rules are tried on the twin path itself, so a wildcard rule never sends a twin to an HTML page.
 Other dotted paths, such as a missed `logo.png`, are not probed again.
 This covers every such page on every line without a rule per page (`dottedSlugPath` in `lib/dotted-slugs.ts`, covered by `lib/dotted-slugs.test.ts`).
 

@@ -81,6 +81,12 @@ const store: Record<string, string> = {
   [`${prefix("main")}/beta-docs/@main/admin/templates/index.html`]: "main templates",
   [`${prefix("main")}/beta-docs/_not-found/index.html`]: "main not found",
   [`${prefix("main")}/_redirects.json`]: artifact(...rulesMain),
+  [`${prefix("2.37")}/beta-docs/admin/templates.md`]: "2.37 templates twin",
+  [`${prefix("2.38")}/beta-docs/v2.38/index.md`]: "2.38 home twin",
+  [`${prefix("2.38")}/beta-docs/v2.38/admin/templates.md`]: "2.38 templates twin",
+  [`${prefix("2.38")}/beta-docs/v2.38/ai-coder/ai-gateway/clients.md`]: "2.38 clients twin",
+  [`${prefix("2.38")}/beta-docs/v2.38/tutorials.md`]: "2.38 tutorials twin",
+  [`${prefix("main")}/beta-docs/@main/admin/main-only.md`]: "main only twin",
 };
 
 type Getter = (pathname: string) => Promise<unknown>;
@@ -150,6 +156,36 @@ test("a version applies its own rules on a miss: exact, wildcard, root, external
     const { response } = await fetch(path);
     assert.equal(response.status, status, path);
     assert.equal(location(response), to, path);
+  }
+});
+
+test("a version's own rules move a Markdown twin to the new page's twin", async () => {
+  const { fetch } = serve();
+  const cases: Array<[string, number, string]> = [
+    ["/v2.38/templates.md", 308, "/beta-docs/v2.38/admin/templates.md"],
+    ["/v2.38/templates.md?x=1", 308, "/beta-docs/v2.38/admin/templates.md?x=1"],
+    [
+      "/v2.38/ai-coder/ai-bridge/clients.md",
+      308,
+      "/beta-docs/v2.38/ai-coder/ai-gateway/clients.md",
+    ],
+    ["/v2.38/old-tutorials/a/b.md", 308, "/beta-docs/v2.38/tutorials.md"],
+    ["/v2.38/frag.md", 308, "/beta-docs/v2.38/admin/templates.md"],
+    ["/v2.38/old/anything.md", 307, "/beta-docs/v2.38/index.md"],
+    ["/mainline-old.md", 308, "/beta-docs/admin/templates.md"],
+    ["/@main/templates.md", 308, "/beta-docs/@main/admin/main-only.md"],
+  ];
+  for (const [path, status, to] of cases) {
+    const { response } = await fetch(path);
+    assert.equal(response.status, status, path);
+    assert.equal(location(response), to, path);
+    const followed = await fetch(to.slice("/beta-docs".length));
+    assert.equal(followed.response.status, 200, to);
+  }
+  for (const path of ["/v2.38/contributing.md", "/v2.38/legacy.md", "/v2.38/frag-missing.md"]) {
+    const { response } = await fetch(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(location(response), null, path);
   }
 });
 
