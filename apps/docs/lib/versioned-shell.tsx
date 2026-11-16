@@ -95,7 +95,7 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
       homeUrl={homeUrl}
       sidebarFooter={
         analytics ? (
-          <CookiePreferencesButton className="mb-2 text-xs text-fd-muted-foreground" />
+          <CookiePreferencesButton />
         ) : undefined
       }
       providerOptions={{
