@@ -49,7 +49,7 @@ export async function readManifestItemsWithConnection(
   if (!response.ok) {
     throw new GlobalConfigError(
       response.status,
-      `Global Config read failed (${response.status}): ${text}`,
+      `Global Config read failed (${response.status}): ${text.slice(0, 500)}`,
     );
   }
   return itemsToRecord(text === "" ? undefined : JSON.parse(text));

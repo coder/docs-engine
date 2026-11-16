@@ -63,3 +63,17 @@ test("a failed read throws GlobalConfigError with the status and no token", asyn
       !error.message.includes("read-token"),
   );
 });
+
+test("a failed read caps the response body it quotes", async () => {
+  const body = `<html>${"x".repeat(10_000)}</html>`;
+  await assert.rejects(
+    readManifestItemsWithConnection(
+      CONNECTION,
+      (async () => new Response(body, { status: 502 })) as typeof fetch,
+    ),
+    (error: unknown) =>
+      error instanceof GlobalConfigError &&
+      error.message.includes("<html>x") &&
+      error.message.length < 600,
+  );
+});
