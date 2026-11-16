@@ -639,9 +639,9 @@ This is how that path is wired, and what to recheck if it is ever rebuilt.
 5. Watch the router's logs for the first hour after any change to the rewrite.
 
 The stitched `coder-docs` deployment that first served this path is retired; every manifest item names an archive prefix.
-The `coder-docs` Vercel project now builds PR previews only.
-`git.deploymentEnabled` in `apps/docs/vercel.json` turns off deploys for `main`, so a merge never builds production there.
-Unpause the project only after that setting is on `main`, or the next push to `main` builds production again.
+The docs site is never built by Vercel's Git integration: production is published by the workflows into the archive, and pull requests are previewed by `docs-pr-preview.yml` in Actions.
+`git.deploymentEnabled` in `apps/docs/vercel.json` turns Git deploys off for every branch, `main` included, so none of our branches builds with a Vercel project's environment variables if a project's root directory points here; `scripts/vercel-config.test.mjs` pins it, and `apps/offlinedocs/vercel.json` does the same for the offline export.
+A pushed branch can change its own copy of this file, so the project-side Git settings are what stop a hostile push: a project that only takes prebuilt deploys should have its Git repository disconnected.
 
 ## Accessibility pass
 
