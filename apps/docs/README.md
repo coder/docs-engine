@@ -482,29 +482,26 @@ A run that finds a `republish-lines.yml` or `backfill-versions.yml` run in fligh
 
 #### The publish App
 
-The two workflows authenticate with the GitHub App coder/coder already uses to read this repository for docs previews, `coder-docs-engine-reader`, through its existing repository secrets `DOCS_ENGINE_APP_ID` and `DOCS_ENGINE_APP_PRIVATE_KEY`.
-Publishing adds Actions: Read and write to the App's Contents: Read-only, so its name no longer describes everything it does.
-Each workflow downscopes its own token: the publish workflows mint one limited to this repository and to `actions: write`, and the preview workflow keeps its own read-only token, so no single token holds both permissions.
-Each token lasts an hour.
+The two workflows authenticate with a GitHub App of their own, `coder-docs-publish` (the name is settled when the App is created), whose only permission is Actions: Read and write on this repository.
+Its secrets, `DOCS_PUBLISH_APP_ID` and `DOCS_PUBLISH_APP_PRIVATE_KEY`, live in a coder/coder environment, `docs-publish`, whose deployment rule admits only `main`, `release/*` and `v*` tags, never a repository secret.
+Actions write on this repository is more than starting `publish-version.yml`: a token can start any workflow here with any of its inputs, and cancel or re-run runs, so the key must be readable only by coder/coder's own release refs.
+A repository secret is readable by a workflow pushed to any branch of coder/coder, with no pull request and no review, which is how the reader App's key was read in November 2026; the environment's ref rule is what keeps a pushed branch from minting a publish token.
+The reader App, `coder-docs-engine-reader`, stays Contents: Read-only for docs previews and gains no permission, so a leak of one App's key never carries the other's.
+Each workflow downscopes its token to this repository and `actions: write`, and each token lasts an hour.
 
-Setting it up needs an organization owner, and no new App, key or secret:
+Setting it up needs an organization owner and a coder/coder admin:
 
-1. In the coder organization's settings, under Developer settings, then GitHub Apps, open `coder-docs-engine-reader`, and under Repository permissions set Actions to Read and write.
-   Leave every other permission as it is.
-2. Under the organization's Installed GitHub Apps, open the App's installation and accept the updated permissions; GitHub holds the new permission until an owner does.
-   The installation stays at Only select repositories, with `coder/docs-engine` alone.
-3. Merge the docs-engine change that queues publishes before the coder/coder pull request that adds the two workflows, ideally the same day.
-   Until the coder/coder workflows land, a new ref waits for the daily reconciler, or for a publish started by hand from this repository's Actions tab.
-4. After the coder/coder pull request merges, confirm the next `docs/` merge to `main` shows a `docs-publish` run in coder/coder's Actions tab and a `Publish main (<site>)` run here.
+1. An organization owner creates the App under the coder organization's Developer settings, then GitHub Apps, with Repository permissions Actions: Read and write and nothing else, no webhook, and installation limited to this organization.
+2. The owner installs it with Only select repositories, `coder/docs-engine` alone, and generates a private key.
+3. A coder/coder admin creates the `docs-publish` environment under coder/coder's Settings, then Environments, sets its deployment branches and tags to Selected, adds the rules `main`, `release/*` and the tag rule `v*`, and stores the App's ID as `DOCS_PUBLISH_APP_ID` and its key as `DOCS_PUBLISH_APP_PRIVATE_KEY` there, and nowhere at repository level.
+   No required reviewer: the trigger runs unattended on every merge.
+4. Merge the docs-engine change that queues publishes and the coder/coder pull request that adds the two workflows on the same day.
+   Until the coder/coder workflows land, a new ref waits for the reconciler, or for a publish started by hand from this repository's Actions tab.
+5. After the coder/coder pull request merges, confirm the next `docs/` merge to `main` shows a `docs-publish` run in coder/coder's Actions tab, with a deployment to the `docs-publish` environment, and a `Publish main (<site>)` run here.
    On the first final release after that, confirm `docs-publish-releases` ran too, since no branch push exercises the release path.
 
-A workflow missing either secret fails at its first step with a message naming both, rather than skipping silently.
-Until step 2 is done, minting the `actions: write` token fails, because the installation does not grant that permission yet.
-
-Actions write on this repository is more than starting `publish-version.yml`: a token can start any workflow here with any of its inputs, and cancel or re-run runs.
-The workflows in coder/coder only ever send `ref`, but the App's key can now mint such a token, and repository secrets are readable by any workflow run from a branch of coder/coder (not from a fork), so treat the secrets as able to start any workflow in this repository.
-Moving the two secrets to a coder/coder environment restricted to `main`, `release/*` and `v*` tags would narrow that, at the cost of a deployment record per run.
-Rotate the key by generating a new one on the App, replacing `DOCS_ENGINE_APP_PRIVATE_KEY`, and deleting the old key on the App.
+A workflow missing either secret fails at its first step with a message naming both, rather than skipping silently; on a ref the environment does not admit, the job never starts.
+Rotate the key by generating a new one on the App, replacing `DOCS_PUBLISH_APP_PRIVATE_KEY` in the `docs-publish` environment, and deleting the old key on the App.
 
 ### Serving under a base path
 
