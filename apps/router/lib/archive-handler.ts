@@ -29,7 +29,8 @@ import {
 import { dottedSlugPath } from "./dotted-slugs";
 import { routerOwnRoute, stripRouterBasePath } from "./paths";
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
-import { versionedRedirectPath } from "./versioned-redirects";
+import { pageOfTwin, twinOf } from "./markdown-twins";
+import { followRedirects, versionedRedirectPath } from "./versioned-redirects";
 import { createVersionRules } from "./version-rules";
 import { createVersionsHandler } from "./versions-handler";
 import type { StoreFailureKind, StoreFailureReporter } from "./store-failure-report";
@@ -42,6 +43,8 @@ export interface ArchiveHandlerDeps {
   basePath?: string;
   /** Test seam: the store's headers timeout, `STORE_HEADERS_TIMEOUT_MS` by default. */
   headersTimeoutMs?: number;
+  /** Test seam: one store read attempt's timeout, `STORE_ATTEMPT_TIMEOUT_MS` by default. */
+  attemptTimeoutMs?: number;
   /** Test seam: the wait between store read attempts. */
   sleep?: ArchiveDeps["sleep"];
   /** Serves `/releases.json` under a base path; a plain 404 without it. */
@@ -91,6 +94,7 @@ export function createArchiveHandler(
   const archiveDepsFor = (): ArchiveDeps => ({
     get: deps.get(),
     headersTimeoutMs: deps.headersTimeoutMs,
+    attemptTimeoutMs: deps.attemptTimeoutMs,
     sleep: deps.sleep,
   });
   const versionRules = createVersionRules({
@@ -239,6 +243,21 @@ export function createArchiveHandler(
           console.error("docs-router: version redirects read failed", error);
         probeFailed = true;
       }
+      // A moved page's twin goes to the new page's twin or nowhere, never to its HTML.
+      const twinPage = pageOfTwin(rest);
+      if (twinPage !== null) {
+        const twinRedirect = (page: string, status: number) =>
+          redirectIfPage(`${root}${twinOf(page)}`, status);
+        const ownTwin = ownRules === null ? null : resolveVersionRedirect(ownRules, twinPage);
+        if (ownTwin?.kind === "external") return null;
+        if (ownTwin?.kind === "route") {
+          const moved = await twinRedirect(`/${ownTwin.route}`, ownTwin.status);
+          if (moved) return moved;
+        }
+        const staticTwin = followRedirects(matchRedirect, basePath, twinPage);
+        return staticTwin ? twinRedirect(staticTwin.path, staticTwin.status) : null;
+      }
+
       const version = ownRules === null ? null : resolveVersionRedirect(ownRules, rest);
       if (version?.kind === "external") {
         try {

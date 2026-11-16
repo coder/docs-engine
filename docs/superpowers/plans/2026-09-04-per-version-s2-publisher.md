@@ -1530,7 +1530,7 @@ Assisted-by: AI"
 - Create: `.github/workflows/publish-version.yml`
 
 **Interfaces:**
-- Consumes: Tasks 1–6; the `docs-publish` GitHub Environment with secrets `BLOB_READ_WRITE_TOKEN` (archive store), `BLOB_READ_WRITE_TOKEN_MIRROR` (public mirror store), `DOCS_VERSIONS_WRITE_TOKEN` (team-scoped REST token for Global Config); repository variables `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, `VERCEL_TEAM_ID`, `DOCS_BASE_PATH`.
+- Consumes: Tasks 1–6; the `docs-publish` GitHub Environment with secrets `BLOB_READ_WRITE_TOKEN` (archive store), `BLOB_READ_WRITE_TOKEN_MIRROR` (public mirror store), `DOCS_VERSIONS_WRITE_TOKEN` (team-scoped REST token for Global Config), optional `DOCS_ENGINE_READ_TOKEN`; repository variables `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, `VERCEL_TEAM_ID`, `DOCS_BASE_PATH`.
 - Produces: a reusable workflow with inputs `ref`, `content_repository` (default `coder/coder`), `runner` (default `depot-ubuntu-22.04-4`), `force` (boolean), and outputs `deployment`, `sha`, `skipped`.
 
 - [ ] **Step 1: Write the workflow**
@@ -1647,7 +1647,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          token: ${{ github.token }}
+          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
           persist-credentials: false
 
       - name: Install pnpm

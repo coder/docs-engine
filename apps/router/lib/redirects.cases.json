@@ -140,10 +140,6 @@
     "to": "/docs/install/server/cloud"
   },
   {
-    "from": "/docs/templates",
-    "to": "/docs/admin/templates"
-  },
-  {
     "from": "/docs/templates/creating",
     "to": "/docs/admin/templates/creating-templates"
   },
@@ -320,10 +316,6 @@
     "to": "/docs/admin/templates/managing-templates/schedule"
   },
   {
-    "from": "/docs/templates/open-in-coder",
-    "to": "/docs/admin/templates/open-in-coder"
-  },
-  {
     "from": "/docs/templates/docker-in-workspaces",
     "to": "/docs/admin/templates/extending-templates/docker-in-workspaces"
   },
@@ -332,20 +324,12 @@
     "to": "/docs/admin/integrations/devcontainers"
   },
   {
-    "from": "/docs/templates/troubleshooting",
-    "to": "/docs/admin/templates/troubleshooting"
-  },
-  {
     "from": "/docs/templates/process-logging",
     "to": "/docs/admin/templates/extending-templates/process-logging"
   },
   {
     "from": "/docs/templates/icons",
     "to": "/docs/admin/templates/extending-templates/icons"
-  },
-  {
-    "from": "/docs/workspaces",
-    "to": "/docs/user-guides/workspace-management"
   },
   {
     "from": "/docs/ides",

@@ -18,7 +18,7 @@ export function CookiePreferencesButton({ className }: { className?: string }) {
       type="button"
       aria-haspopup="dialog"
       data-cookie-preferences=""
-      className={`self-start text-start hover:text-fd-accent-foreground ${className ?? ""}`.trim()}
+      className={`inline-flex min-h-6 items-center self-start text-start hover:text-fd-accent-foreground ${className ?? ""}`.trim()}
       onClick={() => (window as OsanoWindow).Osano?.cm?.showDrawer?.(OSANO_DRAWER_ID)}
     >
       Cookie preferences
