@@ -2,6 +2,7 @@ export * from "./bounded-read.js";
 export * from "./content-types.js";
 export * from "./items.js";
 export * from "./path-safety.js";
+export * from "./read-connection.js";
 export * from "./reader.js";
 export * from "./route.js";
 export * from "./safe-urls.js";

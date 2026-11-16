@@ -93,3 +93,62 @@ test("write refuses a file that does not parse as a manifest", async () => {
     /mainline/,
   );
 });
+
+test("show reads with DOCS_VERSIONS_GLOBAL_CONFIG when it is set, and needs no write token", async () => {
+  const connections: string[] = [];
+  const output = await runCli(
+    { name: "show" },
+    {
+      env: { DOCS_VERSIONS_GLOBAL_CONFIG: "https://edge-config.vercel.com/ecfg_a?token=r" },
+      readFile: async () => "",
+      now: () => new Date("2026-11-05T00:00:00Z"),
+      readItems: async () => {
+        throw new Error("must not be called");
+      },
+      readItemsWithConnection: async (connection) => {
+        connections.push(connection);
+        return fixtureItems;
+      },
+    },
+  );
+  assert.deepEqual(connections, ["https://edge-config.vercel.com/ecfg_a?token=r"]);
+  assert.deepEqual(JSON.parse(output).items, fixtureItems);
+});
+
+test("show without DOCS_VERSIONS_GLOBAL_CONFIG reads through the REST API", async () => {
+  let called = false;
+  await runCli(
+    { name: "show" },
+    {
+      env: { VERCEL_TOKEN: "t", VERCEL_TEAM_ID: "team", DOCS_VERSIONS_GLOBAL_CONFIG_ID: "ecfg" },
+      readFile: async () => "",
+      now: () => new Date("2026-11-05T00:00:00Z"),
+      readItems: async () => {
+        called = true;
+        return fixtureItems;
+      },
+    },
+  );
+  assert.equal(called, true);
+  await assert.rejects(
+    runCli({ name: "show" }, { env: {}, readFile: async () => "", now: () => new Date() }),
+    /VERCEL_TOKEN/,
+  );
+});
+
+test("show in CI with no credentials at all names the read connection, not the write token", async () => {
+  await assert.rejects(
+    runCli(
+      { name: "show" },
+      {
+        env: { CI: "true", DOCS_VERSIONS_GLOBAL_CONFIG: "" },
+        readFile: async () => "",
+        now: () => new Date(),
+      },
+    ),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message.includes("DOCS_VERSIONS_GLOBAL_CONFIG") &&
+      !error.message.includes("VERCEL_TOKEN"),
+  );
+});
