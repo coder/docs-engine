@@ -14,6 +14,7 @@ const docs = {
   siteUrl: "https://coder.com/docs",
   routerUrl: "https://coder-docs.coderite.app/docs",
   environment: "docs-publish-docs",
+  readEnvironment: "docs-read-docs",
   analytics: true,
 };
 // A second, made-up site for the collision checks.
@@ -23,6 +24,7 @@ const other = {
   siteUrl: "https://coder.com/other-docs",
   routerUrl: "https://other.coderite.app/other-docs",
   environment: "docs-publish-other",
+  readEnvironment: "docs-read-other",
   analytics: false,
 };
 
@@ -84,6 +86,26 @@ test("validateSites refuses a table whose entries disagree or collide", () => {
     /environment/,
   );
   assert.throws(() => validateSites(table(other, { ...docs, analytics: "1" })), /analytics/);
+  assert.throws(
+    () => validateSites(table(other, { ...docs, readEnvironment: undefined })),
+    /read environment/,
+  );
+  assert.throws(
+    () => validateSites(table(other, { ...docs, readEnvironment: "docs read\n::x::" })),
+    /read environment/,
+  );
+  assert.throws(
+    () => validateSites(table(other, { ...docs, readEnvironment: "docs-publish-docs" })),
+    /read environment docs-publish-docs is the site's write environment/,
+  );
+  assert.throws(
+    () => validateSites(table(other, { ...docs, readEnvironment: "docs-read-other" })),
+    /environment docs-read-other is used twice/,
+  );
+  assert.throws(
+    () => validateSites(table(other, { ...docs, readEnvironment: "docs-publish-other" })),
+    /environment docs-publish-other is used twice/,
+  );
 });
 
 test("selectSite takes the input, then the variable, then the default", () => {
@@ -134,6 +156,7 @@ test("siteOutputs prints the chosen site as GITHUB_OUTPUT lines", () => {
       "site_url=https://coder.com/docs",
       `router_url=${SITES.docs.routerUrl}`,
       "environment=docs-publish-docs",
+      "read_environment=docs-read-docs",
       "analytics=1",
       "",
     ].join("\n"),
@@ -157,4 +180,50 @@ test("the CLI appends the selected site to GITHUB_OUTPUT and refuses an unknown 
   assert.equal(runCli({ SITE_INPUT: "docs", DOCS_PUBLISH_SITE: "" }), siteOutputs(SITES.docs));
   assert.throws(() => runCli({ SITE_INPUT: "staging" }), /unknown site "staging"/);
   assert.throws(() => runCli({ DOCS_PUBLISH_SITE: "beta" }), /unknown site "beta"/);
+});
+
+const workflowsDir = fileURLToPath(new URL("../../../../.github/workflows/", import.meta.url));
+
+function jobBlock(file, job) {
+  const lines = readFileSync(join(workflowsDir, file), "utf8").split("\n");
+  const start = lines.indexOf(`  ${job}:`);
+  assert.notEqual(start, -1, `${file} has no job ${job}`);
+  const end = lines.findIndex((line, i) => i > start && /^ {2}[^\s#]/.test(line));
+  return lines.slice(start, end === -1 ? undefined : end).join("\n");
+}
+
+const secretsIn = (text) => [
+  ...new Set([...text.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1])),
+];
+
+// The jobs that only read the manifest, and how each names the site's read environment.
+const READ_JOBS = [
+  ["reconcile-versions.yml", "reconcile", "${{ needs.site.outputs.read_environment }}"],
+  ["republish-lines.yml", "enumerate", "${{ needs.site.outputs.read_environment }}"],
+  ["historical-sync.yml", "floor", SITES.docs.readEnvironment],
+];
+
+test("the manifest-reading jobs bind the read environment and read only its connection string", () => {
+  for (const [file, job, environment] of READ_JOBS) {
+    const block = jobBlock(file, job);
+    const bound = block.match(/^ {4}environment: (.+)$/m)?.[1];
+    assert.equal(bound, environment, `${file} ${job}`);
+    assert.deepEqual(secretsIn(block), ["DOCS_VERSIONS_GLOBAL_CONFIG"], `${file} ${job}`);
+    for (const write of ["DOCS_VERSIONS_WRITE_TOKEN", "BLOB_READ_WRITE_TOKEN", "VERCEL_TOKEN"]) {
+      assert.ok(!block.includes(write), `${file} ${job} references ${write}`);
+    }
+  }
+  for (const file of ["reconcile-versions.yml", "republish-lines.yml"]) {
+    assert.match(
+      jobBlock(file, "site"),
+      /^ {6}read_environment: \$\{\{ steps\.site\.outputs\.read_environment \}\}$/m,
+      `${file} site job passes the read environment on`,
+    );
+  }
+});
+
+test("the publish job still binds the write environment, never the read one", () => {
+  const block = jobBlock("publish-version.yml", "publish");
+  assert.match(block, /^ {4}environment: \$\{\{ needs\.\w+\.outputs\.environment \}\}$/m);
+  assert.ok(!block.includes("read_environment"));
 });

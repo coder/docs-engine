@@ -15,13 +15,13 @@
 #
 # It reconciles the active site only: DOCS_PUBLISH_SITE, else `docs`, from
 # apps/docs/scripts/publish/sites.mjs. The `site` job resolves it, the
-# `reconcile` job binds that site's environment and reads its manifest, and
+# `reconcile` job binds that site's read environment and reads its manifest, and
 # every dispatch names the site, so a variable flipped mid-run cannot send a
 # publish to a site this run did not compare.
 #
 # The first step checks the publishing configuration before anything runs:
-# the manifest read needs the site environment's Vercel token and
-# store ids, and every hourly run of the four days before this check existed
+# the manifest read needs the read environment's DOCS_VERSIONS_GLOBAL_CONFIG,
+# and every hourly run of the four days before this check existed
 # died inside an inline JSON.parse of the CLI's empty output, with the failure
 # note then failing too because the `docs-archive-drift` label did not exist.
 # A missing credential now fails the run at its first step with the name of
@@ -64,6 +64,7 @@ jobs:
     outputs:
       site: ${{ steps.site.outputs.site }}
       environment: ${{ steps.site.outputs.environment }}
+      read_environment: ${{ steps.site.outputs.read_environment }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -81,7 +82,7 @@ jobs:
     needs: site
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ needs.site.outputs.environment }}
+    environment: ${{ needs.site.outputs.read_environment }}
     permissions:
       contents: read
       actions: write
@@ -97,7 +98,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HAS_READ_CONNECTION: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG != '' }}
-          ENVIRONMENT: ${{ needs.site.outputs.environment }}
+          ENVIRONMENT: ${{ needs.site.outputs.read_environment }}
         run: |
           set -euo pipefail
           # The manifest CLI two steps down reads this secret; it
