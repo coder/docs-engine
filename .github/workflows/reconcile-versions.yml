@@ -38,6 +38,8 @@ on:
   schedule:
     # 06:17 UTC: after the Americas' working day and before Europe's, off the hour.
     - cron: "17 6 * * *"
+    # 12:17 UTC: a second pass before the Americas' day, for a run that deferred to a republish.
+    - cron: "17 12 * * *"
   workflow_dispatch:
     inputs:
       dispatch:
@@ -145,6 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api --paginate "repos/coder/coder/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/released.txt"
+          [[ -s "$RUNNER_TEMP/released.txt" ]] || { echo "::error::coder/coder's release list came back empty"; exit 1; }
           wc -l < "$RUNNER_TEMP/released.txt"
 
       - name: Compute content ids for lines and main whose commit moved

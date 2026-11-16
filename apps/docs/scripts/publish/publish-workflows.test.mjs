@@ -100,11 +100,23 @@ test("a burst of engine pushes leaves one republish running and the newest pendi
   assert.ok(block[1].includes(`group: republish-lines-${SITE}-${SCOPE}\n`));
 });
 
-test("the reconciler runs once a day", () => {
+test("the reconciler runs twice a day, far enough apart that a deferred run is retried the same day", () => {
   const crons = [...reconcile.matchAll(/cron: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(crons.length, 1);
-  const [minute, hour, ...rest] = crons[0].split(" ");
-  assert.match(minute, /^\d+$/);
-  assert.match(hour, /^\d+$/);
-  assert.deepEqual(rest, ["*", "*", "*"]);
+  assert.equal(crons.length, 2);
+  const hours = crons.map((cron) => {
+    const [minute, hour, ...rest] = cron.split(" ");
+    assert.match(minute, /^\d+$/);
+    assert.match(hour, /^\d+$/);
+    assert.deepEqual(rest, ["*", "*", "*"]);
+    return Number(hour);
+  });
+  assert.ok(Math.abs(hours[0] - hours[1]) >= 4, `runs at ${hours.join(" and ")} UTC`);
+});
+
+test("the reconciler fails when coder/coder's release list comes back empty", () => {
+  const step = reconcile.slice(reconcile.indexOf("List coder/coder's published releases"));
+  const listing = step.indexOf('> "$RUNNER_TEMP/released.txt"');
+  const guard = step.indexOf('[[ -s "$RUNNER_TEMP/released.txt" ]] || {');
+  assert.ok(listing > 0 && guard > listing, "the empty check follows the listing");
+  assert.match(step.slice(guard, step.indexOf("\n", guard)), /exit 1; }$/);
 });

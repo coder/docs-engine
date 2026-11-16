@@ -393,7 +393,7 @@ Once the environment above exists:
 
 ### Reconciler
 
-`reconcile-versions.yml` is the backstop behind the coder/coder trigger (below): it runs once a day at 06:17 UTC, after the Americas' working day and before Europe's, and on demand, through `apps/docs/scripts/publish/reconcile.mjs`, against the site `DOCS_PUBLISH_SITE` names (`docs` when unset), and every publish it dispatches names that site.
+`reconcile-versions.yml` is the backstop behind the coder/coder trigger (below): it runs twice a day, at 06:17 UTC, after the Americas' working day and before Europe's, and again at 12:17 UTC, before the Americas' day starts, and on demand, through `apps/docs/scripts/publish/reconcile.mjs`, against the site `DOCS_PUBLISH_SITE` names (`docs` when unset), and every publish it dispatches names that site.
 Its first step checks that the site's environment holds `DOCS_VERSIONS_WRITE_TOKEN`, `VERCEL_TEAM_ID`, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, and fails the run naming whichever is missing.
 It also creates the `docs-archive-drift` tracking label when it does not exist yet.
 `gh issue create --label` does not create a missing label; it fails the step instead.
@@ -403,7 +403,7 @@ Twelve covers a busy day: coder/coder's busiest day of the past year published s
 The twelve are separate `publish-version.yml` runs with no shared `max_parallel`, so on a day the trigger missed they can all reach the archive Blob store at once, six times the republish limit (see "Republish and backfill"); a publish that loses an upload to the store's rate limit is still missing the next day, so the next run dispatches it again.
 The first run against an empty archive once dispatched 230 builds at once, which is what the cap is for.
 A missing `vX.Y.Z` tag publishes only once coder/coder has published it as a final GitHub release, the signal the trigger follows; until then the report lists it under `unreleased`, which does not open the tracking issue.
-A final tag is pushed before the release workflow builds and publishes its release, and a tag published before its release is frozen without its release date and link, so the reconciler reads the list of published releases from the GitHub API each run, and fails the run if it cannot.
+A final tag is pushed before the release workflow builds and publishes its release, and a tag published before its release is frozen without its release date and link, so the reconciler reads the list of published releases from the GitHub API each run, and fails the run if it cannot or if the list comes back empty, since an empty list would quietly hold every missing tag as unreleased.
 Release candidate tags (`vX.Y.Z-rc.N`) never match the tag pattern, so they are never published at all.
 It never republishes for an engine change: that is `republish-lines.yml`'s job (see "Republish and backfill"), and the report's `engineDrift` list is for information only.
 Builds run on GitHub-hosted `ubuntu-latest` (16 GB); Depot's `depot-ubuntu-22.04-4` stays available as the `runner` input once the repository is enabled on Depot, whose runners have so far been assigned to this repository's jobs without ever connecting.
@@ -477,7 +477,8 @@ A `republish-lines.yml` matrix job shares that group with the ref's standalone r
 While a coder/coder publish of `release/X.Y` runs, the matrix job for `release/X.Y` waits behind it, and a second coder/coder dispatch for the same ref replaces the waiting job, so the republish run ends red with that leg cancelled.
 That is expected and needs no re-run: the newer dispatch builds the ref under the newer engine commit.
 
-`reconcile-versions.yml` stays as the daily backstop (see "Reconciler"), so a missed event costs at most a day.
+`reconcile-versions.yml` stays as the backstop (see "Reconciler"), so a missed event costs at most eighteen hours, the gap from the 12:17 run to the next morning's.
+A run that finds a `republish-lines.yml` or `backfill-versions.yml` run in flight defers its whole dispatch, because that run's publish jobs are invisible to the reconciler's per-ref dedupe; the second daily run retries what the first deferred, so an engine merge near 06:17 costs six hours, not a day.
 
 #### The publish App
 
