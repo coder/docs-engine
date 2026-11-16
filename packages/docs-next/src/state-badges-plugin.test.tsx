@@ -70,6 +70,60 @@ test("a folder's meta file carrying state gets no pills; only pages do", () => {
   assert.equal(sidebarItem(docs, ["guides", "intro"]).name, "Intro");
 });
 
+// The sync writes each section's meta.json with its title, so the folder's name
+// comes from there rather than from the index page's sidebar item.
+test("a folder whose index page has state gets that page's pills after its name", () => {
+  const docs = source([
+    {
+      type: "meta",
+      path: "agent-relay/meta.json",
+      data: { title: "Agent Relay", pages: ["setup"] },
+    },
+    {
+      type: "page",
+      path: "agent-relay/index.md",
+      data: { title: "Agent Relay", state: ["premium", "beta"] },
+    },
+    { type: "page", path: "agent-relay/setup.md", data: { title: "Setup" } },
+  ]);
+  const folder = docs.pageTree.children.find((node): node is Folder => node.type === "folder");
+  assert.ok(folder?.index, "the tree has the agent-relay folder with its index page");
+  const name = renderToFragment(folder.name);
+  assert.equal(name.firstChild?.textContent, "Agent Relay");
+  assert.equal(name.querySelectorAll(".docs-state-pills-sidebar").length, 1, "one set of pills");
+  assert.deepEqual(
+    [...name.querySelectorAll(".docs-state-pill")].map((el) => el.getAttribute("data-state")),
+    ["premium", "beta"],
+  );
+  assert.equal(sidebarItem(docs, ["agent-relay", "setup"]).name, "Setup");
+});
+
+test("a folder named after its index page shows that page's pills once", () => {
+  const docs = source([
+    {
+      type: "page",
+      path: "agent-relay/index.md",
+      data: { title: "Agent Relay", state: ["premium"] },
+    },
+    { type: "page", path: "agent-relay/setup.md", data: { title: "Setup" } },
+  ]);
+  const folder = docs.pageTree.children.find((node): node is Folder => node.type === "folder");
+  assert.ok(folder?.index, "the tree has the agent-relay folder with its index page");
+  const name = renderToFragment(folder.name);
+  assert.equal(name.querySelectorAll(".docs-state-pill").length, 1);
+});
+
+test("a folder whose index page has no state keeps a plain name", () => {
+  const docs = source([
+    { type: "meta", path: "guides/meta.json", data: { title: "Guides", pages: ["intro"] } },
+    { type: "page", path: "guides/index.md", data: { title: "Guides" } },
+    { type: "page", path: "guides/intro.md", data: { title: "Intro" } },
+  ]);
+  const folder = docs.pageTree.children.find((node): node is Folder => node.type === "folder");
+  assert.ok(folder?.index, "the tree has the guides folder with its index page");
+  assert.equal(folder.name, "Guides");
+});
+
 test("the plugin is named so a loader's plugin list reads clearly", () => {
   assert.equal(stateBadgesPlugin().name, "coder:state-badges");
 });

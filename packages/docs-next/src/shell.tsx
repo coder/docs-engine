@@ -134,11 +134,21 @@ export function DocsShell({
           components: { Folder: SidebarFolder },
           footer: (
             <>
-              {sidebarFooter}
-              {homeUrl ? (
-                <HomeLink href={homeUrl} className="mb-1 text-xs text-fd-muted-foreground" />
-              ) : null}
-              <Copyright year={year} className="text-xs text-fd-muted-foreground" />
+              {/*
+                One column for the small print, so the cookie control, the
+                home link, and the copyright notice share one text size, one
+                color, and one gap instead of each carrying its own margin.
+                The desktop sidebar adds space above it (docs-theme
+                brand.css), where it follows the icon bar directly.
+              */}
+              <div
+                data-sidebar-small-print=""
+                className="flex flex-col items-start gap-0.5 text-xs text-fd-muted-foreground"
+              >
+                {sidebarFooter}
+                {homeUrl ? <HomeLink href={homeUrl} /> : null}
+                <Copyright year={year} className="mt-1" />
+              </div>
               <SidebarScrollbar />
             </>
           ),

@@ -46,6 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
+          node apps/docs/scripts/publish/mask-deployments.mjs < "$RUNNER_TEMP/manifest.json"
           floor=$(cd apps/docs && node --import tsx scripts/historical-ref.mjs floor < "$RUNNER_TEMP/manifest.json")
           echo "floor=$floor" >> "$GITHUB_OUTPUT"
 
