@@ -61,8 +61,12 @@ const MAX_KEY_LENGTH = 950;
 
 /** A store read, or one attempt at it, that the router gave up waiting on. */
 export class StoreTimeoutError extends Error {
-  constructor(timeoutMs: number) {
-    super(`the store did not answer within ${timeoutMs} ms`);
+  constructor(timeoutMs: number, attempts = 1) {
+    super(
+      attempts > 1
+        ? `the store did not answer within ${timeoutMs} ms on any of ${attempts} attempts`
+        : `the store did not answer within ${timeoutMs} ms`,
+    );
     this.name = "StoreTimeoutError";
   }
 }
@@ -106,8 +110,9 @@ function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * `read`, given a signal that also aborts after `timeoutMs`, and rejected with
- * a `StoreTimeoutError` then even if it ignores that signal. The timer stops
- * once `read` settles, so a body still streaming is never cut off.
+ * a `StoreTimeoutError` then even if it ignores that signal, or rejects with
+ * its own abort error before the timer's rejection settles the race. The timer
+ * stops once `read` settles, so a body still streaming is never cut off.
  */
 async function withStoreTimeout<T>(
   timeoutMs: number,
@@ -125,6 +130,9 @@ async function withStoreTimeout<T>(
   });
   try {
     return await Promise.race([read(AbortSignal.any([signal, timeout.signal])), timedOut]);
+  } catch (error) {
+    if (timeout.signal.aborted) throw timeout.signal.reason;
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -135,7 +143,8 @@ async function withStoreTimeout<T>(
  * with a transient status (see `isTransientStoreFailure`) or an attempt has
  * not answered within `STORE_ATTEMPT_TIMEOUT_MS`. A miss, any other error,
  * and a read whose signal has aborted are never retried, and the last error
- * is rethrown as is, so the caller logs the store's own message.
+ * is rethrown as is, so the caller logs the store's own message. When every
+ * attempt timed out, the rethrown timeout names the attempt count.
  */
 async function getWithRetries(
   key: string,
@@ -146,6 +155,7 @@ async function getWithRetries(
   const sleep = deps.sleep ?? sleepUnlessAborted;
   const jitter = deps.jitter ?? Math.random;
   const attemptTimeoutMs = deps.attemptTimeoutMs ?? STORE_ATTEMPT_TIMEOUT_MS;
+  let everyAttemptTimedOut = true;
   for (let attempt = 1; ; attempt++) {
     try {
       return await withStoreTimeout(attemptTimeoutMs, signal, (attemptSignal) =>
@@ -153,6 +163,10 @@ async function getWithRetries(
       );
     } catch (error) {
       const timedOut = error instanceof StoreTimeoutError;
+      everyAttemptTimedOut &&= timedOut;
+      if (attempt > STORE_READ_RETRIES && everyAttemptTimedOut && !signal.aborted) {
+        throw new StoreTimeoutError(attemptTimeoutMs, attempt);
+      }
       if (
         attempt > STORE_READ_RETRIES ||
         signal.aborted ||

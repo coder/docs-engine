@@ -804,6 +804,38 @@ function hangingGet(hangs: number, honoursSignal: boolean) {
   return { get, calls, signals };
 }
 
+test("an attempt whose getter rejects with its own abort error first still counts as a timeout", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const inner: Getter = fakeGet(store).get;
+    const calls: string[] = [];
+    // Not async, so the abort rejection reaches the race before the timer's own.
+    const get: Getter = (pathname, options) => {
+      calls.push(pathname);
+      if (calls.length > 1) return inner(pathname, options);
+      return new Promise((_, reject) => {
+        options.abortSignal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        );
+      });
+    };
+    const { handler } = handlerWith(
+      { get, calls },
+      { headersTimeoutMs: 1_000, attemptTimeoutMs: 20 },
+    );
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls, [ADMIN_KEY, ADMIN_KEY]);
+    assert.deepEqual(linesOf(warn), [
+      `docs-router: archive read retry (status timeout, attempt 1 of 3, key ${ADMIN_KEY})`,
+    ]);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
 for (const honoursSignal of [true, false]) {
   test(`an attempt the store does not answer in time is cancelled and retried (getter ${honoursSignal ? "honours" : "ignores"} its signal)`, async () => {
     const error = mock.method(console, "error", () => {});
@@ -834,14 +866,14 @@ test("a read whose every attempt times out gets the 503 once the retries run out
   try {
     const getter = hangingGet(3, true);
     const { handler } = handlerWith(getter, { headersTimeoutMs: 1_000, attemptTimeoutMs: 10 });
-    const started = Date.now();
     const response = await handler(new Request("https://docs.example/@2.36/admin/"));
     assert.equal(response.status, 503);
-    assert.ok(Date.now() - started < 500, "gave up after the attempts, not at the headers timeout");
     assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY, ADMIN_KEY]);
     assert.equal(warn.mock.callCount(), 2);
     assert.deepEqual(
-      linesOf(error).map((line) => line.includes("the store did not answer within 10 ms")),
+      linesOf(error).map((line) =>
+        line.includes("the store did not answer within 10 ms on any of 3 attempts"),
+      ),
       [true],
     );
   } finally {
