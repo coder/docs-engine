@@ -595,6 +595,49 @@ test('a tab set opened with class="tab" is reported at its source line without f
   assert.deepEqual(result.issues.tabClassTypos, [{ source: "admin/users.md", line: 11 }]);
 });
 
+// Shape of code-server docs/guide.md with the backticks around the placeholder dropped.
+const PROSE_PLACEHOLDER_PAGE =
+  "---\ndescription: Users\n---\n\n# Managing users\n\nAt this point, you should be able to access code-server via\nhttps://<your-instance-ip>.\n";
+
+test("strict mode fails on a tag-shaped placeholder in prose, naming the file and line", async () => {
+  const bad = source();
+  bad.files[2] = { path: "admin/users.md", content: PROSE_PLACEHOLDER_PAGE };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.unknownProseTags, [
+        { source: "admin/users.md", line: 8, tag: "your-instance-ip" },
+      ]);
+      assert.match(err.message, /admin\/users\.md:8 <your-instance-ip>/);
+      return true;
+    },
+  );
+});
+
+test("lenient mode reports a prose placeholder and still writes the page", async () => {
+  const bad = source();
+  bad.files[2] = { path: "admin/users.md", content: PROSE_PLACEHOLDER_PAGE };
+  const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.deepEqual(result.issues.unknownProseTags, [
+    { source: "admin/users.md", line: 8, tag: "your-instance-ip" },
+  ]);
+  assert.match(await read("admin/users.md"), /https:\/\/<your-instance-ip>\./);
+});
+
+test("a placeholder in inline code passes a strict sync", async () => {
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content: PROSE_PLACEHOLDER_PAGE.replace(
+      "https://<your-instance-ip>",
+      "`https://<your-instance-ip>`",
+    ),
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.deepEqual(result.issues.unknownProseTags, []);
+});
+
 test("a well-formed gate syncs unchanged, markers and all", async () => {
   const ok = source();
   ok.files[2] = {
