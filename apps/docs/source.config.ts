@@ -40,7 +40,7 @@ const coderMdxOptionsFor = (version: DocVersion | undefined) =>
     renderContext: STATIC_DOCS_RENDER_CONTEXT,
     linkPrefix: versionLinkPrefix(version),
     imageSizes,
-    basePath: process.env.DOCS_BASE_PATH,
+    basePath: normalizeBasePath(process.env.DOCS_BASE_PATH),
     replaceSource,
     releaseSchedule,
     releaseScheduleUrl,
