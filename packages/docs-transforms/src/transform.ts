@@ -308,7 +308,10 @@ export function normalizeStepHeadings(content: string): string {
 
 const DOCTOC_START = /^ {0,3}<!-- START doctoc\b/;
 const DOCTOC_END = /^ {0,3}<!-- END doctoc\b/;
-const SKIPPABLE = /^\s*(?:<!--.*-->\s*)?$/;
+const skippable = (line: string) => {
+  const t = line.trim();
+  return t === "" || (t.startsWith("<!--") && t.endsWith("-->"));
+};
 
 // Blank each doctoc table of contents line for line, keeping a heading the
 // block holds (doctoc --title) unless the same heading follows the block.
@@ -326,7 +329,7 @@ export function stripDoctoc(content: string): string {
     while (end < lines.length && !marks(DOCTOC_END, end)) end++;
     if (end === lines.length) break;
     let next = end + 1;
-    while (next < lines.length && SKIPPABLE.test(lines[next] as string)) next++;
+    while (next < lines.length && skippable(lines[next] as string)) next++;
     const following = lines[next]?.trim();
     for (let i = start; i <= end; i++) {
       const line = lines[i] as string;
