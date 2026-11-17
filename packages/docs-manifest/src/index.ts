@@ -10,3 +10,4 @@ export * from "./versions-document.js";
 export * from "./write.js";
 export * from "./version-segment.js";
 export * from "./version-redirects.js";
+export * from "./object-index.js";

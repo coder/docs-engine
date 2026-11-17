@@ -5,10 +5,13 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   DEV_KEY,
+  MAX_OBJECT_INDEX_BYTES,
   MAX_VERSION_REDIRECTS_BYTES,
+  OBJECT_INDEX_KEY,
   VERSION_REDIRECTS_KEY,
   contentTypeFor,
   lineKey,
+  parseObjectIndex,
   readBlobTextWithLimit,
   tagKey,
 } from "@coder/docs-manifest";
@@ -112,40 +115,28 @@ export function liveArchivePrefix({ items, plan }) {
   return isArchivePrefix(prefix) ? prefix : undefined;
 }
 
-// Written by this uploader, never by the build job, so each hash describes
-// bytes the publisher itself put (or copied from an object it put) under the
-// prefix. That is what makes it safe to copy from on the next publish:
-// `_publish.json` hashes are the untrusted build's claims.
-const OBJECTS_KEY = "_objects.json";
-
-// Far above a real record (one short entry per file); refuses a runaway one.
-const MAX_RECORDED_OBJECTS_BYTES = 16 * 1024 * 1024;
-
 /** Written first by every upload, so cleanup can tell a prefix being re-uploaded from an idle orphan. */
 export const UPLOADING_KEY = "_uploading.json";
 
+// `OBJECT_INDEX_KEY` is written by this uploader, never by the build job, so
+// each hash describes bytes the publisher itself put (or copied from an object
+// it put) under the prefix. That is what makes it safe to copy from on the
+// next publish: `_publish.json` hashes are the untrusted build's claims. The
+// router reads it too, to refuse a key the prefix does not have.
 async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
   try {
     const result = await withBlobRetry(
-      () => blobGet(`${prefix}/${OBJECTS_KEY}`, { access: "private", useCache: false, token }),
-      { key: `${prefix}/${OBJECTS_KEY}` },
+      () => blobGet(`${prefix}/${OBJECT_INDEX_KEY}`, { access: "private", useCache: false, token }),
+      { key: `${prefix}/${OBJECT_INDEX_KEY}` },
     );
     if (!result?.stream) throw new Error("not found");
     const text = await readBlobTextWithLimit(
       { stream: result.stream, size: result.blob?.size },
-      MAX_RECORDED_OBJECTS_BYTES,
+      MAX_OBJECT_INDEX_BYTES,
     );
-    if (text === null) throw new Error(`larger than ${MAX_RECORDED_OBJECTS_BYTES} bytes`);
-    let recorded;
-    try {
-      recorded = JSON.parse(text);
-    } catch {
-      throw new Error("not valid JSON");
-    }
-    if (recorded?.version !== 1 || typeof recorded.files !== "object" || recorded.files === null) {
-      throw new Error("unrecognised format");
-    }
-    return new Map(Object.entries(recorded.files).map(([file, entry]) => [file, entry?.sha256]));
+    if (text === null) throw new Error(`larger than ${MAX_OBJECT_INDEX_BYTES} bytes`);
+    const files = parseObjectIndex(text);
+    return new Map(Object.entries(files).map(([file, entry]) => [file, entry?.sha256]));
   } catch (error) {
     onReuseSkipped({ prefix, reason: error.message });
     return new Map();
@@ -155,7 +146,7 @@ async function readRecordedObjects({ prefix, token, blobGet, onReuseSkipped }) {
 /** @param {{ prefix: string; reason: string }} info */
 function logReuseSkipped({ prefix, reason }) {
   console.warn(
-    `upload: nothing to reuse from ${prefix} (${prefix}/${OBJECTS_KEY}: ${reason}); uploading every object`,
+    `upload: nothing to reuse from ${prefix} (${prefix}/${OBJECT_INDEX_KEY}: ${reason}); uploading every object`,
   );
 }
 
@@ -318,7 +309,7 @@ export async function uploadDir({
     Object.entries(recorded).toSorted(([a], [b]) => (a < b ? -1 : 1)),
   );
   await putWithRetry(
-    `${prefix}/${OBJECTS_KEY}`,
+    `${prefix}/${OBJECT_INDEX_KEY}`,
     JSON.stringify({ version: 1, files: recordedFiles }),
     {
       access: "private",

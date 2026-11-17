@@ -14,6 +14,7 @@ export {
   lastSeg,
   normalizeFences,
   normalizeStepHeadings,
+  stripDoctoc,
   stripHtmlComments,
   normalizeAngleBrackets,
   escapeCurlyBraces,
