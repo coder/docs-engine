@@ -175,6 +175,14 @@ test("announces Searching while the index is loading", async (t) => {
   assert.equal(status(), "Searching");
 });
 
+test("a failed search shows Fumadocs' Search failed status, announced once", async (t) => {
+  await mount(t, null, { error: new Error("index fetch failed"), announceDelayMs: 0 });
+  await wait(10);
+  const failed = document.querySelector('[role="dialog"] p[role="status"]');
+  assert.equal(failed?.textContent, "Search failed");
+  assert.equal(status(), "");
+});
+
 test("announces nothing before a query is typed, even with suggested links", async (t) => {
   await mount(t, ITEMS, { search: "", announceDelayMs: 0 });
   await wait(10);

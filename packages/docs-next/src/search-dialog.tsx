@@ -141,6 +141,7 @@ export function SearchDialogView({
   onSearchChange,
   isLoading,
   data,
+  error,
   defaultItems,
   footer,
   announceDelayMs = 500,
@@ -151,6 +152,7 @@ export function SearchDialogView({
   onSearchChange: (value: string) => void;
   isLoading?: boolean;
   data?: SearchResult;
+  error?: Error;
   defaultItems?: SearchItemType[] | null;
   footer?: DefaultSearchDialogProps["footer"];
   announceDelayMs?: number;
@@ -164,6 +166,7 @@ export function SearchDialogView({
       onSearchChange={onSearchChange}
       isLoading={isLoading}
       data={data}
+      error={error}
       onSelect={onSelect}
     >
       <SearchDialogOverlay />
@@ -205,7 +208,9 @@ export default function DocsSearchDialog({
   const { locale } = useI18n();
   const client = useMemo(() => staticClient({ from: api, locale }), [api, locale]);
   const run = useCallback((query: string) => client.search(query), [client]);
-  const { search, onSearchChange, isLoading, data } = experimental_useSearch(run, { delayMs });
+  const { search, onSearchChange, isLoading, data, error } = experimental_useSearch(run, {
+    delayMs,
+  });
   const defaultItems = useMemo<SearchItemType[] | null>(
     () =>
       links.length === 0
@@ -221,6 +226,7 @@ export default function DocsSearchDialog({
       onSearchChange={onSearchChange}
       isLoading={isLoading}
       data={data}
+      error={error}
       defaultItems={defaultItems}
       footer={footer}
     />
