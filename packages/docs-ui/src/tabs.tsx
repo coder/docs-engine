@@ -10,7 +10,7 @@ export function escapeTabValue(value: string): string {
   return value.toLowerCase().replace(/\s/, "-");
 }
 
-// Container styling of fumadocs-ui 16.15's styled `Tabs`, plus the offset headings scroll with.
+// Container styling of fumadocs-ui 16.17.9's styled `Tabs`, plus the offset headings scroll with.
 export const TABS_CLASSNAME =
   "flex flex-col overflow-hidden rounded-xl border bg-fd-secondary my-4 scroll-m-28";
 
