@@ -12,6 +12,7 @@ import {
 } from "./mdx-plugins/html-delimiters.js";
 import type { MdastNode } from "./mdx-plugins/mdast.js";
 import { classicHeadingText } from "./mdx-plugins/remark-classic-heading-ids.js";
+import { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 // The asset-extension set (images and videos) comes from the shared
 // @coder/docs-config contract so this link rewriter and the content loader
@@ -1162,7 +1163,7 @@ function selfUrlRoute(
 ): { route: string; anchor: string } | null {
   let best: string | null = null;
   for (const raw of prefixes) {
-    const prefix = raw.replace(/\/+$/, "");
+    const prefix = trimTrailingSlashes(raw);
     if (!url.startsWith(prefix) || !/^(?:[/?#]|$)/.test(url.slice(prefix.length))) continue;
     if (best === null || prefix.length > best.length) best = prefix;
   }
@@ -1171,7 +1172,7 @@ function selfUrlRoute(
   const hash = rest.indexOf("#");
   const anchor = hash === -1 ? "" : rest.slice(hash);
   const pathPart = (hash === -1 ? rest : rest.slice(0, hash)).split("?")[0] as string;
-  return { route: pathPart.replace(/^\/+|\/+$/g, ""), anchor };
+  return { route: trimSlashes(pathPart), anchor };
 }
 
 // Rewrite one link/image target relative to currentRel (a docs/-relative path),

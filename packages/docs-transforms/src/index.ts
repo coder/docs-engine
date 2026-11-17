@@ -53,6 +53,8 @@ export {
   rewriteLegacyReleaseCalendar,
 } from "./legacy-release-calendar.js";
 
+export { trimSlashes, trimTrailingSlashes } from "./slashes.js";
+
 export { isHtml } from "./mdx-plugins/mdast.js";
 export type { MdastNode } from "./mdx-plugins/mdast.js";
 
