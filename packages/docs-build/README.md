@@ -43,6 +43,13 @@ An include that cannot be expanded fails the sync in strict mode, naming the fil
 An `<include>` in any other shape (inline in a paragraph, with attributes, split across lines) is never read: it is reported in `issues.includeElements` and stripped.
 A defect found inside included text is reported at the included file's own line, with `via` naming the page that published it.
 
+## Syncing another source beside the corpus
+
+A second source, such as the code-server docs under `code-server/`, is synced by its own `syncDocSource` call into a subdirectory of the same collection.
+
+- `extraReservedRoutes` reserves routes, relative to `baseUrl`, that the call's corpus must not use, such as `["code-server"]` on the coder/coder call.
+  A page or asset at or under one fails the sync like a page at `api/search` does, and a single file such as `code-server/llms.txt` can be reserved the same way.
+
 The pure logic (routing, string transforms, meta ordering) lives in `@coder/docs-transforms`; this package is the I/O orchestration around it.
 One call materializes one version, so multi-version routing builds one Fumadocs source per synced directory.
 
