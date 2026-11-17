@@ -133,6 +133,11 @@ export interface SyncDocSourceOptions {
    */
   selfUrlPrefixes?: readonly string[];
   /**
+   * True for a route under `selfUrlPrefixes` whose link stays absolute and
+   * unchecked, such as one pinned to an older release the build does not carry.
+   */
+  keepSelfUrl?: (route: string) => boolean;
+  /**
    * Routes, relative to `baseUrl`, that another source or output owns, such as
    * `code-server` for the code-server docs synced beside this corpus. A page or
    * asset at or under one is a reserved-path issue, as for the app's own routes.
@@ -734,6 +739,7 @@ export async function syncDocSource(
     selfUrlPrefixes,
     resolveRoute: (route, url) => {
       if (manifestRoutes.has(route)) return routeHref(route);
+      if (options.keepSelfUrl?.(route)) return null;
       issues.unmappedLinks.push({ source: sourceRel, target: url });
       return null;
     },

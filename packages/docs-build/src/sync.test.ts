@@ -1630,6 +1630,23 @@ test("a self URL naming no synced page fails the sync as an unmapped link", asyn
   );
 });
 
+test("keepSelfUrl leaves a matching self URL absolute without reporting it", async () => {
+  const pinned = flatSource();
+  const faq = pinned.files.find((f) => f.path === "FAQ.md");
+  assert.ok(faq);
+  faq.content += "\nSee [v4.8.0](https://coder.com/docs/code-server/v4.8.0/FAQ#old).\n";
+  await syncDocSource(pinned, {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    selfUrlPrefixes: CODE_SERVER_SELF_URLS,
+    keepSelfUrl: (route) => route.startsWith("v4.8.0"),
+  });
+  const out = await read("FAQ.md");
+  assert.ok(out.includes("[v4.8.0](https://coder.com/docs/code-server/v4.8.0/FAQ#old)"));
+  assert.ok((await read("collaboration.md")).includes("](/code-server/FAQ#how-does"));
+});
+
 test("sourceLink sends the source's ../ links into its own repository", async () => {
   const blob = "https://github.com/coder/code-server/blob/910dcd28";
   await syncDocSource(flatSource(), {

@@ -15,6 +15,9 @@ const SELF_URL_PREFIXES = [
   "https://coder.com/docs/code-server",
 ];
 
+// A link pinned to a code-server release, which coder.com redirects to the current page.
+const RELEASE_ROUTE = /^v\d+\.\d+\.\d+(?:\/|$)/;
+
 /**
  * The pin as `{ repo, ref }`: exactly those keys, the fixed repo, and a full
  * lowercase commit sha, so a build never resolves a moving ref.
@@ -101,6 +104,7 @@ export function codeServerSyncOptions({ contentRoot, publicDir, versionBase, ref
     strict: true,
     nestFromManifest: true,
     selfUrlPrefixes: SELF_URL_PREFIXES,
+    keepSelfUrl: (route) => RELEASE_ROUTE.test(route),
     sourceLink: githubBlobSourceLink(`https://github.com/${CODE_SERVER_REPO}`, ref),
   };
 }

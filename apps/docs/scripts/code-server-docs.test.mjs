@@ -90,6 +90,22 @@ test("a multi-version build carries code-server in the latest entry only", () =>
   assert.equal(codeServerVersion(list.slice(1)), undefined);
 });
 
+test("a self URL pinned to a code-server release stays absolute", () => {
+  const { keepSelfUrl } = codeServerSyncOptions({
+    contentRoot: "/app/content",
+    publicDir: "/app/public",
+    versionBase: "/",
+    ref: sha,
+  });
+  assert.equal(keepSelfUrl("v4.8.0/FAQ"), true);
+  assert.equal(keepSelfUrl("v4.8.0"), true);
+  assert.equal(keepSelfUrl("v4.103.2/install"), true);
+  assert.equal(keepSelfUrl("FAQ"), false);
+  assert.equal(keepSelfUrl("v4/FAQ"), false);
+  assert.equal(keepSelfUrl("v4.8.0-notes"), false);
+  assert.equal(keepSelfUrl("install/v4.8.0"), false);
+});
+
 test("the sync options nest from the manifest and keep coder.com's links in the build", () => {
   const version = { id: "2.39", label: "v2.39", ref: "v2.39.0", latest: true };
   const options = codeServerSyncOptions({
