@@ -1,0 +1,45 @@
+{
+  "versions": ["v4.8.0"],
+  "routes": [
+    {
+      "title": "Home",
+      "description": "Learn how to install and run code-server.",
+      "path": "./README.md",
+      "icon_path": "assets/images/icons/home.svg"
+    },
+    {
+      "title": "Install",
+      "description": "How to install code-server.",
+      "icon_path": "assets/images/icons/wrench.svg",
+      "path": "./install.md",
+      "children": [
+        {
+          "title": "npm",
+          "description": "How to install code-server using npm",
+          "path": "./npm.md"
+        },
+        {
+          "title": "Helm",
+          "description": "How to install code-server using the Helm package manager",
+          "path": "./helm.md"
+        }
+      ]
+    },
+    {
+      "title": "Termux",
+      "description": "How to install Termux to run code-server on an Android device.",
+      "path": "./termux.md"
+    },
+    {
+      "title": "Upgrade",
+      "description": "How to upgrade code-server.",
+      "icon_path": "assets/images/icons/upgrade.svg",
+      "path": "./upgrade.md"
+    },
+    {
+      "title": "Security",
+      "description": "Learn about the tools used to detect vulnerabilities in code-server, and how you can report vulnerabilities.",
+      "path": "./SECURITY.md"
+    }
+  ]
+}

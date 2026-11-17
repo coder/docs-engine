@@ -18,6 +18,16 @@ import { parseReleaseSchedule, resolveVersionPipeline } from "@coder/docs-config
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
+import {
+  CODE_SERVER_ROUTE,
+  codeServerDocsRoot,
+  codeServerRoutes,
+  codeServerSyncOptions,
+  codeServerVersion,
+  listCodeServerInRootMeta,
+  loadCodeServerSource,
+  readCodeServerPin,
+} from "./code-server-docs.mjs";
 import { assertPublishInputs, singleVersionFromEnv } from "./single-version.mjs";
 import {
   assertDeployHasCorpus,
@@ -115,6 +125,7 @@ await rm(releaseSchedulePath(appDir), { force: true });
 const slugEntries = [];
 const imageSizes = {};
 const lastModified = {};
+const codeServerHost = codeServerVersion(versions);
 for (const version of latestLastSyncOrder(versions)) {
   // Living refs build strict; unpatchable historical releases build lenient
   // with every defect printed. Refer to resolveVersionPipeline.
@@ -132,6 +143,7 @@ for (const version of latestLastSyncOrder(versions)) {
         process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO,
         version.ref,
       ),
+      ...(version === codeServerHost ? { extraReservedRoutes: [CODE_SERVER_ROUTE] } : {}),
     });
   } catch (error) {
     console.error(`[sync] ${version.id} (${version.ref}) failed`);
@@ -148,6 +160,40 @@ for (const version of latestLastSyncOrder(versions)) {
       console.warn(formatSyncIssue(version.id, group, entry));
     }
   }
+}
+
+// code-server's docs ride in the mainline build only, inside its collection
+// under code-server/, after the coder sync that clears content/<id>.
+if (codeServerHost) {
+  const pin = await readCodeServerPin(appDir);
+  const { docsRoot, fixture } = codeServerDocsRoot(process.env, appDir);
+  const contentRoot = path.join(appDir, "content", codeServerHost.id);
+  let result;
+  try {
+    const source = await loadCodeServerSource(docsRoot, pin.ref, { lastModified: !fixture });
+    result = await syncDocSource(
+      source,
+      codeServerSyncOptions({
+        contentRoot,
+        publicDir: path.join(appDir, "public"),
+        versionBase: versionBaseUrl(codeServerHost),
+        ref: pin.ref,
+      }),
+    );
+  } catch (error) {
+    console.error(`[sync] code-server (${fixture ? "fixture" : docsRoot}) failed`);
+    throw error;
+  }
+  await listCodeServerInRootMeta(contentRoot);
+  const entry = slugEntries.find(({ id }) => id === codeServerHost.id);
+  entry.pages = [...entry.pages, ...codeServerRoutes(result.pages)];
+  Object.assign(imageSizes, result.imageSizes);
+  for (const [route, date] of Object.entries(result.lastModified)) {
+    lastModified[codeServerHost.id][codeServerRoutes([route])[0]] = date;
+  }
+  console.log(
+    `[sync] code-server ${pin.ref} in ${codeServerHost.id}: ${result.pagesWritten} pages (${Object.keys(result.lastModified).length} dated), ${result.imagesCopied} images${fixture ? " (fixture)" : ""}`,
+  );
 }
 
 // Cross-version slug manifest: lib/sources.ts answers "does version X have

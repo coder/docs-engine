@@ -20,8 +20,10 @@ export const DEFAULT_PAGES = [
   "/authoring/releases",
   "/authoring/callouts",
   "/authoring/states",
+  "/code-server",
+  "/code-server/install",
 ];
-export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables"];
+export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables", "/code-server"];
 // The search dialog is scanned open on this page, with a query the fixture corpus matches.
 export const SEARCH_PAGE = "/";
 export const SEARCH_QUERY = "code";
