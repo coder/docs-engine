@@ -49,10 +49,12 @@ export type ArchiveDeps = {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** Test seam: a number in [0, 1) that spreads the wait, `Math.random` by default. */
   jitter?: () => number;
-  /** The keys a version's archive holds, relative to its prefix; null when unknown. */
-  objectIndex?: (deployment: string) => Promise<ReadonlySet<string> | null>;
-  /** The router's normalized base path, which archive keys carry ahead of the version segment. */
-  basePath?: string;
+  objectIndex?: {
+    /** The keys a version's archive holds, relative to its prefix; null when unknown. */
+    keys: (deployment: string) => Promise<ReadonlySet<string> | null>;
+    /** The router's normalized base path, which archive keys carry ahead of the version segment. */
+    basePath: string;
+  };
 };
 
 // The statuses the store answers for a key it cannot take; still failures, since a broken token gets a 400 too.
@@ -474,12 +476,14 @@ export async function serveArchive(
     return null;
   }
   // An in-place republish puts new fingerprinted assets before it rewrites the index, so those skip it.
-  const listed = await deps.objectIndex?.(target.deployment);
+  const index = deps.objectIndex;
+  const listed = index ? await index.keys(target.deployment) : null;
   if (
+    index &&
     listed &&
     !listed.has(relativeKey) &&
     !listed.has(storedKey) &&
-    !isOwnBuildAsset(storedKey, deps.basePath ?? "")
+    !isOwnBuildAsset(storedKey, index.basePath)
   ) {
     return null;
   }
