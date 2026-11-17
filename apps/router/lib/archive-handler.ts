@@ -190,7 +190,7 @@ export function createArchiveHandler(
     // A path no archive object can have (a scanner's `.env` or `.php`) never reaches the store.
     const archivable = couldBeArchiveObject(target.path);
 
-    const archiveDeps = { ...archiveDepsFor(), objectIndex };
+    const archiveDeps = { ...archiveDepsFor(), objectIndex, basePath };
     // A moved page redirects within its version, only to a page that version has.
     let probeFailed = false;
     const redirectIfPage = async (location: string, status: number): Promise<Response | null> => {

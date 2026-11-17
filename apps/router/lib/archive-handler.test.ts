@@ -1511,6 +1511,33 @@ test("a _next/static path anywhere but the prefix root or after the version segm
   assert.equal(await root.text(), "export const fresh = 1;");
 });
 
+test("under a base path, a version's own fingerprinted assets still skip the index and others are checked", async () => {
+  const chunk = { body: "export const fresh = 1;", contentType: "text/javascript; charset=utf-8" };
+  const republished = {
+    ...indexedStore,
+    [`${MAINLINE_PREFIX}/docs/_next/static/chunks/new.js`]: { ...chunk, etag: '"j4"' },
+    [`${PREFIX}/docs/@2.36/_next/static/chunks/new.js`]: { ...chunk, etag: '"j5"' },
+  };
+  const { handler, calls } = handlerWith(fakeGet(republished), {
+    basePath: "/docs",
+    objectIndex: undefined,
+  });
+  for (const path of [
+    "/docs/_next/static/chunks/new.js",
+    "/docs/v2.36/_next/static/chunks/new.js",
+  ]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), "export const fresh = 1;", path);
+  }
+  const before = calls.filter(isObjectRead).length;
+  for (const path of ["/docs/a/_next/static/x.js", "/docs/a/b/_next/static/x.js"]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+  }
+  assert.equal(calls.filter(isObjectRead).length, before);
+});
+
 test("without an index, every miss is read from the store as before, and the index is asked for once", async () => {
   const { handler, calls } = handlerWith(fakeGet(store), { objectIndex: undefined });
   for (let i = 0; i < 3; i++) {

@@ -51,6 +51,8 @@ export type ArchiveDeps = {
   jitter?: () => number;
   /** The keys a version's archive holds, relative to its prefix; null when unknown. */
   objectIndex?: (deployment: string) => Promise<ReadonlySet<string> | null>;
+  /** The router's normalized base path, which archive keys carry ahead of the version segment. */
+  basePath?: string;
 };
 
 // The statuses the store answers for a key it cannot take; still failures, since a broken token gets a 400 too.
@@ -282,12 +284,14 @@ function isFingerprintedAsset(key: string, prefix: string): boolean {
   return nextIndex !== -1 && nextIndex <= 2 && segments[nextIndex + 1] === "static";
 }
 
-/** Whether a key under the prefix is a `_next/static/` asset at the prefix root or right after the version segment. */
-function isOwnBuildAsset(storedKey: string): boolean {
+/** Whether a key under the prefix is the build's own `_next/static/` asset: under the base path, optionally after the version segment. */
+function isOwnBuildAsset(storedKey: string, basePath: string): boolean {
+  const base = basePath.split("/").filter(Boolean);
   const segments = storedKey.split("/");
-  const nextIndex = segments.indexOf("_next");
-  if (nextIndex === -1 || nextIndex > 2 || segments[nextIndex + 1] !== "static") return false;
-  return nextIndex === 0 || isVersionShapedSegment(segments[nextIndex - 1] ?? "");
+  if (base.some((segment, i) => segments[i] !== segment)) return false;
+  const rest = segments.slice(base.length);
+  const nextIndex = rest[0] === "_next" ? 0 : isVersionShapedSegment(rest[0] ?? "") ? 1 : -1;
+  return nextIndex !== -1 && rest[nextIndex] === "_next" && rest[nextIndex + 1] === "static";
 }
 
 /**
@@ -471,7 +475,12 @@ export async function serveArchive(
   }
   // An in-place republish puts new fingerprinted assets before it rewrites the index, so those skip it.
   const listed = await deps.objectIndex?.(target.deployment);
-  if (listed && !listed.has(relativeKey) && !listed.has(storedKey) && !isOwnBuildAsset(storedKey)) {
+  if (
+    listed &&
+    !listed.has(relativeKey) &&
+    !listed.has(storedKey) &&
+    !isOwnBuildAsset(storedKey, deps.basePath ?? "")
+  ) {
     return null;
   }
 
