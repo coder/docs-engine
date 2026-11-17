@@ -135,3 +135,41 @@ test("placeholders inside lists and blockquotes are reported", () => {
     { line: 3, tag: "host" },
   ]);
 });
+
+test("inline SVG is reported once by its svg root, not by its children", () => {
+  const content = ["A <svg><rect></rect></svg> b.", "", "C <svg><title>t</title></svg> d."].join(
+    "\n",
+  );
+  assert.deepEqual(findUnknownProseTags(content), [
+    { line: 1, tag: "svg" },
+    { line: 3, tag: "svg" },
+  ]);
+});
+
+test("an empty svg is reported", () => {
+  assert.deepEqual(findUnknownProseTags("A <svg></svg> b."), [{ line: 1, tag: "svg" }]);
+});
+
+test("MathML is reported once by its math root", () => {
+  assert.deepEqual(findUnknownProseTags("Let <math><mi>x</mi></math> be."), [
+    { line: 1, tag: "math" },
+  ]);
+});
+
+test("an svg split across HTML blocks is reported once, with nothing inside it", () => {
+  const content = [
+    "<svg>",
+    "",
+    "<rect/>",
+    "",
+    "Pick a <port>.",
+    "",
+    "</svg>",
+    "",
+    "Then <host>.",
+  ].join("\n");
+  assert.deepEqual(findUnknownProseTags(content), [
+    { line: 1, tag: "svg" },
+    { line: 9, tag: "host" },
+  ]);
+});
