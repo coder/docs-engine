@@ -28,21 +28,31 @@ export const RESERVED_STAGING_DIR = "llms.mdx";
 const underRoute = (path: string, route: string): boolean =>
   path === route || path.startsWith(`${route}/`);
 
-/** Why a page route may not be used, or null when it may. */
-export function reservedRouteReason(route: string): string | null {
-  const lower = route.toLowerCase();
-  const hit = RESERVED_ROUTES.find((reserved) => underRoute(lower, reserved));
+const reservedHit = (lower: string, extra: readonly string[]): string | undefined =>
+  [...RESERVED_ROUTES, ...extra.map((route) => route.toLowerCase())].find((reserved) =>
+    underRoute(lower, reserved),
+  );
+
+/**
+ * Why a page route may not be used, or null when it may. `extra` adds routes
+ * a caller reserves for this sync, such as another source's subtree.
+ */
+export function reservedRouteReason(route: string, extra: readonly string[] = []): string | null {
+  const hit = reservedHit(route.toLowerCase(), extra);
   return hit === undefined ? null : `the route is under /${hit}, which the app writes itself`;
 }
 
 /** Why an asset's served path (no leading slash) may not be used, or null when it may. */
-export function reservedAssetReason(servedPath: string): string | null {
+export function reservedAssetReason(
+  servedPath: string,
+  extra: readonly string[] = [],
+): string | null {
   const lower = servedPath.toLowerCase();
   const segments = lower.split("/");
   if (segments.includes(RESERVED_STAGING_DIR)) {
     return `a ${RESERVED_STAGING_DIR} directory is the markdown twin staging area`;
   }
-  const hit = RESERVED_ROUTES.find((reserved) => underRoute(lower, reserved));
+  const hit = reservedHit(lower, extra);
   if (hit !== undefined) return `the path is under /${hit}, which the app writes itself`;
   if (RESERVED_ROOT_FILES.includes(lower)) return "the app or the publisher owns this file name";
   return null;
