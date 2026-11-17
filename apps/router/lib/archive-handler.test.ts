@@ -1487,6 +1487,30 @@ test("a version's own fingerprinted assets are read even when its index does not
   assert.equal(await response.text(), "export const fresh = 1;");
 });
 
+test("a _next/static path anywhere but the prefix root or after the version segment is checked against the index", async () => {
+  const republished = {
+    ...indexedStore,
+    [`${MAINLINE_PREFIX}/_next/static/chunks/new.js`]: {
+      body: "export const fresh = 1;",
+      contentType: "text/javascript; charset=utf-8",
+      etag: '"j3"',
+    },
+  };
+  const { handler, calls } = handlerWith(fakeGet(republished), { objectIndex: undefined });
+  for (const path of [
+    "/a/_next/static/x.js",
+    "/a/b/_next/static/x.js",
+    "/@2.36/a/_next/static/x.js",
+  ]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+  }
+  assert.deepEqual(calls.filter(isObjectRead), []);
+  const root = await handler(new Request("https://docs.example/_next/static/chunks/new.js"));
+  assert.equal(root.status, 200);
+  assert.equal(await root.text(), "export const fresh = 1;");
+});
+
 test("without an index, every miss is read from the store as before, and the index is asked for once", async () => {
   const { handler, calls } = handlerWith(fakeGet(store), { objectIndex: undefined });
   for (let i = 0; i < 3; i++) {

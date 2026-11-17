@@ -4,6 +4,7 @@ import {
   type RouteTarget,
   couldBeArchiveObject,
   hasUnsafePathSegment,
+  isVersionShapedSegment,
   objectPath,
   readBlobTextWithLimit,
 } from "@coder/docs-manifest";
@@ -281,6 +282,14 @@ function isFingerprintedAsset(key: string, prefix: string): boolean {
   return nextIndex !== -1 && nextIndex <= 2 && segments[nextIndex + 1] === "static";
 }
 
+/** Whether a key under the prefix is a `_next/static/` asset at the prefix root or right after the version segment. */
+function isOwnBuildAsset(storedKey: string): boolean {
+  const segments = storedKey.split("/");
+  const nextIndex = segments.indexOf("_next");
+  if (nextIndex === -1 || nextIndex > 2 || segments[nextIndex + 1] !== "static") return false;
+  return nextIndex === 0 || isVersionShapedSegment(segments[nextIndex - 1] ?? "");
+}
+
 /**
  * Pages, payloads, and everything else that is not a fingerprinted
  * asset: browsers revalidate on every use (`max-age=0`), but every edge in
@@ -462,12 +471,7 @@ export async function serveArchive(
   }
   // An in-place republish puts new fingerprinted assets before it rewrites the index, so those skip it.
   const listed = await deps.objectIndex?.(target.deployment);
-  if (
-    listed &&
-    !listed.has(relativeKey) &&
-    !listed.has(storedKey) &&
-    !isFingerprintedAsset(mapped.key, prefix)
-  ) {
+  if (listed && !listed.has(relativeKey) && !listed.has(storedKey) && !isOwnBuildAsset(storedKey)) {
     return null;
   }
 
