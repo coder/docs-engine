@@ -1471,3 +1471,46 @@ test("pages and images the corpus writes are not reserved", async () => {
   const result = await syncDocSource(ok, { contentDir, publicDir });
   assert.deepEqual(result.issues.reservedPaths, []);
 });
+
+test("extraReservedRoutes refuses a page or an asset at or under a reserved route", async () => {
+  const bad = fixtureSource({
+    "README.md": "# Home\n",
+    "code-server/index.md": "# A page where the code-server docs go\n",
+    "Code-Server/install.md": "# Install\n",
+  });
+  bad.images = [
+    { path: "/code-server/llms.txt", sourcePath: imageSrc },
+    { path: "/images/code-server.png", sourcePath: imageSrc },
+  ];
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir, extraReservedRoutes: ["code-server"] }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(
+        err.issues.reservedPaths.map((p) => p.path),
+        ["code-server", "Code-Server/install", "code-server/llms.txt"],
+      );
+      return true;
+    },
+  );
+});
+
+test("extraReservedRoutes reserves single output files such as another source's llms.txt", async () => {
+  const bad = fixtureSource({ "README.md": "# Home\n" });
+  bad.images = [
+    { path: "/code-server/llms.txt", sourcePath: imageSrc },
+    { path: "/code-server/llms-full.txt", sourcePath: imageSrc },
+    { path: "/code-server/screenshot.png", sourcePath: imageSrc },
+  ];
+  const result = await syncDocSource(bad, {
+    contentDir,
+    publicDir,
+    strict: false,
+    extraReservedRoutes: ["code-server/llms.txt", "code-server/llms-full.txt"],
+  });
+  assert.deepEqual(
+    result.issues.reservedPaths.map((p) => p.path),
+    ["code-server/llms.txt", "code-server/llms-full.txt"],
+  );
+  assert.equal(result.imagesCopied, 1);
+});

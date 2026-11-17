@@ -25,6 +25,7 @@ import {
   selfCloseVoidElements,
   stripDoctoc,
   stripHtmlComments,
+  trimSlashes,
 } from "@coder/docs-transforms";
 import { imageSize } from "@fumari/image-size";
 import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
@@ -122,6 +123,12 @@ export interface SyncDocSourceOptions {
    * the air gap but honest about where the content lives.
    */
   sourceLink?: (repoRel: string) => string | null;
+  /**
+   * Routes, relative to `baseUrl`, that another source or output owns, such as
+   * `code-server` for the code-server docs synced beside this corpus. A page or
+   * asset at or under one is a reserved-path issue, as for the app's own routes.
+   */
+  extraReservedRoutes?: readonly string[];
   /**
    * Serve images from this remote base (`${imageRemote}/${rel}`) instead of
    * copying them locally. Empty (the default) copies every image under
@@ -591,6 +598,10 @@ export async function syncDocSource(
   const imageRemote = options.imageRemote ?? "";
   const clean = options.clean ?? true;
   const strict = options.strict ?? true;
+  const extraReserved = (options.extraReservedRoutes ?? []).map(trimSlashes);
+  if (extraReserved.some((route) => route === "")) {
+    throw new Error("@coder/docs-build: extraReservedRoutes entries must name a route");
+  }
 
   const routeHref = (route: string): string => {
     const suffix = route === "" ? "" : `/${route}`;
@@ -629,14 +640,14 @@ export async function syncDocSource(
 
   for (const rel of manifestMd) {
     const route = fileMap.get(rel)?.route;
-    const reason = route === undefined ? null : reservedRouteReason(route);
+    const reason = route === undefined ? null : reservedRouteReason(route, extraReserved);
     if (route !== undefined && reason !== null) {
       issues.reservedPaths.push({ source: rel, path: route, reason });
     }
   }
   for (const image of source.images) {
     const servedPath = image.path.replace(/^\/+/, "");
-    const reason = reservedAssetReason(servedPath);
+    const reason = reservedAssetReason(servedPath, extraReserved);
     if (reason !== null)
       issues.reservedPaths.push({ source: servedPath, path: servedPath, reason });
   }
@@ -990,7 +1001,7 @@ export async function syncDocSource(
     for (const image of source.images) {
       const rel = image.path.replace(/^\/+/, "");
       // Reported above; lenient mode must not write it over an app-owned URL.
-      if (reservedAssetReason(rel) !== null) continue;
+      if (reservedAssetReason(rel, extraReserved) !== null) continue;
       const dest = path.join(publicDir, ...imageHref(rel).slice(1).split("/"));
       await mkdir(path.dirname(dest), { recursive: true });
       // Every version copies under its own baseUrl, so a collision here means
