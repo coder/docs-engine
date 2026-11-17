@@ -25,11 +25,16 @@ The `mdx-config` subpath is an opt-in export that composes the plugins above int
 ```tsx
 import { STATIC_DOCS_RENDER_CONTEXT } from "@coder/docs-config";
 import { coderPageSchema, createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { defineConfig, defineDocs } from "fumadocs-mdx/config";
 
 export const docs = defineDocs({ dir: "content/docs", docs: { schema: coderPageSchema } });
 export default defineConfig({
-  mdxOptions: createCoderMdxOptions({ renderContext: STATIC_DOCS_RENDER_CONTEXT }),
+  mdxOptions: createCoderMdxOptions({
+    renderContext: STATIC_DOCS_RENDER_CONTEXT,
+    basePath: process.env.DOCS_BASE_PATH,
+    replaceSource,
+  }),
 });
 ```
 
@@ -46,6 +51,11 @@ It defaults to `""` — correct for a surface served at the origin root — and 
 A multi-version host sets it per version, which means per collection: `defineDocs({ docs: { mdxOptions: applyMdxPreset(createCoderMdxOptions({ renderContext, linkPrefix })) } })`, since `defineConfig`'s `mdxOptions` is global.
 `imageSizes` maps a local image's served path (`/images/x.png`) to its intrinsic `{ width, height }`, as `syncDocSource` reports it in `SyncResult.imageSizes`.
 Each listed `<img>` gets the `width` and `height` it lacks, so the page reserves the image's box before it loads instead of shifting the text below it.
+`replaceSource` is the `replaceSource` export of `fumadocs-core/mdx-plugins/stringifier`, imported in the app so it comes from the same fumadocs-core copy as the app's `fumadocs-mdx`.
+The pipeline edits the page's Markdown twin and its search records through it: gate markers become the component tags in the twin, gate tags and callout markers leave the search records, and a runtime Experimental block's text stays out of search.
+An edit made through another copy's `replaceSource` is dropped without an error, so when no `replaceSource` is passed and `fumadocs-mdx`'s default plugins come from a different fumadocs-core copy than this package's, the pipeline throws instead of building a site whose search index carries hidden text.
+pnpm installs a separate copy whenever the peer dependencies differ, so always pass it.
+`basePath` is the site's base path (`DOCS_BASE_PATH`, empty when served at the root, otherwise starting with `/` and without a trailing slash), which the pipeline prefixes onto every root-relative link in a page's Markdown twin; Next applies its own `basePath` to the rendered page, but the twin is taken before that.
 `coderMdxOptions` is the same pipeline pre-built with no `renderContext` and no `linkPrefix`, exported for a consumer that only ever needs the runtime pipeline.
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
 The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.

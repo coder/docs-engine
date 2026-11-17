@@ -56,7 +56,7 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   A page's twin is served at the page's own URL with `.md` in place of the trailing slash — `markdownTwinUrl` — and a version root's at `index.md`.
   The routes cannot generate it there, because a route segment cannot match on a file extension and the page catch-all resolves the same paths, so they write `MARKDOWN_DIR/<markdownTwinSlug>` (the extension is also what lets a static export write a twin for a page that also has children) and the consuming app's build relocates the files.
   Requires `postprocess: { includeProcessedMarkdown: true }` on the app's docs collection; without it the routes throw and name the option.
-  A twin is the page's compiled tree stringified, so it carries the pipeline's own MDX component tags verbatim (a premium block reaches a consumer as `<PremiumNote>…</PremiumNote>`), which keeps the labels those components carry rather than dropping them.
+  A twin is the page's authored Markdown with the pipeline's source edits applied, so each gate marker is replaced by the MDX component tag the page compiles to (a premium block reaches a consumer as `<PremiumNote>…</PremiumNote>`), which keeps the labels those components carry rather than dropping them.
 - `PageHeader({ description?, markdownUrl, options? })` is the row under the title that both page factories render: the description on the left and `PageActions` on the right, wrapping on a narrow viewport so the body starts higher than with a row of its own.
 - `PageActions({ markdownUrl, options?, className? })` is that row's actions: fumadocs' Copy Markdown button and `ViewOptions`, the "Open in ..." dropdown.
   Both factories take `pageActions`: `false` drops the row, `{ viewOptions: false }` keeps Copy Markdown and drops the Open dropdown (an air-gapped export, where its links to internet assistants are useless).
@@ -237,10 +237,20 @@ These stay in the consumer app; this package deliberately does not provide them:
 
   ```ts
   import { coderPageSchema, createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
+  import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 
   export const docs = defineDocs({ dir: "content/docs", docs: { schema: coderPageSchema } });
-  export default defineConfig({ mdxOptions: createCoderMdxOptions({ renderContext }) });
+  export default defineConfig({
+    mdxOptions: createCoderMdxOptions({
+      renderContext,
+      basePath: process.env.DOCS_BASE_PATH,
+      replaceSource,
+    }),
+  });
   ```
+
+  Pass `replaceSource` from the app's own `fumadocs-core`: the pipeline edits the Markdown twins and search records through it, and throws at build time when `fumadocs-mdx` runs against another fumadocs-core copy and none was passed, because that copy would silently drop the edits that keep hidden Experimental text out of search.
+  Pass `basePath` (normalized, as `normalizeBasePath` returns it) when the site is served under a base path, so the links in each Markdown twin carry it.
 
 - The `fumadocs-mdx` generated source (the `.source` output) and a `src/lib/source.ts` that calls `loader()`, for example:
 

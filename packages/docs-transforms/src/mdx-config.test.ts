@@ -56,6 +56,17 @@ test("remarkPlugins refuses a default list that has no remarkHeading", () => {
   assert.throws(() => (coderMdxOptions.remarkPlugins as Resolve)([callerPlugin]), /remarkHeading/);
 });
 
+test("remarkPlugins refuses another fumadocs-core copy's defaults unless replaceSource is passed", () => {
+  // Same name, another identity: what a second fumadocs-core install hands fumadocs-mdx.
+  const foreignHeading = { remarkHeading() {} }.remarkHeading;
+  const resolve = (options: Parameters<typeof createCoderMdxOptions>[0]) =>
+    (createCoderMdxOptions(options).remarkPlugins as Resolve)([foreignHeading]);
+  assert.throws(() => resolve({}), /replaceSource/);
+  assert.throws(() => resolve({ renderContext: STATIC_DOCS_RENDER_CONTEXT }), /replaceSource/);
+  assert.doesNotThrow(() => resolve({ replaceSource: () => undefined }));
+  assert.doesNotThrow(() => (coderMdxOptions.remarkPlugins as Resolve)([remarkHeading]));
+});
+
 test("headings take no author-chosen id", () => {
   assert.deepEqual(coderMdxOptions.remarkHeadingOptions, { customId: false });
 });
