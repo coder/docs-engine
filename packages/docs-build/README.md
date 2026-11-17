@@ -52,6 +52,8 @@ A second source, such as the code-server docs under `code-server/`, is synced by
 - `selfUrlPrefixes` lists the absolute URLs a source publishes its own pages under, such as `https://coder.com/docs/code-server/latest`.
   A link under one is rewritten to the page route it names, under `baseUrl`, so it stays inside the build and is checked like a relative link: a route the source has no page for is an unmapped link.
   The longest prefix wins, a prefix matches whole path segments only, and the bare prefix names the root page.
+- `keepSelfUrl` returns true for a route under `selfUrlPrefixes` whose link stays absolute and unchecked.
+  code-server passes one for links pinned to a release (`.../code-server/v4.8.0/FAQ`), which coder.com redirects to the current page.
 - `nestFromManifest` builds the sidebar from the manifest's nesting for a flat `docs/` folder, whose hierarchy lives only in `manifest.json`.
   Each page with children gets a folder holding only a `meta.json`, whose `pagesIndex` and `pages` reach back to the flat pages with `../`, so Fumadocs nests the sidebar while every URL stays flat (`/code-server/npm`, not `/code-server/install/npm`).
   A grouping node with no page lists its children in its place, and a corpus with any page in a subdirectory is refused.
