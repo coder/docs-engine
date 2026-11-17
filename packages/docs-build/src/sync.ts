@@ -13,6 +13,7 @@ import {
   extractTitle,
   findConditionalMarkerDefects,
   findFeatureFlags,
+  findUnknownProseTags,
   findTabClassTypos,
   findUnbackedManifestRoutes,
   flattenLoneIndexPages,
@@ -234,6 +235,11 @@ export interface SyncIssues {
    */
   tabClassTypos: ({ source: string; line: number } & IncludedVia)[];
   /**
+   * Tags in prose, such as a `<port>` placeholder, that are neither HTML nor a mapped
+   * component. The sanitizer deletes them, so the reader never sees them.
+   */
+  unknownProseTags: ({ source: string; line: number; tag: string } & IncludedVia)[];
+  /**
    * Conditional-content markers the MDX pipeline will not rewrite. Left alone
    * they are hidden from every reader by the theme's fail-closed rule, so the
    * page silently loses a section. Strict (fatal) on every version including
@@ -347,6 +353,7 @@ function emptyIssues(): SyncIssues {
     imageCollisions: [],
     invalidManifestNodes: [],
     tabClassTypos: [],
+    unknownProseTags: [],
     conditionalMarkers: [],
     unknownExperiments: [],
     invalidPremiumCallout: [],
@@ -372,6 +379,7 @@ function hasIssues(i: SyncIssues): boolean {
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
     i.missingManifestRoutes.length > 0 ||
+    i.unknownProseTags.length > 0 ||
     i.conditionalMarkers.length > 0 ||
     i.unknownExperiments.length > 0 ||
     i.invalidPremiumCallout.length > 0 ||
@@ -484,6 +492,13 @@ function formatIssues(i: SyncIssues): string {
                 : ""
             }`,
         )
+        .join("\n")}`,
+    );
+  }
+  if (i.unknownProseTags.length > 0) {
+    parts.push(
+      `${i.unknownProseTags.length} unknown tag(s) in prose that the sanitizer deletes, such as a <placeholder> (put each in inline code or write "&lt;"):\n${i.unknownProseTags
+        .map((u) => `  ${at(u)} <${u.tag}>`)
         .join("\n")}`,
     );
   }
@@ -807,6 +822,9 @@ export async function syncDocSource(
     }
     for (const { line } of findTabClassTypos(scanned.content)) {
       issues.tabClassTypos.push(locate(line));
+    }
+    for (const { line, tag } of findUnknownProseTags(scanned.content)) {
+      issues.unknownProseTags.push({ ...locate(line), tag });
     }
 
     // Flags a page names must exist for this version, or the in-product
