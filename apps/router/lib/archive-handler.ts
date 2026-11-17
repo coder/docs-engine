@@ -31,6 +31,7 @@ import { routerOwnRoute, stripRouterBasePath } from "./paths";
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
 import { pageOfTwin, twinOf } from "./markdown-twins";
 import { followRedirects, versionedRedirectPath } from "./versioned-redirects";
+import { type ObjectIndex, createObjectIndex } from "./object-index";
 import { createVersionRules } from "./version-rules";
 import { createVersionsHandler } from "./versions-handler";
 import type { StoreFailureKind, StoreFailureReporter } from "./store-failure-report";
@@ -55,6 +56,8 @@ export interface ArchiveHandlerDeps {
   now?: () => number;
   /** Reports an archive or not-found page read failure; nothing is reported without it. */
   reportStoreFailure?: StoreFailureReporter;
+  /** Test seam: the keys each version holds, each archive's `_objects.json` by default. */
+  objectIndex?: ObjectIndex;
 }
 
 /** A path's shape for a log line, without the path itself. */
@@ -101,6 +104,8 @@ export function createArchiveHandler(
     archive: archiveDepsFor,
     now: deps.now,
   });
+  const objectIndex =
+    deps.objectIndex ?? createObjectIndex({ archive: archiveDepsFor, now: deps.now });
   const now = deps.now ?? Date.now;
   const reportStoreFailure = (kind: StoreFailureKind, error: unknown): void => {
     try {
@@ -185,7 +190,7 @@ export function createArchiveHandler(
     // A path no archive object can have (a scanner's `.env` or `.php`) never reaches the store.
     const archivable = couldBeArchiveObject(target.path);
 
-    const archiveDeps = archiveDepsFor();
+    const archiveDeps = { ...archiveDepsFor(), objectIndex: { keys: objectIndex, basePath } };
     // A moved page redirects within its version, only to a page that version has.
     let probeFailed = false;
     const redirectIfPage = async (location: string, status: number): Promise<Response | null> => {

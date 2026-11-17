@@ -113,11 +113,32 @@ const staticRules: DocsRedirect[] = [
   },
 ];
 
+/** Each version's `_objects.json`, recording every fixture object under its prefix as the publisher does. */
+function withObjectIndexes(objects: Record<string, string>): Record<string, string> {
+  const indexes = ["2.37", "2.38", "2.38.1", "main"].map((id) => {
+    const files = Object.keys(objects)
+      .filter((key) => key.startsWith(`${prefix(id)}/`))
+      .map((key) => [key.slice(prefix(id).length + 1), { sha256: "0".repeat(64), bytes: 1 }]);
+    return [
+      `${prefix(id)}/_objects.json`,
+      JSON.stringify({ version: 1, files: Object.fromEntries(files) }),
+    ];
+  });
+  return { ...objects, ...Object.fromEntries(indexes) };
+}
+
 function serve(
-  options: { get?: Getter; objects?: Record<string, string>; now?: () => number } = {},
+  options: {
+    get?: Getter;
+    objects?: Record<string, string>;
+    now?: () => number;
+    indexed?: boolean;
+  } = {},
 ) {
   const calls: string[] = [];
-  const get = options.get ?? storeGetter(options.objects ?? store, calls);
+  const objects = options.objects ?? store;
+  const get =
+    options.get ?? storeGetter(options.indexed ? withObjectIndexes(objects) : objects, calls);
   const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
   const handler = createArchiveHandler({
     getReader: () => reader,
@@ -125,6 +146,8 @@ function serve(
     basePath: "/beta-docs",
     redirects: staticRules,
     now: options.now,
+    // The fixtures without an index predate it, so the store answers every read as it did then.
+    ...(options.indexed ? {} : { objectIndex: async () => null }),
   });
   return {
     calls,
@@ -642,4 +665,48 @@ test("an oversized rules object is remembered as long as a valid one, not re-fet
     await fetch("/v2.38/nothing");
     assert.equal(reads(), 2);
   });
+});
+
+test("with an index, version rules and Markdown twin rules redirect to pages it lists", async () => {
+  const { fetch } = serve({ indexed: true });
+  const cases: Array<[string, number, string]> = [
+    ["/v2.38/templates", 308, "/beta-docs/v2.38/admin/templates"],
+    ["/v2.38/ai-coder/ai-bridge/clients", 308, "/beta-docs/v2.38/ai-coder/ai-gateway/clients"],
+    ["/v2.38/old/anything", 307, "/beta-docs/v2.38"],
+    ["/v2.38/contributing", 308, "https://github.com/coder/coder/blob/main/CONTRIBUTING.md"],
+    ["/v2.38/templates.md", 308, "/beta-docs/v2.38/admin/templates.md"],
+    ["/v2.38/old-tutorials/a/b.md", 308, "/beta-docs/v2.38/tutorials.md"],
+    ["/mainline-old.md", 308, "/beta-docs/admin/templates.md"],
+    ["/@main/templates.md", 308, "/beta-docs/@main/admin/main-only.md"],
+  ];
+  for (const [path, status, to] of cases) {
+    const { response } = await fetch(path);
+    assert.equal(response.status, status, path);
+    assert.equal(location(response), to, path);
+  }
+  const followed = await fetch("/v2.38/admin/templates.md");
+  assert.equal(followed.response.status, 200);
+  assert.equal(followed.body, "2.38 templates twin");
+});
+
+test("with an index, a redirect whose target it does not list never probes the store for it", async () => {
+  const { fetch, calls } = serve({ indexed: true });
+  for (const path of [
+    "/v2.38/legacy",
+    "/v2.38/frag-missing",
+    "/v2.38/legacy.md",
+    "/v2.38/frag-missing.md",
+    "/v2.38/networking/foo",
+  ]) {
+    const { response, body } = await fetch(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.has("location"), false, path);
+    assert.equal(body, "2.38 not found", path);
+  }
+  const bookkeeping = /\/(_objects\.json|_redirects\.json|_not-found\/index\.html)$/;
+  assert.deepEqual(
+    calls.filter((key) => !bookkeeping.test(key)),
+    [],
+  );
+  assert.equal(calls.filter((key) => key.endsWith("/_objects.json")).length, 1);
 });
