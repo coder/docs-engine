@@ -106,3 +106,6 @@ export {
 } from "./analytics.js";
 
 export { USER_CONTENT_PREFIX } from "./user-content.js";
+
+export { MDX_COMPONENT_NAMES } from "./mdx-components.js";
+export type { MdxComponentName } from "./mdx-components.js";

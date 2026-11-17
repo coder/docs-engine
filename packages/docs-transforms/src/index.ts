@@ -80,3 +80,4 @@ export { remarkDetailsAccordion, stripTags } from "./mdx-plugins/remark-details-
 
 export { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 export { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
+export { findUnknownProseTags } from "./unknown-prose-tags.js";
