@@ -51,7 +51,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       site: ${{ steps.site.outputs.site }}
-      environment: ${{ steps.site.outputs.environment }}
       read_environment: ${{ steps.site.outputs.read_environment }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

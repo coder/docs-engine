@@ -214,10 +214,21 @@ test("the manifest-reading jobs bind the read environment and read only its conn
     }
   }
   for (const file of ["reconcile-versions.yml", "republish-lines.yml"]) {
+    const site = jobBlock(file, "site");
     assert.match(
-      jobBlock(file, "site"),
+      site,
       /^ {6}read_environment: \$\{\{ steps\.site\.outputs\.read_environment \}\}$/m,
       `${file} site job passes the read environment on`,
+    );
+    assert.doesNotMatch(
+      site,
+      /^ {6}environment:/m,
+      `${file} site job outputs the write environment`,
+    );
+    assert.doesNotMatch(
+      readFileSync(join(workflowsDir, file), "utf8"),
+      /outputs\.environment\b/,
+      `${file} references the write environment`,
     );
   }
 });
