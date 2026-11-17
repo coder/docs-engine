@@ -1613,3 +1613,97 @@ test("extraReservedRoutes reserves single output files such as another source's 
   );
   assert.equal(result.imagesCopied, 1);
 });
+
+// The sidebar Fumadocs builds from the synced tree, as {name, url, children}.
+async function syncedSidebar(): Promise<unknown[]> {
+  const { loader } = await import("fumadocs-core/source");
+  const { readdir } = await import("node:fs/promises");
+  const files = [];
+  for (const rel of (await readdir(contentDir, { recursive: true })).sort()) {
+    const posixRel = rel.split(path.sep).join("/");
+    if (posixRel.endsWith(".md")) {
+      const title = /^title: "(.*)"$/m.exec(await read(posixRel))?.[1] ?? "";
+      files.push({ type: "page" as const, path: posixRel, data: { title } });
+    } else if (posixRel.endsWith("meta.json")) {
+      files.push({ type: "meta" as const, path: posixRel, data: JSON.parse(await read(posixRel)) });
+    }
+  }
+  const tree = loader({ baseUrl: "/code-server", source: { files } }).pageTree;
+  type Node = (typeof tree.children)[number];
+  const shape = (node: Node): unknown =>
+    node.type === "folder"
+      ? { folder: node.name, index: node.index?.url, children: node.children.map(shape) }
+      : node.type === "page"
+        ? node.url
+        : node.type;
+  return tree.children.map(shape);
+}
+
+test("nestFromManifest builds the sidebar of a flat folder from the manifest's nesting", async () => {
+  const result = await syncDocSource(flatSource(), {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    nestFromManifest: true,
+  });
+  assert.deepEqual(await syncedSidebar(), [
+    "/code-server",
+    "/code-server/requirements",
+    {
+      folder: "Install",
+      index: "/code-server/install",
+      children: ["/code-server/npm", "/code-server/helm"],
+    },
+    { folder: "Usage", index: "/code-server/guide", children: ["/code-server/termux"] },
+    "/code-server/collaboration",
+    "/code-server/FAQ",
+    {
+      folder: "Contributing",
+      index: "/code-server/CONTRIBUTING",
+      children: ["/code-server/MAINTAINING"],
+    },
+  ]);
+  // URLs stay flat: nesting changes the sidebar, never a route.
+  assert.deepEqual(result.pages.toSorted(), [
+    "",
+    "CONTRIBUTING",
+    "FAQ",
+    "MAINTAINING",
+    "collaboration",
+    "guide",
+    "helm",
+    "install",
+    "npm",
+    "requirements",
+    "termux",
+  ]);
+});
+
+test("nestFromManifest lists a grouping node's children in its place", async () => {
+  const grouped = flatSource();
+  grouped.manifest.routes = [
+    { title: "Home", path: "./README.md" },
+    { title: "Setup", children: [{ title: "npm", path: "./npm.md" }] },
+  ];
+  await syncDocSource(grouped, {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    nestFromManifest: true,
+  });
+  assert.deepEqual(await syncedSidebar(), ["/code-server", "/code-server/npm"]);
+});
+
+test("without nestFromManifest a flat folder's sidebar is one flat list", async () => {
+  await syncDocSource(flatSource(), { contentDir, publicDir, baseUrl: "/code-server" });
+  const sidebar = await syncedSidebar();
+  assert.equal(sidebar.length, 11);
+  assert.ok(sidebar.every((item) => typeof item === "string"));
+});
+
+test("nestFromManifest refuses a corpus that has subdirectories", async () => {
+  await assert.rejects(
+    () => syncDocSource(source(), { contentDir, publicDir, nestFromManifest: true }),
+    /nestFromManifest needs a flat docs folder.*admin\/index\.md/,
+  );
+});
