@@ -264,6 +264,42 @@ test("stripDoctoc removes doctoc's default title along with the list", () => {
   assert.equal(stripDoctoc(page), `# Page\n${"\n".repeat(8)}\n## Usage`);
 });
 
+test("stripDoctoc keeps only a level-1 heading from the block", () => {
+  const page = [
+    "# Page",
+    "",
+    "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+    "## Contents",
+    "",
+    "- [A](#a)",
+    "",
+    "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+    "",
+    "## A",
+  ].join("\n");
+  assert.equal(stripDoctoc(page), `# Page\n${"\n".repeat(7)}\n## A`);
+});
+
+test("stripDoctoc drops an in-block H1 the page repeats with different spacing", () => {
+  for (const repeat of ["#  Title", "# Title #", "#\tTitle  ", "   # Title"]) {
+    const page = [
+      "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+      "# Title",
+      "",
+      "- [A](#a)",
+      "",
+      "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+      "",
+      repeat,
+      "",
+      "## A",
+    ].join("\n");
+    const out = stripDoctoc(page).split("\n");
+    assert.equal(out[1], "", repeat);
+    assert.equal(out[7], repeat);
+  }
+});
+
 test("stripDoctoc leaves fenced examples, unterminated blocks and plain pages alone", () => {
   const fenced = "```md\n<!-- START doctoc -->\n- [A](#a)\n<!-- END doctoc -->\n```";
   assert.equal(stripDoctoc(fenced), fenced);

@@ -312,9 +312,19 @@ const skippable = (line: string) => {
   const t = line.trim();
   return t === "" || (t.startsWith("<!--") && t.endsWith("-->"));
 };
+const H1 = /^ {0,3}#[ \t]/;
+const h1Text = (line: string | undefined) =>
+  line !== undefined && H1.test(line)
+    ? line
+        .trim()
+        .slice(1)
+        .replace(/(?:^|[ \t])#+[ \t]*$/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    : undefined;
 
-// Blank each doctoc table of contents line for line, keeping a heading the
-// block holds (doctoc --title) unless the same heading follows the block.
+// Blank each doctoc table of contents line for line, keeping an H1 the
+// block holds (doctoc --title) unless the same H1 follows the block.
 export function stripDoctoc(content: string): string {
   const lines = content.split("\n");
   const prose: boolean[] = [];
@@ -330,10 +340,10 @@ export function stripDoctoc(content: string): string {
     if (end === lines.length) break;
     let next = end + 1;
     while (next < lines.length && skippable(lines[next] as string)) next++;
-    const following = lines[next]?.trim();
+    const following = h1Text(lines[next]);
     for (let i = start; i <= end; i++) {
-      const line = lines[i] as string;
-      if (!ATX_HEADING.test(line) || line.trim() === following) lines[i] = "";
+      const title = h1Text(lines[i]);
+      if (title === undefined || title === following) lines[i] = "";
     }
     start = end;
   }
