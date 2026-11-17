@@ -166,3 +166,29 @@ test("at most MAX_CACHED_INDEXES versions are held, the least recently used drop
   await index(deployment(ids[1] ?? ""));
   assert.equal(calls.length, MAX_CACHED_INDEXES + 2, "the least recently used one was dropped");
 });
+
+test("versions without an index do not count toward MAX_CACHED_INDEXES", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    const indexed = Array.from({ length: MAX_CACHED_INDEXES }, (_, i) => `2.${i}`);
+    const unindexed = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "bad", "big"];
+    const { index, calls } = indexWith({
+      ...Object.fromEntries(indexed.map((id) => [`${prefix(id)}/_objects.json`, indexText("x")])),
+      [`${prefix("2.99")}/_objects.json`]: indexText("x"),
+      [`${prefix("bad")}/_objects.json`]: "{",
+      [`${prefix("big")}/_objects.json`]: { size: MAX_OBJECT_INDEX_BYTES + 1, body: "{}" },
+    });
+    const all = [...indexed, ...unindexed];
+    for (const id of all) await index(deployment(id));
+    assert.equal(calls.length, all.length);
+    for (const id of all) await index(deployment(id));
+    assert.equal(calls.length, all.length, "no version was read again within its TTL");
+    await index(deployment("2.99"));
+    for (const id of unindexed) await index(deployment(id));
+    assert.equal(calls.length, all.length + 1, "a new indexed version dropped no unindexed one");
+    await index(deployment(indexed[0] ?? ""));
+    assert.equal(calls.length, all.length + 2, "the bound still drops the oldest key set");
+  } finally {
+    error.mock.restore();
+  }
+});

@@ -13,7 +13,7 @@ export const INDEX_TTL_MS = 60_000;
 /** How long a failed read of a version's index waits before the next attempt. */
 export const INDEX_ERROR_TTL_MS = 10_000;
 
-/** How many versions' key sets an instance holds at once, least recently used dropped first. */
+/** How many versions' key sets an instance holds at once, least recently used dropped first; versions without one are not counted. */
 export const MAX_CACHED_INDEXES = 8;
 
 export type ObjectIndex = (deployment: string) => Promise<ReadonlySet<string> | null>;
@@ -36,6 +36,7 @@ export function createObjectIndex(deps: {
   const loaded = createPrefixCache<Loaded>({
     now: deps.now,
     maxEntries: MAX_CACHED_INDEXES,
+    counts: (value) => value !== null,
     load: async (deployment, previous) => {
       // Fails open, unlike the rest of the router: refusing every key would take an older version offline.
       let read: ArchiveTextRead;
