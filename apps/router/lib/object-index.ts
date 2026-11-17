@@ -1,7 +1,6 @@
 import { MAX_OBJECT_INDEX_BYTES, OBJECT_INDEX_KEY, parseObjectIndex } from "@coder/docs-manifest";
 import { type ArchiveDeps, type ArchiveTextRead, readArchiveText } from "./archive";
 import { createPrefixCache } from "./prefix-cache";
-import { PRESENT_TTL_MS } from "./version-rules";
 
 /**
  * How long a version's index, or its absence, is believed: the publisher
@@ -12,6 +11,9 @@ export const INDEX_TTL_MS = 60_000;
 
 /** How long a failed read of a version's index waits before the next attempt. */
 export const INDEX_ERROR_TTL_MS = 10_000;
+
+/** How long an index over the size cap is kept as unknown, so it is not fetched again every minute. */
+export const INDEX_TOO_LARGE_TTL_MS = 10 * 60_000;
 
 /** How many versions' key sets an instance holds at once, least recently used dropped first; versions without one are not counted. */
 export const MAX_CACHED_INDEXES = 8;
@@ -59,7 +61,7 @@ export function createObjectIndex(deps: {
         console.error(
           `docs-router: object index is over the size cap at ${new URL(deployment).pathname} (reported size ${read.reportedSize})`,
         );
-        return { value: null, ttlMs: PRESENT_TTL_MS };
+        return { value: null, ttlMs: INDEX_TOO_LARGE_TTL_MS };
       }
       try {
         const keys = new Set(Object.keys(parseObjectIndex(read.text)));

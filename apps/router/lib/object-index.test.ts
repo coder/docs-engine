@@ -4,6 +4,7 @@ import { MAX_OBJECT_INDEX_BYTES } from "@coder/docs-manifest";
 import type { Getter } from "./archive.js";
 import {
   INDEX_ERROR_TTL_MS,
+  INDEX_TOO_LARGE_TTL_MS,
   INDEX_TTL_MS,
   MAX_CACHED_INDEXES,
   createObjectIndex,
@@ -108,6 +109,24 @@ test("an invalid, wrong-version or oversized index is unknown, never an empty se
       assert.equal(await index(deployment(id)), null, id);
     }
     assert.equal(error.mock.callCount(), 4);
+  } finally {
+    error.mock.restore();
+  }
+});
+
+test("an oversized index is asked about again only after INDEX_TOO_LARGE_TTL_MS", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    const { index, calls, clock } = indexWith({
+      [`${prefix("big")}/_objects.json`]: { size: MAX_OBJECT_INDEX_BYTES + 1, body: "{}" },
+    });
+    await index(deployment("big"));
+    clock.now = INDEX_TOO_LARGE_TTL_MS - 1;
+    await index(deployment("big"));
+    assert.equal(calls.length, 1);
+    clock.now = INDEX_TOO_LARGE_TTL_MS;
+    await index(deployment("big"));
+    assert.equal(calls.length, 2);
   } finally {
     error.mock.restore();
   }
