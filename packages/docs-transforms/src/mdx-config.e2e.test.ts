@@ -1281,6 +1281,26 @@ test("e2e: an Experimental block inside a blockquote stays out of the blockquote
   }
 });
 
+test("e2e: a gate nested inside a blockquoted Experimental block stays out of the search record", async () => {
+  const md = [
+    "> Intro.",
+    ">",
+    '> <div data-feature="f">',
+    ">",
+    '> <div data-cond="premium">',
+    "> SECRET_NESTED",
+    "> </div>",
+    ">",
+    "> </div>",
+    "",
+  ].join("\n");
+  const records = searchRecords(
+    await compileMdFile(md, { frontmatter: { experiments: { f: "F" } } }),
+  );
+  assert.doesNotMatch(records, /SECRET_NESTED/);
+  assert.match(records, /Intro/);
+});
+
 test("e2e: a Premium gate inside a blockquote keeps its body but no tag or callout text in search", async () => {
   const records = searchRecords(
     await compileMdFile(IN_BLOCKQUOTE('data-cond="premium"', "PREMIUM_BQ.")),

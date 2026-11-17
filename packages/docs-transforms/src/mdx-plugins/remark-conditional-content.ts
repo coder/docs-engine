@@ -438,10 +438,11 @@ function buildGate(children: MdastNode[], openIndex: number, ctx: CompileCtx): B
   // A runtime `Experimental` block is hidden unless its flag is on, so a
   // search record, a parent's included, must not carry its text.
   const hidden = kind.toLowerCase() === "feature" && !ctx.context;
+  const nodes = tags.wrap(transformList(close.between, ctx));
+  // After transformList: only a node's last edit counts, so a nested gate's must not win.
   if (hidden) {
     for (const node of positionedNodes(close.between)) hideFromSearch(ctx, node);
   }
-  const nodes = tags.wrap(transformList(close.between, ctx));
   const openSearch = hidden ? "" : close.openText;
   if (close.kind === "swallows") {
     rewriteSource(ctx, openNode, tags.open + close.openText, openSearch);
