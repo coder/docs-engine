@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
 import { TitleText } from "@coder/docs-ui";
 import { createProcessor, run } from "@mdx-js/mdx";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
+import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import type { TableOfContents } from "fumadocs-core/toc";
 import { applyMdxPreset } from "fumadocs-mdx/config";
@@ -13,6 +14,9 @@ import * as runtime from "react/jsx-runtime";
 import { createDocsSearchRoute, toSearchText } from "./search.js";
 import { CORPUS_PARAGRAPHS } from "../test/search-xss.js";
 import type { DocsPageData, DocsSource } from "./types.js";
+
+// The runtime pipeline, editing through this package's own fumadocs-core copy.
+const coderMdxOptions = createCoderMdxOptions({ replaceSource });
 
 // End-to-end pins for the search index: compile real .md through the exact
 // plugin chain `fumadocs-mdx` builds from `coderMdxOptions` (the same
