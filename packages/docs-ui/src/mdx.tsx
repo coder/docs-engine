@@ -1,3 +1,4 @@
+import type { MdxComponentName } from "@coder/docs-config/client";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
@@ -46,10 +47,28 @@ function Passthrough({ children }: { children?: ReactNode }) {
  * resolve to an inert passthrough instead of throwing
  * "Expected component `X` to be defined".
  */
-const stubComponents: MDXComponents = {
+const stubComponents = {
   children: Passthrough,
   Children: Passthrough,
-};
+} satisfies MDXComponents;
+
+// The sync's prose-placeholder check exempts exactly these names.
+const engineComponents = {
+  ...stubComponents,
+  Callout,
+  Accordions,
+  Accordion,
+  Tabs,
+  Tab,
+  OSTab,
+  Premium,
+  PremiumCallout,
+  PremiumNote,
+  Experimental,
+  ExperimentalNote,
+  Var,
+  ReleasesTable,
+} satisfies Record<MdxComponentName, ElementType>;
 
 // Doc images are copied into the bundle by the sync step and referenced by
 // root-absolute paths under their version's own prefix (/images/... for the
@@ -349,20 +368,7 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
   const InternalLink = (providedLink ?? defaultMdxComponents.a ?? "a") as ElementType;
   return {
     ...defaultMdxComponents,
-    ...stubComponents,
-    Callout,
-    Accordions,
-    Accordion,
-    Tabs,
-    Tab,
-    OSTab,
-    Premium,
-    PremiumCallout,
-    PremiumNote,
-    Experimental,
-    ExperimentalNote,
-    Var,
-    ReleasesTable,
+    ...engineComponents,
     table: ScrollTable,
     pre: createCodeBlock(),
     img: createLocalImg(assetBasePath),
