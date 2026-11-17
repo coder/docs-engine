@@ -10,10 +10,12 @@ import {
   ownReplaceSource,
 } from "./source-edit.js";
 
-// The marker as written, with the line break and quote prefix after it.
-const SOURCE_MARKER = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n[ \t]*>[ \t]*)?/;
+const ALERTS = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"] as const;
+type GithubAlert = (typeof ALERTS)[number];
+const ALERT_KINDS = ALERTS.join("|");
 
-type GithubAlert = "NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION";
+// The marker as written, with the line break and quote prefix after it.
+const SOURCE_MARKER = new RegExp(`^\\[!(?:${ALERT_KINDS})\\][ \\t]*(?:\\r?\\n[ \\t]*>[ \\t]*)?`);
 
 // GitHub alert -> Fumadocs Callout `type`.
 const TYPE_MAP: Record<GithubAlert, string> = {
@@ -33,7 +35,7 @@ const LABEL_MAP: Record<GithubAlert, string> = {
 };
 
 // Strict on purpose: matches only GitHub's canonical marker (uppercase, no space after `!`).
-const MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/;
+const MARKER = new RegExp(`^\\[!(${ALERT_KINDS})\\]\\s*`);
 
 function toCallout(
   blockquote: MdastNode,
