@@ -912,6 +912,47 @@ test("rewriteTarget resolves .md links and images through ctx", () => {
   assert.equal(rewriteTarget("../../x.md", "b.md", ctx), null);
 });
 
+test("rewriteTarget routes a URL under a selfUrlPrefixes entry through resolveRoute", () => {
+  const routes = new Set(["", "FAQ", "requirements"]);
+  const seen: string[] = [];
+  const ctx = {
+    resolveMd: () => null,
+    copyImage: () => null,
+    selfUrlPrefixes: [
+      "https://coder.com/docs/code-server",
+      "https://coder.com/docs/code-server/latest/",
+      "https://coder.com/docs/code-server/main",
+    ],
+    resolveRoute: (route: string, url: string) => {
+      seen.push(url);
+      return routes.has(route) ? `/code-server${route ? `/${route}` : ""}` : null;
+    },
+  };
+  const at = (target: string) => rewriteTarget(target, "README.md", ctx);
+  // The longest prefix wins, so /latest/ is never read as a page named "latest".
+  assert.equal(
+    at("https://coder.com/docs/code-server/latest/requirements"),
+    "/code-server/requirements",
+  );
+  assert.equal(
+    at("https://coder.com/docs/code-server/latest/FAQ#how-does-the-config-file-work"),
+    "/code-server/FAQ#how-does-the-config-file-work",
+  );
+  assert.equal(at("https://coder.com/docs/code-server/latest"), "/code-server");
+  assert.equal(at("https://coder.com/docs/code-server/main/FAQ/"), "/code-server/FAQ");
+  assert.equal(at("https://coder.com/docs/code-server/FAQ?x=1"), "/code-server/FAQ");
+  assert.equal(at("https://coder.com/docs/code-server"), "/code-server");
+  // A route the source does not have is left alone, after resolveRoute has seen it.
+  assert.equal(at("https://coder.com/docs/code-server/latest/gone"), null);
+  assert.equal(seen.at(-1), "https://coder.com/docs/code-server/latest/gone");
+  // Only a whole path segment matches: these are not under any prefix.
+  seen.length = 0;
+  assert.equal(at("https://coder.com/docs/code-server-other/x"), null);
+  assert.equal(at("https://coder.com/docs/coder/install"), null);
+  assert.equal(at("http://coder.com/docs/code-server/FAQ"), null);
+  assert.deepEqual(seen, []);
+});
+
 test("rewriteTarget treats videos as copied assets and drops a query string", () => {
   const ctx = {
     imageRemote: "",

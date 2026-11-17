@@ -125,6 +125,13 @@ export interface SyncDocSourceOptions {
    */
   sourceLink?: (repoRel: string) => string | null;
   /**
+   * Absolute URLs the source publishes its own pages under, such as
+   * `https://coder.com/docs/code-server/latest`. A link under one is rewritten
+   * to the page route it names, under `baseUrl`, or reported as an unmapped
+   * link. The longest prefix wins and matches whole path segments only.
+   */
+  selfUrlPrefixes?: readonly string[];
+  /**
    * Routes, relative to `baseUrl`, that another source or output owns, such as
    * `code-server` for the code-server docs synced beside this corpus. A page or
    * asset at or under one is a reserved-path issue, as for the app's own routes.
@@ -613,6 +620,14 @@ export async function syncDocSource(
   const imageRemote = options.imageRemote ?? "";
   const clean = options.clean ?? true;
   const strict = options.strict ?? true;
+  const selfUrlPrefixes = options.selfUrlPrefixes ?? [];
+  for (const prefix of selfUrlPrefixes) {
+    if (!/^https?:\/\/[^/?#]+/i.test(prefix)) {
+      throw new Error(
+        `@coder/docs-build: selfUrlPrefixes entries must be absolute http(s) URLs: ${JSON.stringify(prefix)}`,
+      );
+    }
+  }
   const extraReserved = (options.extraReservedRoutes ?? []).map(trimSlashes);
   if (extraReserved.some((route) => route === "")) {
     throw new Error("@coder/docs-build: extraReservedRoutes entries must name a route");
@@ -643,6 +658,7 @@ export async function syncDocSource(
     return mapped ? routeOrder.has(mapped.route) : false;
   });
   const manifestSet = new Set(manifestMd);
+  const manifestRoutes = new Set(manifestMd.map((rel) => fileMap.get(rel)?.route));
 
   // Two sources mapping to one output silently overwrite; only manifest pages
   // are written, so flag a collision only when it involves one.
@@ -700,6 +716,12 @@ export async function syncDocSource(
       return null;
     },
     sourceLink: options.sourceLink,
+    selfUrlPrefixes,
+    resolveRoute: (route, url) => {
+      if (manifestRoutes.has(route)) return routeHref(route);
+      issues.unmappedLinks.push({ source: sourceRel, target: url });
+      return null;
+    },
   });
 
   // pass 3: rewrite content in memory. Writes happen only after validation so

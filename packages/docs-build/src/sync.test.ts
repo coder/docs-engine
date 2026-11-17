@@ -1515,6 +1515,133 @@ test("pages and images the corpus writes are not reserved", async () => {
   assert.deepEqual(result.issues.reservedPaths, []);
 });
 
+// A code-server-shaped source: a flat docs/ folder whose hierarchy lives only in
+// manifest.json, with lines copied from coder/code-server's docs.
+function flatSource(): DocSource {
+  const page = (title: string, body = "") => `# ${title}\n\n${body}`;
+  const files: Record<string, string> = {
+    "README.md": page(
+      "code-server",
+      "[![See latest](https://img.shields.io/static/v1?label=Docs&message=see%20latest&color=blue)](https://coder.com/docs/code-server/latest)\n\nSee [requirements](https://coder.com/docs/code-server/latest/requirements) for minimum specs, as well as instructions\n",
+    ),
+    "requirements.md": page("Requirements"),
+    "install.md": page("Install", "Or use [Helm](https://coder.com/docs/code-server/main/helm).\n"),
+    "npm.md": page("npm"),
+    "helm.md": page(
+      "Helm",
+      "> **Tip**: You can use the default [values.yaml](../ci/helm-chart/values.yaml)\n",
+    ),
+    "guide.md": page("Setup Guide"),
+    "termux.md": page("Termux"),
+    "collaboration.md": page(
+      "Collaboration",
+      "   Another option would be to add a value in code-server's [config file](https://coder.com/docs/code-server/latest/FAQ#how-does-the-config-file-work).\n",
+    ),
+    "FAQ.md": page("FAQ"),
+    "CONTRIBUTING.md": page("Contributing", "These live under [test/unit](../test/unit).\n"),
+    "MAINTAINING.md": page(
+      "Maintaining",
+      "docs](https://coder.com/docs/code-server/latest/CONTRIBUTING#test).\n",
+    ),
+  };
+  return {
+    files: Object.entries(files).map(([p, content]) => ({ path: p, content })),
+    manifest: {
+      versions: ["v4.8.0"],
+      routes: [
+        { title: "Home", path: "./README.md" },
+        { title: "Requirements", path: "./requirements.md" },
+        {
+          title: "Install",
+          path: "./install.md",
+          children: [
+            { title: "npm", path: "./npm.md" },
+            { title: "Helm", path: "./helm.md" },
+          ],
+        },
+        {
+          title: "Usage",
+          path: "./guide.md",
+          children: [{ title: "Termux", path: "./termux.md" }],
+        },
+        { title: "Collaboration", path: "./collaboration.md" },
+        { title: "FAQ", path: "./FAQ.md" },
+        {
+          title: "Contributing",
+          path: "./CONTRIBUTING.md",
+          children: [{ title: "Maintenance", path: "./MAINTAINING.md" }],
+        },
+      ],
+    },
+    images: [],
+    experiments: [],
+  };
+}
+
+const CODE_SERVER_SELF_URLS = [
+  "https://coder.com/docs/code-server/latest",
+  "https://coder.com/docs/code-server/main",
+  "https://coder.com/docs/code-server",
+];
+
+test("selfUrlPrefixes rewrites the source's own absolute URLs to its routes under baseUrl", async () => {
+  await syncDocSource(flatSource(), {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    selfUrlPrefixes: CODE_SERVER_SELF_URLS,
+  });
+  const index = await read("index.md");
+  assert.ok(index.includes("[requirements](/code-server/requirements)"));
+  assert.ok(index.includes("[![See latest](https://img.shields.io/"));
+  assert.ok(index.includes("](/code-server)\n"));
+  assert.ok((await read("install.md")).includes("[Helm](/code-server/helm)"));
+  assert.ok(
+    (await read("collaboration.md")).includes(
+      "[config file](/code-server/FAQ#how-does-the-config-file-work)",
+    ),
+  );
+  assert.ok((await read("MAINTAINING.md")).includes("docs](/code-server/CONTRIBUTING#test)"));
+});
+
+test("without selfUrlPrefixes a source's absolute URLs are left as written", async () => {
+  await syncDocSource(flatSource(), { contentDir, publicDir, baseUrl: "/code-server" });
+  assert.ok(
+    (await read("index.md")).includes(
+      "[requirements](https://coder.com/docs/code-server/latest/requirements)",
+    ),
+  );
+});
+
+test("a self URL naming no synced page fails the sync as an unmapped link", async () => {
+  const bad = flatSource();
+  const faq = bad.files.find((f) => f.path === "FAQ.md");
+  assert.ok(faq);
+  faq.content += "\nSee [old](https://coder.com/docs/code-server/latest/v3-migration).\n";
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir, selfUrlPrefixes: CODE_SERVER_SELF_URLS }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.unmappedLinks, [
+        { source: "FAQ.md", target: "https://coder.com/docs/code-server/latest/v3-migration" },
+      ]);
+      return true;
+    },
+  );
+});
+
+test("sourceLink sends the source's ../ links into its own repository", async () => {
+  const blob = "https://github.com/coder/code-server/blob/910dcd28";
+  await syncDocSource(flatSource(), {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    sourceLink: (repoRel) => `${blob}/${repoRel}`,
+  });
+  assert.ok((await read("helm.md")).includes(`[values.yaml](${blob}/ci/helm-chart/values.yaml)`));
+  assert.ok((await read("CONTRIBUTING.md")).includes(`[test/unit](${blob}/test/unit)`));
+});
+
 test("extraReservedRoutes refuses a page or an asset at or under a reserved route", async () => {
   const bad = fixtureSource({
     "README.md": "# Home\n",

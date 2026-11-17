@@ -49,6 +49,10 @@ A second source, such as the code-server docs under `code-server/`, is synced by
 
 - `extraReservedRoutes` reserves routes, relative to `baseUrl`, that the call's corpus must not use, such as `["code-server"]` on the coder/coder call.
   A page or asset at or under one fails the sync like a page at `api/search` does, and a single file such as `code-server/llms.txt` can be reserved the same way.
+- `selfUrlPrefixes` lists the absolute URLs a source publishes its own pages under, such as `https://coder.com/docs/code-server/latest`.
+  A link under one is rewritten to the page route it names, under `baseUrl`, so it stays inside the build and is checked like a relative link: a route the source has no page for is an unmapped link.
+  The longest prefix wins, a prefix matches whole path segments only, and the bare prefix names the root page.
+- `sourceLink` already sends a source's `../` links out of `docs/` to its own repository, so it needs nothing new.
 
 The pure logic (routing, string transforms, meta ordering) lives in `@coder/docs-transforms`; this package is the I/O orchestration around it.
 One call materializes one version, so multi-version routing builds one Fumadocs source per synced directory.

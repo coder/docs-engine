@@ -12,6 +12,7 @@ import {
 } from "./mdx-plugins/html-delimiters.js";
 import type { MdastNode } from "./mdx-plugins/mdast.js";
 import { classicHeadingText } from "./mdx-plugins/remark-classic-heading-ids.js";
+import { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 // The asset-extension set (images and videos) comes from the shared
 // @coder/docs-config contract so this link rewriter and the content loader
@@ -1192,16 +1193,47 @@ export interface RewriteContext {
   resolveMd: (rel: string) => string | null;
   copyImage: (rel: string) => string | null;
   sourceLink?: (repoRel: string) => string | null;
+  /** Absolute URLs the source publishes its own pages under, mapped back to a route. */
+  selfUrlPrefixes?: readonly string[];
+  /** Href for a route found under `selfUrlPrefixes`, or null when no page has it. */
+  resolveRoute?: (route: string, url: string) => string | null;
+}
+
+// The route a URL names under the longest matching prefix, or null when it is
+// under none. A prefix matches whole path segments only.
+function selfUrlRoute(
+  url: string,
+  prefixes: readonly string[],
+): { route: string; anchor: string } | null {
+  let best: string | null = null;
+  for (const raw of prefixes) {
+    const prefix = trimTrailingSlashes(raw);
+    if (!url.startsWith(prefix) || !/^(?:[/?#]|$)/.test(url.slice(prefix.length))) continue;
+    if (best === null || prefix.length > best.length) best = prefix;
+  }
+  if (best === null) return null;
+  const rest = url.slice(best.length);
+  const hash = rest.indexOf("#");
+  const anchor = hash === -1 ? "" : rest.slice(hash);
+  const pathPart = (hash === -1 ? rest : rest.slice(0, hash)).split("?")[0] as string;
+  return { route: trimSlashes(pathPart), anchor };
 }
 
 // Rewrite one link/image target relative to currentRel (a docs/-relative path),
 // or return null to leave it unchanged. ctx supplies imageRemote/resolveMd/
-// copyImage/sourceLink.
+// copyImage/sourceLink, and selfUrlPrefixes/resolveRoute for the source's own URLs.
 export function rewriteTarget(
   target: string,
   currentRel: string,
   ctx: RewriteContext,
 ): string | null {
+  if (ctx.selfUrlPrefixes && ctx.resolveRoute) {
+    const self = selfUrlRoute(target, ctx.selfUrlPrefixes);
+    if (self) {
+      const href = ctx.resolveRoute(self.route, target);
+      return href === null ? null : `${href}${self.anchor}`;
+    }
+  }
   if (/^(https?:|mailto:|tel:|#|\/\/)/i.test(target)) return null;
   const [pathWithQuery, anchor] = target.split("#");
   // A query string on a relative target is dropped, whatever the target: a
