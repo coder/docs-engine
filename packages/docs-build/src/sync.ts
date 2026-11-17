@@ -23,6 +23,7 @@ import {
   scanHtmlContent,
   scanMarkdownNesting,
   selfCloseVoidElements,
+  stripDoctoc,
   stripHtmlComments,
 } from "@coder/docs-transforms";
 import { imageSize } from "@fumari/image-size";
@@ -691,7 +692,8 @@ export async function syncDocSource(
     // Includes are expanded first so every check and transform below sees the
     // page as published; issue lines are mapped back to the file that has them.
     const expanded = expandIncludes(rel, authored, contentByRel);
-    const raw = expanded.content;
+    // Before title extraction, so a heading doctoc duplicated is not the title.
+    const raw = stripDoctoc(expanded.content);
     const locate = (line: number): { source: string; line: number } & IncludedVia => {
       const origin = expanded.origins[line - 1];
       if (!origin) return { source: rel, line };

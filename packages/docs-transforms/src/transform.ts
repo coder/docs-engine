@@ -306,6 +306,50 @@ export function normalizeStepHeadings(content: string): string {
   });
 }
 
+const DOCTOC_START = /^ {0,3}<!-- START doctoc\b/;
+const DOCTOC_END = /^ {0,3}<!-- END doctoc\b/;
+const skippable = (line: string) => {
+  const t = line.trim();
+  return t === "" || (t.startsWith("<!--") && t.endsWith("-->"));
+};
+const H1 = /^ {0,3}#[ \t]/;
+const h1Text = (line: string | undefined) =>
+  line !== undefined && H1.test(line)
+    ? line
+        .trim()
+        .slice(1)
+        .replace(/(?:^|[ \t])#+[ \t]*$/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    : undefined;
+
+// Blank each doctoc table of contents line for line, keeping an H1 the
+// block holds (doctoc --title) unless the same H1 follows the block.
+export function stripDoctoc(content: string): string {
+  const lines = content.split("\n");
+  const prose: boolean[] = [];
+  mapLines(content, (line, info) => {
+    prose.push(info.prose);
+    return line;
+  });
+  const marks = (re: RegExp, i: number) => prose[i] === true && re.test(lines[i] as string);
+  for (let start = 0; start < lines.length; start++) {
+    if (!marks(DOCTOC_START, start)) continue;
+    let end = start + 1;
+    while (end < lines.length && !marks(DOCTOC_END, end)) end++;
+    if (end === lines.length) break;
+    let next = end + 1;
+    while (next < lines.length && skippable(lines[next] as string)) next++;
+    const following = h1Text(lines[next]);
+    for (let i = start; i <= end; i++) {
+      const title = h1Text(lines[i]);
+      if (title === undefined || title === following) lines[i] = "";
+    }
+    start = end;
+  }
+  return lines.join("\n");
+}
+
 /** One `<include>path</include>` line found by `findIncludeDirectives`. */
 export interface IncludeDirective {
   /** 0-based line index. */
