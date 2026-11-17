@@ -92,20 +92,22 @@ jobs:
           pnpm turbo run build --filter=@coder/docs-manifest
       - id: list
         env:
-          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG }}
           WITH_TAGS: ${{ inputs.tags }}
+          ENVIRONMENT: ${{ needs.site.outputs.environment }}
         run: |
           set -euo pipefail
+          [[ -n "$DOCS_VERSIONS_GLOBAL_CONFIG" ]] || { echo "::error::secrets.DOCS_VERSIONS_GLOBAL_CONFIG is empty in the $ENVIRONMENT environment" >&2; exit 1; }
+          pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
+          node apps/docs/scripts/publish/mask-deployments.mjs < "$RUNNER_TEMP/manifest.json"
           # shellcheck disable=SC2016 # the single quotes hold a Node script; its ${...} are JS template literals, not shell expansions
-          refs=$(pnpm --filter @coder/docs-manifest --silent manifest show | node -e '
+          refs=$(node -e '
             let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s); const out=[];
             for (const [key, value] of Object.entries(j.items)) {
               if (key.startsWith("line_")) out.push(`release/${value.id}`);
               else if (key==="dev_main") out.push("main");
               else if (process.env.WITH_TAGS==="true" && key.startsWith("tag_")) out.push(`v${value.id}`);
-            } process.stdout.write(JSON.stringify(out))})')
+            } process.stdout.write(JSON.stringify(out))})' < "$RUNNER_TEMP/manifest.json")
           echo "refs=$refs" >> "$GITHUB_OUTPUT"
           echo "$refs"
 

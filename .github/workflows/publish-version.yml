@@ -66,10 +66,6 @@
 #
 # Deployment preconditions (Task 9's runbook owns these; noted here so
 # neither is lost before then):
-#   - DOCS_ENGINE_READ_TOKEN, if set, must be an ordinary repository
-#     secret, not one scoped to a site's environment: `build` has no
-#     `environment:` and could not read an environment-scoped secret (see
-#     its engine-checkout step below).
 #   - The base path, site URL and analytics flag come from the site table
 #     through `check`'s outputs, never from a variable, so `build` (which
 #     has no environment) and `publish` (which binds one) cannot disagree.
@@ -111,8 +107,6 @@ on:
         type: string
         default: ""
     outputs:
-      deployment:
-        value: ${{ jobs.publish.outputs.deployment }}
       sha:
         value: ${{ jobs.publish.outputs.sha }}
       skipped:
@@ -176,7 +170,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
           sparse-checkout: apps/docs/scripts/publish
           sparse-checkout-cone-mode: true
@@ -286,10 +280,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          # docs-engine is private; DOCS_ENGINE_READ_TOKEN is an ordinary
-          # repository secret (not scoped to a site's environment),
-          # since this job must never hold the site's write tokens.
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -463,7 +454,6 @@ jobs:
       contents: read
       actions: write
     outputs:
-      deployment: ${{ steps.deployment.outputs.url }}
       sha: ${{ needs.build.outputs.sha }}
       # Empty (not 'false') for a kind the tag-exists check never runs for
       # (main, a line, or a forced tag) would read as neither true nor false
@@ -472,8 +462,8 @@ jobs:
     env:
       DOCS_BASE_PATH: ${{ needs.check.outputs.base_path }}
       DOCS_SITE_URL: ${{ needs.check.outputs.site_url }}
-      VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-      DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+      VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+      DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
     steps:
       - name: Check out docs-engine at the pinned workflow commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -481,7 +471,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -537,6 +527,15 @@ jobs:
           # The bin must resolve to the restored dist; a missing shim means
           # the install ran before the packages were restored.
           [[ -x apps/docs/node_modules/.bin/docs-manifest ]] || { echo "docs-manifest bin was not linked; packages/*/dist must be restored before pnpm install" >&2; exit 1; }
+
+      - name: Mask the archive store's host
+        # Before any step that reads the manifest, whose deployments carry it.
+        working-directory: engine
+        env:
+          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          pnpm --filter @coder/docs-manifest --silent manifest show | node apps/docs/scripts/publish/mask-deployments.mjs
 
       - name: Regenerate the plan
         # plan.json decides the manifest key, the whole support map, and
@@ -651,6 +650,8 @@ jobs:
             reuse=(--reuse-manifest "$RUNNER_TEMP/manifest-live.json" --plan "$RUNNER_TEMP/plan.json")
           fi
           origin=$(pnpm run --silent publish:upload -- --dir "$RUNNER_TEMP/artifact/archive" --prefix "$prefix" "${reuse[@]}")
+          # The private store's host; later steps carry it in env.
+          echo "::add-mask::${origin#https://}"
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "url=$origin/$prefix" >> "$GITHUB_OUTPUT"
 
