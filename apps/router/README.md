@@ -114,6 +114,9 @@ A version that still has the old page serves it, since the archive is read first
 Only on-site destinations without a version prefix apply there; a rule written for a version prefix, or one that leaves the docs, never does, and the path checks run before any matching.
 `lib/versioned-redirects.test.ts` covers it.
 
+The code-server rules send every old code-server URL to the unversioned page under `/docs/code-server`, since only the current build carries code-server's docs: `latest` and `main` permanently, and `v3`, a code-server release (`v4.106.3`), an `@<ref>`, or a docs version segment in front of `code-server` temporarily.
+The version-segment rule is a static rule, so it fires before the archive is read, and the mainline's own `/v<mainline>/code-server/...` alias redirects to the unprefixed page too rather than serving it.
+
 `lib/redirects.cases.json` lists every URL the rules must handle and where it must end up; `lib/redirects.test.ts` follows each one, with and without a trailing slash, through Next's own matcher and fails on a loop.
 Add a case for every new rule.
 `ROUTER_BASE_PATH` is read at build time for the redirects, so it is declared in `turbo.json` for the router build.

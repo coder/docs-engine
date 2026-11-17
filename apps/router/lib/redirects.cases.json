@@ -36,6 +36,70 @@
     "to": "/docs"
   },
   {
+    "from": "/docs/code-server/latest",
+    "to": "/docs/code-server"
+  },
+  {
+    "from": "/docs/code-server/main",
+    "to": "/docs/code-server"
+  },
+  {
+    "from": "/docs/code-server/latest/FAQ",
+    "to": "/docs/code-server/FAQ"
+  },
+  {
+    "from": "/docs/code-server/main/guide",
+    "to": "/docs/code-server/guide"
+  },
+  {
+    "from": "/docs/code-server/v3",
+    "to": "/docs/code-server"
+  },
+  {
+    "from": "/docs/code-server/v3/install",
+    "to": "/docs/code-server/install"
+  },
+  {
+    "from": "/docs/code-server/v4.106.3",
+    "to": "/docs/code-server"
+  },
+  {
+    "from": "/docs/code-server/v4.106.3/npm",
+    "to": "/docs/code-server/npm"
+  },
+  {
+    "from": "/docs/code-server/v3.12.0/FAQ",
+    "to": "/docs/code-server/FAQ"
+  },
+  {
+    "from": "/docs/code-server/@v4.106.3",
+    "to": "/docs/code-server"
+  },
+  {
+    "from": "/docs/code-server/@main/install",
+    "to": "/docs/code-server/install"
+  },
+  {
+    "from": "/docs/v2.39/code-server",
+    "to": "/docs/code-server"
+  },
+  {
+    "from": "/docs/v2.39/code-server/FAQ",
+    "to": "/docs/code-server/FAQ"
+  },
+  {
+    "from": "/docs/@v2.39.1/code-server/install",
+    "to": "/docs/code-server/install"
+  },
+  {
+    "from": "/docs/@main/code-server/helm",
+    "to": "/docs/code-server/helm"
+  },
+  {
+    "from": "/docs/v2.38/code-server/latest/FAQ",
+    "to": "/docs/code-server/FAQ"
+  },
+  {
     "from": "/docs/enterprise",
     "to": "/docs/install/prepare/licensing"
   },
