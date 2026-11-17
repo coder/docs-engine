@@ -9,6 +9,7 @@ import {
   buildDirRoutes,
   buildFileMap,
   buildManifestModel,
+  buildManifestNestedMeta,
   buildMeta,
   extractTitle,
   findConditionalMarkerDefects,
@@ -137,6 +138,12 @@ export interface SyncDocSourceOptions {
    * asset at or under one is a reserved-path issue, as for the app's own routes.
    */
   extraReservedRoutes?: readonly string[];
+  /**
+   * Build the sidebar from the manifest's nesting instead of the directory
+   * tree, for a flat docs folder whose hierarchy lives only in the manifest.
+   * URLs stay flat. A corpus with subdirectories is refused.
+   */
+  nestFromManifest?: boolean;
   /**
    * Serve images from this remote base (`${imageRemote}/${rel}`) instead of
    * copying them locally. Empty (the default) copies every image under
@@ -644,6 +651,14 @@ export async function syncDocSource(
   // pass 1: map every markdown file to its output path + route.
   const contentByRel = new Map(source.files.map((file) => [file.path, file.content]));
   const allMd = source.files.map((file) => file.path).filter((rel) => rel.endsWith(".md"));
+  if (options.nestFromManifest) {
+    const nested = allMd.filter((rel) => rel.includes("/"));
+    if (nested.length > 0) {
+      throw new Error(
+        `@coder/docs-build: nestFromManifest needs a flat docs folder, but these pages are in subdirectories: ${nested.join(", ")}`,
+      );
+    }
+  }
   const dirRoutes = buildDirRoutes(allMd);
   const { fileMap, collisions } = buildFileMap(allMd, dirRoutes);
 
@@ -1001,8 +1016,10 @@ export async function syncDocSource(
   // dropped in lenient mode neither keeps its parent a folder nor is listed.
   const flattened = flattenLoneIndexPages(pageWrites.map((w) => w.outRel));
   for (const w of pageWrites) w.outRel = flattened.get(w.outRel) ?? w.outRel;
-  const dirModel = buildDirModel(pageWrites.map((w) => w.outRel));
-  const metas = buildMeta(dirModel, model);
+  const metas: { dir: string; title: string | null; pagesIndex?: string; pages: string[] }[] =
+    options.nestFromManifest
+      ? buildManifestNestedMeta(source.manifest, dirRoutes, new Set(pageWrites.map((w) => w.route)))
+      : buildMeta(buildDirModel(pageWrites.map((w) => w.outRel)), model);
 
   // Validation is complete; in strict mode fail before anything touches disk.
   if (strict && hasIssues(issues)) throw new DocSyncError(issues);
@@ -1026,8 +1043,12 @@ export async function syncDocSource(
   }
 
   let metaFilesWritten = 0;
-  for (const { dir, title, pages: metaPages } of metas) {
-    const metaObj = title ? { title, pages: metaPages } : { pages: metaPages };
+  for (const { dir, title, pagesIndex, pages: metaPages } of metas) {
+    const metaObj = {
+      ...(title ? { title } : {}),
+      ...(pagesIndex === undefined ? {} : { pagesIndex }),
+      pages: metaPages,
+    };
     const dest = path.join(contentDir, dir, "meta.json");
     await mkdir(path.dirname(dest), { recursive: true });
     await writeFile(dest, `${JSON.stringify(metaObj, null, 2)}\n`);

@@ -45,6 +45,7 @@ export {
   flattenLoneIndexPages,
   buildDirModel,
   buildMeta,
+  buildManifestNestedMeta,
 } from "./routes.js";
 
 export {
