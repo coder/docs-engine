@@ -160,7 +160,7 @@ test("a comment at the left margin does not end the scan of the jobs", () => {
   ]);
 });
 
-test("the cross-repository read token falls back to the job token and is the one named exception", () => {
+test("a secret with a job-token fallback is still a secret read", () => {
   const checkout = `jobs:
   check:
     runs-on: ubuntu-latest
@@ -169,9 +169,7 @@ test("the cross-repository read token falls back to the job token and is the one
         with:
           token: \${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
 `;
-  assert.deepEqual(jobsReadingSecretsWithoutEnvironment(checkout), []);
-  const bare = checkout.replace(" || github.token", "");
-  assert.deepEqual(jobsReadingSecretsWithoutEnvironment(bare), [
+  assert.deepEqual(jobsReadingSecretsWithoutEnvironment(checkout), [
     { job: "check", secrets: ["DOCS_ENGINE_READ_TOKEN"] },
   ]);
 });

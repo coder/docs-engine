@@ -164,7 +164,7 @@ A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the 
 
 `publish-version.yml` runs one coder/coder ref end to end, in two jobs, split so the job that compiles untrusted `coder/coder` content never holds a write-scoped secret.
 
-`build` carries no `environment:` and holds only the optional `DOCS_ENGINE_READ_TOKEN`.
+`build` carries no `environment:` and holds no secret beyond the job token.
 It first compiles the engine's workspace packages from its engine-only checkout, records a digest of every `packages/*/dist` file as a step output, and uploads those `dist/` directories as a workflow artifact, all before any untrusted content is on disk.
 It then resolves the ref to a commit, checks out `docs/` sparsely at that commit, runs the engine's `next build` and `archive:layout` over it, and uploads the laid-out export as a second, plain workflow artifact — content only, never `plan.json` or anything else that decides what the manifest write will say.
 
@@ -381,12 +381,10 @@ The base path, site URL and analytics flag are not variables at all: `publish-ve
 `sites.test.mjs` checks that every site URL and router URL ends with its site's base path, and the build checks the site URL against the base path again before compiling.
 A base path that disagrees with the router's own `ROUTER_BASE_PATH` is caught only by the post-publish smoke check, which then restores the manifest, so keep the table and the router in step.
 
-Three settings must instead be **repository**-level, never environment-scoped, because the jobs that read them carry no `environment:` at all and could not read an environment-scoped value:
+Two settings must instead be **repository**-level, never environment-scoped, because the jobs that read them carry no `environment:` at all and could not read an environment-scoped value:
 
 - `vars.DOCS_PUBLISH_SITE`, a repository variable, optional: the site every run without a `site` input publishes to (see "Publishing sites" above); unset means `docs`.
   It is read before any environment is bound, since it decides which environment that is.
-- `secrets.DOCS_ENGINE_READ_TOKEN`, a repository secret, needed only once this repository is private.
-  It is optional today: both jobs fall back to `github.token` when it is unset.
 - `vars.DOCS_SEMANTIC_SEARCH`, a repository variable, optional.
   Set to `1`, the `build` job builds the semantic search index and turns on the hybrid search dialog; unset, published versions keep keyword search only.
   It takes effect on each version's next publish.
