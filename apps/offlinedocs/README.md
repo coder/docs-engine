@@ -80,11 +80,14 @@ The static export contains no `eval`, and `csp:check` (above) already verifies t
 The CLI still checks that the project's Root Directory exists under the directory it deploys from, so a deploy must run from a directory that has it.
 
 The workflow `.github/workflows/docs-pr-preview.yml` builds one commit of a content repository's `docs/` this way and deploys it as a preview deployment of the `coder-docs` project, behind Vercel login.
-Run it by hand from the Actions tab, on the docs-engine branch to preview, with a coder/coder commit SHA.
+`.github/workflows/engine-pr-preview.yml` calls it on every push to a docs-engine pull request that touches the docs site or a package, with coder/coder `main` as the content, and has it comment the URL on that pull request and set a `docs preview` status on its head commit.
+Pull requests from forks are skipped.
+For those runs the deploy job checks out the pull request's base commit, so the lockfile and Vercel CLI that run beside the token are `main`'s, not the pull request's.
+It can also be run by hand from the Actions tab, on the docs-engine branch to preview, with a coder/coder commit SHA.
 coder/coder's own pull request previews no longer use it: they build in coder/coder and deploy to the `coder-docs-pr-preview` project.
 The workflow has two jobs.
 `build` holds no Vercel secret.
 It fetches the release schedule with the job's token before the content is checked out, then compiles the content with no token at all, reading the schedule from the file `DOCS_RELEASE_SCHEDULE_FILE` names, and uploads the static export, `out/`, as an artifact.
-`deploy` is bound to the `docs-preview` environment, so it waits for a required reviewer, and only it can read `VERCEL_TOKEN`; the environment's `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` variables name the target.
+`deploy` is bound to the `docs-preview` environment, so it waits for a required reviewer, and only it can read `VERCEL_TOKEN`; the environment's `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` secrets name the target.
 It checks out the engine only, refuses an export holding anything but regular files and directories, writes `config.json` itself with `pnpm build:output` rather than taking one from the artifact, and runs `pnpm exec vercel deploy --prebuilt --target=preview` with the Vercel CLI version pinned in `pnpm-lock.yaml`.
 It deploys from a directory holding only `.vercel/output/` and an empty `apps/router/`, the `coder-docs` Root Directory, so no `vercel.json` or source file goes with the upload.

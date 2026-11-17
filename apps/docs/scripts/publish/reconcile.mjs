@@ -2,7 +2,7 @@
 // Compare GitHub's refs with the manifest and say what to do about each gap.
 import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
-import { parseManifestItems, readManifestItems } from "@coder/docs-manifest";
+import { parseManifestItems, readManifestItemsWithConnection } from "@coder/docs-manifest";
 import { need } from "./env.mjs";
 
 export function parseLsRemote(text) {
@@ -227,11 +227,7 @@ function flag(args, name) {
 if (process.argv[1]?.endsWith("reconcile.mjs")) {
   const args = process.argv.slice(2);
   const refs = parseLsRemote(await readFile(flag(args, "--ls-remote"), "utf8"));
-  const items = await readManifestItems({
-    token: need("DOCS_VERSIONS_WRITE_TOKEN"),
-    teamId: need("VERCEL_TEAM_ID"),
-    configId: need("DOCS_VERSIONS_GLOBAL_CONFIG_ID"),
-  });
+  const items = await readManifestItemsWithConnection(need("DOCS_VERSIONS_GLOBAL_CONFIG"));
   const contentIdsPath = flag(args, "--content-ids");
   const contentIds = contentIdsPath
     ? JSON.parse(await readFile(contentIdsPath, "utf8"))

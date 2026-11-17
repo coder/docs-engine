@@ -545,6 +545,16 @@ samp {
   background-color: transparent;
 }
 
+/*
+ * In the desktop sidebar the small print (the cookie control, the home link,
+ * and the copyright notice) follows the icon bar with no gap of its own, so
+ * it gets one here. The mobile drawer puts its footer below a border, apart
+ * from the icon bar, and needs none.
+ */
+#nd-sidebar [data-sidebar-small-print] {
+  margin-top: 0.75rem;
+}
+
 /* A full-height rule parts the icon links from the theme switch. */
 :is(#nd-sidebar, #nd-sidebar-mobile) [data-theme-toggle] {
   align-self: stretch;
