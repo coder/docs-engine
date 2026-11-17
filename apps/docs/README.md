@@ -209,15 +209,15 @@ What the publisher does guarantee is that no value the build job chose reaches a
 The publisher writes to one public site at a time.
 `scripts/publish/sites.mjs` is the table of sites, checked in so a change to one is a reviewed PR:
 
-| Site   | Base path | Site URL                 | Router URL                             | Environment         | Analytics |
-| ------ | --------- | ------------------------ | -------------------------------------- | ------------------- | --------- |
-| `docs` | `/docs`   | `https://coder.com/docs` | `https://coder-docs.coderite.app/docs` | `docs-publish-docs` | on        |
+| Site   | Base path | Site URL                 | Router URL                             | Environment         | Read environment | Analytics |
+| ------ | --------- | ------------------------ | -------------------------------------- | ------------------- | ---------------- | --------- |
+| `docs` | `/docs`   | `https://coder.com/docs` | `https://coder-docs.coderite.app/docs` | `docs-publish-docs` | `docs-read-docs` | on        |
 
 A run's site is the `site` input of `publish-version.yml`, `republish-lines.yml` or `backfill-versions.yml` when one is given, else the repository variable `DOCS_PUBLISH_SITE`, else `docs`.
 An unknown site from either source fails the run; it never falls back to another site.
 The retired `beta` site (`/beta-docs`) is no longer in the table, so naming it fails the run too.
 The coder/coder triggers send no `site`, so they publish to whatever `DOCS_PUBLISH_SITE` names, and the hourly reconciler follows the same variable.
-Each site has its own router, Global Config store, archive and mirror Blob stores and GitHub environment, because the base path is baked into every page and asset.
+Each site has its own router, Global Config store, archive and mirror Blob stores and GitHub environments, because the base path is baked into every page and asset.
 The `docs` router is the `coder-docs` project, whose production deployment serves `apps/router`.
 The run name is `Publish <ref> (<site>)`, and the concurrency group is per site and ref, so publishing a ref to one site never cancels a publish of it to another.
 
@@ -256,7 +256,7 @@ Its git builds of `apps/docs` stopped when its root directory changed, so docs-s
    gh api -X POST repos/coder/docs-engine/environments/docs-publish-docs/deployment-branch-policies -f name=main -f type=branch > policy.json
    ```
 
-6. Set its secrets and variables; each `gh secret set` prompts for the value, `BLOB_READ_WRITE_TOKEN` taking the value of `DVA_READ_WRITE_TOKEN`, `BLOB_READ_WRITE_TOKEN_MIRROR` that of `DOCS_MIRROR_READ_WRITE_TOKEN`, `DOCS_VERSIONS_WRITE_TOKEN` the token from step 3, `VERCEL_TEAM_ID` the team id, `DOCS_VERSIONS_GLOBAL_CONFIG_ID` the id `manifest create` printed in step 1, and `DOCS_VERSIONS_GLOBAL_CONFIG` the store's connection string, which holds a read-only token (Storage, the store, Tokens):
+6. Set its secrets and variables; each `gh secret set` prompts for the value, `BLOB_READ_WRITE_TOKEN` taking the value of `DVA_READ_WRITE_TOKEN`, `BLOB_READ_WRITE_TOKEN_MIRROR` that of `DOCS_MIRROR_READ_WRITE_TOKEN`, `DOCS_VERSIONS_WRITE_TOKEN` the token from step 3, `VERCEL_TEAM_ID` the team id, and `DOCS_VERSIONS_GLOBAL_CONFIG_ID` the id `manifest create` printed in step 1:
 
    ```sh
    gh secret set BLOB_READ_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
@@ -264,11 +264,18 @@ Its git builds of `apps/docs` stopped when its root directory changed, so docs-s
    gh secret set DOCS_VERSIONS_WRITE_TOKEN --env docs-publish-docs --repo coder/docs-engine
    gh secret set VERCEL_TEAM_ID --env docs-publish-docs --repo coder/docs-engine
    gh secret set DOCS_VERSIONS_GLOBAL_CONFIG_ID --env docs-publish-docs --repo coder/docs-engine
-   gh secret set DOCS_VERSIONS_GLOBAL_CONFIG --env docs-publish-docs --repo coder/docs-engine
    gh variable set DOCS_SMOKE_URL --env docs-publish-docs --repo coder/docs-engine --body https://coder-docs.coderite.app/docs
    ```
 
-7. Once `coder-docs` was on Standard protection, publishing switched to `/docs`, which froze `/beta-docs`, and the new site was filled:
+7. Admin: create the read environment `docs-read-docs` the same way, restricted to `main` with no required reviewers, and set its one secret, `DOCS_VERSIONS_GLOBAL_CONFIG`, the store's connection string, which holds a read-only token (Storage, the store, Tokens):
+
+   ```sh
+   gh api -X PUT repos/coder/docs-engine/environments/docs-read-docs -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true' > env.json
+   gh api -X POST repos/coder/docs-engine/environments/docs-read-docs/deployment-branch-policies -f name=main -f type=branch > policy.json
+   gh secret set DOCS_VERSIONS_GLOBAL_CONFIG --env docs-read-docs --repo coder/docs-engine
+   ```
+
+8. Once `coder-docs` was on Standard protection, publishing switched to `/docs`, which froze `/beta-docs`, and the new site was filled:
 
    ```sh
    gh variable set DOCS_PUBLISH_SITE --repo coder/docs-engine --body docs
@@ -278,7 +285,7 @@ Its git builds of `apps/docs` stopped when its root directory changed, so docs-s
    ```
 
    With `beta` gone from the site table, deleting the variable no longer switches publishing back; an unset variable now means `docs`.
-8. Smoke test the router host: `ROUTER_URL=https://coder-docs.coderite.app/docs node apps/router/scripts/smoke.mjs`.
+9. Smoke test the router host: `ROUTER_URL=https://coder-docs.coderite.app/docs node apps/router/scripts/smoke.mjs`.
 
 When coder.com started serving `/docs` from `coder-docs` and redirecting `/beta-docs` to it, the smoke check and the weekly header check were pointed at the public site:
 
@@ -317,12 +324,18 @@ Delete them by hand, in this order; each step needs a Vercel admin or a reposito
 
 ### GitHub environments
 
-Each site's write secrets live in its own environment; the `docs` site's is `docs-publish-docs`.
+Each site has two environments: one for its write secrets, `docs-publish-docs` for `docs`, and one that can only read the manifest, `docs-read-docs` for `docs`.
+`scripts/publish/sites.mjs` names both, as `environment` and `readEnvironment`.
 
-Create the site's GitHub environment on this repository, restricted to `main` under its deployment branch policy.
-It must not be reviewer-gated: the hourly reconciler dispatches into this environment unattended, and a required reviewer would stall it indefinitely.
+Create both on this repository, restricted to `main` under their deployment branch policy.
+Neither may be reviewer-gated: the hourly reconciler runs in the read environment and dispatches publishes into the write environment unattended, and a required reviewer would stall it indefinitely.
 
-Secrets, environment-scoped, since only the `publish` job (the one job bound to this environment) ever reads them.
+The read environment holds one secret, `DOCS_VERSIONS_GLOBAL_CONFIG`: the site's Global Config connection string, with a read-only token.
+The jobs that only read the manifest bind it: `reconcile-versions.yml`'s `reconcile`, `republish-lines.yml`'s `enumerate` and `historical-sync.yml`'s `floor`.
+They cannot see the write environment's tokens at all, so a mistake in their YAML cannot hand them one.
+`sites.test.mjs` checks that those jobs bind the read environment and reference no secret but `DOCS_VERSIONS_GLOBAL_CONFIG`.
+
+The write environment's secrets are environment-scoped, since only the `publish` job (the one job bound to that environment) ever reads them.
 This scoping is the whole security argument for the two-job split, and it is enforced rather than merely documented: `publish-version.yml`'s `build` job begins by failing the run if any of the three is readable there, so adding one as a repository secret — the obvious-looking fix for a "token must be set" failure — breaks loudly instead of quietly handing an archive write token to the job that compiles untrusted content.
 
 | Secret                            | Value                                                                                                                    |
@@ -332,7 +345,6 @@ This scoping is the whole security argument for the two-job split, and it is enf
 | `DOCS_VERSIONS_WRITE_TOKEN`       | A Vercel token with write access to the site's Global Config store (`docs-versions-new` for `docs`).                     |
 | `VERCEL_TEAM_ID`                  | The team id, for example `team_...`. Not a credential; a secret so run logs mask it.                                     |
 | `DOCS_VERSIONS_GLOBAL_CONFIG_ID`  | The site's Global Config store id. Not a credential; a secret so run logs mask it.                                       |
-| `DOCS_VERSIONS_GLOBAL_CONFIG`     | The site's Global Config connection string, with a read-only token. The workflows that only read the manifest use it.   |
 
 Variables, environment-scoped, for the same reason:
 
