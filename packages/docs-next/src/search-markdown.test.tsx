@@ -58,3 +58,11 @@ test("parseTableRecord reads the row, and the header when its table has one", ()
   });
   assert.deepEqual(parseTableRecord("| 1 | 2 |\n| - | - |"), { row: ["1", "2"] });
 });
+
+test("parseTableRecord keeps a data row whose cells are all dashes", () => {
+  assert.deepEqual(parseTableRecord("| A | B |\n| - | - |\n| - | --- |"), {
+    header: ["A", "B"],
+    row: ["-", "---"],
+  });
+  assert.deepEqual(parseTableRecord("| - | - |\n| - | - |"), { row: ["-", "-"] });
+});

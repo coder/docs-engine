@@ -51,20 +51,21 @@ export function renderSearchMarkdown(content: string): ReactNode {
   return <renderer.Markdown components={components}>{content}</renderer.Markdown>;
 }
 
-const TABLE_DELIMITER = /^\|?(?:\s*:?-+:?\s*\|)+\s*$/;
 const CELL_SEPARATOR = /(?<!\\)\|/;
 
-/** The cells of a table row record: a Markdown table of its header row (when its table has one) and the row. */
+/**
+ * The cells of a table row record: a Markdown table of its header row (when
+ * its table has one) and the row, so the delimiter is always the second line.
+ */
 export function parseTableRecord(content: string): { header?: string[]; row: string[] } {
-  const lines = content.split("\n").filter((line) => !TABLE_DELIMITER.test(line.trim()));
+  const [first = "", , row] = content.split("\n");
   const cells = (line: string) =>
     line
       .trim()
       .replace(/^\||\|$/g, "")
       .split(CELL_SEPARATOR)
       .map((cell) => cell.trim());
-  const row = cells(lines.at(-1) ?? "");
-  return lines.length > 1 ? { header: cells(lines[0] ?? ""), row } : { row };
+  return row === undefined ? { row: cells(first) } : { header: cells(first), row: cells(row) };
 }
 
 function Cells({ cells }: { cells: string[] }) {

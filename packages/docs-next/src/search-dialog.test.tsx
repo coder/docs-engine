@@ -331,6 +331,29 @@ test("table rows render as cells under their table's header, as options of the o
   assert.equal(dialog?.querySelectorAll("table").length, 0);
 });
 
+test("raw HTML in a table row's cells and header renders as text, never as live elements", async (t) => {
+  const payloads = [
+    '<img src="x" onerror="alert(1)">',
+    '<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+  ];
+  const rows = payloads.map((payload, i) => ({
+    id: `x${i}`,
+    type: "text" as const,
+    url: `/reference#x${i}`,
+    content: `| ${payload} | Description |\n| --- | --- |\n| ${payload} | cell |`,
+    table: "table-x",
+    hastContent: EMPTY_HAST,
+  }));
+  await mount(t, [{ type: "table", id: "x0", columns: 2, header: EMPTY_HAST, rows }]);
+  const dialog = document.querySelector('[role="dialog"]');
+  assert.equal(dialog?.querySelector(`${FORBIDDEN_ELEMENTS}, img`), null);
+  const options = [...(dialog?.querySelectorAll('[role="option"]') ?? [])];
+  assert.equal(options.length, 2);
+  assert.ok(options[0]?.textContent?.includes("onerror"), "the payload shows as text");
+  const header = dialog?.querySelector('[role="group"] [aria-hidden="true"]');
+  assert.ok(header?.textContent?.includes("onerror"), "the header payload shows as text");
+});
+
 test("results can change from plain items to a table without breaking the list", async (t) => {
   const row = record(
     "r1",
