@@ -109,6 +109,34 @@ test("writes manifest pages with injected frontmatter and the H1 stripped", asyn
   assert.ok(users.startsWith('---\ntitle: "Managing users"\n---\n'));
 });
 
+test("strips a doctoc table of contents and takes the title from its H1", async () => {
+  // The head of code-server's docs/CODE_OF_CONDUCT.md at 910dcd28.
+  const page = [
+    "<!-- prettier-ignore-start -->",
+    "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+    "<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->",
+    "# Contributor Covenant Code of Conduct",
+    "",
+    "- [Contributor Covenant Code of Conduct](#contributor-covenant-code-of-conduct)",
+    "  - [Our Pledge](#our-pledge)",
+    "",
+    "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+    "<!-- prettier-ignore-end -->",
+    "",
+    "# Contributor Covenant Code of Conduct",
+    "",
+    "## Our Pledge",
+    "",
+    "In the interest of fostering an open and welcoming environment.",
+  ].join("\n");
+  await syncDocSource(fixtureSource({ "CODE_OF_CONDUCT.md": page }), { contentDir, publicDir });
+  const out = await read("CODE_OF_CONDUCT.md");
+  assert.ok(out.startsWith('---\ntitle: "Contributor Covenant Code of Conduct"\n---\n'));
+  assert.doesNotMatch(out, /^# /m);
+  assert.doesNotMatch(out, /\]\(#/);
+  assert.match(out, /^## Our Pledge$/m);
+});
+
 test("rewrites inter-doc links to routes and image links to served paths", async () => {
   await syncDocSource(source(), { contentDir, publicDir });
   const index = await read("index.md");

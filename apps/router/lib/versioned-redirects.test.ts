@@ -467,7 +467,8 @@ test("a static rule still redirects a path no archive object can have, probing o
   const { response } = await fetchPath("/v2.38/install.sh", { get, redirects: realRules });
   assert.equal(response.status, 308);
   assert.equal(response.headers.get("location"), "/beta-docs/v2.38/install");
-  assert.deepEqual(calls, [install]);
+  // The probe asks for the version's index first, which these fixtures do not have.
+  assert.deepEqual(calls, [`${prefix("2.38")}/_objects.json`, install]);
 });
 
 test("a static rule that carries an impossible path along never reaches the store", async () => {

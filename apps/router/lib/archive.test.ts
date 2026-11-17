@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseManifestItems, resolveRoute } from "@coder/docs-manifest";
 import {
+  type ArchiveDeps,
   archiveKey,
   isArchiveDeployment,
   isStoreKeyRefusal,
@@ -434,6 +435,25 @@ test("the publisher's and build's root objects are never served, however the nam
     { get },
   );
   assert.equal(asset?.status, 200);
+});
+
+test("the object index gates unlisted keys but not the build's own assets under its base path", async () => {
+  const prefix = "versions/2.36/5627dae63cb058e4c0b4f3eb2019437ad3c268ce";
+  const object = { body: "x", contentType: "text/javascript", etag: '"a1"' };
+  const { get, calls } = fakeGet({
+    [`${prefix}/docs/_next/static/a.js`]: object,
+    [`${prefix}/docs/page.js`]: object,
+  });
+  const objectIndex = { keys: async () => new Set<string>(), basePath: "/docs" };
+  const request = () => new Request("https://docs.example/x");
+  const asset = { deployment, path: "/docs/_next/static/a.js", versionId: "2.36" };
+  assert.equal((await serveArchive(asset, request(), { get, objectIndex }))?.status, 200);
+  const unlisted = { deployment, path: "/docs/page.js", versionId: "2.36" };
+  assert.equal(await serveArchive(unlisted, request(), { get, objectIndex }), null);
+  assert.equal(calls.length, 1);
+  // @ts-expect-error An object index without its base path would gate the build's own assets.
+  const withoutBase: ArchiveDeps["objectIndex"] = { keys: objectIndex.keys };
+  assert.ok(withoutBase);
 });
 
 test("a key the store would refuse (a control character, or over its 950-character limit) is refused before any store call", async () => {
