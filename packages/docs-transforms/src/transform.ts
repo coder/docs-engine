@@ -307,6 +307,40 @@ export function normalizeStepHeadings(content: string): string {
   });
 }
 
+const DOCTOC_START = /^ {0,3}<!-- START doctoc\b/;
+const DOCTOC_END = /^ {0,3}<!-- END doctoc\b/;
+const skippable = (line: string) => {
+  const t = line.trim();
+  return t === "" || (t.startsWith("<!--") && t.endsWith("-->"));
+};
+
+// Blank each doctoc table of contents line for line, keeping a heading the
+// block holds (doctoc --title) unless the same heading follows the block.
+export function stripDoctoc(content: string): string {
+  const lines = content.split("\n");
+  const prose: boolean[] = [];
+  mapLines(content, (line, info) => {
+    prose.push(info.prose);
+    return line;
+  });
+  const marks = (re: RegExp, i: number) => prose[i] === true && re.test(lines[i] as string);
+  for (let start = 0; start < lines.length; start++) {
+    if (!marks(DOCTOC_START, start)) continue;
+    let end = start + 1;
+    while (end < lines.length && !marks(DOCTOC_END, end)) end++;
+    if (end === lines.length) break;
+    let next = end + 1;
+    while (next < lines.length && skippable(lines[next] as string)) next++;
+    const following = lines[next]?.trim();
+    for (let i = start; i <= end; i++) {
+      const line = lines[i] as string;
+      if (!ATX_HEADING.test(line) || line.trim() === following) lines[i] = "";
+    }
+    start = end;
+  }
+  return lines.join("\n");
+}
+
 /** One `<include>path</include>` line found by `findIncludeDirectives`. */
 export interface IncludeDirective {
   /** 0-based line index. */
