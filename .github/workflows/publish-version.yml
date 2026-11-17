@@ -361,6 +361,13 @@ jobs:
           set -euo pipefail
           pnpm run --silent publish:release-schedule -- --out "$RUNNER_TEMP/release-schedule.json"
 
+      - name: Read the code-server pin
+        # Only the mainline carries code-server's docs, at the commit the engine pins.
+        id: code_server
+        if: steps.plan.outputs.root == 'true'
+        working-directory: engine/apps/docs
+        run: node scripts/code-server-pin.mjs >> "$GITHUB_OUTPUT"
+
       - name: Check out the content tree at the resolved commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -374,10 +381,24 @@ jobs:
           filter: blob:none
           persist-credentials: false
 
+      - name: Check out code-server's docs/ tree at the pinned commit
+        if: steps.plan.outputs.root == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: coder/code-server
+          ref: ${{ steps.code_server.outputs.ref }}
+          path: code-server
+          sparse-checkout: docs
+          sparse-checkout-cone-mode: true
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
       - name: Build and lay out the version
         working-directory: engine
         env:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
+          CODE_SERVER_DOCS_ROOT: ${{ steps.plan.outputs.root == 'true' && format('{0}/code-server/docs', github.workspace) || '' }}
           DOCS_SOURCE_REPO: https://github.com/${{ env.CONTENT_REPOSITORY }}
           DOCS_ENGINE_SHA: ${{ github.workflow_sha }}
           # The build id is a hash of the engine commit and the version id,

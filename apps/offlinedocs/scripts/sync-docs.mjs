@@ -18,6 +18,13 @@ import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
 import { parseReleaseSchedule } from "@coder/docs-config";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import {
+  CODE_SERVER_ROUTE,
+  codeServerSyncOptions,
+  listCodeServerInRootMeta,
+  loadCodeServerSource,
+  readCodeServerPin,
+} from "../../docs/scripts/code-server-docs.mjs";
+import {
   assertDeployHasCorpus,
   exportVersionFromEnv,
   githubBlobSourceLink,
@@ -52,13 +59,32 @@ if (process.env.DOCS_ROOT) {
   console.log("[sync] corpus: committed fixture (set DOCS_ROOT or DOCS_REPO for the real corpus)");
 }
 
+// Only the engine's own preview sets it; the offline export never carries code-server.
+const codeServerRoot = process.env.CODE_SERVER_DOCS_ROOT;
+const contentRoot = path.join(appDir, "content", "docs");
 const source = await provider.loadVersion(version);
 const result = await syncDocSource(source, {
-  contentDir: path.join(appDir, "content", "docs"),
+  contentDir: contentRoot,
   publicDir: path.join(appDir, "public"),
   rootTitle: "Home",
   sourceLink,
+  ...(codeServerRoot ? { extraReservedRoutes: [CODE_SERVER_ROUTE] } : {}),
 });
+if (codeServerRoot) {
+  const pin = await readCodeServerPin(path.join(appDir, "..", "docs"));
+  const csResult = await syncDocSource(
+    await loadCodeServerSource(codeServerRoot, pin.ref),
+    codeServerSyncOptions({
+      contentRoot,
+      publicDir: path.join(appDir, "public"),
+      versionBase: "",
+      ref: pin.ref,
+    }),
+  );
+  Object.assign(result.imageSizes, csResult.imageSizes);
+  await listCodeServerInRootMeta(contentRoot);
+  console.log(`[sync] code-server ${pin.ref}: ${csResult.pagesWritten} pages`);
+}
 // source.config.ts imports this as ./.generated/image-sizes.json.
 await mkdir(path.join(appDir, ".generated"), { recursive: true });
 await writeFile(

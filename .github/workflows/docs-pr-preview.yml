@@ -78,6 +78,10 @@ on:
         description: The docs-engine commit the deploy job checks out; empty means the workflow's own commit
         type: string
         default: ""
+      code_server:
+        description: Also build code-server's docs under /code-server, at the commit the engine pins
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       content_repository:
@@ -182,6 +186,12 @@ jobs:
           pnpm turbo run build --filter=@coder/docs-build
           pnpm --filter @coder/docs-site run --silent publish:release-schedule -- --out "$RUNNER_TEMP/release-schedule.json"
 
+      - name: Read the code-server pin
+        id: code_server
+        if: inputs.code_server
+        working-directory: engine/apps/docs
+        run: node scripts/code-server-pin.mjs >> "$GITHUB_OUTPUT"
+
       - name: Check out the pull request's docs/ tree
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -192,10 +202,22 @@ jobs:
           sparse-checkout-cone-mode: true
           persist-credentials: false
 
+      - name: Check out code-server's docs/ tree at the pinned commit
+        if: inputs.code_server
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: coder/code-server
+          ref: ${{ steps.code_server.outputs.ref }}
+          path: code-server
+          sparse-checkout: docs
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
+
       - name: Build the single-version static export
         working-directory: engine
         env:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
+          CODE_SERVER_DOCS_ROOT: ${{ inputs.code_server && format('{0}/code-server/docs', github.workspace) || '' }}
           # Fetched above, before the content checkout.
           DOCS_RELEASE_SCHEDULE_FILE: ${{ runner.temp }}/release-schedule.json
         run: pnpm turbo run build --filter=@coder/offlinedocs
