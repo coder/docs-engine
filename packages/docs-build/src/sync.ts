@@ -25,6 +25,7 @@ import {
   scanMarkdownNesting,
   selfCloseVoidElements,
   stripHtmlComments,
+  trimSlashes,
 } from "@coder/docs-transforms";
 import { imageSize } from "@fumari/image-size";
 import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
@@ -618,9 +619,7 @@ export async function syncDocSource(
       );
     }
   }
-  const extraReserved = (options.extraReservedRoutes ?? []).map((route) =>
-    route.replace(/^\/+|\/+$/g, ""),
-  );
+  const extraReserved = (options.extraReservedRoutes ?? []).map(trimSlashes);
   if (extraReserved.some((route) => route === "")) {
     throw new Error("@coder/docs-build: extraReservedRoutes entries must name a route");
   }
