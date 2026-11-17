@@ -656,14 +656,6 @@ export async function syncDocSource(
   // pass 1: map every markdown file to its output path + route.
   const contentByRel = new Map(source.files.map((file) => [file.path, file.content]));
   const allMd = source.files.map((file) => file.path).filter((rel) => rel.endsWith(".md"));
-  if (options.nestFromManifest) {
-    const nested = allMd.filter((rel) => rel.includes("/"));
-    if (nested.length > 0) {
-      throw new Error(
-        `@coder/docs-build: nestFromManifest needs a flat docs folder, but these pages are in subdirectories: ${nested.join(", ")}`,
-      );
-    }
-  }
   const dirRoutes = buildDirRoutes(allMd);
   const { fileMap, collisions } = buildFileMap(allMd, dirRoutes);
 
@@ -677,6 +669,14 @@ export async function syncDocSource(
     const mapped = fileMap.get(rel);
     return mapped ? routeOrder.has(mapped.route) : false;
   });
+  if (options.nestFromManifest) {
+    const nested = manifestMd.filter((rel) => rel.includes("/"));
+    if (nested.length > 0) {
+      throw new Error(
+        `@coder/docs-build: nestFromManifest needs a flat docs folder, but these pages are in subdirectories: ${nested.join(", ")}`,
+      );
+    }
+  }
   const manifestSet = new Set(manifestMd);
   const manifestRoutes = new Set(manifestMd.map((rel) => fileMap.get(rel)?.route));
 

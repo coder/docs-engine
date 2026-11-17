@@ -1723,7 +1723,9 @@ async function syncedSidebar(): Promise<unknown[]> {
       ? { folder: node.name, index: node.index?.url, children: node.children.map(shape) }
       : node.type === "page"
         ? node.url
-        : node.type;
+        : node.type === "separator"
+          ? { separator: node.name }
+          : node.type;
   return tree.children.map(shape);
 }
 
@@ -1767,11 +1769,12 @@ test("nestFromManifest builds the sidebar of a flat folder from the manifest's n
   ]);
 });
 
-test("nestFromManifest lists a grouping node's children in its place", async () => {
+test("nestFromManifest lists a grouping node's children in its place under its title", async () => {
   const grouped = flatSource();
   grouped.manifest.routes = [
     { title: "Home", path: "./README.md" },
     { title: "Setup", children: [{ title: "npm", path: "./npm.md" }] },
+    { children: [{ title: "Helm", path: "./helm.md" }] },
   ];
   await syncDocSource(grouped, {
     contentDir,
@@ -1779,7 +1782,24 @@ test("nestFromManifest lists a grouping node's children in its place", async () 
     baseUrl: "/code-server",
     nestFromManifest: true,
   });
-  assert.deepEqual(await syncedSidebar(), ["/code-server", "/code-server/npm"]);
+  assert.deepEqual(await syncedSidebar(), [
+    "/code-server",
+    { separator: "Setup" },
+    "/code-server/npm",
+    "/code-server/helm",
+  ]);
+});
+
+test("nestFromManifest allows a subdirectory file the manifest doesn't publish", async () => {
+  const withAssets = flatSource();
+  withAssets.files.push({ path: "assets/README.md", content: "# Assets\n" });
+  const result = await syncDocSource(withAssets, {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    nestFromManifest: true,
+  });
+  assert.ok(!result.pages.includes("assets"));
 });
 
 test("without nestFromManifest a flat folder's sidebar is one flat list", async () => {

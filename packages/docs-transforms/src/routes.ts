@@ -264,7 +264,9 @@ export function buildManifestNestedMeta(
       const r = manifestRoute(node, dirRoutes);
       if (r === null || !written.has(r)) {
         // A grouping node, or a page dropped in lenient mode, lists its children in its place.
-        names.push(...walk(node.children, dir, depth));
+        const inlined = walk(node.children, dir, depth);
+        if (r === null && node.title && inlined.length > 0) names.push(`---${node.title}---`);
+        names.push(...inlined);
         continue;
       }
       if (seen.has(r)) continue;

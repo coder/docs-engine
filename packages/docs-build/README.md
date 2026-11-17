@@ -56,7 +56,7 @@ A second source, such as the code-server docs under `code-server/`, is synced by
   code-server passes one for links pinned to a release (`.../code-server/v4.8.0/FAQ`), which coder.com redirects to the current page.
 - `nestFromManifest` builds the sidebar from the manifest's nesting for a flat `docs/` folder, whose hierarchy lives only in `manifest.json`.
   Each page with children gets a folder holding only a `meta.json`, whose `pagesIndex` and `pages` reach back to the flat pages with `../`, so Fumadocs nests the sidebar while every URL stays flat (`/code-server/npm`, not `/code-server/install/npm`).
-  A grouping node with no page lists its children in its place, and a corpus with any page in a subdirectory is refused.
+  A grouping node with no page lists its children in its place, under a separator with its title, and a manifest page in a subdirectory is refused.
 - `sourceLink` already sends a source's `../` links out of `docs/` to its own repository, so it needs nothing new.
 
 The pure logic (routing, string transforms, meta ordering) lives in `@coder/docs-transforms`; this package is the I/O orchestration around it.
