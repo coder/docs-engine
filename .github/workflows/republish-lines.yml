@@ -72,6 +72,8 @@ jobs:
     environment: ${{ needs.site.outputs.read_environment }}
     outputs:
       refs: ${{ steps.list.outputs.refs }}
+      batch_1: ${{ steps.list.outputs.batch_1 }}
+      batch_2: ${{ steps.list.outputs.batch_2 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -110,10 +112,15 @@ jobs:
             } process.stdout.write(JSON.stringify(out))})' < "$RUNNER_TEMP/manifest.json")
           echo "refs=$refs" >> "$GITHUB_OUTPUT"
           echo "$refs"
+          # GitHub caps a matrix at 256 entries, so publish runs two batches of at most 250.
+          count=$(jq length <<<"$refs")
+          (( count <= 500 )) || { echo "::error::$count refs need more than the two publish batches of 250" >&2; exit 1; }
+          echo "batch_1=$(jq -c ".[:250]" <<<"$refs")" >> "$GITHUB_OUTPUT"
+          echo "batch_2=$(jq -c ".[250:]" <<<"$refs")" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: [site, enumerate]
-    if: needs.enumerate.outputs.refs != '[]'
+    if: needs.enumerate.outputs.batch_1 != '[]'
     permissions:
       contents: read
       actions: write
@@ -121,7 +128,27 @@ jobs:
       fail-fast: false
       max-parallel: ${{ fromJSON(inputs.max_parallel) }}
       matrix:
-        ref: ${{ fromJSON(needs.enumerate.outputs.refs) }}
+        ref: ${{ fromJSON(needs.enumerate.outputs.batch_1) }}
+    uses: ./.github/workflows/publish-version.yml
+    with:
+      ref: ${{ matrix.ref }}
+      force: ${{ inputs.tags }}
+      fresh_build_id: ${{ inputs.fresh_build_id }}
+      site: ${{ needs.site.outputs.site }}
+    secrets: inherit
+
+  # After the first batch, so the two never exceed max_parallel together.
+  publish-rest:
+    needs: [site, enumerate, publish]
+    if: ${{ !cancelled() && needs.enumerate.result == 'success' && needs.enumerate.outputs.batch_2 != '[]' }}
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel) }}
+      matrix:
+        ref: ${{ fromJSON(needs.enumerate.outputs.batch_2) }}
     uses: ./.github/workflows/publish-version.yml
     with:
       ref: ${{ matrix.ref }}
