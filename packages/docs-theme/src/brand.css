@@ -586,11 +586,6 @@ samp {
   vertical-align: middle;
 }
 
-#nd-page .coder-page-footer .docs-state-pill[data-variant="sidebar"] {
-  width: auto;
-  white-space: nowrap;
-}
-
 /* Display settings: each row is a native radio group drawn as a segmented control. */
 .docs-segmented-group {
   display: grid;

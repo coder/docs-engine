@@ -37,7 +37,7 @@ test("the sidebar pills are plain spans, one per state, in one wrapper span, nev
         tone: "orange",
         variant: "sidebar",
         label: "Early Access",
-        text: "Early Access",
+        text: "EA",
       },
     ],
   );
@@ -71,5 +71,15 @@ test("the alias spelling renders the same pill as the manifest spelling", () => 
     '[data-state="early_access"]',
   );
   assert.equal(pill?.dataset.tone, "orange");
-  assert.equal(pill?.textContent, "Early Access");
+  assert.equal(pill?.textContent, "EA");
+});
+
+test("a pill with a short label keeps the full label for screen readers and on hover", () => {
+  const root = render(<StateBadges states={["early access", "beta"]} />);
+  const ea = root.querySelector<HTMLElement>('[data-state="early access"]');
+  assert.equal(ea?.textContent, "EA");
+  assert.equal(ea?.getAttribute("aria-label"), "Early Access");
+  assert.equal(ea?.title, "Early Access");
+  const beta = root.querySelector<HTMLElement>('[data-state="beta"]');
+  assert.equal(beta?.hasAttribute("title"), false, "no tooltip when the label is already in full");
 });

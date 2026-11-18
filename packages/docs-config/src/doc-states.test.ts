@@ -7,6 +7,7 @@ test("DOC_STATES carries the classic site's label, tone, and link for every mani
   assert.deepEqual(DOC_STATES.beta, { label: "Beta", tone: "sky", link: "feature-stages" });
   assert.deepEqual(DOC_STATES["early access"], {
     label: "Early Access",
+    shortLabel: "EA",
     tone: "orange",
     link: "feature-stages",
   });

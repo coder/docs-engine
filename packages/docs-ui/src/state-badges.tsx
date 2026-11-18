@@ -45,11 +45,19 @@ export function StateBadges({
   if (known.length === 0) return null;
   return (
     <span className="docs-state-pills-sidebar">
-      {known.map((id) => (
-        <span key={id} {...statePillAttributes(id, "sidebar")} aria-label={DOC_STATES[id].label}>
-          {DOC_STATES[id].label}
-        </span>
-      ))}
+      {known.map((id) => {
+        const { label, shortLabel } = DOC_STATES[id];
+        return (
+          <span
+            key={id}
+            {...statePillAttributes(id, "sidebar")}
+            aria-label={label}
+            title={shortLabel ? label : undefined}
+          >
+            {shortLabel ?? label}
+          </span>
+        );
+      })}
     </span>
   );
 }

@@ -171,28 +171,25 @@ html > body[data-scroll-locked] {
   color: var(--docs-state-fg);
 }
 
-/* One word per line keeps sidebar pills narrow; a half-line radius stays round on one line. */
 .docs-state-pill[data-variant="sidebar"] {
-  width: min-content;
-  padding: 0 0.5rem;
-  border-radius: 0.5625rem;
-  font-size: 0.6875rem;
-  line-height: 1.125rem;
-  text-align: center;
-  white-space: normal;
-  /* Undo the item's `overflow-wrap: anywhere`, which would break inside words. */
-  overflow-wrap: normal;
-  word-break: normal;
+  padding: 0 0.3125rem;
+  font-size: 0.625rem;
+  line-height: 1rem;
+  letter-spacing: 0;
 }
 
-/* The sidebar item is a flex row with `overflow-wrap: anywhere`, so its bare-text name can shrink to one character wide: the pills stack in one column at the row's end and leave the name the rest. */
+/* One line at the row's end; the item's bare-text name wraps beside it. */
 .docs-state-pills-sidebar {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.25rem;
   flex-shrink: 0;
   margin-inline-start: auto;
+}
+
+/* A row without a chevron keeps its pills in the same column as the rows that have one (`w-8` toggle). */
+:is(#nd-sidebar, #nd-sidebar-mobile) a:not([data-folder-link]) > .docs-state-pills-sidebar {
+  margin-inline-end: 2rem;
 }
 
 a.docs-state-pill:hover,
