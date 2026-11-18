@@ -1530,7 +1530,7 @@ Assisted-by: AI"
 - Create: `.github/workflows/publish-version.yml`
 
 **Interfaces:**
-- Consumes: Tasks 1–6; the `docs-publish` GitHub Environment with secrets `BLOB_READ_WRITE_TOKEN` (archive store), `BLOB_READ_WRITE_TOKEN_MIRROR` (public mirror store), `DOCS_VERSIONS_WRITE_TOKEN` (team-scoped REST token for Global Config), optional `DOCS_ENGINE_READ_TOKEN`; repository variables `DOCS_VERSIONS_GLOBAL_CONFIG_ID`, `VERCEL_TEAM_ID`, `DOCS_BASE_PATH`.
+- Consumes: Tasks 1–6; the `docs-publish` GitHub Environment with secrets `BLOB_READ_WRITE_TOKEN` (archive store), `BLOB_READ_WRITE_TOKEN_MIRROR` (public mirror store), `DOCS_VERSIONS_WRITE_TOKEN` (team-scoped REST token for Global Config), `VERCEL_TEAM_ID` and `DOCS_VERSIONS_GLOBAL_CONFIG_ID`; repository variable `DOCS_BASE_PATH`.
 - Produces: a reusable workflow with inputs `ref`, `content_repository` (default `coder/coder`), `runner` (default `depot-ubuntu-22.04-4`), `force` (boolean), and outputs `deployment`, `sha`, `skipped`.
 
 - [ ] **Step 1: Write the workflow**
@@ -1612,8 +1612,8 @@ jobs:
       skipped: ${{ steps.existing.outputs.skipped }}
     env:
       DOCS_BASE_PATH: ${{ vars.DOCS_BASE_PATH }}
-      VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-      DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+      VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+      DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
     steps:
       - name: Validate inputs
         shell: bash
@@ -1647,7 +1647,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -2012,8 +2012,8 @@ jobs:
         working-directory: apps/docs
         env:
           DOCS_VERSIONS_WRITE_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
           ENGINE: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -2089,8 +2089,8 @@ jobs:
       - id: list
         env:
           VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
           WITH_TAGS: ${{ inputs.tags }}
         run: |
           set -euo pipefail
