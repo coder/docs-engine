@@ -35,7 +35,7 @@ Refer to [ARCHITECTURE.md](ARCHITECTURE.md) for the package graph, the three bui
 
 ## Development
 
-Requires Node 22+ and pnpm.
+Requires Node 24 and pnpm.
 
 ```sh
 pnpm install
