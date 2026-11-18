@@ -30,6 +30,36 @@
     "permanent": true
   },
   {
+    "source": "/docs/code-server/:version(latest|main)",
+    "destination": "/docs/code-server",
+    "permanent": true
+  },
+  {
+    "source": "/docs/code-server/:version(latest|main)/:slug([A-Za-z0-9._-]+)+",
+    "destination": "/docs/code-server/:slug+",
+    "permanent": true
+  },
+  {
+    "source": "/docs/code-server/v3/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/code-server/:slug*",
+    "permanent": false
+  },
+  {
+    "source": "/docs/code-server/:release(v\\d+\\.\\d+\\.\\d+)/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/code-server/:slug*",
+    "permanent": false
+  },
+  {
+    "source": "/docs/code-server/@:ref([A-Za-z0-9._-]+)/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/code-server/:slug*",
+    "permanent": false
+  },
+  {
+    "source": "/docs/:version(v\\d+\\.\\d+|@v\\d+\\.\\d+\\.\\d+|@main)/code-server/:slug([A-Za-z0-9._-]+)*",
+    "destination": "/docs/code-server/:slug*",
+    "permanent": false
+  },
+  {
     "source": "/docs/:page(enterprise|licensing)",
     "destination": "/docs/install/prepare/licensing",
     "permanent": true

@@ -1,8 +1,8 @@
 # Sync the oldest supported coder/coder release (the newest tag on the
 # reconciler's support-matrix floor) through today's engine, so a pipeline
 # change that breaks historical content shows up before a publish does.
-# Scheduled and manual only: the floor lives in the docs-publish-docs manifest,
-# whose credentials pull requests do not get.
+# Scheduled and manual only: the floor lives in the docs site's manifest, read
+# through the docs-read-docs environment, whose credentials pull requests do not get.
 name: historical-sync
 
 on:
@@ -23,7 +23,7 @@ jobs:
     if: ${{ !inputs.floor }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: docs-publish-docs
+    environment: docs-read-docs
     outputs:
       floor: ${{ steps.floor.outputs.floor }}
     steps:
@@ -42,12 +42,12 @@ jobs:
       - name: Read the support-matrix floor
         id: floor
         env:
-          VERCEL_TOKEN: ${{ secrets.DOCS_VERSIONS_WRITE_TOKEN }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-          DOCS_VERSIONS_GLOBAL_CONFIG_ID: ${{ vars.DOCS_VERSIONS_GLOBAL_CONFIG_ID }}
+          DOCS_VERSIONS_GLOBAL_CONFIG: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG }}
         run: |
           set -euo pipefail
+          [[ -n "$DOCS_VERSIONS_GLOBAL_CONFIG" ]] || { echo "::error::secrets.DOCS_VERSIONS_GLOBAL_CONFIG is empty in the docs-read-docs environment" >&2; exit 1; }
           pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
+          node apps/docs/scripts/publish/mask-deployments.mjs < "$RUNNER_TEMP/manifest.json"
           floor=$(cd apps/docs && node --import tsx scripts/historical-ref.mjs floor < "$RUNNER_TEMP/manifest.json")
           echo "floor=$floor" >> "$GITHUB_OUTPUT"
 
