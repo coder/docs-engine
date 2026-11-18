@@ -18,13 +18,6 @@ import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
 import { parseReleaseSchedule } from "@coder/docs-config";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import {
-  CODE_SERVER_ROUTE,
-  codeServerSyncOptions,
-  listCodeServerInRootMeta,
-  loadCodeServerSource,
-  readCodeServerPin,
-} from "../../docs/scripts/code-server-docs.mjs";
-import {
   assertDeployHasCorpus,
   exportVersionFromEnv,
   githubBlobSourceLink,
@@ -61,6 +54,8 @@ if (process.env.DOCS_ROOT) {
 
 // Only the engine's own preview sets it; the offline export never carries code-server.
 const codeServerRoot = process.env.CODE_SERVER_DOCS_ROOT;
+// Loaded only here: the released kit carries no apps/docs to import it from.
+const codeServer = codeServerRoot ? await import("../../docs/scripts/code-server-docs.mjs") : null;
 const contentRoot = path.join(appDir, "content", "docs");
 const source = await provider.loadVersion(version);
 const result = await syncDocSource(source, {
@@ -68,13 +63,13 @@ const result = await syncDocSource(source, {
   publicDir: path.join(appDir, "public"),
   rootTitle: "Home",
   sourceLink,
-  ...(codeServerRoot ? { extraReservedRoutes: [CODE_SERVER_ROUTE] } : {}),
+  ...(codeServer ? { extraReservedRoutes: [codeServer.CODE_SERVER_ROUTE] } : {}),
 });
-if (codeServerRoot) {
-  const pin = await readCodeServerPin(path.join(appDir, "..", "docs"));
+if (codeServer) {
+  const pin = await codeServer.readCodeServerPin(path.join(appDir, "..", "docs"));
   const csResult = await syncDocSource(
-    await loadCodeServerSource(codeServerRoot, pin.ref),
-    codeServerSyncOptions({
+    await codeServer.loadCodeServerSource(codeServerRoot, pin.ref),
+    codeServer.codeServerSyncOptions({
       contentRoot,
       publicDir: path.join(appDir, "public"),
       versionBase: "",
@@ -82,7 +77,7 @@ if (codeServerRoot) {
     }),
   );
   Object.assign(result.imageSizes, csResult.imageSizes);
-  await listCodeServerInRootMeta(contentRoot);
+  await codeServer.listCodeServerInRootMeta(contentRoot);
   console.log(`[sync] code-server ${pin.ref}: ${csResult.pagesWritten} pages`);
 }
 // source.config.ts imports this as ./.generated/image-sizes.json.

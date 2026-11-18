@@ -24,8 +24,6 @@ export const KIT_ALLOW = [
   "app/",
   "lib/",
   "fixtures/",
-  "code-server-docs.json",
-  "scripts/code-server-docs.mjs",
   "scripts/sync-docs.mjs",
   "scripts/sync-helpers.mjs",
   "scripts/vendor/",
