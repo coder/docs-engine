@@ -67,6 +67,18 @@ test("remarkPlugins refuses another fumadocs-core copy's defaults unless replace
   assert.doesNotThrow(() => (coderMdxOptions.remarkPlugins as Resolve)([remarkHeading]));
 });
 
+test("remarkPlugins refuses defaults without this package's own remarkHeading unless replaceSource is passed", () => {
+  // A renamed or minified copy: neither the name check nor identity matches.
+  const renamedHeading = { a() {} }.a;
+  const resolve = (defaults: unknown[]) => (coderMdxOptions.remarkPlugins as Resolve)(defaults);
+  assert.throws(() => resolve([renamedHeading]), /replaceSource/);
+  assert.throws(
+    () => resolve([[renamedHeading, { customId: false }], callerPlugin]),
+    /replaceSource/,
+  );
+  assert.doesNotThrow(() => resolve([[remarkHeading, { customId: false }], callerPlugin]));
+});
+
 test("headings take no author-chosen id", () => {
   assert.deepEqual(coderMdxOptions.remarkHeadingOptions, { customId: false });
 });

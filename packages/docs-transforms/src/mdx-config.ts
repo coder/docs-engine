@@ -115,15 +115,13 @@ function resolveReplaceSource(
   passed: ReplaceSource | undefined,
 ): ReplaceSource {
   if (passed) return passed;
-  const foreign = defaults.some((entry) => {
-    const plugin = Array.isArray(entry) ? entry[0] : entry;
-    return (
-      typeof plugin === "function" && plugin.name === remarkHeading.name && plugin !== remarkHeading
-    );
-  });
-  if (foreign) {
+  // By identity, so a renamed or minified foreign copy fails closed too.
+  const ours = defaults.some(
+    (entry) => (Array.isArray(entry) ? entry[0] : entry) === remarkHeading,
+  );
+  if (!ours) {
     throw new Error(
-      "@coder/docs-transforms: fumadocs-mdx runs against another copy of fumadocs-core; pass that copy's `replaceSource` (from fumadocs-core/mdx-plugins/stringifier) to createCoderMdxOptions",
+      "@coder/docs-transforms: fumadocs-mdx's default plugins don't include this package's remarkHeading, so it runs against another copy of fumadocs-core; pass that copy's `replaceSource` (from fumadocs-core/mdx-plugins/stringifier) to createCoderMdxOptions",
     );
   }
   return ownReplaceSource;
