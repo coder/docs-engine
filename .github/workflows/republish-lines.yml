@@ -15,6 +15,12 @@
 # The site is the `site` input, else DOCS_PUBLISH_SITE, else `docs`
 # (apps/docs/scripts/publish/sites.mjs); its manifest decides what to rebuild.
 #
+# Run order: one release line at a time (`max-parallel: 1`), each line's refs
+# built at the run's `max_parallel` (two). Each line ends on a tail where only
+# one slot is busy, so a full tags run is a little slower than a flat matrix.
+# Do not raise `max_parallel` to compensate: the archive Blob store's request
+# cap needs concurrency at two builds.
+#
 # Runner choice: this workflow only dispatches publish-version runs, which do
 # the actual compiling on their own runner, so it needs nothing beyond
 # `ubuntu-latest`.
