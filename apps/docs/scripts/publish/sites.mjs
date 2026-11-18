@@ -14,6 +14,8 @@ export const SITES = Object.freeze({
     // The coder-docs project's production domain.
     routerUrl: "https://coder-docs.coderite.app/docs",
     environment: "docs-publish-docs",
+    // Holds only the manifest's read connection, for the jobs that never write.
+    readEnvironment: "docs-read-docs",
     analytics: true,
   }),
 });
@@ -39,11 +41,12 @@ function checkUrl(site, field, label) {
   }
 }
 
-/** Throws unless every site is well formed and no two share an id, base path or environment. */
+/** Throws unless every site is well formed and no two share an id, base path or environment of either kind. */
 export function validateSites(sites) {
   const entries = Object.entries(sites);
   if (entries.length === 0) throw new Error("the site table has no sites");
-  const seen = { basePath: new Set(), environment: new Set() };
+  const basePaths = new Set();
+  const environments = new Set();
   for (const [key, site] of entries) {
     if (key !== site.id) throw new Error(`site table key ${key} holds a site with id ${site.id}`);
     if (!ID.test(site.id))
@@ -56,18 +59,28 @@ export function validateSites(sites) {
         `site ${site.id}: environment ${JSON.stringify(site.environment)} is not a plain name`,
       );
     }
+    if (typeof site.readEnvironment !== "string" || !ENVIRONMENT.test(site.readEnvironment)) {
+      throw new Error(
+        `site ${site.id}: read environment ${JSON.stringify(site.readEnvironment)} is not a plain name`,
+      );
+    }
+    if (site.readEnvironment === site.environment) {
+      throw new Error(
+        `site ${site.id}: read environment ${site.readEnvironment} is the site's write environment`,
+      );
+    }
     if (typeof site.analytics !== "boolean") {
       throw new Error(`site ${site.id}: analytics must be true or false`);
     }
     checkUrl(site, "siteUrl", "site URL");
     checkUrl(site, "routerUrl", "router URL");
-    for (const field of ["basePath", "environment"]) {
-      if (seen[field].has(site[field])) {
-        throw new Error(
-          `${field === "basePath" ? "base path" : "environment"} ${site[field]} is used twice`,
-        );
+    if (basePaths.has(site.basePath)) throw new Error(`base path ${site.basePath} is used twice`);
+    basePaths.add(site.basePath);
+    for (const environment of [site.environment, site.readEnvironment]) {
+      if (environments.has(environment)) {
+        throw new Error(`environment ${environment} is used twice`);
       }
-      seen[field].add(site[field]);
+      environments.add(environment);
     }
   }
 }
@@ -100,6 +113,7 @@ export function siteOutputs(site) {
     `site_url=${site.siteUrl}`,
     `router_url=${site.routerUrl}`,
     `environment=${site.environment}`,
+    `read_environment=${site.readEnvironment}`,
     `analytics=${site.analytics ? "1" : "0"}`,
     "",
   ].join("\n");

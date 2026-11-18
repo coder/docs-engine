@@ -1,11 +1,10 @@
 import { analyticsEnabled, docsContentSecurityPolicy } from "@coder/docs-config";
 import {
-  MAX_VERSION_REDIRECTS_BYTES,
   type ObjectPath,
   type RouteTarget,
-  VERSION_REDIRECTS_KEY,
   couldBeArchiveObject,
   hasUnsafePathSegment,
+  isVersionShapedSegment,
   objectPath,
   readBlobTextWithLimit,
 } from "@coder/docs-manifest";
@@ -30,6 +29,12 @@ export function archiveGet(): Getter {
  */
 export const STORE_HEADERS_TIMEOUT_MS = 10_000;
 
+/**
+ * How long one attempt waits for the store's status and headers before it is
+ * cancelled and retried, within `STORE_HEADERS_TIMEOUT_MS`.
+ */
+export const STORE_ATTEMPT_TIMEOUT_MS = 4_000;
+
 /** How many times a read the store failed transiently is asked again, after the first attempt. */
 export const STORE_READ_RETRIES = 2;
 // The first retry waits 100 to 200 ms, the second 200 to 400 ms.
@@ -39,10 +44,17 @@ type GetOptions = Parameters<Getter>[1];
 export type ArchiveDeps = {
   get: Getter;
   headersTimeoutMs?: number;
+  attemptTimeoutMs?: number;
   /** Test seam: the wait between attempts, which must end early when `signal` aborts. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** Test seam: a number in [0, 1) that spreads the wait, `Math.random` by default. */
   jitter?: () => number;
+  objectIndex?: {
+    /** The keys a version's archive holds, relative to its prefix; null when unknown. */
+    keys: (deployment: string) => Promise<ReadonlySet<string> | null>;
+    /** The router's normalized base path, which archive keys carry ahead of the version segment. */
+    basePath: string;
+  };
 };
 
 // The statuses the store answers for a key it cannot take; still failures, since a broken token gets a 400 too.
@@ -52,10 +64,14 @@ const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
 // `@vercel/blob`'s MAXIMUM_PATHNAME_LENGTH, which it does not export: no stored key is longer.
 const MAX_KEY_LENGTH = 950;
 
-/** A store read the router gave up on after `STORE_HEADERS_TIMEOUT_MS`. */
+/** A store read, or one attempt at it, that the router gave up waiting on. */
 export class StoreTimeoutError extends Error {
-  constructor(timeoutMs: number) {
-    super(`the store did not answer within ${timeoutMs} ms`);
+  constructor(timeoutMs: number, attempts = 1) {
+    super(
+      attempts > 1
+        ? `the store did not answer within ${timeoutMs} ms on any of ${attempts} attempts`
+        : `the store did not answer within ${timeoutMs} ms`,
+    );
     this.name = "StoreTimeoutError";
   }
 }
@@ -98,10 +114,42 @@ function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
+ * `read`, given a signal that also aborts after `timeoutMs`, and rejected with
+ * a `StoreTimeoutError` then even if it ignores that signal, or rejects with
+ * its own abort error before the timer's rejection settles the race. The timer
+ * stops once `read` settles, so a body still streaming is never cut off.
+ */
+async function withStoreTimeout<T>(
+  timeoutMs: number,
+  signal: AbortSignal,
+  read: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const timeout = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new StoreTimeoutError(timeoutMs);
+      timeout.abort(error);
+      reject(error);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([read(AbortSignal.any([signal, timeout.signal])), timedOut]);
+  } catch (error) {
+    if (timeout.signal.aborted) throw timeout.signal.reason;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * `get`, asked again up to `STORE_READ_RETRIES` times when the store fails
- * with a transient status (see `isTransientStoreFailure`). A miss, any other
- * error, and a read whose signal has aborted are never retried, and the last
- * error is rethrown as is, so the caller logs the store's own message.
+ * with a transient status (see `isTransientStoreFailure`) or an attempt has
+ * not answered within `STORE_ATTEMPT_TIMEOUT_MS`. A miss, any other error,
+ * and a read whose signal has aborted are never retried, and the last error
+ * is rethrown as is, so the caller logs the store's own message. When every
+ * attempt timed out, the rethrown timeout names the attempt count.
  */
 async function getWithRetries(
   key: string,
@@ -111,15 +159,29 @@ async function getWithRetries(
 ): ReturnType<Getter> {
   const sleep = deps.sleep ?? sleepUnlessAborted;
   const jitter = deps.jitter ?? Math.random;
+  const attemptTimeoutMs = deps.attemptTimeoutMs ?? STORE_ATTEMPT_TIMEOUT_MS;
+  let everyAttemptTimedOut = true;
   for (let attempt = 1; ; attempt++) {
     try {
-      return await deps.get(key, { ...options, abortSignal: signal });
+      return await withStoreTimeout(attemptTimeoutMs, signal, (attemptSignal) =>
+        deps.get(key, { ...options, abortSignal: attemptSignal }),
+      );
     } catch (error) {
-      if (attempt > STORE_READ_RETRIES || signal.aborted || !isTransientStoreFailure(error)) {
+      const timedOut = error instanceof StoreTimeoutError;
+      everyAttemptTimedOut &&= timedOut;
+      if (attempt > STORE_READ_RETRIES && everyAttemptTimedOut && !signal.aborted) {
+        throw new StoreTimeoutError(attemptTimeoutMs, attempt);
+      }
+      if (
+        attempt > STORE_READ_RETRIES ||
+        signal.aborted ||
+        !(timedOut || isTransientStoreFailure(error))
+      ) {
         throw error;
       }
+      const status = timedOut ? "timeout" : storeStatusOf(error);
       console.warn(
-        `docs-router: archive read retry (status ${storeStatusOf(error)}, attempt ${attempt} of ${STORE_READ_RETRIES + 1}, key ${key})`,
+        `docs-router: archive read retry (status ${status}, attempt ${attempt} of ${STORE_READ_RETRIES + 1}, key ${key})`,
       );
       await sleep(storeRetryDelayMs(attempt, jitter), signal);
       if (signal.aborted) throw signal.reason;
@@ -131,9 +193,7 @@ async function getWithRetries(
  * `get` with its retries, cancelled when the client disconnects (for the
  * whole read, body included) or when the store has not answered within the
  * headers timeout. The timeout spans every attempt and the waits between
- * them, so a retry never holds a request longer than one read could. The race
- * means a getter that ignores its signal still cannot hold the request open
- * past the timeout.
+ * them, so a retry never holds a request longer than one read could.
  */
 async function readObject(
   key: string,
@@ -141,24 +201,11 @@ async function readObject(
   request: Request,
   deps: ArchiveDeps,
 ): ReturnType<Getter> {
-  const timeoutMs = deps.headersTimeoutMs ?? STORE_HEADERS_TIMEOUT_MS;
-  const headersTimeout = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const error = new StoreTimeoutError(timeoutMs);
-      headersTimeout.abort(error);
-      reject(error);
-    }, timeoutMs);
-  });
-  try {
-    return await Promise.race([
-      getWithRetries(key, options, AbortSignal.any([request.signal, headersTimeout.signal]), deps),
-      timedOut,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return withStoreTimeout(
+    deps.headersTimeoutMs ?? STORE_HEADERS_TIMEOUT_MS,
+    request.signal,
+    (signal) => getWithRetries(key, options, signal, deps),
+  );
 }
 
 /**
@@ -237,6 +284,16 @@ function isFingerprintedAsset(key: string, prefix: string): boolean {
   const segments = rest.split("/");
   const nextIndex = segments.indexOf("_next");
   return nextIndex !== -1 && nextIndex <= 2 && segments[nextIndex + 1] === "static";
+}
+
+/** Whether a key under the prefix is the build's own `_next/static/` asset: under the base path, optionally after the version segment. */
+function isOwnBuildAsset(storedKey: string, basePath: string): boolean {
+  const base = basePath.split("/").filter(Boolean);
+  const segments = storedKey.split("/");
+  if (base.some((segment, i) => segments[i] !== segment)) return false;
+  const rest = segments.slice(base.length);
+  const nextIndex = rest[0] === "_next" ? 0 : isVersionShapedSegment(rest[0] ?? "") ? 1 : -1;
+  return nextIndex !== -1 && rest[nextIndex] === "_next" && rest[nextIndex + 1] === "static";
 }
 
 /**
@@ -329,34 +386,44 @@ export async function serveNotFoundPage(
   return new Response(result.stream, { status: 404, headers });
 }
 
-/** What the store holds at a version's `_redirects.json`. */
-export type VersionRedirectsRead =
+/** What the store holds at one of a version's own bookkeeping objects. */
+export type ArchiveTextRead =
   | { kind: "absent" }
+  | { kind: "not-modified" }
   | { kind: "too-large"; reportedSize: number }
-  | { kind: "text"; text: string };
+  | { kind: "text"; text: string; etag: string };
 
 /**
- * The version's own redirects object, `_redirects.json` beside `_publish.json`
- * under the deployment's archive prefix. An object over the size cap is
- * reported as `too-large` without its body being read: the store's reported
- * size is checked first, and the read itself stops at the cap in case the
- * size is missing or wrong. A store failure throws.
+ * One of the publisher's objects at the root of the deployment's archive
+ * prefix (`_redirects.json`, `_objects.json`), as text. An object over
+ * `maxBytes` is reported as `too-large` without its body being read: the
+ * store's reported size is checked first, and the read itself stops at the
+ * cap in case the size is missing or wrong. With `ifNoneMatch`, an unchanged
+ * object is `not-modified` and its body is not sent. A store failure throws.
  */
-export async function readVersionRedirectsText(
+export async function readArchiveText(
   deployment: string,
+  name: string,
+  maxBytes: number,
   request: Request,
   deps: ArchiveDeps,
-): Promise<VersionRedirectsRead> {
+  ifNoneMatch?: string,
+): Promise<ArchiveTextRead> {
   const prefix = prefixFor({ deployment, path: "/", versionId: "" });
-  const key = prefix ? `${prefix}/${VERSION_REDIRECTS_KEY}` : VERSION_REDIRECTS_KEY;
-  const result = await readObject(key, { access: "private" }, request, deps);
+  const key = prefix ? `${prefix}/${name}` : name;
+  const result = await readObject(
+    key,
+    { access: "private", ...(ifNoneMatch ? { ifNoneMatch } : {}) },
+    request,
+    deps,
+  );
+  if (result?.statusCode === 304) return { kind: "not-modified" };
   if (!result?.stream) return { kind: "absent" };
   const { stream, blob } = result;
-  const text = await readBlobTextWithLimit(
-    { stream, size: blob.size },
-    MAX_VERSION_REDIRECTS_BYTES,
-  );
-  return text === null ? { kind: "too-large", reportedSize: blob.size } : { kind: "text", text };
+  const text = await readBlobTextWithLimit({ stream, size: blob.size }, maxBytes);
+  return text === null
+    ? { kind: "too-large", reportedSize: blob.size }
+    : { kind: "text", text, etag: blob.etag };
 }
 
 function hasControlCharacter(value: string): boolean {
@@ -398,12 +465,25 @@ export async function serveArchive(
   if (prefix !== "" && !mapped.key.startsWith(`${prefix}/`)) return null;
   // The publisher's and build's own bookkeeping objects sit at the prefix root.
   // Refused here rather than sent: the store would answer 400 or 414, which the handler treats as a failure.
-  const relativeKey = decodedKey(prefix === "" ? mapped.key : mapped.key.slice(prefix.length + 1));
+  const storedKey = prefix === "" ? mapped.key : mapped.key.slice(prefix.length + 1);
+  const relativeKey = decodedKey(storedKey);
   if (
     relativeKey === null ||
     (relativeKey.startsWith("_") && !relativeKey.includes("/")) ||
     hasControlCharacter(relativeKey) ||
     (prefix === "" ? 0 : prefix.length + 1) + relativeKey.length > MAX_KEY_LENGTH
+  ) {
+    return null;
+  }
+  // An in-place republish puts new fingerprinted assets before it rewrites the index, so those skip it.
+  const index = deps.objectIndex;
+  const listed = index ? await index.keys(target.deployment) : null;
+  if (
+    index &&
+    listed &&
+    !listed.has(relativeKey) &&
+    !listed.has(storedKey) &&
+    !isOwnBuildAsset(storedKey, index.basePath)
   ) {
     return null;
   }

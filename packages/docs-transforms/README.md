@@ -5,6 +5,7 @@ The pure logic behind the Coder docs sync: the part that turns the `docs/` corpu
 - `transform` holds the pure string transforms.
   A single fence- and blockquote-aware line scanner backs every prose pass, so link rewriting, comment stripping, and the `.mdx`-forward escapes all skip fenced and inline code.
   It also extracts frontmatter and the page title and rewrites inter-doc links and images.
+  `stripDoctoc` blanks a doctoc-generated table of contents line for line before the title is extracted, since the docs site renders its own; it keeps a heading that doctoc's `--title` put inside the block, unless the page repeats that heading after the block.
 - `routes` maps docs-relative Markdown paths plus the manifest into output routes, an ordering model, and per-directory `meta.json` page lists.
   It surfaces slug collisions and unbacked manifest routes for the caller to fail on rather than silently dropping or misordering a page.
 - `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, and conditional-content gates.

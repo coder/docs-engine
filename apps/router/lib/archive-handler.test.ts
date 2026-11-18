@@ -3,6 +3,7 @@ import { mock, test } from "node:test";
 import { DOCS_CONTENT_SECURITY_POLICY, docsContentSecurityPolicy } from "@coder/docs-config";
 import {
   type ManifestReader,
+  couldBeArchiveObject,
   createManifestReader,
   lineKey,
   parseManifestItems,
@@ -10,6 +11,7 @@ import {
 } from "@coder/docs-manifest";
 import { createArchiveHandler } from "./archive-handler.js";
 import type { ArchiveDeps, Getter } from "./archive.js";
+import type { ObjectIndex } from "./object-index.js";
 import { notFoundResponse } from "./pages.js";
 import {
   type StoreFailureEvent,
@@ -56,6 +58,8 @@ const manifest = parseManifestItems(items);
 const reader: ManifestReader = { read: async () => ({ manifest, fetchedAt: Date.now() }) };
 
 type Stored = { body: string; contentType: string; etag: string };
+
+const noObjectIndex: ObjectIndex = async () => null;
 
 function fakeGet(store: Record<string, Stored>) {
   const calls: string[] = [];
@@ -120,9 +124,11 @@ function handlerWith(
     reader?: ManifestReader;
     basePath?: string;
     headersTimeoutMs?: number;
+    attemptTimeoutMs?: number;
     now?: () => number;
     sleep?: ArchiveDeps["sleep"];
     reportStoreFailure?: StoreFailureReporter;
+    objectIndex?: ObjectIndex;
   } = {},
 ) {
   const handler = createArchiveHandler({
@@ -130,9 +136,12 @@ function handlerWith(
     get: () => getter.get,
     basePath: overrides.basePath,
     headersTimeoutMs: overrides.headersTimeoutMs,
+    attemptTimeoutMs: overrides.attemptTimeoutMs,
     now: overrides.now,
     reportStoreFailure: overrides.reportStoreFailure,
     sleep: "sleep" in overrides ? overrides.sleep : async () => {},
+    // These fixtures predate the index, so the store answers every read as it did then.
+    objectIndex: "objectIndex" in overrides ? overrides.objectIndex : noObjectIndex,
   });
   return { handler, calls: getter.calls };
 }
@@ -493,6 +502,7 @@ test("under a base path, /releases.json goes to the releases handler, not the ar
       served++;
       return Response.json({ schemaVersion: 1 });
     },
+    objectIndex: noObjectIndex,
   });
   const plain = await handler(new Request("https://docs.example/beta-docs/releases.json"));
   assert.equal(plain.status, 200);
@@ -784,6 +794,122 @@ test("retries never stretch a read past the headers timeout", async () => {
   }
 });
 
+/** The fixture store, never answering the first `hangs` reads; `honoursSignal` makes a hung read reject when its signal aborts. */
+function hangingGet(hangs: number, honoursSignal: boolean) {
+  const inner: Getter = fakeGet(store).get;
+  const calls: string[] = [];
+  const signals: AbortSignal[] = [];
+  const get: Getter = async (pathname, options) => {
+    calls.push(pathname);
+    signals.push(options.abortSignal as AbortSignal);
+    if (calls.length > hangs) return inner(pathname, options);
+    return new Promise((_, reject) => {
+      if (honoursSignal) {
+        options.abortSignal?.addEventListener("abort", () => reject(options.abortSignal?.reason));
+      }
+    });
+  };
+  return { get, calls, signals };
+}
+
+test("an attempt whose getter rejects with its own abort error first still counts as a timeout", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const inner: Getter = fakeGet(store).get;
+    const calls: string[] = [];
+    // Not async, so the abort rejection reaches the race before the timer's own.
+    const get: Getter = (pathname, options) => {
+      calls.push(pathname);
+      if (calls.length > 1) return inner(pathname, options);
+      return new Promise((_, reject) => {
+        options.abortSignal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        );
+      });
+    };
+    const { handler } = handlerWith(
+      { get, calls },
+      { headersTimeoutMs: 1_000, attemptTimeoutMs: 20 },
+    );
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls, [ADMIN_KEY, ADMIN_KEY]);
+    assert.deepEqual(linesOf(warn), [
+      `docs-router: archive read retry (status timeout, attempt 1 of 3, key ${ADMIN_KEY})`,
+    ]);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+for (const honoursSignal of [true, false]) {
+  test(`an attempt the store does not answer in time is cancelled and retried (getter ${honoursSignal ? "honours" : "ignores"} its signal)`, async () => {
+    const error = mock.method(console, "error", () => {});
+    const warn = mock.method(console, "warn", () => {});
+    try {
+      const getter = hangingGet(1, honoursSignal);
+      const { handler } = handlerWith(getter, { headersTimeoutMs: 1_000, attemptTimeoutMs: 20 });
+      const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), page.body);
+      assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY]);
+      assert.equal(getter.signals[0]?.aborted, true, "the hung attempt is cancelled");
+      assert.equal(getter.signals[1]?.aborted, false);
+      assert.deepEqual(linesOf(warn), [
+        `docs-router: archive read retry (status timeout, attempt 1 of 3, key ${ADMIN_KEY})`,
+      ]);
+      assert.equal(error.mock.callCount(), 0);
+    } finally {
+      error.mock.restore();
+      warn.mock.restore();
+    }
+  });
+}
+
+test("a read whose every attempt times out gets the 503 once the retries run out", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const getter = hangingGet(3, true);
+    const { handler } = handlerWith(getter, { headersTimeoutMs: 1_000, attemptTimeoutMs: 10 });
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY, ADMIN_KEY]);
+    assert.equal(warn.mock.callCount(), 2);
+    assert.deepEqual(
+      linesOf(error).map((line) =>
+        line.includes("the store did not answer within 10 ms on any of 3 attempts"),
+      ),
+      [true],
+    );
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
+test("the headers timeout still bounds attempts that each time out", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const getter = hangingGet(3, true);
+    const { handler } = handlerWith(getter, { headersTimeoutMs: 50, attemptTimeoutMs: 40 });
+    const response = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(response.status, 503);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.deepEqual(getter.calls, [ADMIN_KEY, ADMIN_KEY], "no attempt starts after the timeout");
+    assert.deepEqual(
+      linesOf(error).map((line) => line.includes("the store did not answer within 50 ms")),
+      [true],
+    );
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
+});
+
 test("a store refusal of a version's redirects object is logged and the miss is never cached", async () => {
   const error = mock.method(console, "error", () => {});
   try {
@@ -852,7 +978,7 @@ test("the headers timeout never cuts off a body that is still streaming", async 
     }) as never,
     calls: [],
   };
-  const { handler } = handlerWith(slowBody, { headersTimeoutMs: 20 });
+  const { handler } = handlerWith(slowBody, { headersTimeoutMs: 20, attemptTimeoutMs: 10 });
   const response = await handler(new Request("https://docs.example/@2.36/admin/"));
   assert.equal(response.status, 200);
   push?.("<html>");
@@ -1253,4 +1379,228 @@ test("a store that never answers is reported with the timeout status", async () 
   assert.equal(response.status, 503);
   assert.equal(captured[0]?.tags["store.status"], "timeout");
   assert.equal(captured[0]?.tags["failure.kind"], "archive-read");
+});
+
+const json = (body: string): Stored => ({ body, contentType: "application/json", etag: '"i"' });
+
+/** An `_objects.json` that records every fixture object under `prefix`, as the publisher writes it. */
+function objectIndexOf(prefix: string, objects: Record<string, Stored>): Stored {
+  const files = Object.keys(objects)
+    .filter((key) => key.startsWith(`${prefix}/`))
+    .map((key) => [key.slice(prefix.length + 1), { sha256: "0".repeat(64), bytes: 1 }]);
+  return json(JSON.stringify({ version: 1, files: Object.fromEntries(files) }));
+}
+
+const indexedStore: Record<string, Stored> = {
+  ...store,
+  [`${PREFIX}/_objects.json`]: objectIndexOf(PREFIX, store),
+  [`${MAINLINE_PREFIX}/_objects.json`]: objectIndexOf(MAINLINE_PREFIX, store),
+};
+
+/** Whether a store read was for a page or file a request named, not a version's own bookkeeping. */
+const isObjectRead = (key: string) =>
+  !/\/(_objects\.json|_redirects\.json|_not-found\/index\.html)$/.test(key);
+
+// Paths from a scanner burst that reached the store, one per kind seen.
+const burst = [
+  "/settings/billing",
+  "/webhooks",
+  "/login",
+  "/swagger",
+  "/api-keys",
+  "/billing",
+  "/pricing",
+  "/docs/admin/templates/",
+  "/config.json",
+  "/swagger.json",
+  "/api/v1/config.json",
+  "/main.js",
+  "/static/js/main.js",
+  "/env.js",
+  "/security.txt",
+  "/humans.txt",
+  "/sitemap.xml",
+  "/@2.36/login",
+  "/@2.36/config.json",
+  "/@2.36/static/js/app.js",
+];
+
+test("with an index, a path it does not list never reaches the store and gets the not-found page", async () => {
+  const { handler, calls } = handlerWith(fakeGet(indexedStore), { objectIndex: undefined });
+  for (const path of burst) {
+    assert.ok(couldBeArchiveObject(path), `${path} passes the extension filter`);
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get("cache-control"), SHORT_LIVED, path);
+    const expected = path.startsWith("/@2.36/") ? "2.36" : "mainline";
+    assert.equal(await response.text(), `<html>${expected} not found</html>`, path);
+  }
+  assert.deepEqual(calls.filter(isObjectRead), []);
+  assert.deepEqual(
+    calls.filter((key) => key.endsWith("/_objects.json")),
+    [`${MAINLINE_PREFIX}/_objects.json`, `${PREFIX}/_objects.json`],
+  );
+});
+
+test("with an index, the paths it lists are served exactly as without one", async () => {
+  for (const [path, body] of [
+    ["/@2.36/admin/", page.body],
+    ["/@2.36/admin", page.body],
+    ["/@2.36/images/logo.svg", "<svg/>"],
+    ["/@2.36/_next/static/chunks/a.js", "export {};"],
+    ["/", "<html>home</html>"],
+  ] as const) {
+    const indexed = await handlerWith(fakeGet(indexedStore), { objectIndex: undefined }).handler(
+      new Request(`https://docs.example${path}`),
+    );
+    const plain = await handlerWith(fakeGet(store)).handler(
+      new Request(`https://docs.example${path}`),
+    );
+    assert.equal(indexed.status, 200, path);
+    assert.deepEqual([...indexed.headers], [...plain.headers], path);
+    assert.equal(await indexed.text(), body, path);
+  }
+});
+
+test("with an index, a conditional read of a listed page still answers 304", async () => {
+  const { handler } = handlerWith(fakeGet(indexedStore), { objectIndex: undefined });
+  const response = await handler(
+    new Request("https://docs.example/@2.36/admin/", { headers: { "if-none-match": page.etag } }),
+  );
+  assert.equal(response.status, 304);
+});
+
+test("a version's own fingerprinted assets are read even when its index does not list them yet", async () => {
+  const republished = {
+    ...indexedStore,
+    [`${PREFIX}/@2.36/_next/static/chunks/new.js`]: {
+      body: "export const fresh = 1;",
+      contentType: "text/javascript; charset=utf-8",
+      etag: '"j2"',
+    },
+  };
+  const { handler } = handlerWith(fakeGet(republished), { objectIndex: undefined });
+  const response = await handler(
+    new Request("https://docs.example/@2.36/_next/static/chunks/new.js"),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "export const fresh = 1;");
+});
+
+test("a _next/static path anywhere but the prefix root or after the version segment is checked against the index", async () => {
+  const republished = {
+    ...indexedStore,
+    [`${MAINLINE_PREFIX}/_next/static/chunks/new.js`]: {
+      body: "export const fresh = 1;",
+      contentType: "text/javascript; charset=utf-8",
+      etag: '"j3"',
+    },
+  };
+  const { handler, calls } = handlerWith(fakeGet(republished), { objectIndex: undefined });
+  for (const path of [
+    "/a/_next/static/x.js",
+    "/a/b/_next/static/x.js",
+    "/@2.36/a/_next/static/x.js",
+  ]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+  }
+  assert.deepEqual(calls.filter(isObjectRead), []);
+  const root = await handler(new Request("https://docs.example/_next/static/chunks/new.js"));
+  assert.equal(root.status, 200);
+  assert.equal(await root.text(), "export const fresh = 1;");
+});
+
+test("under a base path, a version's own fingerprinted assets still skip the index and others are checked", async () => {
+  const chunk = { body: "export const fresh = 1;", contentType: "text/javascript; charset=utf-8" };
+  const republished = {
+    ...indexedStore,
+    [`${MAINLINE_PREFIX}/docs/_next/static/chunks/new.js`]: { ...chunk, etag: '"j4"' },
+    [`${PREFIX}/docs/@2.36/_next/static/chunks/new.js`]: { ...chunk, etag: '"j5"' },
+  };
+  const { handler, calls } = handlerWith(fakeGet(republished), {
+    basePath: "/docs",
+    objectIndex: undefined,
+  });
+  for (const path of [
+    "/docs/_next/static/chunks/new.js",
+    "/docs/v2.36/_next/static/chunks/new.js",
+  ]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), "export const fresh = 1;", path);
+  }
+  const before = calls.filter(isObjectRead).length;
+  for (const path of ["/docs/a/_next/static/x.js", "/docs/a/b/_next/static/x.js"]) {
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 404, path);
+  }
+  assert.equal(calls.filter(isObjectRead).length, before);
+});
+
+test("without an index, every miss is read from the store as before, and the index is asked for once", async () => {
+  const { handler, calls } = handlerWith(fakeGet(store), { objectIndex: undefined });
+  for (let i = 0; i < 3; i++) {
+    const response = await handler(new Request("https://docs.example/@2.36/login"));
+    assert.equal(response.status, 404);
+    assert.equal(await response.text(), "<html>2.36 not found</html>");
+  }
+  assert.deepEqual(calls.filter(isObjectRead), Array(3).fill(`${PREFIX}/@2.36/login/index.html`));
+  assert.deepEqual(
+    calls.filter((key) => key.endsWith("/_objects.json")),
+    [`${PREFIX}/_objects.json`],
+  );
+  const served = await handler(new Request("https://docs.example/@2.36/admin/"));
+  assert.equal(served.status, 200);
+});
+
+test("an invalid, wrong-version or oversized index falls back to reading the store", async () => {
+  const error = mock.method(console, "error", () => {});
+  try {
+    for (const bad of [
+      json("{"),
+      json(JSON.stringify({ version: 2, files: {} })),
+      json(JSON.stringify({ version: 1, files: ["@2.36/admin/index.html"] })),
+      json("x".repeat(16 * 1024 * 1024 + 1)),
+    ]) {
+      const { handler, calls } = handlerWith(
+        fakeGet({ ...store, [`${PREFIX}/_objects.json`]: bad }),
+        { objectIndex: undefined },
+      );
+      const served = await handler(new Request("https://docs.example/@2.36/admin/"));
+      assert.equal(served.status, 200);
+      const missed = await handler(new Request("https://docs.example/@2.36/login"));
+      assert.equal(missed.status, 404);
+      assert.deepEqual(calls.filter(isObjectRead), [ADMIN_KEY, `${PREFIX}/@2.36/login/index.html`]);
+    }
+  } finally {
+    error.mock.restore();
+  }
+});
+
+test("a store failure reading the index serves the page from the store, never a 503", async () => {
+  const error = mock.method(console, "error", () => {});
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const inner: Getter = fakeGet(indexedStore).get;
+    const calls: string[] = [];
+    const get: Getter = async (pathname, options) => {
+      calls.push(pathname);
+      if (pathname.endsWith("/_objects.json")) {
+        throw new Error("Vercel Blob: Failed to fetch blob: 500 Internal Server Error");
+      }
+      return inner(pathname, options);
+    };
+    const { handler } = handlerWith({ get, calls }, { objectIndex: undefined });
+    const served = await handler(new Request("https://docs.example/@2.36/admin/"));
+    assert.equal(served.status, 200);
+    assert.equal(await served.text(), page.body);
+    const missed = await handler(new Request("https://docs.example/@2.36/login"));
+    assert.equal(missed.status, 404);
+    assert.equal(await missed.text(), "<html>2.36 not found</html>");
+    assert.deepEqual(calls.filter(isObjectRead), [ADMIN_KEY, `${PREFIX}/@2.36/login/index.html`]);
+  } finally {
+    error.mock.restore();
+    warn.mock.restore();
+  }
 });
