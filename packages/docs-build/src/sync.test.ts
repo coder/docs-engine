@@ -1725,7 +1725,7 @@ async function syncedSidebar(): Promise<unknown[]> {
         ? node.url
         : node.type === "separator"
           ? { separator: node.name }
-          : node.type;
+          : null;
   return tree.children.map(shape);
 }
 
@@ -1774,7 +1774,7 @@ test("nestFromManifest lists a grouping node's children in its place under its t
   grouped.manifest.routes = [
     { title: "Home", path: "./README.md" },
     { title: "Setup", children: [{ title: "npm", path: "./npm.md" }] },
-    { children: [{ title: "Helm", path: "./helm.md" }] },
+    { title: "", children: [{ title: "Helm", path: "./helm.md" }] },
   ];
   await syncDocSource(grouped, {
     contentDir,

@@ -41,7 +41,11 @@ const listFiles = async (dir) =>
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join("/"));
 
 async function buildSingle(env) {
-  const published = { ...env, DOCS_PUBLISH: "1" };
+  const published = {
+    ...env,
+    DOCS_PUBLISH: "1",
+    CODE_SERVER_DOCS_ROOT: path.join(appDir, "fixtures", "code-server-docs"),
+  };
   run(["turbo", "run", "build", "--filter=@coder/docs-site"], published, repoRoot);
   run(["--filter", "@coder/docs-site", "archive:layout"], published, repoRoot);
   return path.join(appDir, ".archive");
@@ -447,6 +451,11 @@ async function datedFixture() {
     ]),
   );
   for (const [loc, lastmod] of Object.entries(lastmods)) {
+    // code-server's fixture is dated from this repository's history, not the scratch corpus.
+    if (loc.startsWith(`${SITE_URL}/code-server/`)) {
+      assert.ok(lastmod === undefined || !Number.isNaN(Date.parse(lastmod)), `${loc} lastmod`);
+      continue;
+    }
     const expected = loc === `${SITE_URL}/admin/users/` ? USERS_EDIT : FIRST_COMMIT;
     assert.equal(lastmod, expected, `${loc} lastmod`);
   }
