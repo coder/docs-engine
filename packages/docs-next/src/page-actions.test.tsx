@@ -37,7 +37,9 @@ test("the row renders Copy Markdown and the Open dropdown trigger", () => {
   assert.deepEqual(buttonLabels(root), ["Copy Markdown", "Open"]);
 });
 
-test("Copy Markdown copies the page's markdown twin", async (t) => {
+test("Copy Markdown fetches the markdown twin under the base path exactly once", async (t) => {
+  // test/bundler-env.mjs gives fumadocs the bundle's BASE_URL, which its own
+  // copy button prefixed onto this already-prefixed URL.
   const fetched: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string) => {
     fetched.push(input);
