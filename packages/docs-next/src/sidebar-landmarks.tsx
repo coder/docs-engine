@@ -22,7 +22,7 @@ export function markSidebars(root: ParentNode): void {
   }
 }
 
-// fumadocs-ui 16.15 `layouts/docs/slots/sidebar.tsx` has no prop or slot for these, so they go on its DOM.
+// fumadocs-ui 16.17.9 `layouts/docs/slots/sidebar.tsx` has no prop or slot for these, so they go on its DOM.
 export function SidebarLandmarks(): null {
   useEffect(() => {
     markSidebars(document);

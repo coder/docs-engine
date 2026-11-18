@@ -36,7 +36,15 @@
 import type { StaticDocsRenderContext } from "@coder/docs-config";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { divDelta, splitAtClosingDiv } from "./html-delimiters.js";
-import { isHtml, type MdastNode } from "./mdast.js";
+import { twinHref } from "../processed-markdown.js";
+import { isHtml, type MdastNode, positionedNodes, stripPositions } from "./mdast.js";
+import { withBasePath } from "./remark-twin-base-path.js";
+import {
+  type ReplaceSource,
+  type SourceFile,
+  type SourceNode,
+  ownReplaceSource,
+} from "./source-edit.js";
 
 /**
  * A gate opener: one marker attribute on a `div`, double-quoted token value,
@@ -114,6 +122,10 @@ export interface ConditionalContentOptions {
    * for a surface served at the site root; `"/v2.29"` for an archived version.
    */
   linkPrefix?: string;
+  /** The `replaceSource` the page's Markdown twin is edited through; refer to `ownReplaceSource`. */
+  replaceSource?: ReplaceSource;
+  /** The base path the twin's links carry; empty (the default) for none. */
+  basePath?: string;
 }
 
 // What the sync wrote into the page's frontmatter for this plugin: fumadocs
@@ -137,9 +149,13 @@ interface CompileCtx {
   frontmatter: PageFrontmatter;
   context: StaticDocsRenderContext | undefined;
   linkPrefix: string;
+  /** The page's file, whose Markdown twin the gate's source is rewritten in. */
+  file: SourceFile | undefined;
+  replaceSource: ReplaceSource;
+  basePath: string;
 }
 
-function calloutChildren(ctx: CompileCtx): MdastNode[] {
+function calloutSource(ctx: CompileCtx): string {
   const custom =
     typeof ctx.frontmatter.premium_callout === "string"
       ? ctx.frontmatter.premium_callout.trim()
@@ -148,8 +164,22 @@ function calloutChildren(ctx: CompileCtx): MdastNode[] {
   // own, injected here after the sync has prefixed every corpus link. A page's
   // `premium_callout` is author Markdown the sync passes through verbatim, so
   // rewriting links inside it belongs to the sync's link pass, not here.
-  const source = custom !== "" ? custom : defaultPremiumCallout(ctx.linkPrefix);
-  return (fromMarkdown(source) as unknown as MdastNode).children ?? [];
+  return custom !== "" ? custom : defaultPremiumCallout(ctx.linkPrefix);
+}
+
+// The callout as the twin carries it, with its links under the base path.
+function twinCallout(ctx: CompileCtx): string {
+  const source = calloutSource(ctx);
+  return ctx.basePath === ""
+    ? source
+    : withBasePath(source, fromMarkdown(source) as unknown as MdastNode, ctx.basePath);
+}
+
+function calloutChildren(ctx: CompileCtx): MdastNode[] {
+  const children = (fromMarkdown(calloutSource(ctx)) as unknown as MdastNode).children ?? [];
+  // Offsets into `source`, not the page, so they would misplace search records.
+  for (const child of children) stripPositions(child);
+  return children;
 }
 
 function displayNameOf(frontmatter: PageFrontmatter, flag: string): string {
@@ -199,8 +229,16 @@ function varNode(name: string): MdastNode {
 export type GateTermination = "closed" | "unclosed" | "swallows";
 
 type GateClose =
-  | { kind: "closed"; between: MdastNode[]; endIndex: number; after: string }
-  | { kind: "swallows"; between: MdastNode[] }
+  | {
+      kind: "closed";
+      between: MdastNode[];
+      endIndex: number;
+      after: string;
+      /** What the opener node holds past the marker, and what the closer node holds before its `</div>`. */
+      openText: string;
+      closeText: string;
+    }
+  | { kind: "swallows"; between: MdastNode[]; openText: string }
   | { kind: "unclosed" };
 
 // Find where the gate opened at `openIndex` ends: the single source of truth
@@ -241,7 +279,14 @@ function findGateClose(children: MdastNode[], openIndex: number): GateClose | nu
     // entirely within this node. Resolving it here keeps the search below from
     // binding to a later, unrelated `</div>` and swallowing the content between.
     if (openSplit.before.trim()) between.push({ type: "html", value: openSplit.before });
-    return { kind: "closed", between, endIndex: openIndex, after: openSplit.after };
+    return {
+      kind: "closed",
+      between,
+      endIndex: openIndex,
+      after: openSplit.after,
+      openText: openSplit.before,
+      closeText: "",
+    };
   }
 
   if (openResidual.trim()) between.push({ type: "html", value: openResidual });
@@ -271,12 +316,19 @@ function findGateClose(children: MdastNode[], openIndex: number): GateClose | nu
     // every remaining sibling instead.
     if (Number.isFinite(depth)) return { kind: "unclosed" };
     between.push(...children.slice(openIndex + 1));
-    return { kind: "swallows", between };
+    return { kind: "swallows", between, openText: openResidual };
   }
   const closeSplit = splitAtClosingDiv(closeNode.value, depthBeforeClose);
   between.push(...children.slice(openIndex + 1, closeIndex));
   if (closeSplit.before.trim()) between.push({ type: "html", value: closeSplit.before });
-  return { kind: "closed", between, endIndex: closeIndex, after: closeSplit.after };
+  return {
+    kind: "closed",
+    between,
+    endIndex: closeIndex,
+    after: closeSplit.after,
+    openText: openResidual,
+    closeText: closeSplit.before,
+  };
 }
 
 /**
@@ -290,12 +342,28 @@ export function gateTermination(children: MdastNode[], openIndex: number): GateT
   return findGateClose(children, openIndex)?.kind ?? null;
 }
 
-// The nodes that replace one gate block, given how the page is compiled.
+// The nodes and twin tags that replace one gate block, given how the page is compiled.
 // Both links the engine injects here — the feature-stages link on an
 // experimental block and the licensing link in the default premium callout —
 // carry `ctx.linkPrefix`, so a reader of an archived version stays in that
 // version instead of being sent to the mainline page.
-function annotate(kind: string, value: string, body: MdastNode[], ctx: CompileCtx): MdastNode[] {
+interface Annotation {
+  wrap: (body: MdastNode[]) => MdastNode[];
+  /** The tags around the block in the page's Markdown twin. */
+  open: string;
+  close: string;
+}
+
+function escapeAttribute(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+}
+
+function tagText(name: string, attributes: [string, string][] = []): string {
+  const attrs = attributes.map(([n, v]) => ` ${n}="${escapeAttribute(v)}"`).join("");
+  return `<${name}${attrs}>`;
+}
+
+function annotation(kind: string, value: string, ctx: CompileCtx): Annotation {
   if (kind.toLowerCase() === "feature") {
     const displayName = displayNameOf(ctx.frontmatter, value);
     const attributes: [string, string][] = [
@@ -303,18 +371,48 @@ function annotate(kind: string, value: string, body: MdastNode[], ctx: CompileCt
       ["displayName", displayName],
       ["href", `${ctx.linkPrefix}${FEATURE_STAGES_PATH}`],
     ];
+    const twinAttributes = attributes.map(([n, v]) =>
+      n === "href" ? [n, twinHref(ctx.basePath, v)] : [n, v],
+    ) as [string, string][];
     // A static context always has `features: "all"` (the type admits nothing
     // else), so a static compile never deletes an experimental block: it
     // renders labelled and the reader decides. Only the runtime component,
     // asking a live deployment, ever hides one.
-    if (!ctx.context) return [element("Experimental", attributes, body)];
-    return [element("ExperimentalNote", attributes, body)];
+    const name = ctx.context ? "ExperimentalNote" : "Experimental";
+    return {
+      wrap: (body) => [element(name, attributes, body)],
+      open: `${tagText(name, twinAttributes)}\n`,
+      close: `\n</${name}>`,
+    };
   }
-  const callout = element("PremiumCallout", [], calloutChildren(ctx));
-  if (!ctx.context) return [element("Premium", [], [callout, ...body])];
-  return ctx.context.license === "premium"
-    ? body
-    : [element("PremiumNote", [], [callout, ...body])];
+  const callout = () => element("PremiumCallout", [], calloutChildren(ctx));
+  const calloutText = `<PremiumCallout>\n${twinCallout(ctx)}\n</PremiumCallout>\n\n`;
+  if (!ctx.context) {
+    return {
+      wrap: (body) => [element("Premium", [], [callout(), ...body])],
+      open: `<Premium>\n${calloutText}`,
+      close: "\n</Premium>",
+    };
+  }
+  if (ctx.context.license === "premium") return { wrap: (body) => body, open: "", close: "" };
+  return {
+    wrap: (body) => [element("PremiumNote", [], [callout(), ...body])],
+    open: `<PremiumNote>\n${calloutText}`,
+    close: "\n</PremiumNote>",
+  };
+}
+
+// Twin and search records are sliced from the authored source, so the gate's
+// raw marker nodes are replaced there: by the tags the page compiles to in the
+// twin, and by the text around them in search, where tags are not content.
+function hideFromSearch(ctx: CompileCtx, node: MdastNode): void {
+  if (ctx.file) ctx.replaceSource(ctx.file, node as SourceNode, "", "search");
+}
+
+function rewriteSource(ctx: CompileCtx, node: MdastNode, twin: string, search: string): void {
+  if (!ctx.file || node.position?.start?.offset === undefined) return;
+  ctx.replaceSource(ctx.file, node as SourceNode, twin);
+  ctx.replaceSource(ctx.file, node as SourceNode, search, "search");
 }
 
 type Built = { nodes: MdastNode[]; endIndex: number; after: string };
@@ -336,9 +434,38 @@ function buildGate(children: MdastNode[], openIndex: number, ctx: CompileCtx): B
 
   const close = findGateClose(children, openIndex);
   if (!close || close.kind === "unclosed") return null;
-  const nodes = annotate(kind, value, transformList(close.between, ctx), ctx);
+  const tags = annotation(kind, value, ctx);
+  // A runtime `Experimental` block is hidden unless its flag is on, so a
+  // search record, a parent's included, must not carry its text.
+  const hidden = kind.toLowerCase() === "feature" && !ctx.context;
+  const nodes = tags.wrap(transformList(close.between, ctx));
+  // After transformList: only a node's last edit counts, so a nested gate's must not win.
+  if (hidden) {
+    for (const node of positionedNodes(close.between)) hideFromSearch(ctx, node);
+  }
+  const openSearch = hidden ? "" : close.openText;
   if (close.kind === "swallows") {
+    rewriteSource(ctx, openNode, tags.open + close.openText, openSearch);
     return { nodes, endIndex: children.length - 1, after: "" };
+  }
+  const closeNode = children[close.endIndex];
+  if (closeNode === openNode) {
+    rewriteSource(
+      ctx,
+      openNode,
+      tags.open + close.openText + tags.close + close.after,
+      openSearch + close.after,
+    );
+  } else {
+    rewriteSource(ctx, openNode, tags.open + close.openText, openSearch);
+    if (closeNode) {
+      rewriteSource(
+        ctx,
+        closeNode,
+        close.closeText + tags.close + close.after,
+        (hidden ? "" : close.closeText) + close.after,
+      );
+    }
   }
   return { nodes, endIndex: close.endIndex, after: close.after };
 }
@@ -411,6 +538,9 @@ export function remarkConditionalContent(options: ConditionalContentOptions = {}
       frontmatter: frontmatterOf(file),
       context: options.context,
       linkPrefix,
+      file: file as SourceFile | undefined,
+      replaceSource: options.replaceSource ?? ownReplaceSource,
+      basePath: options.basePath ?? "",
     };
     if (tree.children) tree.children = transformList(tree.children, ctx);
   };

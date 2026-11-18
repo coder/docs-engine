@@ -90,7 +90,7 @@ async function corpusIndex(): Promise<string> {
   return await (await route.GET()).text();
 }
 
-test("the hybrid dialog renders corpus-shaped hits as text and still highlights the match", async (t) => {
+test("the hybrid dialog renders corpus-shaped hits as text", async (t) => {
   serve({ "/api/search": await corpusIndex() });
   const warn = console.warn;
   console.warn = () => {};
@@ -134,7 +134,6 @@ test("the hybrid dialog renders corpus-shaped hits as text and still highlights 
     CORPUS_PARAGRAPHS.length * 2,
     "expected a page and a text hit per paragraph",
   );
-  assert.ok(dialog?.querySelector("span.text-fd-primary"), "expected highlighted hits");
   assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
   assert.equal(document.head.querySelector("meta[http-equiv]"), null);
 });

@@ -14,6 +14,7 @@ import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-id
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
+import { remarkExcludeExperimentalFromSearch } from "./mdx-plugins/remark-exclude-experimental-from-search.js";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
 import { remarkSafeHeadingIds } from "./mdx-plugins/remark-safe-heading-ids.js";
@@ -30,21 +31,21 @@ test("remarkPlugins prepends the Coder remark stack, then the caller's plugins",
     [remarkHeading, { customId: false }],
     callerPlugin,
   ]);
-  const [conditionalContent, releasesTable, ...rest] = out.slice(0, 7) as [
-    [unknown, unknown],
-    [unknown, unknown],
-    ...unknown[],
-  ];
+  const [conditionalContent, releasesTable, classicIds, githubCallouts, ...rest] = out.slice(
+    0,
+    8,
+  ) as [[unknown, unknown], [unknown, unknown], unknown, [unknown, unknown], ...unknown[]];
   assert.equal(conditionalContent[0], remarkConditionalContent);
   assert.equal(releasesTable[0], remarkReleasesTable);
+  assert.equal(classicIds, remarkClassicHeadingIds);
+  assert.equal(githubCallouts[0], remarkGithubCallouts);
   assert.deepEqual(rest, [
-    remarkClassicHeadingIds,
-    remarkGithubCallouts,
     remarkCoderTabs,
     remarkDetailsAccordion,
     remarkSteps,
+    remarkExcludeExperimentalFromSearch,
   ]);
-  assert.deepEqual(out.slice(7), [
+  assert.deepEqual(out.slice(8), [
     [remarkHeading, { customId: false }],
     remarkSafeHeadingIds,
     callerPlugin,
@@ -53,6 +54,29 @@ test("remarkPlugins prepends the Coder remark stack, then the caller's plugins",
 
 test("remarkPlugins refuses a default list that has no remarkHeading", () => {
   assert.throws(() => (coderMdxOptions.remarkPlugins as Resolve)([callerPlugin]), /remarkHeading/);
+});
+
+test("remarkPlugins refuses another fumadocs-core copy's defaults unless replaceSource is passed", () => {
+  // Same name, another identity: what a second fumadocs-core install hands fumadocs-mdx.
+  const foreignHeading = { remarkHeading() {} }.remarkHeading;
+  const resolve = (options: Parameters<typeof createCoderMdxOptions>[0]) =>
+    (createCoderMdxOptions(options).remarkPlugins as Resolve)([foreignHeading]);
+  assert.throws(() => resolve({}), /replaceSource/);
+  assert.throws(() => resolve({ renderContext: STATIC_DOCS_RENDER_CONTEXT }), /replaceSource/);
+  assert.doesNotThrow(() => resolve({ replaceSource: () => undefined }));
+  assert.doesNotThrow(() => (coderMdxOptions.remarkPlugins as Resolve)([remarkHeading]));
+});
+
+test("remarkPlugins refuses defaults without this package's own remarkHeading unless replaceSource is passed", () => {
+  // A renamed or minified copy: neither the name check nor identity matches.
+  const renamedHeading = { a() {} }.a;
+  const resolve = (defaults: unknown[]) => (coderMdxOptions.remarkPlugins as Resolve)(defaults);
+  assert.throws(() => resolve([renamedHeading]), /replaceSource/);
+  assert.throws(
+    () => resolve([[renamedHeading, { customId: false }], callerPlugin]),
+    /replaceSource/,
+  );
+  assert.doesNotThrow(() => resolve([[remarkHeading, { customId: false }], callerPlugin]));
 });
 
 test("headings take no author-chosen id", () => {

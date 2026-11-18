@@ -263,7 +263,7 @@ async function assertRoundTrip(out, { id, root }) {
   // deployment, not the origin root. Next applies its own basePath to the
   // links a PAGE renders; this markdown snapshot is taken in the remark phase
   // and never passes through that, so the collection hands the base path to
-  // `processedMarkdownOptions` instead. Without it every link here 404s.
+  // `createCoderMdxOptions` instead. Without it every link here 404s.
   const full = await readFile(path.join(out, "beta-docs/v0.1/llms-full.txt"), "utf8");
   for (const [label, body] of [
     ["the twin", twin],

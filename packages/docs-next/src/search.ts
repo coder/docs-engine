@@ -150,7 +150,11 @@ function sanitizeStructuredData(data: StructuredData): StructuredData {
     })),
     contents: data.contents.map((content) => ({
       ...content,
-      content: toSearchText(content.content),
+      // A table row is a Markdown table, which needs its line breaks.
+      content:
+        content.table === undefined
+          ? toSearchText(content.content)
+          : content.content.split("\n").map(toSearchText).join("\n"),
     })),
   };
 }

@@ -3,11 +3,7 @@ import {
   type ReleaseSchedule,
   type StaticDocsRenderContext,
 } from "@coder/docs-config";
-import {
-  remarkHeading,
-  remarkSteps,
-  remarkStructureDefaultOptions,
-} from "fumadocs-core/mdx-plugins";
+import { remarkHeading, remarkSteps } from "fumadocs-core/mdx-plugins";
 import { pageSchema } from "fumadocs-core/source/schema";
 import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import rehypeRaw from "rehype-raw";
@@ -30,8 +26,11 @@ import {
   remarkConditionalContent,
 } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
+import { remarkExcludeExperimentalFromSearch } from "./mdx-plugins/remark-exclude-experimental-from-search.js";
 import { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
 import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
+import { type ReplaceSource, ownReplaceSource } from "./mdx-plugins/source-edit.js";
+import { remarkTwinBasePath } from "./mdx-plugins/remark-twin-base-path.js";
 import { remarkSafeHeadingIds } from "./mdx-plugins/remark-safe-heading-ids.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
@@ -110,6 +109,24 @@ function withSafeHeadingIds(defaults: RemarkPluginList): RemarkPluginList {
   return [...defaults.slice(0, at + 1), remarkSafeHeadingIds, ...defaults.slice(at + 1)];
 }
 
+// Fail closed: our `replaceSource` is silently ignored by another fumadocs-core copy.
+function resolveReplaceSource(
+  defaults: RemarkPluginList,
+  passed: ReplaceSource | undefined,
+): ReplaceSource {
+  if (passed) return passed;
+  // By identity, so a renamed or minified foreign copy fails closed too.
+  const ours = defaults.some(
+    (entry) => (Array.isArray(entry) ? entry[0] : entry) === remarkHeading,
+  );
+  if (!ours) {
+    throw new Error(
+      "@coder/docs-transforms: fumadocs-mdx's default plugins don't include this package's remarkHeading, so it runs against another copy of fumadocs-core; pass that copy's `replaceSource` (from fumadocs-core/mdx-plugins/stringifier) to createCoderMdxOptions",
+    );
+  }
+  return ownReplaceSource;
+}
+
 export interface CoderMdxOptionsInput {
   /**
    * Compile conditional content against a fixed context. The public site and
@@ -139,6 +156,21 @@ export interface CoderMdxOptionsInput {
    * render as before.
    */
   imageSizes?: ImageSizes;
+  /**
+   * The site's base path (`DOCS_BASE_PATH`), which every root-relative URL in
+   * a page's Markdown twin and `llms-full.txt` carries. Next applies its own
+   * `basePath` to the links a page renders, but the twin is taken in the
+   * remark phase and never passes through that. Empty means none.
+   */
+  basePath?: string;
+  /**
+   * The `replaceSource` of the fumadocs-core copy `fumadocs-mdx` runs against,
+   * which edits the Markdown twin and the search records. Pass the app's own
+   * import when it can resolve another copy than this package does; the
+   * pipeline throws when fumadocs-mdx's defaults come from another copy and
+   * none was passed, since those edits would otherwise be dropped silently.
+   */
+  replaceSource?: ReplaceSource;
   /**
    * The release schedule fetched at build time, rendered as the Releases
    * page's `ReleasesTable`. Without one the page's fallback renders instead.
@@ -171,6 +203,8 @@ export function createCoderMdxOptions({
   renderContext,
   linkPrefix = "",
   imageSizes,
+  basePath = "",
+  replaceSource: passedReplaceSource,
   releaseSchedule,
   releaseScheduleUrl,
 }: CoderMdxOptionsInput = {}): DefaultMDXOptions {
@@ -188,52 +222,28 @@ export function createCoderMdxOptions({
     // (fumadocs-core) groups consecutive `## Title [step]` headings into a numbered
     // structure; the `[step]` markers are baked into the synced source by
     // `normalizeStepHeadings`, so no custom step plugin runs here.
-    remarkPlugins: (v) => [
-      // Conditional-content annotations run first so the structural plugins
-      // below, which recurse into children, still convert callouts/tabs
-      // inside them.
-      [remarkConditionalContent, { context: renderContext, linkPrefix }],
-      [remarkReleasesTable, { schedule: releaseSchedule, refreshUrl: releaseScheduleUrl }],
-      // Before anything rewrites a heading, so each keeps its classic id.
-      remarkClassicHeadingIds,
-      remarkGithubCallouts,
-      remarkCoderTabs,
-      remarkDetailsAccordion,
-      remarkSteps,
-      ...withSafeHeadingIds(v),
-    ],
-    // The search index is built from `remarkStructure`'s structuredData after
-    // the plugins above run. A runtime `Experimental` block is hidden unless
-    // the deployment enables its flag, so its text must not be searchable by
-    // everyone; a `PremiumCallout` is a label, not content. Both are treated as
-    // single blocks that stringify to nothing. Premium bodies and the static
-    // `ExperimentalNote`/`PremiumNote` bodies are searchable, because every
-    // reader of those surfaces can see them.
-    remarkStructureOptions: {
-      mdxTypes: (node) =>
-        node.name === "Experimental" ||
-        node.name === "PremiumCallout" ||
-        remarkStructureDefaultOptions.mdxTypes(node),
-      stringify: {
-        filterElement: (node) => {
-          if (node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") {
-            if (node.name === "Experimental" || node.name === "PremiumCallout") return false;
-            // Restate fumadocs' default allowlist: providing `filterElement`
-            // replaces it wholesale, and the default keeps these as blocks
-            // while flattening every other JSX element to its children.
-            switch (node.name) {
-              case "File":
-              case "TypeTable":
-              case "Callout":
-              case "Card":
-                return true;
-              default:
-                return "children-only";
-            }
-          }
-          return true;
-        },
-      },
+    remarkPlugins: (v) => {
+      const replaceSource = resolveReplaceSource(v, passedReplaceSource);
+      const twinPlugins: RemarkPluginList =
+        basePath === "" ? [] : [[remarkTwinBasePath, { basePath, replaceSource }]];
+      return [
+        // Conditional-content annotations run first so the structural plugins
+        // below, which recurse into children, still convert callouts/tabs
+        // inside them.
+        [remarkConditionalContent, { context: renderContext, linkPrefix, replaceSource, basePath }],
+        [remarkReleasesTable, { schedule: releaseSchedule, refreshUrl: releaseScheduleUrl }],
+        // Before anything rewrites a heading, so each keeps its classic id.
+        remarkClassicHeadingIds,
+        [remarkGithubCallouts, { replaceSource }],
+        remarkCoderTabs,
+        remarkDetailsAccordion,
+        remarkSteps,
+        // A runtime `Experimental` block is hidden unless its flag is on, so its
+        // text must not be searchable by everyone.
+        remarkExcludeExperimentalFromSearch,
+        ...twinPlugins,
+        ...withSafeHeadingIds(v),
+      ];
     },
     // Doc images are copied into the bundle and referenced by root-absolute paths
     // (/images/...). Disable Fumadocs' remark-image, which otherwise reads every
