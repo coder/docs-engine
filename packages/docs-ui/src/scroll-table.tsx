@@ -85,7 +85,7 @@ function regionName(wrapper: HTMLElement, captionId: string): RegionName {
   return { "aria-label": names.get(wrapper) ?? "Table" };
 }
 
-// Unlike fumadocs-ui 16.17.9's `Table` (src/mdx.tsx), a named tab stop only when it overflows.
+// Unlike fumadocs-ui 16.19.0's `Table` (src/mdx.tsx), a named tab stop only when it overflows.
 export function ScrollTable(props: TableHTMLAttributes<HTMLTableElement>) {
   const ref = useRef<HTMLDivElement>(null);
   const captionId = useId();

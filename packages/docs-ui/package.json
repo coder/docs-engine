@@ -26,6 +26,7 @@
     "@coder/docs-config": "workspace:*",
     "@coder/docs-manifest": "workspace:*",
     "@phosphor-icons/react": "2.1.10",
+    "@radix-ui/react-tabs": "1.2.1",
     "fumadocs-core": "catalog:",
     "fumadocs-ui": "catalog:"
   },

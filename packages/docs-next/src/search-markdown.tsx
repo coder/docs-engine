@@ -25,7 +25,7 @@ function remarkInertHtml() {
 }
 
 // Mirrors the element styling of fumadocs-ui's search dialog markdown
-// components (dialog/search.js, 16.17.9), minus raw-HTML and custom elements.
+// components (dialog/search.js, 16.19.0), minus raw-HTML and custom elements.
 const components = {
   a: "span",
   img: () => null,
