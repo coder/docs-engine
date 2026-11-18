@@ -287,6 +287,11 @@ a.docs-state-pill:focus-visible {
   font-weight: 500;
 }
 
+/* fumadocs-ui 16.19.0's own skip link stays invisible when focused; ours replaces it. */
+a.sr-only[href="#nd-page"] {
+  display: none;
+}
+
 .docs-skip-link:not(:focus) {
   width: 1px;
   height: 1px;
