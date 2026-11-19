@@ -315,7 +315,7 @@ async function assertRoundTrip(out, { id, root }) {
   const css = (await Promise.all(cssPaths.map((f) => readFile(path.join(out, f), "utf8")))).join(
     "\n",
   );
-  for (const family of ["Geist Variable", "Geist Mono Variable"]) {
+  for (const family of ["Geist Variable", "Geist Mono Variable", "LayGrotesk", "FT System Mono"]) {
     assert.match(
       css,
       new RegExp(`@font-face\\{[^}]*font-family:["']?${family}["']?[;}]`),
@@ -327,6 +327,8 @@ async function assertRoundTrip(out, { id, root }) {
   for (const cssPath of cssPaths) {
     const body = await readFile(path.join(out, cssPath), "utf8");
     for (const ref of body.matchAll(/url\(([^)]*\.woff2)\)/g)) {
+      // coder.com's faces (coder-com-fonts.css) load from coder.com, not the archive.
+      if (/^["']?https:\/\/coder\.com\/fonts\//.test(ref[1])) continue;
       const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(cssPath), ref[1]));
       assert.ok(files.includes(resolved), `${ref[1]} in ${cssPath} names an archived file`);
     }

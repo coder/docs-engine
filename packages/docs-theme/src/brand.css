@@ -16,10 +16,10 @@
  */
 
 :root {
-  /* Brand typography matching the Coder product (site/tailwind.config.js).
-	   The product ships the self-hosted variable faces Geist Variable and
-	   Geist Mono Variable (imported in src/app/layout.tsx); fall back to the
-	   system stack if they ever fail to load. */
+  /* Default type: the self-hosted variable faces Geist Variable and Geist
+	   Mono Variable, which each app imports from @fontsource-variable; fall back
+	   to the system stack if they ever fail to load. The public docs put
+	   coder.com's faces first with coder-com-fonts.css. */
   --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", monospace, monospace;
 
