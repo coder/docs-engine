@@ -64,6 +64,15 @@ test("drops a browser extension's message to a closed tab", () => {
   assert.equal(kept(exception("Error", value)), false);
 });
 
+test("drops a native Android app's JavaScript bridge error for any method name", () => {
+  // The host app's script is <anonymous>, so allowUrls sees only our chunk's timer wrapper.
+  const injected = { filename: "<anonymous>", function: "execute_auto_fill", in_app: true };
+  for (const method of ["isAllowAutoFillOnDomain", "jsReceiveMessages"]) {
+    const value = `Error invoking ${method}: Java bridge method invocation error`;
+    assert.equal(kept(exception("Error", value, [ourFrame, injected])), false, method);
+  }
+});
+
 test("keeps errors thrown by this build's code", () => {
   const frames = [ourFrame];
   assert.equal(
