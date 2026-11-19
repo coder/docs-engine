@@ -105,14 +105,14 @@
 }
 
 /* More contrast: every text token reaches 7:1 on the surfaces it is drawn on, and control outlines 3:1. */
-/* Off-palette: the ink ramp has no step dark or light enough, so these sit near Tailwind zinc-700 and zinc-300. */
+/* Text is brand Black on light and white on dark. Muted text is off-palette: the ink ramp has no step dark or light enough, so it keeps the docs engine's values, near Tailwind zinc-700 and zinc-300. */
 @media (prefers-contrast: more) {
   :root:not([data-contrast="standard"]):not(.dark) {
-    --color-fd-foreground: hsl(240 10% 4%);
-    --color-fd-popover-foreground: hsl(240 10% 4%);
-    --color-fd-card-foreground: hsl(240 10% 4%);
-    --color-fd-secondary-foreground: hsl(240 10% 4%);
-    --color-fd-accent-foreground: hsl(240 10% 4%);
+    --color-fd-foreground: #090b0b;
+    --color-fd-popover-foreground: #090b0b;
+    --color-fd-card-foreground: #090b0b;
+    --color-fd-secondary-foreground: #090b0b;
+    --color-fd-accent-foreground: #090b0b;
     --color-fd-muted-foreground: hsl(240 5% 26%);
     --docs-control-border: #7f7f87;
   }
@@ -139,11 +139,11 @@
 }
 
 :root[data-contrast="more"]:not(.dark) {
-  --color-fd-foreground: hsl(240 10% 4%);
-  --color-fd-popover-foreground: hsl(240 10% 4%);
-  --color-fd-card-foreground: hsl(240 10% 4%);
-  --color-fd-secondary-foreground: hsl(240 10% 4%);
-  --color-fd-accent-foreground: hsl(240 10% 4%);
+  --color-fd-foreground: #090b0b;
+  --color-fd-popover-foreground: #090b0b;
+  --color-fd-card-foreground: #090b0b;
+  --color-fd-secondary-foreground: #090b0b;
+  --color-fd-accent-foreground: #090b0b;
   --color-fd-muted-foreground: hsl(240 5% 26%);
   --docs-control-border: #7f7f87;
 }
