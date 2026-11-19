@@ -437,6 +437,13 @@ samp {
   line-height: 1.75rem;
 }
 
+#nd-page .prose caption {
+  caption-side: top;
+  padding-bottom: 0.5rem;
+  color: var(--color-fd-muted-foreground);
+  text-align: start;
+}
+
 /*
  * Icons swapped in at render time for ✅/✔️/✔ and ❌/✖️ (rehypeEmojiIcons,
  * @coder/docs-transforms). The x means "not supported", not an error, so it

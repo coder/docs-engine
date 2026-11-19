@@ -1,6 +1,6 @@
 # Tables
 
-Wide tables that have to scroll, two of them under one heading, two under headings that share text, a table whose first header cell is empty, and a support matrix drawn with ✅ and ❌.
+Wide tables that have to scroll, two of them under one heading, two under headings that share text, a table whose first header cell is empty, a raw HTML table with a caption, and a support matrix drawn with ✅ and ❌.
 
 ## Wide table
 
@@ -58,6 +58,40 @@ Two schemas whose property tables sit under headings with the same text, as in t
 | ---------- | --- | ------- |
 | Audit logs | no  | yes     |
 | Templates  | yes | yes     |
+
+## Captioned table
+
+A raw HTML table names itself with its caption, which shows above the table.
+
+<table>
+<caption>
+The ports a Coder deployment listens on by default.
+</caption>
+<thead>
+  <tr>
+    <th scope="col">Component</th>
+    <th scope="col">Environment variable</th>
+    <th scope="col">Default address</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>HTTP server</td>
+    <td><code>CODER_HTTP_ADDRESS</code></td>
+    <td><code>127.0.0.1:3000</code></td>
+  </tr>
+  <tr>
+    <td>Prometheus metrics</td>
+    <td><code>CODER_PROMETHEUS_ADDRESS</code></td>
+    <td><code>127.0.0.1:2112</code></td>
+  </tr>
+  <tr>
+    <td>pprof</td>
+    <td><code>CODER_PPROF_ADDRESS</code></td>
+    <td><code>127.0.0.1:6060</code></td>
+  </tr>
+</tbody>
+</table>
 
 ## Support matrix
 
