@@ -6,6 +6,9 @@ settings:
 
 catalogs:
   default:
+    '@radix-ui/react-tabs':
+      specifier: ^1.2.1
+      version: 1.2.1
     '@types/react':
       specifier: 19.2.17
       version: 19.2.17
@@ -406,7 +409,7 @@ importers:
         specifier: 3.1.1
         version: 3.1.1
       '@radix-ui/react-tabs':
-        specifier: 1.2.1
+        specifier: 'catalog:'
         version: 1.2.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@types/mdx':
         specifier: 2.0.14
@@ -555,7 +558,7 @@ importers:
         specifier: 2.1.10
         version: 2.1.10(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@radix-ui/react-tabs':
-        specifier: 1.2.1
+        specifier: 'catalog:'
         version: 1.2.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       fumadocs-core:
         specifier: 'catalog:'

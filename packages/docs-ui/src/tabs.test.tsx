@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, test } from "node:test";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
@@ -188,4 +190,14 @@ test("OSTab opens the tab a hash names over the detected OS", async () => {
   window.history.replaceState(null, "", "/#windows-1");
   await renderOS();
   assert.equal(activePanel()?.id, "windows-1");
+});
+
+test("Radix tabs resolves to one copy for this package and fumadocs-ui", () => {
+  const ours = createRequire(import.meta.url);
+  const fumadocsEntry = ours.resolve("fumadocs-ui/components/tabs");
+  const theirs = createRequire(fumadocsEntry);
+  assert.equal(
+    realpathSync(theirs.resolve("@radix-ui/react-tabs")),
+    realpathSync(ours.resolve("@radix-ui/react-tabs")),
+  );
 });
