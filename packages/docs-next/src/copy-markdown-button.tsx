@@ -14,7 +14,7 @@ const cache = new Map<string, string>();
  * Copies the page's markdown twin to the clipboard, fetching `markdownUrl`
  * exactly as given.
  */
-// Fork of fumadocs-ui 16.17.9 MarkdownCopyButton (layouts/shared/page-actions.tsx) without its BASE_URL prefix.
+// Fork of fumadocs-ui 16.19.0 MarkdownCopyButton (layouts/shared/page-actions.tsx) without its BASE_URL prefix.
 export function CopyMarkdownButton({
   markdownUrl,
 }: {
