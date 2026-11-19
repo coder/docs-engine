@@ -24,6 +24,17 @@ test("a release tag repoints sha at the development branch, so the link stays ed
   );
 });
 
+test("a commit sha repoints sha at the development branch, so the link stays editable", () => {
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  assert.deepEqual(
+    editOnGithubFrom({
+      source_url: `https://github.com/coder/code-server/blob/${commit}/docs/install.md`,
+      source_path: "docs/install.md",
+    }),
+    { owner: "coder", repo: "code-server", sha: "main", path: "docs/install.md" },
+  );
+});
+
 test("a ref holding slashes stays whole, split at the recorded path", () => {
   assert.deepEqual(
     editOnGithubFrom({

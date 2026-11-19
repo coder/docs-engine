@@ -4,12 +4,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { CODE_SERVER_PIN_FILE } from "./code-server-pin.mjs";
 import {
   classifyDrift,
+  codeServerDrift,
+  codeServerNote,
   dispatchPlan,
   engineRepublishes,
   engineTouchesOutput,
   floorFromSupport,
+  isClean,
+  MAINLINE_OUTPUT_PATHS,
   parseLsRemote,
 } from "./reconcile.mjs";
 
@@ -299,18 +304,23 @@ test("the dispatch plan puts main and the mainline first and engine republishes 
   );
 });
 
-test("engineTouchesOutput ignores docs, workflows, READMEs, and tests", () => {
+function engineRepo() {
   const repo = mkdtempSync(join(tmpdir(), "reconcile-engine-"));
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
-  const commit = (path) => {
+  git("init", "-q");
+  const commit = (path, content = `${path}\n`) => {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
-    writeFileSync(join(repo, path), `${path}\n`);
+    writeFileSync(join(repo, path), content);
     git("add", "-A");
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", path);
     return git("rev-parse", "HEAD");
   };
+  return { repo, commit, remove: () => rmSync(repo, { recursive: true, force: true }) };
+}
+
+test("engineTouchesOutput ignores docs, workflows, READMEs, and tests", () => {
+  const { repo, commit, remove } = engineRepo();
   try {
-    git("init", "-q");
     const base = commit("README.md");
     const noise = [
       "docs/guide.md",
@@ -327,6 +337,72 @@ test("engineTouchesOutput ignores docs, workflows, READMEs, and tests", () => {
     assert.equal(engineTouchesOutput(css, commit("pnpm-lock.yaml"), repo), true);
     assert.equal(engineTouchesOutput("f".repeat(40), css, repo), undefined);
   } finally {
-    rmSync(repo, { recursive: true, force: true });
+    remove();
   }
+});
+
+test("a change to only the code-server pin republishes only the mainline", () => {
+  const { repo, commit, remove } = engineRepo();
+  try {
+    const base = commit(CODE_SERVER_PIN_FILE, `{"ref":"${A}"}\n`);
+    const bump = commit(CODE_SERVER_PIN_FILE, `{"ref":"${B}"}\n`);
+    assert.equal(engineTouchesOutput(base, bump, repo), false);
+    assert.equal(engineTouchesOutput(base, bump, repo, MAINLINE_OUTPUT_PATHS), true);
+
+    const manifest = Object.fromEntries(
+      Object.entries(engineManifest()).map(([key, value]) => [
+        key,
+        value?.engine ? { ...value, engine: base } : value,
+      ]),
+    );
+    const republish = engineRepublishes({
+      refs: engineRefs,
+      manifest,
+      floor: "2.35",
+      engine: bump,
+      engineTouchesOutput: (sha, paths) => engineTouchesOutput(sha, bump, repo, paths),
+    });
+    assert.deepEqual(republish, ["release/2.36"]);
+    assert.deepEqual(dispatchPlan([], 4, { engine: republish, mainline: "2.36" }).dispatch, [
+      "release/2.36",
+    ]);
+  } finally {
+    remove();
+  }
+});
+
+const pin = { repo: "coder/code-server", ref: A };
+const codeServerMain = (sha) => parseLsRemote(`${sha}\trefs/heads/main\r\n`);
+const cleanReport = { publish: [], engineRepublish: [], movedTags: [], orphans: [] };
+
+test("the code-server pin is up to date while its docs tree matches code-server main", () => {
+  assert.equal(codeServerDrift({ pin, refs: codeServerMain(A) }).behind, false);
+  // main moved on commits that left docs/ alone.
+  const drift = codeServerDrift({
+    pin,
+    refs: codeServerMain(B),
+    contentIds: { [A]: "hash-1", [B]: "hash-1" },
+  });
+  assert.deepEqual(drift, { repo: "coder/code-server", pin: A, main: B, behind: false });
+  assert.equal(codeServerNote(drift), "");
+  assert.equal(isClean({ ...cleanReport, codeServer: drift }), true);
+});
+
+test("the code-server pin is behind once main's docs tree differs, and that keeps the report open", () => {
+  const drift = codeServerDrift({
+    pin,
+    refs: codeServerMain(B),
+    contentIds: { [A]: "hash-1", [B]: "hash-2" },
+  });
+  assert.equal(drift.behind, true);
+  // Without content ids, a moved main counts as behind.
+  assert.equal(codeServerDrift({ pin, refs: codeServerMain(B) }).behind, true);
+  assert.equal(isClean({ ...cleanReport, codeServer: drift }), false);
+  const note = codeServerNote(drift);
+  for (const part of [A, B, CODE_SERVER_PIN_FILE]) assert.ok(note.includes(part), part);
+  assert.ok(!note.includes("\n"), "the note is one GITHUB_OUTPUT line");
+});
+
+test("a code-server repository with no main branch fails the comparison instead of passing it", () => {
+  assert.throws(() => codeServerDrift({ pin, refs: { heads: {}, tags: {} } }), /no main branch/);
 });

@@ -8,6 +8,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 
 - The rendering engine for Coder's documentation, published as the `@coder/*` packages under `packages/` and deployed by the apps under `apps/`.
 - The documentation content lives in `coder/coder` under `docs/`, not here. Content fixes go to that repository.
+- The code-server docs come from `coder/code-server`'s `docs/` at the commit `apps/docs/code-server-docs.json` pins, and only the mainline carries them. Their content fixes go to that repository; bump the pin here in a reviewed PR.
 - `apps/docs` is the public docs site (served at `coder.com/docs`), `apps/router` serves the per-version archive, `apps/offlinedocs` is the offline export, and `apps/dist-release` packs the public releases for `coder/docs-engine-dist`.
 
 ## Hard constraints

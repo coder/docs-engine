@@ -13,6 +13,12 @@
 # inside the same per-run cap. Tags are never republished for the engine;
 # republish-lines.yml with `tags: true` is the manual path for that.
 #
+# It also compares the docs tree of the code-server commit that
+# apps/docs/code-server-docs.json pins with code-server's `main`, and reports a
+# pin that is behind on the tracking issue, never bumping it or publishing for
+# it. A change to only the pin republishes only the mainline, the one version
+# that carries the code-server docs.
+#
 # It reconciles the active site only: DOCS_PUBLISH_SITE, else `docs`, from
 # apps/docs/scripts/publish/sites.mjs. The `site` job resolves it, the
 # `reconcile` job binds that site's read environment and reads its manifest, and
@@ -127,16 +133,26 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm turbo run build --filter='./packages/*'
 
-      - name: Fetch coder/coder's refs
+      - name: Read the code-server pin
+        id: code-server-pin
+        working-directory: apps/docs
+        run: node scripts/publish/code-server-pin.mjs
+
+      - name: Fetch coder/coder's refs and code-server's main
         id: refs
+        env:
+          CODE_SERVER_URL: ${{ steps.code-server-pin.outputs.repo_url }}
         run: |
           set -euo pipefail
           git ls-remote --heads --tags https://github.com/coder/coder.git > "$RUNNER_TEMP/refs.txt"
+          git ls-remote "$CODE_SERVER_URL.git" refs/heads/main > "$RUNNER_TEMP/code-server-refs.txt"
 
-      - name: Compute content ids for lines and main whose commit moved
+      - name: Compute content ids for moved refs and the code-server pin
         id: contentids
         env:
           DOCS_VERSIONS_GLOBAL_CONFIG: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG }}
+          CODE_SERVER_URL: ${{ steps.code-server-pin.outputs.repo_url }}
+          CODE_SERVER_PIN: ${{ steps.code-server-pin.outputs.ref }}
         run: |
           set -euo pipefail
           # Every manifest line/dev whose recorded sha differs from GitHub's
@@ -169,45 +185,50 @@ jobs:
             });' "$RUNNER_TEMP/refs.txt" < "$RUNNER_TEMP/manifest.json")
           echo "$pairs" > "$RUNNER_TEMP/pairs.json"
           shas=$(node -e 'const p = JSON.parse(process.argv[1]); const s = new Set(); for (const [a, b] of p) { s.add(a); s.add(b); } process.stdout.write([...s].join(" "))' "$pairs")
-          if [[ -z "$shas" ]]; then
-            echo '{}' > "$RUNNER_TEMP/content-ids.json"
-          else
-            repo="$RUNNER_TEMP/content-repo"
+          content_id() {
+            local repo="$1" sha="$2"
+            # A sha whose fetch failed has no commit object here at
+            # all: omit it from the map entirely (a nonzero return, never
+            # written below) so isBehind falls back to the plain sha
+            # comparison, instead of conflating "could not be inspected"
+            # with the literal `none` that means "this commit has no
+            # docs/ at all".
+            git -C "$repo" cat-file -e "${sha}^{commit}" 2>/dev/null || return 1
+            if git -C "$repo" cat-file -e "${sha}:docs" 2>/dev/null; then
+              # ls-tree prints "<mode> <type> <object>\t<path-under-docs>";
+              # anchor to the path field so only a top-level docs/.style/
+              # entry is excluded, matching the upstream `!docs/.style/**`
+              # push-trigger filter (a bare `grep -v '\.style/'` would
+              # also drop docs/admin/.style/deep.md and
+              # docs/manuals/house.style/x.md).
+              git -C "$repo" ls-tree -r "${sha}:docs" | awk -F'\t' '$2 !~ /^\.style\//' | sha256sum | cut -d' ' -f1
+            else
+              echo none
+            fi
+          }
+          # content_ids <repository URL> <out.json> <sha>...: a JSON map from each sha to its content id.
+          content_ids() {
+            local url="$1" out="$2" repo sha id
+            shift 2
+            if [[ $# -eq 0 ]]; then
+              echo '{}' > "$out"
+              return
+            fi
+            repo=$(mktemp -d "$RUNNER_TEMP/content-repo.XXXXXX")
             git init -q "$repo"
-            git -C "$repo" remote add origin https://github.com/coder/coder.git
+            git -C "$repo" remote add origin "$url"
             # A manifest sha can go unreachable (a force-pushed or rebased
             # release branch): fetch each sha independently and keep going
             # past a failure, rather than one bad sha taking the whole
             # batch fetch down under set -euo pipefail and leaving the
             # drift step permanently skipped, silently, on every run from
             # then on.
-            for sha in $shas; do
+            for sha in "$@"; do
               git -C "$repo" fetch --filter=blob:none --depth=1 origin "$sha" || echo "unfetchable $sha" >&2
             done
-            content_id() {
-              local sha="$1"
-              # A sha whose fetch failed above has no commit object here at
-              # all: omit it from the map entirely (a nonzero return, never
-              # written below) so isBehind falls back to the plain sha
-              # comparison, instead of conflating "could not be inspected"
-              # with the literal `none` that means "this commit has no
-              # docs/ at all".
-              git -C "$repo" cat-file -e "${sha}^{commit}" 2>/dev/null || return 1
-              if git -C "$repo" cat-file -e "${sha}:docs" 2>/dev/null; then
-                # ls-tree prints "<mode> <type> <object>\t<path-under-docs>";
-                # anchor to the path field so only a top-level docs/.style/
-                # entry is excluded, matching the upstream `!docs/.style/**`
-                # push-trigger filter (a bare `grep -v '\.style/'` would
-                # also drop docs/admin/.style/deep.md and
-                # docs/manuals/house.style/x.md).
-                git -C "$repo" ls-tree -r "${sha}:docs" | awk -F'\t' '$2 !~ /^\.style\//' | sha256sum | cut -d' ' -f1
-              else
-                echo none
-              fi
-            }
-            : > "$RUNNER_TEMP/content-ids.txt"
-            for sha in $shas; do
-              id=$(content_id "$sha") && echo "$sha $id" >> "$RUNNER_TEMP/content-ids.txt"
+            : > "$out.txt"
+            for sha in "$@"; do
+              id=$(content_id "$repo" "$sha") && echo "$sha $id" >> "$out.txt"
             done
             node -e '
               const fs = require("node:fs");
@@ -217,7 +238,16 @@ jobs:
                 map[sha] = id;
               }
               fs.writeFileSync(process.argv[2], JSON.stringify(map));
-            ' "$RUNNER_TEMP/content-ids.txt" "$RUNNER_TEMP/content-ids.json"
+            ' "$out.txt" "$out"
+          }
+          read -ra moved <<< "$shas"
+          content_ids https://github.com/coder/coder.git "$RUNNER_TEMP/content-ids.json" "${moved[@]}"
+          # The pin against code-server's main, by the same ids; equal shas need none.
+          code_server_main=$(awk '$2 == "refs/heads/main" { print $1 }' "$RUNNER_TEMP/code-server-refs.txt")
+          if [[ -n "$code_server_main" && "$code_server_main" != "$CODE_SERVER_PIN" ]]; then
+            content_ids "$CODE_SERVER_URL.git" "$RUNNER_TEMP/code-server-content-ids.json" "$CODE_SERVER_PIN" "$code_server_main"
+          else
+            echo '{}' > "$RUNNER_TEMP/code-server-content-ids.json"
           fi
 
       - name: Compare GitHub with the manifest
@@ -242,7 +272,7 @@ jobs:
           MAX_DISPATCH: ${{ github.event_name == 'schedule' && '4' || inputs.max_dispatch }}
         run: |
           set -euo pipefail
-          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --max-dispatch "$MAX_DISPATCH" | tee "$RUNNER_TEMP/report.json"
+          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --code-server-ls-remote "$RUNNER_TEMP/code-server-refs.txt" --code-server-content-ids "$RUNNER_TEMP/code-server-content-ids.json" --max-dispatch "$MAX_DISPATCH" | tee "$RUNNER_TEMP/report.json"
 
       - name: Dispatch publishes for drift
         id: dispatch
@@ -324,6 +354,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CLEAN: ${{ steps.drift.outputs.clean }}
+          # One line when the code-server pin is behind, else empty.
+          CODE_SERVER: ${{ steps.drift.outputs.code_server }}
           RAN_DISPATCH: ${{ github.event_name == 'schedule' || inputs.dispatch }}
           SITE: ${{ needs.site.outputs.site }}
         run: |
@@ -347,8 +379,10 @@ jobs:
           else
             dispatch_note="Dispatch is disabled for this run; nothing was published automatically."
           fi
+          code_server_note=""
+          if [[ -n "$CODE_SERVER" ]]; then printf -v code_server_note '%s\n\n' "$CODE_SERVER"; fi
           # shellcheck disable=SC2016 # the backticks are a literal Markdown code fence in the issue body, not command substitution
-          body=$(printf 'The hourly reconciler found drift between coder/coder and the docs manifest of the `%s` site.\n\n```json\n%s\n```\n\n%s\n\nMoved tags and orphans need a human; they are never dispatched automatically.' "$SITE" "$(cat "$RUNNER_TEMP/report.json")" "$dispatch_note")
+          body=$(printf 'The hourly reconciler found drift between coder/coder and the docs manifest of the `%s` site.\n\n```json\n%s\n```\n\n%s\n\n%sMoved tags and orphans need a human; they are never dispatched automatically.' "$SITE" "$(cat "$RUNNER_TEMP/report.json")" "$dispatch_note" "$code_server_note")
           if [[ -n "$existing" ]]; then
             gh issue edit -R "$GITHUB_REPOSITORY" "$existing" --body "$body"
           else
@@ -370,6 +404,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           CONFIG: ${{ steps.config.outcome }}
           INSTALL: ${{ steps.install.outcome }}
+          CODE_SERVER_PIN: ${{ steps.code-server-pin.outcome }}
           REFS: ${{ steps.refs.outcome }}
           CONTENTIDS: ${{ steps.contentids.outcome }}
           DRIFT: ${{ steps.drift.outcome }}
@@ -388,8 +423,9 @@ jobs:
           failed_step="unknown"
           [[ "$CONFIG" == "failure" ]] && failed_step="Validate the publishing configuration"
           [[ "$INSTALL" == "failure" ]] && failed_step="Install and build the packages"
-          [[ "$REFS" == "failure" ]] && failed_step="Fetch coder/coder's refs"
-          [[ "$CONTENTIDS" == "failure" ]] && failed_step="Compute content ids for lines and main whose commit moved"
+          [[ "$CODE_SERVER_PIN" == "failure" ]] && failed_step="Read the code-server pin"
+          [[ "$REFS" == "failure" ]] && failed_step="Fetch coder/coder's refs and code-server's main"
+          [[ "$CONTENTIDS" == "failure" ]] && failed_step="Compute content ids for moved refs and the code-server pin"
           [[ "$DRIFT" == "failure" ]] && failed_step="Compare GitHub with the manifest"
           [[ "$DISPATCH" == "failure" ]] && failed_step="Dispatch publishes for drift"
           [[ "$ISSUE" == "failure" ]] && failed_step="Keep the tracking issue in step"
