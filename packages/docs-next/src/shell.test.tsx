@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { flattenTree } from "fumadocs-core/page-tree";
 import { loader } from "fumadocs-core/source";
 import { useTreeContext } from "fumadocs-ui/contexts/tree";
+import { renderToStaticMarkup } from "react-dom/server";
 import { renderToFragment } from "../test/dom.js";
 import { docsSource, pageFile, renderInShell } from "../test/source.js";
 import { DocsArticle } from "./article.js";
@@ -155,6 +158,38 @@ test("the first thing in the shell is a skip link to the article, ahead of the b
   const article = root.querySelector("article#nd-page");
   assert.ok(article, "the article renders");
   assert.equal(article.hasAttribute("tabindex"), false);
+});
+
+test("ours is the only skip link a keyboard reaches; the theme removes fumadocs-ui's", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(
+    <DocsShell source={source}>
+      <DocsArticle page={{ title: "Overview", toc: [] }} markdownUrl="/index.md">
+        {content}
+      </DocsArticle>
+    </DocsShell>,
+  );
+  // jsdom can't parse the whole Tailwind sheet, so apply the theme's own rule on its own.
+  const css = readFileSync(
+    fileURLToPath(new URL("../../docs-theme/src/index.css", import.meta.url)),
+    "utf8",
+  );
+  const start = css.indexOf('a.sr-only[href="#nd-page"]');
+  const style = document.createElement("style");
+  style.textContent = start === -1 ? "" : css.slice(start, css.indexOf("}", start) + 1);
+  document.head.append(style);
+  document.body.append(container);
+  try {
+    const skipLinks = [...container.querySelectorAll<HTMLAnchorElement>('a[href="#nd-page"]')];
+    const reachable = skipLinks.filter((a) => getComputedStyle(a).display !== "none");
+    assert.deepEqual(
+      reachable.map((a) => a.className),
+      ["docs-skip-link"],
+    );
+  } finally {
+    container.remove();
+    style.remove();
+  }
 });
 
 test("prepareSkipTarget gives the article a temporary tabindex, removed again on blur", () => {

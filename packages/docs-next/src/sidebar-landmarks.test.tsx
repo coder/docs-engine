@@ -3,6 +3,7 @@ import test from "node:test";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { type ReactNode, act } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToFragment } from "../test/dom.js";
 import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import { SIDEBAR_NAV_LABEL, markSidebars } from "./sidebar-landmarks.js";
@@ -54,19 +55,20 @@ test("exactly one sidebar link is the current page: the one Fumadocs highlights"
   await unmount();
 });
 
-test("aria-current follows the highlight when it moves", async () => {
-  const { mount, unmount } = await mountShell();
-  const home = mount.querySelector("#nd-sidebar a[href='/']");
-  const admin = mount.querySelector("#nd-sidebar a[href='/admin']");
-  home?.setAttribute("data-active", "false");
-  admin?.setAttribute("data-active", "true");
-  await flush();
-  assert.equal(home?.hasAttribute("aria-current"), false);
-  assert.equal(admin?.getAttribute("aria-current"), "page");
-  await unmount();
+test("the current page is marked in the server-rendered HTML, before any script runs", () => {
+  const html = renderToFragment(
+    <DocsShell source={source}>
+      <p>page content</p>
+    </DocsShell>,
+  );
+  const current = html.querySelectorAll("#nd-sidebar [aria-current]");
+  assert.deepEqual(
+    [...current].map((a) => [a.getAttribute("href"), a.getAttribute("aria-current")]),
+    [["/", "page"]],
+  );
 });
 
-test("the mobile drawer's copy of the tree is marked the same way when it mounts", async () => {
+test("the mobile drawer's copy of the tree becomes a landmark when it mounts", async () => {
   const { mount, unmount } = await mountShell();
   const drawer = document.createElement("aside");
   drawer.id = "nd-sidebar-mobile";
@@ -79,21 +81,23 @@ test("the mobile drawer's copy of the tree is marked the same way when it mounts
   await flush();
   const nav = drawer.querySelector("[role='navigation']");
   assert.equal(nav?.getAttribute("aria-label"), SIDEBAR_NAV_LABEL);
-  assert.deepEqual(
-    [...drawer.querySelectorAll("[aria-current='page']")].map((a) => a.getAttribute("href")),
-    ["/"],
-  );
   await unmount();
 });
 
-test("markSidebars leaves links outside the sidebars alone", () => {
-  // marker
+test("markSidebars adds only the landmark, inside the sidebars only", () => {
   document.body.innerHTML = `
     <aside id="nd-sidebar"><div data-radix-scroll-area-viewport=""><a data-active="true" href="/">Home</a></div></aside>
-    <nav id="nd-toc"><a data-active="true" href="#install">Install</a></nav>`;
+    <nav id="nd-toc"><div data-radix-scroll-area-viewport=""><a data-active="true" href="#install">Install</a></div></nav>`;
   markSidebars(document);
-  assert.equal(document.querySelector("#nd-toc a")?.hasAttribute("aria-current"), false);
-  assert.equal(document.querySelector("#nd-sidebar a")?.getAttribute("aria-current"), "page");
+  assert.equal(
+    document.querySelector("#nd-sidebar [data-radix-scroll-area-viewport]")?.getAttribute("role"),
+    "navigation",
+  );
+  assert.equal(
+    document.querySelector("#nd-toc [data-radix-scroll-area-viewport]")?.hasAttribute("role"),
+    false,
+  );
+  assert.equal(document.querySelector("[aria-current]"), null);
 });
 
 test("the observer only rescans the sidebars for a mutation that could have changed one", async () => {
@@ -121,10 +125,11 @@ test("the observer only rescans the sidebars for a mutation that could have chan
     await flush();
     assert.equal(rescans, 0, "the TOC's own data-active change should not rescan the sidebars");
 
-    const sidebarLink = mount.querySelector("#nd-sidebar a[data-active]");
-    sidebarLink?.setAttribute("data-active", "false");
+    const drawer = document.createElement("aside");
+    drawer.id = "nd-sidebar-mobile";
+    mount.append(drawer);
     await flush();
-    assert.ok(rescans > 0, "a data-active change inside the sidebar should still rescan");
+    assert.ok(rescans > 0, "the drawer mounting should still rescan");
   } finally {
     document.querySelectorAll = originalQuerySelectorAll;
     await unmount();

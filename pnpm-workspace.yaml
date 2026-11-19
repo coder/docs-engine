@@ -8,13 +8,14 @@ packages:
 minimumReleaseAge: 4320
 
 catalog:
+  "@radix-ui/react-tabs": ^1.2.1
   "@types/react": 19.2.17
   "@types/react-dom": 19.2.3
   "@vercel/blob": 2.8.0
   "@vercel/global-config": 1.5.1
-  fumadocs-core: 16.17.9
-  fumadocs-mdx: 15.4.10
-  fumadocs-ui: 16.17.9
+  fumadocs-core: 16.19.0
+  fumadocs-mdx: 15.6.0
+  fumadocs-ui: 16.19.0
   next: 16.4.5
   react: 19.2.7
   react-dom: 19.2.7
