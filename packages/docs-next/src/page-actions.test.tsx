@@ -8,8 +8,8 @@ import { renderToFragment } from "../test/dom.js";
 import { PageActions } from "./page-actions.js";
 import { ViewOptions } from "./view-options.js";
 
-const MARKDOWN_URL = "/beta-docs/v2.36/admin/users.md";
-const PAGE_PATH = "/beta-docs/v2.36/admin/users/";
+const MARKDOWN_URL = "/docs/v2.36/admin/users.md";
+const PAGE_PATH = "/docs/v2.36/admin/users/";
 const PAGE_URL = `https://coder.com${PAGE_PATH}`;
 
 // fumadocs' copy button reads the current pathname through `fumadocs-core`'s
@@ -108,7 +108,7 @@ function pathsOf(root: ParentNode): (string | null)[] {
 }
 
 test("the Open trigger carries the shared dropdown caret, so it reads as a dropdown", () => {
-  const root = renderToFragment(<ViewOptions markdownUrl="/beta-docs/admin/users.md" />);
+  const root = renderToFragment(<ViewOptions markdownUrl="/docs/admin/users.md" />);
   const trigger = root.querySelector("button");
   assert.ok(trigger, "the trigger renders");
   assert.equal(trigger.textContent, "Open");
@@ -179,7 +179,7 @@ test("opening the dropdown lists every item, addressed at the page the reader is
     items.map((item) => item.getAttribute("href")),
     [
       // The twin resolves against the page, so it keeps the base path.
-      "https://coder.com/beta-docs/v2.36/admin/users.md",
+      "https://coder.com/docs/v2.36/admin/users.md",
       `https://scira.ai/?q=${encoded}`,
       `https://chatgpt.com/?prompt=${encoded}&hints=search`,
       `https://claude.ai/new?q=${encoded}`,
