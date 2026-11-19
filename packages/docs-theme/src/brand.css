@@ -61,13 +61,19 @@
 
   --docs-link-underline: #b0b0b6; /* --line-strong (ink-8) */
 
-  /* Inline code: a near-white chip that lifts off tinted callouts, with a 40% border. */
-  --docs-inline-code-bg: color-mix(
-    in srgb,
-    var(--color-fd-foreground) 3%,
-    var(--color-fd-background)
-  );
-  --docs-inline-code-border: color-mix(in srgb, var(--color-fd-foreground) 40%, transparent);
+  /* Inline code: coder.com's .code chip; ink-2, not --fill, so highlighted comments keep AA. */
+  --docs-inline-code-bg: #f9f9fa; /* --bg-subtle (ink-2) */
+  --docs-inline-code-border: #e9e9eb; /* --line-subtle (ink-4) */
+
+  --docs-text-faint: #717178; /* --text-faint (ink-10), list numbers and bullets */
+
+  /* coder.com sets text in Regular and Medium only, so Tailwind's semibold and bold show Medium. */
+  --font-weight-semibold: 500;
+  --font-weight-bold: 500;
+
+  /* coder.com's --dur-fast and --ease-standard for hovers and other small changes. */
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: cubic-bezier(0.42, 0, 0.58, 1);
 }
 
 .dark {
@@ -105,9 +111,10 @@
 
   --docs-link-underline: #65656c; /* --line-strong (ink-8) */
 
-  /* Translucent, so the chip lightens whatever surface it sits on. */
-  --docs-inline-code-bg: color-mix(in srgb, var(--color-fd-foreground) 7%, transparent);
-  --docs-inline-code-border: color-mix(in srgb, var(--color-fd-foreground) 30%, transparent);
+  --docs-inline-code-bg: #1e1e20; /* --fill (ink-3) */
+  --docs-inline-code-border: #262629; /* --line-subtle (ink-4) */
+
+  --docs-text-faint: #82828a; /* --text-faint (ink-10) */
 }
 
 /* More contrast: every text token reaches 7:1 on the surfaces it is drawn on, and control outlines 3:1. */
@@ -121,6 +128,7 @@
     --color-fd-accent-foreground: #090b0b;
     --color-fd-muted-foreground: hsl(240 5% 26%);
     --docs-control-border: #7f7f87;
+    --docs-text-faint: hsl(240 5% 26%);
   }
 
   :root:not([data-contrast="standard"]).dark {
@@ -131,6 +139,8 @@
     --color-fd-accent-foreground: #ffffff;
     --color-fd-muted-foreground: hsl(240 5% 84%);
     --docs-control-border: #73747b;
+    --docs-text-faint: hsl(240 5% 84%);
+    --docs-inline-code-bg: #131314; /* ink-2: keywords reach 7:1 */
   }
 
   :root:not([data-contrast="standard"])
@@ -152,6 +162,7 @@
   --color-fd-accent-foreground: #090b0b;
   --color-fd-muted-foreground: hsl(240 5% 26%);
   --docs-control-border: #7f7f87;
+  --docs-text-faint: hsl(240 5% 26%);
 }
 
 :root[data-contrast="more"].dark {
@@ -162,6 +173,19 @@
   --color-fd-accent-foreground: #ffffff;
   --color-fd-muted-foreground: hsl(240 5% 84%);
   --docs-control-border: #73747b;
+  --docs-text-faint: hsl(240 5% 84%);
+  --docs-inline-code-bg: #131314; /* ink-2: keywords reach 7:1 */
+}
+
+/* More contrast: the code chip's edge reaches 3:1, like a control's outline. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) {
+    --docs-inline-code-border: var(--docs-control-border);
+  }
+}
+
+:root[data-contrast="more"] {
+  --docs-inline-code-border: var(--docs-control-border);
 }
 
 /* Code comments: the inline style carries each token's colour, so the override has to be !important. */
@@ -181,6 +205,9 @@
   border-color: color-mix(in srgb, var(--callout-color) 40%, var(--color-fd-background));
   box-shadow: none;
   line-height: 1.5rem;
+  /* --text-faint is under 4.5:1 on the tints, so list markers keep the muted text colour. */
+  --tw-prose-bullets: var(--color-fd-muted-foreground);
+  --tw-prose-counters: var(--color-fd-muted-foreground);
 }
 
 /* The tint holds titles at AA; readers who ask for more contrast get the page background, where every title is 7:1. */
@@ -201,7 +228,7 @@
 
 .docs-callout > div:last-child > p:first-child {
   color: var(--callout-color);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 body {
@@ -218,12 +245,13 @@ samp {
   font-family: var(--font-mono);
 }
 
-/* Fumadocs pads 3px all round, which makes chips taller than a callout's or a table's line. */
+/* Inline code as coder.com sets it (.code): 0.92em, 1px by 6px of padding, a 2px corner. */
 .prose :not(pre) > code {
-  padding-block: 1px;
+  padding: 1px 0.375rem;
   border-radius: var(--radius-sm);
   border-color: var(--docs-inline-code-border);
   background-color: var(--docs-inline-code-bg);
+  font-size: 0.92em;
 }
 
 /* Clearly visible focus indicators (WCAG 2.4.7). */
@@ -274,7 +302,7 @@ samp {
  */
 [role="option"][aria-selected="true"] .text-fd-primary {
   color: var(--color-fd-accent-foreground);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Split folder rows (docs-next sidebar-folder.tsx); hover styles skip touch so a tap leaves none. */
@@ -468,6 +496,8 @@ samp {
   font-size: 16px;
   line-height: 1.75rem;
   --tw-prose-body: var(--color-fd-muted-foreground);
+  --tw-prose-bullets: var(--docs-text-faint);
+  --tw-prose-counters: var(--docs-text-faint);
 }
 
 /* More contrast keeps body copy at Fumadocs' 90% foreground rather than the muted text colour. */
@@ -519,12 +549,13 @@ samp {
 
 /*
  * Body links keep Fumadocs' default styling (accent-colored text with an
- * underline); only the underline color is overridden from the accent to the
- * foreground (white on dark). The `:not([data-card])` selector matches
- * Fumadocs' own body-link rule, leaving heading permalink anchors untouched.
+ * underline); the underline takes coder.com's --line-strong colour and 4px
+ * offset. The `:not([data-card])` selector matches Fumadocs' own body-link
+ * rule, leaving heading permalink anchors untouched.
  */
 #nd-page .prose a:not([data-card]) {
   text-decoration-color: var(--docs-link-underline);
+  text-underline-offset: 0.25rem;
 }
 
 #nd-page .prose a:not([data-card]):hover {
@@ -552,10 +583,57 @@ samp {
   opacity: 1;
 }
 
+/* Tables as coder.com's articles set them: rows ruled in --line-subtle, no column rules, a tinted header. */
+#nd-page .prose table {
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  line-height: 1.5;
+}
+
+#nd-page .prose :is(th, td) {
+  padding: 0.75rem 1rem;
+  border-inline-start-width: 0;
+  vertical-align: top;
+}
+
+#nd-page .prose th {
+  color: var(--color-fd-foreground);
+  font-weight: 500;
+}
+
+/* A quoted passage: a 2px rule down the left and the words as they are, with no italics or quote marks. */
+#nd-page .prose blockquote {
+  padding-inline-start: 1.25rem;
+  border-inline-start: 2px solid var(--docs-link-underline);
+  color: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  quotes: none;
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) #nd-page .prose blockquote {
+    border-inline-start-color: var(--docs-control-border);
+  }
+}
+
+:root[data-contrast="more"] #nd-page .prose blockquote {
+  border-inline-start-color: var(--docs-control-border);
+}
+
 /* Headings in coder.com's Medium weight, tracked tighter as they grow. */
 #nd-page > h1,
 #nd-page .prose :is(h1, h2, h3, h4) {
   font-weight: 500;
+  text-wrap: balance;
+}
+
+#nd-page .prose p {
+  text-wrap: pretty;
+}
+
+#nd-page .prose :is(h1, h2, h3, h4) strong {
+  font-weight: inherit;
 }
 
 #nd-page > h1,
@@ -678,7 +756,7 @@ samp {
   margin-bottom: 0.25rem;
   padding: 0;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-fd-foreground);
 }
 
@@ -704,7 +782,7 @@ samp {
   color: var(--color-fd-muted-foreground);
   cursor: pointer;
   transition-property: color, background-color;
-  transition-duration: 100ms;
+  transition-duration: 200ms;
 }
 
 .docs-segment:hover {
