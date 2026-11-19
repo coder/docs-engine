@@ -14,7 +14,7 @@ It needs a POSIX shell, because its `prebuild` step uses shell tests, and pnpm 1
 Replace `/path/to/coder/docs` with the `docs/` directory of the commit you want, and the version with the label the export should show.
 
 ```sh
-curl -fsSLO https://github.com/coder/docs-engine-dist/releases/download/v0.1.0/coder-docs-builder-0.1.0.tgz
+curl -fsSLO https://github.com/coder/docs-engine/releases/download/v0.1.0/coder-docs-builder-0.1.0.tgz
 tar -xzf coder-docs-builder-0.1.0.tgz && cd coder-docs-builder
 pnpm install --frozen-lockfile
 DOCS_ROOT=/path/to/coder/docs DOCS_VERSION=v2.38.1 pnpm build

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { assertReleaseDependencies, rewriteManifest } from "./manifest.mjs";
 
-const base = "https://github.com/coder/docs-engine-dist/releases/download/v0.1.0/";
+const base = "https://github.com/coder/docs-engine/releases/download/v0.1.0/";
 
 // The shape pnpm pack leaves behind: workspace:* already turned into a plain version.
 const packed = {

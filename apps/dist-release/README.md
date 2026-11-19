@@ -1,8 +1,8 @@
 # @coder/dist-release
 
-This private app packs the `@coder/*` engine packages for the public release repository, `coder/docs-engine-dist`.
-It checks each tarball, assembles the release assets, and holds the settings that name the dist repository, the published package list, the asset names and the license.
-The license is Coder's proprietary license agreement as Legal approved it: its text is this repository's root `LICENSE`, byte for byte the `LICENSE` in `coder/docs-engine-dist`, and each release manifest says `SEE LICENSE IN LICENSE`.
+This private app packs the `@coder/*` engine packages for release as GitHub release assets of this repository, `coder/docs-engine`.
+It checks each tarball, assembles the release assets, and holds the settings that name the release repository, the published package list, the asset names and the license.
+The license is Coder's proprietary license agreement as Legal approved it: its text is this repository's root `LICENSE`, and each release manifest says `SEE LICENSE IN LICENSE`.
 The release step still refuses to run if either is unset.
 
 ## Usage
@@ -161,7 +161,7 @@ Step 1 needs an org owner or GitHub App manager.
 
    Never reuse a tag.
    If a release fails after the tag exists, fix forward and publish the next version.
-   If `gh release create` fails partway, it leaves a draft release on `coder/docs-engine-dist`; a repository admin deletes that draft before the workflow is re-run.
+   If `gh release create` fails partway, it leaves a draft release on `coder/docs-engine`; a repository admin deletes that draft before the workflow is re-run.
 
 ### Check a release
 
@@ -172,7 +172,7 @@ Newer pnpm switches to 10.33.2 automatically through the kit's `packageManager` 
 On macOS, use `shasum -a 256 -c SHA256SUMS --ignore-missing` in place of `sha256sum`.
 
 ```sh
-base=https://github.com/coder/docs-engine-dist/releases/download/v0.1.0
+base=https://github.com/coder/docs-engine/releases/download/v0.1.0
 for f in SHA256SUMS coder-docs-builder-0.1.0.tgz coder-docs-config-0.1.0.tgz; do
   curl -fsSLO "$base/$f"
 done

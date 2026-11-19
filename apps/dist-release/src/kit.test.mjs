@@ -37,7 +37,7 @@ test(
       if (name.startsWith("@coder/"))
         assert.match(
           spec,
-          /^https:\/\/github\.com\/coder\/docs-engine-dist\/releases\/download\/v0\.1\.0\//,
+          /^https:\/\/github\.com\/coder\/docs-engine\/releases\/download\/v0\.1\.0\//,
         );
       assert.ok(!spec.startsWith("catalog:") && !spec.startsWith("workspace:"), name);
     }
