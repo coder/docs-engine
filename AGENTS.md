@@ -18,7 +18,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - The site is served under a base path in production (`/docs`, and `/docs/vX.Y`, `/docs/@vX.Y.Z` or `/docs/@main` for the other versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
 - Never import a client component into `apps/docs/lib/sources.ts`, and keep the generated-collection imports after the package imports there. Doing otherwise once doubled a 60 MB server chunk.
   `apps/docs/scripts/source-import-order.test.mjs` pins the order, so keep Oxfmt's `sortImports` off and add no import-sorting lint rule.
-- Public docs use the Coder brand palette (brand.coder.com/brand). In-product docs may use Coder Kit tokens instead.
+- Public docs follow coder.com's design system (`packages/ui/styles/tokens.css` and `ramps.css` in coder/coder.com-new). In-product docs may use Coder Kit tokens instead.
 - Never authorize a Vercel deployment of a fork's pull request. Vercel's Git fork protection holds those deployments until someone authorizes them, and a fork's build would run with the project's environment variables. Fork previews go only through the reviewed `docs-preview` environment in Actions.
 
 ## Working in the repository
@@ -45,6 +45,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 ## Accessibility
 
 - Aim for WCAG 2.2 AAA and never ship below AA. Text contrast is 7:1 where the design allows, 4.5:1 at minimum; non-text contrast (icons, borders that carry meaning) is 3:1.
+- Where coder.com's tokens fall short of AAA, the standard palette keeps the site's value as long as it meets AA, and the More contrast palette carries the AAA value.
 - Every interactive element has a visible `:focus-visible` state, a target of at least 24 by 24 CSS pixels (44 by 44 under `pointer: coarse`), and an accessible name.
 - Honour `prefers-contrast: more` and `prefers-reduced-motion`.
 - Colour never carries meaning alone; pair it with an icon or a label.

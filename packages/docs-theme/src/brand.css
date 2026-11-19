@@ -27,8 +27,7 @@
   --color-fd-background: #ffffff; /* --bg */
   --color-fd-foreground: #262629; /* --text (ink-12) */
   --color-fd-muted: #f9f9fa; /* --bg-subtle (ink-2) */
-  /* Between ink-11 and ink-12: --text-muted (ink-11, #626269) is 6.05:1 on white, below AAA. */
-  --color-fd-muted-foreground: #525258;
+  --color-fd-muted-foreground: #626269; /* --text-muted (ink-11) */
   --color-fd-popover: #ffffff; /* --surface-raised */
   --color-fd-popover-foreground: #262629; /* --text */
   --color-fd-card: #f9f9fa; /* --bg-subtle (ink-2) */
@@ -51,11 +50,10 @@
 
   --docs-segment-selected: var(--color-fd-background);
 
-  /* Outline of bordered controls (search, version switcher): ink-9, 3:1 on the page where the site's --line is not. */
-  --docs-control-border: #7f7f87;
+  /* Outline of bordered controls (search, version switcher); More contrast raises it to 3:1. */
+  --docs-control-border: #d6d6da; /* --line (ink-6) */
 
-  /* Body-link underline: ink-9 keeps it 3:1 on the page, where the site's --line-strong is 2.2:1. */
-  --docs-link-underline: #7f7f87;
+  --docs-link-underline: #b0b0b6; /* --line-strong (ink-8) */
 
   /* Inline code: a near-white chip that lifts off tinted callouts, with a 40% border. */
   --docs-inline-code-bg: color-mix(
@@ -97,25 +95,26 @@
     var(--color-fd-accent)
   );
 
-  --docs-control-border: #73747b; /* ink-9 */
+  --docs-control-border: #3a3a3e; /* --line (ink-6) */
 
-  --docs-link-underline: #73747b; /* ink-9 */
+  --docs-link-underline: #65656c; /* --line-strong (ink-8) */
 
   /* Translucent, so the chip lightens whatever surface it sits on. */
   --docs-inline-code-bg: color-mix(in srgb, var(--color-fd-foreground) 7%, transparent);
   --docs-inline-code-border: color-mix(in srgb, var(--color-fd-foreground) 30%, transparent);
 }
 
-/* More contrast: every text token reaches 7:1 on the surfaces it is drawn on, and text takes brand Black or White. */
+/* More contrast: every text token reaches 7:1 on the surfaces it is drawn on, and control outlines 3:1. */
 /* Off-palette: the ink ramp has no step dark or light enough, so these sit near Tailwind zinc-700 and zinc-300. */
 @media (prefers-contrast: more) {
   :root:not([data-contrast="standard"]):not(.dark) {
-    --color-fd-foreground: #090b0b;
-    --color-fd-popover-foreground: #090b0b;
-    --color-fd-card-foreground: #090b0b;
-    --color-fd-secondary-foreground: #090b0b;
-    --color-fd-accent-foreground: #090b0b;
+    --color-fd-foreground: hsl(240 10% 4%);
+    --color-fd-popover-foreground: hsl(240 10% 4%);
+    --color-fd-card-foreground: hsl(240 10% 4%);
+    --color-fd-secondary-foreground: hsl(240 10% 4%);
+    --color-fd-accent-foreground: hsl(240 10% 4%);
     --color-fd-muted-foreground: hsl(240 5% 26%);
+    --docs-control-border: #7f7f87;
   }
 
   :root:not([data-contrast="standard"]).dark {
@@ -125,6 +124,7 @@
     --color-fd-secondary-foreground: #ffffff;
     --color-fd-accent-foreground: #ffffff;
     --color-fd-muted-foreground: hsl(240 5% 84%);
+    --docs-control-border: #73747b;
   }
 
   :root:not([data-contrast="standard"])
@@ -139,12 +139,13 @@
 }
 
 :root[data-contrast="more"]:not(.dark) {
-  --color-fd-foreground: #090b0b;
-  --color-fd-popover-foreground: #090b0b;
-  --color-fd-card-foreground: #090b0b;
-  --color-fd-secondary-foreground: #090b0b;
-  --color-fd-accent-foreground: #090b0b;
+  --color-fd-foreground: hsl(240 10% 4%);
+  --color-fd-popover-foreground: hsl(240 10% 4%);
+  --color-fd-card-foreground: hsl(240 10% 4%);
+  --color-fd-secondary-foreground: hsl(240 10% 4%);
+  --color-fd-accent-foreground: hsl(240 10% 4%);
   --color-fd-muted-foreground: hsl(240 5% 26%);
+  --docs-control-border: #7f7f87;
 }
 
 :root[data-contrast="more"].dark {
@@ -154,6 +155,7 @@
   --color-fd-secondary-foreground: #ffffff;
   --color-fd-accent-foreground: #ffffff;
   --color-fd-muted-foreground: hsl(240 5% 84%);
+  --docs-control-border: #73747b;
 }
 
 /* Code comments: the inline style carries each token's colour, so the override has to be !important. */
@@ -458,6 +460,18 @@ samp {
 #nd-page .prose {
   font-size: 16px;
   line-height: 1.75rem;
+  --tw-prose-body: var(--color-fd-muted-foreground);
+}
+
+/* More contrast keeps body copy at Fumadocs' 90% foreground rather than the muted text colour. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) #nd-page .prose {
+    --tw-prose-body: color-mix(in oklab, var(--color-fd-foreground) 90%, transparent);
+  }
+}
+
+:root[data-contrast="more"] #nd-page .prose {
+  --tw-prose-body: color-mix(in oklab, var(--color-fd-foreground) 90%, transparent);
 }
 
 /*
