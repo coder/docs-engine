@@ -38,9 +38,11 @@ A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest releas
 ## The code-server docs
 
 With `DOCS_CODE_SERVER_ROOT` set to a code-server `docs/` tree on disk, the sync adds those docs to the latest version as a second source, under `/code-server`.
-`DOCS_CODE_SERVER_REF` names the ref that checkout is at (default `main`), and `DOCS_CODE_SERVER_REPO` its GitHub repository (default `https://github.com/coder/code-server`); both only shape the source links.
+`DOCS_CODE_SERVER_REF` names the ref that checkout is at (default `main`), and `DOCS_CODE_SERVER_REPO` its GitHub repository (default `https://github.com/coder/code-server`); both only shape the source links, and a repository that is not on GitHub is refused.
 Unset, nothing changes.
 Other versions never carry them, and a build with no latest version refuses the variable.
+A publish of any other line fails with the variable set, so a workflow sets it only for the latest line's publish.
+Check out a reviewed ref of code-server, not its `main`, and pass that ref as `DOCS_CODE_SERVER_REF`: the tree builds with the latest version's strictness, so a defect pushed to code-server's docs would otherwise block the next Coder publish.
 
 The Coder corpus reserves `code-server`, so a Coder page or asset at that route fails the sync instead of colliding with it.
 The code-server tree syncs with the latest version's strictness, a sidebar nested from its `manifest.json` while its URLs stay flat, and its own `coder.com/docs/code-server/...` links, `/latest/` included, mapped to routes.

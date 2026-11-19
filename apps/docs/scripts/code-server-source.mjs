@@ -1,6 +1,9 @@
 // The code-server docs, synced as a second source into the latest version's
 // code-server/ subtree. Pure helpers, unit tested, used by sync-docs.mjs.
 
+import { versionHref } from "@coder/docs-next/version-routing";
+import { githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
+
 export const CODE_SERVER_ROUTE = "code-server";
 
 // The URLs the code-server docs link to themselves by, longest first.
@@ -24,13 +27,20 @@ export function codeServerFromEnv(env) {
   if (!/^[\w./-]+$/.test(ref)) {
     throw new Error(`DOCS_CODE_SERVER_REF is not a plain ref name: ${JSON.stringify(ref)}`);
   }
-  return { docsRoot, ref, repo: env.DOCS_CODE_SERVER_REPO || DEFAULT_REPO };
+  const repo = env.DOCS_CODE_SERVER_REPO || DEFAULT_REPO;
+  if (!githubBlobSourceLink(repo, ref)) {
+    throw new Error(`DOCS_CODE_SERVER_REPO is not a GitHub repository: ${redactRepoUrl(repo)}`);
+  }
+  return { docsRoot, ref, repo };
 }
 
-/** The syncDocSource options that differ from the Coder corpus's for the code-server tree. */
-export function codeServerSyncOptions() {
+/**
+ * The syncDocSource options that differ from the Coder corpus's for the code-server tree.
+ * @param {import("@coder/docs-config").DocVersion} version the version that holds it
+ */
+export function codeServerSyncOptions(version) {
   return {
-    baseUrl: `/${CODE_SERVER_ROUTE}`,
+    baseUrl: versionHref(version, [CODE_SERVER_ROUTE]),
     nestFromManifest: true,
     selfUrlPrefixes: SELF_URLS,
   };

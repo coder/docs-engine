@@ -37,6 +37,25 @@ test("the code-server source comes from DOCS_CODE_SERVER_ROOT and is off without
   );
 });
 
+test("a code-server repo that is not a GitHub repository is refused instead of dropping the source links", () => {
+  const env = { DOCS_CODE_SERVER_ROOT: "/cs/docs" };
+  assert.throws(
+    () =>
+      codeServerFromEnv({ ...env, DOCS_CODE_SERVER_REPO: "https://example.com/coder/code-server" }),
+    /not a GitHub repository/,
+  );
+  assert.equal(
+    codeServerFromEnv({ ...env, DOCS_CODE_SERVER_REPO: "git@github.com:coder/code-server.git" })
+      .repo,
+    "git@github.com:coder/code-server.git",
+  );
+});
+
+test("the sync options put code-server under the version's own base URL", () => {
+  assert.equal(codeServerSyncOptions({ id: "0.2", latest: true }).baseUrl, "/code-server");
+  assert.equal(codeServerSyncOptions({ id: "v2.30", latest: false }).baseUrl, "/@v2.30/code-server");
+});
+
 test("the Coder corpus reserves the code-server route", () => {
   assert.deepEqual(CODER_EXTRA_RESERVED_ROUTES, ["code-server"]);
 });
@@ -62,7 +81,7 @@ test("the real code-server markup syncs into a nested code-server tree with its 
     contentDir: path.join(out, "content"),
     publicDir: path.join(out, "public"),
     strict: true,
-    ...codeServerSyncOptions(),
+    ...codeServerSyncOptions({ id: "0.2", latest: true }),
   });
   assert.deepEqual(result.pages.toSorted(), ["", "FAQ", "install", "npm"]);
 

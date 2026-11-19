@@ -161,7 +161,7 @@ for (const version of latestLastSyncOrder(versions)) {
         publicDir: path.join(appDir, "public"),
         strict,
         sourceLink: githubBlobSourceLink(codeServer.repo, codeServer.ref),
-        ...codeServerSyncOptions(),
+        ...codeServerSyncOptions(version),
       });
     }
   } catch (error) {
