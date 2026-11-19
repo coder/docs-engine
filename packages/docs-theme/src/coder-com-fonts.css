@@ -8,7 +8,7 @@
   font-display: swap;
 }
 
-/* coder.com has no heavier cut, so 600 and 700 are synthesized from Medium, as on the site. */
+/* coder.com has no heavier cut; see font-synthesis-weight below. */
 @font-face {
   font-family: "LayGrotesk";
   src: url("https://coder.com/fonts/LayGrotesk-Medium.woff2") format("woff2");
@@ -60,4 +60,27 @@
 :root {
   --font-sans: "LayGrotesk", "LayGrotesk Fallback", "Geist Variable", system-ui, sans-serif;
   --font-mono: "FT System Mono", "Geist Mono Variable", monospace, monospace;
+  /* Text is Regular or Medium only, as on coder.com, so 600 and 700 show Medium, not a faux bold. */
+  font-synthesis-weight: none;
+}
+
+/* coder.com's settings for LayGrotesk: SS01 and slightly open tracking in text, SS02 in headings. */
+body {
+  font-feature-settings: "ss01" 1;
+  letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:is(h1, h2, h3, h4, h5, h6) {
+  font-feature-settings: "ss02" 1;
+  letter-spacing: normal;
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-feature-settings: normal;
+  letter-spacing: normal;
 }
