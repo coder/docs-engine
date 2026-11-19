@@ -35,6 +35,20 @@ The version list is deploy config in `lib/versions.ts`, the sanctioned override 
 Adding a version means one entry there plus a collection slot in `source.config.ts`.
 A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest release and `main`; production and local builds keep the full list.
 
+## The code-server docs
+
+With `DOCS_CODE_SERVER_ROOT` set to a code-server `docs/` tree on disk, the sync adds those docs to the latest version as a second source, under `/code-server`.
+`DOCS_CODE_SERVER_REF` names the ref that checkout is at (default `main`), and `DOCS_CODE_SERVER_REPO` its GitHub repository (default `https://github.com/coder/code-server`); both only shape the source links.
+Unset, nothing changes.
+Other versions never carry them, and a build with no latest version refuses the variable.
+
+The Coder corpus reserves `code-server`, so a Coder page or asset at that route fails the sync instead of colliding with it.
+The code-server tree syncs with the latest version's strictness, a sidebar nested from its `manifest.json` while its URLs stay flat, and its own `coder.com/docs/code-server/...` links, `/latest/` included, mapped to routes.
+Its pages join the version's slug manifest, sitemap, search index and Markdown twins, because they are pages of that version's collection.
+The sidebar does not list them yet, and `llms.txt` carries them with the Coder pages rather than in a file of their own.
+The code-server checkout needs its git history for the sitemap's last-modified dates.
+`fixtures/code-server` holds the real markup the tests sync.
+
 ## Strictness
 
 The living refs (the latest release and the development branch) sync strict: any content defect fails the build.

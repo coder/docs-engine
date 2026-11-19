@@ -18,6 +18,14 @@ import { parseReleaseSchedule, resolveVersionPipeline } from "@coder/docs-config
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
 import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
+import {
+  CODE_SERVER_ROUTE,
+  CODER_EXTRA_RESERVED_ROUTES,
+  codeServerFromEnv,
+  codeServerRouteMap,
+  codeServerRoutes,
+  codeServerSyncOptions,
+} from "./code-server-source.mjs";
 import { assertPublishInputs, singleVersionFromEnv } from "./single-version.mjs";
 import {
   assertDeployHasCorpus,
@@ -115,11 +123,18 @@ await rm(releaseSchedulePath(appDir), { force: true });
 const slugEntries = [];
 const imageSizes = {};
 const lastModified = {};
+// Only the latest version carries the code-server docs.
+const codeServer = codeServerFromEnv(process.env);
+if (codeServer && !versions.some((version) => version.latest)) {
+  throw new Error("DOCS_CODE_SERVER_ROOT needs a latest version to hold the code-server docs");
+}
 for (const version of latestLastSyncOrder(versions)) {
   // Living refs build strict; unpatchable historical releases build lenient
   // with every defect printed. Refer to resolveVersionPipeline.
   const { strict } = resolveVersionPipeline(version);
+  const withCodeServer = Boolean(codeServer && version.latest);
   let result;
+  let codeServerResult;
   try {
     const source = await provider.loadVersion(version);
     result = await syncDocSource(source, {
@@ -132,20 +147,52 @@ for (const version of latestLastSyncOrder(versions)) {
         process.env.DOCS_REPO ?? process.env.DOCS_SOURCE_REPO,
         version.ref,
       ),
+      ...(withCodeServer ? { extraReservedRoutes: CODER_EXTRA_RESERVED_ROUTES } : {}),
     });
+    if (withCodeServer) {
+      const csVersion = { ...version, id: CODE_SERVER_ROUTE, ref: codeServer.ref };
+      const csSource = await createLocalTreeProvider({
+        docsRoot: codeServer.docsRoot,
+        version: csVersion,
+        lastModified: true,
+      }).loadVersion(csVersion);
+      codeServerResult = await syncDocSource(csSource, {
+        contentDir: path.join(appDir, "content", version.id, CODE_SERVER_ROUTE),
+        publicDir: path.join(appDir, "public"),
+        strict,
+        sourceLink: githubBlobSourceLink(codeServer.repo, codeServer.ref),
+        ...codeServerSyncOptions(),
+      });
+    }
   } catch (error) {
     console.error(`[sync] ${version.id} (${version.ref}) failed`);
     throw error;
   }
-  slugEntries.push({ id: version.id, pages: result.pages });
-  Object.assign(imageSizes, result.imageSizes);
-  lastModified[version.id] = result.lastModified;
+  slugEntries.push({
+    id: version.id,
+    pages: [...result.pages, ...(codeServerResult ? codeServerRoutes(codeServerResult.pages) : [])],
+  });
+  Object.assign(imageSizes, result.imageSizes, codeServerResult?.imageSizes);
+  lastModified[version.id] = {
+    ...result.lastModified,
+    ...(codeServerResult ? codeServerRouteMap(codeServerResult.lastModified) : {}),
+  };
   console.log(
     `[sync] ${version.id}: ${result.pagesWritten} pages (${Object.keys(result.lastModified).length} dated), ${result.imagesCopied} images${strict ? "" : " (lenient)"}`,
   );
   for (const [group, entries] of Object.entries(result.issues)) {
     for (const entry of entries) {
       console.warn(formatSyncIssue(version.id, group, entry));
+    }
+  }
+  if (codeServerResult) {
+    console.log(
+      `[sync] ${CODE_SERVER_ROUTE}: ${codeServerResult.pagesWritten} pages, ${codeServerResult.imagesCopied} images, under ${version.id}`,
+    );
+    for (const [group, entries] of Object.entries(codeServerResult.issues)) {
+      for (const entry of entries) {
+        console.warn(formatSyncIssue(CODE_SERVER_ROUTE, group, entry));
+      }
     }
   }
 }
