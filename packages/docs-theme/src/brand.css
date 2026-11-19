@@ -50,6 +50,11 @@
 
   --docs-segment-selected: var(--color-fd-background);
 
+  /* coder.com's radius scale: 4px controls, 6px menus and rows, 8px cards and code blocks. */
+  --radius-md: 0.25rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+
   /* Outline of bordered controls (search, version switcher); More contrast raises it to 3:1. */
   --docs-control-border: #d6d6da; /* --line (ink-6) */
 
@@ -215,6 +220,7 @@ samp {
 /* Fumadocs pads 3px all round, which makes chips taller than a callout's or a table's line. */
 .prose :not(pre) > code {
   padding-block: 1px;
+  border-radius: 0.125rem;
   border-color: var(--docs-inline-code-border);
   background-color: var(--docs-inline-code-bg);
 }
@@ -296,12 +302,12 @@ samp {
 [data-folder-link]:focus-visible {
   outline-offset: -2px;
   border-radius: 0;
-  border-start-start-radius: 0.5rem;
-  border-end-start-radius: 0.5rem;
+  border-start-start-radius: var(--radius-lg);
+  border-end-start-radius: var(--radius-lg);
 }
 
 [data-folder-link]:only-child:focus-visible {
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
 }
 
 [data-folder-toggle]:focus-visible {
@@ -545,6 +551,21 @@ samp {
   opacity: 1;
 }
 
+/* Headings in coder.com's Medium weight, tracked tighter as they grow. */
+#nd-page > h1,
+#nd-page .prose :is(h1, h2, h3, h4) {
+  font-weight: 500;
+}
+
+#nd-page > h1,
+#nd-page .prose h1 {
+  letter-spacing: -0.02em;
+}
+
+#nd-page .prose h2 {
+  letter-spacing: -0.005em;
+}
+
 #nd-page > h1 + div {
   margin-top: -0.5rem;
   margin-bottom: 1rem;
@@ -664,7 +685,7 @@ samp {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   padding: 2px;
   background-color: var(--color-fd-accent);
 }
@@ -676,7 +697,7 @@ samp {
   justify-content: center;
   gap: 0.3rem;
   min-height: 1.75rem;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
   padding: 0.25rem;
   font-size: 0.75rem;
   color: var(--color-fd-muted-foreground);
