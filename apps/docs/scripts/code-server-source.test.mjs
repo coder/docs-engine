@@ -53,7 +53,10 @@ test("a code-server repo that is not a GitHub repository is refused instead of d
 
 test("the sync options put code-server under the version's own base URL", () => {
   assert.equal(codeServerSyncOptions({ id: "0.2", latest: true }).baseUrl, "/code-server");
-  assert.equal(codeServerSyncOptions({ id: "v2.30", latest: false }).baseUrl, "/@v2.30/code-server");
+  assert.equal(
+    codeServerSyncOptions({ id: "v2.30", latest: false }).baseUrl,
+    "/@v2.30/code-server",
+  );
 });
 
 test("the Coder corpus reserves the code-server route", () => {
