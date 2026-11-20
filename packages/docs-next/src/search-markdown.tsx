@@ -1,4 +1,5 @@
 "use client";
+import { type DocsProduct, productForUrl } from "@coder/docs-config/client";
 import { createMarkdownRenderer } from "fumadocs-core/content/md";
 import { type SearchResultTable, useHighlightQuery } from "fumadocs-core/search/client";
 import {
@@ -77,7 +78,22 @@ function Cells({ cells }: { cells: string[] }) {
   ));
 }
 
-/** fumadocs' search result item with `renderSearchMarkdown` in place of its raw-HTML renderer, and table rows as cells. */
+/** The result's product, named from its route; visible on a page row, screen-reader text on the rows under it. */
+function ProductLabel({ product, visible }: { product: DocsProduct; visible: boolean }) {
+  return (
+    <span
+      data-search-product={product.id}
+      className={
+        visible ? "shrink-0 rounded-md border border-current px-1.5 text-xs font-normal" : "sr-only"
+      }
+    >
+      <span className="sr-only">, </span>
+      {product.label}
+    </span>
+  );
+}
+
+/** fumadocs' search result item with `renderSearchMarkdown` in place of its raw-HTML renderer, table rows as cells, and each result labelled with its product. */
 export function SearchResultItem({
   table,
   item,
@@ -85,7 +101,7 @@ export function SearchResultItem({
 }: ComponentProps<typeof SearchDialogListItem>) {
   const { query } = useSearch();
   const highlightRef = useHighlightQuery(query);
-  if (!table || item.type === "action" || typeof item.content !== "string") {
+  if (item.type === "action") {
     return (
       <SearchDialogListItem
         item={item}
@@ -93,6 +109,18 @@ export function SearchResultItem({
         {...props}
         renderMarkdown={renderSearchMarkdown}
       />
+    );
+  }
+  const product = productForUrl(item.url);
+  if (!table || typeof item.content !== "string") {
+    const renderMarkdown = (content: string) => (
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        {renderSearchMarkdown(content)}
+        <ProductLabel product={product} visible={item.type === "page"} />
+      </div>
+    );
+    return (
+      <SearchDialogListItem item={item} table={table} {...props} renderMarkdown={renderMarkdown} />
     );
   }
   const { header, row } = parseTableRecord(item.content);
@@ -107,6 +135,7 @@ export function SearchResultItem({
         }
       >
         <Cells cells={row} />
+        <ProductLabel product={product} visible={false} />
       </div>
     </SearchDialogListItem>
   );

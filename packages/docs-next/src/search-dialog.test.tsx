@@ -324,7 +324,7 @@ test("table rows render as cells under their table's header, as options of the o
   assert.equal(options.length, 2);
   assert.equal(options[0]?.querySelector("code")?.textContent, "--url");
   assert.equal(options[0]?.querySelector("strong")?.textContent, "server");
-  assert.equal(options[1]?.textContent, "--tokenA token with a | pipe.");
+  assert.equal(options[1]?.textContent, "--tokenA token with a | pipe., Coder");
   const group = dialog?.querySelector('[role="group"]');
   assert.equal(group?.querySelector('[aria-hidden="true"]')?.textContent, "FlagDescription");
   assert.equal(dialog?.querySelectorAll('[role="listbox"]').length, 1);
@@ -397,4 +397,76 @@ test("a caller cannot replace the safe renderer of a result item", async (t) => 
   });
   assert.equal(container.querySelector("iframe"), null);
   assert.match(container.textContent ?? "", /Safe/);
+});
+
+function productLabel(option: Element | undefined): HTMLElement | null {
+  return option?.querySelector<HTMLElement>("[data-search-product]") ?? null;
+}
+
+test("a code-server hit carries its product label and a Coder hit does not", async (t) => {
+  await mount(t, [
+    record("cs", "page", "Install", "/code-server/install"),
+    record("cs-h", "heading", "Debian, Ubuntu", "/code-server/install#debian"),
+    record("coder", "page", "Install Coder", "/install"),
+    record("coder-t", "text", "Run the installer", "/install#script"),
+  ]);
+  const [csPage, csHeading, coderPage, coderText] = [
+    ...document.querySelectorAll('[role="option"]'),
+  ];
+  const label = productLabel(csPage);
+  assert.equal(label?.dataset.searchProduct, "code-server");
+  assert.equal(label?.textContent, ", code-server");
+  assert.equal(label?.classList.contains("sr-only"), false, "visible on a page row");
+  assert.equal(label?.querySelector(".sr-only")?.textContent, ", ");
+  assert.equal(productLabel(csHeading)?.dataset.searchProduct, "code-server");
+  assert.equal(productLabel(csHeading)?.classList.contains("sr-only"), true);
+  assert.equal(productLabel(coderPage)?.textContent, ", Coder");
+  assert.equal(productLabel(coderText)?.dataset.searchProduct, "coder");
+  for (const option of [coderPage, coderText]) {
+    assert.equal(option?.textContent?.includes("code-server"), false);
+  }
+});
+
+test("the product label comes from the result's route, never its content", async (t) => {
+  await mount(t, [
+    record("a", "page", "code-server", "/user-guides/workspace-access/code-server"),
+    record("b", "page", "Coder", "/code-server/coder"),
+  ]);
+  const [coder, codeServer] = [...document.querySelectorAll('[role="option"]')].map(productLabel);
+  assert.equal(coder?.dataset.searchProduct, "coder");
+  assert.equal(codeServer?.dataset.searchProduct, "code-server");
+});
+
+test("a code-server table row is labelled for screen readers", async (t) => {
+  const row: SearchResultRecord = {
+    ...record(
+      "r1",
+      "text",
+      "| Flag | Description |\n| --- | --- |\n| `--auth` | The auth type. |",
+      "/code-server/FAQ#r1",
+    ),
+    table: "table-0",
+  };
+  await mount(t, [{ type: "table", id: "r1", columns: 2, header: EMPTY_HAST, rows: [row] }]);
+  const label = productLabel(document.querySelector('[role="option"]') ?? undefined);
+  assert.equal(label?.dataset.searchProduct, "code-server");
+  assert.equal(label?.classList.contains("sr-only"), true);
+});
+
+test("corpus-shaped code-server hits render as text and keep their label", async (t) => {
+  const items = corpusIndexTexts().flatMap((content, i) => [
+    record(`p${i}`, "page", content, `/code-server/hit-${i}`),
+    record(`t${i}`, "text", content, `/code-server/hit-${i}#x`),
+  ]);
+  await mount(t, items, { search: "workspace" });
+  const dialog = document.querySelector('[role="dialog"]');
+  assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
+  assert.equal(document.head.querySelector("meta[http-equiv]"), null, "nothing hoisted");
+  const options = [...(dialog?.querySelectorAll('[role="option"]') ?? [])];
+  assert.equal(options.length, items.length);
+  for (const option of options) {
+    const label = productLabel(option);
+    assert.equal(label?.dataset.searchProduct, "code-server");
+    assert.equal(label?.children.length, 1, "the label holds only its own separator");
+  }
 });

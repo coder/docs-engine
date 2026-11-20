@@ -5,6 +5,7 @@
 // are served at.
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
+import { ROUTED_PRODUCTS } from "@coder/docs-config";
 import { isVersionShapedSegment, versionUrlPrefix } from "@coder/docs-manifest/version-segment";
 import { contentTypeFor } from "@coder/docs-manifest/content-types";
 
@@ -24,9 +25,15 @@ const MARKDOWN_STAGING_DIR = "llms.mdx";
 // `IMAGE_EXTENSIONS` in @coder/docs-config does not admit `.md`. The tests
 // pin that, because widening that list would make this predicate drop a real
 // asset.
+const SECTION_FILES = ROUTED_PRODUCTS.flatMap(({ route }) => [
+  `${route}/llms.txt`,
+  `${route}/llms-full.txt`,
+]);
+
 export const isPlainTextChannel = (rest) =>
   rest === "llms.txt" ||
   rest === "llms-full.txt" ||
+  SECTION_FILES.includes(rest) ||
   rest === MARKDOWN_STAGING_DIR ||
   rest.startsWith(`${MARKDOWN_STAGING_DIR}/`) ||
   rest.endsWith(".md");
@@ -152,6 +159,23 @@ export function aliasPlainTextPaths(files, latestId) {
   );
 }
 
+/**
+ * A product section's `llms.txt` and `llms-full.txt` in an export that holds
+ * none of the product's pages. Like the root files in a non-root build, the
+ * static export forces them out as 404-bodied files, which would publish as
+ * a 200 `Not found`.
+ *
+ * @param {string[]} files - export-relative paths with forward slashes.
+ * @returns {string[]} the paths to drop.
+ */
+export function emptySectionFiles(files) {
+  const present = new Set(files);
+  return ROUTED_PRODUCTS.filter(({ route }) => !present.has(`${route}/index.html`)).flatMap(
+    ({ route }) =>
+      [`${route}/llms.txt`, `${route}/llms-full.txt`].filter((file) => present.has(file)),
+  );
+}
+
 const SITEMAP_FILE = "sitemap.xml";
 
 const joinRelative = (dir, file) => (dir ? `${dir}/${file}` : file);
@@ -170,7 +194,12 @@ export function layoutPlan({ basePath, assetPrefix, files }) {
   const pageSegment = prefixed ? stripLeadingSlash(assetDir.slice(baseDir.length)) : "";
   const dropped = [];
   const moves = [];
+  const emptySections = new Set(emptySectionFiles(files));
   for (const file of files) {
+    if (emptySections.has(file)) {
+      dropped.push(file);
+      continue;
+    }
     const versionSegment = versionSegmentOf(file);
     const rest = versionSegment ? file.slice(versionSegment.length + 1) : file;
     // A static export refuses a dynamic route that generates nothing, so the

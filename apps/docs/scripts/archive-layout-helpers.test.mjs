@@ -8,6 +8,7 @@ import {
   aliasPlainTextPaths,
   assertSingleVersionSynced,
   buildPublishIndex,
+  emptySectionFiles,
   layoutPlan,
   markdownTwinRelocations,
   relocateMarkdownTwins,
@@ -398,4 +399,28 @@ test("the .md extension identifies a twin only while images cannot be .md", asyn
   const { IMAGE_EXTENSIONS } = await import("@coder/docs-config");
   assert.ok(!IMAGE_EXTENSIONS.includes(".md"), "no image extension may be .md");
   assert.ok(!IMAGE_EXTENSIONS.some((ext) => ext.endsWith(".md")), IMAGE_EXTENSIONS.join(","));
+});
+
+test("a product section's llms files publish only with the product's pages", () => {
+  const withPages = ["code-server/index.html", "code-server/llms.txt", "code-server/llms-full.txt"];
+  assert.deepEqual(emptySectionFiles(withPages), []);
+  const without = ["index.html", "code-server/llms.txt", "code-server/llms-full.txt"];
+  assert.deepEqual(emptySectionFiles(without), [
+    "code-server/llms.txt",
+    "code-server/llms-full.txt",
+  ]);
+  const plan = (assetPrefix, list) => layoutPlan({ basePath: "/docs", assetPrefix, files: list });
+  assert.deepEqual(plan("/docs", without).dropped, [
+    "code-server/llms.txt",
+    "code-server/llms-full.txt",
+  ]);
+  assert.deepEqual(
+    plan("/docs", withPages).moves.map((m) => m.to),
+    ["docs/code-server/index.html", "docs/code-server/llms.txt", "docs/code-server/llms-full.txt"],
+  );
+  // A non-root build never serves the mainline's section files, even when it holds the pages.
+  assert.deepEqual(plan("/docs/v2.38", withPages).dropped, [
+    "code-server/llms.txt",
+    "code-server/llms-full.txt",
+  ]);
 });

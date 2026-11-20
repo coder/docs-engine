@@ -172,11 +172,14 @@ export function renderLlmsIndex({
   title,
   description,
   pages,
+  sections = [],
   basePath,
 }: {
   title: string;
   description: string;
   pages: readonly LlmsIndexEntry[];
+  /** Other `llms.txt` files whose pages this one leaves out, each under its own heading. */
+  sections?: readonly LlmsSectionLink[];
   basePath?: string;
 }): string {
   const base = normalizeBasePath(basePath);
@@ -185,7 +188,19 @@ export function renderLlmsIndex({
     const link = `- [${linkText(page.title)}](${pageHref(base, page.url)})`;
     lines.push(page.description ? `${link}: ${oneLine(page.description)}` : link);
   }
+  for (const section of sections) {
+    const link = `- [${linkText(section.title)}](${base}${section.url})`;
+    lines.push("", `## ${oneLine(section.title)}`, "", `${link}: ${oneLine(section.description)}`);
+  }
   return `${lines.join("\n")}\n`;
+}
+
+/** A section's own `llms.txt`, as the root `llms.txt` links to it. */
+export interface LlmsSectionLink {
+  title: string;
+  /** The file's root-relative URL, without the base path. */
+  url: string;
+  description: string;
 }
 
 /**
