@@ -184,6 +184,7 @@
   }
 }
 
+/* Same declaration as the prefers-contrast rule above; change both. */
 :root[data-contrast="more"] {
   --docs-inline-code-border: var(--docs-control-border);
 }
@@ -617,6 +618,7 @@ samp {
   }
 }
 
+/* Same declaration as the prefers-contrast rule above; change both. */
 :root[data-contrast="more"] #nd-page .prose blockquote {
   border-inline-start-color: var(--docs-control-border);
 }
