@@ -1,0 +1,27 @@
+{
+  "versions": ["v4.8.0"],
+  "routes": [
+    {
+      "title": "Home",
+      "description": "Learn how to install and run code-server.",
+      "path": "./README.md"
+    },
+    {
+      "title": "Install",
+      "description": "How to install code-server.",
+      "path": "./install.md",
+      "children": [
+        {
+          "title": "npm",
+          "description": "How to install code-server using npm",
+          "path": "./npm.md"
+        }
+      ]
+    },
+    {
+      "title": "FAQ",
+      "description": "Frequently asked questions on development and usage of code-server.",
+      "path": "./FAQ.md"
+    }
+  ]
+}
