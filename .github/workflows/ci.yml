@@ -90,6 +90,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
       - name: Build the docs site on the fixture corpus
+        env:
+          # The code-server fixture, so the pass scans the product switcher.
+          DOCS_CODE_SERVER_ROOT: ${{ github.workspace }}/apps/docs/fixtures/code-server
         run: pnpm turbo run build --filter=@coder/docs-site
       - name: Install Chromium and Firefox
         run: pnpm --filter @coder/docs-site exec playwright install --with-deps chromium firefox

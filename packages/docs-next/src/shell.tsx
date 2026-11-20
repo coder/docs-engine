@@ -6,6 +6,8 @@ import { createBaseOptions, homeLinkItem } from "./base-options.js";
 import { MobileDrawerKeyboard } from "./drawer-keyboard.js";
 import { HomeLink } from "./home-link.js";
 import { DocsProvider, type DocsProviderOptions } from "./provider.js";
+import { type PrimaryProduct, ProductSwitcher } from "./product-switcher.js";
+import { productRoots } from "./product-roots.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SidebarLandmarks } from "./sidebar-landmarks.js";
 import { SidebarScrollbar } from "./sidebar-scrollbar.js";
@@ -44,6 +46,7 @@ export function DocsShell({
   children,
   options,
   sidebarBanner,
+  primaryProduct,
   topBanner,
   copyrightYear,
   homeUrl,
@@ -59,6 +62,13 @@ export function DocsShell({
    * slot). Rendered as the Fumadocs sidebar `banner`.
    */
   sidebarBanner?: ReactNode;
+  /**
+   * The Coder entry of the product switcher, rendered above `sidebarBanner`
+   * when the source's page tree holds a product root folder
+   * (`productRootsPlugin`). Without product roots, or without this, no
+   * switcher renders and the banner slot is exactly `sidebarBanner`.
+   */
+  primaryProduct?: PrimaryProduct;
   /**
    * Content rendered full-width above the docs layout (the beta banner slot).
    * Distinct from `sidebarBanner`, which the version switcher occupies.
@@ -113,6 +123,15 @@ export function DocsShell({
   }
   const year = copyrightYear ?? new Date().getFullYear();
   const baseOptions = createBaseOptions(options);
+  const banner =
+    primaryProduct && productRoots(source.pageTree).length > 0 ? (
+      <div className="flex flex-col gap-3">
+        <ProductSwitcher primary={primaryProduct} />
+        {sidebarBanner}
+      </div>
+    ) : (
+      sidebarBanner
+    );
   const links = homeUrl ? [homeLinkItem(homeUrl), ...(baseOptions.links ?? [])] : baseOptions.links;
   return (
     <DocsProvider context={context} options={providerOptions}>
@@ -130,7 +149,7 @@ export function DocsShell({
       <DocsLayout
         tree={slimPageTree(source.pageTree)}
         sidebar={{
-          banner: sidebarBanner,
+          banner,
           components: { Folder: SidebarFolder },
           footer: (
             <>

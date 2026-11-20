@@ -1,5 +1,10 @@
 import type { DocsSource } from "@coder/docs-next";
-import { navTitlePlugin, stateBadgesPlugin, versionBaseUrl } from "@coder/docs-next";
+import {
+  navTitlePlugin,
+  productRootsPlugin,
+  stateBadgesPlugin,
+  versionBaseUrl,
+} from "@coder/docs-next";
 import { loader } from "fumadocs-core/source";
 
 // The generated content collections stay below the package imports. This
@@ -13,12 +18,13 @@ import { loader } from "fumadocs-core/source";
 // scripts/source-import-order.test.mjs fails if the order changes.
 import slugManifest from "@/.generated/slug-manifest.json";
 import { docsV0, docsV1, docsV2, docsV3, docsV4, docsV5 } from "@/.source/server";
+import { products } from "./products";
 import { versions } from "./versions";
 
 // One Fumadocs source per version, each loaded with the version's URL prefix
 // so page URLs and relative links carry it (mainline `latest` sits at "/"),
-// and with the plugin that puts a page's manifest state pills on its sidebar
-// item.
+// and with the plugins that put a page's manifest state pills on its sidebar
+// item and make the code-server folder, where a version has one, a root folder.
 const collections = [docsV0, docsV1, docsV2, docsV3, docsV4, docsV5];
 
 const byId = new Map<string, DocsSource>(
@@ -30,7 +36,7 @@ const byId = new Map<string, DocsSource>(
       loader({
         baseUrl: versionBaseUrl(version),
         source: collection.toFumadocsSource(),
-        plugins: [navTitlePlugin(), stateBadgesPlugin()],
+        plugins: [navTitlePlugin(), stateBadgesPlugin(), productRootsPlugin(products)],
       }),
     ];
   }),

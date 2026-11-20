@@ -47,9 +47,16 @@ Check out a reviewed ref of code-server, not its `main`, and pass that ref as `D
 The Coder corpus reserves `code-server`, so a Coder page or asset at that route fails the sync instead of colliding with it.
 The code-server tree syncs with the latest version's strictness, a sidebar nested from its `manifest.json` while its URLs stay flat, and its own `coder.com/docs/code-server/...` links, `/latest/` included, mapped to routes.
 Its pages join the version's slug manifest, sitemap, search index and Markdown twins, because they are pages of that version's collection.
-The sidebar does not list them yet, and `llms.txt` carries them with the Coder pages rather than in a file of their own.
+`llms.txt` carries them with the Coder pages rather than in a file of their own.
 The code-server checkout needs its git history for the sitemap's last-modified dates.
-`fixtures/code-server` holds the real markup the tests sync.
+`fixtures/code-server` holds the real markup the tests sync, and the `a11y` job builds the fixture site with it.
+
+The sidebar has a product switcher, above the version switcher, wherever a version holds the code-server pages.
+`productRootsPlugin` in `lib/sources.ts` makes the code-server folder a Fumadocs root folder, so the sidebar, breadcrumbs and previous and next links stay inside the product the reader is in.
+The Coder tree is left as it was, and URLs do not change.
+A code-server page has no version switcher and no beta banner, since code-server's docs are not versioned with Coder's, and its title ends `| code-server Docs`.
+A version without the pages has no root folder and so no switcher.
+A further product needs its sync, one entry in `lib/products.ts`, and nothing else.
 
 ## Strictness
 

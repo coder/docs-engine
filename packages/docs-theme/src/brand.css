@@ -319,6 +319,12 @@ samp {
   outline: 2px solid var(--color-fd-ring);
 }
 
+@media (pointer: coarse) {
+  :is([data-product-switcher], [data-product-item]) {
+    min-height: 2.75rem;
+  }
+}
+
 /* 44px touch targets without taller rows: the hit area overhangs the gaps between rows. */
 @media (pointer: coarse) {
   [data-folder-toggle] {

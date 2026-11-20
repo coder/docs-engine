@@ -1,7 +1,8 @@
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
+import { primaryProduct } from "@/lib/products";
 import { versions } from "@/lib/versions";
 import { analyticsEnabled, stripCodeTitle } from "@coder/docs-config";
-import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
+import { DocsShell, resolveSlug, rootProductOf, versionSwitcherOptions } from "@coder/docs-next";
 import { BetaBanner, CookiePreferencesButton, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import {
@@ -72,25 +73,34 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
   // two share one fetch). Where there is no router, a preview or a raw
   // deployment URL, the fetch fails and the build-time options stand.
   const versionsUrl = `${basePath}/versions.json`;
+  // A product other than Coder is not versioned with Coder, so its pages carry
+  // neither the version switcher nor the beta banner.
+  const page = resolved && source.getPage(resolved.slug);
+  const ownProduct = page ? rootProductOf(source.pageTree, page.url) !== undefined : false;
   return (
     <DocsShell
       source={source}
+      primaryProduct={primaryProduct}
       sidebarBanner={
-        <RuntimeVersionSwitcher
-          options={options}
-          versionsUrl={versionsUrl}
-          currentVersionId={currentVersionId}
-          slug={resolved?.slug ?? []}
-          basePath={basePath}
-        />
+        ownProduct ? undefined : (
+          <RuntimeVersionSwitcher
+            options={options}
+            versionsUrl={versionsUrl}
+            currentVersionId={currentVersionId}
+            slug={resolved?.slug ?? []}
+            basePath={basePath}
+          />
+        )
       }
       topBanner={
-        <BetaBanner
-          versionsUrl={versionsUrl}
-          version={bannerVersion}
-          title={bannerTitle}
-          slug={resolved?.slug ?? []}
-        />
+        ownProduct ? undefined : (
+          <BetaBanner
+            versionsUrl={versionsUrl}
+            version={bannerVersion}
+            title={bannerTitle}
+            slug={resolved?.slug ?? []}
+          />
+        )
       }
       homeUrl={homeUrl}
       sidebarFooter={analytics ? <CookiePreferencesButton /> : undefined}
