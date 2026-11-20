@@ -8,7 +8,7 @@ Refer to the package READMEs for per-package detail.
 Documentation content lives in [`coder/coder`](https://github.com/coder/coder) under `docs/`.
 This repository is the engine that renders that content: the sync, the remark/rehype transforms, the theme, the UI components, and the Next.js adapter.
 The engine is implemented as eight `@coder/*` packages in a pnpm + Turborepo monorepo.
-The engine holds no content of its own, and nothing here is published to npm; compiled releases go only to `coder/docs-engine-dist` (see [Public releases](#public-releases-2026-10-08)).
+The engine holds no content of its own, and nothing here is published to npm; compiled releases go only to this repository's GitHub Releases (see [Public releases](#public-releases-2026-10-08)).
 
 ## Package graph
 
@@ -235,7 +235,10 @@ Older refs carry a static table between `RELEASE_CALENDAR_START/END` comments; t
 
 ### Public releases (2026-10-08)
 
-The compiled `@coder/*` packages are published only as GitHub release assets on the public repository `coder/docs-engine-dist`, never to the npm registry, and the source stays in this private repository.
+The compiled `@coder/*` packages and the offline-docs builder kit are published only as GitHub release assets on this repository, never to the npm registry.
+A `v*` tag runs `release-dist.yml`, which builds packages, never an offline export; coder/coder's `offlinedocs/` pins the asset URLs in its `package.json`.
+The publish job creates the release with its own `GITHUB_TOKEN`, scoped to `contents: write` in that job only, in the `docs-dist` environment.
+While this repository was private, releases targeted a separate public repository, `coder/docs-engine-dist`, through a GitHub App; it never published a release.
 `apps/dist-release` packs them: every packed manifest keeps `"private": true`, so an accidental `npm publish` is refused.
 Each `@coder/*` dependency in a packed manifest is pinned to the exact URL of the same release's asset, never a version range, so pnpm never looks for an `@coder/docs-*` name on the registry.
 The design and Security's requirements are in `docs/superpowers/specs/2026-09-30-public-dist-releases-design.md`.

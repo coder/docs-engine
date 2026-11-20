@@ -7,7 +7,7 @@ import {
   seedLockfile,
 } from "./lockfile.mjs";
 
-const releaseBase = "https://github.com/coder/docs-engine-dist/releases/download/v0.1.0/";
+const releaseBase = "https://github.com/coder/docs-engine/releases/download/v0.1.0/";
 const localBase = "http://127.0.0.1:51234/";
 
 const local = `lockfileVersion: '9.0'

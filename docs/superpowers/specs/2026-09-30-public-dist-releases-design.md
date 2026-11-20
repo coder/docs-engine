@@ -1,5 +1,8 @@
 # Public engine releases on `coder/docs-engine-dist`
 
+> Superseded for where releases go: once `coder/docs-engine` is public, releases are GitHub Releases on it, published with the release job's own `GITHUB_TOKEN`, not a GitHub App.
+> The packing checks below still apply; `apps/dist-release/README.md` has the current runbook.
+
 ## Goal
 
 Anyone can build Coder's docs with this engine without a token, from any commit of `coder/coder`, including a commit that no branch or tag points at.

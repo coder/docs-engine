@@ -17,7 +17,7 @@ import { checkTarball, packPackage, removePublishedDist } from "./pack.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const apache = { spdx: "Apache-2.0", text: "Apache License\n" };
-const base = "https://github.com/coder/docs-engine-dist/releases/download/v0.1.0/";
+const base = "https://github.com/coder/docs-engine/releases/download/v0.1.0/";
 const newOutDir = () => tempDir("pack-");
 const packedManifest = async (file) =>
   JSON.parse(await readTarballEntry(file, "package/package.json"));
