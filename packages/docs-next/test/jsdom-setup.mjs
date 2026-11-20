@@ -13,6 +13,9 @@
 // scrollIntoView); they are stubbed minimally, since the tests assert the
 // rendered items, not layout or animation.
 import { JSDOM } from "jsdom";
+import { guardDomAssertions } from "../../docs-ui/test/assert-dom.mjs";
+
+guardDomAssertions();
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   // The origin every test URL shares. A test that cares about the path sets it
