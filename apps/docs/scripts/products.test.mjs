@@ -13,3 +13,10 @@ test("a product page's title names the product's docs, not Coder's", () => {
   });
   assert.deepEqual(productTitle(undefined, "code-server"), { absolute: "code-server Docs" });
 });
+
+test("a page's own absolute title, such as an SEO title, keeps its value without the product suffix", () => {
+  assert.deepEqual(
+    productTitle({ absolute: "Install code-server: OS Instructions for VS Code" }, "code-server"),
+    { absolute: "Install code-server: OS Instructions for VS Code" },
+  );
+});
