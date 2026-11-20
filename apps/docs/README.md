@@ -54,15 +54,19 @@ The code-server checkout needs its git history for the sitemap's last-modified d
 ### The code-server pin
 
 `code-server-docs.json` pins the code-server docs the mainline publishes: `repo`, a GitHub `owner/name`, and `ref`, a full lowercase commit sha.
-`scripts/publish/code-server-pin.mjs` refuses any other shape, and its test reads the committed file, so a bad bump fails CI rather than a publish.
+`scripts/publish/code-server-pin.mjs` refuses any other shape, and its test reads the committed file.
+The `code-server pin` job in `ci.yml` then checks out the pinned commit with the publish's checkout inputs, fails if that commit can't be fetched or isn't reachable from code-server's `main`, and syncs its `docs/` strictly as the mainline's code-server source, so a bad bump fails CI rather than the publish after merge.
+That sync uses the fixture corpus for the Coder side, so a defect in coder/coder can't fail it, and it doesn't check the code-server routes against the real Coder corpus; the publish does.
 For the mainline only, the `build` job reads the pin before any content is on disk, checks out that commit's `docs/` with its history, and passes it to the sync as `DOCS_CODE_SERVER_ROOT`, `DOCS_CODE_SERVER_REF` and `DOCS_CODE_SERVER_REPO`.
 The pinned sha is the ref the source links name, and "Edit on GitHub" points at `main` instead, because GitHub cannot edit a file at a commit.
 
 Bump the pin in a reviewed pull request: set `ref` to a code-server commit whose docs you have checked, for example the head of its `main`.
 Nothing bumps it automatically, because a pull request opened with the job token would not run CI.
 Once it merges, the hourly reconciler republishes the mainline alone, since no other version carries the code-server docs: `ENGINE_OUTPUT_PATHS` in `scripts/publish/reconcile.mjs` leaves the pin out and `MAINLINE_OUTPUT_PATHS` keeps it.
-The same reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the content id it uses for a release line, and while they differ the tracking issue carries one line saying the pin is behind.
-That line is a report only: the reconciler never bumps the pin or publishes for it, and a code-server commit outside `docs/` does not count.
+The same reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the content id it uses for a release line, and while they differ it keeps a separate issue open, labelled `code-server-pin-behind`, and closes it once they match.
+A pinned commit that can't be fetched counts as behind, and the issue says it couldn't be compared rather than that the docs differ.
+That issue is a report only: the reconciler never bumps the pin or publishes for it, a code-server commit outside `docs/` does not count, and a pin that is behind never keeps the "Docs archive drift" issue open.
+The comparison runs after the dispatch, so a code-server failure turns the run red without holding back a coder/coder publish.
 
 ## Strictness
 
@@ -445,7 +449,7 @@ The first run against an empty archive once dispatched 230 builds at once, which
 Builds run on GitHub-hosted `ubuntu-latest` (16 GB); Depot's `depot-ubuntu-22.04-4` stays available as the `runner` input once the repository is enabled on Depot, whose runners have so far been assigned to this repository's jobs without ever connecting.
 It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above that floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
-It also reports, and never acts on, a code-server pin whose docs tree is behind code-server's `main`, and a docs-engine change to only the pin republishes the mainline alone (see "The code-server pin").
+It also reports, on its own issue and never acting on it, a code-server pin whose docs tree is behind code-server's `main`, and a docs-engine change to only the pin republishes the mainline alone (see "The code-server pin").
 Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
 It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
 It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref> (<site>)` run for the same site, so an hourly tick never races or cancels a wide matrix job.

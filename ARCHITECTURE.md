@@ -251,7 +251,8 @@ The tree builds with the mainline's strictness, so a defect pushed to code-serve
 A bump is a reviewed pull request; it is not automated, because a pull request opened with the job token runs no CI.
 A change to only the pin republishes the mainline alone, the one version that carries the code-server docs.
 
-Freshness is reported, not enforced: the hourly reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the same content id it uses for a release line, and adds one line to its tracking issue while the pin is behind.
+Freshness is reported, not enforced: the hourly reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the same content id it uses for a release line, and keeps its own `code-server-pin-behind` issue open while the pin is behind, apart from the drift issue, because the pin is behind after most code-server releases and an open drift issue whose body is only edited notifies nobody of a new moved tag or orphan.
+CI checks a bump before it merges: the pinned commit must be fetchable and on code-server's `main`, and its `docs/` must pass a strict sync.
 
 ## Open decisions
 

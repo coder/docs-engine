@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // The code-server commit the latest version's publish syncs, checked in so a bump is a reviewed PR.
+import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 
 /** The pin, relative to the repository root. */
@@ -58,8 +59,45 @@ export function codeServerPinOutputs(pin) {
   ].join("\n");
 }
 
+/**
+ * Throws unless `ref` is in the git checkout at `cwd` and reachable from `main`,
+ * so a pin can never name a commit that only a fork or a pull request holds.
+ * @param {{ cwd: string, ref: string, main?: string }} options
+ */
+export function checkPinOnMain({ cwd, ref, main = "origin/main" }) {
+  const git = (...args) => execFileSync("git", ["-C", cwd, ...args], { stdio: "ignore" });
+  try {
+    git("cat-file", "-e", `${ref}^{commit}`);
+  } catch {
+    throw new Error(`the pinned commit ${ref} could not be fetched`);
+  }
+  try {
+    git("rev-parse", "--verify", "--quiet", `${main}^{commit}`);
+  } catch {
+    throw new Error(`there is no ${main} to check the pinned commit ${ref} against`);
+  }
+  try {
+    git("merge-base", "--is-ancestor", ref, main);
+  } catch (error) {
+    if (error.status === 1) throw new Error(`the pinned commit ${ref} is not reachable from main`);
+    throw error;
+  }
+}
+
 if (process.argv[1]?.endsWith("code-server-pin.mjs")) {
-  const outputs = codeServerPinOutputs(readCodeServerPin());
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, outputs);
-  else process.stdout.write(outputs);
+  const pin = readCodeServerPin();
+  const checkout = process.argv[2] === "--check-on-main" ? process.argv[3] : undefined;
+  if (checkout) {
+    try {
+      checkPinOnMain({ cwd: checkout, ref: pin.ref });
+    } catch (error) {
+      console.error(`${CODE_SERVER_PIN_FILE}: ${error.message}`);
+      process.exit(1);
+    }
+    console.log(`${pin.repo}@${pin.ref} is on main`);
+  } else {
+    const outputs = codeServerPinOutputs(pin);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, outputs);
+    else process.stdout.write(outputs);
+  }
 }

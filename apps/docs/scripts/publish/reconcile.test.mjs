@@ -7,9 +7,8 @@ import { test } from "node:test";
 import { CODE_SERVER_PIN_FILE } from "./code-server-pin.mjs";
 import {
   classifyDrift,
-  codeServerDrift,
-  codeServerNote,
   dispatchPlan,
+  driftSummary,
   engineRepublishes,
   engineTouchesOutput,
   floorFromSupport,
@@ -371,38 +370,38 @@ test("a change to only the code-server pin republishes only the mainline", () =>
   }
 });
 
-const pin = { repo: "coder/code-server", ref: A };
-const codeServerMain = (sha) => parseLsRemote(`${sha}\trefs/heads/main\r\n`);
 const cleanReport = { publish: [], engineRepublish: [], movedTags: [], orphans: [] };
 
-test("the code-server pin is up to date while its docs tree matches code-server main", () => {
-  assert.equal(codeServerDrift({ pin, refs: codeServerMain(A) }).behind, false);
-  // main moved on commits that left docs/ alone.
-  const drift = codeServerDrift({
-    pin,
-    refs: codeServerMain(B),
-    contentIds: { [A]: "hash-1", [B]: "hash-1" },
-  });
-  assert.deepEqual(drift, { repo: "coder/code-server", pin: A, main: B, behind: false });
-  assert.equal(codeServerNote(drift), "");
-  assert.equal(isClean({ ...cleanReport, codeServer: drift }), true);
+test("a code-server pin that is behind never keeps the drift report open", () => {
+  assert.equal(isClean(cleanReport), true);
+  assert.equal(isClean({ ...cleanReport, codeServer: { behind: true } }), true);
+  for (const key of Object.keys(cleanReport)) {
+    assert.equal(isClean({ ...cleanReport, [key]: ["x"] }), false, key);
+  }
 });
 
-test("the code-server pin is behind once main's docs tree differs, and that keeps the report open", () => {
-  const drift = codeServerDrift({
-    pin,
-    refs: codeServerMain(B),
-    contentIds: { [A]: "hash-1", [B]: "hash-2" },
-  });
-  assert.equal(drift.behind, true);
-  // Without content ids, a moved main counts as behind.
-  assert.equal(codeServerDrift({ pin, refs: codeServerMain(B) }).behind, true);
-  assert.equal(isClean({ ...cleanReport, codeServer: drift }), false);
-  const note = codeServerNote(drift);
-  for (const part of [A, B, CODE_SERVER_PIN_FILE]) assert.ok(note.includes(part), part);
-  assert.ok(!note.includes("\n"), "the note is one GITHUB_OUTPUT line");
-});
+test("the drift summary names only the kinds of drift the report holds", () => {
+  const engineOnly = driftSummary({ ...cleanReport, engineRepublish: ["release/2.36"] }, "docs");
+  assert.ok(engineOnly.includes("`docs`"), engineOnly);
+  assert.ok(engineOnly.includes("1 version built with an older docs-engine"), engineOnly);
+  assert.ok(!engineOnly.includes("coder/coder"), engineOnly);
 
-test("a code-server repository with no main branch fails the comparison instead of passing it", () => {
-  assert.throws(() => codeServerDrift({ pin, refs: { heads: {}, tags: {} } }), /no main branch/);
+  const all = driftSummary(
+    {
+      publish: ["main", "release/2.36"],
+      engineRepublish: [],
+      movedTags: [{ tag: "v2.36.1" }],
+      orphans: [{ key: "line_2_9" }, { key: "line_2_10" }],
+    },
+    "docs",
+  );
+  for (const part of [
+    "2 refs missing from the manifest or behind coder/coder",
+    "1 moved tag",
+    "2 orphan manifest entries",
+  ]) {
+    assert.ok(all.includes(part), `${part} in ${all}`);
+  }
+  assert.ok(!all.includes("older docs-engine"), all);
+  assert.ok(!all.includes("\n"), "the summary is one GITHUB_OUTPUT line");
 });

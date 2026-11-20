@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 import { parseManifestItems, readManifestItemsWithConnection } from "@coder/docs-manifest";
-import { CODE_SERVER_PIN_FILE, readCodeServerPin } from "./code-server-pin.mjs";
+import { CODE_SERVER_PIN_FILE } from "./code-server-pin.mjs";
 import { need } from "./env.mjs";
 
 export function parseLsRemote(text) {
@@ -114,7 +114,7 @@ export function dispatchPlan(publish, max, { engine = [], mainline } = {}) {
  * moved ref is never silently ignored just because content ids were not
  * computed for it.
  */
-function isBehind(manifestSha, headSha, contentIds) {
+export function isBehind(manifestSha, headSha, contentIds) {
   if (manifestSha === undefined) return true;
   if (manifestSha === headSha) return false;
   const before = contentIds?.[manifestSha];
@@ -159,31 +159,39 @@ export function classifyDrift({ refs, manifest: items, floor, engine, contentIds
   return { floor, publish: [...publish], movedTags, orphans, engineDrift };
 }
 
-/**
- * Whether the code-server pin's docs tree is behind code-server's `main`,
- * by the same content ids as a line. Report-only: a bump is a reviewed PR.
- */
-export function codeServerDrift({ pin, refs, contentIds }) {
-  const main = refs.heads.main;
-  if (!main) throw new Error(`${pin.repo} has no main branch to compare the code-server pin with`);
-  return { repo: pin.repo, pin: pin.ref, main, behind: isBehind(pin.ref, main, contentIds) };
-}
-
-/** The drift issue's one line about a code-server pin that is behind, or "". */
-export function codeServerNote(drift) {
-  if (!drift?.behind) return "";
-  return `The code-server docs pin is behind: ${drift.repo} \`main\` is at \`${drift.main}\` and its docs/ differ from the pinned \`${drift.pin}\`. Bump \`${CODE_SERVER_PIN_FILE}\` in a reviewed pull request; the reconciler never does.`;
-}
-
-/** True when nothing in the report needs a publish or a human. */
+/** True when nothing in the report needs a publish or a human. The code-server pin has its own issue. */
 export function isClean(report) {
   return (
     report.publish.length +
       report.engineRepublish.length +
       report.movedTags.length +
       report.orphans.length ===
-      0 && !report.codeServer?.behind
+    0
   );
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** The drift issue's opening line, naming only the kinds of drift the report holds. */
+export function driftSummary(report, site) {
+  const parts = [];
+  if (report.publish.length) {
+    parts.push(
+      `${count(report.publish.length, "ref", "refs")} missing from the manifest or behind coder/coder`,
+    );
+  }
+  if (report.engineRepublish.length) {
+    parts.push(
+      `${count(report.engineRepublish.length, "version", "versions")} built with an older docs-engine`,
+    );
+  }
+  if (report.movedTags.length) {
+    parts.push(count(report.movedTags.length, "moved tag", "moved tags"));
+  }
+  if (report.orphans.length) {
+    parts.push(count(report.orphans.length, "orphan manifest entry", "orphan manifest entries"));
+  }
+  return `The hourly reconciler found drift in the docs manifest of the \`${site}\` site: ${parts.join(", ")}.`;
 }
 
 /**
@@ -292,22 +300,14 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
     engine: engineRepublish,
     mainline: manifest.mainline,
   });
-  const codeServerRefsPath = flag(args, "--code-server-ls-remote");
-  if (!codeServerRefsPath) throw new Error("--code-server-ls-remote is required");
-  const codeServerIdsPath = flag(args, "--code-server-content-ids");
-  const codeServer = codeServerDrift({
-    pin: readCodeServerPin(),
-    refs: parseLsRemote(await readFile(codeServerRefsPath, "utf8")),
-    contentIds: codeServerIdsPath
-      ? JSON.parse(await readFile(codeServerIdsPath, "utf8"))
-      : undefined,
-  });
-  const full = { ...report, engineRepublish, ...plan, codeServer };
+  const full = { ...report, engineRepublish, ...plan };
   process.stdout.write(`${JSON.stringify(full, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) {
+    const clean = isClean(full);
+    const summary = clean ? "" : driftSummary(full, flag(args, "--site") ?? "docs");
     await appendFile(
       process.env.GITHUB_OUTPUT,
-      `publish=${JSON.stringify(report.publish)}\nrepublish=${JSON.stringify(engineRepublish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${isClean(full)}\ncode_server=${codeServerNote(codeServer)}\n`,
+      `publish=${JSON.stringify(report.publish)}\nrepublish=${JSON.stringify(engineRepublish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\nsummary=${summary}\n`,
     );
   }
 }
