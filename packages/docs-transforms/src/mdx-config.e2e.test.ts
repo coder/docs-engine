@@ -436,6 +436,38 @@ test("e2e: a table row inside a Premium inside a table survives intact", async (
   assert.equal(td?.props.children, "premium row");
 });
 
+test("e2e: a raw HTML table keeps its <caption> as the table's first child", async () => {
+  const tree = await renderMd(
+    [
+      '<table class="tg">',
+      "<caption>",
+      "Which requests between forwarded apps the dashboard allows by default.",
+      "</caption>",
+      "<thead>",
+      '  <tr><th class="tg-0pky" scope="col">App A</th></tr>',
+      "</thead>",
+      "<tbody>",
+      '  <tr><td class="tg-0pky">yes</td></tr>',
+      "</tbody>",
+      "</table>",
+      "",
+    ].join("\n"),
+  );
+  const [table] = findAll(tree, "table");
+  assert.ok(table);
+  const children = [table.props.children].flat();
+  const elements = children.filter(isRendered);
+  assert.deepEqual(
+    elements.map((child) => child.type),
+    ["caption", "thead", "tbody"],
+  );
+  assert.match(collectText(elements[0]), /allows by default/);
+  assert.ok(
+    children.every((child) => typeof child !== "string" || !/\S/.test(child)),
+    "no caption text is left as a bare table child",
+  );
+});
+
 test("e2e: fenced code keeps Shiki classes and inline token styles", async () => {
   // The config places the sanitizer before the default plugins precisely so
   // Shiki's inline styles are added after `style` stripping; a reorder would

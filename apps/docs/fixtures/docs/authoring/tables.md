@@ -1,6 +1,6 @@
 # Tables
 
-Wide tables that have to scroll, two of them under one heading, two under headings that share text, a table whose first header cell is empty, and a support matrix drawn with ✅ and ❌.
+Wide tables that have to scroll, two of them under one heading, two under headings that share text, a table whose first header cell is empty, a raw HTML table with a caption, and a support matrix drawn with ✅ and ❌.
 
 ## Wide table
 
@@ -58,6 +58,48 @@ Two schemas whose property tables sit under headings with the same text, as in t
 | ---------- | --- | ------- |
 | Audit logs | no  | yes     |
 | Templates  | yes | yes     |
+
+## Captioned table
+
+A wide raw HTML table names itself and its scroll region with its caption, which wraps at the width of the scroll area rather than the table.
+
+<table>
+<caption>
+The ports a Coder deployment listens on by default.
+</caption>
+<thead>
+  <tr>
+    <th scope="col">Component</th>
+    <th scope="col">Environment variable</th>
+    <th scope="col">Flag</th>
+    <th scope="col">Default address</th>
+    <th scope="col">Description</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>HTTP server</td>
+    <td><code>CODER_HTTP_ADDRESS</code></td>
+    <td><code>--http-address</code></td>
+    <td><code>127.0.0.1:3000</code></td>
+    <td>The address the HTTP server binds to, serving the dashboard, the API, and workspace applications.</td>
+  </tr>
+  <tr>
+    <td>Prometheus metrics</td>
+    <td><code>CODER_PROMETHEUS_ADDRESS</code></td>
+    <td><code>--prometheus-address</code></td>
+    <td><code>127.0.0.1:2112</code></td>
+    <td>The address the Prometheus exporter listens on when metrics are enabled with the matching flag.</td>
+  </tr>
+  <tr>
+    <td>pprof</td>
+    <td><code>CODER_PPROF_ADDRESS</code></td>
+    <td><code>--pprof-address</code></td>
+    <td><code>127.0.0.1:6060</code></td>
+    <td>The address the Go profiler listens on, for collecting CPU and memory profiles while debugging.</td>
+  </tr>
+</tbody>
+</table>
 
 ## Support matrix
 
