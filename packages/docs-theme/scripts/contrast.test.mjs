@@ -153,7 +153,7 @@ test("checkCodeTokens measures a More override's replacement, not the theme colo
     tokenColors: [{ scope: "comment", settings: { foreground: "#999" } }],
   };
   const [r] = checkCodeTokens(
-    { light: { card: "#fff", secondary: "#fff" } },
+    { light: { "code-bg": "#fff" } },
     { light: theme },
     { light: { "#999": "#333" } },
   );
@@ -223,9 +223,9 @@ test("themeTokenColors collects distinct foregrounds with their scopes", () => {
   ]);
 });
 
-test("checkCodeTokens compares each token color with the code block surface", () => {
+test("checkCodeTokens compares each token color with the code window surface", () => {
   const results = checkCodeTokens(
-    { light: { card: "#fff", secondary: "#fff" } },
+    { light: { "code-bg": "#fff" } },
     {
       light: { colors: {}, tokenColors: [{ scope: "comment", settings: { foreground: "#999" } }] },
     },
@@ -289,7 +289,7 @@ test("checkPairs gives every pair an AA and an AAA verdict", () => {
 
 test("checkCodeTokens holds code to the AAA normal-text minimum too", () => {
   const [r] = checkCodeTokens(
-    { light: { card: "#fff", secondary: "#fff" } },
+    { light: { "code-bg": "#fff" } },
     { light: { colors: {}, tokenColors: [{ scope: "c", settings: { foreground: "#767676" } }] } },
   );
   assert.deepEqual([r.min, r.pass, r.aaaMin, r.aaaPass], [4.5, true, 7, false]);
