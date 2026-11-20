@@ -15,6 +15,7 @@ export const PAIRS = [
   { name: "muted text", fg: "muted-foreground", bg: "background", kind: "text" },
   { name: "muted text on muted surface", fg: "muted-foreground", bg: "muted", kind: "text" },
   { name: "muted text on hover row", fg: "muted-foreground", bg: "accent", kind: "text" },
+  { name: "list marker", fg: "text-faint", bg: "background", kind: "text" },
   { name: "link", fg: "primary", bg: "background", kind: "text" },
   { name: "link on card", fg: "primary", bg: "card", kind: "text" },
   { name: "primary button label", fg: "primary-foreground", bg: "primary", kind: "text" },
@@ -35,8 +36,9 @@ export const PAIRS = [
   })),
 ];
 
-// Fumadocs paints a code block on bg-fd-card, or bg-fd-secondary inside a tab group.
-const CODE_SURFACES = ["card", "secondary"];
+// Code windows show the dark Shiki theme on --docs-code-bg in both modes; inline code shows each mode's theme on its chip.
+const WINDOW_SURFACES = ["code-bg"];
+const INLINE_SURFACES = ["inline-code-bg"];
 
 export function parseColor(value) {
   const v = value.trim().toLowerCase();
@@ -81,10 +83,11 @@ function blockTokens(css, selector) {
     .join("\n")
     .replace(/\/\*[\s\S]*?\*\//g, "");
   return Object.fromEntries(
-    [...body.matchAll(/--(?:color-fd-|docs-(?=state-))([\w-]+)\s*:\s*([^;]+);/g)].map((m) => [
-      m[1],
-      m[2].trim(),
-    ]),
+    [
+      ...body.matchAll(
+        /--(?:color-fd-|docs-(?=state-|text-faint|inline-code-bg|code-bg))([\w-]+)\s*:\s*([^;]+);/g,
+      ),
+    ].map((m) => [m[1], m[2].trim()]),
   );
 }
 
@@ -94,7 +97,7 @@ export function parseThemeTokens(css) {
 
 const MORE = ':root[data-contrast="more"]';
 
-const TOKEN = /^--(?:color-fd-|docs-(?=state-))([\w-]+)$/;
+const TOKEN = /^--(?:color-fd-|docs-(?=state-|text-faint|inline-code-bg|code-bg))([\w-]+)$/;
 
 // Cascade order: a plain More block applies to both modes, and the mode-scoped blocks beat it.
 const MORE_LAYERS = [
@@ -185,9 +188,15 @@ export function themeTokenColors(theme) {
   return [...byColor].map(([color, scopes]) => ({ color, scopes }));
 }
 
-export function checkCodeTokens(tokens, shikiThemes, overrides = {}, palette = "standard") {
+export function checkCodeTokens(
+  tokens,
+  shikiThemes,
+  overrides = {},
+  palette = "standard",
+  surfaceNames = WINDOW_SURFACES,
+) {
   return Object.entries(shikiThemes).flatMap(([mode, theme]) => {
-    const surfaces = [...new Set(CODE_SURFACES.map((name) => tokens[mode][name]))];
+    const surfaces = [...new Set(surfaceNames.map((name) => tokens[mode][name]).filter(Boolean))];
     return surfaces.flatMap((surface) =>
       themeTokenColors(theme).map(({ color: themeColor, scopes }) => {
         const color = overrides[mode]?.[themeColor] ?? themeColor;
@@ -254,11 +263,16 @@ export async function runContrastCheck() {
   const css = await loadThemeCss();
   const { standard, more } = parsePalettes(css);
   const shiki = { light: await loadShikiTheme("light"), dark: await loadShikiTheme("dark") };
+  const windows = { light: shiki.dark, dark: shiki.dark };
+  const overrides = parseCodeOverrides(css);
+  const windowOverrides = { light: overrides.dark, dark: overrides.dark };
   return [
     ...checkPairs(standard, PAIRS),
-    ...checkCodeTokens(standard, shiki),
+    ...checkCodeTokens(standard, windows),
+    ...checkCodeTokens(standard, shiki, {}, "standard", INLINE_SURFACES),
     ...checkPairs(more, PAIRS, "more"),
-    ...checkCodeTokens(more, shiki, parseCodeOverrides(css), "more"),
+    ...checkCodeTokens(more, windows, windowOverrides, "more"),
+    ...checkCodeTokens(more, shiki, overrides, "more", INLINE_SURFACES),
   ];
 }
 
