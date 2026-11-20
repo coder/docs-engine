@@ -474,6 +474,21 @@ samp {
   --tw-prose-body: color-mix(in oklab, var(--color-fd-foreground) 90%, transparent);
 }
 
+[data-scroll-table] {
+  container-type: inline-size;
+}
+
+/* Capped at the scroll container's width; sticky also keeps it in view in Firefox (Chromium ignores it). */
+.prose caption {
+  position: sticky;
+  inset-inline-start: 0;
+  max-width: 100cqi;
+  caption-side: top;
+  padding-bottom: 0.5rem;
+  color: var(--color-fd-muted-foreground);
+  text-align: start;
+}
+
 /*
  * Icons swapped in at render time for ✅/✔️/✔ and ❌/✖️ (rehypeEmojiIcons,
  * @coder/docs-transforms). The x means "not supported", not an error, so it
