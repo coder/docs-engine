@@ -418,3 +418,19 @@ test("the MDX map renders tables through the keyboard-scrollable wrapper", () =>
   assert.ok(wrapper.classList.contains("overflow-auto"));
   assert.equal(wrapper.querySelector(":scope > table td")?.textContent, "cell");
 });
+
+test("the MDX map renders a Card as a link with its title heading and description", () => {
+  const Cards = getMDXComponents().Cards as ElementType;
+  const Card = getMDXComponents().Card as ElementType;
+  const root = renderToFragment(
+    <Cards>
+      <Card title="Install" href="/install">
+        <p>Start here.</p>
+      </Card>
+    </Cards>,
+  );
+  const link = root.querySelector("a");
+  assert.equal(link?.getAttribute("href"), "/install");
+  assert.equal(root.querySelector("h3")?.textContent, "Install");
+  assert.equal(link?.querySelector("p")?.textContent, "Start here.");
+});

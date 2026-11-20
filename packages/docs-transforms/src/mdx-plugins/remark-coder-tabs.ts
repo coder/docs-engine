@@ -3,7 +3,7 @@
 // tab per OS, and emits OS-only sets as `OSTab` and other sets as grouped `Tabs`.
 
 import { divDelta, splitAtClosingDiv } from "./html-delimiters.js";
-import { isHtml, type MdastNode } from "./mdast.js";
+import { flattenText, isHtml, type MdastNode } from "./mdast.js";
 import {
   classicHeadingId,
   setClassicHeadingId,
@@ -14,12 +14,6 @@ import { safeHeadingId } from "./remark-safe-heading-ids.js";
 // Leading whitespace is tolerated so the same pattern can both detect an opener
 // and strip it from the node value.
 const TABS_OPEN = /^\s*<div\s+class="tabs"\s*>/i;
-
-function flattenText(node: MdastNode): string {
-  if (node.type === "text" || node.type === "inlineCode") return node.value ?? "";
-  if (node.children) return node.children.map(flattenText).join("");
-  return "";
-}
 
 // Alt text of any images under the node, the fallback label for a heading with
 // no text of its own.

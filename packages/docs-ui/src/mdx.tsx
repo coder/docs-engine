@@ -1,6 +1,7 @@
 import type { MdxComponentName } from "@coder/docs-config/client";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
+import { Card, Cards } from "fumadocs-ui/components/card";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
@@ -58,6 +59,8 @@ const engineComponents = {
   Callout,
   Accordions,
   Accordion,
+  Cards,
+  Card,
   Tabs,
   Tab,
   OSTab,

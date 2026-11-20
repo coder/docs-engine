@@ -19,6 +19,7 @@ import {
 import { rehypeSafeCodeLanguage } from "./mdx-plugins/rehype-safe-code-language.js";
 import { rehypeTaskListLabels } from "./mdx-plugins/rehype-task-list-labels.js";
 import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-ids.js";
+import { remarkCoderCards } from "./mdx-plugins/remark-coder-cards.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
   DEFAULT_PREMIUM_CALLOUT,
@@ -218,7 +219,10 @@ export function createCoderMdxOptions({
     // blocks into `Tabs`/`Tab`, and `<details>`/`<summary>` into `Accordions`, all
     // before the default plugins (structure/TOC) and the rehype stage so downstream
     // sees the rewritten tree. Tabs runs before the accordion pass so a tabs block
-    // inside a `<details>` is converted first, then wrapped. `remarkSteps`
+    // inside a `<details>` is converted first, then wrapped. Cards runs before
+    // both, so their div tags are gone before tabs and accordions balance theirs;
+    // a cards block inside either container still converts, since both recurse
+    // into their children. `remarkSteps`
     // (fumadocs-core) groups consecutive `## Title [step]` headings into a numbered
     // structure; the `[step]` markers are baked into the synced source by
     // `normalizeStepHeadings`, so no custom step plugin runs here.
@@ -235,6 +239,7 @@ export function createCoderMdxOptions({
         // Before anything rewrites a heading, so each keeps its classic id.
         remarkClassicHeadingIds,
         [remarkGithubCallouts, { replaceSource }],
+        remarkCoderCards,
         remarkCoderTabs,
         remarkDetailsAccordion,
         remarkSteps,

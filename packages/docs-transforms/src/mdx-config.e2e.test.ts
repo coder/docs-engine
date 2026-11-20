@@ -68,6 +68,8 @@ async function renderMd(
       "Callout",
       "Accordions",
       "Accordion",
+      "Cards",
+      "Card",
       "Premium",
       "PremiumCallout",
       "PremiumNote",
@@ -391,6 +393,52 @@ test("e2e: a tabs block inside raw wrapper HTML still renders as Tabs", async ()
   );
   assert.match(out, /Tabs/);
   assert.match(out, /body one/);
+});
+
+test("e2e: a cards block renders as Cards with a Card per item", async () => {
+  const rendered = await renderMd(
+    '<div class="cards">\n\n- [Install](/install): Start with the [guide](/guide).\n- [Docs](https://coder.com/docs)\n\n</div>\n',
+  );
+  const cards = findAll(rendered, "Cards");
+  assert.equal(cards.length, 1);
+  const [install, docs] = findAll(rendered, "Card");
+  assert.equal(install?.props.title, "Install");
+  assert.equal(install?.props.href, "/install");
+  assert.equal(collectText(install), "Start with the guide.");
+  assert.equal(findAll(install, "a").length, 0);
+  assert.equal(docs?.props.href, "https://coder.com/docs");
+});
+
+test("e2e: a cards block inside a tab keeps its cards in that tab", async () => {
+  const rendered = await renderMd(
+    '<div class="tabs">\n\n## One\n\n<div class="cards">\n\n- [Install](/install)\n\n</div>\n\n## Two\n\nbody two\n\n</div>\n',
+  );
+  const tabOne = findAll(rendered, "Tab").find((tab) => tab.props.value === "One");
+  assert.ok(tabOne);
+  assert.deepEqual(
+    findAll(tabOne, "Card").map((card) => card.props.title),
+    ["Install"],
+  );
+});
+
+test("e2e: a cards block inside details keeps its cards in the accordion", async () => {
+  const rendered = await renderMd(
+    '<details><summary>More</summary>\n\n<div class="cards">\n\n- [Install](/install)\n\n</div>\n\n</details>\n',
+  );
+  const accordion = findAll(rendered, "Accordion")[0];
+  assert.ok(accordion);
+  assert.deepEqual(
+    findAll(accordion, "Card").map((card) => card.props.title),
+    ["Install"],
+  );
+});
+
+test("e2e: a cards block with an unsafe href stays raw and renders no Cards", async () => {
+  const rendered = await renderMd(
+    '<div class="cards">\n\n- [Run](javascript:alert(1))\n\n</div>\n',
+  );
+  assert.equal(findAll(rendered, "Cards").length, 0);
+  assert.equal(findAll(rendered, "Card").length, 0);
 });
 
 test("e2e: a markdown table inside a tabs block keeps its cells", async () => {

@@ -19,6 +19,7 @@ export const DEFAULT_PAGES = [
   "/authoring/tables",
   "/authoring/releases",
   "/authoring/callouts",
+  "/authoring/cards",
   "/authoring/states",
 ];
 export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables"];
