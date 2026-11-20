@@ -14,6 +14,7 @@
   "exports": {
     ".": "./src/index.css",
     "./brand.css": "./src/brand.css",
+    "./coder-com-fonts.css": "./src/coder-com-fonts.css",
     "./assets/*": "./assets/*"
   },
   "files": [

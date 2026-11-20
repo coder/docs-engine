@@ -34,6 +34,10 @@ The theme references host-owned resources it deliberately does not ship:
   `apps/docs` and `apps/offlinedocs` import `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` in their `global.css`.
   Those packages declare exactly these family names, and Next emits their `.woff2` files into `_next/static`, so the faces are self-hosted.
   A new host must do the same.
+- **coder.com fonts.** `@coder/docs-theme/coder-com-fonts.css` puts coder.com's LayGrotesk and FT System Mono ahead of Geist, for the public docs only.
+  The faces load from `https://coder.com/fonts/`, the files coder.com serves for its own pages, so they never ship in this package or in an app's build.
+  A metric-matched Arial fallback holds the layout while they load, and Geist follows if coder.com is unreachable.
+  `apps/docs` imports the file after the theme and preloads the two LayGrotesk files in its root layout; `apps/offlinedocs` does not import it, so offline docs keep Geist.
 
 One set of brand resources ships in this package rather than being host-owned: the favicons.
 
