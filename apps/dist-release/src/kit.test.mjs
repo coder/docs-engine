@@ -27,6 +27,7 @@ test(
     });
     const manifest = JSON.parse(readFileSync(path.join(kitDir, "package.json"), "utf8"));
     assert.equal(manifest.name, "coder-docs-builder");
+    assert.deepEqual(manifest.engines, { node: ">=22" });
     assert.equal(
       manifest.scripts.build,
       "next build && node scripts/vendor/relocate-twins.mjs out",

@@ -148,3 +148,19 @@ test("an npm alias, a git or GitHub spec, a URL, a path or a tarball fails for a
     ),
   );
 });
+
+test("every release manifest supports Node 22, whatever the workspace runs on", () => {
+  const out = rewriteManifest(packed, { version: "0.1.0", license: { spdx: null } });
+  assert.deepEqual(out.engines, { node: ">=22" });
+});
+
+test("a package that declares another Node range fails rather than being overridden", () => {
+  assert.throws(
+    () =>
+      rewriteManifest(
+        { ...packed, engines: { node: "24.x" } },
+        { version: "0.1.0", license: { spdx: null } },
+      ),
+    /@coder\/docs-next declares engines\.node "24\.x", not ">=22"/,
+  );
+});

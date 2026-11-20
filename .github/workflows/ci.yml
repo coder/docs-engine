@@ -171,6 +171,26 @@ jobs:
             exit 1
           fi
 
+  # The workspace runs Node 24, but coder/coder installs the packages and the
+  # offline kit on its toolchain's Node 22; this is that pin.
+  node-22:
+    name: packages on node 22
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 22.23.4
+      - name: Confirm the job runs on Node 22.23.4
+        run: test "$(node --version)" = v22.23.4
+      - name: Build packages
+        run: pnpm turbo run build --filter='./packages/*'
+      - name: Test packages
+        run: pnpm turbo run test --filter='./packages/*' --concurrency=1
+      - name: Build the offline export on the fixture corpus (apps/offlinedocs)
+        run: pnpm turbo run build --filter=@coder/offlinedocs
+
   # A pinned release binary rather than a marketplace action or the Docker
   # image: the tarball's sha256 is hard-coded here, so a re-pushed tag can't
   # change what runs, and actionlint picks up the runner's own shellcheck for
@@ -309,6 +329,7 @@ jobs:
         a11y,
         test,
         test-matrix-guard,
+        node-22,
         actionlint,
         dist-dry-run,
         code-server-pin,

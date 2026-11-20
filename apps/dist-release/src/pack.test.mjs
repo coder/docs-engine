@@ -85,6 +85,7 @@ test("packs a workspace package with release URLs, catalog versions and the vers
   assert.equal(manifest.version, "0.1.0");
   assert.equal(manifest.license, "Apache-2.0");
   assert.equal(manifest.private, true);
+  assert.deepEqual(manifest.engines, { node: ">=22" });
   assert.deepEqual(manifest.dependencies, {
     "@coder/docs-config": `${base}coder-docs-config-0.1.0.tgz`,
     zod: "4.4.3",
