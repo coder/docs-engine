@@ -26,6 +26,8 @@ const ignoreErrors: RegExp[] = [
   /^Error: Invalid call to runtime\.sendMessage\(\)\. Tab not found\.$/,
   // Native Android apps' JavaScript bridges (addJavascriptInterface) throwing inside their WebView.
   /^Error: Error invoking \w+: Java bridge method invocation error$/,
+  // Crypto wallet extensions (MetaMask etc.) rejecting their own promises with a bare string.
+  /^Non-Error promise rejection captured with value: user rejected the request\.?$/i,
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };
