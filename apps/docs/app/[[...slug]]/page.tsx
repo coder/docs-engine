@@ -6,7 +6,7 @@ import {
   withSeoMetadata,
 } from "@coder/docs-next";
 import type { Metadata } from "next";
-import { productTitle } from "@/lib/products";
+import { productMetadata } from "@/lib/products";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import { normalizeBasePath } from "../../scripts/single-version.mjs";
@@ -54,7 +54,9 @@ async function generateMetadata(props: {
   const page = source && source.getPage(resolved.slug);
   const product = page && rootProductOf(source.pageTree, page.url);
   return withSeoMetadata(
-    product ? { ...metadata, title: productTitle(metadata.title, product.name) } : metadata,
+    product && typeof product.name === "string"
+      ? productMetadata(metadata, product.name)
+      : metadata,
     seoMetadata(canonicalSiteUrl, resolved),
   );
 }

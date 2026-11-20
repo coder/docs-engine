@@ -148,6 +148,7 @@ export function DocsShell({
       <SidebarLandmarks />
       <DocsLayout
         tree={slimPageTree(source.pageTree)}
+        tabs={false}
         sidebar={{
           banner,
           components: { Folder: SidebarFolder },

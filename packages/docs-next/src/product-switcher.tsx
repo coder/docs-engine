@@ -95,7 +95,7 @@ export function ProductSwitcher({ primary }: { primary: PrimaryProduct }) {
             key={choice.id}
             href={choice.href}
             data-product-item=""
-            aria-current={choice.current ? "page" : undefined}
+            aria-current={choice.current ? "true" : undefined}
             onClick={() => setOpen(false)}
             className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-fd-accent hover:text-fd-accent-foreground"
           >

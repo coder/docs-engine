@@ -98,7 +98,7 @@ test("on a Coder page the trigger names Coder and the list marks Coder current",
   assert.deepEqual(
     items.map((item) => [item.getAttribute("href"), item.getAttribute("aria-current")]),
     [
-      ["/", "page"],
+      ["/", "true"],
       ["/code-server", null],
     ],
   );
@@ -118,9 +118,23 @@ test("on a code-server page the sidebar holds only code-server's tree and the li
     ]),
     [
       [false, null],
-      [true, "page"],
+      [true, "true"],
     ],
   );
+});
+
+test("on a code-server page the sidebar has no product dropdown besides the switcher", async () => {
+  await renderPage("/code-server/install", corpus(true));
+  const others = [
+    ...document.querySelectorAll<HTMLElement>('#nd-sidebar button[aria-haspopup="dialog"]'),
+  ].filter((button) => !button.closest("[data-product-switcher]"));
+  assert.deepEqual(
+    others
+      .map((button) => button.textContent ?? "")
+      .filter((text) => text.includes(codeServer.label) || text.includes(primary.label)),
+    [],
+  );
+  assert.equal(triggers().length, 1);
 });
 
 test("on a Coder page the sidebar still holds Coder's tree alone", async () => {
