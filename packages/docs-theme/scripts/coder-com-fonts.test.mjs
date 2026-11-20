@@ -42,6 +42,19 @@ test("the stacks put coder.com's faces first and keep Geist behind them", () => 
   assert.match(stacks["--font-mono"], /^"FT System Mono", "Geist Mono Variable",/);
 });
 
+test("text never asks for a weight the faces lack: no face above Medium, and the root turns synthesis off", () => {
+  fonts.walkAtRules("font-face", (rule) => {
+    rule.walkDecls("font-weight", (decl) => {
+      assert.ok(Number(decl.value) <= 500, `a face declares weight ${decl.value}`);
+    });
+  });
+  const synthesis = [];
+  fonts.walkRules(":root", (rule) => {
+    rule.walkDecls("font-synthesis-weight", (decl) => synthesis.push(decl.value));
+  });
+  assert.deepEqual(synthesis, ["none"], "the property inherits, so 600 and 700 resolve to Medium");
+});
+
 test("the default theme stays on Geist", async () => {
   for (const file of ["index.css", "brand.css"]) {
     const root = await parse(file);
