@@ -21,9 +21,6 @@ const unavailable = `function unavailable() {
 const STUBS: Record<string, string> = {
   "playground/auth.js": `"use client";
 ${unavailable}
-export function PlaygroundAuthProvider({ children }) {
-  return children;
-}
 export {
   unavailable as finishOAuthFlow,
   unavailable as requestOAuthToken,

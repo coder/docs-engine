@@ -73,7 +73,6 @@ for (const [label, deployment] of [
       const tabs = [...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
       for (const name of ["cURL", "JavaScript", "Python", "Go"])
         assert.ok(tabs.includes(name), name);
-      assert.equal(localStorage.getItem(STORED_SERVER), null, "the bad value is dropped");
       assert.match(container.textContent ?? "", / -X GET \\\n\t"\$CODER_URL\/api\/v2\/buildinfo"/);
     } finally {
       window.removeEventListener("error", onError);
@@ -121,9 +120,9 @@ test("every select in the example column has a name, and each code region is nam
   assert.deepEqual(
     selects.map((select) => [select.getAttribute("aria-label"), select.textContent]),
     [
-      ["Request example", "Minimal"],
+      ["Example request", "Minimal"],
       ["Response status", "201"],
-      ["Response example", "New"],
+      ["Example", "New"],
     ],
   );
   const regions = [...container.querySelectorAll('.coder-sample-tabs [role="region"]')];

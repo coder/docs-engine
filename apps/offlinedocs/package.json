@@ -33,7 +33,7 @@
     "@fontsource-variable/geist-mono": "5.3.0",
     "fumadocs-core": "catalog:",
     "fumadocs-mdx": "catalog:",
-    "fumadocs-openapi": "12.5.4",
+    "fumadocs-openapi": "12.6.1",
     "fumadocs-ui": "catalog:",
     "next": "catalog:",
     "react": "catalog:",

@@ -7,9 +7,8 @@ import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/gene
 import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
 import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock.core";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import type { ComponentProps } from "react";
 import { SamplesNote } from "./samples-note.js";
-import { repairStoredServer } from "./stored-server.js";
 
 // Only the grammars and themes an API page uses (JSON, the code samples, TypeScript definitions), on the JavaScript regex engine (no WASM, no eval).
 const shiki = createShikiFactory({
@@ -57,42 +56,6 @@ function CodeBlock({ name, ...props }: CodeBlockProps & { name?: string }) {
     />
   );
 }
-
-// fumadocs-openapi 12.5.4's example and status selects (ui/operation/usage-tabs.js) have no accessible name.
-function NamedSelects({
-  name,
-  children,
-}: {
-  name: (select: Element, root: Element) => string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const root = ref.current;
-    if (!root) return;
-    const label = () => {
-      for (const select of root.querySelectorAll('[role="combobox"]:not([aria-label])'))
-        select.setAttribute("aria-label", name(select, root));
-    };
-    label();
-    const observer = new MutationObserver(label);
-    observer.observe(root, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [name]);
-  return (
-    <div ref={ref} className="contents">
-      {children}
-    </div>
-  );
-}
-
-const requestExample = () => "Request example";
-
-// The status select sits in the response card's header; an example select, below it.
-const responseSelect = (select: Element, root: Element) =>
-  root.firstElementChild?.firstElementChild?.contains(select)
-    ? "Response status"
-    : "Response example";
 
 // One tab per language, where fumadocs-openapi's default is a select in the code block's header.
 // The samples are the server-built text as is, never run through fumadocs-openapi's generators, which resolve the reader's stored server URL.
@@ -158,10 +121,10 @@ const OpenApiPage = createOpenAPIPageBase({
     ),
     renderAPIExampleLayout: ({ selector, usageTabs, responseTabs }) => (
       <div className="flex min-h-0 flex-col prose-no-margin">
-        <NamedSelects name={requestExample}>{selector}</NamedSelects>
+        {selector}
         <SamplesNote />
         {usageTabs}
-        <NamedSelects name={responseSelect}>{responseTabs}</NamedSelects>
+        {responseTabs}
       </div>
     ),
   },
@@ -169,9 +132,5 @@ const OpenApiPage = createOpenAPIPageBase({
 
 /** One REST API operation, rendered by fumadocs-openapi from the document its page was given, with the server-built code samples. */
 export function ApiPage(props: ComponentProps<typeof OpenApiPage>) {
-  // Before fumadocs-openapi's server store restores the value, in an effect of a child.
-  useState(() => {
-    if (typeof window !== "undefined") repairStoredServer(`${STORAGE_KEY_PREFIX}server-url`);
-  });
   return <OpenApiPage {...props} />;
 }

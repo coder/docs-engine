@@ -85,16 +85,16 @@ test("the stubs cut every path from the engine's entries to playground code", as
   );
 });
 
-test("the stub of the auth provider renders its children", async () => {
+test("every export of the auth stub throws instead of running an auth flow", async () => {
   const stub = await playgroundStub(
     path.join(dist, "playground/auth.js"),
     read("playground/auth.js"),
   );
   const url = `data:text/javascript,${encodeURIComponent(stub.replace('"use client";', ""))}`;
-  const auth = (await import(url)) as {
-    PlaygroundAuthProvider: (p: { children: string }) => string;
-  };
-  assert.equal(auth.PlaygroundAuthProvider({ children: "page" }), "page");
+  const auth = (await import(url)) as Record<string, () => unknown>;
+  const names = Object.keys(auth);
+  assert.ok(names.length > 0, "the stub exports something");
+  for (const name of names) assert.throws(() => auth[name]?.(), /not included in this build/, name);
 });
 
 test("a matched module with no stub, or with other exports, fails the build", async () => {

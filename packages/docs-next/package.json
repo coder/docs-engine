@@ -47,13 +47,13 @@
     "@coder/docs-manifest": "workspace:*",
     "@coder/docs-ui": "workspace:*",
     "@fumadocs/json-schema": "0.3.5",
-    "@scalar/json-magic": "0.16.1",
+    "@scalar/json-magic": "0.18.0",
     "es-module-lexer": "1.7.0",
     "fumadocs-core": "catalog:",
-    "fumadocs-openapi": "12.5.4",
+    "fumadocs-openapi": "12.6.1",
     "fumadocs-ui": "catalog:",
-    "lucide-react": "1.46.0",
-    "shiki": "4.5.0"
+    "lucide-react": "1.73.0",
+    "shiki": "4.6.0"
   },
   "peerDependencies": {
     "next": ">=16",
