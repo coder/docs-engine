@@ -27,7 +27,7 @@ import { versionPrefix } from "@coder/docs-next/version-routing";
 import { versions } from "../lib/versions.ts";
 import {
   aliasPlainTextPaths,
-  emptySectionFiles,
+  dropEmptySectionFiles,
   relocateMarkdownTwins,
 } from "./archive-layout-helpers.mjs";
 import {
@@ -256,10 +256,8 @@ if (latestId !== undefined) {
     await rm(path.join(outDir, alias), { recursive: true, force: true });
     console.log(`[build] dropped ${aliased.length} alias plain-text file(s) under ${alias}/`);
   }
-  const empty = emptySectionFiles(exported);
-  for (const file of empty) await rm(path.join(outDir, ...file.split("/")));
-  if (empty.length > 0)
-    console.log(`[build] dropped ${empty.length} llms file(s) of absent products`);
+  const empty = await dropEmptySectionFiles(outDir, exported);
+  if (empty > 0) console.log(`[build] dropped ${empty} llms file(s) of absent products`);
 }
 
 // Move every markdown twin from the staging directory the routes generate

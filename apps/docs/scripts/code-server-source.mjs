@@ -1,10 +1,11 @@
 // The code-server docs, synced as a second source into the latest version's
 // code-server/ subtree. Pure helpers, unit tested, used by sync-docs.mjs.
 
+import { CODE_SERVER_PRODUCT } from "@coder/docs-config";
 import { versionHref } from "@coder/docs-next/version-routing";
 import { githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
 
-export const CODE_SERVER_ROUTE = "code-server";
+export const CODE_SERVER_ROUTE = CODE_SERVER_PRODUCT.route;
 
 // The URLs the code-server docs link to themselves by, longest first.
 const SELF_URLS = [

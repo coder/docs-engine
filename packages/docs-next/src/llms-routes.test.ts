@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CODE_SERVER_PRODUCT, CODER_PRODUCT, type DocVersion } from "@coder/docs-config";
 import { docsSource, pageFile } from "../test/source.js";
-import { createLlmsRoutes, createVersionedLlmsRoutes, llmsSectionFor } from "./llms-routes.js";
+import {
+  createLlmsRoutes,
+  createVersionedLlmsRoutes,
+  llmsSectionFor,
+  sourceHasProduct,
+} from "./llms-routes.js";
 import type { DocsSource } from "./types.js";
 
 // A real loader per version, over pages whose processed Markdown is `body`.
@@ -249,6 +254,14 @@ test("a routed product's section is its route, label and description", () => {
     description: "code-server runs VS Code on a remote server, accessible through the browser.",
   });
   assert.throws(() => llmsSectionFor(CODER_PRODUCT), /Coder has no route of its own/);
+});
+
+test("a source has a routed product when any page sits under its route", () => {
+  assert.equal(sourceHasProduct(sourceOf("", productPages), CODE_SERVER_PRODUCT), true);
+  const noRootPage = productPages.filter((page) => page.slugs.length !== 1);
+  assert.equal(sourceHasProduct(sourceOf("", noRootPage), CODE_SERVER_PRODUCT), true);
+  assert.equal(sourceHasProduct(sourceOf("", fixturePages), CODE_SERVER_PRODUCT), false);
+  assert.equal(sourceHasProduct(sourceOf("", fixturePages), CODER_PRODUCT), false);
 });
 
 test("a section's pages leave the root files, which link to the section's own llms.txt", async () => {

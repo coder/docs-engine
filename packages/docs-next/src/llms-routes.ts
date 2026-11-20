@@ -165,6 +165,12 @@ function pagesOf(scope: Scope | undefined): SourcePage[] {
 
 const inSection = (page: SourcePage, slug: string): boolean => page.slugs[0] === slug;
 
+/** Whether any page of a source sits under a routed product's route; never true for Coder itself. */
+export function sourceHasProduct(source: DocsSource, product: DocsProduct): boolean {
+  const { route } = product;
+  return route !== undefined && source.getPages().some((page) => inSection(page, route));
+}
+
 /** The pages a scope's `llms.txt` and `llms-full.txt` list, which its twins do not narrow. */
 function listedPagesOf(scope: Scope | undefined): SourcePage[] {
   const section = scope?.section;

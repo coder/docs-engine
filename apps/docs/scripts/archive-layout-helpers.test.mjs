@@ -8,6 +8,7 @@ import {
   aliasPlainTextPaths,
   assertSingleVersionSynced,
   buildPublishIndex,
+  dropEmptySectionFiles,
   emptySectionFiles,
   layoutPlan,
   markdownTwinRelocations,
@@ -399,6 +400,35 @@ test("the .md extension identifies a twin only while images cannot be .md", asyn
   const { IMAGE_EXTENSIONS } = await import("@coder/docs-config");
   assert.ok(!IMAGE_EXTENSIONS.includes(".md"), "no image extension may be .md");
   assert.ok(!IMAGE_EXTENSIONS.some((ext) => ext.endsWith(".md")), IMAGE_EXTENSIONS.join(","));
+});
+
+test("a product with pages but no root page keeps its llms files", () => {
+  const noRootPage = [
+    "index.html",
+    "code-server/install/index.html",
+    "code-server/llms.txt",
+    "code-server/llms-full.txt",
+  ];
+  assert.deepEqual(emptySectionFiles(noRootPage), []);
+  // A Markdown twin alone is not a page.
+  const twinOnly = ["code-server/install.md", "code-server/llms.txt"];
+  assert.deepEqual(emptySectionFiles(twinOnly), ["code-server/llms.txt"]);
+});
+
+test("dropping an absent product's llms files removes its emptied directory", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "empty-section-"));
+  try {
+    const exported = ["index.html", "code-server/llms.txt", "code-server/llms-full.txt"];
+    for (const file of exported) {
+      await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
+      await writeFile(path.join(dir, file), file);
+    }
+    assert.equal(await dropEmptySectionFiles(dir, exported), 2);
+    assert.deepEqual(await readdir(dir), ["index.html"]);
+    assert.equal(await dropEmptySectionFiles(dir, ["index.html"]), 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("a product section's llms files publish only with the product's pages", () => {

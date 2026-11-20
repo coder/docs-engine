@@ -7,7 +7,10 @@ import {
   type SearchItemType,
   useSearch,
 } from "fumadocs-ui/components/dialog/search";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, createContext, useCallback, useContext } from "react";
+
+/** Whether each result names its product; on only where the index holds more than one. */
+export const ProductLabelsContext = createContext(false);
 
 type MdNode = {
   type: string;
@@ -83,6 +86,7 @@ function ProductLabel({ product, visible }: { product: DocsProduct; visible: boo
   return (
     <span
       data-search-product={product.id}
+      data-highlight-ignore
       className={
         visible ? "shrink-0 rounded-md border border-current px-1.5 text-xs font-normal" : "sr-only"
       }
@@ -93,7 +97,7 @@ function ProductLabel({ product, visible }: { product: DocsProduct; visible: boo
   );
 }
 
-/** fumadocs' search result item with `renderSearchMarkdown` in place of its raw-HTML renderer, table rows as cells, and each result labelled with its product. */
+/** fumadocs' search result item with `renderSearchMarkdown` in place of its raw-HTML renderer, table rows as cells, and, under `ProductLabelsContext`, each result labelled with its product. */
 export function SearchResultItem({
   table,
   item,
@@ -101,24 +105,23 @@ export function SearchResultItem({
 }: ComponentProps<typeof SearchDialogListItem>) {
   const { query } = useSearch();
   const highlightRef = useHighlightQuery(query);
-  if (item.type === "action") {
-    return (
-      <SearchDialogListItem
-        item={item}
-        table={table}
-        {...props}
-        renderMarkdown={renderSearchMarkdown}
-      />
-    );
-  }
-  const product = productForUrl(item.url);
-  if (!table || typeof item.content !== "string") {
-    const renderMarkdown = (content: string) => (
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        {renderSearchMarkdown(content)}
-        <ProductLabel product={product} visible={item.type === "page"} />
-      </div>
-    );
+  const labels = useContext(ProductLabelsContext);
+  const product = labels && item.type !== "action" ? productForUrl(item.url) : undefined;
+  const pageRow = item.type === "page";
+  const renderMarkdown = useCallback(
+    (content: string) =>
+      product ? (
+        // The paragraph is no longer the prose's first and last child, so it loses that margin reset.
+        <div className="flex flex-wrap items-baseline gap-x-2 [&>p]:my-0">
+          {renderSearchMarkdown(content)}
+          <ProductLabel product={product} visible={pageRow} />
+        </div>
+      ) : (
+        renderSearchMarkdown(content)
+      ),
+    [product, pageRow],
+  );
+  if (item.type === "action" || !table || typeof item.content !== "string") {
     return (
       <SearchDialogListItem item={item} table={table} {...props} renderMarkdown={renderMarkdown} />
     );
@@ -135,7 +138,7 @@ export function SearchResultItem({
         }
       >
         <Cells cells={row} />
-        <ProductLabel product={product} visible={false} />
+        {product ? <ProductLabel product={product} visible={false} /> : null}
       </div>
     </SearchDialogListItem>
   );

@@ -34,8 +34,8 @@ type DialogProps = Partial<Omit<Parameters<typeof SearchDialogView>[0], "data">>
   items?: SearchResultItem[] | null;
 };
 
-function toData(items: DialogProps["items"]): SearchResult | undefined {
-  return items ? { query: "proxy", items } : undefined;
+function toData(items: DialogProps["items"], query = "proxy"): SearchResult | undefined {
+  return items ? { query, items } : undefined;
 }
 
 async function mount(t: TestContext, items: DialogProps["items"], props: DialogProps = {}) {
@@ -69,7 +69,7 @@ async function mount(t: TestContext, items: DialogProps["items"], props: DialogP
             onSearchChange={() => {}}
             {...props}
             {...next}
-            data={toData("items" in next ? next.items : items)}
+            data={toData("items" in next ? next.items : items, next.search ?? props.search)}
           />
         </FrameworkProvider>,
       );
@@ -324,7 +324,7 @@ test("table rows render as cells under their table's header, as options of the o
   assert.equal(options.length, 2);
   assert.equal(options[0]?.querySelector("code")?.textContent, "--url");
   assert.equal(options[0]?.querySelector("strong")?.textContent, "server");
-  assert.equal(options[1]?.textContent, "--tokenA token with a | pipe., Coder");
+  assert.equal(options[1]?.textContent, "--tokenA token with a | pipe.");
   const group = dialog?.querySelector('[role="group"]');
   assert.equal(group?.querySelector('[aria-hidden="true"]')?.textContent, "FlagDescription");
   assert.equal(dialog?.querySelectorAll('[role="listbox"]').length, 1);
@@ -403,35 +403,100 @@ function productLabel(option: Element | undefined): HTMLElement | null {
   return option?.querySelector<HTMLElement>("[data-search-product]") ?? null;
 }
 
-test("a code-server hit carries its product label and a Coder hit does not", async (t) => {
-  await mount(t, [
-    record("cs", "page", "Install", "/code-server/install"),
-    record("cs-h", "heading", "Debian, Ubuntu", "/code-server/install#debian"),
-    record("coder", "page", "Install Coder", "/install"),
-    record("coder-t", "text", "Run the installer", "/install#script"),
+// The options have no aria-label, so their accessible name is their text, screen-reader text included.
+function accessibleNames(): string[] {
+  return [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent ?? "");
+}
+
+const LABELLED = { productLabels: true };
+
+const MIXED_HITS = [
+  record("cs", "page", "Install", "/code-server/install"),
+  record("cs-h", "heading", "Debian, Ubuntu", "/code-server/install#debian"),
+  record("coder", "page", "Install Coder", "/install"),
+  record("coder-t", "text", "Run the installer", "/install#script"),
+];
+
+test("results carry no product label unless the dialog asks for them", async (t) => {
+  await mount(t, MIXED_HITS);
+  // Strings, not elements: a failing assert would inspect a jsdom node and its React fiber, which exhausts the heap.
+  assert.equal(document.querySelector("[data-search-product]")?.outerHTML, undefined);
+  assert.deepEqual(accessibleNames(), [
+    "Install",
+    "Debian, Ubuntu",
+    "Install Coder",
+    "Run the installer",
   ]);
-  const [csPage, csHeading, coderPage, coderText] = [
-    ...document.querySelectorAll('[role="option"]'),
-  ];
-  const label = productLabel(csPage);
-  assert.equal(label?.dataset.searchProduct, "code-server");
-  assert.equal(label?.textContent, ", code-server");
-  assert.equal(label?.classList.contains("sr-only"), false, "visible on a page row");
-  assert.equal(label?.querySelector(".sr-only")?.textContent, ", ");
+  const paragraph = document.querySelector('[role="option"] p');
+  assert.ok(paragraph?.parentElement?.classList.contains("prose"), "fumadocs' own structure");
+});
+
+test("with product labels on, every hit names its product, Coder's included", async (t) => {
+  await mount(t, MIXED_HITS, LABELLED);
+  assert.deepEqual(accessibleNames(), [
+    "Install, code-server",
+    "Debian, Ubuntu, code-server",
+    "Install Coder, Coder",
+    "Run the installer, Coder",
+  ]);
+  const [csPage, csHeading] = [...document.querySelectorAll('[role="option"]')];
+  assert.equal(productLabel(csPage)?.dataset.searchProduct, "code-server");
   assert.equal(productLabel(csHeading)?.dataset.searchProduct, "code-server");
-  assert.equal(productLabel(csHeading)?.classList.contains("sr-only"), true);
-  assert.equal(productLabel(coderPage)?.textContent, ", Coder");
-  assert.equal(productLabel(coderText)?.dataset.searchProduct, "coder");
-  for (const option of [coderPage, coderText]) {
-    assert.equal(option?.textContent?.includes("code-server"), false);
+});
+
+test("a labelled row's paragraph keeps the margin reset it had as the prose's only child", async (t) => {
+  await mount(t, MIXED_HITS, LABELLED);
+  for (const option of document.querySelectorAll('[role="option"]')) {
+    const wrapper = option.querySelector("p")?.parentElement;
+    assert.ok(wrapper?.parentElement?.classList.contains("prose"), option.textContent ?? "");
+    assert.ok(wrapper?.classList.contains("[&>p]:my-0"), wrapper?.className);
   }
 });
 
+// jsdom has no CSS Custom Highlight API, which fumadocs' highlighter skips without.
+function stubHighlights(t: TestContext): Map<string, Set<StaticRange>> {
+  const highlights = new Map<string, Set<StaticRange>>();
+  class FakeHighlight extends Set<StaticRange> {}
+  for (const [key, value] of [
+    ["Highlight", FakeHighlight],
+    ["CSS", { highlights }],
+  ] as const) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, key, previous);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+  return highlights;
+}
+
+for (const query of ["code", "server"]) {
+  test(`a search for "${query}" highlights the hits, never their product labels`, async (t) => {
+    const highlights = stubHighlights(t);
+    const hits = [
+      record("cs", "page", "Install code-server", "/code-server/install"),
+      record("coder", "page", "Install Coder", "/install"),
+    ];
+    await mount(t, hits, { ...LABELLED, search: query });
+    const ranges = [...(highlights.get("fd-search") ?? [])];
+    assert.ok(ranges.length > 0, "the hits are highlighted");
+    for (const range of ranges) {
+      const label = range.startContainer.parentElement?.closest("[data-search-product]");
+      assert.equal(label?.textContent, undefined, "highlighted inside a product label");
+    }
+  });
+}
+
 test("the product label comes from the result's route, never its content", async (t) => {
-  await mount(t, [
-    record("a", "page", "code-server", "/user-guides/workspace-access/code-server"),
-    record("b", "page", "Coder", "/code-server/coder"),
-  ]);
+  await mount(
+    t,
+    [
+      record("a", "page", "code-server", "/user-guides/workspace-access/code-server"),
+      record("b", "page", "Coder", "/code-server/coder"),
+    ],
+    LABELLED,
+  );
   const [coder, codeServer] = [...document.querySelectorAll('[role="option"]')].map(productLabel);
   assert.equal(coder?.dataset.searchProduct, "coder");
   assert.equal(codeServer?.dataset.searchProduct, "code-server");
@@ -447,10 +512,14 @@ test("a code-server table row is labelled for screen readers", async (t) => {
     ),
     table: "table-0",
   };
-  await mount(t, [{ type: "table", id: "r1", columns: 2, header: EMPTY_HAST, rows: [row] }]);
+  await mount(
+    t,
+    [{ type: "table", id: "r1", columns: 2, header: EMPTY_HAST, rows: [row] }],
+    LABELLED,
+  );
   const label = productLabel(document.querySelector('[role="option"]') ?? undefined);
   assert.equal(label?.dataset.searchProduct, "code-server");
-  assert.equal(label?.classList.contains("sr-only"), true);
+  assert.deepEqual(accessibleNames(), ["--authThe auth type., code-server"]);
 });
 
 test("corpus-shaped code-server hits render as text and keep their label", async (t) => {
@@ -458,7 +527,7 @@ test("corpus-shaped code-server hits render as text and keep their label", async
     record(`p${i}`, "page", content, `/code-server/hit-${i}`),
     record(`t${i}`, "text", content, `/code-server/hit-${i}#x`),
   ]);
-  await mount(t, items, { search: "workspace" });
+  await mount(t, items, { ...LABELLED, search: "workspace" });
   const dialog = document.querySelector('[role="dialog"]');
   assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
   assert.equal(document.head.querySelector("meta[http-equiv]"), null, "nothing hoisted");

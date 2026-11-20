@@ -17,7 +17,10 @@ export const CODER_PRODUCT: DocsProduct = {
     "Coder is a self-hosted platform for running AI coding agents and cloud development environments on the infrastructure you control.",
 };
 
-export const CODE_SERVER_PRODUCT: DocsProduct = {
+/** A product served under its own top-level route. */
+export type RoutedDocsProduct = DocsProduct & { route: string };
+
+export const CODE_SERVER_PRODUCT: RoutedDocsProduct = {
   id: "code-server",
   label: "code-server",
   description: "code-server runs VS Code on a remote server, accessible through the browser.",
@@ -25,7 +28,7 @@ export const CODE_SERVER_PRODUCT: DocsProduct = {
 };
 
 /** Products with their own top-level route; anything else is Coder's. */
-export const ROUTED_PRODUCTS: readonly DocsProduct[] = [CODE_SERVER_PRODUCT];
+export const ROUTED_PRODUCTS: readonly RoutedDocsProduct[] = [CODE_SERVER_PRODUCT];
 
 /**
  * The product a site-relative page URL (`/code-server/install/#x`) belongs to,

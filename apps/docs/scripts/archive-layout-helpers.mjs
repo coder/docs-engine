@@ -170,10 +170,28 @@ export function aliasPlainTextPaths(files, latestId) {
  */
 export function emptySectionFiles(files) {
   const present = new Set(files);
-  return ROUTED_PRODUCTS.filter(({ route }) => !present.has(`${route}/index.html`)).flatMap(
-    ({ route }) =>
-      [`${route}/llms.txt`, `${route}/llms-full.txt`].filter((file) => present.has(file)),
+  const hasPages = (route) =>
+    files.some((file) => file.startsWith(`${route}/`) && file.endsWith(".html"));
+  return ROUTED_PRODUCTS.filter(({ route }) => !hasPages(route)).flatMap(({ route }) =>
+    [`${route}/llms.txt`, `${route}/llms-full.txt`].filter((file) => present.has(file)),
   );
+}
+
+/**
+ * Removes `emptySectionFiles` from an export on disk, with any directory that leaves empty.
+ *
+ * @param {string} outDir
+ * @param {string[]} files - export-relative paths with forward slashes.
+ * @returns {Promise<number>} how many files it removed.
+ */
+export async function dropEmptySectionFiles(outDir, files) {
+  const empty = emptySectionFiles(files);
+  for (const file of empty) await rm(path.join(outDir, ...file.split("/")));
+  for (const dir of new Set(empty.map((file) => path.posix.dirname(file)))) {
+    const full = path.join(outDir, ...dir.split("/"));
+    if ((await readdir(full)).length === 0) await rm(full, { recursive: true });
+  }
+  return empty.length;
 }
 
 const SITEMAP_FILE = "sitemap.xml";

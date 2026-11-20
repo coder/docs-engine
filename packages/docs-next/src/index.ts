@@ -10,7 +10,12 @@
  */
 
 export { baseOptions, createBaseOptions } from "./base-options.js";
-export { createLlmsRoutes, createVersionedLlmsRoutes, llmsSectionFor } from "./llms-routes.js";
+export {
+  createLlmsRoutes,
+  createVersionedLlmsRoutes,
+  llmsSectionFor,
+  sourceHasProduct,
+} from "./llms-routes.js";
 export type {
   LlmsRouteModule,
   LlmsRoutesOptions,
