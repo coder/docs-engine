@@ -437,6 +437,21 @@ samp {
   line-height: 1.75rem;
 }
 
+[data-scroll-table] {
+  container-type: inline-size;
+}
+
+/* Capped at the scroll container's width; sticky also keeps it in view in Firefox (Chromium ignores it). */
+.prose caption {
+  position: sticky;
+  inset-inline-start: 0;
+  max-width: 100cqi;
+  caption-side: top;
+  padding-bottom: 0.5rem;
+  color: var(--color-fd-muted-foreground);
+  text-align: start;
+}
+
 /*
  * Icons swapped in at render time for ✅/✔️/✔ and ❌/✖️ (rehypeEmojiIcons,
  * @coder/docs-transforms). The x means "not supported", not an error, so it
@@ -543,6 +558,16 @@ samp {
 #nd-sidebar div:has(> [data-theme-toggle]) {
   border: none;
   background-color: transparent;
+}
+
+/*
+ * In the desktop sidebar the small print (the cookie control, the home link,
+ * and the copyright notice) follows the icon bar with no gap of its own, so
+ * it gets one here. The mobile drawer puts its footer below a border, apart
+ * from the icon bar, and needs none.
+ */
+#nd-sidebar [data-sidebar-small-print] {
+  margin-top: 0.75rem;
 }
 
 /* A full-height rule parts the icon links from the theme switch. */
@@ -666,18 +691,8 @@ samp {
   border-color: var(--docs-control-border);
 }
 
-[data-sidebar-panel].opacity-0 {
-  visibility: hidden;
-  transition-property: opacity, visibility;
-}
-
 .group\/heading > button:focus-visible {
   opacity: 1;
-}
-
-#nd-sidebar[data-collapsed="true"]:not([data-hovered="true"]) {
-  visibility: hidden;
-  transition-property: width, inset-block, transform, translate, background-color, visibility;
 }
 
 /* fumadocs-openapi's method badges (on API pages, the landing cards, the sidebar and the page footer) and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast). */

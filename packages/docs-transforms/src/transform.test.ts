@@ -21,6 +21,7 @@ import {
   scanMarkdownNesting,
   selfCloseVoidElements,
   slugSegment,
+  stripDoctoc,
   stripHtmlComments,
   titleCase,
 } from "./transform.js";
@@ -183,6 +184,129 @@ test("stripHtmlComments removes comments, preserves line count, keeps fenced", (
   );
   // A well-formed comment reports no unclosed opener.
   assert.equal(stripHtmlComments("a <!-- x --> b").unclosedCommentLine, null);
+});
+
+// The head of code-server's docs/termux.md at 910dcd28: doctoc --title puts the H1 in the block.
+const DOCTOC_TERMUX = [
+  "<!-- prettier-ignore-start -->",
+  "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+  "<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->",
+  "# Termux",
+  "",
+  "- [Install](#install)",
+  "- [NPM Installation](#npm-installation)",
+  "- [Known Issues](#known-issues)",
+  "  - [Git won't work in `/sdcard`](#git-wont-work-in-sdcard)",
+  "",
+  "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+  "<!-- prettier-ignore-end -->",
+  "",
+  "## Install",
+].join("\n");
+
+// The head of code-server's docs/CODE_OF_CONDUCT.md, whose H1 also follows the block.
+const DOCTOC_CODE_OF_CONDUCT = [
+  "<!-- prettier-ignore-start -->",
+  "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+  "<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->",
+  "# Contributor Covenant Code of Conduct",
+  "",
+  "- [Contributor Covenant Code of Conduct](#contributor-covenant-code-of-conduct)",
+  "  - [Our Pledge](#our-pledge)",
+  "  - [Attribution](#attribution)",
+  "",
+  "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+  "<!-- prettier-ignore-end -->",
+  "",
+  "# Contributor Covenant Code of Conduct",
+  "",
+  "## Our Pledge",
+].join("\n");
+
+test("stripDoctoc blanks the generated list line for line and keeps the H1", () => {
+  const out = stripDoctoc(DOCTOC_TERMUX).split("\n");
+  const src = DOCTOC_TERMUX.split("\n");
+  assert.equal(out.length, src.length);
+  assert.equal(out[0], "<!-- prettier-ignore-start -->");
+  assert.equal(out[3], "# Termux");
+  assert.deepEqual(out.slice(4, 11), ["", "", "", "", "", "", ""]);
+  assert.deepEqual(out.slice(11), src.slice(11));
+  assert.equal(
+    out.some((l) => l.includes("doctoc") || l.includes("](#")),
+    false,
+  );
+});
+
+test("stripDoctoc drops an in-block heading the page repeats after the block", () => {
+  const out = stripDoctoc(DOCTOC_CODE_OF_CONDUCT).split("\n");
+  assert.equal(out.length, DOCTOC_CODE_OF_CONDUCT.split("\n").length);
+  assert.equal(out.filter((l) => l === "# Contributor Covenant Code of Conduct").length, 1);
+  assert.equal(out[12], "# Contributor Covenant Code of Conduct");
+  assert.equal(
+    out.some((l) => l.includes("](#")),
+    false,
+  );
+});
+
+test("stripDoctoc removes doctoc's default title along with the list", () => {
+  const page = [
+    "# Page",
+    "",
+    "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+    "<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->",
+    "**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*",
+    "",
+    "- [Usage](#usage)",
+    "",
+    "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+    "",
+    "## Usage",
+  ].join("\n");
+  assert.equal(stripDoctoc(page), `# Page\n${"\n".repeat(8)}\n## Usage`);
+});
+
+test("stripDoctoc keeps only a level-1 heading from the block", () => {
+  const page = [
+    "# Page",
+    "",
+    "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+    "## Contents",
+    "",
+    "- [A](#a)",
+    "",
+    "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+    "",
+    "## A",
+  ].join("\n");
+  assert.equal(stripDoctoc(page), `# Page\n${"\n".repeat(7)}\n## A`);
+});
+
+test("stripDoctoc drops an in-block H1 the page repeats with different spacing", () => {
+  for (const repeat of ["#  Title", "# Title #", "#\tTitle  ", "   # Title"]) {
+    const page = [
+      "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+      "# Title",
+      "",
+      "- [A](#a)",
+      "",
+      "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+      "",
+      repeat,
+      "",
+      "## A",
+    ].join("\n");
+    const out = stripDoctoc(page).split("\n");
+    assert.equal(out[1], "", repeat);
+    assert.equal(out[7], repeat);
+  }
+});
+
+test("stripDoctoc leaves fenced examples, unterminated blocks and plain pages alone", () => {
+  const fenced = "```md\n<!-- START doctoc -->\n- [A](#a)\n<!-- END doctoc -->\n```";
+  assert.equal(stripDoctoc(fenced), fenced);
+  const unterminated = "<!-- START doctoc -->\n- [A](#a)\n\n## A";
+  assert.equal(stripDoctoc(unterminated), unterminated);
+  assert.equal(stripDoctoc("# Page\n\n- [A](#a)\n"), "# Page\n\n- [A](#a)\n");
 });
 
 test("stripHtmlComments reports an unclosed comment by its opening line", () => {
@@ -787,6 +911,47 @@ test("rewriteTarget resolves .md links and images through ctx", () => {
   assert.equal(rewriteTarget("img.png", "b.md", ctx), "/assets/img.png");
   // A target that escapes the corpus root is refused.
   assert.equal(rewriteTarget("../../x.md", "b.md", ctx), null);
+});
+
+test("rewriteTarget routes a URL under a selfUrlPrefixes entry through resolveRoute", () => {
+  const routes = new Set(["", "FAQ", "requirements"]);
+  const seen: string[] = [];
+  const ctx = {
+    resolveMd: () => null,
+    copyImage: () => null,
+    selfUrlPrefixes: [
+      "https://coder.com/docs/code-server",
+      "https://coder.com/docs/code-server/latest/",
+      "https://coder.com/docs/code-server/main",
+    ],
+    resolveRoute: (route: string, url: string) => {
+      seen.push(url);
+      return routes.has(route) ? `/code-server${route ? `/${route}` : ""}` : null;
+    },
+  };
+  const at = (target: string) => rewriteTarget(target, "README.md", ctx);
+  // The longest prefix wins, so /latest/ is never read as a page named "latest".
+  assert.equal(
+    at("https://coder.com/docs/code-server/latest/requirements"),
+    "/code-server/requirements",
+  );
+  assert.equal(
+    at("https://coder.com/docs/code-server/latest/FAQ#how-does-the-config-file-work"),
+    "/code-server/FAQ#how-does-the-config-file-work",
+  );
+  assert.equal(at("https://coder.com/docs/code-server/latest"), "/code-server");
+  assert.equal(at("https://coder.com/docs/code-server/main/FAQ/"), "/code-server/FAQ");
+  assert.equal(at("https://coder.com/docs/code-server/FAQ?x=1"), "/code-server/FAQ");
+  assert.equal(at("https://coder.com/docs/code-server"), "/code-server");
+  // A route the source does not have is left alone, after resolveRoute has seen it.
+  assert.equal(at("https://coder.com/docs/code-server/latest/gone"), null);
+  assert.equal(seen.at(-1), "https://coder.com/docs/code-server/latest/gone");
+  // Only a whole path segment matches: these are not under any prefix.
+  seen.length = 0;
+  assert.equal(at("https://coder.com/docs/code-server-other/x"), null);
+  assert.equal(at("https://coder.com/docs/coder/install"), null);
+  assert.equal(at("http://coder.com/docs/code-server/FAQ"), null);
+  assert.deepEqual(seen, []);
 });
 
 test("rewriteTarget treats videos as copied assets and drops a query string", () => {

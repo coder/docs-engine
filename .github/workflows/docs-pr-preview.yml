@@ -25,11 +25,12 @@
 #            script, and uploads the result with the Vercel CLI that
 #            pnpm-lock.yaml pins.
 #
-# The `docs-preview` environment holds the secret VERCEL_TOKEN and the
-# variables VERCEL_ORG_ID and VERCEL_PROJECT_ID (coder-docs). DOCS_ENGINE_READ_TOKEN, if
-# used, must be an ordinary repository secret: `build` has no `environment:`
-# and could not read an environment-scoped one. VERCEL_TOKEN must stay scoped
-# to the environment.
+# A pull_request caller runs the PR's own copy of this file, so the docs-preview approval is a review of the PR's .github/workflows/ changes.
+#
+# The `docs-preview` environment holds the secrets VERCEL_TOKEN,
+# VERCEL_ORG_ID and VERCEL_PROJECT_ID (coder-docs); the two ids are secrets
+# only so run logs mask them. VERCEL_TOKEN must stay scoped to the
+# environment.
 #
 # Run by hand (workflow_dispatch) from any docs-engine branch to preview that
 # engine against a coder/coder commit; `github.workflow_sha` is the commit of
@@ -65,6 +66,18 @@ on:
         description: runs-on label; needs 16 GB of memory
         type: string
         default: ubuntu-latest
+      comment_repository:
+        description: The repository whose pull request pr_number names, as owner/name; empty means content_repository
+        type: string
+        default: ""
+      status_sha:
+        description: A commit of this repository to mark with a "docs preview" status linking the deployment; empty skips it. Every caller must grant statuses write, even with it empty, or the run fails at startup.
+        type: string
+        default: ""
+      deploy_engine_ref:
+        description: The docs-engine commit the deploy job checks out; empty means the workflow's own commit
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       content_repository:
@@ -141,10 +154,7 @@ jobs:
           repository: coder/docs-engine
           ref: ${{ github.workflow_sha }}
           path: engine
-          # docs-engine is private. A caller in another repository supplies a
-          # read token as a repository secret; a run inside docs-engine itself
-          # can use the job token.
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -155,7 +165,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22.23.4
+          node-version: 24.22.3
 
       - name: Install dependencies
         working-directory: engine
@@ -214,6 +224,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      statuses: write
     steps:
       - name: Validate inputs
         shell: bash
@@ -221,6 +232,9 @@ jobs:
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
           CONTENT_REF: ${{ inputs.content_ref }}
           PR_NUMBER: ${{ inputs.pr_number }}
+          COMMENT_REPOSITORY: ${{ inputs.comment_repository }}
+          STATUS_SHA: ${{ inputs.status_sha }}
+          DEPLOY_ENGINE_REF: ${{ inputs.deploy_engine_ref }}
         run: |
           set -euo pipefail
           [[ "$CONTENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "content_repository must be owner/name" >&2; exit 1; }
@@ -229,6 +243,12 @@ jobs:
           esac
           [[ "$CONTENT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "content_ref must be a full 40-hex commit SHA" >&2; exit 1; }
           [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "pr_number must be empty or numeric" >&2; exit 1; }
+          [[ -z "$COMMENT_REPOSITORY" || "$COMMENT_REPOSITORY" =~ ^[A-Za-z0-9](-?[A-Za-z0-9])*/[A-Za-z0-9._-]+$ ]] || { echo "comment_repository must be empty or owner/name" >&2; exit 1; }
+          case "${COMMENT_REPOSITORY#*/}" in
+            .|..) echo "comment_repository name must not be . or .." >&2; exit 1;;
+          esac
+          [[ -z "$STATUS_SHA" || "$STATUS_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "status_sha must be empty or a full 40-hex commit SHA" >&2; exit 1; }
+          [[ -z "$DEPLOY_ENGINE_REF" || "$DEPLOY_ENGINE_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "deploy_engine_ref must be empty or a full 40-hex commit SHA" >&2; exit 1; }
 
       - name: Check the deploy target
         # An environment GitHub created on first use has none of these, so
@@ -236,23 +256,24 @@ jobs:
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           set -euo pipefail
           [[ -n "${VERCEL_TOKEN:-}" ]] || { echo "the docs-preview environment has no VERCEL_TOKEN secret" >&2; exit 1; }
-          [[ "${VERCEL_ORG_ID:-}" =~ ^team_[A-Za-z0-9]+$ ]] || { echo "the docs-preview environment's VERCEL_ORG_ID variable must be a team id" >&2; exit 1; }
-          [[ "${VERCEL_PROJECT_ID:-}" =~ ^prj_[A-Za-z0-9]+$ ]] || { echo "the docs-preview environment's VERCEL_PROJECT_ID variable must be a project id" >&2; exit 1; }
+          [[ "${VERCEL_ORG_ID:-}" =~ ^team_[A-Za-z0-9]+$ ]] || { echo "the docs-preview environment's VERCEL_ORG_ID secret must be a team id" >&2; exit 1; }
+          [[ "${VERCEL_PROJECT_ID:-}" =~ ^prj_[A-Za-z0-9]+$ ]] || { echo "the docs-preview environment's VERCEL_PROJECT_ID secret must be a project id" >&2; exit 1; }
 
-      - name: Check out docs-engine at the pinned workflow commit
+      - name: Check out docs-engine for the deploy
         # The engine only. The pull request's content is never on this
-        # runner's disk, only the export built from it.
+        # runner's disk, only the export built from it. An engine pull request
+        # passes its base commit, so its own lockfile never runs beside the token.
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: coder/docs-engine
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ inputs.deploy_engine_ref || github.workflow_sha }}
           path: engine
-          token: ${{ secrets.DOCS_ENGINE_READ_TOKEN || github.token }}
+          token: ${{ github.token }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -263,7 +284,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22.23.4
+          node-version: 24.22.3
 
       - name: Install the Vercel CLI from the lockfile
         working-directory: engine
@@ -306,8 +327,8 @@ jobs:
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           # coder-docs's Root Directory; the CLI refuses to deploy unless it exists under --cwd.
           VERCEL_ROOT_DIRECTORY: apps/router
           CONTENT_REPOSITORY: ${{ inputs.content_repository }}
@@ -338,14 +359,17 @@ jobs:
         if: inputs.pr_number != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ inputs.content_repository }}
+          CONTENT_REPOSITORY: ${{ inputs.content_repository }}
+          COMMENT_REPOSITORY: ${{ inputs.comment_repository }}
           PR_NUMBER: ${{ inputs.pr_number }}
           SHA: ${{ inputs.content_ref }}
+          ENGINE_SHA: ${{ github.workflow_sha }}
           URL: ${{ steps.deploy.outputs.url }}
         run: |
           set -euo pipefail
+          REPO="${COMMENT_REPOSITORY:-$CONTENT_REPOSITORY}"
           marker='<!-- docs-preview-deploy -->'
-          body=$(printf '## Docs preview deployment\n\nRendered with docs-engine for %s: %s\n\nThe preview is behind Vercel authentication; sign in with your Coder Vercel account.\n\n%s' "$SHA" "$URL" "$marker")
+          body=$(printf '## Docs preview deployment\n\nRendered with docs-engine %s from %s at %s: %s\n\nThe preview is behind Vercel authentication; sign in with your Coder Vercel account.\n\n%s' "$ENGINE_SHA" "$CONTENT_REPOSITORY" "$SHA" "$URL" "$marker")
           # List first and fail loudly: a real API error must abort here rather
           # than fall through to a POST that duplicates the comment.
           comments=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
@@ -358,3 +382,18 @@ jobs:
             gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" --raw-field body="$body"
             echo "Created the preview comment."
           fi
+
+      - name: Mark the commit with the preview
+        if: inputs.status_sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          STATUS_SHA: ${{ inputs.status_sha }}
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${REPO}/statuses/${STATUS_SHA}" \
+            -f state=success -f context="docs preview" \
+            -f description="Prebuilt preview on coder-docs (Vercel login)" \
+            -f target_url="$URL" > /dev/null
+          echo "Marked ${STATUS_SHA} with the preview."

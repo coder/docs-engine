@@ -109,3 +109,6 @@ export { USER_CONTENT_PREFIX } from "./user-content.js";
 export * from "./openapi.js";
 export { openApiDataDir, openApiDataFile } from "./openapi-data.js";
 export { isObject, type JsonObject } from "./json.js";
+
+export { MDX_COMPONENT_NAMES } from "./mdx-components.js";
+export type { MdxComponentName } from "./mdx-components.js";

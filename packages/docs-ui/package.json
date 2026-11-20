@@ -26,6 +26,7 @@
     "@coder/docs-config": "workspace:*",
     "@coder/docs-manifest": "workspace:*",
     "@phosphor-icons/react": "2.1.10",
+    "@radix-ui/react-tabs": "catalog:",
     "fumadocs-core": "catalog:",
     "fumadocs-ui": "catalog:"
   },
@@ -35,7 +36,7 @@
   },
   "devDependencies": {
     "@types/mdx": "2.0.14",
-    "@types/node": "^22",
+    "@types/node": "^24",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "jsdom": "25.0.1",

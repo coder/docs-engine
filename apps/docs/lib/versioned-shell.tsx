@@ -108,11 +108,7 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
         />
       }
       homeUrl={homeUrl}
-      sidebarFooter={
-        analytics ? (
-          <CookiePreferencesButton className="mb-2 text-xs text-fd-muted-foreground" />
-        ) : undefined
-      }
+      sidebarFooter={analytics ? <CookiePreferencesButton /> : undefined}
       providerOptions={{
         search: { from: searchFrom, hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1" },
       }}

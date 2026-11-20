@@ -34,21 +34,16 @@ const settle = (page) =>
       .every((a) => a.effect?.getTiming().iterations === Infinity || a.playState === "finished"),
   );
 
-// Opens the search dialog and selects a result whose text carries a match highlight.
+// Opens the search dialog with results listed; the match highlight is a CSS highlight axe cannot see.
 async function openSearchWithMatch(page) {
   await page.keyboard.press("Control+k");
   const input = page.locator('[role="dialog"] input');
   await input.waitFor();
   await settle(page);
   await input.fill(SEARCH_QUERY);
-  const options = page.locator('[role="option"]');
-  await options.first().waitFor();
-  const selected = page.locator('[role="option"][aria-selected="true"]');
-  for (let i = 0, n = await options.count(); i < n; i++) {
-    if ((await selected.locator(".text-fd-primary").count()) > 0) return settle(page);
-    await page.keyboard.press("ArrowDown");
-  }
-  throw new Error(`No search result for "${SEARCH_QUERY}" has a match highlight`);
+  await page.locator('[role="option"]').first().waitFor();
+  await page.locator('[role="option"][aria-selected="true"]').waitFor();
+  return settle(page);
 }
 
 async function openSettings(page) {

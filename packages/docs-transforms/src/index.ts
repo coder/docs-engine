@@ -14,6 +14,7 @@ export {
   lastSeg,
   normalizeFences,
   normalizeStepHeadings,
+  stripDoctoc,
   stripHtmlComments,
   normalizeAngleBrackets,
   escapeCurlyBraces,
@@ -45,6 +46,7 @@ export {
   flattenLoneIndexPages,
   buildDirModel,
   buildMeta,
+  buildManifestNestedMeta,
 } from "./routes.js";
 
 export {
@@ -53,6 +55,8 @@ export {
   RELEASES_TABLE_FALLBACK,
   rewriteLegacyReleaseCalendar,
 } from "./legacy-release-calendar.js";
+
+export { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 export { isHtml } from "./mdx-plugins/mdast.js";
 export type { MdastNode } from "./mdx-plugins/mdast.js";
@@ -81,3 +85,4 @@ export { remarkDetailsAccordion, stripTags } from "./mdx-plugins/remark-details-
 
 export { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 export { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
+export { findUnknownProseTags } from "./unknown-prose-tags.js";

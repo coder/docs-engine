@@ -85,7 +85,7 @@ function regionName(wrapper: HTMLElement, captionId: string): RegionName {
   return { "aria-label": names.get(wrapper) ?? "Table" };
 }
 
-// fumadocs-ui 16.15.14 `Table` (src/mdx.tsx), made keyboard-scrollable when it overflows.
+// Unlike fumadocs-ui 16.19.0's `Table` (src/mdx.tsx), a named tab stop only when it overflows.
 export function ScrollTable(props: TableHTMLAttributes<HTMLTableElement>) {
   const ref = useRef<HTMLDivElement>(null);
   const captionId = useId();

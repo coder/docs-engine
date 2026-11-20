@@ -18,6 +18,7 @@ import {
   visitHeadings,
 } from "./mdx-plugins/remark-classic-heading-ids.js";
 import { safeHeadingId } from "./mdx-plugins/remark-safe-heading-ids.js";
+import { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 // The asset-extension set (images and videos) comes from the shared
 // @coder/docs-config contract so this link rewriter and the content loader
@@ -310,6 +311,50 @@ export function normalizeStepHeadings(content: string): string {
     const m = stepHeading.exec(line);
     return m ? `${m[1]} ${(m[2] as string).trim()} [#${id}] [step]` : line;
   });
+}
+
+const DOCTOC_START = /^ {0,3}<!-- START doctoc\b/;
+const DOCTOC_END = /^ {0,3}<!-- END doctoc\b/;
+const skippable = (line: string) => {
+  const t = line.trim();
+  return t === "" || (t.startsWith("<!--") && t.endsWith("-->"));
+};
+const H1 = /^ {0,3}#[ \t]/;
+const h1Text = (line: string | undefined) =>
+  line !== undefined && H1.test(line)
+    ? line
+        .trim()
+        .slice(1)
+        .replace(/(?:^|[ \t])#+[ \t]*$/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    : undefined;
+
+// Blank each doctoc table of contents line for line, keeping an H1 the
+// block holds (doctoc --title) unless the same H1 follows the block.
+export function stripDoctoc(content: string): string {
+  const lines = content.split("\n");
+  const prose: boolean[] = [];
+  mapLines(content, (line, info) => {
+    prose.push(info.prose);
+    return line;
+  });
+  const marks = (re: RegExp, i: number) => prose[i] === true && re.test(lines[i] as string);
+  for (let start = 0; start < lines.length; start++) {
+    if (!marks(DOCTOC_START, start)) continue;
+    let end = start + 1;
+    while (end < lines.length && !marks(DOCTOC_END, end)) end++;
+    if (end === lines.length) break;
+    let next = end + 1;
+    while (next < lines.length && skippable(lines[next] as string)) next++;
+    const following = h1Text(lines[next]);
+    for (let i = start; i <= end; i++) {
+      const title = h1Text(lines[i]);
+      if (title === undefined || title === following) lines[i] = "";
+    }
+    start = end;
+  }
+  return lines.join("\n");
 }
 
 /** One `<include>path</include>` line found by `findIncludeDirectives`. */
@@ -1179,16 +1224,47 @@ export interface RewriteContext {
   resolveMd: (rel: string) => string | null;
   copyImage: (rel: string) => string | null;
   sourceLink?: (repoRel: string) => string | null;
+  /** Absolute URLs the source publishes its own pages under, mapped back to a route. */
+  selfUrlPrefixes?: readonly string[];
+  /** Href for a route found under `selfUrlPrefixes`, or null when no page has it. */
+  resolveRoute?: (route: string, url: string) => string | null;
+}
+
+// The route a URL names under the longest matching prefix, or null when it is
+// under none. A prefix matches whole path segments only.
+function selfUrlRoute(
+  url: string,
+  prefixes: readonly string[],
+): { route: string; anchor: string } | null {
+  let best: string | null = null;
+  for (const raw of prefixes) {
+    const prefix = trimTrailingSlashes(raw);
+    if (!url.startsWith(prefix) || !/^(?:[/?#]|$)/.test(url.slice(prefix.length))) continue;
+    if (best === null || prefix.length > best.length) best = prefix;
+  }
+  if (best === null) return null;
+  const rest = url.slice(best.length);
+  const hash = rest.indexOf("#");
+  const anchor = hash === -1 ? "" : rest.slice(hash);
+  const pathPart = (hash === -1 ? rest : rest.slice(0, hash)).split("?")[0] as string;
+  return { route: trimSlashes(pathPart), anchor };
 }
 
 // Rewrite one link/image target relative to currentRel (a docs/-relative path),
 // or return null to leave it unchanged. ctx supplies imageRemote/resolveMd/
-// copyImage/sourceLink.
+// copyImage/sourceLink, and selfUrlPrefixes/resolveRoute for the source's own URLs.
 export function rewriteTarget(
   target: string,
   currentRel: string,
   ctx: RewriteContext,
 ): string | null {
+  if (ctx.selfUrlPrefixes && ctx.resolveRoute) {
+    const self = selfUrlRoute(target, ctx.selfUrlPrefixes);
+    if (self) {
+      const href = ctx.resolveRoute(self.route, target);
+      return href === null ? null : `${href}${self.anchor}`;
+    }
+  }
   if (/^(https?:|mailto:|tel:|#|\/\/)/i.test(target)) return null;
   const [pathWithQuery, anchor] = target.split("#");
   // A query string on a relative target is dropped, whatever the target: a

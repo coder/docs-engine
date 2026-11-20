@@ -63,8 +63,9 @@
   "devDependencies": {
     "@coder/docs-transforms": "workspace:*",
     "@mdx-js/mdx": "3.1.1",
+    "@radix-ui/react-tabs": "catalog:",
     "@types/mdx": "2.0.14",
-    "@types/node": "^22",
+    "@types/node": "^24",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "fumadocs-mdx": "catalog:",

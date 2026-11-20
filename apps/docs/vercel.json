@@ -3,7 +3,7 @@
   "framework": null,
   "buildCommand": "cd ../.. && pnpm turbo run build --filter=@coder/docs-site --cache=local:rw,remote:$([ \"$VERCEL_ENV\" = production ] && echo rw || echo r)",
   "outputDirectory": "out",
-  "git": { "deploymentEnabled": { "main": false } },
+  "git": { "deploymentEnabled": { "**": false } },
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- :/apps/docs :/packages :/package.json :/pnpm-lock.yaml :/pnpm-workspace.yaml :/turbo.json || exit 1",
   "build": {
     "env": {

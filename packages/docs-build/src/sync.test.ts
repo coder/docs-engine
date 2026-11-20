@@ -109,6 +109,34 @@ test("writes manifest pages with injected frontmatter and the H1 stripped", asyn
   assert.ok(users.startsWith('---\ntitle: "Managing users"\n---\n'));
 });
 
+test("strips a doctoc table of contents and takes the title from its H1", async () => {
+  // The head of code-server's docs/CODE_OF_CONDUCT.md at 910dcd28.
+  const page = [
+    "<!-- prettier-ignore-start -->",
+    "<!-- START doctoc generated TOC please keep comment here to allow auto update -->",
+    "<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->",
+    "# Contributor Covenant Code of Conduct",
+    "",
+    "- [Contributor Covenant Code of Conduct](#contributor-covenant-code-of-conduct)",
+    "  - [Our Pledge](#our-pledge)",
+    "",
+    "<!-- END doctoc generated TOC please keep comment here to allow auto update -->",
+    "<!-- prettier-ignore-end -->",
+    "",
+    "# Contributor Covenant Code of Conduct",
+    "",
+    "## Our Pledge",
+    "",
+    "In the interest of fostering an open and welcoming environment.",
+  ].join("\n");
+  await syncDocSource(fixtureSource({ "CODE_OF_CONDUCT.md": page }), { contentDir, publicDir });
+  const out = await read("CODE_OF_CONDUCT.md");
+  assert.ok(out.startsWith('---\ntitle: "Contributor Covenant Code of Conduct"\n---\n'));
+  assert.doesNotMatch(out, /^# /m);
+  assert.doesNotMatch(out, /\]\(#/);
+  assert.match(out, /^## Our Pledge$/m);
+});
+
 test("rewrites inter-doc links to routes and image links to served paths", async () => {
   await syncDocSource(source(), { contentDir, publicDir });
   const index = await read("index.md");
@@ -565,6 +593,49 @@ test('a tab set opened with class="tab" is reported at its source line without f
   };
   const result = await syncDocSource(typo, { contentDir, publicDir, strict: true });
   assert.deepEqual(result.issues.tabClassTypos, [{ source: "admin/users.md", line: 11 }]);
+});
+
+// Shape of code-server docs/guide.md with the backticks around the placeholder dropped.
+const PROSE_PLACEHOLDER_PAGE =
+  "---\ndescription: Users\n---\n\n# Managing users\n\nAt this point, you should be able to access code-server via\nhttps://<your-instance-ip>.\n";
+
+test("strict mode fails on a tag-shaped placeholder in prose, naming the file and line", async () => {
+  const bad = source();
+  bad.files[2] = { path: "admin/users.md", content: PROSE_PLACEHOLDER_PAGE };
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.unknownProseTags, [
+        { source: "admin/users.md", line: 8, tag: "your-instance-ip" },
+      ]);
+      assert.match(err.message, /admin\/users\.md:8 <your-instance-ip>/);
+      return true;
+    },
+  );
+});
+
+test("lenient mode reports a prose placeholder and still writes the page", async () => {
+  const bad = source();
+  bad.files[2] = { path: "admin/users.md", content: PROSE_PLACEHOLDER_PAGE };
+  const result = await syncDocSource(bad, { contentDir, publicDir, strict: false });
+  assert.deepEqual(result.issues.unknownProseTags, [
+    { source: "admin/users.md", line: 8, tag: "your-instance-ip" },
+  ]);
+  assert.match(await read("admin/users.md"), /https:\/\/<your-instance-ip>\./);
+});
+
+test("a placeholder in inline code passes a strict sync", async () => {
+  const ok = source();
+  ok.files[2] = {
+    path: "admin/users.md",
+    content: PROSE_PLACEHOLDER_PAGE.replace(
+      "https://<your-instance-ip>",
+      "`https://<your-instance-ip>`",
+    ),
+  };
+  const result = await syncDocSource(ok, { contentDir, publicDir });
+  assert.deepEqual(result.issues.unknownProseTags, []);
 });
 
 test("a well-formed gate syncs unchanged, markers and all", async () => {
@@ -1479,4 +1550,268 @@ test("pages and images the corpus writes are not reserved", async () => {
   ];
   const result = await syncDocSource(ok, { contentDir, publicDir });
   assert.deepEqual(result.issues.reservedPaths, []);
+});
+
+// A code-server-shaped source: a flat docs/ folder whose hierarchy lives only in
+// manifest.json, with lines copied from coder/code-server's docs.
+function flatSource(): DocSource {
+  const page = (title: string, body = "") => `# ${title}\n\n${body}`;
+  const files: Record<string, string> = {
+    "README.md": page(
+      "code-server",
+      "[![See latest](https://img.shields.io/static/v1?label=Docs&message=see%20latest&color=blue)](https://coder.com/docs/code-server/latest)\n\nSee [requirements](https://coder.com/docs/code-server/latest/requirements) for minimum specs, as well as instructions\n",
+    ),
+    "requirements.md": page("Requirements"),
+    "install.md": page("Install", "Or use [Helm](https://coder.com/docs/code-server/main/helm).\n"),
+    "npm.md": page("npm"),
+    "helm.md": page(
+      "Helm",
+      "> **Tip**: You can use the default [values.yaml](../ci/helm-chart/values.yaml)\n",
+    ),
+    "guide.md": page("Setup Guide"),
+    "termux.md": page("Termux"),
+    "collaboration.md": page(
+      "Collaboration",
+      "   Another option would be to add a value in code-server's [config file](https://coder.com/docs/code-server/latest/FAQ#how-does-the-config-file-work).\n",
+    ),
+    "FAQ.md": page("FAQ"),
+    "CONTRIBUTING.md": page("Contributing", "These live under [test/unit](../test/unit).\n"),
+    "MAINTAINING.md": page(
+      "Maintaining",
+      "docs](https://coder.com/docs/code-server/latest/CONTRIBUTING#test).\n",
+    ),
+  };
+  return {
+    files: Object.entries(files).map(([p, content]) => ({ path: p, content })),
+    manifest: {
+      versions: ["v4.8.0"],
+      routes: [
+        { title: "Home", path: "./README.md" },
+        { title: "Requirements", path: "./requirements.md" },
+        {
+          title: "Install",
+          path: "./install.md",
+          children: [
+            { title: "npm", path: "./npm.md" },
+            { title: "Helm", path: "./helm.md" },
+          ],
+        },
+        {
+          title: "Usage",
+          path: "./guide.md",
+          children: [{ title: "Termux", path: "./termux.md" }],
+        },
+        { title: "Collaboration", path: "./collaboration.md" },
+        { title: "FAQ", path: "./FAQ.md" },
+        {
+          title: "Contributing",
+          path: "./CONTRIBUTING.md",
+          children: [{ title: "Maintenance", path: "./MAINTAINING.md" }],
+        },
+      ],
+    },
+    images: [],
+    experiments: [],
+  };
+}
+
+const CODE_SERVER_SELF_URLS = [
+  "https://coder.com/docs/code-server/latest",
+  "https://coder.com/docs/code-server/main",
+  "https://coder.com/docs/code-server",
+];
+
+test("selfUrlPrefixes rewrites the source's own absolute URLs to its routes under baseUrl", async () => {
+  await syncDocSource(flatSource(), {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    selfUrlPrefixes: CODE_SERVER_SELF_URLS,
+  });
+  const index = await read("index.md");
+  assert.ok(index.includes("[requirements](/code-server/requirements)"));
+  assert.ok(index.includes("[![See latest](https://img.shields.io/"));
+  assert.ok(index.includes("](/code-server)\n"));
+  assert.ok((await read("install.md")).includes("[Helm](/code-server/helm)"));
+  assert.ok(
+    (await read("collaboration.md")).includes(
+      "[config file](/code-server/FAQ#how-does-the-config-file-work)",
+    ),
+  );
+  assert.ok((await read("MAINTAINING.md")).includes("docs](/code-server/CONTRIBUTING#test)"));
+});
+
+test("without selfUrlPrefixes a source's absolute URLs are left as written", async () => {
+  await syncDocSource(flatSource(), { contentDir, publicDir, baseUrl: "/code-server" });
+  assert.ok(
+    (await read("index.md")).includes(
+      "[requirements](https://coder.com/docs/code-server/latest/requirements)",
+    ),
+  );
+});
+
+test("a self URL naming no synced page fails the sync as an unmapped link", async () => {
+  const bad = flatSource();
+  const faq = bad.files.find((f) => f.path === "FAQ.md");
+  assert.ok(faq);
+  faq.content += "\nSee [old](https://coder.com/docs/code-server/latest/v3-migration).\n";
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir, selfUrlPrefixes: CODE_SERVER_SELF_URLS }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(err.issues.unmappedLinks, [
+        { source: "FAQ.md", target: "https://coder.com/docs/code-server/latest/v3-migration" },
+      ]);
+      return true;
+    },
+  );
+});
+
+test("sourceLink sends the source's ../ links into its own repository", async () => {
+  const blob = "https://github.com/coder/code-server/blob/910dcd28";
+  await syncDocSource(flatSource(), {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    sourceLink: (repoRel) => `${blob}/${repoRel}`,
+  });
+  assert.ok((await read("helm.md")).includes(`[values.yaml](${blob}/ci/helm-chart/values.yaml)`));
+  assert.ok((await read("CONTRIBUTING.md")).includes(`[test/unit](${blob}/test/unit)`));
+});
+
+test("extraReservedRoutes refuses a page or an asset at or under a reserved route", async () => {
+  const bad = fixtureSource({
+    "README.md": "# Home\n",
+    "code-server/index.md": "# A page where the code-server docs go\n",
+    "Code-Server/install.md": "# Install\n",
+  });
+  bad.images = [
+    { path: "/code-server/llms.txt", sourcePath: imageSrc },
+    { path: "/images/code-server.png", sourcePath: imageSrc },
+  ];
+  await assert.rejects(
+    () => syncDocSource(bad, { contentDir, publicDir, extraReservedRoutes: ["code-server"] }),
+    (err: unknown) => {
+      assert.ok(err instanceof DocSyncError);
+      assert.deepEqual(
+        err.issues.reservedPaths.map((p) => p.path),
+        ["code-server", "Code-Server/install", "code-server/llms.txt"],
+      );
+      return true;
+    },
+  );
+});
+
+test("extraReservedRoutes reserves single output files such as another source's llms.txt", async () => {
+  const bad = fixtureSource({ "README.md": "# Home\n" });
+  bad.images = [
+    { path: "/code-server/llms.txt", sourcePath: imageSrc },
+    { path: "/code-server/llms-full.txt", sourcePath: imageSrc },
+    { path: "/code-server/screenshot.png", sourcePath: imageSrc },
+  ];
+  const result = await syncDocSource(bad, {
+    contentDir,
+    publicDir,
+    strict: false,
+    extraReservedRoutes: ["code-server/llms.txt", "code-server/llms-full.txt"],
+  });
+  assert.deepEqual(
+    result.issues.reservedPaths.map((p) => p.path),
+    ["code-server/llms.txt", "code-server/llms-full.txt"],
+  );
+  assert.equal(result.imagesCopied, 1);
+});
+
+// The sidebar Fumadocs builds from the synced tree, as {name, url, children}.
+async function syncedSidebar(): Promise<unknown[]> {
+  const { loader } = await import("fumadocs-core/source");
+  const { readdir } = await import("node:fs/promises");
+  const files = [];
+  for (const rel of (await readdir(contentDir, { recursive: true })).sort()) {
+    const posixRel = rel.split(path.sep).join("/");
+    if (posixRel.endsWith(".md")) {
+      const title = /^title: "(.*)"$/m.exec(await read(posixRel))?.[1] ?? "";
+      files.push({ type: "page" as const, path: posixRel, data: { title } });
+    } else if (posixRel.endsWith("meta.json")) {
+      files.push({ type: "meta" as const, path: posixRel, data: JSON.parse(await read(posixRel)) });
+    }
+  }
+  const tree = loader({ baseUrl: "/code-server", source: { files } }).pageTree;
+  type Node = (typeof tree.children)[number];
+  const shape = (node: Node): unknown =>
+    node.type === "folder"
+      ? { folder: node.name, index: node.index?.url, children: node.children.map(shape) }
+      : node.type === "page"
+        ? node.url
+        : node.type;
+  return tree.children.map(shape);
+}
+
+test("nestFromManifest builds the sidebar of a flat folder from the manifest's nesting", async () => {
+  const result = await syncDocSource(flatSource(), {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    nestFromManifest: true,
+  });
+  assert.deepEqual(await syncedSidebar(), [
+    "/code-server",
+    "/code-server/requirements",
+    {
+      folder: "Install",
+      index: "/code-server/install",
+      children: ["/code-server/npm", "/code-server/helm"],
+    },
+    { folder: "Usage", index: "/code-server/guide", children: ["/code-server/termux"] },
+    "/code-server/collaboration",
+    "/code-server/FAQ",
+    {
+      folder: "Contributing",
+      index: "/code-server/CONTRIBUTING",
+      children: ["/code-server/MAINTAINING"],
+    },
+  ]);
+  // URLs stay flat: nesting changes the sidebar, never a route.
+  assert.deepEqual(result.pages.toSorted(), [
+    "",
+    "CONTRIBUTING",
+    "FAQ",
+    "MAINTAINING",
+    "collaboration",
+    "guide",
+    "helm",
+    "install",
+    "npm",
+    "requirements",
+    "termux",
+  ]);
+});
+
+test("nestFromManifest lists a grouping node's children in its place", async () => {
+  const grouped = flatSource();
+  grouped.manifest.routes = [
+    { title: "Home", path: "./README.md" },
+    { title: "Setup", children: [{ title: "npm", path: "./npm.md" }] },
+  ];
+  await syncDocSource(grouped, {
+    contentDir,
+    publicDir,
+    baseUrl: "/code-server",
+    nestFromManifest: true,
+  });
+  assert.deepEqual(await syncedSidebar(), ["/code-server", "/code-server/npm"]);
+});
+
+test("without nestFromManifest a flat folder's sidebar is one flat list", async () => {
+  await syncDocSource(flatSource(), { contentDir, publicDir, baseUrl: "/code-server" });
+  const sidebar = await syncedSidebar();
+  assert.equal(sidebar.length, 11);
+  assert.ok(sidebar.every((item) => typeof item === "string"));
+});
+
+test("nestFromManifest refuses a corpus that has subdirectories", async () => {
+  await assert.rejects(
+    () => syncDocSource(source(), { contentDir, publicDir, nestFromManifest: true }),
+    /nestFromManifest needs a flat docs folder.*admin\/index\.md/,
+  );
 });

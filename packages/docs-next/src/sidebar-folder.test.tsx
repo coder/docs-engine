@@ -6,6 +6,7 @@ import { loader } from "fumadocs-core/source";
 import { SidebarProvider } from "fumadocs-ui/components/sidebar/base";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { pageFile } from "../test/source.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
@@ -242,4 +243,26 @@ test("only folders with children get a toggle and expandable content", async () 
     [...(panel?.querySelectorAll("a[href]") ?? [])].map((a) => a.getAttribute("href")),
     ["/admin/users", "/admin/external-auth"],
   );
+});
+
+test("the server-rendered folder link is the current page only on its own page", () => {
+  const html = (pathname: string) => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(
+      <FrameworkProvider
+        usePathname={() => pathname}
+        useRouter={() => ({ push() {}, refresh() {} })}
+        useParams={() => ({})}
+      >
+        <SidebarProvider>
+          <SidebarFolder item={withPage}>
+            <a href="/child">child</a>
+          </SidebarFolder>
+        </SidebarProvider>
+      </FrameworkProvider>,
+    );
+    return container.querySelector("a[data-folder-link]");
+  };
+  assert.equal(html("/admin")?.getAttribute("aria-current"), "page");
+  assert.equal(html("/admin/users")?.hasAttribute("aria-current"), false);
 });

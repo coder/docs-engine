@@ -10,7 +10,7 @@
     "lint": "oxlint . && oxfmt --check ."
   },
   "devDependencies": {
-    "@types/node": "^22",
+    "@types/node": "^24",
     "es-module-lexer": "1.7.0",
     "jsdom": "25.0.1",
     "typescript": "catalog:"
