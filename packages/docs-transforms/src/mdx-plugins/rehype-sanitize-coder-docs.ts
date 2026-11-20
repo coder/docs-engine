@@ -66,6 +66,8 @@ const MARKER_TAG = "mdx-passthrough-marker";
 //   - `video` (plus child `track` for captions) is added: the docs embed
 //     screencasts. `src`/`poster` stay protocol-checked, so a `javascript:`
 //     source is still rejected.
+//   - `caption` is added, kept only inside a `table`: raw HTML tables label
+//     themselves with it, and unwrapping it leaves its text as a stray row.
 //   - `class` keeps GitHub's restrictive default: dropped on everything except
 //     code (syntax highlighting).
 //   - `clobber` is enabled for `id`/`name` only (not GitHub's full
@@ -115,7 +117,8 @@ export const coderSanitizeSchema: Schema = {
   // it does.
   clobber: ["id", "name"],
   clobberPrefix: USER_CONTENT_PREFIX,
-  tagNames: [...(defaultSchema.tagNames ?? []), "video", "track"],
+  tagNames: [...(defaultSchema.tagNames ?? []), "video", "track", "caption"],
+  ancestors: { ...defaultSchema.ancestors, caption: ["table"] },
   attributes: {
     ...defaultSchema.attributes,
     // Conditional-content markers are admitted on EVERY element, not just the
