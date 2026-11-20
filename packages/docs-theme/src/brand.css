@@ -67,6 +67,10 @@
 
   --docs-text-faint: #717178; /* --text-faint (ink-10), list numbers and bullets */
 
+  /* Code windows are dark in both themes, as on coder.com. */
+  --docs-code-bg: #0d0d0e; /* --code-bg */
+  --docs-code-border: #2a2a2e; /* --tint-gray-29, the light theme's code window edge */
+
   /* coder.com sets text in Regular and Medium only, so Tailwind's semibold and bold show Medium. */
   --font-weight-semibold: 500;
   --font-weight-bold: 500;
@@ -115,6 +119,9 @@
   --docs-inline-code-border: #262629; /* --line-subtle (ink-4) */
 
   --docs-text-faint: #82828a; /* --text-faint (ink-10) */
+
+  --docs-code-bg: #060707; /* --code-bg */
+  --docs-code-border: #3a3a3e; /* --line (ink-6) */
 }
 
 /* More contrast: every text token reaches 7:1 on the surfaces it is drawn on, and control outlines 3:1. */
@@ -141,6 +148,7 @@
     --docs-control-border: #73747b;
     --docs-text-faint: hsl(240 5% 84%);
     --docs-inline-code-bg: #131314; /* ink-2: keywords reach 7:1 */
+    --docs-code-border: #73747b;
   }
 
   :root:not([data-contrast="standard"])
@@ -175,6 +183,7 @@
   --docs-control-border: #73747b;
   --docs-text-faint: hsl(240 5% 84%);
   --docs-inline-code-bg: #131314; /* ink-2: keywords reach 7:1 */
+  --docs-code-border: #73747b;
 }
 
 /* More contrast: the code chip's edge reaches 3:1, like a control's outline. */
@@ -253,6 +262,32 @@ samp {
   border-color: var(--docs-inline-code-border);
   background-color: var(--docs-inline-code-bg);
   font-size: 0.92em;
+}
+
+/* The window's chrome (title bar, copy button, line numbers, highlights) reads these tokens, so they take dark values. */
+figure.shiki:not(.not-fumadocs-codeblock *) {
+  --color-fd-card: var(--docs-code-bg);
+  --color-fd-secondary: var(--docs-code-bg);
+  --color-fd-foreground: #eeeef1;
+  --color-fd-muted-foreground: #a1a1a8; /* --screen-muted */
+  --color-fd-accent: #18181a; /* --screen-raised */
+  --color-fd-accent-foreground: #eeeef1;
+  --color-fd-primary: #ffffff;
+  --color-fd-border: rgb(255 255 255 / 0.08); /* --white-a4 */
+  --color-fd-ring: #eeeef1;
+  --padding-left: 1.25rem;
+  --padding-right: 1.25rem;
+  border-color: var(--docs-code-border);
+  color-scheme: dark;
+}
+
+figure.shiki:not(.not-fumadocs-codeblock *) pre {
+  line-height: 1.65;
+}
+
+.shiki:not(.not-fumadocs-codeblock *) code span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
 }
 
 /* Clearly visible focus indicators (WCAG 2.4.7). */
