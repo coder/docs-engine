@@ -194,6 +194,23 @@ export async function dropEmptySectionFiles(outDir, files) {
   return empty.length;
 }
 
+/**
+ * The step every build mode ends with, so their exports match: drops an absent
+ * product's llms files, then relocates the markdown twins.
+ *
+ * @param {string} outDir
+ * @returns {Promise<{ dropped: number; relocated: number }>}
+ */
+export async function finishExport(outDir) {
+  const files = (await readdir(outDir, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      path.relative(outDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
+    );
+  const dropped = await dropEmptySectionFiles(outDir, files);
+  return { dropped, relocated: await relocateMarkdownTwins(outDir) };
+}
+
 const SITEMAP_FILE = "sitemap.xml";
 
 const joinRelative = (dir, file) => (dir ? `${dir}/${file}` : file);

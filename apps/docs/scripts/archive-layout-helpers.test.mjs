@@ -10,6 +10,7 @@ import {
   buildPublishIndex,
   dropEmptySectionFiles,
   emptySectionFiles,
+  finishExport,
   layoutPlan,
   markdownTwinRelocations,
   relocateMarkdownTwins,
@@ -426,6 +427,25 @@ test("dropping an absent product's llms files removes its emptied directory", as
     assert.equal(await dropEmptySectionFiles(dir, exported), 2);
     assert.deepEqual(await readdir(dir), ["index.html"]);
     assert.equal(await dropEmptySectionFiles(dir, ["index.html"]), 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the step every build ends with drops an absent product's llms files and relocates the twins", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "finish-export-"));
+  try {
+    for (const file of [
+      "index.html",
+      "code-server/llms.txt",
+      "code-server/llms-full.txt",
+      "llms.mdx/index.md",
+    ]) {
+      await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
+      await writeFile(path.join(dir, file), file);
+    }
+    assert.deepEqual(await finishExport(dir), { dropped: 2, relocated: 1 });
+    assert.deepEqual((await readdir(dir)).toSorted(), ["index.html", "index.md"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

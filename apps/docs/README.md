@@ -81,7 +81,7 @@ The version prefix comes first, so the router resolves the version from the lead
 The twin is the page's processed Markdown, sliced from the authored source (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
 
 No route can serve a twin at its page's URL: `app/llms.mdx/[...slug]/route.ts` and the page catch-all resolve the same paths, and a route segment cannot match on a file extension.
-So the routes generate the twins into `llms.mdx/`, the staging directory, and every build ends by relocating them — `relocateMarkdownTwins` in `scripts/archive-layout-helpers.mjs`, run by the stitch, by the offline build, and by the monolithic export the parity check compares against; `layoutPlan` maps the same destinations, so `_publish.json` records the keys the router reads.
+So the routes generate the twins into `llms.mdx/`, the staging directory, and every build ends by relocating them — `finishExport` in `scripts/archive-layout-helpers.mjs`, which also drops an absent product's llms files, run by the stitch, by the offline build, and by the monolithic export the parity check compares against; `layoutPlan` maps the same destinations, so `_publish.json` records the keys the router reads.
 The staged path carries the extension for the same reason the served one does: a static export writes one file per route, so `/llms.mdx/admin` and `/llms.mdx/admin/users` would otherwise need `admin` to be both a file and a directory.
 Nothing published anywhere keeps the `llms.mdx/` directory, which both e2e checks assert.
 
