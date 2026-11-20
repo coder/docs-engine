@@ -7,6 +7,6 @@ export function isSeoTitle(value: unknown): value is string {
     typeof value === "string" &&
     value.trim() !== "" &&
     value.length <= MAX_SEO_TITLE_CHARS &&
-    !/\p{Cc}/u.test(value)
+    !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)
   );
 }

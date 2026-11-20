@@ -206,7 +206,17 @@ test("coderPageSchema keeps seo_title and accepts it only as one non-blank line 
     coderPageSchema.parse({ title: "T", seo_title: "x".repeat(120) }).seo_title?.length,
     120,
   );
-  for (const bad of ["", "   ", "x".repeat(121), "Two\nlines", "Tab\there", 42, null]) {
+  for (const bad of [
+    "",
+    "   ",
+    "x".repeat(121),
+    "Two\nlines",
+    "Tab\there",
+    "Line separator",
+    "Paragraph separator",
+    42,
+    null,
+  ]) {
     assert.equal(
       coderPageSchema.safeParse({ title: "T", seo_title: bad }).success,
       false,
