@@ -75,7 +75,11 @@ async function checkSkipLink(page, fail) {
 async function checkDrawerSwitcher(page, fail) {
   await page.evaluate(() => document.documentElement.setAttribute("data-contrast", "more"));
   await page.getByRole("button", { name: "Open Sidebar" }).click();
-  const trigger = page.locator('#nd-sidebar-mobile button.border[aria-haspopup="dialog"]').first();
+  const trigger = page
+    .locator(
+      '#nd-sidebar-mobile button.border[aria-haspopup="dialog"]:not([data-product-switcher])',
+    )
+    .first();
   await trigger.waitFor({ state: "visible" });
   // Wait out the border's colour transition from the standard outline.
   await page.waitForFunction(() =>

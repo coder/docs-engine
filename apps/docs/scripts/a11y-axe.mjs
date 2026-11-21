@@ -7,6 +7,7 @@ import {
   MOBILE_VIEWPORT,
   MODES,
   MORE_MODES,
+  PRODUCT_PAGES,
   SEARCH_LABEL,
   SEARCH_PAGE,
   SEARCH_QUERY,
@@ -18,6 +19,7 @@ import {
   colorSchemeOf,
   contrastOf,
   parseArgs,
+  productLabel,
   splitBestPractice,
   violationId,
 } from "./a11y-axe-helpers.mjs";
@@ -52,6 +54,15 @@ async function openSettings(page) {
   await settle(page);
 }
 
+async function openProductSwitcher(page) {
+  await page.locator("#nd-sidebar [data-product-switcher]").click();
+  await page
+    .locator('[role="dialog"][aria-label="Products"] [data-product-item]')
+    .first()
+    .waitFor();
+  await settle(page);
+}
+
 async function openSwitcher(page) {
   await page.locator('#nd-sidebar button[aria-haspopup="dialog"]', { hasText: "v0.2" }).click();
   const toggle = page.locator('[role="dialog"][aria-label="Versions"] [data-version-group-toggle]');
@@ -69,6 +80,7 @@ async function scan({
   search,
   settings,
   switcher,
+  products,
 }) {
   const scheme = colorSchemeOf(mode);
   const contrast = contrastOf(mode);
@@ -95,6 +107,7 @@ async function scan({
     if (search) await openSearchWithMatch(page);
     if (settings) await openSettings(page);
     if (switcher) await openSwitcher(page);
+    if (products) await openProductSwitcher(page);
     const results = await page.evaluate(
       (options) => window.axe.run(document, options),
       axeOptions(mode),
@@ -107,7 +120,9 @@ async function scan({
           ? SETTINGS_LABEL
           : switcher
             ? SWITCHER_LABEL
-            : pagePath,
+            : products
+              ? productLabel(pagePath)
+              : pagePath,
       rule: v.id,
       impact: v.impact,
       help: v.help,
@@ -143,6 +158,9 @@ async function main() {
     })),
     ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, settings: true })),
     ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, switcher: true })),
+    ...PRODUCT_PAGES.flatMap((page) =>
+      desktopModes.map((mode) => ({ page, mode, products: true })),
+    ),
   ];
   const found = [];
   try {
@@ -170,7 +188,7 @@ async function main() {
   }
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
   console.log(
-    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, and the open display settings and version switcher in ${desktopModes.length} each): ` +
+    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, the open display settings and version switcher in ${desktopModes.length} each, and the open product switcher on ${PRODUCT_PAGES.length} pages in ${desktopModes.length}): ` +
       `${violations.length} WCAG rule violations, ${allowed.length} allowlisted, ${failures.length} new; ` +
       `${bestPractice.length} best-practice findings (reported, not failing).`,
   );
