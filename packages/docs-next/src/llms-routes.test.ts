@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DocVersion } from "@coder/docs-config";
+import { CODE_SERVER_PRODUCT, CODER_PRODUCT, type DocVersion } from "@coder/docs-config";
 import { docsSource, pageFile } from "../test/source.js";
-import { createLlmsRoutes, createVersionedLlmsRoutes } from "./llms-routes.js";
+import {
+  createLlmsRoutes,
+  createVersionedLlmsRoutes,
+  llmsSectionFor,
+  sourceHasProduct,
+} from "./llms-routes.js";
 import type { DocsSource } from "./types.js";
 
 // A real loader per version, over pages whose processed Markdown is `body`.
@@ -227,4 +232,124 @@ test("a versioned request resolves the percent-encoded prefix Next generates", a
   assert.match(body, /^- \[Users]\(\/beta-docs\/v0\.1\/admin\/users\/\)$/m);
   const unknown = await routes.versionedIndex.GET(request, params({ version: "@9.9" }));
   assert.equal(unknown.status, 404);
+});
+
+const productPages: FixturePage[] = [
+  ...fixturePages,
+  {
+    slugs: ["code-server"],
+    title: "code-server",
+    description: "Run VS Code anywhere.",
+    body: "Home of code-server.\n",
+  },
+  { slugs: ["code-server", "install"], title: "Install", body: "Install it.\n" },
+];
+
+const codeServerSection = llmsSectionFor(CODE_SERVER_PRODUCT);
+
+test("a routed product's section is its route, label and description", () => {
+  assert.deepEqual(codeServerSection, {
+    slug: "code-server",
+    title: "code-server documentation",
+    description: "code-server runs VS Code on a remote server, accessible through the browser.",
+  });
+  assert.throws(() => llmsSectionFor(CODER_PRODUCT), /Coder has no route of its own/);
+});
+
+test("a source has a routed product when any page sits under its route", () => {
+  assert.equal(sourceHasProduct(sourceOf("", productPages), CODE_SERVER_PRODUCT), true);
+  const noRootPage = productPages.filter((page) => page.slugs.length !== 1);
+  assert.equal(sourceHasProduct(sourceOf("", noRootPage), CODE_SERVER_PRODUCT), true);
+  assert.equal(sourceHasProduct(sourceOf("", fixturePages), CODE_SERVER_PRODUCT), false);
+  assert.equal(sourceHasProduct(sourceOf("", fixturePages), CODER_PRODUCT), false);
+});
+
+test("a section's pages leave the root files, which link to the section's own llms.txt", async () => {
+  const routes = createVersionedLlmsRoutes({
+    versions,
+    source: (id) => (id === "0.2" ? sourceOf("", productPages) : sourceOf(`/@${id}`, [])),
+    basePath: "/docs",
+    sections: [codeServerSection],
+  });
+  const index = await (await routes.index.GET()).text();
+  const links = index.match(/^- \[[^\]]+]\([^)]+\)/gm);
+  assert.deepEqual(links, [
+    "- [Home](/docs/)",
+    "- [Admin](/docs/admin/)",
+    "- [Users](/docs/admin/users/)",
+    "- [code-server documentation](/docs/code-server/llms.txt)",
+  ]);
+  assert.match(
+    index,
+    /\n## code-server documentation\n\n- \[code-server documentation]\(\/docs\/code-server\/llms\.txt\): code-server runs VS Code on a remote server, accessible through the browser\.\n$/,
+  );
+  const full = await (await routes.full.GET()).text();
+  assert.doesNotMatch(full, /code-server/);
+  assert.deepEqual(full.match(/^# .+$/gm), [
+    "# Home (/docs/)",
+    "# Admin (/docs/admin/)",
+    "# Users (/docs/admin/users/)",
+  ]);
+  // The twins are the pages' own, wherever they are listed.
+  assert.deepEqual(
+    routes.markdown.generateStaticParams().map((param) => param.slug?.join("/")),
+    ["index.md", "admin.md", "admin/users.md", "code-server.md", "code-server/install.md"],
+  );
+});
+
+test("a section's llms.txt and llms-full.txt hold only its own pages", async () => {
+  const routes = createVersionedLlmsRoutes({
+    versions,
+    source: (id) => (id === "0.2" ? sourceOf("", productPages) : sourceOf(`/@${id}`, [])),
+    basePath: "/docs",
+    sections: [codeServerSection],
+  });
+  const section = routes.section("code-server");
+  const index = await section.index.GET();
+  assert.equal(index.headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(index.headers.get("x-content-type-options"), "nosniff");
+  const body = await index.text();
+  assert.match(body, /^# code-server documentation\n\ncode-server runs VS Code/);
+  assert.match(body, /\/docs\/code-server\/llms-full\.txt holds all of them/);
+  assert.deepEqual(body.match(/^- .+$/gm), [
+    "- [code-server](/docs/code-server/): Run VS Code anywhere.",
+    "- [Install](/docs/code-server/install/)",
+  ]);
+  const full = await (await section.full.GET()).text();
+  assert.deepEqual(full.match(/^# .+$/gm), [
+    "# code-server (/docs/code-server/)",
+    "# Install (/docs/code-server/install/)",
+  ]);
+  assert.match(full, /Install it\./);
+  assert.doesNotMatch(full, /Admin body/);
+});
+
+test("a pass without the section's pages answers 404 for it and leaves the root link out", async () => {
+  const routes = createVersionedLlmsRoutes({
+    versions,
+    source: (id) => (id === "0.2" ? sourceOf("", fixturePages) : sourceOf(`/@${id}`, [])),
+    sections: [codeServerSection],
+  });
+  assert.equal((await routes.section("code-server").index.GET()).status, 404);
+  assert.equal((await routes.section("code-server").full.GET()).status, 404);
+  assert.doesNotMatch(await (await routes.index.GET()).text(), /code-server/);
+});
+
+test("the section filter matches the first route segment, not a prefix of it", async () => {
+  const routes = createLlmsRoutes(
+    sourceOf("", [
+      ...productPages,
+      { slugs: ["code-server-faq"], title: "Not code-server", body: "x\n" },
+    ]),
+    { sections: [codeServerSection] },
+  );
+  const root = await (await routes.index.GET()).text();
+  assert.match(root, /^- \[Not code-server]\(\/code-server-faq\/\)$/m);
+  const section = await (await routes.section("code-server").index.GET()).text();
+  assert.doesNotMatch(section, /code-server-faq/);
+});
+
+test("asking for a section that was not configured throws", () => {
+  const routes = createLlmsRoutes(sourceOf("", fixturePages));
+  assert.throws(() => routes.section("code-server"), /no llms section "code-server"/);
 });

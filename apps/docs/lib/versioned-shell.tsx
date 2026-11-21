@@ -1,7 +1,7 @@
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
-import { analyticsEnabled, stripCodeTitle } from "@coder/docs-config";
-import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
+import { CODE_SERVER_PRODUCT, analyticsEnabled, stripCodeTitle } from "@coder/docs-config";
+import { DocsShell, resolveSlug, sourceHasProduct, versionSwitcherOptions } from "@coder/docs-next";
 import { BetaBanner, CookiePreferencesButton, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import {
@@ -23,6 +23,12 @@ const searchFrom = `${(single && versionAssetPrefix(single, basePath)) ?? basePa
 // link, since it has no public site to send a reader to.
 const homeUrl = process.env.DOCS_HOME_URL || undefined;
 const analytics = analyticsEnabled(process.env);
+
+// Search results name their product only when this build's index holds a second one.
+const productLabels = versions.some((version) => {
+  const versionSource = sourceFor(version.id);
+  return versionSource !== undefined && sourceHasProduct(versionSource, CODE_SERVER_PRODUCT);
+});
 
 /**
  * The docs shell for a versioned URL: the sidebar tree follows the version the
@@ -95,7 +101,11 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
       homeUrl={homeUrl}
       sidebarFooter={analytics ? <CookiePreferencesButton /> : undefined}
       providerOptions={{
-        search: { from: searchFrom, hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1" },
+        search: {
+          from: searchFrom,
+          hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1",
+          productLabels,
+        },
       }}
     >
       {children}
