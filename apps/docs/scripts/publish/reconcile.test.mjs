@@ -4,12 +4,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { CODE_SERVER_PIN_FILE } from "./code-server-pin.mjs";
 import {
   classifyDrift,
   dispatchPlan,
+  driftSummary,
   engineRepublishes,
   engineTouchesOutput,
   floorFromSupport,
+  isClean,
+  MAINLINE_OUTPUT_PATHS,
   parseLsRemote,
 } from "./reconcile.mjs";
 
@@ -299,18 +303,23 @@ test("the dispatch plan puts main and the mainline first and engine republishes 
   );
 });
 
-test("engineTouchesOutput ignores docs, workflows, READMEs, and tests", () => {
+function engineRepo() {
   const repo = mkdtempSync(join(tmpdir(), "reconcile-engine-"));
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
-  const commit = (path) => {
+  git("init", "-q");
+  const commit = (path, content = `${path}\n`) => {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
-    writeFileSync(join(repo, path), `${path}\n`);
+    writeFileSync(join(repo, path), content);
     git("add", "-A");
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", path);
     return git("rev-parse", "HEAD");
   };
+  return { repo, commit, remove: () => rmSync(repo, { recursive: true, force: true }) };
+}
+
+test("engineTouchesOutput ignores docs, workflows, READMEs, and tests", () => {
+  const { repo, commit, remove } = engineRepo();
   try {
-    git("init", "-q");
     const base = commit("README.md");
     const noise = [
       "docs/guide.md",
@@ -327,6 +336,72 @@ test("engineTouchesOutput ignores docs, workflows, READMEs, and tests", () => {
     assert.equal(engineTouchesOutput(css, commit("pnpm-lock.yaml"), repo), true);
     assert.equal(engineTouchesOutput("f".repeat(40), css, repo), undefined);
   } finally {
-    rmSync(repo, { recursive: true, force: true });
+    remove();
   }
+});
+
+test("a change to only the code-server pin republishes only the mainline", () => {
+  const { repo, commit, remove } = engineRepo();
+  try {
+    const base = commit(CODE_SERVER_PIN_FILE, `{"ref":"${A}"}\n`);
+    const bump = commit(CODE_SERVER_PIN_FILE, `{"ref":"${B}"}\n`);
+    assert.equal(engineTouchesOutput(base, bump, repo), false);
+    assert.equal(engineTouchesOutput(base, bump, repo, MAINLINE_OUTPUT_PATHS), true);
+
+    const manifest = Object.fromEntries(
+      Object.entries(engineManifest()).map(([key, value]) => [
+        key,
+        value?.engine ? { ...value, engine: base } : value,
+      ]),
+    );
+    const republish = engineRepublishes({
+      refs: engineRefs,
+      manifest,
+      floor: "2.35",
+      engine: bump,
+      engineTouchesOutput: (sha, paths) => engineTouchesOutput(sha, bump, repo, paths),
+    });
+    assert.deepEqual(republish, ["release/2.36"]);
+    assert.deepEqual(dispatchPlan([], 4, { engine: republish, mainline: "2.36" }).dispatch, [
+      "release/2.36",
+    ]);
+  } finally {
+    remove();
+  }
+});
+
+const cleanReport = { publish: [], engineRepublish: [], movedTags: [], orphans: [] };
+
+test("a code-server pin that is behind never keeps the drift report open", () => {
+  assert.equal(isClean(cleanReport), true);
+  assert.equal(isClean({ ...cleanReport, codeServer: { behind: true } }), true);
+  for (const key of Object.keys(cleanReport)) {
+    assert.equal(isClean({ ...cleanReport, [key]: ["x"] }), false, key);
+  }
+});
+
+test("the drift summary names only the kinds of drift the report holds", () => {
+  const engineOnly = driftSummary({ ...cleanReport, engineRepublish: ["release/2.36"] }, "docs");
+  assert.ok(engineOnly.includes("`docs`"), engineOnly);
+  assert.ok(engineOnly.includes("1 version built with an older docs-engine"), engineOnly);
+  assert.ok(!engineOnly.includes("coder/coder"), engineOnly);
+
+  const all = driftSummary(
+    {
+      publish: ["main", "release/2.36"],
+      engineRepublish: [],
+      movedTags: [{ tag: "v2.36.1" }],
+      orphans: [{ key: "line_2_9" }, { key: "line_2_10" }],
+    },
+    "docs",
+  );
+  for (const part of [
+    "2 refs missing from the manifest or behind coder/coder",
+    "1 moved tag",
+    "2 orphan manifest entries",
+  ]) {
+    assert.ok(all.includes(part), `${part} in ${all}`);
+  }
+  assert.ok(!all.includes("older docs-engine"), all);
+  assert.ok(!all.includes("\n"), "the summary is one GITHUB_OUTPUT line");
 });

@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 import { parseManifestItems, readManifestItemsWithConnection } from "@coder/docs-manifest";
+import { CODE_SERVER_PIN_FILE } from "./code-server-pin.mjs";
 import { need } from "./env.mjs";
 
 export function parseLsRemote(text) {
@@ -113,7 +114,7 @@ export function dispatchPlan(publish, max, { engine = [], mainline } = {}) {
  * moved ref is never silently ignored just because content ids were not
  * computed for it.
  */
-function isBehind(manifestSha, headSha, contentIds) {
+export function isBehind(manifestSha, headSha, contentIds) {
   if (manifestSha === undefined) return true;
   if (manifestSha === headSha) return false;
   const before = contentIds?.[manifestSha];
@@ -158,10 +159,46 @@ export function classifyDrift({ refs, manifest: items, floor, engine, contentIds
   return { floor, publish: [...publish], movedTags, orphans, engineDrift };
 }
 
+/** True when nothing in the report needs a publish or a human. The code-server pin has its own issue. */
+export function isClean(report) {
+  return (
+    report.publish.length +
+      report.engineRepublish.length +
+      report.movedTags.length +
+      report.orphans.length ===
+    0
+  );
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** The drift issue's opening line, naming only the kinds of drift the report holds. */
+export function driftSummary(report, site) {
+  const parts = [];
+  if (report.publish.length) {
+    parts.push(
+      `${count(report.publish.length, "ref", "refs")} missing from the manifest or behind coder/coder`,
+    );
+  }
+  if (report.engineRepublish.length) {
+    parts.push(
+      `${count(report.engineRepublish.length, "version", "versions")} built with an older docs-engine`,
+    );
+  }
+  if (report.movedTags.length) {
+    parts.push(count(report.movedTags.length, "moved tag", "moved tags"));
+  }
+  if (report.orphans.length) {
+    parts.push(count(report.orphans.length, "orphan manifest entry", "orphan manifest entries"));
+  }
+  return `The hourly reconciler found drift in the docs manifest of the \`${site}\` site: ${parts.join(", ")}.`;
+}
+
 /**
  * Paths whose change alters what a publish builds. Docs, workflows, READMEs,
  * tests, and fixtures do not, so an engine merge touching only those leaves
- * every published archive current.
+ * every published archive current. The code-server pin only changes the
+ * mainline, so it is in MAINLINE_OUTPUT_PATHS alone.
  */
 export const ENGINE_OUTPUT_PATHS = [
   ":(top)packages",
@@ -176,12 +213,18 @@ export const ENGINE_OUTPUT_PATHS = [
   ":(top,exclude,glob)**/*.e2e.*",
   ":(top,exclude,glob)**/test/**",
   ":(top,exclude,glob)apps/docs/fixtures/**",
+  `:(top,exclude)${CODE_SERVER_PIN_FILE}`,
 ];
 
+/** The paths whose change alters what the mainline's publish builds. */
+export const MAINLINE_OUTPUT_PATHS = ENGINE_OUTPUT_PATHS.filter(
+  (path) => path !== `:(top,exclude)${CODE_SERVER_PIN_FILE}`,
+);
+
 /** True or false from `git diff`; undefined when either commit is not in `cwd`'s repository. */
-export function engineTouchesOutput(from, to, cwd) {
+export function engineTouchesOutput(from, to, cwd, paths = ENGINE_OUTPUT_PATHS) {
   try {
-    execFileSync("git", ["diff", "--quiet", from, to, "--", ...ENGINE_OUTPUT_PATHS], {
+    execFileSync("git", ["diff", "--quiet", from, to, "--", ...paths], {
       cwd,
       stdio: "ignore",
     });
@@ -196,7 +239,8 @@ export function engineTouchesOutput(from, to, cwd) {
  * diff to `engine` changes built output. Tags are immutable snapshots and are
  * never republished here (republish-lines.yml has the manual path), and refs
  * already in `publish` for content drift are not listed twice. An engine sha
- * the check cannot resolve counts as changed.
+ * the check cannot resolve counts as changed. `engineTouchesOutput` gets the
+ * paths to diff, MAINLINE_OUTPUT_PATHS for the mainline.
  */
 export function engineRepublishes({
   refs,
@@ -208,14 +252,17 @@ export function engineRepublishes({
 }) {
   if (!engine) return [];
   const manifest = parseManifestItems(items);
-  const drifted = (recorded) =>
-    recorded !== undefined && recorded !== engine && touches?.(recorded) !== false;
+  const drifted = (recorded, paths) =>
+    recorded !== undefined && recorded !== engine && touches?.(recorded, paths) !== false;
   const out = [];
   for (const line of manifest.lines.values()) {
     const ref = `release/${line.id}`;
-    if (ref in refs.heads && atOrAbove(line.id, floor) && drifted(line.engine)) out.push(ref);
+    const paths = line.id === manifest.mainline ? MAINLINE_OUTPUT_PATHS : ENGINE_OUTPUT_PATHS;
+    if (ref in refs.heads && atOrAbove(line.id, floor) && drifted(line.engine, paths))
+      out.push(ref);
   }
-  if (manifest.dev && "main" in refs.heads && drifted(manifest.dev.engine)) out.push("main");
+  if (manifest.dev && "main" in refs.heads && drifted(manifest.dev.engine, ENGINE_OUTPUT_PATHS))
+    out.push("main");
   return out.filter((ref) => !publish.includes(ref));
 }
 
@@ -243,26 +290,24 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
     floor,
     engine,
     publish: report.publish,
-    engineTouchesOutput: (sha) => {
-      if (!touched.has(sha)) touched.set(sha, engineTouchesOutput(sha, engine));
-      return touched.get(sha);
+    engineTouchesOutput: (sha, paths) => {
+      const key = `${sha} ${paths === MAINLINE_OUTPUT_PATHS ? "mainline" : "line"}`;
+      if (!touched.has(key)) touched.set(key, engineTouchesOutput(sha, engine, undefined, paths));
+      return touched.get(key);
     },
   });
   const plan = dispatchPlan(report.publish, Number(flag(args, "--max-dispatch") ?? 4), {
     engine: engineRepublish,
     mainline: manifest.mainline,
   });
-  process.stdout.write(`${JSON.stringify({ ...report, engineRepublish, ...plan }, null, 2)}\n`);
+  const full = { ...report, engineRepublish, ...plan };
+  process.stdout.write(`${JSON.stringify(full, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) {
-    const clean =
-      report.publish.length +
-        engineRepublish.length +
-        report.movedTags.length +
-        report.orphans.length ===
-      0;
+    const clean = isClean(full);
+    const summary = clean ? "" : driftSummary(full, flag(args, "--site") ?? "docs");
     await appendFile(
       process.env.GITHUB_OUTPUT,
-      `publish=${JSON.stringify(report.publish)}\nrepublish=${JSON.stringify(engineRepublish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\n`,
+      `publish=${JSON.stringify(report.publish)}\nrepublish=${JSON.stringify(engineRepublish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\nsummary=${summary}\n`,
     );
   }
 }
