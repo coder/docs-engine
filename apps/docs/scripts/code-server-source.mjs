@@ -15,6 +15,14 @@ const SELF_URLS = [
 
 const DEFAULT_REPO = "https://github.com/coder/code-server";
 
+// The <title>s coder.com served these pages under before the move, kept for search ranking.
+export const CODE_SERVER_SEO_TITLES = {
+  "": "code-server Docs: Run VS Code Anywhere | Coder",
+  install: "Install code-server: OS Instructions for VS Code | code-server Docs",
+  guide: "Securely Access & Expose code-server | code-server Docs",
+  FAQ: "FAQ: code-server config, install extensions & more | code-server Docs",
+};
+
 /**
  * The code-server source from DOCS_CODE_SERVER_ROOT (its docs/ tree on disk),
  * or undefined when that is unset. DOCS_CODE_SERVER_REF names the ref the
@@ -44,6 +52,7 @@ export function codeServerSyncOptions(version) {
     baseUrl: versionHref(version, [CODE_SERVER_ROUTE]),
     nestFromManifest: true,
     selfUrlPrefixes: SELF_URLS,
+    seoTitles: CODE_SERVER_SEO_TITLES,
   };
 }
 

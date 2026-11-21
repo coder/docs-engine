@@ -126,3 +126,14 @@ test("a page's footer names and describes its neighbours from the full tree, not
   assert.equal(previous?.textContent?.includes("Manage your license."), true);
   assert.equal(next?.textContent?.includes("Manage users."), true);
 });
+
+test("a page's seo_title replaces its whole <title>, not its H1", async () => {
+  const seoTitle = "FAQ: code-server config, install extensions & more | code-server Docs";
+  const own = docsSource([pageFile("FAQ.md", { title: "FAQ", seo_title: seoTitle })]);
+  const { Page, generateMetadata } = createDocsPage(own);
+  const params = { params: Promise.resolve({ slug: ["FAQ"] }) };
+  assert.deepEqual((await generateMetadata(params)).title, { absolute: seoTitle });
+  const root = renderInShell(await Page(params), own);
+  assert.equal(root.querySelector("h1")?.textContent, "FAQ");
+  assert.equal((await metadataFor(["admin", "users"])).title, "Users");
+});

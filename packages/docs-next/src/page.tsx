@@ -85,11 +85,13 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     if (!page) notFound();
 
     const title = page.data.title !== undefined ? stripCodeTitle(page.data.title) : undefined;
+    const seoTitle = page.data.seo_title;
     return {
-      title,
+      title: seoTitle !== undefined ? { absolute: seoTitle } : title,
       description: page.data.description,
       ...openGraphMetadata(options.openGraph, {
         title,
+        seoTitle,
         description: page.data.description,
         badge: sectionBadge(source, page.slugs),
         segments: page.slugs,

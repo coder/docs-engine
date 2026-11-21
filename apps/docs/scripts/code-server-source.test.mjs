@@ -86,9 +86,16 @@ test("the real code-server markup syncs into a nested code-server tree with its 
     strict: true,
     ...codeServerSyncOptions({ id: "0.2", latest: true }),
   });
-  assert.deepEqual(result.pages.toSorted(), ["", "FAQ", "install", "npm"]);
+  assert.deepEqual(result.pages.toSorted(), ["", "FAQ", "guide", "install", "npm"]);
 
   const page = (name) => readFile(path.join(out, "content", name), "utf8");
+  // The old coder.com <title>s ride along as seo_title; the page title stays the H1.
+  assert.ok(
+    (await page("guide.md")).startsWith(
+      '---\ntitle: "Setup Guide"\nseo_title: "Securely Access & Expose code-server | code-server Docs"\n',
+    ),
+  );
+  assert.doesNotMatch(await page("npm.md"), /seo_title/);
   const install = await page("install.md");
   // Self URLs, including the /latest/ form and an anchor, become routes under /code-server.
   assert.match(install, /\]\(\/code-server\/npm\)/);
