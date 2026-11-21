@@ -1,3 +1,4 @@
+import { ROUTED_PRODUCTS } from "@coder/docs-config/client";
 import type { DocsSource } from "@coder/docs-next";
 import {
   navTitlePlugin,
@@ -18,7 +19,6 @@ import { loader } from "fumadocs-core/source";
 // scripts/source-import-order.test.mjs fails if the order changes.
 import slugManifest from "@/.generated/slug-manifest.json";
 import { docsV0, docsV1, docsV2, docsV3, docsV4, docsV5 } from "@/.source/server";
-import { products } from "./products";
 import { versions } from "./versions";
 
 // One Fumadocs source per version, each loaded with the version's URL prefix
@@ -36,7 +36,7 @@ const byId = new Map<string, DocsSource>(
       loader({
         baseUrl: versionBaseUrl(version),
         source: collection.toFumadocsSource(),
-        plugins: [navTitlePlugin(), stateBadgesPlugin(), productRootsPlugin(products)],
+        plugins: [navTitlePlugin(), stateBadgesPlugin(), productRootsPlugin(ROUTED_PRODUCTS)],
       }),
     ];
   }),

@@ -10,10 +10,16 @@
  */
 
 export { baseOptions, createBaseOptions } from "./base-options.js";
-export { createLlmsRoutes, createVersionedLlmsRoutes } from "./llms-routes.js";
+export {
+  createLlmsRoutes,
+  createVersionedLlmsRoutes,
+  llmsSectionFor,
+  sourceHasProduct,
+} from "./llms-routes.js";
 export type {
   LlmsRouteModule,
   LlmsRoutesOptions,
+  LlmsSection,
   LlmsStaticRouteModule,
   MarkdownTwinParams,
   VersionedLlmsIndexParams,
@@ -31,7 +37,7 @@ export {
   renderLlmsIndex,
   renderPageMarkdown,
 } from "./llms.js";
-export type { LlmsFullEntry, LlmsIndexEntry, MarkdownTwinPage } from "./llms.js";
+export type { LlmsFullEntry, LlmsIndexEntry, LlmsSectionLink, MarkdownTwinPage } from "./llms.js";
 export {
   OPEN_GRAPH_HEADER,
   OPEN_GRAPH_IMAGE_HEIGHT,
@@ -86,8 +92,6 @@ export {
 export { DocsShell } from "./shell.js";
 export { navTitlePlugin } from "./nav-title-plugin.js";
 export { productRoots, productRootsPlugin, rootProductOf } from "./product-roots.js";
-export type { ProductRoot } from "./product-roots.js";
-export type { PrimaryProduct } from "./product-switcher.js";
 export { stateBadgesPlugin } from "./state-badges-plugin.js";
 export type { DocsShellProviderOptions } from "./shell.js";
 export { DEFAULT_TOC_DEPTH, pageToc } from "./toc.js";

@@ -1,14 +1,6 @@
 import * as PageTree from "fumadocs-core/page-tree";
+import type { RoutedDocsProduct } from "@coder/docs-config/client";
 import type { LoaderPlugin } from "fumadocs-core/source";
-
-/** A product that has its own sidebar tree beside Coder's, in a top-level folder of the corpus. */
-export interface ProductRoot {
-  /** The top-level route and corpus folder, `code-server`. */
-  route: string;
-  /** The name the switcher lists and the sidebar tree is headed by. */
-  label: string;
-  description?: string;
-}
 
 /**
  * A loader plugin that makes each product's folder a Fumadocs root folder
@@ -22,7 +14,7 @@ export interface ProductRoot {
  * root folder and so no product switcher. Register it beside
  * `stateBadgesPlugin` on every `loader()` the app builds.
  */
-export function productRootsPlugin(products: readonly ProductRoot[]): LoaderPlugin {
+export function productRootsPlugin(products: readonly RoutedDocsProduct[]): LoaderPlugin {
   return {
     name: "coder:product-roots",
     transformPageTree: {
@@ -31,7 +23,7 @@ export function productRootsPlugin(products: readonly ProductRoot[]): LoaderPlug
         if (!product) return node;
         node.root = true;
         node.name = product.label;
-        if (product.description !== undefined) node.description = product.description;
+        node.description = product.description;
         return node;
       },
     },

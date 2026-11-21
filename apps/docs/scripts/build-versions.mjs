@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { versionUrlPrefix } from "@coder/docs-manifest/version-segment";
 import { versionPrefix } from "@coder/docs-next/version-routing";
 import { versions } from "../lib/versions.ts";
-import { aliasPlainTextPaths, relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
+import { aliasPlainTextPaths, finishExport } from "./archive-layout-helpers.mjs";
 import {
   clearNextDir,
   countPages,
@@ -254,11 +254,13 @@ if (latestId !== undefined) {
   }
 }
 
-// Move every markdown twin from the staging directory the routes generate
-// into to the page URL it is served at (`admin/users.md` beside `admin/users/`,
-// `index.md` beside `index.html`). Runs last, on the final file set, so the
-// alias drop above still sees the paths it knows.
-const relocated = await relocateMarkdownTwins(outDir);
+// Drop an absent product's llms files, then move every markdown twin from the
+// staging directory the routes generate into to the page URL it is served at
+// (`admin/users.md` beside `admin/users/`, `index.md` beside `index.html`).
+// Runs last, on the final file set, so the alias drop above still sees the
+// paths it knows.
+const { dropped, relocated } = await finishExport(outDir);
+if (dropped > 0) console.log(`[build] dropped ${dropped} llms file(s) of absent products`);
 console.log(`[build] relocated ${relocated} markdown twin(s) to their page URLs`);
 
 // Embeds the stitched api/search, before archive-layout moves it under the asset prefix.

@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { CODER_EXTRA_RESERVED_ROUTES } from "./code-server-source.mjs";
 import {
   RESERVED_ROOT_FILES,
   RESERVED_ROUTES,
@@ -32,7 +33,9 @@ test("every directory the app generates is reserved", () => {
   for (const route of roots) {
     const served = reservedAssetReason(route);
     const isFileRoute = /\.[a-z]+$/i.test(route);
-    if (route === RESERVED_STAGING_DIR) assert.notEqual(served, null, route);
+    if (CODER_EXTRA_RESERVED_ROUTES.some((reserved) => route.split("/")[0] === reserved)) {
+      assert.notEqual(reservedAssetReason(route, CODER_EXTRA_RESERVED_ROUTES), null, route);
+    } else if (route === RESERVED_STAGING_DIR) assert.notEqual(served, null, route);
     else if (isFileRoute) assert.ok(RESERVED_ROOT_FILES.includes(route), route);
     else if (route === "api" || route === "error") continue;
     else assert.ok(RESERVED_ROUTES.includes(route), route);

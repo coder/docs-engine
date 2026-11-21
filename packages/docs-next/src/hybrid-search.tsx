@@ -14,7 +14,7 @@ import {
 } from "fumadocs-ui/components/dialog/search";
 import type { SharedProps } from "fumadocs-ui/contexts/search";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { SearchResultItem, renderSearchTable } from "./search-markdown.js";
+import { ProductLabelsContext, SearchResultItem, renderSearchTable } from "./search-markdown.js";
 import {
   type SemanticIndex,
   type SemanticIndexMeta,
@@ -90,8 +90,9 @@ function renderResult(props: Parameters<typeof SearchResultItem>[0] & { onClick:
 /** fumadocs' default search dialog (minus tags and links) over `hybridSearchClient`. */
 export default function HybridSearchDialog({
   api = "/api/search",
+  productLabels = false,
   ...props
-}: SharedProps & { api?: string }) {
+}: SharedProps & { api?: string; productLabels?: boolean }) {
   const client = useMemo(() => hybridSearchClient(api), [api]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -115,7 +116,9 @@ export default function HybridSearchDialog({
           <SearchDialogInput />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <SearchDialogList Item={renderResult} Table={renderSearchTable} />
+        <ProductLabelsContext value={productLabels}>
+          <SearchDialogList Item={renderResult} Table={renderSearchTable} />
+        </ProductLabelsContext>
       </SearchDialogContent>
     </SearchDialog>
   );

@@ -1,3 +1,4 @@
+import type { DocsProduct } from "@coder/docs-config/client";
 import { Copyright, type DocsContextSource } from "@coder/docs-ui";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
@@ -6,7 +7,7 @@ import { createBaseOptions, homeLinkItem } from "./base-options.js";
 import { MobileDrawerKeyboard } from "./drawer-keyboard.js";
 import { HomeLink } from "./home-link.js";
 import { DocsProvider, type DocsProviderOptions } from "./provider.js";
-import { type PrimaryProduct, ProductSwitcher } from "./product-switcher.js";
+import { ProductSwitcher } from "./product-switcher.js";
 import { productRoots } from "./product-roots.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SidebarLandmarks } from "./sidebar-landmarks.js";
@@ -63,12 +64,12 @@ export function DocsShell({
    */
   sidebarBanner?: ReactNode;
   /**
-   * The Coder entry of the product switcher, rendered above `sidebarBanner`
-   * when the source's page tree holds a product root folder
+   * The Coder entry of the product switcher (`CODER_PRODUCT`), rendered above
+   * `sidebarBanner` when the source's page tree holds a product root folder
    * (`productRootsPlugin`). Without product roots, or without this, no
    * switcher renders and the banner slot is exactly `sidebarBanner`.
    */
-  primaryProduct?: PrimaryProduct;
+  primaryProduct?: DocsProduct;
   /**
    * Content rendered full-width above the docs layout (the beta banner slot).
    * Distinct from `sidebarBanner`, which the version switcher occupies.

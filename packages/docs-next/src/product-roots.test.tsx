@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CODE_SERVER_PRODUCT } from "@coder/docs-config/client";
 import type { Folder } from "fumadocs-core/page-tree";
 import { loader } from "fumadocs-core/source";
 import { pageFile } from "../test/source.js";
 import { productHome, productRoots, productRootsPlugin, rootProductOf } from "./product-roots.js";
 import type { DocsSource } from "./types.js";
 
-const codeServer = {
-  route: "code-server",
-  label: "code-server",
-  description: "VS Code in the browser",
-};
+const codeServer = CODE_SERVER_PRODUCT;
 
 function corpus(withCodeServer: boolean): DocsSource {
   const files = [
@@ -37,7 +34,7 @@ test("the code-server folder becomes a root folder with the product's title and 
   const roots = productRoots(corpus(true).pageTree);
   assert.equal(roots.length, 1);
   assert.equal(roots[0]?.name, "code-server");
-  assert.equal(roots[0]?.description, "VS Code in the browser");
+  assert.equal(roots[0]?.description, CODE_SERVER_PRODUCT.description);
   assert.equal(roots[0]?.root, true);
   assert.equal(productHome(roots[0] as Folder), "/code-server");
 });

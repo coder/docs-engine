@@ -5,13 +5,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "fumadocs-ui/components/
 import { useTreeContext } from "fumadocs-ui/contexts/tree";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
+import type { DocsProduct } from "@coder/docs-config/client";
 import { productHome, productRoots, treeHome } from "./product-roots.js";
-
-/** The Coder entry of the switcher: the tree itself, which is not a root folder. */
-export interface PrimaryProduct {
-  label: string;
-  description?: string;
-}
 
 interface Choice {
   id: string;
@@ -45,7 +40,7 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
  * It mirrors Fumadocs' `SidebarTabsDropdown`, whose list has no accessible
  * name and does not mark the current option with `aria-current`.
  */
-export function ProductSwitcher({ primary }: { primary: PrimaryProduct }) {
+export function ProductSwitcher({ primary }: { primary: DocsProduct }) {
   const { root, full } = useTreeContext();
   const [open, setOpen] = useState(false);
   const roots = productRoots(full);

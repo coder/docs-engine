@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
+import { CODE_SERVER_PRODUCT, CODER_PRODUCT } from "@coder/docs-config/client";
 import { loader } from "fumadocs-core/source";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
@@ -11,12 +12,8 @@ import type { DocsSource } from "./types.js";
 // Rendered into jsdom with the real shell: the switcher reads Fumadocs' tree
 // context, and its list is a Radix popover that mounts in a body portal while open.
 
-const codeServer = {
-  route: "code-server",
-  label: "code-server",
-  description: "VS Code in the browser",
-};
-const primary = { label: "Coder", description: "Cloud development environments" };
+const codeServer = CODE_SERVER_PRODUCT;
+const primary = CODER_PRODUCT;
 
 function corpus(withCodeServer: boolean): DocsSource {
   const files = [
@@ -146,7 +143,7 @@ test("on a Coder page the sidebar still holds Coder's tree alone", async () => {
 
 test("without a code-server folder there is no switcher and the banner is the version switcher alone", async () => {
   await renderPage("/admin/users", corpus(false), "v2.38");
-  assert.deepEqual(triggers(), []);
+  assert.equal(triggers().length, 0);
   assert.equal(
     document.querySelector('#nd-sidebar [data-testid="versions"]')?.textContent,
     "v2.38",
@@ -173,7 +170,7 @@ test("Escape closes the list and returns focus to the trigger", async () => {
   await act(async () => {
     list.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
-  assert.equal(document.querySelector("[data-product-item]"), null, "the list closed");
+  assert.equal(document.querySelectorAll("[data-product-item]").length, 0, "the list closed");
   assert.equal(trigger.getAttribute("aria-expanded"), "false");
 });
 
@@ -186,17 +183,19 @@ test("arrow keys move focus between the options and clamp at the ends", async ()
         new window.KeyboardEvent("keydown", { key, bubbles: true }),
       );
     });
+  const focused = () => document.activeElement?.getAttribute("href") ?? null;
+  const [first, last] = items.map((item) => item.getAttribute("href"));
   items[0]?.focus();
   await press("ArrowDown");
-  assert.equal(document.activeElement, items[1]);
+  assert.equal(focused(), last);
   await press("ArrowDown");
-  assert.equal(document.activeElement, items[1], "clamped at the last option");
+  assert.equal(focused(), last, "clamped at the last option");
   await press("ArrowUp");
-  assert.equal(document.activeElement, items[0]);
+  assert.equal(focused(), first);
   await press("End");
-  assert.equal(document.activeElement, items[1]);
+  assert.equal(focused(), last);
   await press("Home");
-  assert.equal(document.activeElement, items[0]);
+  assert.equal(focused(), first);
 });
 
 test("choosing an option closes the list", async () => {
@@ -207,5 +206,5 @@ test("choosing an option closes the list", async () => {
   await act(async () => {
     items[1]?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
   });
-  assert.equal(document.querySelector("[data-product-item]"), null);
+  assert.equal(document.querySelectorAll("[data-product-item]").length, 0);
 });
