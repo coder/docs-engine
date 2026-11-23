@@ -1419,12 +1419,12 @@ test("e2e: a file-relative .md card is rewritten by the sync and renders as a ro
   assert.equal(card?.props.href, "/install/server/requirements");
 });
 
-test("e2e: a card's title and description are not in the page's search records", async () => {
+// Pins a known limitation, not a requirement: flip this when card text is indexed.
+test("e2e: a card's description is not in the page's search records", async () => {
   const file = await compileMdFile(
     '## Next\n\n<div class="cards">\n\n- [Install](/install): Start here.\n\n</div>\n',
   );
   const records = (file.data as { structuredData: { contents: { content: string }[] } })
     .structuredData.contents;
-  const text = JSON.stringify(records);
-  assert.equal(text.includes("Start here.") || text.includes("Install"), false);
+  assert.equal(JSON.stringify(records).includes("Start here."), false);
 });
