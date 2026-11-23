@@ -11,6 +11,7 @@ import {
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-ids.js";
+import { remarkCoderCards } from "./mdx-plugins/remark-coder-cards.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
@@ -33,19 +34,20 @@ test("remarkPlugins prepends the Coder remark stack, then the caller's plugins",
   ]);
   const [conditionalContent, releasesTable, classicIds, githubCallouts, ...rest] = out.slice(
     0,
-    8,
+    9,
   ) as [[unknown, unknown], [unknown, unknown], unknown, [unknown, unknown], ...unknown[]];
   assert.equal(conditionalContent[0], remarkConditionalContent);
   assert.equal(releasesTable[0], remarkReleasesTable);
   assert.equal(classicIds, remarkClassicHeadingIds);
   assert.equal(githubCallouts[0], remarkGithubCallouts);
   assert.deepEqual(rest, [
+    remarkCoderCards,
     remarkCoderTabs,
     remarkDetailsAccordion,
     remarkSteps,
     remarkExcludeExperimentalFromSearch,
   ]);
-  assert.deepEqual(out.slice(8), [
+  assert.deepEqual(out.slice(9), [
     [remarkHeading, { customId: false }],
     remarkSafeHeadingIds,
     callerPlugin,

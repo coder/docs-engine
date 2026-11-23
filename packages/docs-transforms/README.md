@@ -8,7 +8,7 @@ The pure logic behind the Coder docs sync: the part that turns the `docs/` corpu
   `stripDoctoc` blanks a doctoc-generated table of contents line for line before the title is extracted, since the docs site renders its own; it keeps a heading that doctoc's `--title` put inside the block, unless the page repeats that heading after the block.
 - `routes` maps docs-relative Markdown paths plus the manifest into output routes, an ordering model, and per-directory `meta.json` page lists.
   It surfaces slug collisions and unbacked manifest routes for the caller to fail on rather than silently dropping or misordering a page.
-- `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, and conditional-content gates.
+- `mdx-plugins` holds the remark/rehype plugins: GitHub callouts, `<details>` accordions, Coder tab blocks, Coder cards blocks, and conditional-content gates.
 - `conditional-markers` is the build-time validator for the conditional-content markers.
   It parses a page into the same mdast the rewrite plugin walks and judges every marker with the plugin's own exported grammar and gate-termination walk, so the validator and the rewrite cannot disagree about what is a marker or whether a gate is closed.
   Its sibling `findFeatureFlags` lists the `data-feature` flags a page actually gates on, one entry per flag per line, so the sync can validate them against a version's `docs/experiments.json` and write their display names into the page's `experiments` frontmatter.
@@ -58,8 +58,17 @@ pnpm installs a separate copy whenever the peer dependencies differ, so always p
 `basePath` is the site's base path (`DOCS_BASE_PATH`, empty when served at the root, otherwise starting with `/` and without a trailing slash), which the pipeline prefixes onto every root-relative link in a page's Markdown twin; Next applies its own `basePath` to the rendered page, but the twin is taken before that.
 `coderMdxOptions` is the same pipeline pre-built with no `renderContext` and no `linkPrefix`, exported for a consumer that only ever needs the runtime pipeline.
 Both are typed as `DefaultMDXOptions` from `fumadocs-mdx/config`, so the spread above is guaranteed assignable.
-The pipeline prepends the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
+The pipeline prepends the Coder remark stack (GitHub callouts, Coder cards, Coder tabs, `<details>` accordions) and `fumadocs-core`'s `remarkSteps`, preserves raw HTML via `rehype-raw` (with MDX passthrough), disables image optimization, and sets a Shiki fallback language for the corpus's unbundled code fences.
 Inline code is highlighted only when it ends in a language marker, as in `` `kubectl get pods{:sh}` ``; plain inline code stays plain.
+
+`remarkCoderCards` renders a `<div class="cards">` block as Fumadocs `Cards`.
+The block holds one unordered list, and each item is one paragraph that starts with a link.
+The link text becomes the card title, the link URL becomes its `href`, and text after the link, introduced by `:`, becomes the description.
+A block that does not match this shape, or an `href` that is not relative, a fragment, or `http(s)`, stays raw HTML.
+The plugin runs before the tabs and accordion transforms, so a cards block inside either still converts.
+Each card title renders as an `h3`, so put a cards block under an `h2` heading; under an `h3` or `h4` it breaks the heading order.
+An external card gets the external-link mark and screen-reader text, as prose links do.
+A card's title and description are not in the page's search records.
 
 Every heading keeps the id the classic coder.com/docs renderer gave it, so inbound `#fragment` links still land.
 `remarkClassicHeadingIds` runs before the tabs and steps transforms and slugs each heading the way rehype-slug did, with one slugger per page, taking the text through the same remark-rehype and rehype-raw stack the classic site used.

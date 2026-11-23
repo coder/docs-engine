@@ -13,6 +13,8 @@ export const MDX_COMPONENT_NAMES = [
   "ExperimentalNote",
   "Var",
   "ReleasesTable",
+  "Cards",
+  "Card",
   "children",
   "Children",
 ] as const;
