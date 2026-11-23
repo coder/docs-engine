@@ -889,6 +889,11 @@ figure.shiki:not(.not-fumadocs-codeblock *) pre {
   opacity: 1;
 }
 
+/* fumadocs-openapi draws its example figure transparent on a light card, so the dark token colours need the dark window behind them. */
+.coder-api-page figure.shiki.bg-transparent:not(.not-fumadocs-codeblock *) {
+  background-color: var(--docs-code-bg);
+}
+
 /* fumadocs-openapi's method badges (on API pages, the landing cards, the sidebar and the page footer) and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast). */
 :root:not(.dark)
   :is(.coder-api-page, .coder-api-cards, #nd-sidebar, #nd-sidebar-mobile, #nd-page > footer) {
@@ -1008,7 +1013,7 @@ figure.shiki:not(.not-fumadocs-codeblock *) pre {
   align-items: center;
   min-height: 2.5rem;
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 500;
   list-style: none;
 }
 
