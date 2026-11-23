@@ -35,6 +35,47 @@ The version list is deploy config in `lib/versions.ts`, the sanctioned override 
 Adding a version means one entry there plus a collection slot in `source.config.ts`.
 A Vercel preview deployment (`VERCEL_ENV=preview`) builds only the latest release and `main`; production and local builds keep the full list.
 
+## The code-server docs
+
+With `DOCS_CODE_SERVER_ROOT` set to a code-server `docs/` tree on disk, the sync adds those docs to the latest version as a second source, under `/code-server`.
+`DOCS_CODE_SERVER_REF` names the ref that checkout is at (default `main`), and `DOCS_CODE_SERVER_REPO` its GitHub repository (default `https://github.com/coder/code-server`); both only shape the source links, and a repository that is not on GitHub is refused.
+Unset, nothing changes.
+Other versions never carry them, and a build with no latest version refuses the variable.
+A publish of any other line fails with the variable set, so `publish-version.yml` sets the three variables only for the latest line's publish, from the pin below.
+It checks out a reviewed commit of code-server, not its `main`: the tree builds with the latest version's strictness, so a defect pushed to code-server's docs would otherwise block the next Coder publish.
+
+The Coder corpus reserves `code-server`, so a Coder page or asset at that route fails the sync instead of colliding with it.
+The code-server tree syncs with the latest version's strictness, a sidebar nested from its `manifest.json` while its URLs stay flat, and its own `coder.com/docs/code-server/...` links, `/latest/` included, mapped to routes.
+Its pages join the version's slug manifest, sitemap, search index and Markdown twins, because they are pages of that version's collection.
+`llms.txt` carries them with the Coder pages rather than in a file of their own.
+The code-server checkout needs its git history for the sitemap's last-modified dates.
+`fixtures/code-server` holds the real markup the tests sync, and the `a11y` job builds the fixture site with it.
+
+The sidebar has a product switcher, above the version switcher, wherever a version holds the code-server pages.
+`productRootsPlugin` in `lib/sources.ts` makes the code-server folder a Fumadocs root folder, so the sidebar, breadcrumbs and previous and next links stay inside the product the reader is in.
+The Coder tree is left as it was, and URLs do not change.
+A code-server page has no version switcher and no beta banner, since code-server's docs are not versioned with Coder's, and its title ends `| code-server Docs`.
+A version without the pages has no root folder and so no switcher.
+For the switcher and the sidebar, a further product needs only its sync and one entry in `ROUTED_PRODUCTS` in `@coder/docs-config`.
+
+### The code-server pin
+
+`code-server-docs.json` pins the code-server docs the mainline publishes: `repo`, a GitHub `owner/name`, and `ref`, a full lowercase commit sha.
+`scripts/publish/code-server-pin.mjs` refuses any other shape, and its test reads the committed file.
+The `code-server pin` job in `ci.yml` then checks out the pinned commit with the publish's checkout inputs, fails if that commit can't be fetched or isn't reachable from code-server's `main`, and syncs its `docs/` strictly as the mainline's code-server source, so a bad bump fails CI rather than the publish after merge.
+That sync uses the fixture corpus for the Coder side, so a defect in coder/coder can't fail it, and it doesn't check the code-server routes against the real Coder corpus; the publish does.
+For the mainline only, the `build` job reads the pin before any content is on disk, checks out that commit's `docs/` with its history, and passes it to the sync as `DOCS_CODE_SERVER_ROOT`, `DOCS_CODE_SERVER_REF` and `DOCS_CODE_SERVER_REPO`.
+The pinned sha is the ref the source links name, and "Edit on GitHub" points at `main` instead, because GitHub cannot edit a file at a commit.
+
+Bump the pin in a reviewed pull request: set `ref` to a code-server commit whose docs you have checked, for example the head of its `main`.
+Nothing bumps it automatically, because a pull request opened with the job token would not run CI.
+Once it merges, the push to `main` runs `republish-lines.yml` with `scope: supported` (see "Republish and backfill"), because the pin file is under `apps/docs/`.
+Only the mainline carries the code-server docs, so the other lines rebuild to the same output.
+The same reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the content id it uses for a release line, and while they differ it keeps a separate issue open, labelled `code-server-pin-behind`, and closes it once they match.
+A pinned commit that can't be fetched counts as behind, and the issue says it couldn't be compared rather than that the docs differ.
+That issue is a report only: the reconciler never bumps the pin or publishes for it, a code-server commit outside `docs/` does not count, and a pin that is behind never keeps the "Docs archive drift" issue open.
+The comparison runs after the dispatch, so a code-server failure turns the run red without holding back a coder/coder publish.
+
 ## Strictness
 
 The living refs (the latest release and the development branch) sync strict: any content defect fails the build.
@@ -62,10 +103,10 @@ That is coder.com's own convention for Markdown-for-agents copies, so a reader w
 `<version base>` is the site's base path plus the version's own prefix: `/docs/llms.txt` for the mainline, `/docs/v2.36/llms.txt` for v2.36.
 The version prefix comes first, so the router resolves the version from the leading segment and reads the file from that version's own archive prefix.
 
-The twin is the page's post-rendered Markdown (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
+The twin is the page's processed Markdown, sliced from the authored source (`postprocess: { includeProcessedMarkdown: true }` on each docs collection), under a `# <title>` heading.
 
 No route can serve a twin at its page's URL: `app/llms.mdx/[...slug]/route.ts` and the page catch-all resolve the same paths, and a route segment cannot match on a file extension.
-So the routes generate the twins into `llms.mdx/`, the staging directory, and every build ends by relocating them — `relocateMarkdownTwins` in `scripts/archive-layout-helpers.mjs`, run by the stitch, by the offline build, and by the monolithic export the parity check compares against; `layoutPlan` maps the same destinations, so `_publish.json` records the keys the router reads.
+So the routes generate the twins into `llms.mdx/`, the staging directory, and every build ends by relocating them — `finishExport` in `scripts/archive-layout-helpers.mjs`, which also drops an absent product's llms files, run by the stitch, by the offline build, and by the monolithic export the parity check compares against; `layoutPlan` maps the same destinations, so `_publish.json` records the keys the router reads.
 The staged path carries the extension for the same reason the served one does: a static export writes one file per route, so `/llms.mdx/admin` and `/llms.mdx/admin/users` would otherwise need `admin` to be both a file and a directory.
 Nothing published anywhere keeps the `llms.mdx/` directory, which both e2e checks assert.
 
@@ -73,10 +114,10 @@ Both are plain text, never HTML, always with `X-Content-Type-Options: nosniff`: 
 That section also records what these outputs do **not** do: the snapshot predates the sanitize stage, so a twin carries the corpus's raw HTML as authored.
 `scripts/archive-layout-helpers.mjs` pins the pair for the published archive, and `vercel.json` pins it for a Vercel deployment of the export (every `.md` path, since a twin is the only one either export holds).
 
-Every URL inside a twin carries the site's base path, which the docs collection passes to `processedMarkdownOptions` in `source.config.ts`.
+Every URL inside a twin carries the site's base path, which the docs collection passes to `createCoderMdxOptions` in `source.config.ts`.
 Next applies its own `basePath` to the links a page renders; this snapshot never passes through that, so without it every link in every twin would point outside the deployment.
 The one exception is a link written inside a raw `<details>` block, whose body reaches the snapshot as text rather than as a link node: it keeps the form the corpus wrote (2 of 5,818 links in the current corpus).
-`processedMarkdownOptions` also turns off Fumadocs' `[#id]` suffix on twin headings, which is Fumadocs-only syntax that plain-Markdown readers see as noise.
+`processedMarkdownOptions` turns off Fumadocs' `[#id]` suffix on twin headings, which is Fumadocs-only syntax that plain-Markdown readers see as noise.
 That is the same remark-phase boundary the threat-model note below describes.
 
 Each page also carries `<link rel="alternate" type="text/markdown">` to its twin, and shows fumadocs' **Copy Markdown** button and our **Open** dropdown to the right of the description, in the same row (they drop beneath it on a narrow viewport), both pointed at the same URL.
@@ -166,7 +207,7 @@ A local build never sets `DOCS_PUBLISH`, so a developer never has to supply the 
 
 `build` carries no `environment:` and holds no secret beyond the job token.
 It first compiles the engine's workspace packages from its engine-only checkout, records a digest of every `packages/*/dist` file as a step output, and uploads those `dist/` directories as a workflow artifact, all before any untrusted content is on disk.
-It then resolves the ref to a commit, checks out `docs/` sparsely at that commit, runs the engine's `next build` and `archive:layout` over it, and uploads the laid-out export as a second, plain workflow artifact — content only, never `plan.json` or anything else that decides what the manifest write will say.
+It then resolves the ref to a commit, checks out `docs/` sparsely at that commit (and, for the mainline, code-server's `docs/` at the pinned commit; see "The code-server pin"), runs the engine's `next build` and `archive:layout` over it, and uploads the laid-out export as a second, plain workflow artifact — content only, never `plan.json` or anything else that decides what the manifest write will say.
 
 `build` neither restores nor saves any `actions/cache` entry.
 Code that runs during `next build` shares a runner user and the cache service token with the actions that follow it, so it could write an entry under any key in the repository's default scope, and every later job that restores a matching key would then trust it.
@@ -422,6 +463,7 @@ It never republishes for an engine change: that is `republish-lines.yml`'s job (
 Builds run on GitHub-hosted `ubuntu-latest` (16 GB); Depot's `depot-ubuntu-22.04-4` stays available as the `runner` input once the repository is enabled on Depot, whose runners have so far been assigned to this repository's jobs without ever connecting.
 It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above that floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
 It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), and an orphan manifest entry whose ref no longer exists; tags are never counted as drifted on engine grounds.
+It also reports, on its own issue and never acting on it, a code-server pin whose docs tree is behind code-server's `main` (see "The code-server pin").
 Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
 It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
 It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref> (<site>)` run for the same site, so a run never queues a duplicate build behind one already on its way.

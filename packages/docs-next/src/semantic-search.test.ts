@@ -153,12 +153,12 @@ test("vectorSearch returns each page's best section, best pages first", () => {
   );
 });
 
-test("fuseResults leads with the top vector page then the top keyword page, orders the rest by weighted reciprocal rank, links each page row to the page with its best section below, keeps keyword highlights (two per page), and appends keyword-only pages", () => {
+test("fuseResults leads with the top vector page then the top keyword page, orders the rest by weighted reciprocal rank, links each page row to the page with its best section below, keeps two keyword hits per page, and appends keyword-only pages", () => {
   const keyword: SortedResult[] = [
     { id: "/k", type: "page", url: "/k", content: "Keyword only" },
-    { id: "k1", type: "text", url: "/k#x", content: "<mark>match</mark>" },
-    { id: "k2", type: "text", url: "/k#y", content: "<mark>match</mark> 2" },
-    { id: "k3", type: "text", url: "/k#z", content: "<mark>match</mark> 3" },
+    { id: "k1", type: "text", url: "/k#x", content: "match" },
+    { id: "k2", type: "text", url: "/k#y", content: "match 2" },
+    { id: "k3", type: "text", url: "/k#z", content: "match 3" },
     { id: "/both", type: "page", url: "/both", content: "Both" },
     { id: "/kw2", type: "page", url: "/kw2", content: "Keyword second" },
   ];
@@ -182,8 +182,8 @@ test("fuseResults leads with the top vector page then the top keyword page, orde
       ["page", "/v", "Vector only"],
       ["heading", "/v#h", "Heading"],
       ["page", "/k", "Keyword only"],
-      ["text", "/k#x", "<mark>match</mark>"],
-      ["text", "/k#y", "<mark>match</mark> 2"],
+      ["text", "/k#x", "match"],
+      ["text", "/k#y", "match 2"],
       ["page", "/both", "Both"],
       ["heading", "/both#y", "Why"],
       ["page", "/mid", "Vector second"],
@@ -192,20 +192,20 @@ test("fuseResults leads with the top vector page then the top keyword page, orde
   );
 });
 
-test("hasExactMatch finds the whole query in a keyword hit, ignoring case and highlights", () => {
+test("hasExactMatch finds the whole query in a keyword hit, ignoring case", () => {
   const keyword: SortedResult[] = [
     { id: "/a", type: "page", url: "/a", content: "Networking" },
     {
       id: "a1",
       type: "text",
       url: "/a#x",
-      content: "Set <mark>--wildcard-access-url</mark> first",
+      content: "Set --wildcard-access-url first",
     },
     {
       id: "a2",
       type: "text",
       url: "/a#y",
-      content: "<mark>Port</mark> <mark>forwarding</mark> works",
+      content: "Port forwarding works",
     },
   ];
   for (const query of ["--wildcard-access-url", "port forwarding", " Port Forwarding "])
@@ -223,7 +223,7 @@ test("fuseResults ranks every keyword hit for an exact match above a full list o
       id: `${url}#flag`,
       type: "text",
       url: `${url}#flag`,
-      content: "<mark>--wildcard-access-url</mark>",
+      content: "--wildcard-access-url",
     },
   ]);
   const order = (query: string) =>

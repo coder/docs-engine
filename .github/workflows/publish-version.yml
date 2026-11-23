@@ -22,7 +22,9 @@
 #             uploads their dist/ as one artifact, with a digest of it
 #             recorded as a step output, both BEFORE any untrusted content
 #             is on disk. Then resolves the ref, checks out the content at
-#             that commit, runs the engine's plugin chain over it (`next
+#             that commit (and, for the mainline, the code-server docs at
+#             the commit apps/docs/code-server-docs.json pins), runs the
+#             engine's plugin chain over it (`next
 #             build`), lays the export out, and uploads the laid-out export
 #             — content only, never control data — as a second artifact. A
 #             build task that can run arbitrary code from `coder/coder`
@@ -290,7 +292,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22.23.4
+          node-version: 24.22.3
 
       - name: Install dependencies
         working-directory: engine
@@ -350,6 +352,13 @@ jobs:
           node -e 'const p=require(process.argv[1]); for (const k of ["kind","id","root"]) console.log(`${k}=${p[k]}`)' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/plan.json"
 
+      - name: Read the code-server pin
+        # Only the mainline carries the code-server docs; the sync refuses them for any other version.
+        if: steps.plan.outputs.root == 'true'
+        id: code-server
+        working-directory: engine/apps/docs
+        run: node scripts/publish/code-server-pin.mjs
+
       - name: Fetch the release schedule
         # Before any content is on disk: this is the only step that holds the
         # job's token, and the build reads the result from a file.
@@ -369,6 +378,20 @@ jobs:
           sparse-checkout: docs
           sparse-checkout-cone-mode: true
           # Full history, without blobs: the sitemap dates pages from git log.
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Check out the code-server docs at the pinned commit
+        if: steps.plan.outputs.root == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ steps.code-server.outputs.repository }}
+          ref: ${{ steps.code-server.outputs.ref }}
+          path: code-server
+          sparse-checkout: docs
+          sparse-checkout-cone-mode: true
+          # Full history, without blobs, for the same sitemap dates.
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
@@ -404,6 +427,10 @@ jobs:
           DOCS_SEMANTIC_SEARCH: ${{ vars.DOCS_SEMANTIC_SEARCH }}
           # Fetched above, before the content checkout.
           DOCS_RELEASE_SCHEDULE_FILE: ${{ runner.temp }}/release-schedule.json
+          # The code-server docs, for the mainline only; empty for every other publish.
+          DOCS_CODE_SERVER_ROOT: ${{ steps.plan.outputs.root == 'true' && format('{0}/code-server/docs', github.workspace) || '' }}
+          DOCS_CODE_SERVER_REF: ${{ steps.code-server.outputs.ref }}
+          DOCS_CODE_SERVER_REPO: ${{ steps.code-server.outputs.repo_url }}
         run: |
           set -euo pipefail
           pnpm turbo run build --filter=@coder/docs-site
@@ -481,7 +508,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22.23.4
+          node-version: 24.22.3
 
       - name: Restore the built packages
         # In place of compiling packages/* a second time at the same commit.

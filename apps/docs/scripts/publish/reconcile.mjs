@@ -76,30 +76,25 @@ const isTag = (ref) => /^v\d+\.\d+\.\d+$/.test(ref);
 /** The default per-run cap on individual publishes; see reconcile-versions.yml. */
 export const DEFAULT_MAX_DISPATCH = 12;
 
-// `main` and the mainline line (the site root) present in `refs`, then its other lines, newest first.
-function mainlineFirst(refs, mainline) {
-  const root = mainline ? `release/${mainline}` : undefined;
-  const first = ["main", root].filter((ref) => ref && refs.includes(ref));
-  const lines = refs
-    .filter((ref) => isLine(ref) && !first.includes(ref))
-    .toSorted((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
-  return [...first, ...lines];
-}
-
 /**
  * Which missing or behind refs to publish this cycle, and in what order:
- * `main` and the mainline line first, then the other release lines, then
- * tags, newest first within each. The cap bounds one cycle's fan-out:
- * the first run against an empty archive once dispatched 230 builds at once
- * and lost every Depot runner to it. What is left over waits for the next
- * daily run, which sees it as still missing.
+ * `main` and the mainline line (the site root) first, then the other release
+ * lines, then tags, newest first within each. The cap bounds one cycle's
+ * fan-out: the first run against an empty archive once dispatched 230 builds
+ * at once and lost every Depot runner to it. What is left over waits for the
+ * next run, which sees it as still missing.
  */
 export function dispatchPlan(publish, max, { mainline } = {}) {
+  const root = mainline ? `release/${mainline}` : undefined;
+  const first = ["main", root].filter((ref) => ref && publish.includes(ref));
+  const lines = publish
+    .filter((ref) => isLine(ref) && !first.includes(ref))
+    .toSorted((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
   const tags = publish.filter(isTag).toSorted((x, y) => byVersionDesc(x.slice(1), y.slice(1)));
   // Anything else `classifyDrift` might one day emit goes last, in its own
   // order, rather than falling out of both lists unnoticed.
   const rest = publish.filter((ref) => ref !== "main" && !isLine(ref) && !isTag(ref));
-  const ordered = [...mainlineFirst(publish, mainline), ...tags, ...rest];
+  const ordered = [...first, ...lines, ...tags, ...rest];
   const limit = Number.isFinite(max) && max > 0 ? max : ordered.length;
   return { dispatch: ordered.slice(0, limit), deferred: ordered.slice(limit) };
 }
@@ -116,7 +111,7 @@ export function dispatchPlan(publish, max, { mainline } = {}) {
  * moved ref is never silently ignored just because content ids were not
  * computed for it.
  */
-function isBehind(manifestSha, headSha, contentIds) {
+export function isBehind(manifestSha, headSha, contentIds) {
   if (manifestSha === undefined) return true;
   if (manifestSha === headSha) return false;
   const before = contentIds?.[manifestSha];
@@ -168,6 +163,30 @@ export function classifyDrift({ refs, manifest: items, floor, engine, contentIds
   return { floor, publish: [...publish], unreleased, movedTags, orphans, engineDrift };
 }
 
+/** True when nothing in the report needs a publish or a human. The code-server pin has its own issue. */
+export function isClean(report) {
+  return report.publish.length + report.movedTags.length + report.orphans.length === 0;
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** The drift issue's opening line, naming only the kinds of drift the report holds. */
+export function driftSummary(report, site) {
+  const parts = [];
+  if (report.publish.length) {
+    parts.push(
+      `${count(report.publish.length, "ref", "refs")} missing from the manifest or behind coder/coder`,
+    );
+  }
+  if (report.movedTags.length) {
+    parts.push(count(report.movedTags.length, "moved tag", "moved tags"));
+  }
+  if (report.orphans.length) {
+    parts.push(count(report.orphans.length, "orphan manifest entry", "orphan manifest entries"));
+  }
+  return `The daily reconciler found drift in the docs manifest of the \`${site}\` site: ${parts.join(", ")}.`;
+}
+
 function flag(args, name) {
   const i = args.indexOf(name);
   return i === -1 ? undefined : args[i + 1];
@@ -194,12 +213,14 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
     Number(flag(args, "--max-dispatch") ?? DEFAULT_MAX_DISPATCH),
     { mainline: manifest.mainline },
   );
-  process.stdout.write(`${JSON.stringify({ ...report, ...plan }, null, 2)}\n`);
+  const full = { ...report, ...plan };
+  process.stdout.write(`${JSON.stringify(full, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) {
-    const clean = report.publish.length + report.movedTags.length + report.orphans.length === 0;
+    const clean = isClean(full);
+    const summary = clean ? "" : driftSummary(full, flag(args, "--site") ?? "docs");
     await appendFile(
       process.env.GITHUB_OUTPUT,
-      `publish=${JSON.stringify(report.publish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\n`,
+      `publish=${JSON.stringify(report.publish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\nsummary=${summary}\n`,
     );
   }
 }

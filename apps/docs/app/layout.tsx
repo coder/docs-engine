@@ -13,6 +13,12 @@ import "./global.css";
 // metadata icon URLs and the CSS backdrop below do not get it automatically.
 const basePath = (process.env.DOCS_BASE_PATH ?? "").replace(/\/+$/, "");
 
+// The text faces in @coder/docs-theme/coder-com-fonts.css, fetched before the CSS asks for them.
+const brandFontPreloads = [
+  "https://coder.com/fonts/LayGrotesk-Regular.woff2",
+  "https://coder.com/fonts/LayGrotesk-Medium.woff2",
+];
+
 // coder.com's consent manager and tag manager, for the public site only.
 const analytics = analyticsEnabled(process.env);
 
@@ -26,6 +32,16 @@ export default function Layout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <DisplayPreferencesScript />
+        {brandFontPreloads.map((href) => (
+          <link
+            key={href}
+            rel="preload"
+            href={href}
+            as="font"
+            type="font/woff2"
+            crossOrigin="anonymous"
+          />
+        ))}
         {analytics ? (
           <script
             id="consent-mode"

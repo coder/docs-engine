@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyDrift, dispatchPlan, floorFromSupport, parseLsRemote } from "./reconcile.mjs";
+import {
+  classifyDrift,
+  dispatchPlan,
+  driftSummary,
+  floorFromSupport,
+  isClean,
+  parseLsRemote,
+} from "./reconcile.mjs";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -224,4 +231,41 @@ test("the dispatch plan puts main and the mainline first", () => {
     dispatchPlan(["release/2.37", "release/2.36"], 1, { mainline: "2.36" }).dispatch,
     ["release/2.36"],
   );
+});
+
+const cleanReport = { publish: [], movedTags: [], orphans: [] };
+
+test("a code-server pin that is behind never keeps the drift report open", () => {
+  assert.equal(isClean(cleanReport), true);
+  assert.equal(isClean({ ...cleanReport, codeServer: { behind: true } }), true);
+  for (const key of Object.keys(cleanReport)) {
+    assert.equal(isClean({ ...cleanReport, [key]: ["x"] }), false, key);
+  }
+});
+
+test("the drift summary names only the kinds of drift the report holds", () => {
+  const publishOnly = driftSummary({ ...cleanReport, publish: ["main"] }, "docs");
+  assert.ok(publishOnly.includes("`docs`"), publishOnly);
+  assert.ok(
+    publishOnly.includes("1 ref missing from the manifest or behind coder/coder"),
+    publishOnly,
+  );
+  assert.ok(!publishOnly.includes("moved tag"), publishOnly);
+
+  const all = driftSummary(
+    {
+      publish: ["main", "release/2.36"],
+      movedTags: [{ tag: "v2.36.1" }],
+      orphans: [{ key: "line_2_9" }, { key: "line_2_10" }],
+    },
+    "docs",
+  );
+  for (const part of [
+    "2 refs missing from the manifest or behind coder/coder",
+    "1 moved tag",
+    "2 orphan manifest entries",
+  ]) {
+    assert.ok(all.includes(part), `${part} in ${all}`);
+  }
+  assert.ok(!all.includes("\n"), "the summary is one GITHUB_OUTPUT line");
 });

@@ -1,5 +1,6 @@
 import { STATIC_DOCS_RENDER_CONTEXT, parseReleaseSchedule } from "@coder/docs-config";
 import { coderPageSchema, createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { defineConfig, defineDocs } from "fumadocs-mdx/config";
 import imageSizes from "./.generated/image-sizes.json" with { type: "json" };
 import releaseScheduleJson from "./.generated/release-schedule.json" with { type: "json" };
@@ -26,5 +27,6 @@ export default defineConfig({
     renderContext: STATIC_DOCS_RENDER_CONTEXT,
     imageSizes,
     releaseSchedule,
+    replaceSource,
   }),
 });

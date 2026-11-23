@@ -24,6 +24,12 @@
 # The site is the `site` input, else DOCS_PUBLISH_SITE, else `docs`
 # (apps/docs/scripts/publish/sites.mjs); its manifest decides what to rebuild.
 #
+# Run order: one release line at a time (`max-parallel: 1`), each line's refs
+# built at the run's `max_parallel` (two). Each line ends on a tail where only
+# one slot is busy, so a full tags run is a little slower than a flat matrix.
+# Do not raise `max_parallel` to compensate: the archive Blob store's request
+# cap needs concurrency at two builds.
+#
 # Runner choice: this workflow only dispatches publish-version runs, which do
 # the actual compiling on their own runner, so it needs nothing beyond
 # `ubuntu-latest`.
@@ -116,7 +122,7 @@ jobs:
     timeout-minutes: 15
     environment: ${{ needs.site.outputs.read_environment }}
     outputs:
-      refs: ${{ steps.list.outputs.refs }}
+      lines: ${{ steps.list.outputs.lines }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -124,7 +130,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22.23.4
+          node-version: 24.22.3
       - name: Install and build the manifest package
         # Through turbo, so the manifest package's workspace dependency
         # (@coder/docs-config) is built first; `pnpm --filter <pkg> build`
@@ -146,23 +152,28 @@ jobs:
           pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
           node apps/docs/scripts/publish/mask-deployments.mjs < "$RUNNER_TEMP/manifest.json"
           refs=$(node apps/docs/scripts/publish/republish-refs.mjs < "$RUNNER_TEMP/manifest.json")
-          echo "refs=$refs" >> "$GITHUB_OUTPUT"
-          echo "$refs"
+          # GitHub caps a matrix at 256 entries, so publish runs one release line and its tags at a time.
+          lines=$(node apps/docs/scripts/publish/republish-groups.mjs <<<"$refs")
+          echo "lines=$lines" >> "$GITHUB_OUTPUT"
+          echo "$lines"
 
   publish:
     needs: [site, enumerate]
-    if: needs.enumerate.outputs.refs != '[]'
+    if: needs.enumerate.outputs.lines != '[]'
     permissions:
       contents: read
       actions: write
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && fromJSON(inputs.max_parallel) || 2 }}
+      # One line at a time, so the line's own matrix alone sets how many builds run.
+      max-parallel: 1
       matrix:
-        ref: ${{ fromJSON(needs.enumerate.outputs.refs) }}
-    uses: ./.github/workflows/publish-version.yml
+        line: ${{ fromJSON(needs.enumerate.outputs.lines) }}
+    name: publish ${{ matrix.line.line }}
+    uses: ./.github/workflows/republish-line.yml
     with:
-      ref: ${{ matrix.ref }}
+      refs: ${{ toJSON(matrix.line.refs) }}
+      max_parallel: ${{ github.event_name == 'workflow_dispatch' && fromJSON(inputs.max_parallel) || 2 }}
       force: ${{ inputs.tags == true }}
       fresh_build_id: ${{ inputs.fresh_build_id == true }}
       site: ${{ needs.site.outputs.site }}

@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import type { DocSource } from "@coder/docs-config";
-import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
 import { createProcessor } from "@mdx-js/mdx";
 import { remarkLLMs } from "fumadocs-core/mdx-plugins/remark-llms";
+import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { DocSyncError, syncDocSource } from "./sync.js";
 
@@ -231,7 +232,7 @@ test("a data-feature marker inside a fragment is validated like the page's own",
 // The string fumadocs-mdx keeps as `getText("processed")`: the body of a
 // page's Markdown twin and of its section in llms-full.txt.
 async function processedSnapshot(md: string): Promise<string> {
-  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+  const resolved = await applyMdxPreset(createCoderMdxOptions({ replaceSource }))("bundler");
   const processor = createProcessor({
     ...resolved,
     remarkPlugins: [...(resolved.remarkPlugins ?? []), [remarkLLMs, { _data: true }]],

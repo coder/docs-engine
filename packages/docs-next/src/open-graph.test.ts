@@ -171,3 +171,18 @@ test("openGraphMetadata emits nothing for an untitled page", () => {
 test("openGraphMetadata emits nothing at all without an endpoint", () => {
   assert.deepEqual(openGraphMetadata(undefined, { title: "Users", segments: ["admin"] }), {});
 });
+
+test("openGraphMetadata titles the card tags with seoTitle and leaves the image on the page title", () => {
+  const metadata = openGraphMetadata(
+    { imageEndpoint: ENDPOINT },
+    { title: "Install", seoTitle: "Install code-server | code-server Docs" },
+  );
+  assert.equal(metadata.openGraph?.title, "Install code-server | code-server Docs");
+  assert.equal(
+    (metadata.twitter as { title?: string } | undefined)?.title,
+    "Install code-server | code-server Docs",
+  );
+  const images = metadata.openGraph?.images as { url: string; alt: string }[];
+  assert.equal(new URL(images[0]?.url ?? "").searchParams.get("title"), "Install");
+  assert.equal(images[0]?.alt, "Install");
+});

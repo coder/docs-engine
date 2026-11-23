@@ -114,8 +114,8 @@ test("options.search.enabled and hotKey reach the provider's search prop", () =>
 });
 
 // The forwarded field is named `api` (not `from`, `url`, or `src`): verified
-// against fumadocs-ui@16.10.5's `DefaultSearchDialog` props (the pinned
-// version, per the catalog in the workspace root). A fumadocs upgrade that
+// against fumadocs-ui's `DefaultSearchDialog` props (the version pinned
+// in the workspace catalog). A fumadocs upgrade that
 // renames this field must re-check this mapping in `buildSearchProp`.
 test("options.search.from reaches the static search client's index URL", () => {
   captured.props = undefined;
@@ -160,4 +160,18 @@ test("options.search.hybrid swaps in the hybrid search dialog", () => {
   );
   assert.ok((getCaptured()?.search as { SearchDialog?: unknown })?.SearchDialog);
   assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, { type: "static" });
+});
+
+test("options.search.productLabels reaches the search dialog's props, off by default", () => {
+  for (const hybrid of [false, true]) {
+    renderToStaticMarkup(
+      <DocsProvider options={{ provider: StubProvider, search: { hybrid, productLabels: true } }}>
+        <span />
+      </DocsProvider>,
+    );
+    assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, {
+      type: "static",
+      productLabels: true,
+    });
+  }
 });

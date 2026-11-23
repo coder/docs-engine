@@ -1,0 +1,43 @@
+# One release line's refs for republish-lines.yml: the line, then its tags.
+name: republish-line
+
+on:
+  workflow_call:
+    inputs:
+      refs:
+        description: JSON array of the refs to publish, in order
+        type: string
+        required: true
+      max_parallel:
+        type: number
+        required: true
+      force:
+        type: boolean
+        default: false
+      fresh_build_id:
+        type: boolean
+        default: false
+      site:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix:
+        ref: ${{ fromJSON(inputs.refs) }}
+    uses: ./.github/workflows/publish-version.yml
+    with:
+      ref: ${{ matrix.ref }}
+      force: ${{ inputs.force }}
+      fresh_build_id: ${{ inputs.fresh_build_id }}
+      site: ${{ inputs.site }}
+    secrets: inherit

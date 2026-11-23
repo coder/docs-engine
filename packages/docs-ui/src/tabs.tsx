@@ -1,16 +1,39 @@
 "use client";
 
-import { TabsContent, TabsList, TabsTrigger } from "fumadocs-ui/components/tabs";
+import { TabsContent as PanelPrimitive } from "@radix-ui/react-tabs";
+import { TabsList, TabsTrigger } from "fumadocs-ui/components/tabs";
 // The unstyled container takes a controlled `value`, which the clamp below needs.
 import { Tabs as TabsRoot } from "fumadocs-ui/components/tabs.unstyled";
-import { Children, type ReactNode, isValidElement, useId, useState } from "react";
+import {
+  Children,
+  type ReactNode,
+  isValidElement,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 // The escaping fumadocs-ui applies to a tab label to get its value.
 export function escapeTabValue(value: string): string {
-  return value.toLowerCase().replace(/\s/, "-");
+  return value.toLowerCase().replace(/\s+/g, "-");
 }
 
-// Container styling of fumadocs-ui 16.15's styled `Tabs`, plus the offset headings scroll with.
+// fumadocs-ui 16.19.0's styled `TabsContent` classes; its own takes `id` as a hash alias only.
+const PANEL_CLASSNAME =
+  "p-4 text-[0.9375rem] bg-fd-background rounded-xl outline-none prose-no-margin data-[state=inactive]:hidden [&>figure:only-child]:-m-4 [&>figure:only-child]:border-none";
+
+function currentHash(): string {
+  const hash = window.location.hash.slice(1);
+  try {
+    return decodeURIComponent(hash);
+  } catch {
+    return hash;
+  }
+}
+
+// Container styling of fumadocs-ui 16.19.0's styled `Tabs`, plus the offset headings scroll with.
 export const TABS_CLASSNAME =
   "flex flex-col overflow-hidden rounded-xl border bg-fd-secondary my-4 scroll-m-28";
 
@@ -55,8 +78,35 @@ export function TabSet({ items, children, value, onValueChange, groupId, persist
     tab: `${baseId}tab-${idSafe(v)}`,
     panel: panels.get(v)?.id ?? `${baseId}panel-${idSafe(v)}`,
   });
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Open the tab whose panel the hash names, or whose panel holds the element it names.
+  const openFromHash = useEffectEvent(() => {
+    const hash = currentHash();
+    if (!hash) return;
+    const target = document.getElementById(hash);
+    for (const v of values) {
+      const panel = document.getElementById(ids(v).panel);
+      if (!panel || !rootRef.current?.contains(panel)) continue;
+      if (panel === target) {
+        onValueChange(v);
+        rootRef.current.scrollIntoView();
+        return;
+      }
+      if (target && panel.contains(target)) {
+        onValueChange(v);
+        requestAnimationFrame(() => target.scrollIntoView());
+        return;
+      }
+    }
+  });
+  useLayoutEffect(() => {
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
   return (
     <TabsRoot
+      ref={rootRef}
       className={TABS_CLASSNAME}
       groupId={groupId}
       persist={persist}
@@ -79,16 +129,17 @@ export function TabSet({ items, children, value, onValueChange, groupId, persist
         const panel = panels.get(v);
         if (!panel) return null;
         return (
-          <TabsContent
+          <PanelPrimitive
             key={v}
             value={v}
+            className={PANEL_CLASSNAME}
             id={ids(v).panel}
             aria-labelledby={ids(v).tab}
             forceMount
             hidden={v !== value}
           >
             {panel.children}
-          </TabsContent>
+          </PanelPrimitive>
         );
       })}
     </TabsRoot>
