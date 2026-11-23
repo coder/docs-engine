@@ -106,6 +106,8 @@ export {
 } from "./analytics.js";
 
 export { USER_CONTENT_PREFIX } from "./user-content.js";
+export { CODE_SERVER_PRODUCT, CODER_PRODUCT, productForUrl, ROUTED_PRODUCTS } from "./products.js";
+export type { DocsProduct, RoutedDocsProduct } from "./products.js";
 
 export { MDX_COMPONENT_NAMES } from "./mdx-components.js";
 export type { MdxComponentName } from "./mdx-components.js";

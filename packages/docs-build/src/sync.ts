@@ -4,6 +4,7 @@ import { DOC_STATE_IDS, experimentDisplayName, isCodeTitle, isDocState } from "@
 import type { DocImage, DocSource, ManifestIssue } from "@coder/docs-config";
 import {
   FrontmatterError,
+  MAX_SEO_TITLE_CHARS,
   type RewriteContext,
   buildDirModel,
   buildDirRoutes,
@@ -18,6 +19,7 @@ import {
   findTabClassTypos,
   findUnbackedManifestRoutes,
   flattenLoneIndexPages,
+  isSeoTitle,
   normalizeFences,
   normalizeStepHeadings,
   rewriteContent,
@@ -117,6 +119,13 @@ export interface SyncDocSourceOptions {
    * `rootTitle: "Home"` to match.
    */
   rootTitle?: string;
+  /**
+   * A whole document `<title>` per page route (relative to `baseUrl`, `""` for
+   * the root), written as `seo_title` frontmatter. The page's `title`, and so its
+   * H1, sidebar label and search record, stay as they are. Each value must pass
+   * `isSeoTitle`, and a route the source does not publish fails the sync.
+   */
+  seoTitles?: Readonly<Record<string, string>>;
   /**
    * Resolve a repo-relative path that escapes the docs corpus (for example a
    * `../../coderd` source-tree link) to an absolute URL, typically a GitHub
@@ -674,6 +683,20 @@ export async function syncDocSource(
   });
   const manifestSet = new Set(manifestMd);
   const manifestRoutes = new Set(manifestMd.map((rel) => fileMap.get(rel)?.route));
+  const seoTitles = new Map(Object.entries(options.seoTitles ?? {}));
+  for (const [route, value] of seoTitles) {
+    if (!isSeoTitle(value)) {
+      throw new Error(
+        `@coder/docs-build: seoTitles[${JSON.stringify(route)}] must be one non-blank line of at most ${MAX_SEO_TITLE_CHARS} characters`,
+      );
+    }
+  }
+  const staleSeoRoutes = [...seoTitles.keys()].filter((route) => !manifestRoutes.has(route));
+  if (staleSeoRoutes.length > 0) {
+    throw new Error(
+      `@coder/docs-build: seoTitles names route(s) the source does not publish: ${staleSeoRoutes.map((route) => JSON.stringify(route)).join(", ")}`,
+    );
+  }
 
   // Two sources mapping to one output silently overwrite; only manifest pages
   // are written, so flag a collision only when it involves one.
@@ -983,6 +1006,8 @@ export async function syncDocSource(
         ? manifestTitle
         : undefined;
     const fm = [`title: ${yamlString(title)}`];
+    const seoTitle = seoTitles.get(route);
+    if (seoTitle !== undefined) fm.push(`seo_title: ${yamlString(seoTitle)}`);
     if (description) fm.push(`description: ${yamlString(description)}`);
     // The page's own source file upstream, for the reader who wants to fix a
     // typo. The route mapping renames files (`README.md` -> `index.md`,

@@ -33,6 +33,7 @@ import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
 import { type ReplaceSource, ownReplaceSource } from "./mdx-plugins/source-edit.js";
 import { remarkTwinBasePath } from "./mdx-plugins/remark-twin-base-path.js";
 import { remarkSafeHeadingIds } from "./mdx-plugins/remark-safe-heading-ids.js";
+import { isSeoTitle } from "./seo-title.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
 export type { ImageDimensions, ImageSizes } from "./mdx-plugins/rehype-image-size.js";
@@ -73,6 +74,9 @@ export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
  * `nav_title` is a page's tree label when it differs from `title`; refer to
  * `DocsPageData.nav_title` in `@coder/docs-next` for when the sync writes it.
  *
+ * `seo_title` is a page's whole document `<title>` when a sync's `seoTitles`
+ * gives it one; held to `isSeoTitle` here as in the sync.
+ *
  * The other fields are declared looser than the sync's own contract
  * (non-empty, at most 1000 characters for `premium_callout`; known flag ids
  * for `experiments`, both validated in `@coder/docs-build`'s sync): validation
@@ -91,6 +95,7 @@ export const coderPageSchema = pageSchema.extend({
   toc_depth: z.number().int().min(2).max(6).optional(),
   state: z.array(z.enum(DOC_STATE_IDS)).optional(),
   nav_title: z.string().optional(),
+  seo_title: z.string().refine(isSeoTitle).optional(),
 });
 
 type RemarkPluginList = Parameters<Extract<DefaultMDXOptions["remarkPlugins"], Function>>[0];

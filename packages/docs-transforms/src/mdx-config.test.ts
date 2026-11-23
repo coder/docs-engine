@@ -199,3 +199,30 @@ test("coderPageSchema keeps state as an array of known manifest values and rejec
     );
   }
 });
+
+test("coderPageSchema keeps seo_title and accepts it only as one non-blank line of at most 120 characters", () => {
+  const title = "Install code-server: OS Instructions for VS Code | code-server Docs";
+  assert.equal(coderPageSchema.parse({ title: "T", seo_title: title }).seo_title, title);
+  assert.equal(coderPageSchema.parse({ title: "T" }).seo_title, undefined, "seo_title is optional");
+  assert.equal(
+    coderPageSchema.parse({ title: "T", seo_title: "x".repeat(120) }).seo_title?.length,
+    120,
+  );
+  for (const bad of [
+    "",
+    "   ",
+    "x".repeat(121),
+    "Two\nlines",
+    "Tab\there",
+    "Line separator",
+    "Paragraph separator",
+    42,
+    null,
+  ]) {
+    assert.equal(
+      coderPageSchema.safeParse({ title: "T", seo_title: bad }).success,
+      false,
+      `seo_title: ${JSON.stringify(bad)} is rejected`,
+    );
+  }
+});

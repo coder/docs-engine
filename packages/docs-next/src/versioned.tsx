@@ -123,11 +123,13 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     if (!found) notFound();
     const title =
       found.page.data.title !== undefined ? stripCodeTitle(found.page.data.title) : undefined;
+    const seoTitle = found.page.data.seo_title;
     return {
-      title,
+      title: seoTitle !== undefined ? { absolute: seoTitle } : title,
       description: found.page.data.description,
       ...openGraphMetadata(openGraph, {
         title,
+        seoTitle,
         description: found.page.data.description,
         badge: sectionBadge(found.source, found.page.slugs),
         // The version prefix is part of the page's public URL; the base path

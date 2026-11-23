@@ -89,6 +89,7 @@ A checked-in site table, `apps/docs/scripts/publish/sites.mjs`, holds each site'
 The table has room for more than one site, but a publish never fans out to several (`apps/docs/README.md`, "Publishing sites").
 The table is checked in rather than kept in variables because the `build` job binds no environment and could read only repository-level values, one per repository.
 An hourly reconciler compares coder/coder's refs against the manifest and dispatches a publish for any ref that is missing or whose docs content has actually fallen behind, while only ever reporting, never automatically rebuilding, a moved tag, an orphan manifest entry, or engine drift, in one tracking GitHub issue.
+The mainline also carries the code-server docs under `code-server/`, from a pinned code-server commit (refer to "code-server docs" below).
 
 ### In-product docs
 
@@ -238,6 +239,20 @@ The compiled `@coder/*` packages are published only as GitHub release assets on 
 `apps/dist-release` packs them: every packed manifest keeps `"private": true`, so an accidental `npm publish` is refused.
 Each `@coder/*` dependency in a packed manifest is pinned to the exact URL of the same release's asset, never a version range, so pnpm never looks for an `@coder/docs-*` name on the registry.
 The design and Security's requirements are in `docs/superpowers/specs/2026-09-30-public-dist-releases-design.md`.
+
+### code-server docs (2026-11-16)
+
+The code-server docs, from `docs/` of coder/code-server, are a second source of the mainline build only, served unversioned under `code-server/`.
+They are not snapshotted into every Coder version: code-server releases on its own schedule, so a copy frozen into each Coder line and tag would show docs unrelated to that Coder release, and a tag is never rebuilt, so a code-server fix could never reach it.
+The router redirects the old versioned code-server URLs to the unversioned pages.
+
+The mainline syncs a pinned commit, `apps/docs/code-server-docs.json`, rather than code-server's `main`.
+The tree builds with the mainline's strictness, so a defect pushed to code-server would otherwise fail the next Coder publish, and the pin means no code-server change reaches readers without a review in this repository.
+A bump is a reviewed pull request; it is not automated, because a pull request opened with the job token runs no CI.
+A change to only the pin republishes the mainline alone, the one version that carries the code-server docs.
+
+Freshness is reported, not enforced: the hourly reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the same content id it uses for a release line, and keeps its own `code-server-pin-behind` issue open while the pin is behind, apart from the drift issue, because the pin is behind after most code-server releases and an open drift issue whose body is only edited notifies nobody of a new moved tag or orphan.
+CI checks a bump before it merges: the pinned commit must be fetchable and on code-server's `main`, and its `docs/` must pass a strict sync.
 
 ## Open decisions
 
