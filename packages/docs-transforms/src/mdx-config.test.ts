@@ -11,6 +11,7 @@ import {
   rehypeSanitizeCoderDocs,
 } from "./mdx-plugins/rehype-sanitize-coder-docs.js";
 import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-ids.js";
+import { remarkCoderCards } from "./mdx-plugins/remark-coder-cards.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 import { remarkDetailsAccordion } from "./mdx-plugins/remark-details-accordion.js";
@@ -33,19 +34,20 @@ test("remarkPlugins prepends the Coder remark stack, then the caller's plugins",
   ]);
   const [conditionalContent, releasesTable, classicIds, githubCallouts, ...rest] = out.slice(
     0,
-    8,
+    9,
   ) as [[unknown, unknown], [unknown, unknown], unknown, [unknown, unknown], ...unknown[]];
   assert.equal(conditionalContent[0], remarkConditionalContent);
   assert.equal(releasesTable[0], remarkReleasesTable);
   assert.equal(classicIds, remarkClassicHeadingIds);
   assert.equal(githubCallouts[0], remarkGithubCallouts);
   assert.deepEqual(rest, [
+    remarkCoderCards,
     remarkCoderTabs,
     remarkDetailsAccordion,
     remarkSteps,
     remarkExcludeExperimentalFromSearch,
   ]);
-  assert.deepEqual(out.slice(8), [
+  assert.deepEqual(out.slice(9), [
     [remarkHeading, { customId: false }],
     remarkSafeHeadingIds,
     callerPlugin,
@@ -194,6 +196,33 @@ test("coderPageSchema keeps state as an array of known manifest values and rejec
       coderPageSchema.safeParse({ title: "T", state: bad }).success,
       false,
       `state: ${JSON.stringify(bad)} is rejected`,
+    );
+  }
+});
+
+test("coderPageSchema keeps seo_title and accepts it only as one non-blank line of at most 120 characters", () => {
+  const title = "Install code-server: OS Instructions for VS Code | code-server Docs";
+  assert.equal(coderPageSchema.parse({ title: "T", seo_title: title }).seo_title, title);
+  assert.equal(coderPageSchema.parse({ title: "T" }).seo_title, undefined, "seo_title is optional");
+  assert.equal(
+    coderPageSchema.parse({ title: "T", seo_title: "x".repeat(120) }).seo_title?.length,
+    120,
+  );
+  for (const bad of [
+    "",
+    "   ",
+    "x".repeat(121),
+    "Two\nlines",
+    "Tab\there",
+    "Line separator",
+    "Paragraph separator",
+    42,
+    null,
+  ]) {
+    assert.equal(
+      coderPageSchema.safeParse({ title: "T", seo_title: bad }).success,
+      false,
+      `seo_title: ${JSON.stringify(bad)} is rejected`,
     );
   }
 });

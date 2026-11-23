@@ -94,6 +94,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup
       - name: Build the docs site on the fixture corpus
+        env:
+          # The code-server fixture, so the pass scans the product switcher.
+          DOCS_CODE_SERVER_ROOT: ${{ github.workspace }}/apps/docs/fixtures/code-server
         run: pnpm turbo run build --filter=@coder/docs-site
       - name: Install Chromium and Firefox
         run: pnpm --filter @coder/docs-site exec playwright install --with-deps chromium firefox
@@ -288,6 +291,56 @@ jobs:
           gitleaks dir --no-banner --redact "$RUNNER_TEMP/unpacked"
           gitleaks dir --no-banner --redact "$RUNNER_TEMP/dist-out"
 
+  # A pin bump fails here rather than in the mainline publish after merge.
+  # The Coder side is the fixture corpus, so coder/coder's state can't turn this red.
+  code-server-pin:
+    name: code-server pin
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - name: Read the code-server pin
+        id: pin
+        working-directory: apps/docs
+        run: node scripts/publish/code-server-pin.mjs
+      # The same inputs as publish-version.yml's checkout of the pin.
+      - name: Check out the code-server docs at the pinned commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ steps.pin.outputs.repository }}
+          ref: ${{ steps.pin.outputs.ref }}
+          path: code-server
+          sparse-checkout: docs
+          sparse-checkout-cone-mode: true
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Require the pinned commit on code-server's main
+        working-directory: apps/docs
+        env:
+          CHECKOUT: ${{ github.workspace }}/code-server
+        run: |
+          set -euo pipefail
+          git -C "$CHECKOUT" fetch -q --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
+          node scripts/publish/code-server-pin.mjs --check-on-main "$CHECKOUT"
+      - name: Build packages
+        run: pnpm turbo run build --filter=@coder/docs-site^...
+      - name: Sync the pinned docs strictly as the mainline's
+        working-directory: apps/docs
+        env:
+          DOCS_ROOT: ${{ github.workspace }}/apps/docs/fixtures/docs
+          DOCS_SOURCE_REPO: https://github.com/coder/coder
+          DOCS_VERSION_ID: "0.2"
+          DOCS_VERSION_REF: release/0.2
+          DOCS_VERSION_CHANNEL: mainline
+          DOCS_VERSION_ROOT: "1"
+          DOCS_RELEASE_SCHEDULE_FILE: ${{ github.workspace }}/apps/docs/fixtures/release-schedule.json
+          DOCS_CODE_SERVER_ROOT: ${{ github.workspace }}/code-server/docs
+          DOCS_CODE_SERVER_REF: ${{ steps.pin.outputs.ref }}
+          DOCS_CODE_SERVER_REPO: ${{ steps.pin.outputs.repo_url }}
+        run: pnpm run sync
+
   check:
     name: build & check
     if: always()
@@ -303,6 +356,7 @@ jobs:
         actionlint,
         dist-dry-run,
         code-samples-format,
+        code-server-pin,
       ]
     runs-on: ubuntu-latest
     timeout-minutes: 5

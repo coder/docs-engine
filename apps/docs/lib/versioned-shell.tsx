@@ -2,11 +2,20 @@ import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import {
   API_REFERENCE_DIR,
+  CODE_SERVER_PRODUCT,
+  CODER_PRODUCT,
   analyticsEnabled,
   isApiReferenceSlug,
   stripCodeTitle,
 } from "@coder/docs-config";
-import { DocsShell, resolveSlug, versionHref, versionSwitcherOptions } from "@coder/docs-next";
+import {
+  DocsShell,
+  resolveSlug,
+  rootProductOf,
+  sourceHasProduct,
+  versionHref,
+  versionSwitcherOptions,
+} from "@coder/docs-next";
 import { collapseFoldersUnder } from "@coder/docs-next/openapi";
 import { BetaBanner, CookiePreferencesButton, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
@@ -29,6 +38,12 @@ const searchFrom = `${(single && versionAssetPrefix(single, basePath)) ?? basePa
 // link, since it has no public site to send a reader to.
 const homeUrl = process.env.DOCS_HOME_URL || undefined;
 const analytics = analyticsEnabled(process.env);
+
+// Search results name their product only when this build's index holds a second one.
+const productLabels = versions.some((version) => {
+  const versionSource = sourceFor(version.id);
+  return versionSource !== undefined && sourceHasProduct(versionSource, CODE_SERVER_PRODUCT);
+});
 
 /**
  * The docs shell for a versioned URL: the sidebar tree follows the version the
@@ -86,31 +101,44 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
   const tree = inApiReference
     ? undefined
     : collapseFoldersUnder(source.pageTree, `${apiReference}/`);
+  // A product other than Coder is not versioned with Coder, so its pages carry
+  // neither the version switcher nor the beta banner.
+  const page = resolved && source.getPage(resolved.slug);
+  const ownProduct = page ? rootProductOf(source.pageTree, page.url) !== undefined : false;
   return (
     <DocsShell
       source={source}
       tree={tree}
+      primaryProduct={CODER_PRODUCT}
       sidebarBanner={
-        <RuntimeVersionSwitcher
-          options={options}
-          versionsUrl={versionsUrl}
-          currentVersionId={currentVersionId}
-          slug={resolved?.slug ?? []}
-          basePath={basePath}
-        />
+        ownProduct ? undefined : (
+          <RuntimeVersionSwitcher
+            options={options}
+            versionsUrl={versionsUrl}
+            currentVersionId={currentVersionId}
+            slug={resolved?.slug ?? []}
+            basePath={basePath}
+          />
+        )
       }
       topBanner={
-        <BetaBanner
-          versionsUrl={versionsUrl}
-          version={bannerVersion}
-          title={bannerTitle}
-          slug={resolved?.slug ?? []}
-        />
+        ownProduct ? undefined : (
+          <BetaBanner
+            versionsUrl={versionsUrl}
+            version={bannerVersion}
+            title={bannerTitle}
+            slug={resolved?.slug ?? []}
+          />
+        )
       }
       homeUrl={homeUrl}
       sidebarFooter={analytics ? <CookiePreferencesButton /> : undefined}
       providerOptions={{
-        search: { from: searchFrom, hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1" },
+        search: {
+          from: searchFrom,
+          hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1",
+          productLabels,
+        },
       }}
     >
       {children}

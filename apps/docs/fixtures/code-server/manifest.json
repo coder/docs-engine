@@ -19,6 +19,11 @@
       ]
     },
     {
+      "title": "Usage",
+      "description": "How to set up and use code-server.",
+      "path": "./guide.md"
+    },
+    {
       "title": "FAQ",
       "description": "Frequently asked questions on development and usage of code-server.",
       "path": "./FAQ.md"

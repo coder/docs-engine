@@ -1,6 +1,13 @@
-import { createVersionedDocs, resolveSlug, seoMetadata, withSeoMetadata } from "@coder/docs-next";
+import {
+  createVersionedDocs,
+  resolveSlug,
+  rootProductOf,
+  seoMetadata,
+  withSeoMetadata,
+} from "@coder/docs-next";
 import type { Metadata } from "next";
 import { renderApiReference } from "@/lib/openapi";
+import { productMetadata } from "@/lib/products";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import { normalizeBasePath } from "../../scripts/single-version.mjs";
@@ -45,7 +52,15 @@ async function generateMetadata(props: {
 }): Promise<Metadata> {
   const metadata = await versionedMetadata(props);
   const resolved = resolveSlug(versions, (await props.params).slug);
-  return withSeoMetadata(metadata, seoMetadata(canonicalSiteUrl, resolved));
+  const source = resolved && sourceFor(resolved.version.id);
+  const page = source && source.getPage(resolved.slug);
+  const product = page && rootProductOf(source.pageTree, page.url);
+  return withSeoMetadata(
+    product && typeof product.name === "string"
+      ? productMetadata(metadata, product.name)
+      : metadata,
+    seoMetadata(canonicalSiteUrl, resolved),
+  );
 }
 
 export default Page;

@@ -58,6 +58,8 @@ export {
 
 export { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
+export { MAX_SEO_TITLE_CHARS, isSeoTitle } from "./seo-title.js";
+
 export { isHtml } from "./mdx-plugins/mdast.js";
 export type { MdastNode } from "./mdx-plugins/mdast.js";
 

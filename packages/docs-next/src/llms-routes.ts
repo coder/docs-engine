@@ -28,13 +28,14 @@
  * the root routes in every other pass and in a non-root publish — so each
  * carries a filler path, described at `rootTwinParams` and `aliasParams`.
  */
-import type { DocVersion } from "@coder/docs-config";
+import type { DocVersion, DocsProduct } from "@coder/docs-config";
 import { stripCodeTitle } from "@coder/docs-config";
 import { versionUrlPrefix } from "@coder/docs-manifest/version-segment";
 import {
   LLMS_CONTENT_TYPE,
   type LlmsFullEntry,
   type LlmsIndexEntry,
+  type LlmsSectionLink,
   MARKDOWN_CONTENT_TYPE,
   MARKDOWN_DIR,
   type MarkdownTwinPage,
@@ -87,6 +88,33 @@ export interface LlmsRoutesOptions {
    * @defaultValue `"Coder documentation"`
    */
   siteTitle?: string;
+  /**
+   * Top-level folders of the root version that get their own `llms.txt` and
+   * `llms-full.txt` under the folder's route, such as another product's docs.
+   * Their pages leave the root files, and the root `llms.txt` links to each
+   * section's file instead. Their markdown twins are unchanged.
+   */
+  sections?: readonly LlmsSection[];
+}
+
+/** A top-level folder served as its own `llms.txt` and `llms-full.txt`. */
+export interface LlmsSection {
+  /** The folder's route segment, such as `code-server`. */
+  slug: string;
+  /** The heading of the section's files and of its link in the root `llms.txt`. */
+  title: string;
+  /** One line on what the section covers. */
+  description: string;
+}
+
+/** A product with its own top-level route as an llms section. */
+export function llmsSectionFor(product: DocsProduct): LlmsSection {
+  if (!product.route) throw new Error(`${product.label} has no route of its own`);
+  return {
+    slug: product.route,
+    title: `${product.label} documentation`,
+    description: product.description,
+  };
 }
 
 /** One version's pages, as these routes see them. */
@@ -97,6 +125,10 @@ interface Scope {
   label?: string;
   /** The version's source, or undefined when this build compiled none. */
   source?: DocsSource;
+  /** Top-level folders whose pages this scope's index files leave out. */
+  exclude?: readonly string[];
+  /** The one section this scope's index files cover. */
+  section?: LlmsSection;
 }
 
 type SourcePage = ReturnType<DocsSource["getPages"]>[number];
@@ -131,11 +163,45 @@ function pagesOf(scope: Scope | undefined): SourcePage[] {
   return scope?.source ? pagesInUrlOrder(scope.source) : [];
 }
 
+const inSection = (page: SourcePage, slug: string): boolean => page.slugs[0] === slug;
+
+/** Whether any page of a source sits under a routed product's route; never true for Coder itself. */
+export function sourceHasProduct(source: DocsSource, product: DocsProduct): boolean {
+  const { route } = product;
+  return route !== undefined && source.getPages().some((page) => inSection(page, route));
+}
+
+/** The pages a scope's `llms.txt` and `llms-full.txt` list, which its twins do not narrow. */
+function listedPagesOf(scope: Scope | undefined): SourcePage[] {
+  const section = scope?.section;
+  const exclude = scope?.exclude ?? [];
+  return pagesOf(scope).filter((page) =>
+    section ? inSection(page, section.slug) : !exclude.some((slug) => inSection(page, slug)),
+  );
+}
+
+function sectionLinks(scope: Scope, sections: readonly LlmsSection[]): LlmsSectionLink[] {
+  const pages = pagesOf(scope);
+  return sections
+    .filter((section) => scope.exclude?.includes(section.slug))
+    .filter((section) => pages.some((page) => inSection(page, section.slug)))
+    .map((section) => ({
+      title: section.title,
+      url: `/${[...scope.prefix, section.slug, "llms.txt"].join("/")}`,
+      description: section.description,
+    }));
+}
+
 function titleOf(scope: Scope, siteTitle: string): string {
+  if (scope.section) return scope.section.title;
   return scope.label ? `${siteTitle} (${scope.label})` : siteTitle;
 }
 
 function descriptionOf(scope: Scope, siteTitle: string, basePath: string): string {
+  if (scope.section) {
+    const root = [basePath, ...scope.prefix, scope.section.slug].join("/");
+    return `${scope.section.description} Every page below is also served as Markdown at its own URL with .md in place of the trailing slash, and ${root}/llms-full.txt holds all of them in one file.`;
+  }
   const root = [basePath, ...scope.prefix].join("/");
   const subject = scope.label ? `${siteTitle}, ${scope.label}` : siteTitle;
   return `${subject}. Every page below is also served as Markdown at its own URL with .md in place of the trailing slash (a version's root page at index.md), and ${root}/llms-full.txt holds all of them in one file.`;
@@ -242,14 +308,15 @@ function indexRoute(
       const current = scope();
       // No pages means this build compiled no such version: 404, rather than
       // an index of nothing that a later build pass would have to overwrite.
-      if (!current || pagesOf(current).length === 0) return notFound();
+      if (!current || listedPagesOf(current).length === 0) return notFound();
       const siteTitle = options.siteTitle ?? DEFAULT_SITE_TITLE;
       const basePath = options.basePath ?? "";
       return textResponse(
         renderLlmsIndex({
           title: titleOf(current, siteTitle),
           description: descriptionOf(current, siteTitle, basePath),
-          pages: pagesOf(current).map(indexEntry),
+          pages: listedPagesOf(current).map(indexEntry),
+          sections: sectionLinks(current, options.sections ?? []),
           basePath,
         }),
         LLMS_CONTENT_TYPE,
@@ -265,13 +332,13 @@ function fullRoute(
   return {
     GET: async () => {
       const current = scope();
-      if (!current || pagesOf(current).length === 0) return notFound();
+      if (!current || listedPagesOf(current).length === 0) return notFound();
       // One page at a time, not `Promise.all`: with the real corpus each
       // version's bodies total several megabytes, and materializing every
       // one before the join put three copies of that in the prerender
       // worker at once. This build is already the memory-bound step.
       const entries: LlmsFullEntry[] = [];
-      for (const page of pagesOf(current)) entries.push(await fullEntry(page));
+      for (const page of listedPagesOf(current)) entries.push(await fullEntry(page));
       return textResponse(renderLlmsFull(entries, options.basePath), LLMS_CONTENT_TYPE);
     },
   };
@@ -282,11 +349,29 @@ function fullRoute(
  * offline export): the markdown twins, `llms.txt`, and `llms-full.txt`.
  */
 export function createLlmsRoutes(source: DocsSource, options: LlmsRoutesOptions = {}) {
-  const scope = (): Scope => ({ prefix: [], source });
+  const scope = (): Scope => ({ prefix: [], source, exclude: sectionSlugs(options) });
   return {
     markdown: markdownRoute(scope),
     index: indexRoute(scope, options),
     full: fullRoute(scope, options),
+    section: sectionRoutes(scope, options),
+  };
+}
+
+function sectionSlugs(options: LlmsRoutesOptions): string[] {
+  return (options.sections ?? []).map((section) => section.slug);
+}
+
+/** A configured section's `llms.txt` and `llms-full.txt`, over the root scope's pages. */
+function sectionRoutes(rootScope: () => Scope | undefined, options: LlmsRoutesOptions) {
+  return (slug: string) => {
+    const section = options.sections?.find((candidate) => candidate.slug === slug);
+    if (!section) throw new Error(`no llms section "${slug}" is configured`);
+    const scope = (): Scope | undefined => {
+      const root = rootScope();
+      return root && { prefix: root.prefix, source: root.source, section };
+    };
+    return { index: indexRoute(scope, options), full: fullRoute(scope, options) };
   };
 }
 
@@ -318,7 +403,7 @@ export function createVersionedLlmsRoutes(
   const latestVersion = (): DocVersion | undefined => versions.find((version) => version.latest);
   const rootScope = (): Scope | undefined => {
     const latest = latestVersion();
-    return latest ? scopeFor(latest) : undefined;
+    return latest ? { ...scopeFor(latest), exclude: sectionSlugs(options) } : undefined;
   };
 
   /** The non-root versions the one `[version]` segment can address. */
@@ -397,6 +482,7 @@ export function createVersionedLlmsRoutes(
     markdown: markdownRoute(rootScope),
     index: indexRoute(rootScope, options),
     full: fullRoute(rootScope, options),
+    section: sectionRoutes(rootScope, options),
     versionedMarkdown: {
       generateStaticParams: () =>
         versionSegments().flatMap((version) => {

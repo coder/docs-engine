@@ -261,6 +261,45 @@ test("rootTitle overrides the extracted title of the root page", async () => {
   assert.ok(index.startsWith('---\ntitle: "Home"\n---\n'));
 });
 
+test("seoTitles writes seo_title on its own routes only, beside the unchanged title", async () => {
+  await syncDocSource(source(), {
+    contentDir,
+    publicDir,
+    seoTitles: { "": "Coder Docs: Home | Coder", "admin/users": "Manage Users | Coder Docs" },
+  });
+  const index = await read("index.md");
+  assert.ok(index.startsWith('---\ntitle: "About"\nseo_title: "Coder Docs: Home | Coder"\n---\n'));
+  const users = await read("admin/users.md");
+  assert.ok(
+    users.startsWith('---\ntitle: "Managing users"\nseo_title: "Manage Users | Coder Docs"\n---\n'),
+  );
+  assert.doesNotMatch(await read("admin/index.md"), /seo_title/);
+});
+
+test("seoTitles naming a route the source does not publish fails the sync in either mode", async () => {
+  for (const strict of [true, false]) {
+    await assert.rejects(
+      syncDocSource(source(), {
+        contentDir,
+        publicDir,
+        strict,
+        seoTitles: { "admin/users": "Users", guide: "Guide | Coder Docs" },
+      }),
+      /seoTitles names route\(s\) the source does not publish: "guide"/,
+    );
+  }
+  await assert.rejects(stat(contentDir), { code: "ENOENT" });
+});
+
+test("seoTitles rejects a value that is not one non-blank line of at most 120 characters", async () => {
+  for (const bad of ["", "  ", "x".repeat(121), "Two\nlines"]) {
+    await assert.rejects(
+      syncDocSource(source(), { contentDir, publicDir, seoTitles: { "admin/users": bad } }),
+      /seoTitles\["admin\/users"\] must be one non-blank line of at most 120 characters/,
+    );
+  }
+});
+
 test("clean re-sync removes stale output from a previous run", async () => {
   await syncDocSource(source(), { contentDir, publicDir });
   await writeFile(path.join(contentDir, "stale.md"), "old");

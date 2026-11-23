@@ -59,6 +59,13 @@ export interface DocsPageData extends PageData {
    * Optional: most pages have none, and keep `title` as their tree label too.
    */
   nav_title?: string;
+  /**
+   * The page's whole document `<title>` (and `og:title`/`twitter:title`),
+   * used as is with no site title template. The sync writes it from its
+   * `seoTitles` option. Optional: the H1, tree label, search record and
+   * Markdown twin always use `title`.
+   */
+  seo_title?: string;
 }
 
 /**

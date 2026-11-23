@@ -8,7 +8,7 @@ import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import { findConditionalMarkerDefects } from "./conditional-markers.js";
 import { rewriteLegacyReleaseCalendar } from "./legacy-release-calendar.js";
 import { coderMdxOptions, createCoderMdxOptions } from "./mdx-config.js";
-import { stripHtmlComments } from "./transform.js";
+import { rewriteContent, stripHtmlComments } from "./transform.js";
 
 // End-to-end pins for the interactions no unit test can see: compile real .md
 // through the exact plugin chain `fumadocs-mdx` builds from `coderMdxOptions`
@@ -68,6 +68,8 @@ async function renderMd(
       "Callout",
       "Accordions",
       "Accordion",
+      "Cards",
+      "Card",
       "Premium",
       "PremiumCallout",
       "PremiumNote",
@@ -391,6 +393,52 @@ test("e2e: a tabs block inside raw wrapper HTML still renders as Tabs", async ()
   );
   assert.match(out, /Tabs/);
   assert.match(out, /body one/);
+});
+
+test("e2e: a cards block renders as Cards with a Card per item", async () => {
+  const rendered = await renderMd(
+    '<div class="cards">\n\n- [Install](/install): Start with the [guide](/guide).\n- [Docs](https://coder.com/docs)\n\n</div>\n',
+  );
+  const cards = findAll(rendered, "Cards");
+  assert.equal(cards.length, 1);
+  const [install, docs] = findAll(rendered, "Card");
+  assert.equal(install?.props.title, "Install");
+  assert.equal(install?.props.href, "/install");
+  assert.equal(collectText(install), "Start with the guide.");
+  assert.equal(findAll(install, "a").length, 0);
+  assert.equal(docs?.props.href, "https://coder.com/docs");
+});
+
+test("e2e: a cards block inside a tab keeps its cards in that tab", async () => {
+  const rendered = await renderMd(
+    '<div class="tabs">\n\n## One\n\n<div class="cards">\n\n- [Install](/install)\n\n</div>\n\n## Two\n\nbody two\n\n</div>\n',
+  );
+  const tabOne = findAll(rendered, "Tab").find((tab) => tab.props.value === "One");
+  assert.ok(tabOne);
+  assert.deepEqual(
+    findAll(tabOne, "Card").map((card) => card.props.title),
+    ["Install"],
+  );
+});
+
+test("e2e: a cards block inside details keeps its cards in the accordion", async () => {
+  const rendered = await renderMd(
+    '<details><summary>More</summary>\n\n<div class="cards">\n\n- [Install](/install)\n\n</div>\n\n</details>\n',
+  );
+  const accordion = findAll(rendered, "Accordion")[0];
+  assert.ok(accordion);
+  assert.deepEqual(
+    findAll(accordion, "Card").map((card) => card.props.title),
+    ["Install"],
+  );
+});
+
+test("e2e: a cards block with an unsafe href stays raw and renders no Cards", async () => {
+  const rendered = await renderMd(
+    '<div class="cards">\n\n- [Run](javascript:alert(1))\n\n</div>\n',
+  );
+  assert.equal(findAll(rendered, "Cards").length, 0);
+  assert.equal(findAll(rendered, "Card").length, 0);
 });
 
 test("e2e: a markdown table inside a tabs block keeps its cells", async () => {
@@ -1353,4 +1401,30 @@ test("e2e: a static context's gate tags stay out of search records too", async (
     assert.match(records, /BODY_TEXT/);
     assert.doesNotMatch(records, /<(Premium|Experimental)|Requires a Coder Premium license/);
   }
+});
+
+test("e2e: a file-relative .md card is rewritten by the sync and renders as a route card", async () => {
+  const rewritten = rewriteContent(
+    '<div class="cards">\n\n- [Requirements](./server/requirements.md): What the server needs.\n\n</div>\n',
+    "install/index.md",
+    {
+      imageRemote: "",
+      resolveMd: (rel: string) =>
+        rel === "install/server/requirements.md" ? "/install/server/requirements" : null,
+      copyImage: () => null,
+    },
+  );
+  assert.ok(rewritten.includes("](/install/server/requirements)"));
+  const [card] = findAll(await renderMd(rewritten), "Card");
+  assert.equal(card?.props.href, "/install/server/requirements");
+});
+
+// Pins a known limitation, not a requirement: flip this when card text is indexed.
+test("e2e: a card's description is not in the page's search records", async () => {
+  const file = await compileMdFile(
+    '## Next\n\n<div class="cards">\n\n- [Install](/install): Start here.\n\n</div>\n',
+  );
+  const records = (file.data as { structuredData: { contents: { content: string }[] } })
+    .structuredData.contents;
+  assert.equal(JSON.stringify(records).includes("Start here."), false);
 });

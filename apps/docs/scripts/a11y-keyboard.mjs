@@ -1,7 +1,7 @@
 // Keyboard, focus and pointer checks axe cannot make: button cursors, the skip
-// link's Tab order and focus hand-off, the version switcher's outline contrast
-// in the mobile drawer, inline code that fits its line, and that each API
-// code-sample tab takes a pointer click. Runs in Chromium and Firefox, at
+// link's Tab order and focus hand-off, the version switcher's More contrast
+// outline in the mobile drawer, inline code that fits its line, and that each
+// API code-sample tab takes a pointer click. Runs in Chromium and Firefox, at
 // desktop and phone widths.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,10 +72,22 @@ async function checkSkipLink(page, fail) {
   if ((await articleTabindex(page)) !== null) fail("the article keeps its tabindex after blur");
 }
 
+// The standard outline is the site's --line, which the switcher's label and chevron identify; More contrast must reach 3:1.
 async function checkDrawerSwitcher(page, fail) {
+  await page.evaluate(() => document.documentElement.setAttribute("data-contrast", "more"));
   await page.getByRole("button", { name: "Open Sidebar" }).click();
-  const trigger = page.locator('#nd-sidebar-mobile button.border[aria-haspopup="dialog"]').first();
+  const trigger = page
+    .locator(
+      '#nd-sidebar-mobile button.border[aria-haspopup="dialog"]:not([data-product-switcher])',
+    )
+    .first();
   await trigger.waitFor({ state: "visible" });
+  // Wait out the border's colour transition from the standard outline.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => a.effect?.getTiming().iterations === Infinity || a.playState === "finished"),
+  );
   const colors = await trigger.evaluate((button) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
@@ -109,10 +121,10 @@ async function checkDrawerSwitcher(page, fail) {
   const detail = `border rgb(${border.map(Math.round)}) on rgb(${background.map(Math.round)})`;
   if (ratio < MIN_BORDER_CONTRAST) {
     fail(
-      `the drawer's version switcher ("${colors.label}") outline is ${ratio.toFixed(2)}:1, ${detail}`,
+      `the drawer's version switcher ("${colors.label}") outline is ${ratio.toFixed(2)}:1 under More contrast, ${detail}`,
     );
   }
-  return `switcher outline ${ratio.toFixed(2)}:1`;
+  return `More switcher outline ${ratio.toFixed(2)}:1`;
 }
 
 // Each code-sample tab takes a pointer click, after the tallest sample has been shown, so no panel covers the tab list.

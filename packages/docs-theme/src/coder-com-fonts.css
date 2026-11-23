@@ -1,0 +1,86 @@
+/* coder.com's faces, served from coder.com so no font file ships here; public docs only. */
+
+@font-face {
+  font-family: "LayGrotesk";
+  src: url("https://coder.com/fonts/LayGrotesk-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* coder.com has no heavier cut; see font-synthesis-weight below. */
+@font-face {
+  font-family: "LayGrotesk";
+  src: url("https://coder.com/fonts/LayGrotesk-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Arial scaled to LayGrotesk's metrics, so text does not move when the real face arrives. */
+@font-face {
+  font-family: "LayGrotesk Fallback";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 400;
+  font-style: normal;
+  ascent-override: 84.8058%;
+  descent-override: 18.8688%;
+  line-gap-override: 0%;
+  size-adjust: 96.4556%;
+}
+
+@font-face {
+  font-family: "LayGrotesk Fallback";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 500;
+  font-style: normal;
+  ascent-override: 83.4474%;
+  descent-override: 18.5665%;
+  line-gap-override: 0%;
+  size-adjust: 98.0258%;
+}
+
+/* Light is the 404 page's numerals; code uses Medium at every weight, as on the site. */
+@font-face {
+  font-family: "FT System Mono";
+  src: url("https://coder.com/fonts/FTSystemMono-Light.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "FT System Mono";
+  src: url("https://coder.com/fonts/FTSystemMono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: "LayGrotesk", "LayGrotesk Fallback", "Geist Variable", system-ui, sans-serif;
+  --font-mono: "FT System Mono", "Geist Mono Variable", monospace, monospace;
+  /* Text is Regular or Medium only, as on coder.com, so 600 and 700 show Medium, not a faux bold. */
+  font-synthesis-weight: none;
+}
+
+/* coder.com's settings for LayGrotesk: SS01 and slightly open tracking in text, SS02 in headings. */
+body {
+  font-feature-settings: "ss01" 1;
+  letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:is(h1, h2, h3, h4, h5, h6) {
+  font-feature-settings: "ss02" 1;
+  letter-spacing: normal;
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-feature-settings: normal;
+  letter-spacing: normal;
+}

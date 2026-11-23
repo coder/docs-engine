@@ -26,6 +26,7 @@
         { "title": "Tables", "path": "./authoring/tables.md" },
         { "title": "Release schedule", "path": "./authoring/releases.md" },
         { "title": "Callouts", "path": "./authoring/callouts.md" },
+        { "title": "Cards", "path": "./authoring/cards.md" },
         {
           "title": "Feature states",
           "path": "./authoring/states.md",

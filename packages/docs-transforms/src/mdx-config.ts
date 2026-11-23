@@ -19,6 +19,7 @@ import {
 import { rehypeSafeCodeLanguage } from "./mdx-plugins/rehype-safe-code-language.js";
 import { rehypeTaskListLabels } from "./mdx-plugins/rehype-task-list-labels.js";
 import { remarkClassicHeadingIds } from "./mdx-plugins/remark-classic-heading-ids.js";
+import { remarkCoderCards } from "./mdx-plugins/remark-coder-cards.js";
 import { remarkCoderTabs } from "./mdx-plugins/remark-coder-tabs.js";
 import {
   DEFAULT_PREMIUM_CALLOUT,
@@ -32,6 +33,7 @@ import { remarkReleasesTable } from "./mdx-plugins/remark-releases-table.js";
 import { type ReplaceSource, ownReplaceSource } from "./mdx-plugins/source-edit.js";
 import { remarkTwinBasePath } from "./mdx-plugins/remark-twin-base-path.js";
 import { remarkSafeHeadingIds } from "./mdx-plugins/remark-safe-heading-ids.js";
+import { isSeoTitle } from "./seo-title.js";
 
 export { DEFAULT_PREMIUM_CALLOUT };
 export type { ImageDimensions, ImageSizes } from "./mdx-plugins/rehype-image-size.js";
@@ -72,6 +74,9 @@ export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
  * `nav_title` is a page's tree label when it differs from `title`; refer to
  * `DocsPageData.nav_title` in `@coder/docs-next` for when the sync writes it.
  *
+ * `seo_title` is a page's whole document `<title>` when a sync's `seoTitles`
+ * gives it one; held to `isSeoTitle` here as in the sync.
+ *
  * The other fields are declared looser than the sync's own contract
  * (non-empty, at most 1000 characters for `premium_callout`; known flag ids
  * for `experiments`, both validated in `@coder/docs-build`'s sync): validation
@@ -90,6 +95,7 @@ export const coderPageSchema = pageSchema.extend({
   toc_depth: z.number().int().min(2).max(6).optional(),
   state: z.array(z.enum(DOC_STATE_IDS)).optional(),
   nav_title: z.string().optional(),
+  seo_title: z.string().refine(isSeoTitle).optional(),
 });
 
 type RemarkPluginList = Parameters<Extract<DefaultMDXOptions["remarkPlugins"], Function>>[0];
@@ -218,7 +224,10 @@ export function createCoderMdxOptions({
     // blocks into `Tabs`/`Tab`, and `<details>`/`<summary>` into `Accordions`, all
     // before the default plugins (structure/TOC) and the rehype stage so downstream
     // sees the rewritten tree. Tabs runs before the accordion pass so a tabs block
-    // inside a `<details>` is converted first, then wrapped. `remarkSteps`
+    // inside a `<details>` is converted first, then wrapped. Cards runs before
+    // both, so their div tags are gone before tabs and accordions balance theirs;
+    // a cards block inside either container still converts, since both recurse
+    // into their children. `remarkSteps`
     // (fumadocs-core) groups consecutive `## Title [step]` headings into a numbered
     // structure; the `[step]` markers are baked into the synced source by
     // `normalizeStepHeadings`, so no custom step plugin runs here.
@@ -235,13 +244,15 @@ export function createCoderMdxOptions({
         // Before anything rewrites a heading, so each keeps its classic id.
         remarkClassicHeadingIds,
         [remarkGithubCallouts, { replaceSource }],
+        // Before cards, which turn their link nodes into JSX the twin cannot see.
+        ...twinPlugins,
+        remarkCoderCards,
         remarkCoderTabs,
         remarkDetailsAccordion,
         remarkSteps,
         // A runtime `Experimental` block is hidden unless its flag is on, so its
         // text must not be searchable by everyone.
         remarkExcludeExperimentalFromSearch,
-        ...twinPlugins,
         ...withSafeHeadingIds(v),
       ];
     },

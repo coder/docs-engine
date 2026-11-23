@@ -1,10 +1,11 @@
 // The code-server docs, synced as a second source into the latest version's
 // code-server/ subtree. Pure helpers, unit tested, used by sync-docs.mjs.
 
+import { CODE_SERVER_PRODUCT } from "@coder/docs-config";
 import { versionHref } from "@coder/docs-next/version-routing";
 import { githubBlobSourceLink, redactRepoUrl } from "./sync-helpers.mjs";
 
-export const CODE_SERVER_ROUTE = "code-server";
+export const CODE_SERVER_ROUTE = CODE_SERVER_PRODUCT.route;
 
 // The URLs the code-server docs link to themselves by, longest first.
 const SELF_URLS = [
@@ -13,6 +14,14 @@ const SELF_URLS = [
 ];
 
 const DEFAULT_REPO = "https://github.com/coder/code-server";
+
+// The <title>s coder.com served these pages under before the move, kept for search ranking.
+export const CODE_SERVER_SEO_TITLES = {
+  "": "code-server Docs: Run VS Code Anywhere | Coder",
+  install: "Install code-server: OS Instructions for VS Code | code-server Docs",
+  guide: "Securely Access & Expose code-server | code-server Docs",
+  FAQ: "FAQ: code-server config, install extensions & more | code-server Docs",
+};
 
 /**
  * The code-server source from DOCS_CODE_SERVER_ROOT (its docs/ tree on disk),
@@ -43,6 +52,7 @@ export function codeServerSyncOptions(version) {
     baseUrl: versionHref(version, [CODE_SERVER_ROUTE]),
     nestFromManifest: true,
     selfUrlPrefixes: SELF_URLS,
+    seoTitles: CODE_SERVER_SEO_TITLES,
   };
 }
 
