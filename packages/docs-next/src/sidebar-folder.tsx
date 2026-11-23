@@ -17,7 +17,7 @@ import { CollapsibleTrigger } from "fumadocs-ui/components/ui/collapsible";
 import { useTreePath } from "fumadocs-ui/contexts/tree";
 import { type ReactNode, useRef } from "react";
 
-// Adapted from fumadocs-ui 16.15.11 dist/layouts/docs/slots/sidebar.js (SidebarFolder*, SidebarItem).
+// Adapted from fumadocs-ui 16.19.0 dist/layouts/docs/slots/sidebar.js (SidebarFolder*, SidebarItem).
 const itemClass =
   "relative flex flex-row items-center gap-2 p-2 text-start text-fd-muted-foreground wrap-anywhere [&_svg]:size-4 [&_svg]:shrink-0";
 const pageLinkClass =
@@ -64,6 +64,7 @@ function SplitRow({ item }: { item: PageTree.Folder & { index: PageTree.Item } }
         external={item.index.external}
         prefetch={prefetch}
         data-active={active}
+        aria-current={active ? "page" : undefined}
         data-folder-link=""
         // The page may already be open, so navigating alone would not reopen a collapsed section.
         onClick={() => folder?.setOpen(true)}

@@ -7,6 +7,7 @@ import {
   DEFAULT_MOBILE_PAGES,
   DEFAULT_PAGES,
   MORE_MODES,
+  PRODUCT_PAGES,
   SEARCH_LABEL,
   SEARCH_PAGE,
   SEARCH_QUERY,
@@ -18,6 +19,7 @@ import {
   contrastOf,
   idOf,
   parseArgs,
+  productLabel,
   resolveStaticFile,
   splitBestPractice,
 } from "./a11y-axe-helpers.mjs";
@@ -189,4 +191,10 @@ test("the display settings scan gets its own label and More entries are checked 
     ["/"],
   );
   assert.deepEqual(stale, ["tracked-x axe more-dark /tabs color-contrast-enhanced"]);
+});
+
+test("the product switcher is scanned open on a Coder page and a code-server page, each in the default pages", () => {
+  assert.deepEqual(PRODUCT_PAGES, [SEARCH_PAGE, "/code-server"]);
+  for (const page of PRODUCT_PAGES) assert.ok(DEFAULT_PAGES.includes(page), page);
+  assert.equal(productLabel("/code-server"), "/code-server#product-switcher");
 });

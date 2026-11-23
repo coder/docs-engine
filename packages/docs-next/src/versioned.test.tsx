@@ -186,3 +186,27 @@ test("a versioned page's footer names and describes its neighbours from its own 
   assert.equal(previous?.textContent?.includes("Manage your license."), true);
   assert.equal(next?.textContent?.includes("Manage users."), true);
 });
+
+test("a page's seo_title is its whole document and card title, while its H1 keeps the page title", async () => {
+  const seoTitle = "Install code-server: OS Instructions for VS Code | code-server Docs";
+  const own = docsSource([
+    pageFile("index.md", { title: "Home" }),
+    pageFile("code-server/install.md", { title: "Install", seo_title: seoTitle }),
+  ]);
+  const route = createVersionedDocs({
+    versions: [{ id: "2.20", label: "2.20", ref: "v2.20.1", latest: true }],
+    source: () => own,
+    openGraph: { imageEndpoint: "https://example.test/og" },
+  });
+  const params = { params: Promise.resolve({ slug: ["code-server", "install"] }) };
+  const metadata = await route.generateMetadata(params);
+  assert.deepEqual(metadata.title, { absolute: seoTitle });
+  assert.equal(metadata.openGraph?.title, seoTitle);
+  assert.equal((metadata.twitter as { title?: string } | undefined)?.title, seoTitle);
+  const root = renderInShell(await route.Page(params), own);
+  assert.equal(root.querySelector("h1")?.textContent, "Install");
+
+  const home = await route.generateMetadata({ params: Promise.resolve({ slug: [] }) });
+  assert.equal(home.title, "Home");
+  assert.equal(home.openGraph?.title, "Home");
+});

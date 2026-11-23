@@ -14,7 +14,7 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { relocateMarkdownTwins } from "./archive-layout-helpers.mjs";
+import { finishExport } from "./archive-layout-helpers.mjs";
 import {
   documentOf,
   flightText,
@@ -102,10 +102,10 @@ test(
     await rm(outDir, { recursive: true, force: true });
     run(path.join(appDir, "node_modules", ".bin", "next"), ["build"], vercelBuildEnv);
     // The monolithic build is this comparison and nothing else — the app's
-    // own `build` is the stitch — so it gets the twin relocation here, the
-    // step every shipped build mode ends with. Without it the two exports
-    // would differ by the whole plain-text channel.
-    await relocateMarkdownTwins(outDir);
+    // own `build` is the stitch — so it gets `finishExport` here, the step
+    // every shipped build mode ends with. Without it the two exports would
+    // differ by the whole plain-text channel and the absent products' llms files.
+    await finishExport(outDir);
     const monolithic = comparable(await listFiles(outDir));
 
     run(

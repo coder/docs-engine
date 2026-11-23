@@ -95,8 +95,10 @@ html > body[data-scroll-locked] {
   margin-bottom: 0.5rem;
   border-radius: 0.25rem;
   padding: 0.1rem 0.5rem;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   background: var(--color-fd-accent);
   color: var(--color-fd-accent-foreground);
@@ -251,6 +253,11 @@ a.docs-state-pill:focus-visible {
   margin-inline-start: 0.125rem;
 }
 
+/* The desktop sidebar has room to keep the circles from touching; the phone drawer shares its row with more buttons. */
+#nd-sidebar * + a:has(> .docs-social-icon) {
+  margin-inline-start: 0.3125rem;
+}
+
 :is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .docs-social-icon):hover {
   background-color: var(--color-fd-foreground);
   color: var(--color-fd-background);
@@ -280,6 +287,11 @@ a.docs-state-pill:focus-visible {
   color: var(--color-fd-foreground);
   font-size: 0.875rem;
   font-weight: 500;
+}
+
+/* fumadocs-ui 16.19.0's own skip link stays invisible when focused; ours replaces it. */
+a.sr-only[href="#nd-page"] {
+  display: none;
 }
 
 .docs-skip-link:not(:focus) {

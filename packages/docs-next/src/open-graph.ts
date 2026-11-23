@@ -143,6 +143,8 @@ export interface OpenGraphPage {
    * image generator requires, so an untitled page gets no card.
    */
   title?: string;
+  /** The page's `seo_title`, which replaces `title` in `og:title` and `twitter:title` only. */
+  seoTitle?: string;
   description?: string;
   /** The page's section path; refer to `sectionBadge`. */
   badge?: string;
@@ -169,6 +171,7 @@ export function openGraphMetadata(
 ): Pick<Metadata, "openGraph" | "twitter"> {
   if (!options || !page.title) return {};
   const title = page.title;
+  const cardTitle = page.seoTitle ?? title;
   const image = openGraphImageUrl(options.imageEndpoint, {
     title,
     description: page.description,
@@ -178,7 +181,7 @@ export function openGraphMetadata(
   return {
     openGraph: {
       type: "article",
-      title,
+      title: cardTitle,
       description: page.description,
       siteName: OPEN_GRAPH_SITE_NAME,
       url: pageUrl(options.siteUrl, page.segments),
@@ -194,7 +197,7 @@ export function openGraphMetadata(
     twitter: {
       card: "summary_large_image",
       site: OPEN_GRAPH_TWITTER_SITE,
-      title,
+      title: cardTitle,
       description: page.description,
       images: [{ url: image, alt: title }],
     },

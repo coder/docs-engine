@@ -66,11 +66,14 @@ const rules: DocsRedirect[] = [
     destination: "/docs/user-guides/workspace-access#other-web-ides",
     permanent: true,
   },
+  { source: "/docs/old-home", destination: "/docs", permanent: true },
+  { source: "/docs/chain-a", destination: "/docs/templates", permanent: true },
 ];
 
 // Each version has the moved page; the tag still has the old one too.
 const pages: Record<string, string> = {
   [`${prefix("2.37")}/beta-docs/admin/templates/index.html`]: "2.37 templates",
+  [`${prefix("2.37")}/beta-docs/user-guides/workspace-access/index.html`]: "2.37 access",
   [`${prefix("2.37")}/beta-docs/_not-found/index.html`]: "2.37 not found",
   [`${prefix("2.38")}/beta-docs/@2.38/admin/templates/index.html`]: "2.38 templates",
   [`${prefix("2.38")}/beta-docs/@2.38/admin/networking/port-forwarding/index.html`]: "2.38 pf",
@@ -80,6 +83,13 @@ const pages: Record<string, string> = {
   [`${prefix("main")}/beta-docs/@main/admin/templates/index.html`]: "main templates",
   [`${prefix("2.38")}/beta-docs/@2.38/user-guides/workspace-access/index.html`]: "2.38 access",
   [`${prefix("2.38")}/beta-docs/@2.38/install/server/cloud/aws-marketplace/index.html`]: "2.38 aws",
+  [`${prefix("2.37")}/beta-docs/index.md`]: "2.37 home twin",
+  [`${prefix("2.37")}/beta-docs/admin/templates.md`]: "2.37 templates twin",
+  [`${prefix("2.37")}/beta-docs/user-guides/workspace-access.md`]: "2.37 access twin",
+  [`${prefix("2.38")}/beta-docs/@2.38/admin/templates.md`]: "2.38 templates twin",
+  [`${prefix("2.38")}/beta-docs/@2.38/admin/networking/port-forwarding.md`]: "2.38 pf twin",
+  [`${prefix("2.38.1")}/beta-docs/@2.38.1/templates.md`]: "2.38.1 old templates twin",
+  [`${prefix("main")}/beta-docs/@main/admin/templates.md`]: "main templates twin",
 };
 
 type Getter = (pathname: string) => Promise<unknown>;
@@ -170,6 +180,48 @@ test("only unversioned on-site rules apply under a prefix, and unprefixed paths 
   }
 });
 
+test("a moved page's Markdown twin redirects to the new page's twin, in the same version", async () => {
+  const cases: Array<[string, string]> = [
+    ["/templates.md", "/beta-docs/admin/templates.md"],
+    ["/templates.md?x=1", "/beta-docs/admin/templates.md?x=1"],
+    ["/v2.38/templates.md", "/beta-docs/v2.38/admin/templates.md"],
+    ["/@2.38/templates.md", "/beta-docs/v2.38/admin/templates.md"],
+    ["/@main/templates.md", "/beta-docs/@main/admin/templates.md"],
+    [
+      "/v2.38/networking/port-forwarding.md",
+      "/beta-docs/v2.38/admin/networking/port-forwarding.md",
+    ],
+    ["/ides/web-ides.md", "/beta-docs/user-guides/workspace-access.md"],
+    ["/old-home.md", "/beta-docs/index.md"],
+    ["/chain-a.md", "/beta-docs/admin/templates.md"],
+  ];
+  for (const [path, location] of cases) {
+    const { response } = await fetchPath(path);
+    assert.equal(response.status, 308, path);
+    assert.equal(response.headers.get("location"), location, path);
+    const followed = await fetchPath(location.slice("/beta-docs".length));
+    assert.equal(followed.response.status, 200, location);
+  }
+});
+
+test("a twin is served where the version still has it, and never redirected to a twin that is not there", async () => {
+  const kept = await fetchPath("/@v2.38.1/templates.md");
+  assert.equal(kept.response.status, 200);
+  assert.equal(kept.body, "2.38.1 old templates twin");
+  for (const path of [
+    "/retired.md",
+    "/contributing.md",
+    "/v2.38/@main/old-cli.md",
+    "/@main/networking/port-forwarding.md",
+    "/v2.38/networking//evil.example.md",
+    "/.md",
+  ]) {
+    const { response } = await fetchPath(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.has("location"), false, path);
+  }
+});
+
 test("crafted paths under a prefix never redirect", async () => {
   for (const path of [
     "/v2.38/networking//evil.example",
@@ -241,7 +293,7 @@ test("a store failure while probing for the new page is a miss, not an outage", 
 test("a rule's own status is kept under a prefix, as Next keeps it unprefixed", async () => {
   const cases: Array<[string, number, string]> = [
     ["/v2.38/install/cloud/ec2", 307, "/beta-docs/v2.38/install/server/cloud/aws-marketplace"],
-    ["/v2.38/templates", 308, "/beta-docs/v2.38/admin/templates"],
+    ["/v2.38/ides", 308, "/beta-docs/v2.38/user-guides/workspace-access"],
   ];
   for (const [path, status, location] of cases) {
     const { response } = await fetchPath(path, { redirects: realRules });
@@ -251,11 +303,11 @@ test("a rule's own status is kept under a prefix, as Next keeps it unprefixed", 
 });
 
 test("chained rules are followed to the final page, which is the only one probed", async () => {
-  const { response, calls } = await fetchPath("/v2.37/v2/templates", { redirects: realRules });
+  const { response, calls } = await fetchPath("/v2.37/v2/ides", { redirects: realRules });
   assert.equal(response.status, 308);
-  assert.equal(response.headers.get("location"), "/beta-docs/v2.37/admin/templates");
+  assert.equal(response.headers.get("location"), "/beta-docs/v2.37/user-guides/workspace-access");
   assert.deepEqual(
-    calls.filter((key) => key.includes("/beta-docs/templates")),
+    calls.filter((key) => key.includes("/beta-docs/ides")),
     [],
   );
 });
@@ -415,7 +467,8 @@ test("a static rule still redirects a path no archive object can have, probing o
   const { response } = await fetchPath("/v2.38/install.sh", { get, redirects: realRules });
   assert.equal(response.status, 308);
   assert.equal(response.headers.get("location"), "/beta-docs/v2.38/install");
-  assert.deepEqual(calls, [install]);
+  // The probe asks for the version's index first, which these fixtures do not have.
+  assert.deepEqual(calls, [`${prefix("2.38")}/_objects.json`, install]);
 });
 
 test("a static rule that carries an impossible path along never reaches the store", async () => {

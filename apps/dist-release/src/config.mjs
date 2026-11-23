@@ -13,16 +13,16 @@ export const PUBLISHED_PACKAGES = [
   "docs-ui",
 ];
 
-// Legal's proprietary license, byte for byte the LICENSE in coder/docs-engine-dist; npm's form for a non-SPDX license.
+// The repository's own license agreement; npm's form for a non-SPDX license.
 export const LICENSE = {
   spdx: "SEE LICENSE IN LICENSE",
-  text: readFileSync(new URL("../dist-repo/LICENSE", import.meta.url), "utf8"),
+  text: readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8"),
 };
 
 // What each tarball may hold besides package.json, README.md and LICENSE, whatever its `files` says.
 export const PACKAGE_ALLOW = {
   default: ["dist/"],
-  "docs-theme": ["src/index.css", "src/brand.css", "assets/"],
+  "docs-theme": ["src/index.css", "src/brand.css", "src/coder-com-fonts.css", "assets/"],
 };
 
 export const KIT_NAME = "coder-docs-builder";

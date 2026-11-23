@@ -1,6 +1,6 @@
 "use client";
 import type { SearchClient } from "fumadocs-core/search/client";
-import { useDocsSearch } from "fumadocs-core/search/client";
+import { experimental_useSearch } from "fumadocs-core/search/client";
 import { staticClient } from "fumadocs-core/search/client/orama-static";
 import {
   SearchDialog,
@@ -13,8 +13,8 @@ import {
   SearchDialogOverlay,
 } from "fumadocs-ui/components/dialog/search";
 import type { SharedProps } from "fumadocs-ui/contexts/search";
-import { type ComponentProps, useEffect, useMemo, useState } from "react";
-import { SearchResultItem } from "./search-markdown.js";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ProductLabelsContext, SearchResultItem, renderSearchTable } from "./search-markdown.js";
 import {
   type SemanticIndex,
   type SemanticIndexMeta,
@@ -83,15 +83,16 @@ export function hybridSearchClient(
   };
 }
 
-function renderResult(props: ComponentProps<typeof SearchResultItem>) {
+function renderResult(props: Parameters<typeof SearchResultItem>[0] & { onClick: () => void }) {
   return <SearchResultItem {...props} />;
 }
 
 /** fumadocs' default search dialog (minus tags and links) over `hybridSearchClient`. */
 export default function HybridSearchDialog({
   api = "/api/search",
+  productLabels = false,
   ...props
-}: SharedProps & { api?: string }) {
+}: SharedProps & { api?: string; productLabels?: boolean }) {
   const client = useMemo(() => hybridSearchClient(api), [api]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -103,10 +104,11 @@ export default function HybridSearchDialog({
     };
   }, [api, props.open]);
   // Re-run the current query once the semantic index arrives.
-  const deps = useMemo(() => [client, loaded], [client, loaded]);
-  const { search, setSearch, query } = useDocsSearch({ client }, deps);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- `loaded` re-runs the current query once the semantic index arrives.
+  const run = useCallback((query: string) => client.search(query), [client, loaded]);
+  const search = experimental_useSearch(run);
   return (
-    <SearchDialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
+    <SearchDialog {...search} {...props}>
       <SearchDialogOverlay />
       <SearchDialogContent>
         <SearchDialogHeader>
@@ -114,7 +116,9 @@ export default function HybridSearchDialog({
           <SearchDialogInput />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <SearchDialogList items={query.data !== "empty" ? query.data : null} Item={renderResult} />
+        <ProductLabelsContext value={productLabels}>
+          <SearchDialogList Item={renderResult} Table={renderSearchTable} />
+        </ProductLabelsContext>
       </SearchDialogContent>
     </SearchDialog>
   );

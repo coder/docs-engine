@@ -16,8 +16,6 @@
  * README for what the snapshot deliberately does NOT do: it is taken before
  * the rehype stage, so `rehypeSanitizeCoderDocs` has not run over it.
  */
-import { defaultHandlers } from "mdast-util-to-markdown";
-
 /** A URL that names something outside this site, left exactly as authored. */
 function isExternal(url: string): boolean {
   // A scheme (`https:`, `mailto:`, and anything else), a protocol-relative
@@ -57,39 +55,10 @@ export function twinHref(basePath: string, url: string): string {
 }
 
 /**
- * The `includeProcessedMarkdown` value a docs collection passes, carrying
- * `basePath` into every URL the snapshot holds.
- *
- * The handlers rewrite a COPY of each node rather than the node itself: this
- * runs inside the remark phase on the same tree that then compiles to the
- * page component, so mutating a node here would move the rendered page's
- * links too — and those already get `basePath` from Next.
+ * The `includeProcessedMarkdown` value a docs collection passes. The base path
+ * reaches the snapshot through `createCoderMdxOptions({ basePath })`.
  */
-export function processedMarkdownOptions(options: { basePath?: string } = {}) {
-  const basePath = options.basePath ?? "";
+export function processedMarkdownOptions() {
   // Fumadocs' `[#id]` heading syntax is noise to the plain-Markdown readers a twin serves.
-  if (basePath === "") return { headingIds: false };
-  const href = (url: string) => twinHref(basePath, url);
-  return {
-    headingIds: false,
-    handlers: {
-      link: (node: { url: string }, ...rest: unknown[]) =>
-        (defaultHandlers.link as (...args: unknown[]) => string)(
-          { ...node, url: href(node.url) },
-          ...rest,
-        ),
-      image: (node: { url: string }, ...rest: unknown[]) =>
-        (defaultHandlers.image as (...args: unknown[]) => string)(
-          { ...node, url: href(node.url) },
-          ...rest,
-        ),
-      // Reference-style links (`[text][id]` with `[id]: /admin` below) carry
-      // their URL on the definition, not on the link.
-      definition: (node: { url: string }, ...rest: unknown[]) =>
-        (defaultHandlers.definition as (...args: unknown[]) => string)(
-          { ...node, url: href(node.url) },
-          ...rest,
-        ),
-    },
-  };
+  return { headingIds: false };
 }

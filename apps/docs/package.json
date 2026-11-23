@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The public docs site preview: a multi-version Next.js static export consuming the @coder/* engine packages (versioned routing + switcher).",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "sync": "node --import tsx scripts/sync-docs.mjs",
@@ -36,6 +36,7 @@
     "publish:mirror": "node --import tsx scripts/publish/mirror.mjs",
     "publish:cleanup": "node --import tsx scripts/publish/cleanup.mjs",
     "publish:reconcile": "node --import tsx scripts/publish/reconcile.mjs",
+    "publish:code-server-drift": "node --import tsx scripts/publish/code-server-drift.mjs",
     "publish:smoke": "node --import tsx scripts/publish/smoke.mjs",
     "publish:rollback": "node --import tsx scripts/publish/rollback.mjs",
     "publish:release-schedule": "node --import tsx scripts/publish/release-schedule.mjs",
@@ -64,7 +65,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",
     "@types/mdx": "2.0.14",
-    "@types/node": "^22",
+    "@types/node": "^24",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vercel/routing-utils": "6.6.0",

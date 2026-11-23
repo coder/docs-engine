@@ -1,13 +1,17 @@
-import { type VersionRedirect, parseVersionRedirectsArtifact } from "@coder/docs-manifest";
-import { type ArchiveDeps, readVersionRedirectsText } from "./archive";
+import {
+  MAX_VERSION_REDIRECTS_BYTES,
+  VERSION_REDIRECTS_KEY,
+  type VersionRedirect,
+  parseVersionRedirectsArtifact,
+} from "@coder/docs-manifest";
+import { type ArchiveDeps, readArchiveText } from "./archive";
+import { createPrefixCache } from "./prefix-cache";
 
 /** How long "this prefix has no rules object" is believed; a republish adds one under the same key. */
 export const ABSENT_TTL_MS = 60_000;
 
 /** How long a present rules object is kept; a forced republish rewrites it under the same key. */
 export const PRESENT_TTL_MS = 10 * 60_000;
-
-type Loaded = { rules: VersionRedirect[] | null; expires: number };
 
 /**
  * Loads a version's own redirects, once per archive prefix. A present object
@@ -20,48 +24,32 @@ export function createVersionRules(deps: {
   archive: () => ArchiveDeps;
   now?: () => number;
 }): (deployment: string) => Promise<VersionRedirect[] | null> {
-  const now = deps.now ?? Date.now;
-  const loaded = new Map<string, Promise<Loaded>>();
-
-  async function load(deployment: string): Promise<Loaded> {
-    // Not the request's own signal: the read is shared by every request that waits on it.
-    const read = await readVersionRedirectsText(
-      deployment,
-      new Request(new URL("/", deployment)),
-      deps.archive(),
-    );
-    if (read.kind === "absent") return { rules: null, expires: now() + ABSENT_TTL_MS };
-    if (read.kind === "too-large") {
-      console.error(
-        `docs-router: version redirects object is over the size cap at ${new URL(deployment).pathname} (reported size ${read.reportedSize})`,
+  return createPrefixCache<VersionRedirect[] | null>({
+    now: deps.now,
+    load: async (deployment) => {
+      // Not the request's own signal: the read is shared by every request that waits on it.
+      const read = await readArchiveText(
+        deployment,
+        VERSION_REDIRECTS_KEY,
+        MAX_VERSION_REDIRECTS_BYTES,
+        new Request(new URL("/", deployment)),
+        deps.archive(),
       );
-      return { rules: null, expires: now() + PRESENT_TTL_MS };
-    }
-    try {
-      return { rules: parseVersionRedirectsArtifact(read.text), expires: now() + PRESENT_TTL_MS };
-    } catch (error) {
-      console.error("docs-router: version redirects object is invalid", error);
-      return { rules: null, expires: now() + ABSENT_TTL_MS };
-    }
-  }
-
-  return async (deployment) => {
-    const key = new URL(deployment).pathname;
-    const cached = loaded.get(key);
-    if (cached) {
-      const settled = await cached;
-      if (settled.expires > now()) return settled.rules;
-      if (loaded.get(key) === cached) loaded.delete(key);
-    }
-    let entry = loaded.get(key);
-    if (!entry) {
-      const started = load(deployment);
-      entry = started;
-      loaded.set(key, started);
-      started.catch(() => {
-        if (loaded.get(key) === started) loaded.delete(key);
-      });
-    }
-    return (await entry).rules;
-  };
+      if (read.kind === "absent" || read.kind === "not-modified") {
+        return { value: null, ttlMs: ABSENT_TTL_MS };
+      }
+      if (read.kind === "too-large") {
+        console.error(
+          `docs-router: version redirects object is over the size cap at ${new URL(deployment).pathname} (reported size ${read.reportedSize})`,
+        );
+        return { value: null, ttlMs: PRESENT_TTL_MS };
+      }
+      try {
+        return { value: parseVersionRedirectsArtifact(read.text), ttlMs: PRESENT_TTL_MS };
+      } catch (error) {
+        console.error("docs-router: version redirects object is invalid", error);
+        return { value: null, ttlMs: ABSENT_TTL_MS };
+      }
+    },
+  });
 }

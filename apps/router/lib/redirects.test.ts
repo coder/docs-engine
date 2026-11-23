@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { versionSegment } from "@coder/docs-manifest/version-segment";
 import { tryToParsePath } from "next/dist/lib/try-to-parse-path";
 import rules from "../redirects.json" with { type: "json" };
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
@@ -57,6 +58,10 @@ test("a live page and the router's own routes are never redirected", () => {
     "/beta-docs/versions.json",
     "/beta-docs/@2.36/admin/auth",
     "/beta-docs/ai-coder/ai-gateway/clients/xum",
+    "/beta-docs/templates",
+    "/beta-docs/templates/open-in-coder",
+    "/beta-docs/templates/troubleshooting",
+    "/beta-docs/workspaces",
   ]) {
     assert.equal(redirectOnce(underBetaDocs, path), null, path);
   }
@@ -68,6 +73,68 @@ test("the contributing pages redirect on the mainline and main, but not on a rel
     "https://github.com/coder/coder/blob/main/contributing/frontend.md",
   );
   assert.equal(redirectOnce(underBetaDocs, "/beta-docs/@2.36/about/contributing/frontend"), null);
+});
+
+const CODE_SERVER_PAGES = [
+  "android",
+  "CODE_OF_CONDUCT",
+  "coder",
+  "collaboration",
+  "CONTRIBUTING",
+  "FAQ",
+  "guide",
+  "helm",
+  "install",
+  "ios",
+  "iPad",
+  "ipad",
+  "link",
+  "MAINTAINING",
+  "npm",
+  "requirements",
+  "SECURITY",
+  "termux",
+  "triage",
+  "upgrade",
+];
+
+test("code-server's own pages are never redirected", () => {
+  for (const path of [
+    "/beta-docs/code-server",
+    "/beta-docs/code-server.md",
+    ...CODE_SERVER_PAGES.flatMap((page) => [
+      `/beta-docs/code-server/${page}`,
+      `/beta-docs/code-server/${page}.md`,
+    ]),
+  ]) {
+    assert.equal(redirectOnce(underBetaDocs, path), null, path);
+    assert.equal(redirectOnce(underBetaDocs, `${path}/`), null, `${path}/`);
+  }
+});
+
+test("old code-server URLs answer with each rule's own status", () => {
+  const match = redirectMatcher(underBetaDocs);
+  for (const [path, location, status] of [
+    ["/beta-docs/code-server/latest", "/beta-docs/code-server", 308],
+    ["/beta-docs/code-server/main/FAQ", "/beta-docs/code-server/FAQ", 308],
+    ["/beta-docs/code-server/v3/FAQ", "/beta-docs/code-server/FAQ", 307],
+    ["/beta-docs/code-server/v4.106.3/FAQ", "/beta-docs/code-server/FAQ", 307],
+    ["/beta-docs/code-server/@v4.106.3/FAQ", "/beta-docs/code-server/FAQ", 307],
+    ["/beta-docs/v2.39/code-server/FAQ", "/beta-docs/code-server/FAQ", 307],
+  ] as const) {
+    assert.deepEqual(match(path), { location, status }, path);
+  }
+});
+
+test("a code-server URL under any docs version segment goes to the unversioned page", () => {
+  for (const id of ["2.39", "2.39.1", "main"]) {
+    const path = `/beta-docs/${versionSegment(id)}/code-server/FAQ`;
+    assert.equal(redirectOnce(underBetaDocs, path), "/beta-docs/code-server/FAQ", path);
+  }
+  for (const segment of ["v3", "latest", "@v2.39", "@release", "2.39"]) {
+    const path = `/beta-docs/${segment}/code-server/FAQ`;
+    assert.equal(redirectOnce(underBetaDocs, path), null, path);
+  }
 });
 
 test("every rule is rooted at /docs, and on-site destinations stay on the docs", () => {
@@ -154,6 +221,12 @@ test("crafted paths cannot turn a redirect into a redirect off the docs", () => 
     "/ai-coder/ai-bridge/user@evil.example",
     "/about/contributing/SECURITY@evil.example",
     "/@v2.34.1/evil/ai-coder/ai-bridge",
+    "/code-server/latest//evil.example",
+    "/code-server/v3//evil.example",
+    "/code-server/v4.106.3//evil.example",
+    "/code-server/@main//evil.example",
+    "/code-server/@user@evil.example",
+    "/v2.39/code-server//evil.example",
   ];
   for (const [compiled, basePath] of [
     [atRoot, ""],

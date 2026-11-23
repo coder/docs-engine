@@ -11,12 +11,9 @@ import {
   releaseTarballNames,
 } from "./config.mjs";
 
-test("a release ships the dist repository's license, pointed to from each manifest", () => {
+test("a release ships the repository's license, pointed to from each manifest", () => {
   assert.equal(LICENSE.spdx, "SEE LICENSE IN LICENSE");
-  assert.equal(
-    LICENSE.text,
-    readFileSync(new URL("../dist-repo/LICENSE", import.meta.url), "utf8"),
-  );
+  assert.equal(LICENSE.text, readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8"));
   assert.match(LICENSE.text, /^License Agreement\n/);
   assert.doesNotMatch(LICENSE.text, /USAGE DATA/);
 });

@@ -1,31 +1,18 @@
 # Code owners for coder/docs-engine.
-#
-# Individuals are listed by GitHub handle (@nickvigilante = Nick Vigilante) 
-# because no team handle exists for this repository yet.
-# Replace these individual owners with a team handle (e.g. @coder/docs-engine)
-# once one is created, so review load does not sit on two people.
 
-# Default owners for everything in the repo, unless a later, more specific
-# rule below overrides it.
-* @nickvigilante
+* @coder/docs
 
-# The sanitizer boundary: the plugins and config that keep untrusted
-# corpus-authored Markdown/HTML from producing script execution or DOM
-# clobbering in the prerendered static export, and the sync step that gates
-# which file extensions ever reach that pipeline.
-#
-# These rules name the same two owners as the `*` default above, so today
-# they are documentary, not an added requirement — they exist to name the
-# boundary and to make code-owner review meaningful here the moment it's
-# turned on (the `main` ruleset's "require code owner review" setting). Once a security-focused team
-# handle exists, add it here as an additional owner alongside (or instead
-# of) the individuals, so these specific paths get a narrower, genuinely
-# stricter reviewer set than the rest of the repo.
-packages/docs-transforms/src/mdx-config.ts @nickvigilante
-packages/docs-transforms/src/mdx-plugins/rehype-sanitize-coder-docs.ts @nickvigilante
-packages/docs-transforms/src/mdx-plugins/html-delimiters.ts @nickvigilante
-packages/docs-build/src/sync.ts @nickvigilante
+# The sanitizer boundary: what keeps corpus-authored Markdown from running script in the static export.
+packages/docs-transforms/src/mdx-config.ts @coder/docs
+packages/docs-transforms/src/mdx-plugins/rehype-sanitize-coder-docs.ts @coder/docs
+packages/docs-transforms/src/mdx-plugins/html-delimiters.ts @coder/docs
+packages/docs-build/src/sync.ts @coder/docs
 
-# CI/CD and security workflows. Same "documentary until a team handle
-# exists" caveat as above.
-.github/workflows/ @nickvigilante
+# The deploy boundary: which branches build on Vercel, and which jobs may hold a secret.
+.github/workflows/ @coder/docs
+apps/docs/vercel.json @coder/docs
+apps/offlinedocs/vercel.json @coder/docs
+apps/router/vercel.json @coder/docs
+apps/docs/scripts/workflow-secrets.mjs @coder/docs
+apps/docs/scripts/workflow-secrets.test.mjs @coder/docs
+.github/CODEOWNERS @coder/docs

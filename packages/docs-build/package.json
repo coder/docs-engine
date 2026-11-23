@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The docs sync: materializes a provider DocSource onto disk as a Fumadocs content tree (Markdown + meta.json + images) for the Coder docs engine.",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@mdx-js/mdx": "3.1.1",
-    "@types/node": "^22",
+    "@types/node": "^24",
     "fumadocs-core": "catalog:",
     "fumadocs-mdx": "catalog:",
     "tsx": "^4",

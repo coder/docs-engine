@@ -23,6 +23,19 @@ function sanitizeHtml(html: string): string {
   return toHtml(tree);
 }
 
+function sanitizeTree(tree: HastNode): HastNode {
+  rehypeSanitizeCoderDocs()(tree);
+  return tree;
+}
+
+function findElements(node: HastNode, tagName: string): HastNode[] {
+  const own = node.type === "element" && node.tagName === tagName ? [node] : [];
+  return [...own, ...(node.children ?? []).flatMap((child) => findElements(child, tagName))];
+}
+
+const textOf = (node: HastNode): string =>
+  typeof node.value === "string" ? node.value : (node.children ?? []).map(textOf).join("");
+
 // Runs the full trusted-id chain the pipeline wires in `mdx-config.ts`:
 // protect (pre-raw) -> rehype-raw -> sanitize -> restore. `preRawTree` is the
 // hast produced by the remark-rehype bridge, i.e. what a real compile hands
@@ -130,6 +143,67 @@ test("preserves <table> structure the corpus relies on", () => {
   assert.match(out, /<table>/);
   assert.match(out, /<th>H<\/th>/);
   assert.match(out, /<td>C<\/td>/);
+});
+
+test("keeps a table's <caption> as its first child instead of unwrapping its text", () => {
+  const tree = raw({
+    type: "root",
+    children: [
+      {
+        type: "raw",
+        value: [
+          '<table class="tg">',
+          "<caption>",
+          "Which requests between forwarded apps the dashboard allows by default.",
+          "</caption>",
+          "<thead>",
+          '  <tr><th class="tg-0pky" scope="col">App A</th></tr>',
+          "</thead>",
+          "<tbody>",
+          '  <tr><td class="tg-0pky">yes</td></tr>',
+          "</tbody>",
+          "</table>",
+        ].join("\n"),
+      },
+    ],
+  }) as unknown as HastNode;
+  const [table] = findElements(sanitizeTree(tree), "table");
+  assert.ok(table);
+  const children = table.children ?? [];
+  assert.ok(
+    children.every((child) => child.type !== "text" || !/\S/.test(textOf(child))),
+    "no caption text is left as a bare table child",
+  );
+  const elements = children.filter((child) => child.type === "element");
+  assert.deepEqual(
+    elements.map((child) => child.tagName),
+    ["caption", "thead", "tbody"],
+  );
+  assert.match(textOf(elements[0] as HastNode), /allows by default/);
+});
+
+test("unwraps a <caption> that has no table ancestor", () => {
+  // parse5 already drops a raw `<caption>` outside a table, so build the tree directly.
+  const tree = sanitizeTree({
+    type: "root",
+    children: [
+      {
+        type: "element",
+        tagName: "div",
+        properties: {},
+        children: [
+          {
+            type: "element",
+            tagName: "caption",
+            properties: {},
+            children: [{ type: "text", value: "stray" }],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(findElements(tree, "caption").length, 0);
+  assert.equal(textOf(tree), "stray");
 });
 
 test("preserves data-fd-step on headings so the numbered-steps TOC keeps its numbers", () => {
@@ -243,6 +317,8 @@ test("restore throws instead of silently discarding stashes when no token was re
 test("does not mutate the shared defaultSchema", () => {
   assert.ok(coderSanitizeSchema.tagNames?.includes("video"), "schema adds video");
   assert.ok(!defaultSchema.tagNames?.includes("video"), "default is left without video");
+  assert.deepEqual(coderSanitizeSchema.ancestors?.caption, ["table"], "schema scopes caption");
+  assert.ok(!defaultSchema.ancestors?.caption, "default is left without caption");
 });
 
 // --- MDX passthrough ------------------------------------------------------

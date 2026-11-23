@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Version manifest for the per-version docs platform: Global Config item schemas, the /versions.json document, request routing, and the write client.",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "exports": {
     ".": {
@@ -45,7 +45,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^22",
+    "@types/node": "^24",
     "tsx": "^4",
     "typescript": "catalog:"
   }

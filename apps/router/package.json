@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The docs router: serves each version from the Blob archive the manifest names, and /versions.json.",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
     "node": "24.x"
@@ -28,7 +28,7 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^22",
+    "@types/node": "^24",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "jsdom": "25.0.1",

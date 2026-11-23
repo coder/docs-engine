@@ -436,6 +436,38 @@ test("e2e: a table row inside a Premium inside a table survives intact", async (
   assert.equal(td?.props.children, "premium row");
 });
 
+test("e2e: a raw HTML table keeps its <caption> as the table's first child", async () => {
+  const tree = await renderMd(
+    [
+      '<table class="tg">',
+      "<caption>",
+      "Which requests between forwarded apps the dashboard allows by default.",
+      "</caption>",
+      "<thead>",
+      '  <tr><th class="tg-0pky" scope="col">App A</th></tr>',
+      "</thead>",
+      "<tbody>",
+      '  <tr><td class="tg-0pky">yes</td></tr>',
+      "</tbody>",
+      "</table>",
+      "",
+    ].join("\n"),
+  );
+  const [table] = findAll(tree, "table");
+  assert.ok(table);
+  const children = [table.props.children].flat();
+  const elements = children.filter(isRendered);
+  assert.deepEqual(
+    elements.map((child) => child.type),
+    ["caption", "thead", "tbody"],
+  );
+  assert.match(collectText(elements[0]), /allows by default/);
+  assert.ok(
+    children.every((child) => typeof child !== "string" || !/\S/.test(child)),
+    "no caption text is left as a bare table child",
+  );
+});
+
 test("e2e: fenced code keeps Shiki classes and inline token styles", async () => {
   // The config places the sanitizer before the default plugins precisely so
   // Shiki's inline styles are added after `style` stripping; a reorder would
@@ -789,6 +821,16 @@ test("e2e: an accordion title with character references renders the literal text
   const accordions = findAll(tree, "Accordion");
   assert.equal(accordions.length, 1);
   assert.equal(accordions[0]?.props.title, "Use <code> blocks");
+});
+
+test("e2e: a callout's search record omits the alert marker", async () => {
+  const file = await compileMdFile("> [!WARNING]\n> careful here\n\n> [!NOTE]\n> second\n> line\n");
+  const records = (file.data as { structuredData: { contents: { content: string }[] } })
+    .structuredData.contents;
+  assert.deepEqual(
+    records.map((record) => record.content),
+    ["careful here", "second\nline"],
+  );
 });
 
 test("e2e: premium content renders in the page body and is searchable, but its callout is not", async () => {
@@ -1248,4 +1290,67 @@ test("e2e: a tab whose label slugs to a Next.js bootstrap global gets a prefixed
   );
   const ids = findAll(tree, "Tab").map((tab) => tab.props.id);
   assert.deepEqual(ids, ["user-content-__next_f", "other"]);
+});
+
+function searchRecords(file: Awaited<ReturnType<typeof compileMdFile>>): string {
+  return JSON.stringify((file.data as { structuredData: unknown }).structuredData);
+}
+
+const IN_BLOCKQUOTE = (gate: string, body: string) =>
+  `> Quote intro.\n>\n> <div ${gate}>\n>\n> ${body}\n>\n> </div>\n\nPublic.\n`;
+
+test("e2e: an Experimental block inside a blockquote stays out of the blockquote's search record", async () => {
+  const frontmatter = { experiments: { f: "F" } };
+  for (const md of [
+    IN_BLOCKQUOTE('data-feature="f"', "SECRET_BQ."),
+    `- item\n\n  ${IN_BLOCKQUOTE('data-feature="f"', "SECRET_BQ.").split("\n").join("\n  ")}`,
+  ]) {
+    const records = searchRecords(await compileMdFile(md, { frontmatter }));
+    assert.doesNotMatch(records, /SECRET_BQ/);
+    assert.doesNotMatch(records, /Experimental/);
+    assert.match(records, /Quote intro/);
+    assert.match(records, /Public/);
+  }
+});
+
+test("e2e: a gate nested inside a blockquoted Experimental block stays out of the search record", async () => {
+  const md = [
+    "> Intro.",
+    ">",
+    '> <div data-feature="f">',
+    ">",
+    '> <div data-cond="premium">',
+    "> SECRET_NESTED",
+    "> </div>",
+    ">",
+    "> </div>",
+    "",
+  ].join("\n");
+  const records = searchRecords(
+    await compileMdFile(md, { frontmatter: { experiments: { f: "F" } } }),
+  );
+  assert.doesNotMatch(records, /SECRET_NESTED/);
+  assert.match(records, /Intro/);
+});
+
+test("e2e: a Premium gate inside a blockquote keeps its body but no tag or callout text in search", async () => {
+  const records = searchRecords(
+    await compileMdFile(IN_BLOCKQUOTE('data-cond="premium"', "PREMIUM_BQ.")),
+  );
+  assert.match(records, /PREMIUM_BQ/);
+  assert.doesNotMatch(records, /Premium(Note|Callout)?>|<Premium/);
+  assert.doesNotMatch(records, /Requires a Coder Premium license/);
+  assert.doesNotMatch(records, /data-cond/);
+});
+
+test("e2e: a static context's gate tags stay out of search records too", async () => {
+  const context: StaticDocsRenderContext = { license: "oss", features: "all", vars: {} };
+  const options = createCoderMdxOptions({ renderContext: context });
+  for (const gate of ['data-cond="premium"', 'data-feature="f"']) {
+    const records = searchRecords(
+      await compileMdFile(IN_BLOCKQUOTE(gate, "BODY_TEXT."), { options }),
+    );
+    assert.match(records, /BODY_TEXT/);
+    assert.doesNotMatch(records, /<(Premium|Experimental)|Requires a Coder Premium license/);
+  }
 });

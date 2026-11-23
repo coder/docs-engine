@@ -15,18 +15,10 @@ const VECTOR_WEIGHT = 0.75;
 /** The vector side's share when a keyword hit quotes the query, so keyword hits lead and vector-only pages follow. */
 const EXACT_VECTOR_WEIGHT = 0.25;
 
-/** Whether a keyword hit contains the whole query, ignoring case and `<mark>` highlights. */
+/** Whether a keyword hit contains the whole query, ignoring case. */
 export function hasExactMatch(query: string, keyword: SortedResult[]): boolean {
   const needle = query.trim().toLowerCase();
-  return (
-    needle !== "" &&
-    keyword.some((item) =>
-      item.content
-        .replace(/<\/?mark>/g, "")
-        .toLowerCase()
-        .includes(needle),
-    )
-  );
+  return needle !== "" && keyword.some((item) => item.content.toLowerCase().includes(needle));
 }
 
 export interface SemanticPage {
