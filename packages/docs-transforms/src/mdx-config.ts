@@ -244,6 +244,8 @@ export function createCoderMdxOptions({
         // Before anything rewrites a heading, so each keeps its classic id.
         remarkClassicHeadingIds,
         [remarkGithubCallouts, { replaceSource }],
+        // Before cards, which turn their link nodes into JSX the twin cannot see.
+        ...twinPlugins,
         remarkCoderCards,
         remarkCoderTabs,
         remarkDetailsAccordion,
@@ -251,7 +253,6 @@ export function createCoderMdxOptions({
         // A runtime `Experimental` block is hidden unless its flag is on, so its
         // text must not be searchable by everyone.
         remarkExcludeExperimentalFromSearch,
-        ...twinPlugins,
         ...withSafeHeadingIds(v),
       ];
     },

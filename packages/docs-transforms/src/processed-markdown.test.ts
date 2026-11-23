@@ -99,6 +99,14 @@ test("e2e: every kind of corpus link in a twin carries the base path", async () 
   assert.doesNotMatch(out, /\(\/(?!beta-docs\/)/);
 });
 
+test("e2e: a cards block's links in a twin carry the base path", async () => {
+  const out = await snapshot(
+    ['<div class="cards">', "", "- [Tabs](/authoring/tabs): Switch.", "", "</div>"].join("\n"),
+    "/beta-docs",
+  );
+  assert.ok(out.includes("](/beta-docs/authoring/tabs/"), out);
+});
+
 test("e2e: with no base path the snapshot is byte-identical to fumadocs' own", async () => {
   const md = "[page](/admin)\n\n![logo](/images/logo.svg)\n";
   assert.equal(await snapshot(md, ""), await snapshot(md, undefined));

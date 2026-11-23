@@ -8,7 +8,7 @@ import type { DefaultMDXOptions } from "fumadocs-mdx/config";
 import { findConditionalMarkerDefects } from "./conditional-markers.js";
 import { rewriteLegacyReleaseCalendar } from "./legacy-release-calendar.js";
 import { coderMdxOptions, createCoderMdxOptions } from "./mdx-config.js";
-import { stripHtmlComments } from "./transform.js";
+import { rewriteContent, stripHtmlComments } from "./transform.js";
 
 // End-to-end pins for the interactions no unit test can see: compile real .md
 // through the exact plugin chain `fumadocs-mdx` builds from `coderMdxOptions`
@@ -1401,4 +1401,30 @@ test("e2e: a static context's gate tags stay out of search records too", async (
     assert.match(records, /BODY_TEXT/);
     assert.doesNotMatch(records, /<(Premium|Experimental)|Requires a Coder Premium license/);
   }
+});
+
+test("e2e: a file-relative .md card is rewritten by the sync and renders as a route card", async () => {
+  const rewritten = rewriteContent(
+    '<div class="cards">\n\n- [Requirements](./server/requirements.md): What the server needs.\n\n</div>\n',
+    "install/index.md",
+    {
+      imageRemote: "",
+      resolveMd: (rel: string) =>
+        rel === "install/server/requirements.md" ? "/install/server/requirements" : null,
+      copyImage: () => null,
+    },
+  );
+  assert.ok(rewritten.includes("](/install/server/requirements)"));
+  const [card] = findAll(await renderMd(rewritten), "Card");
+  assert.equal(card?.props.href, "/install/server/requirements");
+});
+
+test("e2e: a card's title and description are not in the page's search records", async () => {
+  const file = await compileMdFile(
+    '## Next\n\n<div class="cards">\n\n- [Install](/install): Start here.\n\n</div>\n',
+  );
+  const records = (file.data as { structuredData: { contents: { content: string }[] } })
+    .structuredData.contents;
+  const text = JSON.stringify(records);
+  assert.equal(text.includes("Start here.") || text.includes("Install"), false);
 });

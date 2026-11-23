@@ -434,3 +434,32 @@ test("the MDX map renders a Card as a link with its title heading and descriptio
   assert.equal(root.querySelector("h3")?.textContent, "Install");
   assert.equal(link?.querySelector("p")?.textContent, "Start here.");
 });
+
+test("the MDX map marks an external Card as opening in a new tab, like a prose link", () => {
+  const Card = getMDXComponents().Card as ElementType;
+  const root = renderToFragment(
+    <Card title="Docs" href="https://coder.com/docs">
+      <p>Read more.</p>
+    </Card>,
+  );
+  const link = root.querySelector("a");
+  assert.equal(link?.getAttribute("target"), "_blank");
+  assert.equal(link?.getAttribute("rel"), "noreferrer noopener");
+  assert.ok(link?.querySelector("h3 svg[aria-hidden='true']"));
+  assert.equal(link?.querySelector("h3 .sr-only")?.textContent, " (opens in a new tab)");
+  assert.equal(link?.querySelector("h3")?.textContent, "Docs (opens in a new tab)");
+});
+
+test("the MDX map marks a protocol-relative Card as external", () => {
+  const Card = getMDXComponents().Card as ElementType;
+  const root = renderToFragment(<Card title="Out" href="//example.com/x" />);
+  assert.equal(root.querySelectorAll("h3 svg").length, 1);
+});
+
+test("the MDX map leaves an internal Card without the external cue", () => {
+  const Card = getMDXComponents().Card as ElementType;
+  const root = renderToFragment(<Card title="Install" href="/install" />);
+  assert.equal(root.querySelectorAll("svg").length, 0);
+  assert.equal(root.querySelectorAll(".sr-only").length, 0);
+  assert.equal(root.querySelector("h3")?.textContent, "Install");
+});

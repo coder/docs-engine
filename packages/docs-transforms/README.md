@@ -66,6 +66,9 @@ The block holds one unordered list, and each item is one paragraph that starts w
 The link text becomes the card title, the link URL becomes its `href`, and text after the link, introduced by `:`, becomes the description.
 A block that does not match this shape, or an `href` that is not relative, a fragment, or `http(s)`, stays raw HTML.
 The plugin runs before the tabs and accordion transforms, so a cards block inside either still converts.
+Each card title renders as an `h3`, so put a cards block under an `h2` heading; under an `h3` or `h4` it breaks the heading order.
+An external card gets the external-link mark and screen-reader text, as prose links do.
+A card's title and description are not in the page's search records.
 
 Every heading keeps the id the classic coder.com/docs renderer gave it, so inbound `#fragment` links still land.
 `remarkClassicHeadingIds` runs before the tabs and steps transforms and slugs each heading the way rehype-slug did, with one slugger per page, taking the text through the same remark-rehype and rehype-raw stack the classic site used.
