@@ -1,6 +1,7 @@
 import type { MdxComponentName } from "@coder/docs-config/client";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
+import { Card, Cards } from "fumadocs-ui/components/card";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
@@ -18,6 +19,7 @@ import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js"
 import { Callout } from "./callout.js";
 import { Experimental, Premium, Var } from "./docs-context.js";
 import { ExternalLink } from "./external-link.js";
+import { ExternalLinkMark } from "./icons.js";
 import { LocalVideoPlayer } from "./local-video.js";
 import { OSTab } from "./os-tab.js";
 import { ReleasesTable } from "./releases-table.js";
@@ -52,12 +54,36 @@ const stubComponents = {
   Children: Passthrough,
 } satisfies MDXComponents;
 
+// An external card gets the same mark as a prose link, plus text for screen readers.
+function DocsCard({ title, href, ...props }: ComponentProps<typeof Card>) {
+  const external = typeof href === "string" && EXTERNAL_HREF.test(cleanHref(href));
+  return (
+    <Card
+      {...props}
+      href={href}
+      title={
+        external ? (
+          <>
+            {title}
+            <ExternalLinkMark className="ml-0.5 inline size-3.5 align-text-top" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </>
+        ) : (
+          title
+        )
+      }
+    />
+  );
+}
+
 // The sync's prose-placeholder check exempts exactly these names.
 const engineComponents = {
   ...stubComponents,
   Callout,
   Accordions,
   Accordion,
+  Cards,
+  Card: DocsCard,
   Tabs,
   Tab,
   OSTab,

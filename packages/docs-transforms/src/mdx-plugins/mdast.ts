@@ -25,6 +25,13 @@ export function positionedNodes(nodes: MdastNode[]): MdastNode[] {
   );
 }
 
+/** The text of a node's inline content, with inline code kept and other markup dropped. */
+export function flattenText(node: MdastNode): string {
+  if (node.type === "text" || node.type === "inlineCode") return node.value ?? "";
+  if (node.children) return node.children.map(flattenText).join("");
+  return "";
+}
+
 export function isHtml(node: MdastNode | undefined): node is MdastNode & { value: string } {
   return !!node && node.type === "html" && typeof node.value === "string";
 }

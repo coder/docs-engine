@@ -19,6 +19,7 @@ export const DEFAULT_PAGES = [
   "/authoring/tables",
   "/authoring/releases",
   "/authoring/callouts",
+  "/authoring/cards",
   "/authoring/states",
   // The code-server fixture, built by the a11y job with DOCS_CODE_SERVER_ROOT set.
   "/code-server",
