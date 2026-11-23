@@ -64,6 +64,30 @@ test("drops a browser extension's message to a closed tab", () => {
   assert.equal(kept(exception("Error", value)), false);
 });
 
+test("drops a native Android app's JavaScript bridge error for any method name", () => {
+  // The host app's script is <anonymous>, so allowUrls sees only our chunk's timer wrapper.
+  const injected = { filename: "<anonymous>", function: "execute_auto_fill", in_app: true };
+  for (const method of ["isAllowAutoFillOnDomain", "jsReceiveMessages"]) {
+    const value = `Error invoking ${method}: Java bridge method invocation error`;
+    assert.equal(kept(exception("Error", value, [ourFrame, injected])), false, method);
+  }
+});
+
+test("drops a crypto wallet extension's stackless user-rejected promise", () => {
+  // MetaMask rejects with a bare string (EIP-1193 code 4001), so there's no stack for allowUrls.
+  for (const value of ["user rejected the request", "User rejected the request."]) {
+    const message = `Non-Error promise rejection captured with value: ${value}`;
+    assert.equal(kept(exception("UnhandledRejection", message)), false, value);
+  }
+});
+
+test("keeps other rejections that mention a rejected request", () => {
+  const message =
+    "Non-Error promise rejection captured with value: user rejected the request: retry";
+  assert.equal(kept(exception("UnhandledRejection", message)), true);
+  assert.equal(kept(exception("Error", "User rejected the request", [ourFrame])), true);
+});
+
 test("keeps errors thrown by this build's code", () => {
   const frames = [ourFrame];
   assert.equal(
