@@ -16,6 +16,9 @@ import { ApiLanding } from "./landing.js";
 import { SetupHrefProvider } from "./samples-note.js";
 import { SchemaTables } from "./schemas.js";
 
+const unescapePointer = (segment: string): string =>
+  segment.replace(/~1/g, "/").replace(/~0/g, "~");
+
 /**
  * The document cut down to one operation and the components it reaches, so a
  * page's props carry only what that page renders, not the whole API.
@@ -36,7 +39,10 @@ export function pruneDocument(document: JsonObject, path: string, method: HttpMe
     for (const ref of frontier) {
       if (seen.has(ref) || !ref.startsWith("#/components/")) continue;
       seen.add(ref);
-      const [kind, name] = ref.slice("#/components/".length).split("/") as [string, string];
+      const [kind, name] = ref.slice("#/components/".length).split("/").map(unescapePointer) as [
+        string,
+        string,
+      ];
       const value = components[kind]?.[name];
       if (value === undefined) continue;
       (kept[kind] ??= {})[name] = value;

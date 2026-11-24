@@ -116,6 +116,29 @@ test("a pruned page keeps its operation, its path's parameters and every schema 
   assert.deepEqual(pruned.servers, api.servers);
 });
 
+test("a component whose name holds / or ~ is kept when its reference escapes them", () => {
+  const document = {
+    openapi: "3.0.3",
+    info: { title: "T", version: "1" },
+    paths: {
+      "/x": {
+        get: {
+          responses: {
+            "200": {
+              description: "OK",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/a~1b~0c" } } },
+            },
+          },
+        },
+      },
+    },
+    components: { schemas: { "a/b~c": { type: "string" } } },
+  };
+  const pruned = pruneDocument(document, "/x", "get");
+  const components = pruned.components as Record<string, Record<string, unknown>>;
+  assert.deepEqual(Object.keys(components.schemas ?? {}), ["a/b~c"]);
+});
+
 test("pruning a page whose operation isn't in the document fails", () => {
   assert.throws(() => pruneDocument(api, "/api/v2/a/{id}", "post"), /no post \/api\/v2\/a\/\{id\}/);
 });
