@@ -201,6 +201,8 @@ jobs:
           DOCS_ROOT: ${{ github.workspace }}/content/docs
           # Fetched above, before the content checkout.
           DOCS_RELEASE_SCHEDULE_FILE: ${{ runner.temp }}/release-schedule.json
+          # Matches publish-version.yml, so previews exercise the same search as production.
+          DOCS_SEMANTIC_SEARCH: ${{ vars.DOCS_SEMANTIC_SEARCH }}
         run: pnpm turbo run build --filter=@coder/offlinedocs
 
       - name: Upload the static export
