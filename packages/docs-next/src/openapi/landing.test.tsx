@@ -107,3 +107,27 @@ test("the landing route gets the cards after its body and their headings in its 
   const after = renderToFragment(result?.after);
   assert.equal(after.querySelectorAll(CARDS).length, 3);
 });
+
+test("a protected section id is the heading id and the TOC link, unchanged", async () => {
+  const reserved: OpenApiLanding = {
+    ...landing,
+    sections: [{ title: "__next_f", id: "user-content-__next_f", operations: [] }],
+  };
+  const renderBody = createOpenApiRenderBody(async () => ({
+    document: {},
+    operations: {},
+    anchors: {},
+    schemas: { route: "reference/api/schemas", rows: [] },
+    landing: reserved,
+  }));
+  const result = await renderBody({ versionId: undefined, slugs: ["reference", "api"], hrefFor });
+  assert.deepEqual(
+    result?.toc?.map((entry) => entry.url),
+    ["#user-content-__next_f"],
+  );
+  const after = renderToFragment(result?.after);
+  assert.deepEqual(
+    [...after.querySelectorAll("h2")].map((h2) => h2.id),
+    ["user-content-__next_f"],
+  );
+});

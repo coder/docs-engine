@@ -307,6 +307,18 @@ test("section ids never repeat a heading the landing page already has", async ()
   assert.equal(reference.landing.sections[1]?.id, "workspaces");
 });
 
+test("a tag named for a Next.js bootstrap global gets a protected section id, and two tags cannot collide on it", async () => {
+  const { reference } = await applyOpenApiReference(
+    source,
+    retagged([{ tag: "__next_f" }, { tag: "user-content-__next_f" }, { tag: "__NEXT_DATA__" }]),
+  );
+  const idOf = (title: string) =>
+    reference.landing.sections.find((section) => section.title === title)?.id;
+  assert.equal(idOf("__next_f"), "user-content-__next_f");
+  assert.equal(idOf("user-content-__next_f"), "user-content-__next_f-1");
+  assert.equal(idOf("__NEXT_DATA__"), "user-content-__next_data__");
+});
+
 test("the appended setup section follows the page's text, not its trailing blank lines", async () => {
   const { source: out } = await applyOpenApiReference(
     withLanding(`# REST API\n\nIntro.\n\n\n \n`),

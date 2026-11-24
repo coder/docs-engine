@@ -21,8 +21,9 @@ import {
   headingIds,
   mapMdPath,
   parseFrontmatter,
+  safeHeadingId,
 } from "@coder/docs-transforms";
-import GithubSlugger from "github-slugger";
+import GithubSlugger, { slug as slugify } from "github-slugger";
 import { validate } from "oas-validator";
 import { convertObj } from "swagger2openapi";
 
@@ -383,7 +384,7 @@ export async function applyOpenApiReference(
     if (tag === undefined || !group) continue;
     sections.push({
       title: tag,
-      id: landing.slugger.slug(tag),
+      id: landing.slugger.slug(safeHeadingId(slugify(tag))),
       operations: group.ops.map((op) => {
         const description = firstSentence(op.description);
         return {
