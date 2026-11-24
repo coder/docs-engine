@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { PUBLISHED_PACKAGES } from "./config.mjs";
+import { PUBLISHED_PACKAGES, RELEASE_REPO } from "./config.mjs";
 import { parseReleaseTag } from "./tag.mjs";
 
 const workflow = readFileSync(
@@ -14,6 +14,10 @@ const workflow = readFileSync(
   ),
   "utf8",
 );
+const header = workflow.slice(0, workflow.indexOf("\njobs:"));
+const build = workflow.slice(workflow.indexOf("\n  build:"), workflow.indexOf("\n  publish:"));
+const publish = workflow.slice(workflow.indexOf("\n  publish:"));
+const jobPermissions = (job) => job.match(/^ {4}permissions:\n((?: {6}\S.*\n)+)/m)?.[1];
 
 test("the release workflow never deletes or edits a release or tag", () => {
   for (const banned of [
@@ -50,7 +54,6 @@ test("no run script interpolates a github context expression", () => {
 });
 
 test("the release build restores no cache and keeps no checkout credentials", () => {
-  const build = workflow.slice(workflow.indexOf("\n  build:"), workflow.indexOf("\n  publish:"));
   assert.ok(build.length > 0);
   assert.doesNotMatch(build, /actions\/cache/);
   assert.doesNotMatch(build, /\.github\/actions\/setup/);
@@ -63,7 +66,35 @@ test("no step fetches without credentials after the checkout drops them", () => 
   assert.doesNotMatch(workflow, /git fetch/);
 });
 
-const publish = workflow.slice(workflow.indexOf("\n  publish:"));
+test("the release runs only on a pushed v* tag, never on a branch or pull request", () => {
+  assert.match(header, /^on:\n {2}push:\n {4}tags: \["v\*"\]\n(?:\n|\S)/m);
+  assert.doesNotMatch(
+    header,
+    /branches|pull_request|workflow_dispatch|workflow_call|workflow_run|schedule|repository_dispatch/,
+  );
+});
+
+test("only the publish job can write, and the workflow grants nothing by default", () => {
+  assert.match(header, /^permissions: \{\}$/m);
+  assert.equal(jobPermissions(build), "      contents: read\n");
+  assert.equal(
+    jobPermissions(publish),
+    "      contents: write\n      id-token: write\n      attestations: write\n",
+  );
+  assert.equal(workflow.match(/contents: write/g)?.length, 1);
+});
+
+test("the build runs only in the release repository", () => {
+  assert.match(build, new RegExp(`^ {4}if: github\\.repository == '${RELEASE_REPO}'$`, "m"));
+});
+
+test("the publish job releases on this repository with the job's own token", () => {
+  assert.doesNotMatch(workflow, /secrets\.|create-github-app-token|DIST_APP|docs-engine-dist/);
+  assert.match(publish, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+  const repos = [...publish.matchAll(/--repo (\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(repos, [RELEASE_REPO, RELEASE_REPO]);
+  assert.match(publish, /gh release create "\$TAG" assets\/\* --repo \S+ --verify-tag/);
+});
 
 test("the publish job runs no repository code", () => {
   assert.ok(publish.length > 1);
@@ -106,7 +137,6 @@ test("the artifact actions share a major version", () => {
 });
 
 test("gitleaks scans every built file, not only the unpacked tarballs", () => {
-  const build = workflow.slice(workflow.indexOf("\n  build:"), workflow.indexOf("\n  publish:"));
   assert.match(build, /gitleaks dir [^\n]*"\$RUNNER_TEMP\/dist-out"/);
 });
 
