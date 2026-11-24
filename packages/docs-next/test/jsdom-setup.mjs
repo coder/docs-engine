@@ -13,7 +13,7 @@
 // scrollIntoView); they are stubbed minimally, since the tests assert the
 // rendered items, not layout or animation.
 import { JSDOM } from "jsdom";
-import { guardDomAssertions } from "../../docs-ui/test/assert-dom.mjs";
+import { guardDomAssertions } from "@coder/docs-ui/test/assert-dom";
 
 guardDomAssertions();
 

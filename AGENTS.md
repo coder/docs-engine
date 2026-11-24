@@ -39,8 +39,6 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - No Linear IDs (`DOCS-123`), review-round labels, or other ticket references in code, comments, or commit messages. Linear links belong in the PR body.
 - Write tests first where there is logic.
 - Test rendered output, not implementation details. Render into the jsdom DOM (see `copyright.test.tsx` for the pattern) and assert with DOM queries such as `querySelector`, `classList`, `textContent`, and `style.getPropertyValue`. Never parse HTML with regular expressions.
-- Every jsdom test preload calls `guardDomAssertions()` from `packages/docs-ui/test/assert-dom.mjs`.
-  Without it, one failing `assert.equal` on a React-rendered node can use all of the machine's memory, because Node diffs the node's whole fiber tree.
 - Client components import `@coder/docs-config/client`, never the package root, which bundles zod into every page; `first-load:check` in the docs site fails if zod comes back.
 - Prefer Fumadocs' own extension points (layout slots, `components` overrides, CSS tokens) over forking its components. When a fork is unavoidable, keep it minimal and note the source file and version in one line.
 
@@ -112,6 +110,11 @@ The number after each rule is the PR where it was raised.
 - Back every documented invariant with a test that pins it. (#48, #53, #54)
 - Run any change that widens strict validation against the real corpus in strict mode before merging. (#50)
 - Name a test file after the module it covers (`archive.test.ts`), never after the PR or the batch it came from. (#232)
+- Every jsdom test preload calls `guardDomAssertions()` from `@coder/docs-ui/test/assert-dom`.
+  A failing assertion on a React-rendered node can use all of the machine's memory, because Node diffs the node's whole fiber tree.
+- Assert with `node:assert/strict`, on one element's `textContent` or `getAttribute` at a time.
+  Never assert directly on elements, NodeLists, HTMLCollections or objects holding elements.
+  Never use `t.assert` or a bare `node:assert` import, which the guard doesn't cover; oxlint rejects the import but not `t.assert`.
 
 ### Security and content handling
 

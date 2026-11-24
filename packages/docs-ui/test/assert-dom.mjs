@@ -46,6 +46,7 @@ function guard(original, operator, passes) {
 }
 
 // A failing assert diffs both printouts, and a rendered node prints its whole fiber tree (nodejs/node#61347).
+// Drop this guard, its AGENTS.md rule and the lint restriction once every supported Node includes that fix.
 export function guardDomAssertions() {
   if (assert.strictEqual[GUARDED]) return;
   const strictEqual = guard(assert.strictEqual, "strictEqual", Object.is);
