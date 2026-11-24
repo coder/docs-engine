@@ -60,6 +60,8 @@ function codeSpan(text: string): string {
   return `${fence}${pad}${text}${pad}${fence}`;
 }
 
+const cell = (markdown: string): string => markdown.replace(/\|/g, "\\|");
+
 const frontmatter = (title: string, method?: string): string =>
   `---\ntitle: ${JSON.stringify(title)}\n${method ? `_openapi:\n  method: ${method}\n` : ""}---\n\n`;
 
@@ -300,10 +302,10 @@ export async function applyOpenApiReference(
     if (best) {
       schemaTargets.set(anchor, best);
       schemaRows.push(
-        `| \`${name}\` | [${linkText(best.summary)}](./${best.file.slice(dir.length + 1)}) |`,
+        `| ${cell(codeSpan(name))} | [${linkText(best.summary)}](./${best.file.slice(dir.length + 1)}) |`,
       );
     } else {
-      schemaRows.push(`| \`${name}\` | Not used by a documented endpoint |`);
+      schemaRows.push(`| ${cell(codeSpan(name))} | Not used by a documented endpoint |`);
     }
   }
   const schemasFile = `${dir}/schemas.md`;

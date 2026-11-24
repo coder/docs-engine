@@ -122,6 +122,15 @@ test("summaries are escaped where the tag and schemas pages put them in Markdown
   assert.match(tagPage ?? "", /- \[List \\\[all\\\] a\\\|b \\\\ \\\*workspaces\\\*\]\(/);
 });
 
+test("a schema name with a pipe or a backtick stays inside its table cell", async () => {
+  const tricky = structuredClone(swagger);
+  tricky.definitions["a|b`c"] = { type: "object" };
+  const { source: out } = await applyOpenApiReference(source, tricky);
+  const page = out.files.find((file) => file.path === "reference/api/schemas.md")?.content ?? "";
+  const row = page.split("\n").find((line) => line.includes("a_b_c"));
+  assert.equal(row, "| `a_b_c` | Not used by a documented endpoint |");
+});
+
 test("the undeclared CoderProvisionerKey scheme is defined as the header coderd reads", async () => {
   const doc = structuredClone(swagger);
   doc.paths["/api/v2/users/{user}"].get.security = [{ CoderProvisionerKey: [] }];
