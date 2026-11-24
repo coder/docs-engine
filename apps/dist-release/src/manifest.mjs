@@ -5,8 +5,8 @@ const SCOPE = "@coder/";
 // npm reads a spec matching any of these as a protocol, URL, git repo, path or tarball, not a registry range.
 const NOT_A_REGISTRY_RANGE = [/[:/\\]/, /^\./, /\.(tgz|tar|tar\.gz)$/i];
 
-// coder/coder installs the release on its own toolchain's Node 22; the workspace itself runs 24.
-export const RELEASE_NODE_RANGE = ">=22";
+// 22.12 is where require(esm) is on by default; CI tests 22.23.4, coder/coder's pin.
+export const RELEASE_NODE_RANGE = ">=22.12";
 
 const releaseUrlFor = (name, version) =>
   releaseBaseUrl(version) + packageTarballName(name.slice(SCOPE.length), version);
@@ -16,7 +16,7 @@ export function rewriteManifest(manifest, { version, license, keepScripts = fals
   const declared = out.engines?.node;
   if (declared !== undefined && declared !== RELEASE_NODE_RANGE) {
     throw new Error(
-      `${out.name} declares engines.node ${JSON.stringify(declared)}, not ${JSON.stringify(RELEASE_NODE_RANGE)}`,
+      `${out.name} declares engines.node ${JSON.stringify(declared)}, not ${JSON.stringify(RELEASE_NODE_RANGE)}; set it to ${JSON.stringify(RELEASE_NODE_RANGE)} or remove it`,
     );
   }
   out.engines = { ...out.engines, node: RELEASE_NODE_RANGE };

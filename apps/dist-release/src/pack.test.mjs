@@ -12,6 +12,7 @@ import {
 import path from "node:path";
 import test from "node:test";
 import { listTarball, readTarballEntry } from "./contents.mjs";
+import { RELEASE_NODE_RANGE } from "./manifest.mjs";
 import { needsGitleaks } from "./gitleaks-probe.mjs";
 import { checkTarball, packPackage, removePublishedDist } from "./pack.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -85,7 +86,7 @@ test("packs a workspace package with release URLs, catalog versions and the vers
   assert.equal(manifest.version, "0.1.0");
   assert.equal(manifest.license, "Apache-2.0");
   assert.equal(manifest.private, true);
-  assert.deepEqual(manifest.engines, { node: ">=22" });
+  assert.deepEqual(manifest.engines, { node: RELEASE_NODE_RANGE });
   assert.deepEqual(manifest.dependencies, {
     "@coder/docs-config": `${base}coder-docs-config-0.1.0.tgz`,
     zod: "4.4.3",

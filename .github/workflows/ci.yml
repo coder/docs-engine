@@ -171,8 +171,7 @@ jobs:
             exit 1
           fi
 
-  # The workspace runs Node 24, but coder/coder installs the packages and the
-  # offline kit on its toolchain's Node 22; this is that pin.
+  # The version below is coder/coder's toolchain pin; bump it when that moves.
   node-22:
     name: packages on node 22
     runs-on: ubuntu-latest
@@ -190,6 +189,8 @@ jobs:
         run: pnpm turbo run test --filter='./packages/*' --concurrency=1
       - name: Build the offline export on the fixture corpus (apps/offlinedocs)
         run: pnpm turbo run build --filter=@coder/offlinedocs
+      - name: Test the offline export
+        run: pnpm turbo run test --filter=@coder/offlinedocs
 
   # A pinned release binary rather than a marketplace action or the Docker
   # image: the tarball's sha256 is hard-coded here, so a re-pushed tag can't
