@@ -156,7 +156,7 @@ test("vectorSearch ranks matching sections, including multiple sections from the
   assert.deepEqual(vectorSearch("unknown", { meta, model, vectors }), []);
 });
 
-test("fuseResults keeps the leading search sources and distinct keyword matches with their highlights", () => {
+test("fuseResults keeps the leading search sources and distinct keyword matches", () => {
   const keyword: SortedResult[] = [
     { id: "/k", type: "page", url: "/k", content: "Keyword only" },
     { id: "k1", type: "text", url: "/k#x", content: "match" },
@@ -252,19 +252,19 @@ test("vectorSearch keeps page coverage when one long page has many strong sectio
 test("fuseResults groups all semantic sections and deduplicates only overlapping section URLs", () => {
   const url = "/beta-docs/@v2.38.1/admin/networking/port-forwarding";
   const keyword: SortedResult[] = [
-    { id: url, type: "page", url, content: "<mark>Port</mark> forwarding" },
-    { id: "ssh", type: "heading", url: `${url}#ssh`, content: "<mark>SSH</mark>" },
+    { id: url, type: "page", url, content: "Port forwarding" },
+    { id: "ssh", type: "heading", url: `${url}#ssh`, content: "SSH" },
     {
       id: "protocol",
       type: "heading",
       url: `${url}#configure-port-protocol`,
-      content: "Configure <mark>port</mark> protocol",
+      content: "Configure port protocol",
     },
     {
       id: "sharing",
       type: "heading",
       url: `${url}#configure-maximum-port-sharing-level`,
-      content: "Configure maximum <mark>port</mark> sharing level",
+      content: "Configure maximum port sharing level",
     },
   ];
   const pages = [
@@ -303,20 +303,20 @@ test("fuseResults groups all semantic sections and deduplicates only overlapping
   );
 });
 
-test("hasExactMatch finds the whole query in a keyword hit, ignoring case and highlights", () => {
+test("hasExactMatch finds the whole query in a keyword hit, ignoring case", () => {
   const keyword: SortedResult[] = [
     { id: "/a", type: "page", url: "/a", content: "Networking" },
     {
       id: "a1",
       type: "text",
       url: "/a#x",
-      content: "Set <mark>--wildcard-access-url</mark> first",
+      content: "Set --wildcard-access-url first",
     },
     {
       id: "a2",
       type: "text",
       url: "/a#y",
-      content: "<mark>Port</mark> <mark>forwarding</mark> works",
+      content: "Port forwarding works",
     },
   ];
   for (const query of ["--wildcard-access-url", "port forwarding", " Port Forwarding "])
@@ -334,7 +334,7 @@ test("fuseResults ranks every keyword hit for an exact match above a full list o
       id: `${url}#flag`,
       type: "text",
       url: `${url}#flag`,
-      content: "<mark>--wildcard-access-url</mark>",
+      content: "--wildcard-access-url",
     },
   ]);
   const order = (query: string) =>
@@ -356,7 +356,7 @@ test("exact section matches precede a semantic page and its weaker sibling headi
       id: "delete",
       type: "text",
       url: `${cli}#subcommands`,
-      content: "<mark>Delete</mark> <mark>a</mark> <mark>workspace</mark>",
+      content: "Delete a workspace",
     },
   ];
   const vector = [
@@ -395,7 +395,7 @@ test("section evidence is fused by anchor, without boosting a different section 
 test("an exact page title precedes a loosely related semantic page even when it has child matches", () => {
   const keyword: SortedResult[] = [
     { id: "/nat", type: "page", url: "/nat", content: "STUN and NAT" },
-    { id: "/stun", type: "page", url: "/stun", content: "<mark>STUN</mark>" },
+    { id: "/stun", type: "page", url: "/stun", content: "STUN" },
     { id: "stun1", type: "heading", url: "/stun#overview", content: "Overview" },
   ];
   const result = fuseResults(
@@ -411,7 +411,7 @@ test("page titles matching all query words precede exact headings without matchi
   const keyword: SortedResult[] = [
     { id: "/guide", type: "page", url: "/guide", content: "Guide" },
     { id: "heading", type: "heading", url: "/guide#stun", content: "STUN" },
-    { id: "/stun", type: "page", url: "/stun", content: "<mark>STUN</mark> and NAT" },
+    { id: "/stun", type: "page", url: "/stun", content: "STUN and NAT" },
   ];
   for (const query of ["STUN", "nat stun", "stu", "STUN missing", ""]) {
     const result = fuseResults(
@@ -460,7 +460,7 @@ test("an exact escaped CLI heading precedes an exact snippet and the leading sem
       id: "guide1",
       type: "text",
       url: "/guide#flag",
-      content: "<mark>--wildcard-access-url</mark>",
+      content: "--wildcard-access-url",
     },
   ];
   const result = fuseResults(

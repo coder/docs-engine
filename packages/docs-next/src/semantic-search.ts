@@ -284,7 +284,6 @@ const pageKey = (url: string) => url.split("#")[0] ?? url;
 function exactResultMatch(query: string, item: SortedResult): number {
   const normalize = (text: string) =>
     text
-      .replace(/<\/?mark>/g, "")
       .replace(/[`*]|\\(?=[\p{P}\p{S}])/gu, "")
       .trim()
       .toLowerCase();

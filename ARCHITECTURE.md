@@ -121,9 +121,9 @@ Weighted reciprocal rank combines matches by full section URL, so evidence for o
 Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75.
 Exact page titles lead, followed by titles containing every query word, exact headings, exact text snippets, and the best vector page.
 The best keyword page is also promoted for queries without a literal keyword match; otherwise, the fused section ranks determine the remaining page order.
-Exact comparison ignores case, highlights, and Markdown emphasis or escapes; partial text matches retain their normal fused rank.
+Exact comparison ignores case and Markdown emphasis or escapes; partial text matches retain their normal fused rank.
 Vector candidates include the 30 strongest sections and the best section from each of the 30 strongest pages, so multiple sections can match without long pages crowding out other pages.
-Fusion groups sections under their parent pages, keeps the strongest keyword representative and its highlights for each full URL, and avoids duplicate semantic headings.
+Fusion groups sections under their parent pages, keeps the strongest keyword representative for each full URL, and avoids duplicate semantic headings.
 The dialog initially shows two matches per page, with the remaining matches available through a keyboard-accessible expansion action that keeps the dialog open.
 Changing the query collapses the groups again.
 Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
