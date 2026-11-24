@@ -11,7 +11,8 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./test/assert-dom": "./test/assert-dom.mjs"
   },
   "files": [
     "dist"
@@ -19,13 +20,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --import ./test/jsdom-setup.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
+    "test": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --import ./test/jsdom-setup.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\" \"test/**/*.test.mjs\"",
     "lint": "oxlint . && oxfmt --check ."
   },
   "dependencies": {
     "@coder/docs-config": "workspace:*",
     "@coder/docs-manifest": "workspace:*",
     "@phosphor-icons/react": "2.1.10",
+    "@radix-ui/react-tabs": "catalog:",
     "fumadocs-core": "catalog:",
     "fumadocs-ui": "catalog:"
   },
@@ -35,7 +37,7 @@
   },
   "devDependencies": {
     "@types/mdx": "2.0.14",
-    "@types/node": "^22",
+    "@types/node": "^24",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "jsdom": "25.0.1",

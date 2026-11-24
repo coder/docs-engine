@@ -8,6 +8,9 @@
 // (ResizeObserver, matchMedia, requestAnimationFrame, scrollIntoView). They are
 // stubbed minimally: the tests assert tab-panel state, not layout or animation.
 import { JSDOM, ResourceLoader } from "jsdom";
+import { guardDomAssertions } from "./assert-dom.mjs";
+
+guardDomAssertions();
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "https://docs-engine.test/",

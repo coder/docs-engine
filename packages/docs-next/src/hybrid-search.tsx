@@ -1,6 +1,6 @@
 "use client";
 import type { SearchClient } from "fumadocs-core/search/client";
-import { useDocsSearch } from "fumadocs-core/search/client";
+import { experimental_useSearch } from "fumadocs-core/search/client";
 import { staticClient } from "fumadocs-core/search/client/orama-static";
 import {
   SearchDialog,
@@ -13,9 +13,8 @@ import {
   SearchDialogOverlay,
 } from "fumadocs-ui/components/dialog/search";
 import type { SharedProps } from "fumadocs-ui/contexts/search";
-import { type ComponentProps, useEffect, useMemo, useState } from "react";
-import { useSearchGoal } from "./search-analytics.js";
-import { SearchResultItem } from "./search-markdown.js";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { SearchResultItem, renderSearchTable, useActiveProduct } from "./search-markdown.js";
 import {
   type SemanticIndex,
   type SemanticIndexMeta,
@@ -68,10 +67,11 @@ export function preloadSemanticIndex(from: string): Promise<SemanticIndex | unde
   return load;
 }
 
-/** fumadocs' static keyword client, fused with the semantic index once it has loaded; never waits for it. */
+/** fumadocs' static keyword client, fused with the semantic index once it has loaded; never waits for it. Both sides keep to `product` when it is given. */
 export function hybridSearchClient(
   from: string,
-  keyword: SearchClient = staticClient({ from }),
+  product?: string,
+  keyword: SearchClient = staticClient({ from, tag: product }),
 ): SearchClient {
   return {
     async search(query) {
@@ -79,12 +79,17 @@ export function hybridSearchClient(
       const results = await keyword.search(query);
       const semantic = ready.get(from);
       if (!semantic) return results;
-      return fuseResults(query, results, vectorSearch(query, semantic), semantic.meta.pages);
+      return fuseResults(
+        query,
+        results,
+        vectorSearch(query, semantic, product),
+        semantic.meta.pages,
+      );
     },
   };
 }
 
-function renderResult(props: ComponentProps<typeof SearchResultItem>) {
+function renderResult(props: Parameters<typeof SearchResultItem>[0] & { onClick: () => void }) {
   return <SearchResultItem {...props} />;
 }
 
@@ -93,7 +98,8 @@ export default function HybridSearchDialog({
   api = "/api/search",
   ...props
 }: SharedProps & { api?: string }) {
-  const client = useMemo(() => hybridSearchClient(api), [api]);
+  const product = useActiveProduct();
+  const client = useMemo(() => hybridSearchClient(api, product), [api, product]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!props.open) return;
@@ -104,17 +110,11 @@ export default function HybridSearchDialog({
     };
   }, [api, props.open]);
   // Re-run the current query once the semantic index arrives.
-  const deps = useMemo(() => [client, loaded], [client, loaded]);
-  const { search, setSearch, query } = useDocsSearch({ client }, deps);
-  const sendSearchGoal = useSearchGoal(search);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- `loaded` re-runs the current query once the semantic index arrives.
+  const run = useCallback((query: string) => client.search(query), [client, loaded]);
+  const search = experimental_useSearch(run);
   return (
-    <SearchDialog
-      search={search}
-      onSearchChange={setSearch}
-      isLoading={query.isLoading}
-      onSelect={sendSearchGoal}
-      {...props}
-    >
+    <SearchDialog {...search} {...props}>
       <SearchDialogOverlay />
       <SearchDialogContent>
         <SearchDialogHeader>
@@ -122,7 +122,7 @@ export default function HybridSearchDialog({
           <SearchDialogInput />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <SearchDialogList items={query.data !== "empty" ? query.data : null} Item={renderResult} />
+        <SearchDialogList Item={renderResult} Table={renderSearchTable} />
       </SearchDialogContent>
     </SearchDialog>
   );

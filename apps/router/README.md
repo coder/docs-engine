@@ -73,6 +73,10 @@ A store failure while reading the object is not cached: the reader gets the vers
 
 The classic site keeps a version number's dots in a page's URL (`/install/releases/esr-2.24-2.29-upgrade`), while the sync's slugs collapse them to dashes (`esr-2-24-2-29-upgrade`).
 On a miss, a path with a plain segment holding a digit, a dot and a digit gets a 308 to the same path with that segment slugged, in the same version and with the query kept, when that version's archive has the page; a Markdown twin keeps its `.md`.
+A missed Markdown twin (`<page>.md`) of a page that moved gets a redirect to the new page's twin, so an agent that asks for an old URL's Markdown gets Markdown rather than a 404 or the HTML page.
+The page path goes through the version's own rules, then the static rules below (chains included), with the rule's status and the query kept and the fragment dropped; a move to a version's root goes to its `index.md`.
+It redirects only when that version's archive has the new twin; otherwise the twin gets the not-found page, and no rule is tried on the twin path itself, so a wildcard rule never sends a twin to an HTML page.
+An external destination is never followed, and a version's own external rule for the page ends the search as it does for the page, so a twin never lands on site when its page goes off site.
 Other dotted paths, such as a missed `logo.png`, are not probed again.
 This covers every such page on every line without a rule per page (`dottedSlugPath` in `lib/dotted-slugs.ts`, covered by `lib/dotted-slugs.test.ts`).
 
@@ -110,6 +114,9 @@ A version that still has the old page serves it, since the archive is read first
 Only on-site destinations without a version prefix apply there; a rule written for a version prefix, or one that leaves the docs, never does, and the path checks run before any matching.
 `lib/versioned-redirects.test.ts` covers it.
 
+The code-server rules send every old code-server URL to the unversioned page under `/docs/code-server`, since only the current build carries code-server's docs: `latest` and `main` permanently, and `v3`, a code-server release (`v4.106.3`), an `@<ref>`, or a docs version segment in front of `code-server` temporarily.
+The version-segment rule is a static rule, so it fires before the archive is read, and the mainline's own `/v<mainline>/code-server/...` alias redirects to the unprefixed page too rather than serving it.
+
 `lib/redirects.cases.json` lists every URL the rules must handle and where it must end up; `lib/redirects.test.ts` follows each one, with and without a trailing slash, through Next's own matcher and fails on a loop.
 Add a case for every new rule.
 `ROUTER_BASE_PATH` is read at build time for the redirects, so it is declared in `turbo.json` for the router build.
@@ -127,6 +134,14 @@ A path no archive object can have is answered with the router's plain 404 (`lib/
 `couldBeArchiveObject` in `@coder/docs-manifest` decides it from the same extension table `contentTypeFor` uploads with, so the router serves every extension the publisher writes and no other; an extensionless path is a page and is read as before.
 Scanner traffic asks for such paths in bursts, and every miss the store answers counts towards the rapid 4xx responses for which Vercel's edge challenges the function's address, after which every read from that instance fails with a 403 until the challenge lifts.
 Such a path is not logged, gets no dotted-slug probe, and does not read the version's own rules or not-found page, since no version rule's source has such a segment; the static rules below still apply under a version prefix, where `/v2.38/install.sh` redirects to `/v2.38/install`, and their probe is refused the same way when the destination is another such path.
+The extension filter cannot tell a scanner's `/login` or `/config.json` from a real page or file, so the router also checks each version's object index, the `_objects.json` its upload writes once every object is in place, listing every key under the prefix.
+A key the index does not list is a miss without a store read, and that covers the request itself and every probe for a moved page, a dotted slug, or a Markdown twin; the version's rules and not-found page are read as before.
+The version's own `_next/static/` assets, at the prefix root or right after the version segment, skip the check, because an in-place republish uploads new ones before it rewrites the index.
+`lib/object-index.ts` reads the index once per prefix and asks for it again each minute with its ETag, so an unchanged index is not sent twice, and holds at most 8 versions' keys per instance, least recently used dropped first; a version with no usable index takes no place in that bound, so it is not read again before its own retry interval.
+The minute bounds how long a key that a republish adds under the same prefix, such as the previous mainline's pages under its version segment, is still refused after the upload finishes.
+A refused key's not-found page carries the short-lived cache rule (`s-maxage=60, stale-while-revalidate=300`), so the edge can keep serving a newly listed key's 404 for about one more revalidation after the index refreshes.
+The check fails open, unlike the rest of the router: a version with no index (published before it existed), an index over 16 MB or in an unknown format, and a store failure reading it all leave every key to the store as before, since refusing every key would take that version offline.
+An absent or invalid index is asked for again after a minute, an oversized one after 10 minutes, and a failed read after 10 seconds; a failed refresh keeps the keys it had.
 Every other miss — an object the store does not have, an unknown version id, an unsafe segment, or a path outside the base path — is answered with status 404 and the docs site's own not-found page, which every version's export writes as `_not-found/index.html` under the base path (never under the `@<id>` segment) and which renders inside the docs shell with the sidebar.
 A miss inside a known version serves that version's own not-found page, so the sidebar is the version the reader was in; an unknown version, a miss on the mainline, or a version whose archive has no such object serves the mainline's.
 The router's plain-HTML 404 (`lib/pages.ts`) remains only when no archive carries the object: no mainline is published, or the archive was laid out without it.
@@ -145,7 +160,9 @@ A store read that fails with 429, 500, 502, 503, or 504 is asked again up to twi
 A 403 is not retried: it comes from that challenge, which a retry from the same instance cannot pass, and each retry adds another 4xx from its address.
 Each retry logs `docs-router: archive read retry` with the status, the attempt, and the key; a read that still fails logs `docs-router: archive read failed` and gets the 503.
 A key refusal (400 or 414), a 403, a miss, any other status, and a read whose client has disconnected are never retried.
-A store read that has not answered with its status and headers within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; the limit spans every attempt and the waits between them, and never applies to the body, so a large object such as the search index streams for as long as it takes.
+An attempt that has not answered with its status and headers within `STORE_ATTEMPT_TIMEOUT_MS` (4 seconds) is cancelled and retried the same way, logged with the status `timeout`, because the store occasionally leaves one read hanging while the next succeeds at once.
+A store read that has not answered within `STORE_HEADERS_TIMEOUT_MS` (10 seconds) is cancelled and answered with that 503 too; that limit spans every attempt and the waits between them.
+Neither limit applies to the body, so a large object such as the search index streams for as long as it takes.
 A client that disconnects cancels the store read, body included, and is not logged as a store failure.
 Reads go through the Blob store's own CDN cache (the SDK's default, rather than `useCache: false`, which would fetch from origin storage on every miss at the router's edge): the publisher uploads every archive object with a one-year TTL, since a key under `versions/<id>/<sha>/` never changes content, and the one in-place rewrite (an emergency tag republish) is covered by the store's overwrite propagation, which Vercel documents at up to 60 seconds regardless of the object's TTL.
 The store is connected to the router project, so the SDK authenticates with OIDC; the router sets no token variable of its own.
@@ -180,7 +197,7 @@ The two store read failures readers notice, `docs-router: archive read failed` (
 `SENTRY_DSN` is set on the `coder-docs` project for Production only; without it the SDK is never started and nothing is reported.
 Sentry runs on the server only, from `instrumentation.ts`, with no tracing, no browser SDK and no change to any response or `Content-Security-Policy`.
 Every report carries one fixed fingerprint, `docs-router-store-read-failure`, so a burst of failures of either kind is one Sentry issue with a count, and the Slack alert is a Sentry metric alert on that issue's project rather than one message per failure.
-A report carries only the tags `failure.kind` (`archive-read` or `not-found-page-read`), `store.status` (the store's HTTP status, `timeout` for the router's own headers timeout, or `unknown`) and `vercel.region`, plus the error's class name.
+A report carries only the tags `failure.kind` (`archive-read` or `not-found-page-read`), `store.status` (the store's HTTP status, `timeout` when the store did not answer within either of the router's timeouts, or `unknown`) and `vercel.region`, plus the error's class name.
 It never carries the path, the key, the query, the error's message, breadcrumbs or request data, since a request path is attacker-chosen text; `beforeSend` drops every other field and every other event.
 Each instance sends at most one report per kind per minute, and the log line still records every failure.
 A report is flushed after the response with Next's `after`, within 2 seconds, and a failure to report never changes the response.
@@ -197,6 +214,7 @@ A failed refresh keeps serving the last good copy and is not retried for a minut
 
 Export these once, in the shell every command below runs in.
 `create`, `write`, and `show` all read `VERCEL_TOKEN` and `VERCEL_TEAM_ID`; `write` and `show` also read `DOCS_VERSIONS_GLOBAL_CONFIG_ID`; `validate` reads none of them.
+When `DOCS_VERSIONS_GLOBAL_CONFIG` holds the store's connection string, `show` reads with its read token instead and needs none of the other three.
 
 ```sh
 export VERCEL_TOKEN=...

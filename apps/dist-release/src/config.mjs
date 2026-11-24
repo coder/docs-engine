@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-export const DIST_REPO = "coder/docs-engine-dist";
+export const RELEASE_REPO = "coder/docs-engine";
 
 export const PUBLISHED_PACKAGES = [
   "docs-build",
@@ -22,7 +22,7 @@ export const LICENSE = {
 // What each tarball may hold besides package.json, README.md and LICENSE, whatever its `files` says.
 export const PACKAGE_ALLOW = {
   default: ["dist/"],
-  "docs-theme": ["src/index.css", "src/brand.css", "assets/"],
+  "docs-theme": ["src/index.css", "src/brand.css", "src/coder-com-fonts.css", "assets/"],
 };
 
 export const KIT_NAME = "coder-docs-builder";
@@ -30,7 +30,7 @@ export const KIT_NAME = "coder-docs-builder";
 export const releaseTag = (version) => `v${version}`;
 
 export const releaseBaseUrl = (version) =>
-  `https://github.com/${DIST_REPO}/releases/download/${releaseTag(version)}/`;
+  `https://github.com/${RELEASE_REPO}/releases/download/${releaseTag(version)}/`;
 
 export const packageTarballName = (pkg, version) => `coder-${pkg}-${version}.tgz`;
 

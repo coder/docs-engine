@@ -1,7 +1,20 @@
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
-import { analyticsEnabled, stripCodeTitle } from "@coder/docs-config";
-import { DocsShell, resolveSlug, versionSwitcherOptions } from "@coder/docs-next";
+import {
+  API_REFERENCE_DIR,
+  CODER_PRODUCT,
+  analyticsEnabled,
+  isApiReferenceSlug,
+  stripCodeTitle,
+} from "@coder/docs-config";
+import {
+  DocsShell,
+  resolveSlug,
+  rootProductOf,
+  versionHref,
+  versionSwitcherOptions,
+} from "@coder/docs-next";
+import { collapseFoldersUnder } from "@coder/docs-next/openapi";
 import { BetaBanner, CookiePreferencesButton, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import {
@@ -72,34 +85,51 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
   // two share one fetch). Where there is no router, a preview or a raw
   // deployment URL, the fetch fails and the build-time options stand.
   const versionsUrl = `${basePath}/versions.json`;
+  // Operation pages are listed in the sidebar only while reading the API reference.
+  const inApiReference = resolved !== undefined && isApiReferenceSlug(resolved.slug);
+  const apiReference = resolved
+    ? versionHref(resolved.version, API_REFERENCE_DIR.split("/"))
+    : `/${API_REFERENCE_DIR}`;
+  const tree = inApiReference
+    ? undefined
+    : collapseFoldersUnder(source.pageTree, `${apiReference}/`);
+  // A product other than Coder is not versioned with Coder, so its pages carry
+  // neither the version switcher nor the beta banner.
+  const page = resolved && source.getPage(resolved.slug);
+  const ownProduct = page ? rootProductOf(source.pageTree, page.url) !== undefined : false;
   return (
     <DocsShell
       source={source}
+      tree={tree}
+      primaryProduct={CODER_PRODUCT}
       sidebarBanner={
-        <RuntimeVersionSwitcher
-          options={options}
-          versionsUrl={versionsUrl}
-          currentVersionId={currentVersionId}
-          slug={resolved?.slug ?? []}
-          basePath={basePath}
-        />
+        ownProduct ? undefined : (
+          <RuntimeVersionSwitcher
+            options={options}
+            versionsUrl={versionsUrl}
+            currentVersionId={currentVersionId}
+            slug={resolved?.slug ?? []}
+            basePath={basePath}
+          />
+        )
       }
       topBanner={
-        <BetaBanner
-          versionsUrl={versionsUrl}
-          version={bannerVersion}
-          title={bannerTitle}
-          slug={resolved?.slug ?? []}
-        />
+        ownProduct ? undefined : (
+          <BetaBanner
+            versionsUrl={versionsUrl}
+            version={bannerVersion}
+            title={bannerTitle}
+            slug={resolved?.slug ?? []}
+          />
+        )
       }
       homeUrl={homeUrl}
-      sidebarFooter={
-        analytics ? (
-          <CookiePreferencesButton className="mb-2 text-xs text-fd-muted-foreground" />
-        ) : undefined
-      }
+      sidebarFooter={analytics ? <CookiePreferencesButton /> : undefined}
       providerOptions={{
-        search: { from: searchFrom, hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1" },
+        search: {
+          from: searchFrom,
+          hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1",
+        },
       }}
     >
       {children}

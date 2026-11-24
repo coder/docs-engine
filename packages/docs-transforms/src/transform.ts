@@ -11,7 +11,14 @@ import {
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
 import type { MdastNode } from "./mdx-plugins/mdast.js";
-import { classicHeadingText } from "./mdx-plugins/remark-classic-heading-ids.js";
+import {
+  classicHeadingId,
+  classicHeadingText,
+  remarkClassicHeadingIds,
+  visitHeadings,
+} from "./mdx-plugins/remark-classic-heading-ids.js";
+import { safeHeadingId } from "./mdx-plugins/remark-safe-heading-ids.js";
+import { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 // The asset-extension set (images and videos) comes from the shared
 // @coder/docs-config contract so this link rewriter and the content loader
@@ -304,6 +311,61 @@ export function normalizeStepHeadings(content: string): string {
     const m = stepHeading.exec(line);
     return m ? `${m[1]} ${(m[2] as string).trim()} [#${id}] [step]` : line;
   });
+}
+
+const DOCTOC_START = /^ {0,3}<!-- START doctoc\b/;
+const DOCTOC_END = /^ {0,3}<!-- END doctoc\b/;
+const skippable = (line: string) => {
+  const t = line.trim();
+  return t === "" || (t.startsWith("<!--") && t.endsWith("-->"));
+};
+const H1 = /^ {0,3}#[ \t]/;
+const h1Text = (line: string | undefined) =>
+  line !== undefined && H1.test(line)
+    ? line
+        .trim()
+        .slice(1)
+        .replace(/(?:^|[ \t])#+[ \t]*$/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    : undefined;
+
+// Blank each doctoc table of contents line for line, keeping an H1 the
+// block holds (doctoc --title) unless the same H1 follows the block.
+export function stripDoctoc(content: string): string {
+  const lines = content.split("\n");
+  const prose: boolean[] = [];
+  mapLines(content, (line, info) => {
+    prose.push(info.prose);
+    return line;
+  });
+  const marks = (re: RegExp, i: number) => prose[i] === true && re.test(lines[i] as string);
+  for (let start = 0; start < lines.length; start++) {
+    if (!marks(DOCTOC_START, start)) continue;
+    let end = start + 1;
+    while (end < lines.length && !marks(DOCTOC_END, end)) end++;
+    if (end === lines.length) break;
+    let next = end + 1;
+    while (next < lines.length && skippable(lines[next] as string)) next++;
+    const following = h1Text(lines[next]);
+    for (let i = start; i <= end; i++) {
+      const title = h1Text(lines[i]);
+      if (title === undefined || title === following) lines[i] = "";
+    }
+    start = end;
+  }
+  return lines.join("\n");
+}
+
+// One shields.io badge image, linked or bare, as a GitHub README writes it.
+const BADGE = String.raw`(?:\[!\[[^\]]*\]\(https://img\.shields\.io/[^)\s]*\)\]\([^)\s]+\)|!\[[^\]]*\]\(https://img\.shields\.io/[^)\s]*\))`;
+const BADGE_LINE = new RegExp(String.raw`^[ \t]*(?:${BADGE}[ \t]*)+$`);
+
+// Blank each line that holds only shields.io badges, line for line.
+export function stripBadgeLines(content: string): string {
+  return mapLines(content, (line, info) =>
+    info.prose && !info.htmlBlock && BADGE_LINE.test(line) ? "" : line,
+  );
 }
 
 /** One `<include>path</include>` line found by `findIncludeDirectives`. */
@@ -986,6 +1048,14 @@ function containerDepth(line: string): number {
   return lists > 0 ? depth + Math.floor(indent / 2) : depth;
 }
 
+/**
+ * Maximum blockquote and list nesting depth allowed in one page. The real
+ * corpus nests a few levels; the Markdown parser takes minutes on a thousand
+ * and the compile overflows the stack, so deeper nesting fails before
+ * anything parses the page.
+ */
+export const MAX_MARKDOWN_NESTING_DEPTH = 100;
+
 // Measure blockquote and list nesting line by line, outside fenced code and
 // raw HTML blocks, without parsing. A deeply nested container recurses in
 // every later stage (the Markdown parser takes minutes on it, then the
@@ -1050,6 +1120,8 @@ export function parseFrontmatter(content: string): {
    * anything else against the file.
    */
   tocDepthRaw?: unknown;
+  /** The raw `_openapi` frontmatter value, on the same terms; the sync validates it. */
+  openapiRaw?: unknown;
   endLine: number;
 } {
   const none = { title: null, description: null, premiumCallout: null, endLine: 0 };
@@ -1085,6 +1157,7 @@ export function parseFrontmatter(content: string): {
     endLine,
     ...(obj.premium_callout !== undefined ? { premiumCalloutRaw: obj.premium_callout } : {}),
     ...(obj.toc_depth !== undefined ? { tocDepthRaw: obj.toc_depth } : {}),
+    ...(obj._openapi !== undefined ? { openapiRaw: obj._openapi } : {}),
   };
 }
 
@@ -1105,6 +1178,8 @@ export function extractTitle(
   premiumCalloutRaw?: unknown;
   /** See `parseFrontmatter`'s `tocDepthRaw`; threaded through unchanged. */
   tocDepthRaw?: unknown;
+  /** See `parseFrontmatter`'s `openapiRaw`; threaded through unchanged. */
+  openapiRaw?: unknown;
 } {
   const fm = parseFrontmatter(content);
   const body = fm.endLine > 0 ? content.split("\n").slice(fm.endLine).join("\n") : content;
@@ -1138,7 +1213,34 @@ export function extractTitle(
     premiumCallout: fm.premiumCallout,
     ...(fm.premiumCalloutRaw !== undefined ? { premiumCalloutRaw: fm.premiumCalloutRaw } : {}),
     ...(fm.tocDepthRaw !== undefined ? { tocDepthRaw: fm.tocDepthRaw } : {}),
+    ...(fm.openapiRaw !== undefined ? { openapiRaw: fm.openapiRaw } : {}),
   };
+}
+
+/**
+ * The id each heading of a page body renders with, from the passes the sync
+ * and the MDX pipeline run: `normalizeStepHeadings`, `remarkClassicHeadingIds`
+ * and `safeHeadingId`. `line` is the heading's 0-based line in `body`.
+ */
+export function headingIds(body: string): { line: number; depth: number; id: string }[] {
+  const content = stripHtmlComments(normalizeStepHeadings(body)).content;
+  const nesting = scanMarkdownNesting(content);
+  if (nesting.maxDepth > MAX_MARKDOWN_NESTING_DEPTH) {
+    throw new Error(
+      `blockquotes or lists nested ${nesting.maxDepth} levels at line ${nesting.line}, past the ${MAX_MARKDOWN_NESTING_DEPTH} allowed`,
+    );
+  }
+  const tree = fromMarkdown(content) as MdastNode;
+  remarkClassicHeadingIds()(tree);
+  const headings: { line: number; depth: number; id: string }[] = [];
+  visitHeadings(tree, (heading) => {
+    const id = classicHeadingId(heading);
+    const line = heading.position?.start?.line;
+    if (id !== undefined && line !== undefined && heading.depth !== undefined) {
+      headings.push({ line: line - 1, depth: heading.depth, id: safeHeadingId(id) });
+    }
+  });
+  return headings;
 }
 
 // Context supplied to rewriteTarget/rewriteContent: image handling and the
@@ -1148,16 +1250,47 @@ export interface RewriteContext {
   resolveMd: (rel: string) => string | null;
   copyImage: (rel: string) => string | null;
   sourceLink?: (repoRel: string) => string | null;
+  /** Absolute URLs the source publishes its own pages under, mapped back to a route. */
+  selfUrlPrefixes?: readonly string[];
+  /** Href for a route found under `selfUrlPrefixes`, or null when no page has it. */
+  resolveRoute?: (route: string, url: string) => string | null;
+}
+
+// The route a URL names under the longest matching prefix, or null when it is
+// under none. A prefix matches whole path segments only.
+function selfUrlRoute(
+  url: string,
+  prefixes: readonly string[],
+): { route: string; anchor: string } | null {
+  let best: string | null = null;
+  for (const raw of prefixes) {
+    const prefix = trimTrailingSlashes(raw);
+    if (!url.startsWith(prefix) || !/^(?:[/?#]|$)/.test(url.slice(prefix.length))) continue;
+    if (best === null || prefix.length > best.length) best = prefix;
+  }
+  if (best === null) return null;
+  const rest = url.slice(best.length);
+  const hash = rest.indexOf("#");
+  const anchor = hash === -1 ? "" : rest.slice(hash);
+  const pathPart = (hash === -1 ? rest : rest.slice(0, hash)).split("?")[0] as string;
+  return { route: trimSlashes(pathPart), anchor };
 }
 
 // Rewrite one link/image target relative to currentRel (a docs/-relative path),
 // or return null to leave it unchanged. ctx supplies imageRemote/resolveMd/
-// copyImage/sourceLink.
+// copyImage/sourceLink, and selfUrlPrefixes/resolveRoute for the source's own URLs.
 export function rewriteTarget(
   target: string,
   currentRel: string,
   ctx: RewriteContext,
 ): string | null {
+  if (ctx.selfUrlPrefixes && ctx.resolveRoute) {
+    const self = selfUrlRoute(target, ctx.selfUrlPrefixes);
+    if (self) {
+      const href = ctx.resolveRoute(self.route, target);
+      return href === null ? null : `${href}${self.anchor}`;
+    }
+  }
   if (/^(https?:|mailto:|tel:|#|\/\/)/i.test(target)) return null;
   const [pathWithQuery, anchor] = target.split("#");
   // A query string on a relative target is dropped, whatever the target: a

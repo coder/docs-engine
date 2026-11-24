@@ -300,6 +300,49 @@ test("createGitRefsProvider applies each version's manifest policy", async () =>
   await assert.rejects(() => provider.loadVersion(living), /invalid manifest\.json/);
 });
 
+test("createGitRefsProvider reads the API document from each version's own commit", async () => {
+  await git(repo, ["checkout", "-q", "preview"]);
+  await mkdir(path.join(repo, "coderd", "apidoc"), { recursive: true });
+  await writeFile(path.join(repo, "coderd", "apidoc", "swagger.json"), '{"swagger":"2.0"}');
+  await git(repo, ["add", "-A"]);
+  await git(repo, ["commit", "-m", "swagger"]);
+  await git(repo, ["checkout", "-q", "main"]);
+  const provider = createGitRefsProvider({
+    repo,
+    versions,
+    cacheDir,
+    apiDocument: "coderd/apidoc/swagger.json",
+  });
+  assert.deepEqual((await provider.loadVersion(versions[1] as DocVersion)).apiDocument, {
+    swagger: "2.0",
+  });
+  const tagged = await provider.loadVersion(versions[0] as DocVersion);
+  assert.equal("apiDocument" in tagged, false);
+  const unasked = createGitRefsProvider({ repo, versions, cacheDir });
+  assert.equal("apiDocument" in (await unasked.loadVersion(versions[1] as DocVersion)), false);
+});
+
+test("createGitRefsProvider refuses a committed symlink as the API document", async () => {
+  const secret = path.join(tmp, "secret.json");
+  await writeFile(secret, '{"secret":"do-not-leak"}');
+  await mkdir(path.join(repo, "coderd", "apidoc"), { recursive: true });
+  await symlink(secret, path.join(repo, "coderd", "apidoc", "swagger.json"));
+  await git(repo, ["add", "-A"]);
+  await git(repo, ["commit", "-m", "symlinked swagger"]);
+  const main: DocVersion = { id: "main", label: "main", ref: "main" };
+  const provider = createGitRefsProvider({
+    repo,
+    versions: [main],
+    cacheDir,
+    apiDocument: "coderd/apidoc/swagger.json",
+  });
+  await assert.rejects(provider.loadVersion(main), (error: Error) => {
+    assert.match(error.message, /symbolic link/);
+    assert.doesNotMatch(error.message, /do-not-leak/);
+    return true;
+  });
+});
+
 test("createGitRefsProvider rejects an unresolvable ref", async () => {
   const provider = createGitRefsProvider({ repo, versions, cacheDir });
   await assert.rejects(() => provider.loadVersion({ id: "x", label: "X", ref: "does-not-exist" }));

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile as readFileFromDisk } from "node:fs/promises";
 import { BANNER_KEY, parseBannerItem, parseManifestItems } from "./items.js";
+import { readManifestItemsWithConnection } from "./read-connection.js";
 import { assembleVersionsDocument } from "./versions-document.js";
 import {
   type GlobalConfigTarget,
@@ -22,6 +23,7 @@ export interface CliDeps {
   now: () => Date;
   writeItems?: (target: GlobalConfigTarget, writes: ManifestWrite[]) => Promise<void>;
   readItems?: (target: GlobalConfigTarget) => Promise<Record<string, unknown>>;
+  readItemsWithConnection?: (connection: string) => Promise<Record<string, unknown>>;
   createStore?: (
     target: Omit<GlobalConfigTarget, "configId"> & { slug: string },
   ) => Promise<{ id: string; slug: string }>;
@@ -124,8 +126,15 @@ export async function runCli(command: CliCommand, deps: CliDeps): Promise<string
       return `wrote ${writes.length} item${writes.length === 1 ? "" : "s"} in one request`;
     }
     case "show": {
-      const target = targetFrom(deps.env);
-      const items = await (deps.readItems ?? readManifestItems)(target);
+      const connection = deps.env.DOCS_VERSIONS_GLOBAL_CONFIG;
+      const restVariables = ["VERCEL_TOKEN", "VERCEL_TEAM_ID", "DOCS_VERSIONS_GLOBAL_CONFIG_ID"];
+      if (!connection && deps.env.CI && !restVariables.some((name) => deps.env[name])) {
+        // In CI an unset secret is "", and pointing at VERCEL_TOKEN would invite adding the write token back.
+        throw new Error("DOCS_VERSIONS_GLOBAL_CONFIG must be set");
+      }
+      const items = connection
+        ? await (deps.readItemsWithConnection ?? readManifestItemsWithConnection)(connection)
+        : await (deps.readItems ?? readManifestItems)(targetFrom(deps.env));
       const manifest = parseManifestItems(items);
       return JSON.stringify(
         { items, versions: assembleVersionsDocument(manifest, deps.now()) },

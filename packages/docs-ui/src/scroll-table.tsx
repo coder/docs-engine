@@ -9,7 +9,7 @@ type RegionName = { "aria-labelledby": string } | { "aria-label": string };
 
 const captionOf = (wrapper: Element) => wrapper.querySelector(":scope > table > caption");
 
-// The heading's own text, without its copy-link button's screen-reader label.
+// The heading's own text, without the screen-reader label of any button inside it.
 function headingText(heading: Element): string {
   const copy = heading.cloneNode(true) as Element;
   for (const button of copy.querySelectorAll("button")) button.remove();
@@ -85,7 +85,7 @@ function regionName(wrapper: HTMLElement, captionId: string): RegionName {
   return { "aria-label": names.get(wrapper) ?? "Table" };
 }
 
-// fumadocs-ui 16.15.14 `Table` (src/mdx.tsx), made keyboard-scrollable when it overflows.
+// Unlike fumadocs-ui 16.19.0's `Table` (src/mdx.tsx), a named tab stop only when it overflows.
 export function ScrollTable(props: TableHTMLAttributes<HTMLTableElement>) {
   const ref = useRef<HTMLDivElement>(null);
   const captionId = useId();

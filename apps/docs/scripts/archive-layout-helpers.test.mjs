@@ -8,6 +8,9 @@ import {
   aliasPlainTextPaths,
   assertSingleVersionSynced,
   buildPublishIndex,
+  dropEmptySectionFiles,
+  emptySectionFiles,
+  finishExport,
   layoutPlan,
   markdownTwinRelocations,
   relocateMarkdownTwins,
@@ -398,4 +401,76 @@ test("the .md extension identifies a twin only while images cannot be .md", asyn
   const { IMAGE_EXTENSIONS } = await import("@coder/docs-config");
   assert.ok(!IMAGE_EXTENSIONS.includes(".md"), "no image extension may be .md");
   assert.ok(!IMAGE_EXTENSIONS.some((ext) => ext.endsWith(".md")), IMAGE_EXTENSIONS.join(","));
+});
+
+test("a product with pages but no root page keeps its llms files", () => {
+  const noRootPage = [
+    "index.html",
+    "code-server/install/index.html",
+    "code-server/llms.txt",
+    "code-server/llms-full.txt",
+  ];
+  assert.deepEqual(emptySectionFiles(noRootPage), []);
+  // A Markdown twin alone is not a page.
+  const twinOnly = ["code-server/install.md", "code-server/llms.txt"];
+  assert.deepEqual(emptySectionFiles(twinOnly), ["code-server/llms.txt"]);
+});
+
+test("dropping an absent product's llms files removes its emptied directory", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "empty-section-"));
+  try {
+    const exported = ["index.html", "code-server/llms.txt", "code-server/llms-full.txt"];
+    for (const file of exported) {
+      await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
+      await writeFile(path.join(dir, file), file);
+    }
+    assert.equal(await dropEmptySectionFiles(dir, exported), 2);
+    assert.deepEqual(await readdir(dir), ["index.html"]);
+    assert.equal(await dropEmptySectionFiles(dir, ["index.html"]), 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the step every build ends with drops an absent product's llms files and relocates the twins", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "finish-export-"));
+  try {
+    for (const file of [
+      "index.html",
+      "code-server/llms.txt",
+      "code-server/llms-full.txt",
+      "llms.mdx/index.md",
+    ]) {
+      await mkdir(path.join(dir, path.dirname(file)), { recursive: true });
+      await writeFile(path.join(dir, file), file);
+    }
+    assert.deepEqual(await finishExport(dir), { dropped: 2, relocated: 1 });
+    assert.deepEqual((await readdir(dir)).toSorted(), ["index.html", "index.md"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a product section's llms files publish only with the product's pages", () => {
+  const withPages = ["code-server/index.html", "code-server/llms.txt", "code-server/llms-full.txt"];
+  assert.deepEqual(emptySectionFiles(withPages), []);
+  const without = ["index.html", "code-server/llms.txt", "code-server/llms-full.txt"];
+  assert.deepEqual(emptySectionFiles(without), [
+    "code-server/llms.txt",
+    "code-server/llms-full.txt",
+  ]);
+  const plan = (assetPrefix, list) => layoutPlan({ basePath: "/docs", assetPrefix, files: list });
+  assert.deepEqual(plan("/docs", without).dropped, [
+    "code-server/llms.txt",
+    "code-server/llms-full.txt",
+  ]);
+  assert.deepEqual(
+    plan("/docs", withPages).moves.map((m) => m.to),
+    ["docs/code-server/index.html", "docs/code-server/llms.txt", "docs/code-server/llms-full.txt"],
+  );
+  // A non-root build never serves the mainline's section files, even when it holds the pages.
+  assert.deepEqual(plan("/docs/v2.38", withPages).dropped, [
+    "code-server/llms.txt",
+    "code-server/llms-full.txt",
+  ]);
 });

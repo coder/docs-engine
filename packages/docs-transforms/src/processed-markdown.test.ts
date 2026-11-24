@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { StaticDocsRenderContext } from "@coder/docs-config";
 import { createProcessor } from "@mdx-js/mdx";
 import { remarkLLMs } from "fumadocs-core/mdx-plugins/remark-llms";
 import { applyMdxPreset } from "fumadocs-mdx/config";
-import { coderMdxOptions } from "./mdx-config.js";
+import { createCoderMdxOptions } from "./mdx-config.js";
 import { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
 import { normalizeStepHeadings } from "./transform.js";
 
@@ -46,18 +47,18 @@ test("twinHref never touches a URL that does not name this site", () => {
   }
 });
 
-test("processedMarkdownOptions adds no link handlers when the site is served at the root", () => {
-  // Nothing to prefix, so no handler rebuilds a node for no change.
-  assert.deepEqual(processedMarkdownOptions(), { headingIds: false });
-  assert.deepEqual(processedMarkdownOptions({ basePath: "" }), { headingIds: false });
-});
-
 // The snapshot as fumadocs-mdx takes it: the real pipeline's remark plugins,
 // then `remarkLLMs` with the options a collection would pass, exactly as
 // `remarkPostprocess` calls it. Nothing here fakes a stringifier state.
-async function snapshot(md: string, basePath?: string): Promise<string> {
-  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
-  const options = processedMarkdownOptions({ basePath });
+async function snapshot(
+  md: string,
+  basePath?: string,
+  renderContext?: StaticDocsRenderContext,
+): Promise<string> {
+  const resolved = await applyMdxPreset(createCoderMdxOptions({ basePath, renderContext }))(
+    "bundler",
+  );
+  const options = processedMarkdownOptions();
   const processor = createProcessor({
     ...resolved,
     remarkPlugins: [...(resolved.remarkPlugins ?? []), [remarkLLMs, { ...options, _data: true }]],
@@ -98,9 +99,26 @@ test("e2e: every kind of corpus link in a twin carries the base path", async () 
   assert.doesNotMatch(out, /\(\/(?!beta-docs\/)/);
 });
 
+test("e2e: a cards block's links in a twin carry the base path", async () => {
+  const out = await snapshot(
+    ['<div class="cards">', "", "- [Tabs](/authoring/tabs): Switch.", "", "</div>"].join("\n"),
+    "/beta-docs",
+  );
+  assert.ok(out.includes("](/beta-docs/authoring/tabs/"), out);
+});
+
 test("e2e: with no base path the snapshot is byte-identical to fumadocs' own", async () => {
   const md = "[page](/admin)\n\n![logo](/images/logo.svg)\n";
   assert.equal(await snapshot(md, ""), await snapshot(md, undefined));
+  assert.match(await snapshot(md, ""), /\(\/admin\)/);
+});
+
+test("e2e: a link with a title and formatted text keeps both under the base path", async () => {
+  const out = await snapshot(
+    'See [the **admin** guide](/admin "Admin guide") now.\n',
+    "/beta-docs",
+  );
+  assert.equal(out.trim(), 'See [the **admin** guide](/beta-docs/admin/ "Admin guide") now.');
 });
 
 test("e2e: the snapshot carries the corpus's raw HTML exactly as authored", async () => {
@@ -141,4 +159,67 @@ test("e2e: a heading reads in the twin as the page shows it, without Fumadocs' i
   const lines = (await snapshot(md, "")).split("\n").map((line) => line.trim());
   const headings = lines.filter((line) => line.startsWith("#"));
   assert.deepEqual(headings, ["## Install and start Coder", "## Install Coder via `docker run`"]);
+});
+
+test("e2e: links in a CRLF page carry the base path", async () => {
+  const out = await snapshot(
+    "[page](/admin)\r\n\r\n![logo](/images/logo.svg)\r\n\r\n[r]: /admin/users\r\n",
+    "/beta-docs",
+  );
+  assert.match(out, /\[page\]\(\/beta-docs\/admin\/\)/);
+  assert.match(out, /\(\/beta-docs\/images\/logo\.svg\)/);
+  assert.match(out, /^\[r\]: \/beta-docs\/admin\/users\/\r?$/m);
+});
+
+test("e2e: a gate's marker becomes its tags in the twin, with the gated text kept", async () => {
+  const out = await snapshot(
+    [
+      '<div data-cond="premium">',
+      "",
+      "Premium body.",
+      "",
+      "</div>",
+      "",
+      "Public text.",
+      "",
+      '<div data-feature="mcp-server-http">',
+      "",
+      "Flag body.",
+      "",
+      "</div>",
+      "",
+      "After.",
+      "",
+    ].join("\n"),
+  );
+  assert.doesNotMatch(out, /data-cond|data-feature/);
+  assert.match(out, /<Premium>[\s\S]*Premium body\.[\s\S]*<\/Premium>/);
+  assert.match(
+    out,
+    /<Experimental flag="mcp-server-http"[\s\S]*Flag body\.[\s\S]*<\/Experimental>/,
+  );
+  assert.match(out, /Public text\./);
+  assert.match(out, /After\./);
+});
+
+test("e2e: a static render context's gates are tags in the twin too", async () => {
+  const context: StaticDocsRenderContext = { license: "oss", features: "all", vars: {} };
+  const out = await snapshot(
+    '<div data-cond="premium">\n\nPremium body.\n\n</div>\n\n<div data-feature="x">\n\nFlag body.\n\n</div>\n',
+    undefined,
+    context,
+  );
+  assert.doesNotMatch(out, /data-cond|data-feature/);
+  assert.match(out, /<PremiumNote>[\s\S]*Premium body\.[\s\S]*<\/PremiumNote>/);
+  assert.match(out, /<ExperimentalNote flag="x"[\s\S]*Flag body\.[\s\S]*<\/ExperimentalNote>/);
+});
+
+test("e2e: the links a gate's tags carry in the twin are under the base path", async () => {
+  const out = await snapshot(
+    '<div data-cond="premium">\n\nBody.\n\n</div>\n\n<div data-feature="x">\n\nFlag.\n\n</div>\n',
+    "/beta-docs",
+  );
+  assert.match(out, /\[Learn about licensing\]\(\/beta-docs\/admin\/licensing\/\)/);
+  assert.match(out, /href="\/beta-docs\/install\/releases\/feature-stages\/"/);
+  assert.doesNotMatch(out, /\]\(\/(?!beta-docs\/)/);
 });

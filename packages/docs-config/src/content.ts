@@ -121,4 +121,10 @@ export interface DocSource {
    * when the provider was not asked for dates or has no history.
    */
   lastModified?: ReadonlyMap<string, string>;
+  /**
+   * The version's API document (coder/coder's Swagger document), parsed, read
+   * from the same checkout as the docs. Absent when the provider was not asked
+   * for one or the version has none.
+   */
+  apiDocument?: unknown;
 }

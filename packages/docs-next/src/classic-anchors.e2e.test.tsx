@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, test } from "node:test";
 import { normalizeStepHeadings } from "@coder/docs-transforms";
-import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
 import { getMDXComponents } from "@coder/docs-ui";
 import { createProcessor, run } from "@mdx-js/mdx";
+import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
@@ -69,7 +70,7 @@ afterEach(async () => {
 async function renderPage(name: keyof typeof CLASSIC_IDS, hash = "") {
   window.history.replaceState(null, "", `/${hash}`);
   const md = normalizeStepHeadings(await fixture(name));
-  const resolved = await applyMdxPreset(coderMdxOptions)("bundler");
+  const resolved = await applyMdxPreset(createCoderMdxOptions({ replaceSource }))("bundler");
   const processor = createProcessor({ ...resolved, format: "md", outputFormat: "function-body" });
   const file = await processor.process({ value: md, path: name });
   const { default: Content } = await run(String(file), { ...runtime, baseUrl: import.meta.url });

@@ -5,10 +5,8 @@ import { FrameworkProvider } from "fumadocs-core/framework";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { stubHockeyStack } from "../test/hockeystack.js";
 import { CORPUS_PARAGRAPHS, FORBIDDEN_ELEMENTS } from "../test/search-xss.js";
 import HybridSearchDialog, { hybridSearchClient, preloadSemanticIndex } from "./hybrid-search.js";
-import { SEARCH_GOAL_DELAY_MS } from "./search-analytics.js";
 import { createDocsSearchRoute } from "./search.js";
 import type { DocsPageData } from "./types.js";
 
@@ -52,7 +50,7 @@ test("search answers with keyword results while the semantic index is missing, a
   const warn = console.warn;
   console.warn = () => {};
   try {
-    const client = hybridSearchClient("/missing/api/search", keyword);
+    const client = hybridSearchClient("/missing/api/search", undefined, keyword);
     assert.deepEqual(await client.search("agent"), KEYWORD);
     assert.equal(await preloadSemanticIndex("/missing/api/search"), undefined);
     assert.deepEqual(await client.search("agent"), KEYWORD);
@@ -65,7 +63,7 @@ test("search answers with keyword results while the semantic index is missing, a
 
 test("search fuses the semantic index, resolving its tables relative to meta.json, once it has loaded", async () => {
   const requested = serve(FILES);
-  const client = hybridSearchClient("/api/search", keyword);
+  const client = hybridSearchClient("/api/search", undefined, keyword);
   assert.ok(await preloadSemanticIndex("/api/search"));
   assert.deepEqual(
     (await client.search("agent")).map((item) => item.url),
@@ -92,7 +90,7 @@ async function corpusIndex(): Promise<string> {
   return await (await route.GET()).text();
 }
 
-test("the hybrid dialog renders corpus-shaped hits as text and still highlights the match", async (t) => {
+test("the hybrid dialog renders corpus-shaped hits as text", async (t) => {
   serve({ "/api/search": await corpusIndex() });
   const warn = console.warn;
   console.warn = () => {};
@@ -136,46 +134,60 @@ test("the hybrid dialog renders corpus-shaped hits as text and still highlights 
     CORPUS_PARAGRAPHS.length * 2,
     "expected a page and a text hit per paragraph",
   );
-  assert.ok(dialog?.querySelector("span.text-fd-primary"), "expected highlighted hits");
   assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
   assert.equal(document.head.querySelector("meta[http-equiv]"), null);
 });
 
-test("the hybrid dialog sends one HockeyStack goal per settled search", async (t) => {
-  serve({ "/api/search": await corpusIndex() });
-  const goals = stubHockeyStack(t);
-  const warn = console.warn;
-  console.warn = () => {};
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => {
-    console.warn = warn;
-    await act(async () => root.unmount());
-    container.remove();
+async function productsIndex(): Promise<string> {
+  const page = (path: string, title: string) => ({
+    type: "page" as const,
+    path,
+    data: {
+      title,
+      body: () => createElement("p"),
+      toc: [],
+      structuredData: { headings: [], contents: [{ heading: undefined, content: "install" }] },
+    },
   });
-  await act(async () => {
-    root.render(
-      <FrameworkProvider
-        usePathname={() => "/"}
-        useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
-        useParams={() => ({})}
-      >
-        <HybridSearchDialog open onOpenChange={() => {}} />
-      </FrameworkProvider>,
-    );
+  const files: VirtualFile<{
+    pageData: DocsPageData & { structuredData: unknown };
+    metaData: MetaData;
+  }>[] = [
+    page("install.md", "Install Coder"),
+    page("code-server/install.md", "Install code-server"),
+  ];
+  const route = createDocsSearchRoute(loader({ baseUrl: "/", source: { files } }) as never);
+  return await (await route.GET()).text();
+}
+
+test("search keeps keyword and semantic hits to the product it is given", async () => {
+  const from = "/scoped/api/search";
+  serve({
+    [from]: await productsIndex(),
+    [`${from}-semantic/meta.json`]: JSON.stringify({
+      ...META,
+      tokens: "tokens.i8",
+      vectors: "vectors.i8",
+      vocab: ["[UNK]", "install"],
+      pages: [
+        { url: "/install", title: "Install Coder" },
+        { url: "/code-server/install", title: "Install code-server" },
+      ],
+      sections: [
+        { page: 0, url: "/install" },
+        { page: 1, url: "/code-server/install" },
+      ],
+    }),
+    [`${from}-semantic/tokens.i8`]: new Uint8Array([0, 0, 100, 0]),
+    [`${from}-semantic/vectors.i8`]: new Uint8Array([127, 0, 127, 0]),
   });
-  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
-  assert.ok(input, "expected the search input to render");
-  for (const value of ["w", "work", "workspace"]) {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+  const pages = async (product: string) =>
+    (await hybridSearchClient(from, product).search("install"))
+      .filter((item) => item.type === "page")
+      .map((item) => item.url);
+  for (const semantic of [false, true]) {
+    if (semantic) assert.ok(await preloadSemanticIndex(from));
+    assert.deepEqual(await pages("code-server"), ["/code-server/install"], `semantic: ${semantic}`);
+    assert.deepEqual(await pages("coder"), ["/install"], `semantic: ${semantic}`);
   }
-  assert.deepEqual(goals, []);
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, SEARCH_GOAL_DELAY_MS + 100));
-  });
-  assert.deepEqual(goals, [["Docs Search", { search_term: "workspace" }]]);
 });

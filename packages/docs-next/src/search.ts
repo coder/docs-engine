@@ -1,4 +1,9 @@
-import { stripCodeTitle } from "@coder/docs-config";
+import {
+  API_REFERENCE_DIR,
+  isApiReferenceSlug,
+  productForUrl,
+  stripCodeTitle,
+} from "@coder/docs-config";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { findPath } from "fumadocs-core/page-tree";
 import { createFromSource } from "fumadocs-core/search/server";
@@ -150,7 +155,11 @@ function sanitizeStructuredData(data: StructuredData): StructuredData {
     })),
     contents: data.contents.map((content) => ({
       ...content,
-      content: toSearchText(content.content),
+      // A table row is a Markdown table, which needs its line breaks.
+      content:
+        content.table === undefined
+          ? toSearchText(content.content)
+          : content.content.split("\n").map(toSearchText).join("\n"),
     })),
   };
 }
@@ -185,9 +194,9 @@ async function loadToc(data: IndexablePageData): Promise<TableOfContents> {
   throw new Error("Cannot find the table of contents of an API reference page.");
 }
 
-/** The generated REST API reference pages under `reference/api/`, not its hand-written index. */
+/** The generated REST API reference pages, not its hand-written index. */
 function isApiReferencePage(slugs: readonly string[]): boolean {
-  return slugs.length > 2 && slugs[0] === "reference" && slugs[1] === "api";
+  return isApiReferenceSlug(slugs) && slugs.join("/") !== API_REFERENCE_DIR;
 }
 
 const API_ROUTE = /^`?(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/\S*`?$/;
@@ -290,6 +299,7 @@ export function createDocsSearchRoute(source: DocsSource) {
         description: page.data.description ? toSearchText(page.data.description) : undefined,
         url: page.url,
         id: page.url,
+        tag: productForUrl(page.url).id,
         breadcrumbs: breadcrumbsFor(source, page),
         structuredData: isApiReferencePage(page.slugs ?? [])
           ? slimApiReference(structuredData, await loadToc(data))

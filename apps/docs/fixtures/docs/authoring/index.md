@@ -11,6 +11,7 @@ Pages in this section:
 - [Tables](./tables.md)
 - [Release schedule](./releases.md)
 - [Callouts](./callouts.md)
+- [Cards](./cards.md)
 - [Feature states](./states.md)
 
 ## Checklists

@@ -1,5 +1,7 @@
+import type { MdxComponentName } from "@coder/docs-config/client";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
+import { Card, Cards } from "fumadocs-ui/components/card";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
@@ -17,6 +19,8 @@ import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js"
 import { Callout } from "./callout.js";
 import { Experimental, Premium, Var } from "./docs-context.js";
 import { ExternalLink } from "./external-link.js";
+import { Heading } from "./heading.js";
+import { ExternalLinkMark } from "./icons.js";
 import { LocalVideoPlayer } from "./local-video.js";
 import { OSTab } from "./os-tab.js";
 import { ReleasesTable } from "./releases-table.js";
@@ -46,10 +50,52 @@ function Passthrough({ children }: { children?: ReactNode }) {
  * resolve to an inert passthrough instead of throwing
  * "Expected component `X` to be defined".
  */
-const stubComponents: MDXComponents = {
+const stubComponents = {
   children: Passthrough,
   Children: Passthrough,
-};
+} satisfies MDXComponents;
+
+// An external card gets the same mark as a prose link, plus text for screen readers.
+function DocsCard({ title, href, ...props }: ComponentProps<typeof Card>) {
+  const external = typeof href === "string" && EXTERNAL_HREF.test(cleanHref(href));
+  return (
+    <Card
+      {...props}
+      href={href}
+      title={
+        external ? (
+          <>
+            {title}
+            <ExternalLinkMark className="ml-0.5 inline size-3.5 align-text-top" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </>
+        ) : (
+          title
+        )
+      }
+    />
+  );
+}
+
+// The sync's prose-placeholder check exempts exactly these names.
+const engineComponents = {
+  ...stubComponents,
+  Callout,
+  Accordions,
+  Accordion,
+  Cards,
+  Card: DocsCard,
+  Tabs,
+  Tab,
+  OSTab,
+  Premium,
+  PremiumCallout,
+  PremiumNote,
+  Experimental,
+  ExperimentalNote,
+  Var,
+  ReleasesTable,
+} satisfies Record<MdxComponentName, ElementType>;
 
 // Doc images are copied into the bundle by the sync step and referenced by
 // root-absolute paths under their version's own prefix (/images/... for the
@@ -340,6 +386,21 @@ export interface MdxComponentOptions {
   assetBasePath?: string;
 }
 
+// Set to true to make heading text link to its section again, as in Fumadocs.
+const HEADING_TEXT_LINKS = false;
+
+function createHeadings(textLink: boolean): MDXComponents {
+  const levels = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+  return Object.fromEntries(
+    levels.map((level) => [
+      level,
+      (props: ComponentProps<"h1">) => <Heading as={level} textLink={textLink} {...props} />,
+    ]),
+  );
+}
+
+const headings = createHeadings(HEADING_TEXT_LINKS);
+
 export function getMDXComponents(components?: MDXComponents, options: MdxComponentOptions = {}) {
   const assetBasePath = options.assetBasePath ?? "";
   // The docs page passes `a` as Fumadocs' relative-link resolver. Pull it out
@@ -349,20 +410,8 @@ export function getMDXComponents(components?: MDXComponents, options: MdxCompone
   const InternalLink = (providedLink ?? defaultMdxComponents.a ?? "a") as ElementType;
   return {
     ...defaultMdxComponents,
-    ...stubComponents,
-    Callout,
-    Accordions,
-    Accordion,
-    Tabs,
-    Tab,
-    OSTab,
-    Premium,
-    PremiumCallout,
-    PremiumNote,
-    Experimental,
-    ExperimentalNote,
-    Var,
-    ReleasesTable,
+    ...engineComponents,
+    ...headings,
     table: ScrollTable,
     pre: createCodeBlock(),
     img: createLocalImg(assetBasePath),

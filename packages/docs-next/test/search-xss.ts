@@ -1,4 +1,3 @@
-import { createContentHighlighter } from "fumadocs-core/search";
 import { toSearchText } from "../src/search.js";
 
 // Element names the finding showed surviving as live elements in a result.
@@ -23,10 +22,9 @@ export function legacyIndexText(paragraph: string): string {
     .replace(/>/g, "&gt;");
 }
 
-export function highlightedIndexTexts(query: string): string[] {
-  const highlighter = createContentHighlighter(query);
+export function corpusIndexTexts(): string[] {
   return CORPUS_PARAGRAPHS.flatMap((paragraph) => [
-    highlighter.highlightMarkdown(toSearchText(paragraph)),
-    highlighter.highlightMarkdown(legacyIndexText(paragraph)),
+    toSearchText(paragraph),
+    legacyIndexText(paragraph),
   ]);
 }

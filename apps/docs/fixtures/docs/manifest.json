@@ -26,11 +26,21 @@
         { "title": "Tables", "path": "./authoring/tables.md" },
         { "title": "Release schedule", "path": "./authoring/releases.md" },
         { "title": "Callouts", "path": "./authoring/callouts.md" },
+        { "title": "Cards", "path": "./authoring/cards.md" },
         {
           "title": "Feature states",
           "path": "./authoring/states.md",
           "state": ["early access", "beta"]
         }
+      ]
+    },
+    {
+      "title": "REST API",
+      "path": "./reference/api/index.md",
+      "children": [
+        { "title": "Users", "path": "./reference/api/users.md" },
+        { "title": "Workspaces", "path": "./reference/api/workspaces.md" },
+        { "title": "Schemas", "path": "./reference/api/schemas.md" }
       ]
     }
   ]

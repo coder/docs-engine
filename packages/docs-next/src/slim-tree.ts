@@ -3,8 +3,8 @@ import * as PageTree from "fumadocs-core/page-tree";
 // The client sidebar never reads `$ref`, a child's `$id`, or a page's
 // `description`, and every `undefined` field still costs a `"$undefined"` in
 // the flight data, which carries the whole tree on every page. A root folder
-// is the exception: `DocsLayout` builds its tabs from `$id` and `description`
-// on folders where `root` is set, so those two fields must survive there.
+// is the exception: `ProductSwitcher` reads `$id` and `description` on folders
+// where `root` is set, so those two fields must survive there.
 const DROPPED = new Set(["$ref", "$id", "description"]);
 
 function slimNode<T extends object>(node: T): T {

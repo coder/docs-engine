@@ -24,12 +24,16 @@
   },
   "dependencies": {
     "@coder/docs-config": "workspace:*",
+    "@coder/docs-manifest": "workspace:*",
     "@coder/docs-transforms": "workspace:*",
-    "@fumari/image-size": "0.1.1"
+    "@fumari/image-size": "0.1.1",
+    "github-slugger": "2.0.0",
+    "oas-validator": "5.0.8",
+    "swagger2openapi": "7.0.8"
   },
   "devDependencies": {
     "@mdx-js/mdx": "3.1.1",
-    "@types/node": "^22",
+    "@types/node": "^24",
     "fumadocs-core": "catalog:",
     "fumadocs-mdx": "catalog:",
     "tsx": "^4",

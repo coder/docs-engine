@@ -1,0 +1,134 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Coder API", "version": "2.0" },
+  "basePath": "/",
+  "tags": [{ "name": "Workspaces", "description": "Create, list, and manage workspaces." }],
+  "paths": {
+    "/api/v2/workspaces": {
+      "get": {
+        "security": [{ "CoderSessionToken": [] }],
+        "produces": ["application/json"],
+        "tags": ["Workspaces"],
+        "summary": "List workspaces",
+        "operationId": "list-workspaces",
+        "description": "Returns the workspaces the caller can read, filtered by the search query.",
+        "parameters": [
+          {
+            "type": "string",
+            "description": "Search query, such as `owner:me`",
+            "name": "q",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "schema": { "$ref": "#/definitions/codersdk.WorkspacesResponse" }
+          }
+        }
+      }
+    },
+    "/api/v2/users": {
+      "post": {
+        "security": [{ "CoderSessionToken": [] }],
+        "consumes": ["application/json"],
+        "produces": ["application/json"],
+        "tags": ["Users"],
+        "summary": "Create new user",
+        "operationId": "create-new-user",
+        "parameters": [
+          {
+            "description": "Create user request",
+            "name": "request",
+            "in": "body",
+            "required": true,
+            "schema": { "$ref": "#/definitions/codersdk.CreateUserRequest" }
+          }
+        ],
+        "responses": {
+          "201": { "description": "Created", "schema": { "$ref": "#/definitions/codersdk.User" } },
+          "409": { "description": "A user with that username or email already exists" }
+        }
+      }
+    },
+    "/api/v2/users/{user}": {
+      "get": {
+        "security": [{ "CoderSessionToken": [] }],
+        "produces": ["application/json"],
+        "tags": ["Users"],
+        "summary": "Get user by name",
+        "operationId": "get-user-by-name",
+        "parameters": [
+          {
+            "type": "string",
+            "description": "User ID, username, or me",
+            "name": "user",
+            "in": "path",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": { "description": "OK", "schema": { "$ref": "#/definitions/codersdk.User" } }
+        }
+      }
+    },
+    "/api/v2/debug/pprof": {
+      "get": {
+        "security": [{ "CoderSessionToken": [] }],
+        "tags": ["Debug"],
+        "summary": "Debug pprof index",
+        "operationId": "debug-pprof-index",
+        "responses": { "200": { "description": "OK" } },
+        "x-apidocgen": { "skip": true }
+      }
+    }
+  },
+  "definitions": {
+    "Response": {
+      "type": "object",
+      "properties": { "message": { "type": "string" } }
+    },
+    "agentsdk.Manifest": {
+      "type": "object",
+      "properties": { "agent_id": { "type": "string" } }
+    },
+    "codersdk.CreateUserRequest": {
+      "type": "object",
+      "required": ["email", "username"],
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "username": { "type": "string" }
+      }
+    },
+    "codersdk.User": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "username": { "type": "string" },
+        "status": {
+          "enum": ["active", "suspended"],
+          "allOf": [{ "$ref": "#/definitions/codersdk.UserStatus" }]
+        }
+      }
+    },
+    "codersdk.UserStatus": { "type": "string", "enum": ["active", "suspended"] },
+    "codersdk.Workspace": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "name": { "type": "string" },
+        "owner_name": { "type": "string" }
+      }
+    },
+    "codersdk.WorkspacesResponse": {
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer" },
+        "workspaces": { "type": "array", "items": { "$ref": "#/definitions/codersdk.Workspace" } }
+      }
+    }
+  },
+  "securityDefinitions": {
+    "CoderSessionToken": { "type": "apiKey", "name": "Coder-Session-Token", "in": "header" }
+  }
+}

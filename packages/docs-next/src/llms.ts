@@ -13,7 +13,7 @@
  * untrusted, so nothing may render them as HTML; refer to the "Security: the
  * corpus is untrusted" section of `packages/docs-transforms/README.md`.
  */
-import { normalizeBasePath } from "./version-routing.js";
+import { normalizeBasePath, pageHref } from "./version-routing.js";
 
 /**
  * The staging directory the twin routes generate into. A Next route segment
@@ -150,16 +150,6 @@ function linkText(text: string): string {
 }
 
 /**
- * A page's link as the export actually serves it. Both exports are built
- * `trailingSlash: true` and the router redirects a bare page path, so the
- * loader's own URL would cost every reader of this file one 308 per line.
- */
-function pageHref(base: string, url: string): string {
-  const href = `${base}${url}`;
-  return href.endsWith("/") ? href : `${href}/`;
-}
-
-/**
  * A version's `llms.txt`, in the llmstxt.org shape: the version's heading, a
  * one-line description, and a `## Pages` list of every page with its
  * description.
@@ -172,11 +162,14 @@ export function renderLlmsIndex({
   title,
   description,
   pages,
+  sections = [],
   basePath,
 }: {
   title: string;
   description: string;
   pages: readonly LlmsIndexEntry[];
+  /** Other `llms.txt` files whose pages this one leaves out, each under its own heading. */
+  sections?: readonly LlmsSectionLink[];
   basePath?: string;
 }): string {
   const base = normalizeBasePath(basePath);
@@ -185,7 +178,19 @@ export function renderLlmsIndex({
     const link = `- [${linkText(page.title)}](${pageHref(base, page.url)})`;
     lines.push(page.description ? `${link}: ${oneLine(page.description)}` : link);
   }
+  for (const section of sections) {
+    const link = `- [${linkText(section.title)}](${base}${section.url})`;
+    lines.push("", `## ${oneLine(section.title)}`, "", `${link}: ${oneLine(section.description)}`);
+  }
   return `${lines.join("\n")}\n`;
+}
+
+/** A section's own `llms.txt`, as the root `llms.txt` links to it. */
+export interface LlmsSectionLink {
+  title: string;
+  /** The file's root-relative URL, without the base path. */
+  url: string;
+  description: string;
 }
 
 /**

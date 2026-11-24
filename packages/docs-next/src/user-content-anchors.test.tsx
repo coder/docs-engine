@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { FrameworkProvider } from "fumadocs-core/framework";
-import { TabsContent, TabsList, TabsTrigger } from "fumadocs-ui/components/tabs";
+// The panel docs-ui's TabSet renders: fumadocs-ui's own keeps `id` off the element.
+import { TabsContent } from "@radix-ui/react-tabs";
+import { TabsList, TabsTrigger } from "fumadocs-ui/components/tabs";
 import { Tabs as TabsRoot } from "fumadocs-ui/components/tabs.unstyled";
 import { type ReactNode, act, useState } from "react";
 import { type Root, createRoot } from "react-dom/client";

@@ -1,29 +1,45 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DOC_STATE_IDS, experimentDisplayName, isCodeTitle, isDocState } from "@coder/docs-config";
+import {
+  DOC_STATE_IDS,
+  experimentDisplayName,
+  HTTP_METHODS,
+  isCodeTitle,
+  isDocState,
+  isHttpMethod,
+  isObject,
+} from "@coder/docs-config";
 import type { DocImage, DocSource, ManifestIssue } from "@coder/docs-config";
 import {
   FrontmatterError,
+  MAX_SEO_TITLE_CHARS,
   type RewriteContext,
   buildDirModel,
   buildDirRoutes,
   buildFileMap,
   buildManifestModel,
+  buildManifestNestedMeta,
   buildMeta,
   extractTitle,
   findConditionalMarkerDefects,
   findFeatureFlags,
+  findUnknownProseTags,
   findTabClassTypos,
   findUnbackedManifestRoutes,
   flattenLoneIndexPages,
+  isSeoTitle,
   normalizeFences,
   normalizeStepHeadings,
   rewriteContent,
   rewriteLegacyReleaseCalendar,
   scanHtmlContent,
   scanMarkdownNesting,
+  MAX_MARKDOWN_NESTING_DEPTH,
   selfCloseVoidElements,
+  stripBadgeLines,
+  stripDoctoc,
   stripHtmlComments,
+  trimSlashes,
 } from "@coder/docs-transforms";
 import { imageSize } from "@fumari/image-size";
 import { MAX_INCLUDE_DEPTH, expandIncludes } from "./includes.js";
@@ -36,14 +52,6 @@ import { reservedAssetReason, reservedRouteReason } from "./reserved-routes.js";
  * attributed issue instead of a bare RangeError mid-build.
  */
 const MAX_HTML_NESTING_DEPTH = 100;
-
-/**
- * Maximum blockquote and list nesting depth allowed in one page. The real
- * corpus nests a few levels; the Markdown parser takes minutes on a thousand
- * and the compile overflows the stack, so deeper nesting fails here, before
- * anything parses the page.
- */
-const MAX_MARKDOWN_NESTING_DEPTH = 100;
 
 /**
  * Maximum length of a `premium_callout` frontmatter value. It renders as a
@@ -114,6 +122,13 @@ export interface SyncDocSourceOptions {
    */
   rootTitle?: string;
   /**
+   * A whole document `<title>` per page route (relative to `baseUrl`, `""` for
+   * the root), written as `seo_title` frontmatter. The page's `title`, and so its
+   * H1, sidebar label and search record, stay as they are. Each value must pass
+   * `isSeoTitle`, and a route the source does not publish fails the sync.
+   */
+  seoTitles?: Readonly<Record<string, string>>;
+  /**
    * Resolve a repo-relative path that escapes the docs corpus (for example a
    * `../../coderd` source-tree link) to an absolute URL, typically a GitHub
    * `blob`/`tree` link at the version's ref. Omitted, such links are left
@@ -121,6 +136,25 @@ export interface SyncDocSourceOptions {
    * the air gap but honest about where the content lives.
    */
   sourceLink?: (repoRel: string) => string | null;
+  /**
+   * Absolute URLs the source publishes its own pages under, such as
+   * `https://coder.com/docs/code-server/latest`. A link under one is rewritten
+   * to the page route it names, under `baseUrl`, or reported as an unmapped
+   * link. The longest prefix wins and matches whole path segments only.
+   */
+  selfUrlPrefixes?: readonly string[];
+  /**
+   * Routes, relative to `baseUrl`, that another source or output owns, such as
+   * `code-server` for the code-server docs synced beside this corpus. A page or
+   * asset at or under one is a reserved-path issue, as for the app's own routes.
+   */
+  extraReservedRoutes?: readonly string[];
+  /**
+   * Build the sidebar from the manifest's nesting instead of the directory
+   * tree, for a flat docs folder whose hierarchy lives only in the manifest.
+   * URLs stay flat. A corpus with subdirectories is refused.
+   */
+  nestFromManifest?: boolean;
   /**
    * Serve images from this remote base (`${imageRemote}/${rel}`) instead of
    * copying them locally. Empty (the default) copies every image under
@@ -226,6 +260,11 @@ export interface SyncIssues {
    */
   tabClassTypos: ({ source: string; line: number } & IncludedVia)[];
   /**
+   * Tags in prose, such as a `<port>` placeholder, that are neither HTML nor a mapped
+   * component. The sanitizer deletes them, so the reader never sees them.
+   */
+  unknownProseTags: ({ source: string; line: number; tag: string } & IncludedVia)[];
+  /**
    * Conditional-content markers the MDX pipeline will not rewrite. Left alone
    * they are hidden from every reader by the theme's fail-closed rule, so the
    * page silently loses a section. Strict (fatal) on every version including
@@ -267,6 +306,11 @@ export interface SyncIssues {
    * colour to render as a pill.
    */
   invalidState: { source: string; value: string }[];
+  /**
+   * Pages whose `_openapi` frontmatter is not `{ method }` with an HTTP
+   * method, the only shape the sidebar's method badge reads.
+   */
+  invalidOpenApi: { source: string; reason: string }[];
 }
 
 /** Summary returned by a successful `syncDocSource`. */
@@ -339,11 +383,13 @@ function emptyIssues(): SyncIssues {
     imageCollisions: [],
     invalidManifestNodes: [],
     tabClassTypos: [],
+    unknownProseTags: [],
     conditionalMarkers: [],
     unknownExperiments: [],
     invalidPremiumCallout: [],
     invalidTocDepth: [],
     invalidState: [],
+    invalidOpenApi: [],
   };
 }
 
@@ -364,11 +410,13 @@ function hasIssues(i: SyncIssues): boolean {
     i.malformedFrontmatter.length > 0 ||
     i.outputCollisions.length > 0 ||
     i.missingManifestRoutes.length > 0 ||
+    i.unknownProseTags.length > 0 ||
     i.conditionalMarkers.length > 0 ||
     i.unknownExperiments.length > 0 ||
     i.invalidPremiumCallout.length > 0 ||
     i.invalidTocDepth.length > 0 ||
-    i.invalidState.length > 0
+    i.invalidState.length > 0 ||
+    i.invalidOpenApi.length > 0
   );
 }
 
@@ -479,6 +527,13 @@ function formatIssues(i: SyncIssues): string {
         .join("\n")}`,
     );
   }
+  if (i.unknownProseTags.length > 0) {
+    parts.push(
+      `${i.unknownProseTags.length} unknown tag(s) in prose that the sanitizer deletes, such as a <placeholder> (put each in inline code or write "&lt;"):\n${i.unknownProseTags
+        .map((u) => `  ${at(u)} <${u.tag}>`)
+        .join("\n")}`,
+    );
+  }
   if (i.conditionalMarkers.length > 0) {
     parts.push(
       `${i.conditionalMarkers.length} conditional-content marker(s) that will not render as a gate:\n${i.conditionalMarkers
@@ -511,6 +566,13 @@ function formatIssues(i: SyncIssues): string {
     parts.push(
       `${i.invalidState.length} page(s) whose manifest state is not one of ${DOC_STATE_IDS.map((id) => JSON.stringify(id)).join(", ")}:\n${i.invalidState
         .map((u) => `  ${u.source}: ${JSON.stringify(u.value)}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.invalidOpenApi.length > 0) {
+    parts.push(
+      `${i.invalidOpenApi.length} page(s) with an invalid _openapi:\n${i.invalidOpenApi
+        .map((u) => `  ${u.source}: ${u.reason}`)
         .join("\n")}`,
     );
   }
@@ -590,6 +652,18 @@ export async function syncDocSource(
   const imageRemote = options.imageRemote ?? "";
   const clean = options.clean ?? true;
   const strict = options.strict ?? true;
+  const selfUrlPrefixes = options.selfUrlPrefixes ?? [];
+  for (const prefix of selfUrlPrefixes) {
+    if (!/^https?:\/\/[^/?#]+/i.test(prefix)) {
+      throw new Error(
+        `@coder/docs-build: selfUrlPrefixes entries must be absolute http(s) URLs: ${JSON.stringify(prefix)}`,
+      );
+    }
+  }
+  const extraReserved = (options.extraReservedRoutes ?? []).map(trimSlashes);
+  if (extraReserved.some((route) => route === "")) {
+    throw new Error("@coder/docs-build: extraReservedRoutes entries must name a route");
+  }
 
   const routeHref = (route: string): string => {
     const suffix = route === "" ? "" : `/${route}`;
@@ -602,6 +676,14 @@ export async function syncDocSource(
   // pass 1: map every markdown file to its output path + route.
   const contentByRel = new Map(source.files.map((file) => [file.path, file.content]));
   const allMd = source.files.map((file) => file.path).filter((rel) => rel.endsWith(".md"));
+  if (options.nestFromManifest) {
+    const nested = allMd.filter((rel) => rel.includes("/"));
+    if (nested.length > 0) {
+      throw new Error(
+        `@coder/docs-build: nestFromManifest needs a flat docs folder, but these pages are in subdirectories: ${nested.join(", ")}`,
+      );
+    }
+  }
   const dirRoutes = buildDirRoutes(allMd);
   const { fileMap, collisions } = buildFileMap(allMd, dirRoutes);
 
@@ -616,6 +698,21 @@ export async function syncDocSource(
     return mapped ? routeOrder.has(mapped.route) : false;
   });
   const manifestSet = new Set(manifestMd);
+  const manifestRoutes = new Set(manifestMd.map((rel) => fileMap.get(rel)?.route));
+  const seoTitles = new Map(Object.entries(options.seoTitles ?? {}));
+  for (const [route, value] of seoTitles) {
+    if (!isSeoTitle(value)) {
+      throw new Error(
+        `@coder/docs-build: seoTitles[${JSON.stringify(route)}] must be one non-blank line of at most ${MAX_SEO_TITLE_CHARS} characters`,
+      );
+    }
+  }
+  const staleSeoRoutes = [...seoTitles.keys()].filter((route) => !manifestRoutes.has(route));
+  if (staleSeoRoutes.length > 0) {
+    throw new Error(
+      `@coder/docs-build: seoTitles names route(s) the source does not publish: ${staleSeoRoutes.map((route) => JSON.stringify(route)).join(", ")}`,
+    );
+  }
 
   // Two sources mapping to one output silently overwrite; only manifest pages
   // are written, so flag a collision only when it involves one.
@@ -628,14 +725,14 @@ export async function syncDocSource(
 
   for (const rel of manifestMd) {
     const route = fileMap.get(rel)?.route;
-    const reason = route === undefined ? null : reservedRouteReason(route);
+    const reason = route === undefined ? null : reservedRouteReason(route, extraReserved);
     if (route !== undefined && reason !== null) {
       issues.reservedPaths.push({ source: rel, path: route, reason });
     }
   }
   for (const image of source.images) {
     const servedPath = image.path.replace(/^\/+/, "");
-    const reason = reservedAssetReason(servedPath);
+    const reason = reservedAssetReason(servedPath, extraReserved);
     if (reason !== null)
       issues.reservedPaths.push({ source: servedPath, path: servedPath, reason });
   }
@@ -673,6 +770,12 @@ export async function syncDocSource(
       return null;
     },
     sourceLink: options.sourceLink,
+    selfUrlPrefixes,
+    resolveRoute: (route, url) => {
+      if (manifestRoutes.has(route)) return routeHref(route);
+      issues.unmappedLinks.push({ source: sourceRel, target: url });
+      return null;
+    },
   });
 
   // pass 3: rewrite content in memory. Writes happen only after validation so
@@ -691,7 +794,8 @@ export async function syncDocSource(
     // Includes are expanded first so every check and transform below sees the
     // page as published; issue lines are mapped back to the file that has them.
     const expanded = expandIncludes(rel, authored, contentByRel);
-    const raw = expanded.content;
+    // Before title extraction, so a heading doctoc duplicated is not the title.
+    const raw = stripBadgeLines(stripDoctoc(expanded.content));
     const locate = (line: number): { source: string; line: number } & IncludedVia => {
       const origin = expanded.origins[line - 1];
       if (!origin) return { source: rel, line };
@@ -725,6 +829,7 @@ export async function syncDocSource(
       description: fmDescription,
       premiumCalloutRaw,
       tocDepthRaw,
+      openapiRaw,
     } = extracted;
     const title =
       route === "" && options.rootTitle !== undefined ? options.rootTitle : extractedTitle;
@@ -795,6 +900,9 @@ export async function syncDocSource(
     for (const { line } of findTabClassTypos(scanned.content)) {
       issues.tabClassTypos.push(locate(line));
     }
+    for (const { line, tag } of findUnknownProseTags(scanned.content)) {
+      issues.unknownProseTags.push({ ...locate(line), tag });
+    }
 
     // Flags a page names must exist for this version, or the in-product
     // Experimental component would hide the section forever. Validation needs
@@ -852,6 +960,23 @@ export async function syncDocSource(
         issues.invalidTocDepth.push({
           source: rel,
           reason: `toc_depth must be an integer from ${MIN_TOC_DEPTH} to ${MAX_TOC_DEPTH} (the deepest heading level the on-page table of contents lists)`,
+        });
+      }
+    }
+
+    let openapiMethod: string | null = null;
+    if (openapiRaw !== undefined) {
+      const method =
+        isObject(openapiRaw) && Object.keys(openapiRaw).length === 1
+          ? openapiRaw.method
+          : undefined;
+      const lower = typeof method === "string" ? method.toLowerCase() : undefined;
+      if (isHttpMethod(lower)) {
+        openapiMethod = lower;
+      } else {
+        issues.invalidOpenApi.push({
+          source: rel,
+          reason: `_openapi must be { method } with one of ${HTTP_METHODS.join(", ")}`,
         });
       }
     }
@@ -915,6 +1040,8 @@ export async function syncDocSource(
         ? manifestTitle
         : undefined;
     const fm = [`title: ${yamlString(title)}`];
+    const seoTitle = seoTitles.get(route);
+    if (seoTitle !== undefined) fm.push(`seo_title: ${yamlString(seoTitle)}`);
     if (description) fm.push(`description: ${yamlString(description)}`);
     // The page's own source file upstream, for the reader who wants to fix a
     // typo. The route mapping renames files (`README.md` -> `index.md`,
@@ -933,6 +1060,7 @@ export async function syncDocSource(
     if (states.length > 0) fm.push(`state: ${JSON.stringify(states)}`);
     if (navTitle !== undefined) fm.push(`nav_title: ${yamlString(navTitle)}`);
     if (tocDepth !== null) fm.push(`toc_depth: ${tocDepth}`);
+    if (openapiMethod !== null) fm.push(`_openapi: ${JSON.stringify({ method: openapiMethod })}`);
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
@@ -948,8 +1076,10 @@ export async function syncDocSource(
   // dropped in lenient mode neither keeps its parent a folder nor is listed.
   const flattened = flattenLoneIndexPages(pageWrites.map((w) => w.outRel));
   for (const w of pageWrites) w.outRel = flattened.get(w.outRel) ?? w.outRel;
-  const dirModel = buildDirModel(pageWrites.map((w) => w.outRel));
-  const metas = buildMeta(dirModel, model);
+  const metas: { dir: string; title: string | null; pagesIndex?: string; pages: string[] }[] =
+    options.nestFromManifest
+      ? buildManifestNestedMeta(source.manifest, dirRoutes, new Set(pageWrites.map((w) => w.route)))
+      : buildMeta(buildDirModel(pageWrites.map((w) => w.outRel)), model);
 
   // Validation is complete; in strict mode fail before anything touches disk.
   if (strict && hasIssues(issues)) throw new DocSyncError(issues);
@@ -973,8 +1103,12 @@ export async function syncDocSource(
   }
 
   let metaFilesWritten = 0;
-  for (const { dir, title, pages: metaPages } of metas) {
-    const metaObj = title ? { title, pages: metaPages } : { pages: metaPages };
+  for (const { dir, title, pagesIndex, pages: metaPages } of metas) {
+    const metaObj = {
+      ...(title ? { title } : {}),
+      ...(pagesIndex === undefined ? {} : { pagesIndex }),
+      pages: metaPages,
+    };
     const dest = path.join(contentDir, dir, "meta.json");
     await mkdir(path.dirname(dest), { recursive: true });
     await writeFile(dest, `${JSON.stringify(metaObj, null, 2)}\n`);
@@ -988,7 +1122,7 @@ export async function syncDocSource(
     for (const image of source.images) {
       const rel = image.path.replace(/^\/+/, "");
       // Reported above; lenient mode must not write it over an app-owned URL.
-      if (reservedAssetReason(rel) !== null) continue;
+      if (reservedAssetReason(rel, extraReserved) !== null) continue;
       const dest = path.join(publicDir, ...imageHref(rel).slice(1).split("/"));
       await mkdir(path.dirname(dest), { recursive: true });
       // Every version copies under its own baseUrl, so a collision here means

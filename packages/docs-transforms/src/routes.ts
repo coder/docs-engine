@@ -243,6 +243,49 @@ function sortKey(
   return [2, 0];
 }
 
+// meta.json for a flat corpus nested by its manifest: each page with children
+// becomes a folder holding no files, whose `pagesIndex` and `pages` reach back
+// to the flat pages with `../`, so the sidebar nests while every URL stays flat.
+export function buildManifestNestedMeta(
+  manifest: Manifest,
+  dirRoutes: Set<string>,
+  written: Set<string>,
+): { dir: string; title: string | null; pagesIndex?: string; pages: string[] }[] {
+  const metas: { dir: string; title: string | null; pagesIndex?: string; pages: string[] }[] = [];
+  const seen = new Set<string>();
+  const hasWritten = (node: ManifestNode): boolean => {
+    const r = manifestRoute(node, dirRoutes);
+    return (r !== null && written.has(r)) || (node.children ?? []).some(hasWritten);
+  };
+  function walk(nodes: ManifestNode[] | undefined, dir: string, depth: number): string[] {
+    const up = "../".repeat(depth);
+    const names: string[] = [];
+    for (const node of nodes ?? []) {
+      const r = manifestRoute(node, dirRoutes);
+      if (r === null || !written.has(r)) {
+        // A grouping node, or a page dropped in lenient mode, lists its children in its place.
+        names.push(...walk(node.children, dir, depth));
+        continue;
+      }
+      if (seen.has(r)) continue;
+      seen.add(r);
+      const children = (node.children ?? []).filter(hasWritten);
+      if (r === "" || children.length === 0) {
+        names.push(r === "" ? "index" : `${up}${r}`);
+        if (r === "") names.push(...walk(children, dir, depth));
+        continue;
+      }
+      const folder = dir ? `${dir}/${r}` : r;
+      const meta = { dir: folder, title: node.title || titleCase(r), pagesIndex: `../${up}${r}` };
+      metas.push({ ...meta, pages: walk(children, folder, depth + 1) });
+      names.push(r);
+    }
+    return names;
+  }
+  metas.unshift({ dir: "", title: null, pages: walk(manifest.routes, "", 0) });
+  return metas;
+}
+
 // meta.json for every directory: a title (null at the root) and the ordered pages
 // list, interleaving subdirs and files by sortKey then name; the root gets index first.
 export function buildMeta(

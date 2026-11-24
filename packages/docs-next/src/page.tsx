@@ -8,7 +8,8 @@ import { markdownTwinUrl } from "./llms.js";
 import { type OpenGraphOptions, openGraphMetadata, sectionBadge } from "./open-graph.js";
 import type { PageActionsOption } from "./page-actions.js";
 import { pageNeighbours } from "./slim-tree.js";
-import type { DocsSource } from "./types.js";
+import { resolveBody } from "./render-body.js";
+import type { DocsSource, RenderBody } from "./types.js";
 
 // The route renders an optional catch-all (`[[...slug]]`), so `slug` is
 // `undefined` at the index and a path-segment array elsewhere. A Next app reads
@@ -46,6 +47,8 @@ export interface DocsPageOptions {
    * what an export whose readers cannot reach the image generator wants.
    */
   openGraph?: OpenGraphOptions;
+  /** Replaces or extends a page's rendered body; refer to `RenderBody`. */
+  renderBody?: RenderBody;
 }
 
 export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}) {
@@ -55,10 +58,27 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     if (!page) notFound();
 
     const MDX = page.data.body;
+    const { body, data } = await resolveBody(
+      options.renderBody,
+      source,
+      undefined,
+      page.slugs,
+      options.assetBasePath,
+      <MDX
+        components={getMDXComponents(
+          {
+            // Resolve relative inter-doc links against the current page.
+            a: createRelativeLink(source, page),
+          },
+          { assetBasePath: options.assetBasePath },
+        )}
+      />,
+      page.data,
+    );
 
     return (
       <DocsArticle
-        page={page.data}
+        page={data}
         markdownUrl={markdownTwinUrl([], page.slugs, options.assetBasePath)}
         pageActions={options.pageActions}
         versionBase=""
@@ -66,15 +86,7 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
         editLink={options.editLink}
         neighbours={pageNeighbours(source.pageTree, page.url)}
       >
-        <MDX
-          components={getMDXComponents(
-            {
-              // Resolve relative inter-doc links against the current page.
-              a: createRelativeLink(source, page),
-            },
-            { assetBasePath: options.assetBasePath },
-          )}
-        />
+        {body}
       </DocsArticle>
     );
   }
@@ -85,11 +97,13 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
     if (!page) notFound();
 
     const title = page.data.title !== undefined ? stripCodeTitle(page.data.title) : undefined;
+    const seoTitle = page.data.seo_title;
     return {
-      title,
+      title: seoTitle !== undefined ? { absolute: seoTitle } : title,
       description: page.data.description,
       ...openGraphMetadata(options.openGraph, {
         title,
+        seoTitle,
         description: page.data.description,
         badge: sectionBadge(source, page.slugs),
         segments: page.slugs,

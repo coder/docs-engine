@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coderMdxOptions } from "@coder/docs-transforms/mdx-config";
+import { createCoderMdxOptions } from "@coder/docs-transforms/mdx-config";
 import { TitleText } from "@coder/docs-ui";
 import { createProcessor, run } from "@mdx-js/mdx";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
-import { createContentHighlighter } from "fumadocs-core/search";
+import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import type { TableOfContents } from "fumadocs-core/toc";
 import { applyMdxPreset } from "fumadocs-mdx/config";
@@ -14,6 +14,9 @@ import * as runtime from "react/jsx-runtime";
 import { createDocsSearchRoute, toSearchText } from "./search.js";
 import { CORPUS_PARAGRAPHS } from "../test/search-xss.js";
 import type { DocsPageData, DocsSource } from "./types.js";
+
+// The runtime pipeline, editing through this package's own fumadocs-core copy.
+const coderMdxOptions = createCoderMdxOptions({ replaceSource });
 
 // End-to-end pins for the search index: compile real .md through the exact
 // plugin chain `fumadocs-mdx` builds from `coderMdxOptions` (the same
@@ -78,7 +81,7 @@ async function renderHeadingIds(md: string): Promise<string[]> {
   );
 }
 
-type IndexedDoc = { type: string; url: string; content: string };
+type IndexedDoc = { type: string; url: string; content: string; tags?: string[] };
 
 function indexedDocs(index: unknown): IndexedDoc[] {
   return Object.values((index as { docs: { docs: Record<string, IndexedDoc> } }).docs.docs);
@@ -354,15 +357,10 @@ test("toSearchText stays linear on a long line of unclosed tag-shaped spans", ()
   assert.ok(performance.now() - started < 5_000);
 });
 
-test("the highlighted indexed text holds no `<` other than the highlighter's mark", () => {
-  const highlighter = createContentHighlighter("workspace");
+test("the indexed text holds no `<` or `>`", () => {
   for (const paragraph of CORPUS_PARAGRAPHS) {
-    const highlighted = highlighter.highlightMarkdown(toSearchText(paragraph));
-    assert.equal(
-      highlighted.replaceAll("<mark>", "").replaceAll("</mark>", "").includes("<"),
-      false,
-      highlighted,
-    );
+    const indexed = toSearchText(paragraph);
+    assert.equal(indexed.includes("<") || indexed.includes(">"), false, indexed);
   }
 });
 
@@ -559,7 +557,10 @@ test("e2e: the slim API reference rule applies only below reference/api", async 
   for (const url of ["/reference/api", "/admin/api-guide"]) {
     const contents = docs.filter((doc) => doc.url.split("#")[0] === url).map((doc) => doc.content);
     assert.ok(contents.includes("Parameters"), `${url} lost its H3 headings`);
-    assert.ok(contents.includes("Workspace ID"), `${url} lost its table text`);
+    assert.ok(
+      contents.some((content) => content.includes("Workspace ID")),
+      `${url} lost its table text`,
+    );
   }
 });
 
@@ -574,4 +575,9 @@ test("e2e: an API reference heading missing from the table of contents fails the
   ];
   const route = createDocsSearchRoute(loader({ baseUrl: "/", source: { files } }));
   await assert.rejects(route.GET(), /get-workspace-metadata-by-id/);
+});
+
+test("e2e: every API reference entry is indexed under the Coder product", async () => {
+  const docs = await exportPages({ "reference/api/workspaces.md": API_REFERENCE_MD });
+  assert.deepEqual([...new Set(docs.map((doc) => doc.tags?.join()))], ["coder"]);
 });

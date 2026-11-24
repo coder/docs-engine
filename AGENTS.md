@@ -8,28 +8,32 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 
 - The rendering engine for Coder's documentation, published as the `@coder/*` packages under `packages/` and deployed by the apps under `apps/`.
 - The documentation content lives in `coder/coder` under `docs/`, not here. Content fixes go to that repository.
-- `apps/docs` is the public docs site (served at `coder.com/docs`), `apps/router` serves the per-version archive, `apps/offlinedocs` is the offline export, and `apps/dist-release` packs the public releases for `coder/docs-engine-dist`.
+- The code-server docs come from `coder/code-server`'s `docs/` at the commit `apps/docs/code-server-docs.json` pins, and only the mainline carries them. Their content fixes go to that repository; bump the pin here in a reviewed PR.
+- `apps/docs` is the public docs site (served at `coder.com/docs`), `apps/router` serves the per-version archive, `apps/offlinedocs` is the offline export, and `apps/dist-release` packs the package tarballs and builder kit that a `v*` tag publishes as this repository's GitHub Release.
 
 ## Hard constraints
 
-- Never publish a package to the public npm registry. The `@coder/*` packages stay `private`; public releases go through `apps/dist-release` only.
+- Never publish a package to the public npm registry. The `@coder/*` packages stay `private`; public releases are GitHub Release assets on this repository, built by `release-dist.yml` through `apps/dist-release` only, and consumers such as coder/coder's `offlinedocs/` pin those asset URLs.
 - The public site's Content Security Policy is `script-src 'self' 'unsafe-inline'`. Adding any third-party origin (script, frame, or connect) needs sign-off from Security (Lisa or JD). Write such a change behind a flag and mark it "needs security sign-off" in the PR.
 - No layout shift. Any change to the page chrome must keep cumulative layout shift at 0 through load, hydration, hover, and toggling.
 - The site is served under a base path in production (`/docs`, and `/docs/vX.Y`, `/docs/@vX.Y.Z` or `/docs/@main` for the other versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
 - Never import a client component into `apps/docs/lib/sources.ts`, and keep the generated-collection imports after the package imports there. Doing otherwise once doubled a 60 MB server chunk.
   `apps/docs/scripts/source-import-order.test.mjs` pins the order, so keep Oxfmt's `sortImports` off and add no import-sorting lint rule.
-- Public docs use the Coder brand palette (brand.coder.com/brand). In-product docs may use Coder Kit tokens instead.
+- Public docs follow coder.com's design system (`packages/ui/styles/tokens.css` and `ramps.css` in coder/coder.com-new). In-product docs may use Coder Kit tokens instead.
 - Never authorize a Vercel deployment of a fork's pull request. Vercel's Git fork protection holds those deployments until someone authorizes them, and a fork's build would run with the project's environment variables. Fork previews go only through the reviewed `docs-preview` environment in Actions.
 
 ## Working in the repository
 
 - Never commit on `main`. Use one git worktree per branch, under `.worktrees/<branch-name>`, with branches named `vigilante/<topic>`.
 - Set up with `pnpm install --frozen-lockfile`, then `pnpm turbo run build --filter='./packages/*'`. Apps consume the packages' built `dist/`, so rebuild a package after changing it before testing it in an app.
+- Run `pnpm run hooks` once per clone, after installing. It points `core.hooksPath` at `.githooks`, which `pnpm install` does only where lifecycle scripts are allowed, and every worktree of the clone then uses it.
+  The pre-commit hook checks the staged files with Oxfmt and Oxlint, Stylelint for `packages/docs-theme` CSS, and actionlint for workflows when it is installed. It only reports and never rewrites a file, and it reads the files on disk, so a partly staged file is checked as saved. Fix what it reports before committing rather than using `--no-verify`, since CI runs the same checks.
 - Format changed files with `./node_modules/.bin/oxfmt <files>` and lint them with `./node_modules/.bin/oxlint <files>`; `pnpm lint` runs both over the whole repository.
 - Stylelint checks the CSS in `packages/docs-theme` as part of that package's `lint` script, with `stylelint-config-recommended` only; formatting stays with Oxfmt, so add no Stylelint style rules.
 - For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.
 - Stop a dev server by its port (`kill $(lsof -ti tcp:<port>)`). Never use `pkill -f 'next dev'`, because other sessions run dev servers on the same machine.
-- Previews are behind Vercel SSO. Vercel builds `apps/router` from Git on `main` only, for production; `git.deploymentEnabled` in `apps/router/vercel.json` turns its Git builds off for every other branch, so a pull request gets no Vercel bot preview. A docs-site change is previewed by running `docs-pr-preview.yml` on the branch, which deploys a prebuilt preview to `coder-docs` and prints its URL.
+- Previews are behind Vercel SSO. Vercel builds `apps/router` from Git on `main` only, for production; `git.deploymentEnabled` in `apps/router/vercel.json` turns its Git builds off for every other branch, so a pull request gets no Vercel bot preview. A docs-site change is previewed by `engine-pr-preview.yml`, which runs on every push to a pull request from this repository that touches `apps/docs`, `apps/offlinedocs` or `packages/`, builds it against coder/coder `main`, and, once a `docs-preview` reviewer approves the deploy, comments the URL on the PR and links it from a `docs preview` status.
+  The deploy job runs the PR's own copy of `docs-pr-preview.yml` beside `VERCEL_TOKEN`, so approving a preview means reviewing any `.github/workflows/` change in that PR first.
 - A pull request that changes `apps/router`, `docs-config` or `docs-manifest` also gets a router preview from `router-pr-preview.yml`: it builds with `vercel build --standalone` and no Vercel credentials, and deploys once a `docs-preview` reviewer approves, then links the URL in a comment and a `router preview` status. It replaces the Vercel Git previews, which are off for every branch but `main`. The build writes coder-docs's project settings itself, so keep them in step with the Vercel project.
 
 ## Code
@@ -44,6 +48,7 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 ## Accessibility
 
 - Aim for WCAG 2.2 AAA and never ship below AA. Text contrast is 7:1 where the design allows, 4.5:1 at minimum; non-text contrast (icons, borders that carry meaning) is 3:1.
+- Where coder.com's tokens fall short of AAA, the standard palette keeps the site's value as long as it meets AA, and the More contrast palette carries the AAA value.
 - Every interactive element has a visible `:focus-visible` state, a target of at least 24 by 24 CSS pixels (44 by 44 under `pointer: coarse`), and an accessible name.
 - Honour `prefers-contrast: more` and `prefers-reduced-motion`.
 - Colour never carries meaning alone; pair it with an icon or a label.
@@ -108,16 +113,24 @@ The number after each rule is the PR where it was raised.
 - Back every documented invariant with a test that pins it. (#48, #53, #54)
 - Run any change that widens strict validation against the real corpus in strict mode before merging. (#50)
 - Name a test file after the module it covers (`archive.test.ts`), never after the PR or the batch it came from. (#232)
+- Every jsdom test preload calls `guardDomAssertions()` from `@coder/docs-ui/test/assert-dom`.
+  A failing assertion on a React-rendered node can use all of the machine's memory, because Node diffs the node's whole fiber tree.
+- Assert with `node:assert/strict`, on one element's `textContent` or `getAttribute` at a time.
+  Never assert directly on elements, NodeLists, HTMLCollections or objects holding elements.
+  Never use `t.assert` or a bare `node:assert` import, which the guard doesn't cover; oxlint rejects the import but not `t.assert`.
 
 ### Security and content handling
 
-- Fail closed: reject ambiguous or unsafe input, and throw when a size or shape can't be determined, instead of assuming it's safe. (#28, #51)
+- Fail closed: reject ambiguous or unsafe input, and throw when a size or shape can't be determined, instead of assuming it's safe. A checker that meets a shape it can't parse reports it rather than passing. (#28, #51, #347)
 - Refuse up front the input an upstream is known to reject, and treat its error statuses as failures (503) rather than misses (404): a crawler reads a 404 as gone and a 503 as try again. Never let a response produced from an error be cached. (#232)
 - When a reader tolerates one bad item, it keeps that item's last good value instead of dropping it, and refuses the refresh when nothing good is left for an item the site depends on. (#232)
 - CSS alone never gates or hides content. If gating is incomplete, say so. (#28, #49)
 - Surface authoring defects at sync or build time rather than swallowing errors at runtime. (#28, #44)
 - When scanning HTML, treat raw-text elements (`script`, `style`, `textarea`, `title`) as text, and keep that list the same in every scanner. (#52, #53)
 - Never let one caller's temporary state live in another caller's directory or address space. (#51)
+- Keep every Actions secret in an environment with a branch rule, a tag rule or a required reviewer, never at repository level: a workflow pushed to any branch can read a repository secret or an unprotected environment's, with no pull request and no review. `docs-dist` deploys only from `v*` tags, which only admins can create, and its release job holds no secret, only its own `GITHUB_TOKEN` with `contents: write`. (#342, #343)
+- A job that reads a secret declares its `environment:`. The only exceptions are a guard step listed by job and step name in `GUARDS` in `apps/docs/scripts/workflow-secrets.test.mjs`, which fails if a write secret is visible, and a `secrets: inherit` call to a workflow in this repository. That test enforces this, and fails on any secret reference it can't place in a job. (#342, #343, #347, #325)
+- Treat `vercel.json` and `.github/workflows/` as a deploy boundary: review any change to `git.deploymentEnabled`, an environment name, a trigger or a secret reference line by line, because a reformatted file can hide a one-line change. (#343)
 
 ### Accessibility and UI
 
@@ -132,6 +145,8 @@ The number after each rule is the PR where it was raised.
 - The `a11y` job runs the axe pass over the fixture build and fails on any WCAG violation not in `.github/a11y-allowlist.json`. Allowlist a failure only under the open PR that fixes it (`pr-<n>`) or, when the fix has no PR yet, a `tracked-<topic>` owner; never under a Linear ID.
 - Adding a fixture page can need updates elsewhere: `fixtures/url-parity-approved.json` for a classic anchor the page drops on purpose, and the axe page list in `scripts/a11y-axe-helpers.mjs`.
 - A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
+- The workspace, CI and Vercel run Node 24, but the released packages and the offline kit support Node 22.12 and later, tested on 22.23.4, which coder/coder's toolchain pins.
+  The release rewrite in `apps/dist-release/src/manifest.mjs` stamps `engines.node: ">=22.12"`, and the `packages on node 22` job builds, tests and exports on 22, so use no Node-24-only API in `packages/` or `apps/offlinedocs`.
 - Oxfmt formats the YAML too: the workflows, `.github/actions/setup/action.yml` and `pnpm-workspace.yaml`, but not `pnpm-lock.yaml`, which pnpm writes.
 - The `actionlint` job lints every workflow, with ShellCheck over the `run:` scripts.
   Run it locally with `pnpm lint:actions`, which needs `actionlint` and `shellcheck` on your PATH (`brew install actionlint shellcheck`).

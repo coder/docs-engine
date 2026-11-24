@@ -14,16 +14,20 @@ export {
   lastSeg,
   normalizeFences,
   normalizeStepHeadings,
+  stripDoctoc,
+  stripBadgeLines,
   stripHtmlComments,
   normalizeAngleBrackets,
   escapeCurlyBraces,
   selfCloseVoidElements,
   scanHtmlContent,
   scanMarkdownNesting,
+  MAX_MARKDOWN_NESTING_DEPTH,
   findIncludeDirectives,
   parseFrontmatter,
   FrontmatterError,
   extractTitle,
+  headingIds,
   rewriteTarget,
   rewriteContent,
 } from "./transform.js";
@@ -44,6 +48,7 @@ export {
   flattenLoneIndexPages,
   buildDirModel,
   buildMeta,
+  buildManifestNestedMeta,
 } from "./routes.js";
 
 export {
@@ -52,6 +57,12 @@ export {
   RELEASES_TABLE_FALLBACK,
   rewriteLegacyReleaseCalendar,
 } from "./legacy-release-calendar.js";
+
+export { trimSlashes, trimTrailingSlashes } from "./slashes.js";
+
+export { MAX_SEO_TITLE_CHARS, isSeoTitle } from "./seo-title.js";
+
+export { safeHeadingId } from "./mdx-plugins/remark-safe-heading-ids.js";
 
 export { isHtml } from "./mdx-plugins/mdast.js";
 export type { MdastNode } from "./mdx-plugins/mdast.js";
@@ -80,3 +91,4 @@ export { remarkDetailsAccordion, stripTags } from "./mdx-plugins/remark-details-
 
 export { remarkConditionalContent } from "./mdx-plugins/remark-conditional-content.js";
 export { remarkGithubCallouts } from "./mdx-plugins/remark-github-callouts.js";
+export { findUnknownProseTags } from "./unknown-prose-tags.js";

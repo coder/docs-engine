@@ -19,9 +19,23 @@ export const DEFAULT_PAGES = [
   "/authoring/tables",
   "/authoring/releases",
   "/authoring/callouts",
+  "/authoring/cards",
   "/authoring/states",
+  "/reference/api",
+  "/reference/api/schemas",
+  "/reference/api/users",
+  "/reference/api/users/create-new-user",
+  "/reference/api/workspaces/list-workspaces",
+  // The code-server fixture, built by the a11y job with DOCS_CODE_SERVER_ROOT set.
+  "/code-server",
+  "/code-server/install",
 ];
-export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables"];
+export const DEFAULT_MOBILE_PAGES = [
+  "/",
+  "/authoring/tables",
+  "/reference/api/users/create-new-user",
+  "/code-server",
+];
 // The search dialog is scanned open on this page, with a query the fixture corpus matches.
 export const SEARCH_PAGE = "/";
 export const SEARCH_QUERY = "code";
@@ -30,6 +44,9 @@ export const SEARCH_LABEL = `${SEARCH_PAGE}#search`;
 export const SETTINGS_LABEL = `${SEARCH_PAGE}#settings`;
 // The version switcher, scanned open with Unsupported expanded, fed a /versions.json shaped like production's.
 export const SWITCHER_LABEL = `${SEARCH_PAGE}#version-switcher`;
+// The product switcher, scanned open on a Coder page and on a code-server page.
+export const PRODUCT_PAGES = [SEARCH_PAGE, "/code-server"];
+export const productLabel = (page) => `${page}#product-switcher`;
 const fixtureTag = (id, line) => ({ id, line, ref: `v${id}` });
 export const SWITCHER_DOCUMENT = {
   schemaVersion: 1,

@@ -81,6 +81,15 @@ export async function smokeTestKit({ kitDir, assetsDir, version }) {
     if (!new JSDOM(html).window.document.title.trim()) {
       throw new Error("the kit's out/index.html has an empty <title>");
     }
+    // Imported here, once the packages it reads are built.
+    const { findPlaygroundCode } =
+      await import("../../offlinedocs/scripts/playground-check-helpers.mjs");
+    const playground = await findPlaygroundCode(path.join(built, "out"));
+    if (playground.length > 0) {
+      throw new Error(
+        `the kit's export ships API playground code: ${playground.map((hit) => hit.file).join(", ")}`,
+      );
+    }
 
     await checkFinalizedLockfile(kitDir, path.join(work, "finalized"));
   } finally {

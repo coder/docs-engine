@@ -36,3 +36,9 @@ test("the client entry imports no package, so it never bundles zod", () => {
 test("the import-graph walk sees zod behind the package root", () => {
   assert.ok(importGraph("index.ts").packages.includes("zod"));
 });
+
+test("the package root imports no node: module, so a webpack build of client code can read it", () => {
+  const { files, packages } = importGraph("index.ts");
+  const builtins = packages.filter((name) => name.startsWith("node:"));
+  assert.deepEqual(builtins, [], `index.ts reaches ${builtins.join(", ")} via ${files.join(", ")}`);
+});

@@ -66,6 +66,7 @@ export interface DocsProviderOptions {
 function buildSearchProp(
   search: DocsProviderOptions["search"],
 ): NonNullable<FumadocsRootProviderProps["search"]> {
+  // fumadocs spreads `options` into the dialog's props.
   const options: { type: "static"; api?: string } = { type: "static" };
   if (search?.from !== undefined) options.api = search.from;
 

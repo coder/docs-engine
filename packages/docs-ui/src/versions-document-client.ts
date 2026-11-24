@@ -1,5 +1,6 @@
 "use client";
 
+import { isObject } from "@coder/docs-config/client";
 import { useEffect, useRef, useState } from "react";
 
 /**
@@ -28,12 +29,8 @@ export type VersionsDocumentState =
   | { status: "ready"; document: VersionsDocumentShape }
   | { status: "error"; document: null };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 function isBanner(value: unknown): value is VersionsDocumentBanner {
-  if (!isRecord(value)) return false;
+  if (!isObject(value)) return false;
   return (
     typeof value.enabled === "boolean" &&
     typeof value.legacyBase === "string" &&
@@ -43,7 +40,7 @@ function isBanner(value: unknown): value is VersionsDocumentBanner {
 }
 
 function asDocument(value: unknown): VersionsDocumentShape | null {
-  if (!isRecord(value) || value.schemaVersion !== 1 || !Array.isArray(value.lines)) return null;
+  if (!isObject(value) || value.schemaVersion !== 1 || !Array.isArray(value.lines)) return null;
   const banner = value.banner === undefined || value.banner === null ? null : value.banner;
   if (banner !== null && !isBanner(banner)) return null;
   return {
