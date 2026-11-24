@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertReleaseDependencies, rewriteManifest } from "./manifest.mjs";
+import { RELEASE_NODE_RANGE, assertReleaseDependencies, rewriteManifest } from "./manifest.mjs";
 
 const base = "https://github.com/coder/docs-engine/releases/download/v0.1.0/";
 
@@ -147,4 +147,37 @@ test("an npm alias, a git or GitHub spec, a URL, a path or a tarball fails for a
       "0.1.0",
     ),
   );
+});
+
+test("every release manifest supports Node 22.12 and later, whatever the workspace runs on", () => {
+  const out = rewriteManifest(packed, { version: "0.1.0", license: { spdx: null } });
+  assert.equal(RELEASE_NODE_RANGE, ">=22.12");
+  assert.deepEqual(out.engines, { node: RELEASE_NODE_RANGE });
+});
+
+test("a package that declares another Node range fails and says how to fix it", () => {
+  assert.throws(
+    () =>
+      rewriteManifest(
+        { ...packed, engines: { node: "24.x" } },
+        { version: "0.1.0", license: { spdx: null } },
+      ),
+    /@coder\/docs-next declares engines\.node "24\.x", not ">=22\.12"; set it to ">=22\.12" or remove it/,
+  );
+});
+
+test("a package that declares exactly the release range passes through", () => {
+  const out = rewriteManifest(
+    { ...packed, engines: { node: RELEASE_NODE_RANGE } },
+    { version: "0.1.0", license: { spdx: null } },
+  );
+  assert.deepEqual(out.engines, { node: RELEASE_NODE_RANGE });
+});
+
+test("other engines keys are preserved", () => {
+  const out = rewriteManifest(
+    { ...packed, engines: { pnpm: ">=10" } },
+    { version: "0.1.0", license: { spdx: null } },
+  );
+  assert.deepEqual(out.engines, { pnpm: ">=10", node: RELEASE_NODE_RANGE });
 });

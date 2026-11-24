@@ -1,6 +1,11 @@
 name: Set up workspace
 description: Install pnpm, Node, and the workspace dependencies.
 
+inputs:
+  node-version:
+    description: The Node version to install.
+    default: 24.22.3
+
 runs:
   using: composite
   steps:
@@ -9,7 +14,7 @@ runs:
     - name: Set up Node
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
-        node-version: 24.22.3
+        node-version: ${{ inputs.node-version }}
         cache: pnpm
     - name: Install dependencies
       shell: bash

@@ -11,6 +11,7 @@ import {
   packKit,
 } from "./kit.mjs";
 import { DRY_RUN_LICENSE } from "./license.mjs";
+import { RELEASE_NODE_RANGE } from "./manifest.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -27,6 +28,7 @@ test(
     });
     const manifest = JSON.parse(readFileSync(path.join(kitDir, "package.json"), "utf8"));
     assert.equal(manifest.name, "coder-docs-builder");
+    assert.deepEqual(manifest.engines, { node: RELEASE_NODE_RANGE });
     assert.equal(
       manifest.scripts.build,
       "next build && node scripts/vendor/relocate-twins.mjs out",

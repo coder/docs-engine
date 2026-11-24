@@ -140,6 +140,8 @@ The number after each rule is the PR where it was raised.
 - The `a11y` job runs the axe pass over the fixture build and fails on any WCAG violation not in `.github/a11y-allowlist.json`. Allowlist a failure only under the open PR that fixes it (`pr-<n>`) or, when the fix has no PR yet, a `tracked-<topic>` owner; never under a Linear ID.
 - Adding a fixture page can need updates elsewhere: `fixtures/url-parity-approved.json` for a classic anchor the page drops on purpose, and the axe page list in `scripts/a11y-axe-helpers.mjs`.
 - A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
+- The workspace, CI and Vercel run Node 24, but the released packages and the offline kit support Node 22.12 and later, tested on 22.23.4, which coder/coder's toolchain pins.
+  The release rewrite in `apps/dist-release/src/manifest.mjs` stamps `engines.node: ">=22.12"`, and the `packages on node 22` job builds, tests and exports on 22, so use no Node-24-only API in `packages/` or `apps/offlinedocs`.
 - Oxfmt formats the YAML too: the workflows, `.github/actions/setup/action.yml` and `pnpm-workspace.yaml`, but not `pnpm-lock.yaml`, which pnpm writes.
 - The `actionlint` job lints every workflow, with ShellCheck over the `run:` scripts.
   Run it locally with `pnpm lint:actions`, which needs `actionlint` and `shellcheck` on your PATH (`brew install actionlint shellcheck`).
