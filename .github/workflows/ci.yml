@@ -296,6 +296,11 @@ jobs:
           DOCS_CODE_SERVER_REF: ${{ steps.pin.outputs.ref }}
           DOCS_CODE_SERVER_REPO: ${{ steps.pin.outputs.repo_url }}
         run: pnpm run sync
+      - name: Test the pinned docs' SEO titles
+        working-directory: apps/docs
+        env:
+          DOCS_CODE_SERVER_ROOT: ${{ github.workspace }}/code-server/docs
+        run: node --import tsx --test scripts/code-server-seo-titles.test.mjs
 
   check:
     name: build & check
