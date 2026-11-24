@@ -26,6 +26,8 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 
 - Never commit on `main`. Use one git worktree per branch, under `.worktrees/<branch-name>`, with branches named `vigilante/<topic>`.
 - Set up with `pnpm install --frozen-lockfile`, then `pnpm turbo run build --filter='./packages/*'`. Apps consume the packages' built `dist/`, so rebuild a package after changing it before testing it in an app.
+- Run `pnpm run hooks` once per clone, after installing. It points `core.hooksPath` at `.githooks`, which `pnpm install` does only where lifecycle scripts are allowed, and every worktree of the clone then uses it.
+  The pre-commit hook checks the staged files with Oxfmt and Oxlint, Stylelint for `packages/docs-theme` CSS, and actionlint for workflows when it is installed. It only reports and never rewrites a file, and it reads the files on disk, so a partly staged file is checked as saved. Fix what it reports before committing rather than using `--no-verify`, since CI runs the same checks.
 - Format changed files with `./node_modules/.bin/oxfmt <files>` and lint them with `./node_modules/.bin/oxlint <files>`; `pnpm lint` runs both over the whole repository.
 - Stylelint checks the CSS in `packages/docs-theme` as part of that package's `lint` script, with `stylelint-config-recommended` only; formatting stays with Oxfmt, so add no Stylelint style rules.
 - For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.

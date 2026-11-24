@@ -1,0 +1,43 @@
+#!/bin/sh
+# The mechanical lint CI runs, on the files this commit stages. Checks only; it never rewrites a file.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+staged() {
+  git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n' | grep -E "$1" || true
+}
+
+fail=0
+
+formattable=$(staged '\.(tsx?|[cm]?jsx?|jsonc?|css|ya?ml)$')
+if [ -n "$formattable" ]; then
+  # shellcheck disable=SC2086 # file names are repository paths without spaces
+  if ! ./node_modules/.bin/oxfmt --check $formattable; then
+    printf '\nFormat them with: ./node_modules/.bin/oxfmt %s\n' "$(echo $formattable)" >&2
+    fail=1
+  fi
+fi
+
+lintable=$(staged '\.(tsx?|[cm]?jsx?)$')
+if [ -n "$lintable" ]; then
+  # shellcheck disable=SC2086 # file names are repository paths without spaces
+  ./node_modules/.bin/oxlint $lintable || fail=1
+fi
+
+styles=$(staged '^packages/docs-theme/.*\.css$' | sed 's|^packages/docs-theme/||')
+if [ -n "$styles" ]; then
+  # shellcheck disable=SC2086 # file names are repository paths without spaces
+  (cd packages/docs-theme && ./node_modules/.bin/stylelint $styles) || fail=1
+fi
+
+workflows=$(staged '^\.github/(workflows/.*|actions/.*/action)\.ya?ml$')
+if [ -n "$workflows" ]; then
+  if command -v actionlint >/dev/null 2>&1; then
+    # shellcheck disable=SC2086 # file names are repository paths without spaces
+    actionlint $workflows || fail=1
+  else
+    echo "actionlint is not installed; CI will lint the workflows (brew install actionlint shellcheck)." >&2
+  fi
+fi
+
+exit "$fail"
