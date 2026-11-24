@@ -1,4 +1,4 @@
-import { stripCodeTitle } from "@coder/docs-config";
+import { productForUrl, stripCodeTitle } from "@coder/docs-config";
 import type { StructuredData } from "fumadocs-core/mdx-plugins";
 import { findPath } from "fumadocs-core/page-tree";
 import { createFromSource } from "fumadocs-core/search/server";
@@ -294,6 +294,7 @@ export function createDocsSearchRoute(source: DocsSource) {
         description: page.data.description ? toSearchText(page.data.description) : undefined,
         url: page.url,
         id: page.url,
+        tag: productForUrl(page.url).id,
         breadcrumbs: breadcrumbsFor(source, page),
         structuredData: isApiReferencePage(page.slugs ?? [])
           ? slimApiReference(structuredData, await loadToc(data))

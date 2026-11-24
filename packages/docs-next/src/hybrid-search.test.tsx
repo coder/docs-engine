@@ -50,7 +50,7 @@ test("search answers with keyword results while the semantic index is missing, a
   const warn = console.warn;
   console.warn = () => {};
   try {
-    const client = hybridSearchClient("/missing/api/search", keyword);
+    const client = hybridSearchClient("/missing/api/search", undefined, keyword);
     assert.deepEqual(await client.search("agent"), KEYWORD);
     assert.equal(await preloadSemanticIndex("/missing/api/search"), undefined);
     assert.deepEqual(await client.search("agent"), KEYWORD);
@@ -63,7 +63,7 @@ test("search answers with keyword results while the semantic index is missing, a
 
 test("search fuses the semantic index, resolving its tables relative to meta.json, once it has loaded", async () => {
   const requested = serve(FILES);
-  const client = hybridSearchClient("/api/search", keyword);
+  const client = hybridSearchClient("/api/search", undefined, keyword);
   assert.ok(await preloadSemanticIndex("/api/search"));
   assert.deepEqual(
     (await client.search("agent")).map((item) => item.url),
@@ -136,4 +136,58 @@ test("the hybrid dialog renders corpus-shaped hits as text", async (t) => {
   );
   assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
   assert.equal(document.head.querySelector("meta[http-equiv]"), null);
+});
+
+async function productsIndex(): Promise<string> {
+  const page = (path: string, title: string) => ({
+    type: "page" as const,
+    path,
+    data: {
+      title,
+      body: () => createElement("p"),
+      toc: [],
+      structuredData: { headings: [], contents: [{ heading: undefined, content: "install" }] },
+    },
+  });
+  const files: VirtualFile<{
+    pageData: DocsPageData & { structuredData: unknown };
+    metaData: MetaData;
+  }>[] = [
+    page("install.md", "Install Coder"),
+    page("code-server/install.md", "Install code-server"),
+  ];
+  const route = createDocsSearchRoute(loader({ baseUrl: "/", source: { files } }) as never);
+  return await (await route.GET()).text();
+}
+
+test("search keeps keyword and semantic hits to the product it is given", async () => {
+  const from = "/scoped/api/search";
+  serve({
+    [from]: await productsIndex(),
+    [`${from}-semantic/meta.json`]: JSON.stringify({
+      ...META,
+      tokens: "tokens.i8",
+      vectors: "vectors.i8",
+      vocab: ["[UNK]", "install"],
+      pages: [
+        { url: "/install", title: "Install Coder" },
+        { url: "/code-server/install", title: "Install code-server" },
+      ],
+      sections: [
+        { page: 0, url: "/install" },
+        { page: 1, url: "/code-server/install" },
+      ],
+    }),
+    [`${from}-semantic/tokens.i8`]: new Uint8Array([0, 0, 100, 0]),
+    [`${from}-semantic/vectors.i8`]: new Uint8Array([127, 0, 127, 0]),
+  });
+  const pages = async (product: string) =>
+    (await hybridSearchClient(from, product).search("install"))
+      .filter((item) => item.type === "page")
+      .map((item) => item.url);
+  for (const semantic of [false, true]) {
+    if (semantic) assert.ok(await preloadSemanticIndex(from));
+    assert.deepEqual(await pages("code-server"), ["/code-server/install"], `semantic: ${semantic}`);
+    assert.deepEqual(await pages("coder"), ["/install"], `semantic: ${semantic}`);
+  }
 });

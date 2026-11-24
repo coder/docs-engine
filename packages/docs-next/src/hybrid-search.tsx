@@ -14,7 +14,7 @@ import {
 } from "fumadocs-ui/components/dialog/search";
 import type { SharedProps } from "fumadocs-ui/contexts/search";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ProductLabelsContext, SearchResultItem, renderSearchTable } from "./search-markdown.js";
+import { SearchResultItem, renderSearchTable, useActiveProduct } from "./search-markdown.js";
 import {
   type SemanticIndex,
   type SemanticIndexMeta,
@@ -67,10 +67,11 @@ export function preloadSemanticIndex(from: string): Promise<SemanticIndex | unde
   return load;
 }
 
-/** fumadocs' static keyword client, fused with the semantic index once it has loaded; never waits for it. */
+/** fumadocs' static keyword client, fused with the semantic index once it has loaded; never waits for it. Both sides keep to `product` when it is given. */
 export function hybridSearchClient(
   from: string,
-  keyword: SearchClient = staticClient({ from }),
+  product?: string,
+  keyword: SearchClient = staticClient({ from, tag: product }),
 ): SearchClient {
   return {
     async search(query) {
@@ -78,7 +79,12 @@ export function hybridSearchClient(
       const results = await keyword.search(query);
       const semantic = ready.get(from);
       if (!semantic) return results;
-      return fuseResults(query, results, vectorSearch(query, semantic), semantic.meta.pages);
+      return fuseResults(
+        query,
+        results,
+        vectorSearch(query, semantic, product),
+        semantic.meta.pages,
+      );
     },
   };
 }
@@ -90,10 +96,10 @@ function renderResult(props: Parameters<typeof SearchResultItem>[0] & { onClick:
 /** fumadocs' default search dialog (minus tags and links) over `hybridSearchClient`. */
 export default function HybridSearchDialog({
   api = "/api/search",
-  productLabels = false,
   ...props
-}: SharedProps & { api?: string; productLabels?: boolean }) {
-  const client = useMemo(() => hybridSearchClient(api), [api]);
+}: SharedProps & { api?: string }) {
+  const product = useActiveProduct();
+  const client = useMemo(() => hybridSearchClient(api, product), [api, product]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!props.open) return;
@@ -116,9 +122,7 @@ export default function HybridSearchDialog({
           <SearchDialogInput />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <ProductLabelsContext value={productLabels}>
-          <SearchDialogList Item={renderResult} Table={renderSearchTable} />
-        </ProductLabelsContext>
+        <SearchDialogList Item={renderResult} Table={renderSearchTable} />
       </SearchDialogContent>
     </SearchDialog>
   );
