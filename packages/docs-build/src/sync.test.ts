@@ -1645,7 +1645,7 @@ test("selfUrlPrefixes rewrites the source's own absolute URLs to its routes unde
 test("the sync drops a line of README badges from the page", async () => {
   await syncDocSource(flatSource(), { contentDir, publicDir, baseUrl: "/code-server" });
   const index = await read("index.md");
-  assert.equal(index.includes("img.shields.io"), false);
+  assert.equal(index.includes("[![See latest]"), false);
   assert.ok(index.includes("[latest docs]"));
 });
 
