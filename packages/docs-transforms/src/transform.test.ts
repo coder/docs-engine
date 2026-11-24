@@ -21,6 +21,7 @@ import {
   scanMarkdownNesting,
   selfCloseVoidElements,
   slugSegment,
+  stripBadgeLines,
   stripDoctoc,
   stripHtmlComments,
   titleCase,
@@ -307,6 +308,28 @@ test("stripDoctoc leaves fenced examples, unterminated blocks and plain pages al
   const unterminated = "<!-- START doctoc -->\n- [A](#a)\n\n## A";
   assert.equal(stripDoctoc(unterminated), unterminated);
   assert.equal(stripDoctoc("# Page\n\n- [A](#a)\n"), "# Page\n\n- [A](#a)\n");
+});
+
+// code-server's docs/README.md at the pinned commit.
+const CODE_SERVER_BADGES =
+  '[!["GitHub Discussions"](https://img.shields.io/badge/%20GitHub-%20Discussions-gray.svg?longCache=true&logo=github&colorB=purple)](https://github.com/coder/code-server/discussions) [!["Join us on Slack"](https://img.shields.io/badge/join-us%20on%20slack-gray.svg?longCache=true&logo=slack&colorB=brightgreen)](https://coder.com/community) [![Twitter Follow](https://img.shields.io/twitter/follow/CoderHQ?label=%40CoderHQ&style=social)](https://twitter.com/coderhq) [![Discord](https://img.shields.io/discord/747933592273027093)](https://discord.com/invite/coder) [![See latest](https://img.shields.io/static/v1?label=Docs&message=see%20latest&color=blue)](https://coder.com/docs/code-server/latest)';
+
+test("stripBadgeLines blanks a line of shields.io badges and keeps the rest", () => {
+  const page = ["# code-server", "", CODE_SERVER_BADGES, "", "Run VS Code anywhere."].join("\n");
+  assert.equal(stripBadgeLines(page), "# code-server\n\n\n\nRun VS Code anywhere.");
+  assert.equal(stripBadgeLines("![CI](https://img.shields.io/badge/ci-ok-green)"), "");
+});
+
+test("stripBadgeLines leaves prose, other images and fenced badges alone", () => {
+  const page = [
+    `See ${CODE_SERVER_BADGES}`,
+    "![Screenshot](./assets/screenshot-1.png)",
+    "[![Logo](https://example.com/badge.svg)](https://example.com)",
+    "```md",
+    CODE_SERVER_BADGES,
+    "```",
+  ].join("\n");
+  assert.equal(stripBadgeLines(page), page);
 });
 
 test("stripHtmlComments reports an unclosed comment by its opening line", () => {

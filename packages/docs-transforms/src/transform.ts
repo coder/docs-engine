@@ -357,6 +357,17 @@ export function stripDoctoc(content: string): string {
   return lines.join("\n");
 }
 
+// One shields.io badge image, linked or bare, as a GitHub README writes it.
+const BADGE = String.raw`(?:\[!\[[^\]]*\]\(https://img\.shields\.io/[^)\s]*\)\]\([^)\s]+\)|!\[[^\]]*\]\(https://img\.shields\.io/[^)\s]*\))`;
+const BADGE_LINE = new RegExp(String.raw`^[ \t]*(?:${BADGE}[ \t]*)+$`);
+
+// Blank each line that holds only shields.io badges, line for line.
+export function stripBadgeLines(content: string): string {
+  return mapLines(content, (line, info) =>
+    info.prose && !info.htmlBlock && BADGE_LINE.test(line) ? "" : line,
+  );
+}
+
 /** One `<include>path</include>` line found by `findIncludeDirectives`. */
 export interface IncludeDirective {
   /** 0-based line index. */

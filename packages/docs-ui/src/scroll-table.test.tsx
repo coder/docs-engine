@@ -108,7 +108,7 @@ test("an uncaptioned table is named after the closest heading before it", async 
   const wrappers = await mount(
     <>
       <h2>Install</h2>
-      {/* The rendered heading shape: a self-link, then a copy button with screen-reader text. */}
+      {/* A button inside a heading keeps its screen-reader text out of the name. */}
       <h3 id="flags">
         <a href="#flags">Server flags</a>
         <button type="button">

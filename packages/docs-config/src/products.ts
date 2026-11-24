@@ -13,8 +13,7 @@ export interface DocsProduct {
 export const CODER_PRODUCT: DocsProduct = {
   id: "coder",
   label: "Coder",
-  description:
-    "Coder is a self-hosted platform for running AI coding agents and cloud development environments on the infrastructure you control.",
+  description: "Self-hosted development environments for developers and AI agents.",
 };
 
 /** A product served under its own top-level route. */
@@ -23,7 +22,7 @@ export type RoutedDocsProduct = DocsProduct & { route: string };
 export const CODE_SERVER_PRODUCT: RoutedDocsProduct = {
   id: "code-server",
   label: "code-server",
-  description: "code-server runs VS Code on a remote server, accessible through the browser.",
+  description: "VS Code in the browser, running on a remote server.",
   route: "code-server",
 };
 

@@ -15,6 +15,7 @@ export {
   normalizeFences,
   normalizeStepHeadings,
   stripDoctoc,
+  stripBadgeLines,
   stripHtmlComments,
   normalizeAngleBrackets,
   escapeCurlyBraces,
