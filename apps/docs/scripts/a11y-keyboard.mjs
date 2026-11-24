@@ -1,6 +1,6 @@
 // Keyboard, focus and pointer checks axe cannot make: button cursors, the skip
-// link's Tab order and focus hand-off, and the version switcher's More contrast
-// outline in the mobile drawer, and inline code that fits its line. Runs in
+// link's Tab order and focus hand-off, the heading # links, the version switcher's More
+// contrast outline in the mobile drawer, and inline code that fits its line. Runs in
 // Chromium and Firefox, at desktop and phone widths.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,6 +69,128 @@ async function checkSkipLink(page, fail) {
   const next = await activeElement(page);
   if (!next.inArticle) fail(`the Tab after the skip link left the article for "${next.label}"`);
   if ((await articleTabindex(page)) !== null) fail("the article keeps its tabindex after blur");
+}
+
+const HEADING = "#nd-page [data-heading]:has(> h2[id] + [data-heading-anchor])";
+const ANCHOR_TITLE = "Link to this section";
+
+// The last heading's # link: shown on focus and hover without moving the heading,
+// beside the heading and named after it; it and its TOC entry scroll smoothly unless motion is reduced.
+async function checkHeadingAnchor(page, browserName, fail) {
+  const wrapper = page.locator(HEADING).last();
+  if ((await page.locator(HEADING).count()) === 0) {
+    fail("no heading has a # link beside it");
+    return "no heading # link";
+  }
+  const heading = wrapper.locator(":scope > h2");
+  const anchor = wrapper.locator(":scope > [data-heading-anchor]");
+  const shown = () =>
+    anchor.evaluate(
+      (link) =>
+        new Promise((resolve) => {
+          const deadline = performance.now() + 2000;
+          const frame = () => {
+            const opacity = Number(getComputedStyle(link).opacity);
+            if (opacity === 1 || performance.now() > deadline) return resolve(opacity);
+            requestAnimationFrame(frame);
+          };
+          frame();
+        }),
+    );
+  const state = () =>
+    anchor.evaluate((link) => {
+      const box = link.parentElement.getBoundingClientRect();
+      return {
+        size: `${box.width}x${box.height}`,
+        title: link.title,
+        text: link.previousElementSibling.textContent,
+        links: link.previousElementSibling.querySelectorAll("a").length,
+        aria: [link.parentElement, ...link.parentElement.querySelectorAll("*")].flatMap((el) =>
+          [...el.attributes].filter((a) => a.name.startsWith("aria-")).map((a) => a.name),
+        ),
+      };
+    });
+  const idle = await state();
+  if (idle.links !== 0) fail(`the heading "${idle.text}" holds ${idle.links} links`);
+  if (idle.aria.length > 0) fail(`the heading and its # link carry ${idle.aria.join(", ")}`);
+  if (idle.title !== ANCHOR_TITLE)
+    fail(`the # link's tooltip is "${idle.title}", not "${ANCHOR_TITLE}"`);
+  const named = await wrapper.getByRole("link", { name: idle.text, exact: true }).count();
+  if (named !== 1) fail(`no # link is named "${idle.text}"`);
+  if (browserName === "chromium") {
+    // Playwright's own name computation misses a doubled heading name, so read Chromium's tree.
+    const cdp = await page.context().newCDPSession(page);
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    await cdp.detach();
+    const text = (node) => node.name?.value ?? "";
+    const headings = nodes.filter((node) => node.role?.value === "heading");
+    if (!headings.some((node) => text(node) === idle.text))
+      fail(`no heading is named exactly "${idle.text}"`);
+    for (const node of nodes) {
+      if (
+        node.role?.value === "link" &&
+        text(node) === idle.text &&
+        node.description?.value === idle.text
+      )
+        fail(`a link named "${idle.text}" repeats it as its description`);
+    }
+  }
+
+  await anchor.focus();
+  const focusedOpacity = await shown();
+  if (focusedOpacity !== 1) fail(`the focused # link has opacity ${focusedOpacity}`);
+  await anchor.blur();
+  await heading.hover();
+  const hoveredOpacity = await shown();
+  const hovered = await state();
+  if (hoveredOpacity !== 1) fail(`the # link has opacity ${hoveredOpacity} on hover`);
+  if (hovered.size !== idle.size)
+    fail(`the heading resized on hover (${idle.size} to ${hovered.size})`);
+
+  const id = await heading.getAttribute("id");
+  const scrollAfterClick = async (link, motion) => {
+    await page.evaluate((value) => {
+      document.documentElement.setAttribute("data-motion", value);
+      history.replaceState(null, "", location.pathname);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }, motion);
+    await link.evaluate((element) => element.click());
+    const first = await page.evaluate(() => window.scrollY);
+    // Settled once the position holds for ten frames.
+    const last = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          let y = window.scrollY;
+          let still = 0;
+          const frame = () => {
+            if (window.scrollY !== y) [y, still] = [window.scrollY, 0];
+            else if (++still >= 10) return resolve(y);
+            requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        }),
+    );
+    return { first, last, hash: await page.evaluate(() => location.hash) };
+  };
+  const tocEntry = page.locator(`#nd-toc a[href="#${id}"]`);
+  if ((await tocEntry.count()) !== 1) fail(`the On this page list has no entry for #${id}`);
+  for (const [what, link] of [
+    ["the # link", anchor],
+    ["the On this page entry", tocEntry],
+  ]) {
+    if ((await link.count()) !== 1) continue;
+    const reduced = await scrollAfterClick(link, "reduced");
+    if (reduced.first !== reduced.last)
+      fail(`with reduced motion ${what} scrolled from ${reduced.first} instead of jumping`);
+    const full = await scrollAfterClick(link, "full");
+    if (full.first >= full.last)
+      fail(`with full motion ${what} jumped to ${full.last} instead of scrolling`);
+    for (const { hash } of [reduced, full]) {
+      if (hash !== `#${id}`) fail(`${what} left the address at "${hash}", not "#${id}"`);
+    }
+  }
+  await page.evaluate(() => document.documentElement.removeAttribute("data-motion"));
+  return `heading # link and TOC entry "${idle.text}"`;
 }
 
 // The standard outline is the site's --line, which the switcher's label and chevron identify; More contrast must reach 3:1.
@@ -193,6 +315,9 @@ async function check({ browsers, base, pagePath, run }) {
     if (mobile) {
       await page.goto(base + pagePath, { waitUntil: "networkidle" });
       notes.push(await checkDrawerSwitcher(page, fail));
+    } else {
+      await page.goto(base + pagePath, { waitUntil: "networkidle" });
+      notes.push(await checkHeadingAnchor(page, run.browser, fail));
     }
     notes.push(await checkInlineCodeFit(page, base, fail));
   } finally {
