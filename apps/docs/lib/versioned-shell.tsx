@@ -2,7 +2,6 @@ import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import {
   API_REFERENCE_DIR,
-  CODE_SERVER_PRODUCT,
   CODER_PRODUCT,
   analyticsEnabled,
   isApiReferenceSlug,
@@ -12,7 +11,6 @@ import {
   DocsShell,
   resolveSlug,
   rootProductOf,
-  sourceHasProduct,
   versionHref,
   versionSwitcherOptions,
 } from "@coder/docs-next";
@@ -38,12 +36,6 @@ const searchFrom = `${(single && versionAssetPrefix(single, basePath)) ?? basePa
 // link, since it has no public site to send a reader to.
 const homeUrl = process.env.DOCS_HOME_URL || undefined;
 const analytics = analyticsEnabled(process.env);
-
-// Search results name their product only when this build's index holds a second one.
-const productLabels = versions.some((version) => {
-  const versionSource = sourceFor(version.id);
-  return versionSource !== undefined && sourceHasProduct(versionSource, CODE_SERVER_PRODUCT);
-});
 
 /**
  * The docs shell for a versioned URL: the sidebar tree follows the version the
@@ -137,7 +129,6 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
         search: {
           from: searchFrom,
           hybrid: process.env.DOCS_SEMANTIC_SEARCH === "1",
-          productLabels,
         },
       }}
     >

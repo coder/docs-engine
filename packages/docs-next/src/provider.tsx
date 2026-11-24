@@ -44,8 +44,6 @@ export interface DocsProviderOptions {
     from?: string;
     /** Fuse keyword results with the `<from>-semantic/` index, keyword-only until it loads. @defaultValue `false` */
     hybrid?: boolean;
-    /** Label each result with its product, for an index that holds more than one. @defaultValue `false` */
-    productLabels?: boolean;
   };
   /**
    * Forwarded verbatim to the underlying provider's `theme` prop (fumadocs
@@ -69,9 +67,8 @@ function buildSearchProp(
   search: DocsProviderOptions["search"],
 ): NonNullable<FumadocsRootProviderProps["search"]> {
   // fumadocs spreads `options` into the dialog's props.
-  const options: { type: "static"; api?: string; productLabels?: boolean } = { type: "static" };
+  const options: { type: "static"; api?: string } = { type: "static" };
   if (search?.from !== undefined) options.api = search.from;
-  if (search?.productLabels) options.productLabels = true;
 
   const prop: NonNullable<FumadocsRootProviderProps["search"]> = {
     SearchDialog: DocsSearchDialog,

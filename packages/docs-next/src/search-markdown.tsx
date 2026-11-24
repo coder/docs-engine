@@ -1,16 +1,19 @@
 "use client";
-import { type DocsProduct, productForUrl } from "@coder/docs-config/client";
+import { productForUrl } from "@coder/docs-config/client";
 import { createMarkdownRenderer } from "fumadocs-core/content/md";
+import { usePathname } from "fumadocs-core/framework";
 import { type SearchResultTable, useHighlightQuery } from "fumadocs-core/search/client";
 import {
   SearchDialogListItem,
   type SearchItemType,
   useSearch,
 } from "fumadocs-ui/components/dialog/search";
-import { type ComponentProps, type ReactNode, createContext, useCallback, useContext } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
-/** Whether each result names its product; on only where the index holds more than one. */
-export const ProductLabelsContext = createContext(false);
+/** The id of the product the reader is on, which search is scoped to. */
+export function useActiveProduct(): string {
+  return productForUrl(usePathname()).id;
+}
 
 type MdNode = {
   type: string;
@@ -81,23 +84,7 @@ function Cells({ cells }: { cells: string[] }) {
   ));
 }
 
-/** The result's product, named from its route; visible on a page row, screen-reader text on the rows under it. */
-function ProductLabel({ product, visible }: { product: DocsProduct; visible: boolean }) {
-  return (
-    <span
-      data-search-product={product.id}
-      data-highlight-ignore
-      className={
-        visible ? "shrink-0 rounded-md border border-current px-1.5 text-xs font-normal" : "sr-only"
-      }
-    >
-      <span className="sr-only">, </span>
-      {product.label}
-    </span>
-  );
-}
-
-/** fumadocs' search result item with `renderSearchMarkdown` in place of its raw-HTML renderer, table rows as cells, and, under `ProductLabelsContext`, each result labelled with its product. */
+/** fumadocs' search result item with `renderSearchMarkdown` in place of its raw-HTML renderer, and table rows as cells. */
 export function SearchResultItem({
   table,
   item,
@@ -105,25 +92,14 @@ export function SearchResultItem({
 }: ComponentProps<typeof SearchDialogListItem>) {
   const { query } = useSearch();
   const highlightRef = useHighlightQuery(query);
-  const labels = useContext(ProductLabelsContext);
-  const product = labels && item.type !== "action" ? productForUrl(item.url) : undefined;
-  const pageRow = item.type === "page";
-  const renderMarkdown = useCallback(
-    (content: string) =>
-      product ? (
-        // The paragraph is no longer the prose's first and last child, so it loses that margin reset.
-        <div className="flex flex-wrap items-baseline gap-x-2 [&>p]:my-0">
-          {renderSearchMarkdown(content)}
-          <ProductLabel product={product} visible={pageRow} />
-        </div>
-      ) : (
-        renderSearchMarkdown(content)
-      ),
-    [product, pageRow],
-  );
-  if (item.type === "action" || !table || typeof item.content !== "string") {
+  if (!table || item.type === "action" || typeof item.content !== "string") {
     return (
-      <SearchDialogListItem item={item} table={table} {...props} renderMarkdown={renderMarkdown} />
+      <SearchDialogListItem
+        item={item}
+        table={table}
+        {...props}
+        renderMarkdown={renderSearchMarkdown}
+      />
     );
   }
   const { header, row } = parseTableRecord(item.content);
@@ -138,7 +114,6 @@ export function SearchResultItem({
         }
       >
         <Cells cells={row} />
-        {product ? <ProductLabel product={product} visible={false} /> : null}
       </div>
     </SearchDialogListItem>
   );
