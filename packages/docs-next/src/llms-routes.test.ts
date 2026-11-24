@@ -251,7 +251,7 @@ test("a routed product's section is its route, label and description", () => {
   assert.deepEqual(codeServerSection, {
     slug: "code-server",
     title: "code-server documentation",
-    description: "code-server runs VS Code on a remote server, accessible through the browser.",
+    description: "VS Code in the browser, running on a remote server.",
   });
   assert.throws(() => llmsSectionFor(CODER_PRODUCT), /Coder has no route of its own/);
 });
@@ -281,7 +281,7 @@ test("a section's pages leave the root files, which link to the section's own ll
   ]);
   assert.match(
     index,
-    /\n## code-server documentation\n\n- \[code-server documentation]\(\/docs\/code-server\/llms\.txt\): code-server runs VS Code on a remote server, accessible through the browser\.\n$/,
+    /\n## code-server documentation\n\n- \[code-server documentation]\(\/docs\/code-server\/llms\.txt\): VS Code in the browser, running on a remote server\.\n$/,
   );
   const full = await (await routes.full.GET()).text();
   assert.doesNotMatch(full, /code-server/);
@@ -309,7 +309,7 @@ test("a section's llms.txt and llms-full.txt hold only its own pages", async () 
   assert.equal(index.headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(index.headers.get("x-content-type-options"), "nosniff");
   const body = await index.text();
-  assert.match(body, /^# code-server documentation\n\ncode-server runs VS Code/);
+  assert.match(body, /^# code-server documentation\n\nVS Code in the browser/);
   assert.match(body, /\/docs\/code-server\/llms-full\.txt holds all of them/);
   assert.deepEqual(body.match(/^- .+$/gm), [
     "- [code-server](/docs/code-server/): Run VS Code anywhere.",
