@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { type TestContext, afterEach, test } from "node:test";
 import type { SortedResult } from "fumadocs-core/search";
 import { FrameworkProvider } from "fumadocs-core/framework";
 import { type MetaData, type VirtualFile, loader } from "fumadocs-core/source";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { stubHockeyStack } from "../test/hockeystack.js";
 import { CORPUS_PARAGRAPHS, FORBIDDEN_ELEMENTS } from "../test/search-xss.js";
 import HybridSearchDialog, { hybridSearchClient, preloadSemanticIndex } from "./hybrid-search.js";
+import { SEARCH_GOAL_DELAY_MS } from "./search-analytics.js";
 import { createDocsSearchRoute } from "./search.js";
 import type { DocsPageData } from "./types.js";
 
@@ -190,4 +192,64 @@ test("search keeps keyword and semantic hits to the product it is given", async 
     assert.deepEqual(await pages("code-server"), ["/code-server/install"], `semantic: ${semantic}`);
     assert.deepEqual(await pages("coder"), ["/install"], `semantic: ${semantic}`);
   }
+});
+
+async function typeInto(t: TestContext, terms: string[], closeAfterTyping = false) {
+  serve({ "/api/search": await corpusIndex() });
+  const warn = console.warn;
+  console.warn = () => {};
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    console.warn = warn;
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const render = (open: boolean) =>
+    act(async () => {
+      root.render(
+        <FrameworkProvider
+          usePathname={() => "/"}
+          useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
+          useParams={() => ({})}
+        >
+          <HybridSearchDialog open={open} onOpenChange={() => {}} />
+        </FrameworkProvider>,
+      );
+    });
+  await render(true);
+  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
+  assert.ok(input, "expected the search input to render");
+  for (const value of terms) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  if (closeAfterTyping) await render(false);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_GOAL_DELAY_MS + 100));
+  });
+}
+
+test("the hybrid dialog sends one HockeyStack goal for a settled search that has results", async (t) => {
+  const goals = stubHockeyStack(t);
+  await typeInto(t, ["w", "work", "workspace"]);
+  assert.deepEqual(goals, [["Docs Search", { search_term: "workspace" }]]);
+});
+
+test("the hybrid dialog sends no goal for a search with no results", async (t) => {
+  const goals = stubHockeyStack(t);
+  await typeInto(t, ["qzxqzx"]);
+  assert.deepEqual(goals, []);
+});
+
+test("the hybrid dialog sends no goal for a search dismissed before the delay ends", async (t) => {
+  const goals = stubHockeyStack(t);
+  await typeInto(t, ["workspace"], true);
+  assert.deepEqual(goals, []);
 });

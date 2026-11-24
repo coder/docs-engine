@@ -9,9 +9,11 @@ import type {
 import { loader } from "fumadocs-core/source";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { stubHockeyStack } from "../test/hockeystack.js";
 import { FORBIDDEN_ELEMENTS, corpusIndexTexts } from "../test/search-xss.js";
 import { SearchDialog } from "fumadocs-ui/components/dialog/search";
 import DocsSearchDialog, { SearchDialogView } from "./search-dialog.js";
+import { SEARCH_GOAL_DELAY_MS } from "./search-analytics.js";
 import { createDocsSearchRoute } from "./search.js";
 import { SearchResultItem as DocsSearchResultItem } from "./search-markdown.js";
 
@@ -34,6 +36,7 @@ const ITEMS = [
 
 type DialogProps = Partial<Omit<Parameters<typeof SearchDialogView>[0], "data">> & {
   items?: SearchResultItem[] | null;
+  dataQuery?: string;
 };
 
 function toData(items: DialogProps["items"], query = "proxy"): SearchResult | undefined {
@@ -71,7 +74,10 @@ async function mount(t: TestContext, items: DialogProps["items"], props: DialogP
             onSearchChange={() => {}}
             {...props}
             {...next}
-            data={toData("items" in next ? next.items : items, next.search ?? props.search)}
+            data={toData(
+              "items" in next ? next.items : items,
+              next.dataQuery ?? next.search ?? props.dataQuery ?? props.search,
+            )}
           />
         </FrameworkProvider>,
       );
@@ -469,3 +475,156 @@ for (const [pathname, expected] of [
     assert.deepEqual(names(), expected);
   });
 }
+
+const settle = () => wait(SEARCH_GOAL_DELAY_MS + 100);
+const GOAL = ["Docs Search", { search_term: "proxy" }];
+
+test("Docs Search goal: a term with results is sent once, trimmed, after typing settles", async (t) => {
+  const goals = stubHockeyStack(t);
+  const { render } = await mount(t, ITEMS, { search: "p" });
+  await render({ search: "pro" });
+  await render({ search: " proxy " });
+  assert.deepEqual(goals, []);
+  await settle();
+  assert.deepEqual(goals, [GOAL]);
+  await render({ search: "proxy" });
+  await settle();
+  assert.equal(goals.length, 1, "a re-render with the same term sends nothing");
+});
+
+test("Docs Search goal: selecting a result sends the goal at once and not again when the delay ends", async (t) => {
+  const goals = stubHockeyStack(t);
+  await mount(t, ITEMS, { search: "proxy" });
+  await press("Enter");
+  assert.deepEqual(goals, [GOAL]);
+  await settle();
+  assert.equal(goals.length, 1);
+});
+
+test("Docs Search goal: a search with no results sends nothing", async (t) => {
+  const goals = stubHockeyStack(t);
+  await mount(t, [], { search: "proxy" });
+  await settle();
+  assert.deepEqual(goals, []);
+});
+
+test("Docs Search goal: results for an earlier term do not send the current one", async (t) => {
+  const goals = stubHockeyStack(t);
+  await mount(t, ITEMS, { search: "proxy", dataQuery: "pro" });
+  await press("Enter");
+  await settle();
+  assert.deepEqual(goals, []);
+});
+
+test("Docs Search goal: an empty or whitespace-only search sends nothing", async (t) => {
+  const goals = stubHockeyStack(t);
+  const { render } = await mount(t, null, { search: "" });
+  await render({ search: "   " });
+  await settle();
+  assert.deepEqual(goals, []);
+});
+
+for (const [name, term] of [
+  ["a token-shaped term", "coder_session_AbCdEf0123456789xyz"],
+  ["an email address", "who is jo@example.com"],
+  ["a term over 100 characters", "a b ".repeat(26)],
+] as const) {
+  test(`Docs Search goal: ${name} sends nothing, even with results`, async (t) => {
+    const goals = stubHockeyStack(t);
+    await mount(t, ITEMS, { search: term });
+    await press("Enter");
+    await settle();
+    assert.deepEqual(goals, []);
+  });
+}
+
+test("Docs Search goal: a 100-character term is sent whole", async (t) => {
+  const goals = stubHockeyStack(t);
+  const term = `${"ab ".repeat(33)}a`;
+  await mount(t, ITEMS, { search: term });
+  await settle();
+  assert.deepEqual(goals, [["Docs Search", { search_term: term }]]);
+});
+
+test("Docs Search goal: a term that grows into a token shape stops being sent", async (t) => {
+  const goals = stubHockeyStack(t);
+  const { render } = await mount(t, ITEMS, { search: "abcdefghij" });
+  await settle();
+  await render({ search: "abcdefghijklmnopqrstuvwxyz" });
+  await settle();
+  assert.deepEqual(goals, [["Docs Search", { search_term: "abcdefghij" }]]);
+});
+
+test("Docs Search goal: a search dismissed before the delay ends is not sent", async (t) => {
+  const goals = stubHockeyStack(t);
+  const { render } = await mount(t, ITEMS, { search: "proxy" });
+  await render({ open: false });
+  await settle();
+  assert.deepEqual(goals, []);
+});
+
+test("Docs Search goal: a dialog reopened with the same term sends it again", async (t) => {
+  const goals = stubHockeyStack(t);
+  const { render } = await mount(t, ITEMS, { search: "proxy" });
+  await settle();
+  await render({ open: false });
+  await render({ open: true });
+  await settle();
+  assert.deepEqual(goals, [GOAL, GOAL]);
+});
+
+for (const consent of ["DENY", "NOT_CHOSEN", "absent", "throws"] as const) {
+  test(`Docs Search goal: analytics consent ${consent} sends nothing`, async (t) => {
+    const goals = stubHockeyStack(t, consent);
+    await mount(t, ITEMS, { search: "proxy" });
+    await press("Enter");
+    await settle();
+    assert.deepEqual(goals, []);
+  });
+}
+
+function uncaughtErrors(t: TestContext) {
+  const messages: string[] = [];
+  const listener = (event: ErrorEvent) => {
+    event.preventDefault();
+    messages.push(event.message);
+  };
+  window.addEventListener("error", listener);
+  t.after(() => window.removeEventListener("error", listener));
+  return messages;
+}
+
+test("Docs Search goal: a goal that is not a function neither throws nor sends", async (t) => {
+  stubHockeyStack(t);
+  window.HockeyStack = { goal: "not a function" };
+  const errors = uncaughtErrors(t);
+  await mount(t, ITEMS, { search: "proxy" });
+  await press("Enter");
+  await settle();
+  assert.deepEqual(errors, []);
+});
+
+test("Docs Search goal: a goal that throws is contained", async (t) => {
+  stubHockeyStack(t);
+  let calls = 0;
+  window.HockeyStack = {
+    goal: () => {
+      calls += 1;
+      throw new Error("tag changed");
+    },
+  };
+  const errors = uncaughtErrors(t);
+  await mount(t, ITEMS, { search: "proxy" });
+  await press("Enter");
+  await settle();
+  assert.equal(calls, 1);
+  assert.deepEqual(errors, []);
+});
+
+test("Docs Search goal: a search before HockeyStack has loaded does not throw", async (t) => {
+  stubHockeyStack(t);
+  delete window.HockeyStack;
+  await mount(t, ITEMS, { search: "proxy" });
+  await press("Enter");
+  await settle();
+});

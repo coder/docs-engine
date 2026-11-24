@@ -17,6 +17,7 @@ import type { DefaultSearchDialogProps } from "fumadocs-ui/components/dialog/sea
 import { useI18n } from "fumadocs-ui/contexts/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { focusAfterNavigation, returnFocusTo } from "./return-focus.js";
+import { useSearchGoal } from "./search-analytics.js";
 import { SearchResultItem, renderSearchTable, useActiveProduct } from "./search-markdown.js";
 
 function renderItem(props: Parameters<typeof SearchResultItem>[0] & { onClick: () => void }) {
@@ -158,6 +159,7 @@ export function SearchDialogView({
   announceDelayMs?: number;
 }) {
   const { onSelect, ...contentProps } = useReturnFocus();
+  const sendSearchGoal = useSearchGoal(search, open, data);
   return (
     <SearchDialog
       open={open}
@@ -167,7 +169,10 @@ export function SearchDialogView({
       isLoading={isLoading}
       data={data}
       error={error}
-      onSelect={onSelect}
+      onSelect={(item) => {
+        sendSearchGoal();
+        onSelect(item);
+      }}
     >
       <SearchDialogOverlay />
       <SearchDialogContent {...contentProps}>
