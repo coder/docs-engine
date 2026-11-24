@@ -3,9 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import postcss from "postcss";
 
-const brand = postcss.parse(
-  await readFile(new URL("../src/brand.css", import.meta.url), "utf8"),
-);
+const brand = postcss.parse(await readFile(new URL("../src/brand.css", import.meta.url), "utf8"));
 
 const normalize = (selector) => selector.replace(/\s+/g, " ");
 
@@ -13,7 +11,11 @@ test("an API page's example figures are dark code windows like every other code 
   const backgrounds = [];
   brand.walkRules((rule) => {
     const selectors = rule.selectors.map(normalize);
-    if (!selectors.includes(".coder-api-page figure.shiki.bg-transparent:not(.not-fumadocs-codeblock *)")) {
+    if (
+      !selectors.includes(
+        ".coder-api-page figure.shiki.bg-transparent:not(.not-fumadocs-codeblock *)",
+      )
+    ) {
       return;
     }
     rule.walkDecls("background-color", (decl) => backgrounds.push(decl.value));
