@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   BROWSERS,
+  DEFAULT_API_PAGE,
   DEFAULT_PAGE,
   composite,
   contrastRatio,
@@ -11,12 +12,25 @@ import {
 } from "./a11y-keyboard-helpers.mjs";
 
 test("parseArgs defaults to both browsers and reads the flags", () => {
-  assert.deepEqual(parseArgs([]), { out: undefined, page: DEFAULT_PAGE, browsers: BROWSERS });
-  assert.deepEqual(parseArgs(["--out", "o", "--page", "/install", "--browsers", "firefox"]), {
-    out: "o",
-    page: "/install",
-    browsers: ["firefox"],
+  assert.deepEqual(parseArgs([]), {
+    out: undefined,
+    page: DEFAULT_PAGE,
+    apiPage: DEFAULT_API_PAGE,
+    browsers: BROWSERS,
   });
+  assert.deepEqual(
+    parseArgs([
+      "--out",
+      "o",
+      "--page",
+      "/install",
+      "--api-page",
+      "/api/x",
+      "--browsers",
+      "firefox",
+    ]),
+    { out: "o", page: "/install", apiPage: "/api/x", browsers: ["firefox"] },
+  );
   assert.throws(() => parseArgs(["--browsers", "webkit"]), /Unknown browser webkit/);
   assert.throws(() => parseArgs(["--bogus"]), /Unknown flag/);
   assert.throws(() => parseArgs(["--page"]), /needs a value/);

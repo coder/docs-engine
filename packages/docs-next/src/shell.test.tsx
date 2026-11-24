@@ -12,6 +12,7 @@ import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SkipLinkFocus, prepareSkipTarget } from "./skip-link-focus.js";
+import { TocSmoothScroll } from "./toc-smooth-scroll.js";
 import { UserContentAnchors } from "./user-content-anchors.js";
 
 // `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
@@ -213,7 +214,7 @@ test("prepareSkipTarget leaves an already-focusable target's tabindex alone", ()
   assert.equal(article.getAttribute("tabindex"), "0");
 });
 
-test("DocsShell mounts the skip-link focus keeper after the layout, and the raw-anchor follower", () => {
+test("DocsShell mounts the skip-link focus keeper after the layout, the raw-anchor follower and the TOC scroll", () => {
   const element = DocsShell({
     source: { pageTree: { name: "root", children: [] } } as never,
     children: null,
@@ -221,6 +222,7 @@ test("DocsShell mounts the skip-link focus keeper after the layout, and the raw-
   const children = element.props.children;
   assert.equal(children[children.length - 1]?.type, SkipLinkFocus);
   assert.ok(children.some((child) => child?.type === UserContentAnchors));
+  assert.ok(children.some((child) => child?.type === TocSmoothScroll));
 });
 
 // The article inside the shell: fumadocs' `DocsPage` reads the layout and

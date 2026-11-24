@@ -11,6 +11,7 @@ import {
   packKit,
 } from "./kit.mjs";
 import { DRY_RUN_LICENSE } from "./license.mjs";
+import { RELEASE_NODE_RANGE } from "./manifest.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -27,6 +28,7 @@ test(
     });
     const manifest = JSON.parse(readFileSync(path.join(kitDir, "package.json"), "utf8"));
     assert.equal(manifest.name, "coder-docs-builder");
+    assert.deepEqual(manifest.engines, { node: RELEASE_NODE_RANGE });
     assert.equal(
       manifest.scripts.build,
       "next build && node scripts/vendor/relocate-twins.mjs out",
@@ -37,7 +39,7 @@ test(
       if (name.startsWith("@coder/"))
         assert.match(
           spec,
-          /^https:\/\/github\.com\/coder\/docs-engine-dist\/releases\/download\/v0\.1\.0\//,
+          /^https:\/\/github\.com\/coder\/docs-engine\/releases\/download\/v0\.1\.0\//,
         );
       assert.ok(!spec.startsWith("catalog:") && !spec.startsWith("workspace:"), name);
     }

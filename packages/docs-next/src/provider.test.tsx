@@ -161,17 +161,3 @@ test("options.search.hybrid swaps in the hybrid search dialog", () => {
   assert.ok((getCaptured()?.search as { SearchDialog?: unknown })?.SearchDialog);
   assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, { type: "static" });
 });
-
-test("options.search.productLabels reaches the search dialog's props, off by default", () => {
-  for (const hybrid of [false, true]) {
-    renderToStaticMarkup(
-      <DocsProvider options={{ provider: StubProvider, search: { hybrid, productLabels: true } }}>
-        <span />
-      </DocsProvider>,
-    );
-    assert.deepEqual((getCaptured()?.search as { options?: unknown })?.options, {
-      type: "static",
-      productLabels: true,
-    });
-  }
-});

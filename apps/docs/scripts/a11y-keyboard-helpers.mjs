@@ -1,4 +1,6 @@
 export const DEFAULT_PAGE = "/admin/users";
+// An API operation page with a request body, whose code-sample tabs are checked with the pointer.
+export const DEFAULT_API_PAGE = "/reference/api/users/create-new-user";
 /** Callouts and tables set smaller text than the body, so their inline code is the tightest fit. */
 export const INLINE_CODE_PAGES = ["/authoring/callouts", "/authoring/tables"];
 export const BROWSERS = ["chromium", "firefox"];
@@ -11,7 +13,12 @@ export const SCHEMES = ["light", "dark"];
 export const MIN_BORDER_CONTRAST = 3;
 
 export function parseArgs(argv) {
-  const options = { out: undefined, page: DEFAULT_PAGE, browsers: BROWSERS };
+  const options = {
+    out: undefined,
+    page: DEFAULT_PAGE,
+    apiPage: DEFAULT_API_PAGE,
+    browsers: BROWSERS,
+  };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const next = () => {
@@ -21,6 +28,7 @@ export function parseArgs(argv) {
     };
     if (flag === "--out") options.out = next();
     else if (flag === "--page") options.page = next();
+    else if (flag === "--api-page") options.apiPage = next();
     else if (flag === "--browsers") {
       options.browsers = next().split(",").filter(Boolean);
       const unknown = options.browsers.filter((b) => !BROWSERS.includes(b));

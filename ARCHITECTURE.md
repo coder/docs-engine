@@ -8,7 +8,7 @@ Refer to the package READMEs for per-package detail.
 Documentation content lives in [`coder/coder`](https://github.com/coder/coder) under `docs/`.
 This repository is the engine that renders that content: the sync, the remark/rehype transforms, the theme, the UI components, and the Next.js adapter.
 The engine is implemented as eight `@coder/*` packages in a pnpm + Turborepo monorepo.
-The engine holds no content of its own, and nothing here is published to npm; compiled releases go only to `coder/docs-engine-dist` (see [Public releases](#public-releases-2026-10-08)).
+The engine holds no content of its own, and nothing here is published to npm; compiled releases go only to this repository's GitHub Releases (see [Public releases](#public-releases-2026-10-08)).
 
 ## Package graph
 
@@ -37,8 +37,8 @@ docs-ui ────► docs-config      docs-theme (no dependencies)
 - `@coder/docs-config` is the root contract package and depends on no other workspace package.
 - `@coder/docs-sources` depends on `docs-config`.
 - `@coder/docs-transforms` depends on `docs-config` (for the `Manifest` and `DocSource` contracts its pure transforms consume, and the `StaticDocsRenderContext` a static compile resolves the `premium` condition against).
-- `@coder/docs-build` depends on `docs-config` and `docs-transforms`.
-- `@coder/docs-next` depends on `docs-config`, `docs-ui`, and the dependency-free `version-segment` subpath of `docs-manifest`.
+- `@coder/docs-build` depends on `docs-config`, `docs-transforms`, and the `version-segment` subpath of `docs-manifest` (for `isLineAtLeast`, which picks the versions that render the generated REST API reference); its external base for that reference is `swagger2openapi` and `oas-validator`.
+- `@coder/docs-next` depends on `docs-config`, `docs-ui`, and the dependency-free `version-segment` subpath of `docs-manifest`; its `openapi` subpath renders the REST API reference with `fumadocs-openapi`.
 - `@coder/docs-ui` depends on the zod-free `client` subpath of `docs-config` for the `DocsRenderContext` its runtime `Premium`/`Experimental` annotation components read (loading the zod parser only when a fetched context arrives), and on the `version-segment` subpath of `docs-manifest` for the runtime version switcher's links; its external base is `fumadocs-ui`.
 - `@coder/docs-theme` depends on nothing; it ships plain CSS.
 - `@coder/docs-manifest` depends on `docs-config` only.
@@ -133,6 +133,7 @@ Keeping every subword piece and the first 5,000 or more vocabulary rows as well 
 One version of the docs flows through four stages:
 
 1. **Provider.** A `VersionsProvider` from `@coder/docs-sources` loads the version into a `DocSource`: raw `.md` files, the `manifest.json` sidebar model, resolved images, and optional redirects.
+   For a version that renders the generated REST API reference, the sync scripts then rewrite that `DocSource` before syncing it (refer to "The REST API reference" below).
 2. **Sync.** `syncDocSource` (`@coder/docs-build`) validates the source (dead links, broken images, route collisions, stale manifest entries) and writes a Fumadocs content tree: `.md` files with injected frontmatter, rewritten links and image paths, per-directory `meta.json`, and copied images.
    Only pages named by the manifest are emitted.
 3. **Compile.** `fumadocs-mdx` compiles the synced tree using `createCoderMdxOptions({ renderContext, linkPrefix })` (`@coder/docs-transforms/mdx-config`), of which `coderMdxOptions` is the default instance (no static context, no link prefix — the in-product runtime pipeline): the Coder remark stack (GitHub callouts, Coder tabs, `<details>` accordions, steps), then `rehype-raw` to reparse the corpus's raw HTML, then the sanitizer, then Shiki highlighting with a fallback language for unbundled fences.
@@ -143,6 +144,27 @@ The corpus is untrusted public-contributor Markdown that also renders inside the
 This design rests on a `.md`-only precondition: the sync emits only `.md` files, which Fumadocs compiles with no JSX or expression parsing, so corpus HTML stays inert text until `rehype-raw` reparses it into a tree the sanitizer then cleans.
 Emitting `.mdx` would let corpus content execute at compile time and bypass the sanitizer entirely.
 Refer to "Security: the corpus is untrusted" in the `@coder/docs-transforms` README for the full invariant.
+
+### The REST API reference
+
+From 2.24 on, and on `main`, the REST API reference is built from coder/coder's Swagger 2.0 document rather than from the Markdown pages its generator writes.
+`rendersOpenApi` (`@coder/docs-build`) picks those versions; `OPENAPI_MIN_LINE` is the oldest line, since older documents repeat operation ids.
+`DOCS_OPENAPI` set to `0`, `false`, `off` or `no` keeps the Markdown reference for every version, and is the rollback; any value that is not an off or on spelling fails the sync.
+
+The Swagger document is read from the checkout the docs come from, never fetched.
+Both `@coder/docs-sources` providers, given `apiDocument: SWAGGER_PATH`, read `coderd/apidoc/swagger.json` onto the version's `DocSource` as `apiDocument`.
+The local tree provider reads it beside the `docs/` tree, so every checkout a sync runs on, the publisher's and the preview's sparse ones included, has to hold `coderd/apidoc` as well as `docs`; the git provider reads it from the worktree it loads the version's docs from, so both come from one commit resolution.
+A version with no Swagger document keeps its Markdown reference with a warning, except when `DOCS_PUBLISH=1`, where the sync fails, so a publish never ships the old reference for a version that should have the new one.
+
+`withOpenApiReference` rewrites the version's `DocSource` before `syncDocSource` sees it: `applyOpenApiReference` converts the document to OpenAPI 3, adds one Markdown stub page per operation under its tag, turns each tag page and the schemas page into lists of links, and adds the setup section to the landing page.
+Each stub carries `_openapi: { method }` in its frontmatter; the sync validates that shape and keeps it, and fumadocs-openapi's loader plugin reads it to draw the sidebar's method badge.
+It also writes the version's reference data, the converted document plus the route of every operation page, the old anchors, the landing cards and the schema rows, to `.generated/openapi/<version id>.json` (`docs.json` in the single-version offline export), which the app reads at render time so the document stays out of the server bundle.
+A generated page whose path or route another page already has fails the sync.
+
+The page route factories take a `renderBody` hook, which may replace a page's compiled Markdown body, add after it, widen it, or extend its table of contents.
+`createOpenApiRenderBody` (`@coder/docs-next/openapi`) is that hook for the reference: an operation page renders through fumadocs-openapi from the document pruned to that operation and what it reaches, with code samples built on the server; the tag and schemas pages add a client redirect from the old single-page anchors; the landing page adds its cards.
+fumadocs-openapi's API playground never ships: `withoutOpenApiPlayground` (`@coder/docs-next/next-config`) wraps the Next config of `apps/docs` and `apps/offlinedocs` and replaces the playground, its OAuth flows and fetcher, and the server proxy with inert stubs in every bundle, and `playground:check` fails a build whose JavaScript still holds that code.
+Every `$ref` must be in-document (`#/...`) at three points, the Swagger document, the converted document, and the renderer's input, because fumadocs-openapi's bundler fetches or reads any other reference.
 
 ## Design decisions
 
@@ -235,7 +257,10 @@ Older refs carry a static table between `RELEASE_CALENDAR_START/END` comments; t
 
 ### Public releases (2026-10-08)
 
-The compiled `@coder/*` packages are published only as GitHub release assets on the public repository `coder/docs-engine-dist`, never to the npm registry, and the source stays in this private repository.
+The compiled `@coder/*` packages and the offline-docs builder kit are published only as GitHub release assets on this repository, never to the npm registry.
+A `v*` tag runs `release-dist.yml`, which builds packages, never an offline export; coder/coder's `offlinedocs/` pins the asset URLs in its `package.json`.
+The publish job creates the release with its own `GITHUB_TOKEN`, scoped to `contents: write` in that job only, in the `docs-dist` environment.
+While this repository was private, releases targeted a separate public repository, `coder/docs-engine-dist`, through a GitHub App; it never published a release.
 `apps/dist-release` packs them: every packed manifest keeps `"private": true`, so an accidental `npm publish` is refused.
 Each `@coder/*` dependency in a packed manifest is pinned to the exact URL of the same release's asset, never a version range, so pnpm never looks for an `@coder/docs-*` name on the registry.
 The design and Security's requirements are in `docs/superpowers/specs/2026-09-30-public-dist-releases-design.md`.

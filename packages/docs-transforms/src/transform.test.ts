@@ -7,6 +7,8 @@ import {
   escapeCurlyBraces,
   extractTitle,
   findIncludeDirectives,
+  headingIds,
+  MAX_MARKDOWN_NESTING_DEPTH,
   isIndexFile,
   lastSeg,
   normalizeAngleBrackets,
@@ -20,6 +22,7 @@ import {
   scanMarkdownNesting,
   selfCloseVoidElements,
   slugSegment,
+  stripBadgeLines,
   stripDoctoc,
   stripHtmlComments,
   titleCase,
@@ -306,6 +309,28 @@ test("stripDoctoc leaves fenced examples, unterminated blocks and plain pages al
   const unterminated = "<!-- START doctoc -->\n- [A](#a)\n\n## A";
   assert.equal(stripDoctoc(unterminated), unterminated);
   assert.equal(stripDoctoc("# Page\n\n- [A](#a)\n"), "# Page\n\n- [A](#a)\n");
+});
+
+// code-server's docs/README.md at the pinned commit.
+const CODE_SERVER_BADGES =
+  '[!["GitHub Discussions"](https://img.shields.io/badge/%20GitHub-%20Discussions-gray.svg?longCache=true&logo=github&colorB=purple)](https://github.com/coder/code-server/discussions) [!["Join us on Slack"](https://img.shields.io/badge/join-us%20on%20slack-gray.svg?longCache=true&logo=slack&colorB=brightgreen)](https://coder.com/community) [![Twitter Follow](https://img.shields.io/twitter/follow/CoderHQ?label=%40CoderHQ&style=social)](https://twitter.com/coderhq) [![Discord](https://img.shields.io/discord/747933592273027093)](https://discord.com/invite/coder) [![See latest](https://img.shields.io/static/v1?label=Docs&message=see%20latest&color=blue)](https://coder.com/docs/code-server/latest)';
+
+test("stripBadgeLines blanks a line of shields.io badges and keeps the rest", () => {
+  const page = ["# code-server", "", CODE_SERVER_BADGES, "", "Run VS Code anywhere."].join("\n");
+  assert.equal(stripBadgeLines(page), "# code-server\n\n\n\nRun VS Code anywhere.");
+  assert.equal(stripBadgeLines("![CI](https://img.shields.io/badge/ci-ok-green)"), "");
+});
+
+test("stripBadgeLines leaves prose, other images and fenced badges alone", () => {
+  const page = [
+    `See ${CODE_SERVER_BADGES}`,
+    "![Screenshot](./assets/screenshot-1.png)",
+    "[![Logo](https://example.com/badge.svg)](https://example.com)",
+    "```md",
+    CODE_SERVER_BADGES,
+    "```",
+  ].join("\n");
+  assert.equal(stripBadgeLines(page), page);
 });
 
 test("stripHtmlComments reports an unclosed comment by its opening line", () => {
@@ -1431,4 +1456,45 @@ test("scanMarkdownNesting stays linear on a long line of container markers", () 
   for (const md of ["> ".repeat(100_000), "- ".repeat(100_000), "1. ".repeat(60_000)]) {
     assert.ok(elapsed(() => scanMarkdownNesting(md)) < LINEAR_BUDGET_MS, md.slice(0, 6));
   }
+});
+
+test("headingIds refuses a body nested past the cap instead of parsing it", () => {
+  const nested = (depth: number) => `${">".repeat(depth)} deep\n\n## Heading\n`;
+  assert.equal(headingIds(nested(MAX_MARKDOWN_NESTING_DEPTH)).length, 1);
+  assert.throws(() => headingIds(nested(MAX_MARKDOWN_NESTING_DEPTH + 1)), /nested 101 levels/);
+});
+
+test("headingIds gives each heading the id the synced page renders with", () => {
+  assert.deepEqual(
+    headingIds(
+      [
+        "```md",
+        "## In a fence",
+        "```",
+        "",
+        "<div>",
+        "## In an HTML block",
+        "</div>",
+        "",
+        "## Use `coder` with [links](./x.md) ##",
+        "### An _emphasis_ heading",
+        "   ## Indented",
+        "## Use <kbd>Ctrl</kbd> keys",
+        "## Step 1: Install",
+        "## Intro",
+        "## Intro",
+        "## __next data",
+      ].join("\n"),
+    ),
+    [
+      { line: 8, depth: 2, id: "use-coder-with-links" },
+      { line: 9, depth: 3, id: "an-emphasis-heading" },
+      { line: 10, depth: 2, id: "indented" },
+      { line: 11, depth: 2, id: "use-ctrl-keys" },
+      { line: 12, depth: 2, id: "step-1-install" },
+      { line: 13, depth: 2, id: "intro" },
+      { line: 14, depth: 2, id: "intro-1" },
+      { line: 15, depth: 2, id: "user-content-__next-data" },
+    ],
+  );
 });

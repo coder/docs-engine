@@ -1,4 +1,5 @@
 import type { LoaderOutput, Meta, Page, PageData } from "fumadocs-core/source";
+import type { ReactNode } from "react";
 import type { TableOfContents } from "fumadocs-core/toc";
 import type { MDXContent } from "mdx/types";
 
@@ -96,3 +97,25 @@ export type DocsSource = Omit<
   // oxlint-disable-next-line typescript/no-explicit-any -- deliberate; see the docstring.
   resolveHref: (href: string, parent?: any) => string;
 };
+
+/** What a page-body hook is told about the page it may render. */
+export interface RenderBodyContext {
+  /** The version being rendered; `undefined` under the single-version factory. */
+  versionId: string | undefined;
+  /** The page's slugs within its version. */
+  slugs: string[];
+  /** The href of another page of the same version, base path included. */
+  hrefFor: (route: string) => string | undefined;
+}
+
+/**
+ * Replaces a page's rendered Markdown body (`replace`) or adds after it
+ * (`after`); `full` widens the page and drops its table of contents, and
+ * `toc` adds the headings `after` renders to it. `undefined` leaves the page
+ * as it is.
+ */
+export type RenderBody = (
+  context: RenderBodyContext,
+) => Promise<
+  { replace?: ReactNode; after?: ReactNode; full?: boolean; toc?: TableOfContents } | undefined
+>;

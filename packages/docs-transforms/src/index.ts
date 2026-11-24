@@ -15,16 +15,19 @@ export {
   normalizeFences,
   normalizeStepHeadings,
   stripDoctoc,
+  stripBadgeLines,
   stripHtmlComments,
   normalizeAngleBrackets,
   escapeCurlyBraces,
   selfCloseVoidElements,
   scanHtmlContent,
   scanMarkdownNesting,
+  MAX_MARKDOWN_NESTING_DEPTH,
   findIncludeDirectives,
   parseFrontmatter,
   FrontmatterError,
   extractTitle,
+  headingIds,
   rewriteTarget,
   rewriteContent,
 } from "./transform.js";
@@ -58,6 +61,8 @@ export {
 export { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 export { MAX_SEO_TITLE_CHARS, isSeoTitle } from "./seo-title.js";
+
+export { safeHeadingId } from "./mdx-plugins/remark-safe-heading-ids.js";
 
 export { isHtml } from "./mdx-plugins/mdast.js";
 export type { MdastNode } from "./mdx-plugins/mdast.js";

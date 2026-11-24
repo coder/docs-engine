@@ -35,7 +35,7 @@ Refer to [ARCHITECTURE.md](ARCHITECTURE.md) for the package graph, the three bui
 
 ## Development
 
-Requires Node 24 and pnpm.
+Requires Node 24 and pnpm for the workspace; the released packages and the offline kit support Node 22.12 and later.
 
 ```sh
 pnpm install

@@ -6,11 +6,13 @@ import type {
   SearchResultItem,
   SearchResultRecord,
 } from "fumadocs-core/search/client";
-import { act } from "react";
+import { loader } from "fumadocs-core/source";
+import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { FORBIDDEN_ELEMENTS, corpusIndexTexts } from "../test/search-xss.js";
 import { SearchDialog } from "fumadocs-ui/components/dialog/search";
-import { SearchDialogView } from "./search-dialog.js";
+import DocsSearchDialog, { SearchDialogView } from "./search-dialog.js";
+import { createDocsSearchRoute } from "./search.js";
 import { SearchResultItem as DocsSearchResultItem } from "./search-markdown.js";
 
 const EMPTY_HAST: SearchResultRecord["hastContent"] = { type: "root", children: [] };
@@ -399,143 +401,71 @@ test("a caller cannot replace the safe renderer of a result item", async (t) => 
   assert.match(container.textContent ?? "", /Safe/);
 });
 
-function productLabel(option: Element | undefined): HTMLElement | null {
-  return option?.querySelector<HTMLElement>("[data-search-product]") ?? null;
-}
-
-// The options have no aria-label, so their accessible name is their text, screen-reader text included.
-function accessibleNames(): string[] {
-  return [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent ?? "");
-}
-
-const LABELLED = { productLabels: true };
-
-const MIXED_HITS = [
-  record("cs", "page", "Install", "/code-server/install"),
-  record("cs-h", "heading", "Debian, Ubuntu", "/code-server/install#debian"),
-  record("coder", "page", "Install Coder", "/install"),
-  record("coder-t", "text", "Run the installer", "/install#script"),
-];
-
-test("results carry no product label unless the dialog asks for them", async (t) => {
-  await mount(t, MIXED_HITS);
-  // Strings, not elements: a failing assert would inspect a jsdom node and its React fiber, which exhausts the heap.
-  assert.equal(document.querySelector("[data-search-product]")?.outerHTML, undefined);
-  assert.deepEqual(accessibleNames(), [
-    "Install",
-    "Debian, Ubuntu",
-    "Install Coder",
-    "Run the installer",
-  ]);
-  const paragraph = document.querySelector('[role="option"] p');
-  assert.ok(paragraph?.parentElement?.classList.contains("prose"), "fumadocs' own structure");
-});
-
-test("with product labels on, every hit names its product, Coder's included", async (t) => {
-  await mount(t, MIXED_HITS, LABELLED);
-  assert.deepEqual(accessibleNames(), [
-    "Install, code-server",
-    "Debian, Ubuntu, code-server",
-    "Install Coder, Coder",
-    "Run the installer, Coder",
-  ]);
-  const [csPage, csHeading] = [...document.querySelectorAll('[role="option"]')];
-  assert.equal(productLabel(csPage)?.dataset.searchProduct, "code-server");
-  assert.equal(productLabel(csHeading)?.dataset.searchProduct, "code-server");
-});
-
-test("a labelled row's paragraph keeps the margin reset it had as the prose's only child", async (t) => {
-  await mount(t, MIXED_HITS, LABELLED);
-  for (const option of document.querySelectorAll('[role="option"]')) {
-    const wrapper = option.querySelector("p")?.parentElement;
-    assert.ok(wrapper?.parentElement?.classList.contains("prose"), option.textContent ?? "");
-    assert.ok(wrapper?.classList.contains("[&>p]:my-0"), wrapper?.className);
-  }
-});
-
-// jsdom has no CSS Custom Highlight API, which fumadocs' highlighter skips without.
-function stubHighlights(t: TestContext): Map<string, Set<StaticRange>> {
-  const highlights = new Map<string, Set<StaticRange>>();
-  class FakeHighlight extends Set<StaticRange> {}
-  for (const [key, value] of [
-    ["Highlight", FakeHighlight],
-    ["CSS", { highlights }],
-  ] as const) {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
-    Object.defineProperty(globalThis, key, { value, configurable: true });
-    t.after(() => {
-      if (previous) Object.defineProperty(globalThis, key, previous);
-      else Reflect.deleteProperty(globalThis, key);
+for (const [pathname, expected] of [
+  ["/code-server/FAQ", ["Install code-server"]],
+  ["/admin/security", ["Install Coder"]],
+] as const) {
+  test(`the search dialog on ${pathname} finds only that product's pages`, async (t) => {
+    const page = (path: string, title: string) => ({
+      type: "page" as const,
+      path,
+      data: {
+        title,
+        body: () => createElement("p"),
+        toc: [],
+        structuredData: { headings: [], contents: [] },
+      },
     });
-  }
-  return highlights;
-}
-
-for (const query of ["code", "server"]) {
-  test(`a search for "${query}" highlights the hits, never their product labels`, async (t) => {
-    const highlights = stubHighlights(t);
-    const hits = [
-      record("cs", "page", "Install code-server", "/code-server/install"),
-      record("coder", "page", "Install Coder", "/install"),
-    ];
-    await mount(t, hits, { ...LABELLED, search: query });
-    const ranges = [...(highlights.get("fd-search") ?? [])];
-    assert.ok(ranges.length > 0, "the hits are highlighted");
-    for (const range of ranges) {
-      const label = range.startContainer.parentElement?.closest("[data-search-product]");
-      assert.equal(label?.textContent, undefined, "highlighted inside a product label");
+    const source = loader({
+      baseUrl: "/",
+      source: {
+        files: [
+          page("install.md", "Install Coder"),
+          page("code-server/install.md", "Install code-server"),
+        ],
+      },
+    });
+    const from = `/scoped${pathname}/api/search`;
+    const index = await (await createDocsSearchRoute(source as never).GET()).text();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(index)) as typeof fetch;
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    t.after(async () => {
+      globalThis.fetch = realFetch;
+      await act(async () => root.unmount());
+      container.remove();
+    });
+    await act(async () => {
+      root.render(
+        <FrameworkProvider
+          usePathname={() => pathname}
+          useRouter={() => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) as never}
+          useParams={() => ({})}
+        >
+          <DocsSearchDialog api={from} delayMs={0} open onOpenChange={() => {}} />
+        </FrameworkProvider>,
+      );
+    });
+    const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
+    assert.ok(input, "expected the search input to render");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        input,
+        "install",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const names = () =>
+      [...document.querySelectorAll('[role="dialog"] [role="option"]')].map(
+        (option) => option.querySelector("p")?.textContent ?? "",
+      );
+    for (let i = 0; i < 40 && names().length === 0; i++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
     }
+    assert.deepEqual(names(), expected);
   });
 }
-
-test("the product label comes from the result's route, never its content", async (t) => {
-  await mount(
-    t,
-    [
-      record("a", "page", "code-server", "/user-guides/workspace-access/code-server"),
-      record("b", "page", "Coder", "/code-server/coder"),
-    ],
-    LABELLED,
-  );
-  const [coder, codeServer] = [...document.querySelectorAll('[role="option"]')].map(productLabel);
-  assert.equal(coder?.dataset.searchProduct, "coder");
-  assert.equal(codeServer?.dataset.searchProduct, "code-server");
-});
-
-test("a code-server table row is labelled for screen readers", async (t) => {
-  const row: SearchResultRecord = {
-    ...record(
-      "r1",
-      "text",
-      "| Flag | Description |\n| --- | --- |\n| `--auth` | The auth type. |",
-      "/code-server/FAQ#r1",
-    ),
-    table: "table-0",
-  };
-  await mount(
-    t,
-    [{ type: "table", id: "r1", columns: 2, header: EMPTY_HAST, rows: [row] }],
-    LABELLED,
-  );
-  const label = productLabel(document.querySelector('[role="option"]') ?? undefined);
-  assert.equal(label?.dataset.searchProduct, "code-server");
-  assert.deepEqual(accessibleNames(), ["--authThe auth type., code-server"]);
-});
-
-test("corpus-shaped code-server hits render as text and keep their label", async (t) => {
-  const items = corpusIndexTexts().flatMap((content, i) => [
-    record(`p${i}`, "page", content, `/code-server/hit-${i}`),
-    record(`t${i}`, "text", content, `/code-server/hit-${i}#x`),
-  ]);
-  await mount(t, items, { ...LABELLED, search: "workspace" });
-  const dialog = document.querySelector('[role="dialog"]');
-  assert.equal(dialog?.querySelector(FORBIDDEN_ELEMENTS), null);
-  assert.equal(document.head.querySelector("meta[http-equiv]"), null, "nothing hoisted");
-  const options = [...(dialog?.querySelectorAll('[role="option"]') ?? [])];
-  assert.equal(options.length, items.length);
-  for (const option of options) {
-    const label = productLabel(option);
-    assert.equal(label?.dataset.searchProduct, "code-server");
-    assert.equal(label?.children.length, 1, "the label holds only its own separator");
-  }
-});

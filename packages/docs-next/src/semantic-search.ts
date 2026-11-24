@@ -1,3 +1,4 @@
+import { productForUrl } from "@coder/docs-config/client";
 import type { SortedResult } from "fumadocs-core/search";
 
 // Pure Model2Vec embedding and ranking, shared by the index build and the browser so their vectors match.
@@ -221,12 +222,20 @@ export interface SemanticIndex {
   vectors: Int8Array;
 }
 
-/** The best-scoring section of each page, best pages first. */
-export function vectorSearch(query: string, index: SemanticIndex): SemanticSection[] {
+/** The best-scoring section of each page, best pages first, from the given product's pages only when one is named. */
+export function vectorSearch(
+  query: string,
+  index: SemanticIndex,
+  product?: string,
+): SemanticSection[] {
   const { meta, model, vectors } = index;
   const q = embed(query, model);
   const best = new Map<number, { section: SemanticSection; score: number }>();
+  const inProduct = meta.pages.map(
+    (page) => product === undefined || productForUrl(page.url).id === product,
+  );
   meta.sections.forEach((section, row) => {
+    if (!inProduct[section.page]) return;
     let score = 0;
     for (let d = 0; d < model.dims; d++)
       score += (q[d] ?? 0) * (vectors[row * model.dims + d] ?? 0);

@@ -9,11 +9,11 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 - The rendering engine for Coder's documentation, published as the `@coder/*` packages under `packages/` and deployed by the apps under `apps/`.
 - The documentation content lives in `coder/coder` under `docs/`, not here. Content fixes go to that repository.
 - The code-server docs come from `coder/code-server`'s `docs/` at the commit `apps/docs/code-server-docs.json` pins, and only the mainline carries them. Their content fixes go to that repository; bump the pin here in a reviewed PR.
-- `apps/docs` is the public docs site (served at `coder.com/docs`), `apps/router` serves the per-version archive, `apps/offlinedocs` is the offline export, and `apps/dist-release` packs the public releases for `coder/docs-engine-dist`.
+- `apps/docs` is the public docs site (served at `coder.com/docs`), `apps/router` serves the per-version archive, `apps/offlinedocs` is the offline export, and `apps/dist-release` packs the package tarballs and builder kit that a `v*` tag publishes as this repository's GitHub Release.
 
 ## Hard constraints
 
-- Never publish a package to the public npm registry. The `@coder/*` packages stay `private`; public releases go through `apps/dist-release` only.
+- Never publish a package to the public npm registry. The `@coder/*` packages stay `private`; public releases are GitHub Release assets on this repository, built by `release-dist.yml` through `apps/dist-release` only, and consumers such as coder/coder's `offlinedocs/` pin those asset URLs.
 - The public site's Content Security Policy is `script-src 'self' 'unsafe-inline'`. Adding any third-party origin (script, frame, or connect) needs sign-off from Security (Lisa or JD). Write such a change behind a flag and mark it "needs security sign-off" in the PR.
 - No layout shift. Any change to the page chrome must keep cumulative layout shift at 0 through load, hydration, hover, and toggling.
 - The site is served under a base path in production (`/docs`, and `/docs/vX.Y`, `/docs/@vX.Y.Z` or `/docs/@main` for the other versions) but from the root on previews. Never hard-code a root-absolute asset URL (`/brand/...`, `/images/...`) in CSS or components; derive it from the base path. A root-absolute URL works on previews and breaks in production.
@@ -26,6 +26,8 @@ Read [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first for wha
 
 - Never commit on `main`. Use one git worktree per branch, under `.worktrees/<branch-name>`, with branches named `vigilante/<topic>`.
 - Set up with `pnpm install --frozen-lockfile`, then `pnpm turbo run build --filter='./packages/*'`. Apps consume the packages' built `dist/`, so rebuild a package after changing it before testing it in an app.
+- Run `pnpm run hooks` once per clone, after installing. It points `core.hooksPath` at `.githooks`, which `pnpm install` does only where lifecycle scripts are allowed, and every worktree of the clone then uses it.
+  The pre-commit hook checks the staged files with Oxfmt and Oxlint, Stylelint for `packages/docs-theme` CSS, and actionlint for workflows when it is installed. It only reports and never rewrites a file, and it reads the files on disk, so a partly staged file is checked as saved. Fix what it reports before committing rather than using `--no-verify`, since CI runs the same checks.
 - Format changed files with `./node_modules/.bin/oxfmt <files>` and lint them with `./node_modules/.bin/oxlint <files>`; `pnpm lint` runs both over the whole repository.
 - Stylelint checks the CSS in `packages/docs-theme` as part of that package's `lint` script, with `stylelint-config-recommended` only; formatting stays with Oxfmt, so add no Stylelint style rules.
 - For local dev against the real corpus, run `pnpm dev` in `apps/docs` with `DOCS_REPO` pointing at a `coder/coder` checkout. Without it, a small fixture corpus is used.
@@ -111,6 +113,11 @@ The number after each rule is the PR where it was raised.
 - Back every documented invariant with a test that pins it. (#48, #53, #54)
 - Run any change that widens strict validation against the real corpus in strict mode before merging. (#50)
 - Name a test file after the module it covers (`archive.test.ts`), never after the PR or the batch it came from. (#232)
+- Every jsdom test preload calls `guardDomAssertions()` from `@coder/docs-ui/test/assert-dom`.
+  A failing assertion on a React-rendered node can use all of the machine's memory, because Node diffs the node's whole fiber tree.
+- Assert with `node:assert/strict`, on one element's `textContent` or `getAttribute` at a time.
+  Never assert directly on elements, NodeLists, HTMLCollections or objects holding elements.
+  Never use `t.assert` or a bare `node:assert` import, which the guard doesn't cover; oxlint rejects the import but not `t.assert`.
 
 ### Security and content handling
 
@@ -121,7 +128,7 @@ The number after each rule is the PR where it was raised.
 - Surface authoring defects at sync or build time rather than swallowing errors at runtime. (#28, #44)
 - When scanning HTML, treat raw-text elements (`script`, `style`, `textarea`, `title`) as text, and keep that list the same in every scanner. (#52, #53)
 - Never let one caller's temporary state live in another caller's directory or address space. (#51)
-- Keep every Actions secret in an environment with a branch rule, a tag rule or a required reviewer, never at repository level: a workflow pushed to any branch can read a repository secret or an unprotected environment's, with no pull request and no review. `docs-dist` deploys only from `v*` tags, which only admins can create. (#342, #343)
+- Keep every Actions secret in an environment with a branch rule, a tag rule or a required reviewer, never at repository level: a workflow pushed to any branch can read a repository secret or an unprotected environment's, with no pull request and no review. `docs-dist` deploys only from `v*` tags, which only admins can create, and its release job holds no secret, only its own `GITHUB_TOKEN` with `contents: write`. (#342, #343)
 - A job that reads a secret declares its `environment:`. The only exceptions are a guard step listed by job and step name in `GUARDS` in `apps/docs/scripts/workflow-secrets.test.mjs`, which fails if a write secret is visible, and a `secrets: inherit` call to a workflow in this repository. That test enforces this, and fails on any secret reference it can't place in a job. (#342, #343, #347, #325)
 - Treat `vercel.json` and `.github/workflows/` as a deploy boundary: review any change to `git.deploymentEnabled`, an environment name, a trigger or a secret reference line by line, because a reformatted file can hide a one-line change. (#343)
 
@@ -138,6 +145,8 @@ The number after each rule is the PR where it was raised.
 - The `a11y` job runs the axe pass over the fixture build and fails on any WCAG violation not in `.github/a11y-allowlist.json`. Allowlist a failure only under the open PR that fixes it (`pr-<n>`) or, when the fix has no PR yet, a `tracked-<topic>` owner; never under a Linear ID.
 - Adding a fixture page can need updates elsewhere: `fixtures/url-parity-approved.json` for a classic anchor the page drops on purpose, and the axe page list in `scripts/a11y-axe-helpers.mjs`.
 - A new package with a `test` script goes in the `test` matrix in `ci.yml`; the `test matrix covers every package` job fails until it does.
+- The workspace, CI and Vercel run Node 24, but the released packages and the offline kit support Node 22.12 and later, tested on 22.23.4, which coder/coder's toolchain pins.
+  The release rewrite in `apps/dist-release/src/manifest.mjs` stamps `engines.node: ">=22.12"`, and the `packages on node 22` job builds, tests and exports on 22, so use no Node-24-only API in `packages/` or `apps/offlinedocs`.
 - Oxfmt formats the YAML too: the workflows, `.github/actions/setup/action.yml` and `pnpm-workspace.yaml`, but not `pnpm-lock.yaml`, which pnpm writes.
 - The `actionlint` job lints every workflow, with ShellCheck over the `run:` scripts.
   Run it locally with `pnpm lint:actions`, which needs `actionlint` and `shellcheck` on your PATH (`brew install actionlint shellcheck`).

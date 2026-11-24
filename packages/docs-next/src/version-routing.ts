@@ -233,3 +233,13 @@ export function versionSwitcherOptions(
       return option;
     });
 }
+
+/**
+ * A page's link as the exports serve it: `base` and the loader's URL, with
+ * the trailing slash both exports are built with (`trailingSlash: true`), so
+ * the link costs no 308.
+ */
+export function pageHref(base: string, url: string): string {
+  const href = `${base}${url}`;
+  return href.endsWith("/") ? href : `${href}/`;
+}

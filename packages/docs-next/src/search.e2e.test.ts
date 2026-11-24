@@ -81,7 +81,7 @@ async function renderHeadingIds(md: string): Promise<string[]> {
   );
 }
 
-type IndexedDoc = { type: string; url: string; content: string };
+type IndexedDoc = { type: string; url: string; content: string; tags?: string[] };
 
 function indexedDocs(index: unknown): IndexedDoc[] {
   return Object.values((index as { docs: { docs: Record<string, IndexedDoc> } }).docs.docs);
@@ -575,4 +575,9 @@ test("e2e: an API reference heading missing from the table of contents fails the
   ];
   const route = createDocsSearchRoute(loader({ baseUrl: "/", source: { files } }));
   await assert.rejects(route.GET(), /get-workspace-metadata-by-id/);
+});
+
+test("e2e: every API reference entry is indexed under the Coder product", async () => {
+  const docs = await exportPages({ "reference/api/workspaces.md": API_REFERENCE_MD });
+  assert.deepEqual([...new Set(docs.map((doc) => doc.tags?.join()))], ["coder"]);
 });

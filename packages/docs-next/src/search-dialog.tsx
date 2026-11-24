@@ -17,7 +17,7 @@ import type { DefaultSearchDialogProps } from "fumadocs-ui/components/dialog/sea
 import { useI18n } from "fumadocs-ui/contexts/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { focusAfterNavigation, returnFocusTo } from "./return-focus.js";
-import { ProductLabelsContext, SearchResultItem, renderSearchTable } from "./search-markdown.js";
+import { SearchResultItem, renderSearchTable, useActiveProduct } from "./search-markdown.js";
 
 function renderItem(props: Parameters<typeof SearchResultItem>[0] & { onClick: () => void }) {
   return <SearchResultItem {...props} />;
@@ -145,7 +145,6 @@ export function SearchDialogView({
   defaultItems,
   footer,
   announceDelayMs = 500,
-  productLabels = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -157,8 +156,6 @@ export function SearchDialogView({
   defaultItems?: SearchItemType[] | null;
   footer?: DefaultSearchDialogProps["footer"];
   announceDelayMs?: number;
-  /** Label each result with its product. @defaultValue `false` */
-  productLabels?: boolean;
 }) {
   const { onSelect, ...contentProps } = useReturnFocus();
   return (
@@ -184,14 +181,12 @@ export function SearchDialogView({
           <SearchDialogInput aria-label="Search the docs" />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <ProductLabelsContext value={productLabels}>
-          <SearchDialogList
-            defaultItems={defaultItems}
-            Item={renderItem}
-            Table={renderSearchTable}
-            Empty={NoResults}
-          />
-        </ProductLabelsContext>
+        <SearchDialogList
+          defaultItems={defaultItems}
+          Item={renderItem}
+          Table={renderSearchTable}
+          Empty={NoResults}
+        />
       </SearchDialogContent>
       <SearchDialogFooter>{footer}</SearchDialogFooter>
     </SearchDialog>
@@ -209,10 +204,13 @@ export default function DocsSearchDialog({
   footer,
   open,
   onOpenChange,
-  productLabels,
-}: DefaultSearchDialogProps & { productLabels?: boolean }) {
+}: DefaultSearchDialogProps) {
   const { locale } = useI18n();
-  const client = useMemo(() => staticClient({ from: api, locale }), [api, locale]);
+  const product = useActiveProduct();
+  const client = useMemo(
+    () => staticClient({ from: api, locale, tag: product }),
+    [api, locale, product],
+  );
   const run = useCallback((query: string) => client.search(query), [client]);
   const { search, onSearchChange, isLoading, data, error } = experimental_useSearch(run, {
     delayMs,
@@ -235,7 +233,6 @@ export default function DocsSearchDialog({
       error={error}
       defaultItems={defaultItems}
       footer={footer}
-      productLabels={productLabels}
     />
   );
 }

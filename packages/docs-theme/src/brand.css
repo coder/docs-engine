@@ -871,6 +871,259 @@ figure.shiki:not(.not-fumadocs-codeblock *) pre {
   border-color: var(--docs-control-border);
 }
 
-.group\/heading > button:focus-visible {
+/* No block padding or border, so the heading's prose margins still collapse through it. */
+[data-heading] {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  padding-inline-end: 1.75rem;
+}
+
+.prose :where([data-heading]:has(> :is(h2, h3, h4)) + *),
+.prose :where([data-heading]:has(> :is(h2, h3, h4)) + [data-heading] > :first-child) {
+  margin-top: 0;
+}
+
+.prose > [data-heading]:first-child > :first-child {
+  margin-top: 0;
+}
+
+[data-heading-anchor] {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  border-radius: 0.375rem;
+  font-weight: 500;
+  color: var(--color-fd-muted-foreground);
+  text-decoration: none;
+  opacity: 0;
+  transition-property: opacity, color;
+  transition-duration: 100ms;
+}
+
+[data-heading-anchor]::before {
+  content: "#";
+}
+
+[data-heading]:has(> h2) > [data-heading-anchor] {
+  font-size: 1.5em;
+}
+
+[data-heading]:has(> h3) > [data-heading-anchor] {
+  font-size: 1.25em;
+}
+
+/* Empty alt text keeps the # out of the link's name, so its hidden text names it. */
+@supports (content: "#" / "") {
+  [data-heading-anchor]::before {
+    content: "#" / "";
+  }
+}
+
+[data-heading]:hover > [data-heading-anchor],
+[data-heading-anchor]:focus-visible {
   opacity: 1;
+}
+
+/* fumadocs-openapi draws its example figure transparent on a light card, so the dark token colours need the dark window behind them. */
+.coder-api-page figure.shiki.bg-transparent:not(.not-fumadocs-codeblock *) {
+  background-color: var(--docs-code-bg);
+}
+
+/* fumadocs-openapi's method badges (on API pages, the landing cards, the sidebar and the page footer) and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast). */
+:root:not(.dark)
+  :is(.coder-api-page, .coder-api-cards, #nd-sidebar, #nd-sidebar-mobile, #nd-page > footer) {
+  --color-green-600: oklch(45% 0.13 150);
+  --color-blue-600: oklch(48% 0.2 262);
+  --color-orange-600: oklch(50% 0.15 50);
+  --color-yellow-600: oklch(48% 0.11 85);
+  --color-red-600: oklch(50% 0.2 27);
+}
+
+:root[data-contrast="more"]:not(.dark)
+  :is(.coder-api-page, .coder-api-cards, #nd-sidebar, #nd-sidebar-mobile, #nd-page > footer) {
+  --color-green-600: oklch(38% 0.1 150);
+  --color-blue-600: oklch(40% 0.18 262);
+  --color-orange-600: oklch(42% 0.13 50);
+  --color-yellow-600: oklch(40% 0.09 85);
+  --color-red-600: oklch(42% 0.17 27);
+}
+
+:root[data-contrast="more"].dark
+  :is(.coder-api-page, .coder-api-cards, #nd-sidebar, #nd-sidebar-mobile, #nd-page > footer) {
+  --color-green-400: oklch(88% 0.15 150);
+  --color-blue-400: oklch(85% 0.1 262);
+  --color-orange-400: oklch(86% 0.1 60);
+  --color-yellow-400: oklch(90% 0.13 95);
+  --color-red-400: oklch(85% 0.1 25);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]):not(.dark)
+    :is(.coder-api-page, .coder-api-cards, #nd-sidebar, #nd-sidebar-mobile, #nd-page > footer) {
+    --color-green-600: oklch(38% 0.1 150);
+    --color-blue-600: oklch(40% 0.18 262);
+    --color-orange-600: oklch(42% 0.13 50);
+    --color-yellow-600: oklch(40% 0.09 85);
+    --color-red-600: oklch(42% 0.17 27);
+  }
+
+  :root:not([data-contrast="standard"]).dark
+    :is(.coder-api-page, .coder-api-cards, #nd-sidebar, #nd-sidebar-mobile, #nd-page > footer) {
+    --color-green-400: oklch(88% 0.15 150);
+    --color-blue-400: oklch(85% 0.1 262);
+    --color-orange-400: oklch(86% 0.1 60);
+    --color-yellow-400: oklch(90% 0.13 95);
+    --color-red-400: oklch(85% 0.1 25);
+  }
+}
+
+:root[data-contrast="more"].dark .coder-api-page .text-fd-primary {
+  color: hsl(213 94% 82%);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]).dark .coder-api-page .text-fd-primary {
+    color: hsl(213 94% 82%);
+  }
+}
+
+/* The API landing page's cards are server-rendered, so each card's link is stretched over it. */
+.coder-api-cards > [data-card] {
+  position: relative;
+}
+
+.coder-api-cards > [data-card]:hover {
+  background-color: color-mix(in oklab, var(--color-fd-accent) 80%, transparent);
+}
+
+.coder-api-cards > [data-card] a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.coder-api-cards > [data-card] a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.coder-api-cards > [data-card] a:focus-visible {
+  outline: none;
+}
+
+.coder-api-cards > [data-card]:has(a:focus-visible) {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+
+.coder-schema-filter {
+  display: grid;
+  gap: 0.375rem;
+  margin-block: 1.5rem 1rem;
+}
+
+.coder-schema-filter label {
+  font-weight: 500;
+}
+
+.coder-schema-filter input {
+  min-height: 2.5rem;
+  max-width: 28rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--docs-control-border);
+  border-radius: 0.5rem;
+  background-color: var(--color-fd-background);
+  color: var(--color-fd-foreground);
+}
+
+.coder-schema-filter p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+.coder-schema-group > summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  cursor: pointer;
+  font-weight: 500;
+  list-style: none;
+}
+
+.coder-schema-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.coder-schema-group > summary::before {
+  content: "";
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.25rem 0.75rem;
+  border-block-end: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.coder-schema-group[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.coder-schema-group > table {
+  margin-top: 0.25rem;
+}
+
+@media (pointer: coarse) {
+  .coder-schema-filter input,
+  .coder-schema-group > summary {
+    min-height: 2.75rem;
+  }
+}
+
+/* The example column has a max height: the tab list keeps its size and the sample scrolls. */
+.coder-sample-tabs > [role="tablist"] {
+  flex-shrink: 0;
+}
+
+.coder-sample-tabs > [role="tabpanel"][data-state="active"],
+.coder-sample-tabs > [role="tabpanel"][data-state="active"] > figure {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.coder-sample-tabs > [role="tabpanel"] > figure > [role="region"] {
+  min-height: 0;
+}
+
+/* gofmt and shfmt indent with tabs; four columns keeps the samples within the example column. */
+.coder-sample-tabs pre {
+  tab-size: 4;
+}
+
+[data-heading-anchor]:hover {
+  color: var(--color-fd-foreground);
+}
+
+@media (hover: none) {
+  [data-heading-anchor] {
+    opacity: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  [data-heading-anchor]::after {
+    content: "";
+    position: absolute;
+    inset: -0.625rem;
+  }
 }

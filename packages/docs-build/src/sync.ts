@@ -1,6 +1,14 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DOC_STATE_IDS, experimentDisplayName, isCodeTitle, isDocState } from "@coder/docs-config";
+import {
+  DOC_STATE_IDS,
+  experimentDisplayName,
+  HTTP_METHODS,
+  isCodeTitle,
+  isDocState,
+  isHttpMethod,
+  isObject,
+} from "@coder/docs-config";
 import type { DocImage, DocSource, ManifestIssue } from "@coder/docs-config";
 import {
   FrontmatterError,
@@ -26,7 +34,9 @@ import {
   rewriteLegacyReleaseCalendar,
   scanHtmlContent,
   scanMarkdownNesting,
+  MAX_MARKDOWN_NESTING_DEPTH,
   selfCloseVoidElements,
+  stripBadgeLines,
   stripDoctoc,
   stripHtmlComments,
   trimSlashes,
@@ -42,14 +52,6 @@ import { reservedAssetReason, reservedRouteReason } from "./reserved-routes.js";
  * attributed issue instead of a bare RangeError mid-build.
  */
 const MAX_HTML_NESTING_DEPTH = 100;
-
-/**
- * Maximum blockquote and list nesting depth allowed in one page. The real
- * corpus nests a few levels; the Markdown parser takes minutes on a thousand
- * and the compile overflows the stack, so deeper nesting fails here, before
- * anything parses the page.
- */
-const MAX_MARKDOWN_NESTING_DEPTH = 100;
 
 /**
  * Maximum length of a `premium_callout` frontmatter value. It renders as a
@@ -304,6 +306,11 @@ export interface SyncIssues {
    * colour to render as a pill.
    */
   invalidState: { source: string; value: string }[];
+  /**
+   * Pages whose `_openapi` frontmatter is not `{ method }` with an HTTP
+   * method, the only shape the sidebar's method badge reads.
+   */
+  invalidOpenApi: { source: string; reason: string }[];
 }
 
 /** Summary returned by a successful `syncDocSource`. */
@@ -382,6 +389,7 @@ function emptyIssues(): SyncIssues {
     invalidPremiumCallout: [],
     invalidTocDepth: [],
     invalidState: [],
+    invalidOpenApi: [],
   };
 }
 
@@ -407,7 +415,8 @@ function hasIssues(i: SyncIssues): boolean {
     i.unknownExperiments.length > 0 ||
     i.invalidPremiumCallout.length > 0 ||
     i.invalidTocDepth.length > 0 ||
-    i.invalidState.length > 0
+    i.invalidState.length > 0 ||
+    i.invalidOpenApi.length > 0
   );
 }
 
@@ -557,6 +566,13 @@ function formatIssues(i: SyncIssues): string {
     parts.push(
       `${i.invalidState.length} page(s) whose manifest state is not one of ${DOC_STATE_IDS.map((id) => JSON.stringify(id)).join(", ")}:\n${i.invalidState
         .map((u) => `  ${u.source}: ${JSON.stringify(u.value)}`)
+        .join("\n")}`,
+    );
+  }
+  if (i.invalidOpenApi.length > 0) {
+    parts.push(
+      `${i.invalidOpenApi.length} page(s) with an invalid _openapi:\n${i.invalidOpenApi
+        .map((u) => `  ${u.source}: ${u.reason}`)
         .join("\n")}`,
     );
   }
@@ -779,7 +795,7 @@ export async function syncDocSource(
     // page as published; issue lines are mapped back to the file that has them.
     const expanded = expandIncludes(rel, authored, contentByRel);
     // Before title extraction, so a heading doctoc duplicated is not the title.
-    const raw = stripDoctoc(expanded.content);
+    const raw = stripBadgeLines(stripDoctoc(expanded.content));
     const locate = (line: number): { source: string; line: number } & IncludedVia => {
       const origin = expanded.origins[line - 1];
       if (!origin) return { source: rel, line };
@@ -813,6 +829,7 @@ export async function syncDocSource(
       description: fmDescription,
       premiumCalloutRaw,
       tocDepthRaw,
+      openapiRaw,
     } = extracted;
     const title =
       route === "" && options.rootTitle !== undefined ? options.rootTitle : extractedTitle;
@@ -947,6 +964,23 @@ export async function syncDocSource(
       }
     }
 
+    let openapiMethod: string | null = null;
+    if (openapiRaw !== undefined) {
+      const method =
+        isObject(openapiRaw) && Object.keys(openapiRaw).length === 1
+          ? openapiRaw.method
+          : undefined;
+      const lower = typeof method === "string" ? method.toLowerCase() : undefined;
+      if (isHttpMethod(lower)) {
+        openapiMethod = lower;
+      } else {
+        issues.invalidOpenApi.push({
+          source: rel,
+          reason: `_openapi must be { method } with one of ${HTTP_METHODS.join(", ")}`,
+        });
+      }
+    }
+
     // The manifest's state list, deduped in manifest order; an unknown value
     // is reported and (in lenient mode) dropped, so the page schema never
     // sees a value it cannot render.
@@ -1026,6 +1060,7 @@ export async function syncDocSource(
     if (states.length > 0) fm.push(`state: ${JSON.stringify(states)}`);
     if (navTitle !== undefined) fm.push(`nav_title: ${yamlString(navTitle)}`);
     if (tocDepth !== null) fm.push(`toc_depth: ${tocDepth}`);
+    if (openapiMethod !== null) fm.push(`_openapi: ${JSON.stringify({ method: openapiMethod })}`);
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;

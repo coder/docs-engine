@@ -161,6 +161,7 @@ This is the mode the public site is built in: the per-version publisher uses it 
 | `DOCS_SITE_URL`          | `https://coder.com/docs`           | Optional; the public origin plus base path, for `og:url` and the canonical link. |
 | `DOCS_HOME_URL`          | `https://coder.com/`               | Optional; the main site the sidebar footer links back to.                        |
 | `DOCS_ANALYTICS`         | `1`                                | Optional; loads coder.com's consent manager and tag manager; see "Analytics".    |
+| `DOCS_OPENAPI`           | `0`                                | Optional; `0`, `false`, `off` or `no` keeps the Markdown REST API reference.     |
 
 A local single-version build, against a real coder/coder clone:
 
@@ -175,6 +176,8 @@ Every task the publisher's `pnpm turbo run build --filter=@coder/docs-site` touc
 The build task declares the two social-card variables for the same reason: stripped, they take the preview image off every published page with nothing failing.
 `DOCS_HOME_URL` is declared there too; stripped, the published pages would lose their link back to the main site the same silent way.
 `DOCS_ANALYTICS` is declared for the same reason.
+`DOCS_OPENAPI`, the switch that rolls the REST API reference back to Markdown, is declared on `sync`, the only task that reads it; stripped, the rollback would do nothing.
+Any value other than the off and on spellings (`1`, `true`, `on`, `yes` or empty) fails the sync, so a mistyped rollback never ships the new reference silently.
 
 ### The corpus guard
 
