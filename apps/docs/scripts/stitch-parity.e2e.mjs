@@ -517,26 +517,17 @@ test(
     assert.ok(!linksTo(archivedAdminDoc, "/admin/licensing"));
 
     // Manifest state pills. admin/users.md is `"state": ["premium"]` in the
-    // fixture manifest: its sidebar item carries the pill as a plain span
-    // inside the item's own anchor, and the page shows it under the title as
-    // a link to the version's own licensing page (in-site, so the base path
-    // and the version prefix both apply; v0.1 must stay inside /v0.1). A page
-    // without state, admin/index.md, shows no pills of its own, in the
-    // sidebar or under its title.
+    // fixture manifest: the page shows the pill under its title as a link to
+    // the version's own licensing page (in-site, so the base path and the
+    // version prefix both apply; v0.1 must stay inside /v0.1), and the sidebar
+    // shows no pills. A page without state, admin/index.md, shows no title pills.
     const usersItem = sidebarItem(usersDoc, "/admin/users");
     assert.ok(usersItem, "the sidebar lists admin/users");
-    const sidebarPills = usersItem.lastChild;
-    assert.equal(sidebarPills?.nodeName, "SPAN", "the sidebar item ends with the pills' wrapper");
-    assert.equal(sidebarPills.className, "docs-state-pills-sidebar");
-    const sidebarPill = sidebarPills.firstChild;
-    assert.equal(sidebarPill?.nodeName, "SPAN", "the pill is a plain span");
-    assert.equal(sidebarPill.className, "docs-state-pill");
-    assert.equal(sidebarPill.dataset.state, "premium");
-    assert.equal(sidebarPill.dataset.tone, "purple");
-    assert.equal(sidebarPill.dataset.variant, "sidebar");
-    assert.equal(sidebarPill.getAttribute("aria-label"), "Premium");
-    assert.equal(sidebarPill.textContent, "Premium");
-    assert.equal(usersItem.querySelector("a"), null, "the sidebar pill is not a link");
+    assert.equal(
+      usersDoc.querySelector("#nd-sidebar .docs-state-pill"),
+      null,
+      "the sidebar shows no state pills",
+    );
     const usersPills = titlePills(usersDoc);
     assert.ok(usersPills, "the premium page shows pills under its title");
     assert.equal(usersPills.className, "docs-state-pills");
@@ -560,19 +551,6 @@ test(
       "an archived page's pill links inside its own version",
     );
     assert.equal(titlePills(adminDoc), null, "a page without state shows no title pills");
-    const adminItem = sidebarItem(adminDoc, "/admin");
-    assert.ok(adminItem, "the sidebar lists admin");
-    assert.equal(
-      adminItem.querySelector(".docs-state-pill"),
-      null,
-      "a page without state has no sidebar pill",
-    );
-    assert.ok(
-      sidebarItem(adminDoc, "/admin/users")?.querySelector(
-        '.docs-state-pill[data-state="premium"]',
-      ),
-      "the pill on another page's sidebar item still shows",
-    );
 
     // Social cards: the image is the configured generator's URL, with the
     // page's title and its section path, and the page names its own public

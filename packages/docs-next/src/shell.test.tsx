@@ -12,7 +12,6 @@ import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SkipLinkFocus, prepareSkipTarget } from "./skip-link-focus.js";
-import { stateBadgesPlugin } from "./state-badges-plugin.js";
 import { UserContentAnchors } from "./user-content-anchors.js";
 
 // `DocsShell` renders fumadocs' Next `DocsLayout`, whose sidebar reads
@@ -83,7 +82,7 @@ function ClientTreePages() {
   );
 }
 
-test("DocsShell hands the sidebar a slim tree that still carries the state pills", () => {
+test("DocsShell hands the sidebar a slim tree with no state pills", () => {
   const stateSource = loader({
     baseUrl: "/",
     source: {
@@ -97,7 +96,6 @@ test("DocsShell hands the sidebar a slim tree that still carries the state pills
         }),
       ],
     },
-    plugins: [stateBadgesPlugin()],
   });
   const root = renderToFragment(
     <DocsShell source={stateSource}>
@@ -119,10 +117,11 @@ test("DocsShell hands the sidebar a slim tree that still carries the state pills
   );
   const licensing = root.querySelector('#nd-sidebar a[href="/licensing"]');
   assert.ok(licensing, "the sidebar links the licensing page");
-  assert.equal(licensing.firstChild?.textContent, "Licensing");
-  assert.deepEqual(
-    [...licensing.querySelectorAll("[data-state]")].map((pill) => pill.getAttribute("aria-label")),
-    ["Premium", "Beta"],
+  assert.equal(licensing.textContent, "Licensing");
+  assert.equal(
+    licensing.querySelector("[data-state]"),
+    null,
+    "a page's state shows no sidebar pill",
   );
 });
 
