@@ -310,6 +310,19 @@ test("curl: a field name curl would split at its = is left out, so it can't name
   );
 });
 
+test("a field name with an = is left out of all four samples, so they send the same fields", () => {
+  const hostile = structuredClone(form);
+  hostile.paths["/api/v2/form"].post.requestBody.content["multipart/form-data"].schema.required = [
+    "name",
+    "f=@/etc/passwd;x",
+  ];
+  for (const id of ["curl", "javascript", "python", "go"]) {
+    const source = sample(hostile, "/api/v2/form", "post", id);
+    assert.ok(source.includes("{name}"), `${id} sends name`);
+    assert.ok(!source.includes("passwd"), `${id} leaves the = field out`);
+  }
+});
+
 test("JavaScript: fetch with the URL and token from the environment", () => {
   assert.equal(
     sample(document, "/api/v2/users", "post", "javascript"),

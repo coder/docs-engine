@@ -120,7 +120,8 @@ function bodyOf(operation: JsonObject, method: string, contentType?: string): Bo
   if (type === "multipart/form-data") {
     const schema = resolve(media.schema);
     const required = Array.isArray(schema?.required) ? (schema.required as string[]) : [];
-    return { kind: "form", fields: required };
+    // curl splits a field at its first =, so such a name can't be written there; every sample leaves it out.
+    return { kind: "form", fields: required.filter((field) => !field.includes("=")) };
   }
   return { kind: "binary", contentType: contentType ?? type };
 }
@@ -179,8 +180,7 @@ export function curlSample(request: ExampleRequest): string {
   ];
   if (body?.kind === "json") lines.push(`-d ${shellSingleQuoted(jsonText(body.value))}`);
   if (body?.kind === "form") {
-    // curl splits a field at its first =, so such a name can't be written.
-    for (const name of body.fields.filter((field) => !field.includes("=")))
+    for (const name of body.fields)
       lines.push(`--form-string ${shellDoubleQuoted(`${name}=${placeholder(name)}`)}`);
   }
   if (body?.kind === "binary")
