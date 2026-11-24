@@ -34,6 +34,7 @@ import {
   rewriteLegacyReleaseCalendar,
   scanHtmlContent,
   scanMarkdownNesting,
+  MAX_MARKDOWN_NESTING_DEPTH,
   selfCloseVoidElements,
   stripBadgeLines,
   stripDoctoc,
@@ -51,14 +52,6 @@ import { reservedAssetReason, reservedRouteReason } from "./reserved-routes.js";
  * attributed issue instead of a bare RangeError mid-build.
  */
 const MAX_HTML_NESTING_DEPTH = 100;
-
-/**
- * Maximum blockquote and list nesting depth allowed in one page. The real
- * corpus nests a few levels; the Markdown parser takes minutes on a thousand
- * and the compile overflows the stack, so deeper nesting fails here, before
- * anything parses the page.
- */
-const MAX_MARKDOWN_NESTING_DEPTH = 100;
 
 /**
  * Maximum length of a `premium_callout` frontmatter value. It renders as a

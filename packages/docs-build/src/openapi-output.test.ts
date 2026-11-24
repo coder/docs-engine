@@ -92,6 +92,22 @@ test("the version's reference data is written where the page renderer reads it",
   await assert.rejects(stat(openApiDataDir(appDir)), { code: "ENOENT" });
 });
 
+test("an API landing page nested past the Markdown cap is rejected before it is parsed", async () => {
+  const appDir = await mkdtemp(path.join(tmpdir(), "openapi-output-"));
+  const deep: DocSource = {
+    ...source,
+    files: source.files.map((file) =>
+      file.path === "reference/api/index.md"
+        ? { ...file, content: `# REST API\n\n${">".repeat(101)} deep\n` }
+        : file,
+    ),
+  };
+  await assert.rejects(
+    withOpenApiReference(appDir, { id: "2.38" }, deep, swagger, { logger: quiet }),
+    /nested 101 levels/,
+  );
+});
+
 test("a version without a Swagger document keeps its Markdown reference and writes nothing", async () => {
   const appDir = await mkdtemp(path.join(tmpdir(), "openapi-output-"));
   const next = await withOpenApiReference(appDir, { id: "2.10" }, source, undefined, {

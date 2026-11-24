@@ -1048,6 +1048,14 @@ function containerDepth(line: string): number {
   return lists > 0 ? depth + Math.floor(indent / 2) : depth;
 }
 
+/**
+ * Maximum blockquote and list nesting depth allowed in one page. The real
+ * corpus nests a few levels; the Markdown parser takes minutes on a thousand
+ * and the compile overflows the stack, so deeper nesting fails before
+ * anything parses the page.
+ */
+export const MAX_MARKDOWN_NESTING_DEPTH = 100;
+
 // Measure blockquote and list nesting line by line, outside fenced code and
 // raw HTML blocks, without parsing. A deeply nested container recurses in
 // every later stage (the Markdown parser takes minutes on it, then the
@@ -1215,7 +1223,14 @@ export function extractTitle(
  * and `safeHeadingId`. `line` is the heading's 0-based line in `body`.
  */
 export function headingIds(body: string): { line: number; depth: number; id: string }[] {
-  const tree = fromMarkdown(stripHtmlComments(normalizeStepHeadings(body)).content) as MdastNode;
+  const content = stripHtmlComments(normalizeStepHeadings(body)).content;
+  const nesting = scanMarkdownNesting(content);
+  if (nesting.maxDepth > MAX_MARKDOWN_NESTING_DEPTH) {
+    throw new Error(
+      `blockquotes or lists nested ${nesting.maxDepth} levels at line ${nesting.line}, past the ${MAX_MARKDOWN_NESTING_DEPTH} allowed`,
+    );
+  }
+  const tree = fromMarkdown(content) as MdastNode;
   remarkClassicHeadingIds()(tree);
   const headings: { line: number; depth: number; id: string }[] = [];
   visitHeadings(tree, (heading) => {
