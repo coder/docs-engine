@@ -1561,7 +1561,7 @@ function flatSource(): DocSource {
   const files: Record<string, string> = {
     "README.md": page(
       "code-server",
-      "[![See latest](https://img.shields.io/static/v1?label=Docs&message=see%20latest&color=blue)](https://coder.com/docs/code-server/latest)\n\nSee [requirements](https://coder.com/docs/code-server/latest/requirements) for minimum specs, as well as instructions\n",
+      "[![See latest](https://img.shields.io/static/v1?label=Docs&message=see%20latest&color=blue)](https://coder.com/docs/code-server/latest)\n\nRead the [latest docs](https://coder.com/docs/code-server/latest)\n\nSee [requirements](https://coder.com/docs/code-server/latest/requirements) for minimum specs, as well as instructions\n",
     ),
     "requirements.md": page("Requirements"),
     "install.md": page("Install", "Or use [Helm](https://coder.com/docs/code-server/main/helm).\n"),
@@ -1632,8 +1632,7 @@ test("selfUrlPrefixes rewrites the source's own absolute URLs to its routes unde
   });
   const index = await read("index.md");
   assert.ok(index.includes("[requirements](/code-server/requirements)"));
-  assert.ok(index.includes("[![See latest](https://img.shields.io/"));
-  assert.ok(index.includes("](/code-server)\n"));
+  assert.ok(index.includes("[latest docs](/code-server)\n"));
   assert.ok((await read("install.md")).includes("[Helm](/code-server/helm)"));
   assert.ok(
     (await read("collaboration.md")).includes(
@@ -1641,6 +1640,13 @@ test("selfUrlPrefixes rewrites the source's own absolute URLs to its routes unde
     ),
   );
   assert.ok((await read("MAINTAINING.md")).includes("docs](/code-server/CONTRIBUTING#test)"));
+});
+
+test("the sync drops a line of README badges from the page", async () => {
+  await syncDocSource(flatSource(), { contentDir, publicDir, baseUrl: "/code-server" });
+  const index = await read("index.md");
+  assert.equal(index.includes("[![See latest]"), false);
+  assert.ok(index.includes("[latest docs]"));
 });
 
 test("without selfUrlPrefixes a source's absolute URLs are left as written", async () => {
