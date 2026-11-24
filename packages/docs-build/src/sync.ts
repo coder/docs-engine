@@ -27,6 +27,7 @@ import {
   scanHtmlContent,
   scanMarkdownNesting,
   selfCloseVoidElements,
+  stripBadgeLines,
   stripDoctoc,
   stripHtmlComments,
   trimSlashes,
@@ -779,7 +780,7 @@ export async function syncDocSource(
     // page as published; issue lines are mapped back to the file that has them.
     const expanded = expandIncludes(rel, authored, contentByRel);
     // Before title extraction, so a heading doctoc duplicated is not the title.
-    const raw = stripDoctoc(expanded.content);
+    const raw = stripBadgeLines(stripDoctoc(expanded.content));
     const locate = (line: number): { source: string; line: number } & IncludedVia => {
       const origin = expanded.origins[line - 1];
       if (!origin) return { source: rel, line };
