@@ -4,6 +4,7 @@ import type { Dirent } from "node:fs";
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { readApiDocument } from "./api-document.js";
 import {
   type DocImage,
   type DocSource,
@@ -62,6 +63,8 @@ export interface GitRefsProviderOptions extends Omit<ReadDocTreeOptions, "manife
   cacheDir: string;
   /** Subdirectory within the repo that holds the docs. Defaults to `docs`. */
   docsPath?: string;
+  /** Repo-relative path of a JSON API document to read from each version's checkout onto its source as `apiDocument`. */
+  apiDocument?: string;
 }
 
 /**
@@ -153,7 +156,13 @@ interface GitCore {
  * worktree-based `loadVersion`.
  */
 function createGitCore(options: Omit<GitRefsProviderOptions, "versions">): GitCore {
-  const { repo, cacheDir, docsPath = "docs", ...readOptions } = options;
+  const {
+    repo,
+    cacheDir,
+    docsPath = "docs",
+    apiDocument: apiDocumentPath,
+    ...readOptions
+  } = options;
   const worktreeRoot = path.join(cacheDir, STATE_DIR, "worktrees");
   const imagesRoot = path.join(cacheDir, STATE_DIR, "images");
   const maxFileBytes = readOptions.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
@@ -208,7 +217,11 @@ function createGitCore(options: Omit<GitRefsProviderOptions, "versions">): GitCo
             maxFileBytes,
             maxTotalBytes,
           });
-          return { ...source, images };
+          const apiDocument =
+            apiDocumentPath === undefined
+              ? undefined
+              : await readApiDocument(worktree, apiDocumentPath, maxFileBytes);
+          return { ...source, images, ...(apiDocument === undefined ? {} : { apiDocument }) };
         } finally {
           await runGit(["-C", cacheDir, "worktree", "remove", "--force", worktree]).catch(
             () => undefined,

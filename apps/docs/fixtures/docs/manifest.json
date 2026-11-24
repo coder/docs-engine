@@ -33,6 +33,15 @@
           "state": ["early access", "beta"]
         }
       ]
+    },
+    {
+      "title": "REST API",
+      "path": "./reference/api/index.md",
+      "children": [
+        { "title": "Users", "path": "./reference/api/users.md" },
+        { "title": "Workspaces", "path": "./reference/api/workspaces.md" },
+        { "title": "Schemas", "path": "./reference/api/schemas.md" }
+      ]
     }
   ]
 }

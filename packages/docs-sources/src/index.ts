@@ -21,3 +21,5 @@ export {
   redactRepoUrl,
 } from "./git-refs.js";
 export { readGitLastModified } from "./last-modified.js";
+export { readContainedFile } from "./contained-file.js";
+export { SWAGGER_PATH, readApiDocument } from "./api-document.js";

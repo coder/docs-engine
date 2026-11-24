@@ -7,6 +7,8 @@ import {
   escapeCurlyBraces,
   extractTitle,
   findIncludeDirectives,
+  headingIds,
+  MAX_MARKDOWN_NESTING_DEPTH,
   isIndexFile,
   lastSeg,
   normalizeAngleBrackets,
@@ -1454,4 +1456,45 @@ test("scanMarkdownNesting stays linear on a long line of container markers", () 
   for (const md of ["> ".repeat(100_000), "- ".repeat(100_000), "1. ".repeat(60_000)]) {
     assert.ok(elapsed(() => scanMarkdownNesting(md)) < LINEAR_BUDGET_MS, md.slice(0, 6));
   }
+});
+
+test("headingIds refuses a body nested past the cap instead of parsing it", () => {
+  const nested = (depth: number) => `${">".repeat(depth)} deep\n\n## Heading\n`;
+  assert.equal(headingIds(nested(MAX_MARKDOWN_NESTING_DEPTH)).length, 1);
+  assert.throws(() => headingIds(nested(MAX_MARKDOWN_NESTING_DEPTH + 1)), /nested 101 levels/);
+});
+
+test("headingIds gives each heading the id the synced page renders with", () => {
+  assert.deepEqual(
+    headingIds(
+      [
+        "```md",
+        "## In a fence",
+        "```",
+        "",
+        "<div>",
+        "## In an HTML block",
+        "</div>",
+        "",
+        "## Use `coder` with [links](./x.md) ##",
+        "### An _emphasis_ heading",
+        "   ## Indented",
+        "## Use <kbd>Ctrl</kbd> keys",
+        "## Step 1: Install",
+        "## Intro",
+        "## Intro",
+        "## __next data",
+      ].join("\n"),
+    ),
+    [
+      { line: 8, depth: 2, id: "use-coder-with-links" },
+      { line: 9, depth: 3, id: "an-emphasis-heading" },
+      { line: 10, depth: 2, id: "indented" },
+      { line: 11, depth: 2, id: "use-ctrl-keys" },
+      { line: 12, depth: 2, id: "step-1-install" },
+      { line: 13, depth: 2, id: "intro" },
+      { line: 14, depth: 2, id: "intro-1" },
+      { line: 15, depth: 2, id: "user-content-__next-data" },
+    ],
+  );
 });

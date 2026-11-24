@@ -6,6 +6,7 @@ import {
   withSeoMetadata,
 } from "@coder/docs-next";
 import type { Metadata } from "next";
+import { renderApiReference } from "@/lib/openapi";
 import { productMetadata } from "@/lib/products";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
@@ -39,6 +40,7 @@ const {
   // Root-relative image URLs get the same base path Next applies to routes.
   assetBasePath: basePath,
   openGraph,
+  renderBody: renderApiReference,
 });
 
 // Every version serves the same page at the same slug, so the canonical is the

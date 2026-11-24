@@ -13,10 +13,17 @@ import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { syncDocSource, writeReleaseSchedule } from "@coder/docs-build";
+import {
+  OPENAPI_MIN_LINE,
+  clearOpenApi,
+  rendersOpenApi,
+  syncDocSource,
+  withOpenApiReference,
+  writeReleaseSchedule,
+} from "@coder/docs-build";
 import { parseReleaseSchedule, resolveVersionPipeline } from "@coder/docs-config";
 import { versionBaseUrl } from "@coder/docs-next/version-routing";
-import { createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
+import { SWAGGER_PATH, createGitRefsProvider, createLocalTreeProvider } from "@coder/docs-sources";
 import { versions } from "../lib/versions.ts";
 import {
   CODE_SERVER_ROUTE,
@@ -44,6 +51,7 @@ import { readVersionRedirects } from "./version-redirects.mjs";
 const execFileAsync = promisify(execFile);
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const cacheDir = path.join(appDir, ".cache", "docs-clone");
+const FIXTURE_OPENAPI_MIN_LINE = "0.2";
 
 async function git(cwd, args, env) {
   await execFileAsync("git", args, { cwd, ...(env ? { env: { ...process.env, ...env } } : {}) });
@@ -69,6 +77,11 @@ async function ensureFixtureRepo() {
     await writeFile(
       path.join(repo, "docs", "README.md"),
       `# About\n\nFixture corpus at **${marker}**.\n\nRefer to [administration](./admin/index.md), and see the ![logo](./images/logo.svg).\n`,
+    );
+    await mkdir(path.join(repo, "coderd", "apidoc"), { recursive: true });
+    await cp(
+      path.join(appDir, "fixtures", "openapi", "swagger.json"),
+      path.join(repo, "coderd", "apidoc", "swagger.json"),
     );
     await git(repo, ["add", "-A"]);
     await git(repo, ["commit", "-m", `docs at ${marker}`, "--allow-empty"], {
@@ -97,15 +110,29 @@ if (single) {
   }
   // Fail before the build, not after it, when this commit's redirects are invalid.
   await readVersionRedirects(docsRoot);
-  provider = createLocalTreeProvider({ docsRoot, version: single, lastModified: true });
+  provider = createLocalTreeProvider({
+    docsRoot,
+    version: single,
+    lastModified: true,
+    apiDocument: SWAGGER_PATH,
+  });
   console.log(`[sync] corpus: local tree at ${docsRoot} as version ${single.id} (${single.ref})`);
 } else {
   const repo = process.env.DOCS_REPO ?? (await ensureFixtureRepo());
   console.log(
     `[sync] corpus: git ${redactRepoUrl(repo)} (${versions.map((v) => v.ref).join(", ")})`,
   );
-  provider = createGitRefsProvider({ repo, versions, cacheDir, lastModified: true });
+  provider = createGitRefsProvider({
+    repo,
+    versions,
+    cacheDir,
+    lastModified: true,
+    apiDocument: SWAGGER_PATH,
+  });
 }
+// The fixture's 0.2 renders the generated reference and its 0.1 keeps Markdown, as 2.24 and 2.23 do.
+const usesFixture = !single && !process.env.DOCS_REPO;
+const openApiMinLine = usesFixture ? FIXTURE_OPENAPI_MIN_LINE : OPENAPI_MIN_LINE;
 
 // Start from an empty content/ so switching between the fixture and a real
 // corpus never leaves a stale version directory behind. Clear the slug
@@ -116,6 +143,7 @@ await rm(slugManifestPath(appDir), { force: true });
 await rm(imageSizesPath(appDir), { force: true });
 await rm(lastModifiedPath(appDir), { force: true });
 await rm(releaseSchedulePath(appDir), { force: true });
+await clearOpenApi(appDir);
 
 // Latest syncs last. Each version's images are copied under its own URL
 // prefix in public/ (refer to syncDocSource's baseUrl), so no version's
@@ -136,7 +164,12 @@ for (const version of latestLastSyncOrder(versions)) {
   let result;
   let codeServerResult;
   try {
-    const source = await provider.loadVersion(version);
+    let source = await provider.loadVersion(version);
+    if (rendersOpenApi(version, process.env, openApiMinLine)) {
+      source = await withOpenApiReference(appDir, version, source, source.apiDocument, {
+        required: process.env.DOCS_PUBLISH === "1",
+      });
+    }
     result = await syncDocSource(source, {
       contentDir: path.join(appDir, "content", version.id),
       publicDir: path.join(appDir, "public"),

@@ -1,9 +1,11 @@
 import { latestSource, sourceFor, versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import {
+  API_REFERENCE_DIR,
   CODE_SERVER_PRODUCT,
   CODER_PRODUCT,
   analyticsEnabled,
+  isApiReferenceSlug,
   stripCodeTitle,
 } from "@coder/docs-config";
 import {
@@ -11,8 +13,10 @@ import {
   resolveSlug,
   rootProductOf,
   sourceHasProduct,
+  versionHref,
   versionSwitcherOptions,
 } from "@coder/docs-next";
+import { collapseFoldersUnder } from "@coder/docs-next/openapi";
 import { BetaBanner, CookiePreferencesButton, RuntimeVersionSwitcher } from "@coder/docs-ui";
 import type { ReactNode } from "react";
 import {
@@ -89,6 +93,14 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
   // two share one fetch). Where there is no router, a preview or a raw
   // deployment URL, the fetch fails and the build-time options stand.
   const versionsUrl = `${basePath}/versions.json`;
+  // Operation pages are listed in the sidebar only while reading the API reference.
+  const inApiReference = resolved !== undefined && isApiReferenceSlug(resolved.slug);
+  const apiReference = resolved
+    ? versionHref(resolved.version, API_REFERENCE_DIR.split("/"))
+    : `/${API_REFERENCE_DIR}`;
+  const tree = inApiReference
+    ? undefined
+    : collapseFoldersUnder(source.pageTree, `${apiReference}/`);
   // A product other than Coder is not versioned with Coder, so its pages carry
   // neither the version switcher nor the beta banner.
   const page = resolved && source.getPage(resolved.slug);
@@ -96,6 +108,7 @@ export function VersionedShell({ slug, children }: { slug?: string[]; children: 
   return (
     <DocsShell
       source={source}
+      tree={tree}
       primaryProduct={CODER_PRODUCT}
       sidebarBanner={
         ownProduct ? undefined : (

@@ -21,11 +21,21 @@ export const DEFAULT_PAGES = [
   "/authoring/callouts",
   "/authoring/cards",
   "/authoring/states",
+  "/reference/api",
+  "/reference/api/schemas",
+  "/reference/api/users",
+  "/reference/api/users/create-new-user",
+  "/reference/api/workspaces/list-workspaces",
   // The code-server fixture, built by the a11y job with DOCS_CODE_SERVER_ROOT set.
   "/code-server",
   "/code-server/install",
 ];
-export const DEFAULT_MOBILE_PAGES = ["/", "/authoring/tables", "/code-server"];
+export const DEFAULT_MOBILE_PAGES = [
+  "/",
+  "/authoring/tables",
+  "/reference/api/users/create-new-user",
+  "/code-server",
+];
 // The search dialog is scanned open on this page, with a query the fixture corpus matches.
 export const SEARCH_PAGE = "/";
 export const SEARCH_QUERY = "code";

@@ -11,7 +11,13 @@ import {
   tagTerminator,
 } from "./mdx-plugins/html-delimiters.js";
 import type { MdastNode } from "./mdx-plugins/mdast.js";
-import { classicHeadingText } from "./mdx-plugins/remark-classic-heading-ids.js";
+import {
+  classicHeadingId,
+  classicHeadingText,
+  remarkClassicHeadingIds,
+  visitHeadings,
+} from "./mdx-plugins/remark-classic-heading-ids.js";
+import { safeHeadingId } from "./mdx-plugins/remark-safe-heading-ids.js";
 import { trimSlashes, trimTrailingSlashes } from "./slashes.js";
 
 // The asset-extension set (images and videos) comes from the shared
@@ -1042,6 +1048,14 @@ function containerDepth(line: string): number {
   return lists > 0 ? depth + Math.floor(indent / 2) : depth;
 }
 
+/**
+ * Maximum blockquote and list nesting depth allowed in one page. The real
+ * corpus nests a few levels; the Markdown parser takes minutes on a thousand
+ * and the compile overflows the stack, so deeper nesting fails before
+ * anything parses the page.
+ */
+export const MAX_MARKDOWN_NESTING_DEPTH = 100;
+
 // Measure blockquote and list nesting line by line, outside fenced code and
 // raw HTML blocks, without parsing. A deeply nested container recurses in
 // every later stage (the Markdown parser takes minutes on it, then the
@@ -1106,6 +1120,8 @@ export function parseFrontmatter(content: string): {
    * anything else against the file.
    */
   tocDepthRaw?: unknown;
+  /** The raw `_openapi` frontmatter value, on the same terms; the sync validates it. */
+  openapiRaw?: unknown;
   endLine: number;
 } {
   const none = { title: null, description: null, premiumCallout: null, endLine: 0 };
@@ -1141,6 +1157,7 @@ export function parseFrontmatter(content: string): {
     endLine,
     ...(obj.premium_callout !== undefined ? { premiumCalloutRaw: obj.premium_callout } : {}),
     ...(obj.toc_depth !== undefined ? { tocDepthRaw: obj.toc_depth } : {}),
+    ...(obj._openapi !== undefined ? { openapiRaw: obj._openapi } : {}),
   };
 }
 
@@ -1161,6 +1178,8 @@ export function extractTitle(
   premiumCalloutRaw?: unknown;
   /** See `parseFrontmatter`'s `tocDepthRaw`; threaded through unchanged. */
   tocDepthRaw?: unknown;
+  /** See `parseFrontmatter`'s `openapiRaw`; threaded through unchanged. */
+  openapiRaw?: unknown;
 } {
   const fm = parseFrontmatter(content);
   const body = fm.endLine > 0 ? content.split("\n").slice(fm.endLine).join("\n") : content;
@@ -1194,7 +1213,34 @@ export function extractTitle(
     premiumCallout: fm.premiumCallout,
     ...(fm.premiumCalloutRaw !== undefined ? { premiumCalloutRaw: fm.premiumCalloutRaw } : {}),
     ...(fm.tocDepthRaw !== undefined ? { tocDepthRaw: fm.tocDepthRaw } : {}),
+    ...(fm.openapiRaw !== undefined ? { openapiRaw: fm.openapiRaw } : {}),
   };
+}
+
+/**
+ * The id each heading of a page body renders with, from the passes the sync
+ * and the MDX pipeline run: `normalizeStepHeadings`, `remarkClassicHeadingIds`
+ * and `safeHeadingId`. `line` is the heading's 0-based line in `body`.
+ */
+export function headingIds(body: string): { line: number; depth: number; id: string }[] {
+  const content = stripHtmlComments(normalizeStepHeadings(body)).content;
+  const nesting = scanMarkdownNesting(content);
+  if (nesting.maxDepth > MAX_MARKDOWN_NESTING_DEPTH) {
+    throw new Error(
+      `blockquotes or lists nested ${nesting.maxDepth} levels at line ${nesting.line}, past the ${MAX_MARKDOWN_NESTING_DEPTH} allowed`,
+    );
+  }
+  const tree = fromMarkdown(content) as MdastNode;
+  remarkClassicHeadingIds()(tree);
+  const headings: { line: number; depth: number; id: string }[] = [];
+  visitHeadings(tree, (heading) => {
+    const id = classicHeadingId(heading);
+    const line = heading.position?.start?.line;
+    if (id !== undefined && line !== undefined && heading.depth !== undefined) {
+      headings.push({ line: line - 1, depth: heading.depth, id: safeHeadingId(id) });
+    }
+  });
+  return headings;
 }
 
 // Context supplied to rewriteTarget/rewriteContent: image handling and the

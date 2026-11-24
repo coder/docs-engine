@@ -13,7 +13,7 @@
  * untrusted, so nothing may render them as HTML; refer to the "Security: the
  * corpus is untrusted" section of `packages/docs-transforms/README.md`.
  */
-import { normalizeBasePath } from "./version-routing.js";
+import { normalizeBasePath, pageHref } from "./version-routing.js";
 
 /**
  * The staging directory the twin routes generate into. A Next route segment
@@ -147,16 +147,6 @@ function oneLine(text: string): string {
  */
 function linkText(text: string): string {
   return oneLine(text).replace(/\\/g, "\\\\").replace(/]/g, "\\]");
-}
-
-/**
- * A page's link as the export actually serves it. Both exports are built
- * `trailingSlash: true` and the router redirects a bare page path, so the
- * loader's own URL would cost every reader of this file one 308 per line.
- */
-function pageHref(base: string, url: string): string {
-  const href = `${base}${url}`;
-  return href.endsWith("/") ? href : `${href}/`;
 }
 
 /**

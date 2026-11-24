@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -81,4 +81,25 @@ test("createLocalTreeProvider honours a per-version manifest override", async ()
     relaxed,
   );
   assert.equal(source.manifestIssues?.length, 1);
+});
+
+test("createLocalTreeProvider reads the API document from the checkout around the docs tree", async () => {
+  const checkout = await mkdtemp(path.join(os.tmpdir(), "docs-sources-checkout-"));
+  try {
+    const docsRoot = path.join(checkout, "docs");
+    await mkdir(docsRoot);
+    await writeFile(
+      path.join(docsRoot, "manifest.json"),
+      JSON.stringify({ versions: ["main"], routes: [{ title: "Home", path: "./index.md" }] }),
+    );
+    await writeFile(path.join(docsRoot, "index.md"), "# Home\n");
+    const apiDocument = "coderd/apidoc/swagger.json";
+    const provider = createLocalTreeProvider({ docsRoot, version, apiDocument });
+    assert.equal("apiDocument" in (await provider.loadVersion(version)), false);
+    await mkdir(path.join(checkout, "coderd", "apidoc"), { recursive: true });
+    await writeFile(path.join(checkout, apiDocument), '{"swagger":"2.0"}');
+    assert.deepEqual((await provider.loadVersion(version)).apiDocument, { swagger: "2.0" });
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+  }
 });

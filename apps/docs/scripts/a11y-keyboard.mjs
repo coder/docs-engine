@@ -1,7 +1,8 @@
 // Keyboard, focus and pointer checks axe cannot make: button cursors, the skip
 // link's Tab order and focus hand-off, the heading # links, the version switcher's More
-// contrast outline in the mobile drawer, and inline code that fits its line. Runs in
-// Chromium and Firefox, at desktop and phone widths.
+// contrast outline in the mobile drawer, inline code that fits its line, and that each
+// API code-sample tab takes a pointer click. Runs in Chromium and Firefox, at desktop
+// and phone widths.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPlaywright, serve } from "./a11y-browser.mjs";
@@ -248,6 +249,27 @@ async function checkDrawerSwitcher(page, fail) {
   return `More switcher outline ${ratio.toFixed(2)}:1`;
 }
 
+// Each code-sample tab takes a pointer click, after the tallest sample has been shown, so no panel covers the tab list.
+async function checkSampleTabs(page, fail) {
+  const tabs = page.locator(".coder-sample-tabs > [role=tablist] [role=tab]");
+  const labels = await tabs.allTextContents();
+  if (labels.length < 2) {
+    fail(`expected the code-sample tabs, found ${labels.length}`);
+    return "no sample tabs";
+  }
+  for (const label of [...labels.slice(1), labels[0]]) {
+    const tab = tabs.filter({ hasText: new RegExp(`^${label}$`) });
+    try {
+      await tab.click({ timeout: 5000 });
+    } catch (error) {
+      fail(`the ${label} sample tab cannot be clicked: ${String(error.message).split("\n")[0]}`);
+      continue;
+    }
+    if ((await tab.getAttribute("aria-selected")) !== "true") fail(`${label} is not selected`);
+  }
+  return `${labels.length} sample tabs clickable`;
+}
+
 async function checkButtonCursor(page, fail) {
   const buttons = await page.evaluate(() =>
     [...document.querySelectorAll('button, [role="button"]')].map((el) => ({
@@ -294,7 +316,7 @@ async function checkInlineCodeFit(page, base, fail) {
   return `${boxes} inline code boxes`;
 }
 
-async function check({ browsers, base, pagePath, run }) {
+async function check({ browsers, base, pagePath, apiPage, run }) {
   const failures = [];
   const fail = (message, at = pagePath) => failures.push(`FAIL  ${runName(run)} ${at}: ${message}`);
   const mobile = run.viewport === "mobile";
@@ -320,6 +342,9 @@ async function check({ browsers, base, pagePath, run }) {
       notes.push(await checkHeadingAnchor(page, run.browser, fail));
     }
     notes.push(await checkInlineCodeFit(page, base, fail));
+    const api = await page.goto(base + apiPage, { waitUntil: "networkidle" });
+    if (!api?.ok()) throw new Error(`${apiPage} answered ${api?.status()}`);
+    notes.push(await checkSampleTabs(page, fail));
   } finally {
     await context.close();
   }
@@ -341,6 +366,7 @@ async function main() {
         browsers,
         base: `http://127.0.0.1:${port}`,
         pagePath: options.page,
+        apiPage: options.apiPage,
         run,
       });
       failures.push(...result.failures);
@@ -354,7 +380,9 @@ async function main() {
     server.close();
   }
   for (const failure of failures) console.log(failure);
-  console.log(`\n${runs.length} runs on ${options.page}: ${failures.length} failures.`);
+  console.log(
+    `\n${runs.length} runs on ${options.page} and ${options.apiPage}: ${failures.length} failures.`,
+  );
   if (failures.length > 0) process.exitCode = 1;
 }
 

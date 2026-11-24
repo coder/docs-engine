@@ -1,4 +1,5 @@
 import type { DocsProduct } from "@coder/docs-config/client";
+import type * as PageTree from "fumadocs-core/page-tree";
 import { Copyright, type DocsContextSource } from "@coder/docs-ui";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
@@ -55,8 +56,11 @@ export function DocsShell({
   sidebarFooter,
   context,
   providerOptions,
+  tree,
 }: {
   source: DocsSource;
+  /** The sidebar tree, when it differs from the source's own page tree. */
+  tree?: PageTree.Root;
   children: ReactNode;
   options?: Partial<BaseLayoutProps>;
   /**
@@ -149,7 +153,7 @@ export function DocsShell({
       <div data-top-banner="">{topBanner}</div>
       <SidebarLandmarks />
       <DocsLayout
-        tree={slimPageTree(source.pageTree)}
+        tree={slimPageTree(tree ?? source.pageTree)}
         tabs={false}
         sidebar={{
           banner,

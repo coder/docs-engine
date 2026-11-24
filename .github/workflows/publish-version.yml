@@ -376,7 +376,10 @@ jobs:
           repository: ${{ env.CONTENT_REPOSITORY }}
           ref: ${{ steps.resolve.outputs.sha }}
           path: content
-          sparse-checkout: docs
+          # coderd/apidoc holds the Swagger document the API reference is built from.
+          sparse-checkout: |
+            docs
+            coderd/apidoc
           sparse-checkout-cone-mode: true
           # Full history, without blobs: the sitemap dates pages from git log.
           fetch-depth: 0

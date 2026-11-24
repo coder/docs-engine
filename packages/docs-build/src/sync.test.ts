@@ -1121,6 +1121,43 @@ for (const [label, value] of [
   });
 }
 
+test("sync passes an operation page's _openapi method through for the sidebar badge", async () => {
+  const src = fixtureSource(
+    {
+      "index.md": "---\ntitle: List users\n_openapi:\n  method: GET\n---\n\nBody\n",
+      "plain.md": "# Plain\n\nBody\n",
+    },
+    { experiments: [] },
+  );
+  await syncDocSource(src, { contentDir, publicDir });
+  assert.match(await read("index.md"), /^_openapi: \{"method":"get"\}$/m);
+  assert.doesNotMatch(await read("plain.md"), /_openapi/);
+});
+
+for (const [label, value] of [
+  ["an unknown method", '{ method: "fetch" }'],
+  ["a method that is not a string", "{ method: 1 }"],
+  ["a key other than method", '{ method: "get", webhook: true }'],
+  ["not a mapping", '"get"'],
+] as const) {
+  test(`sync rejects an _openapi that is ${label}, naming the file`, async () => {
+    const src = fixtureSource(
+      { "index.md": `---\ntitle: Home\n_openapi: ${value}\n---\n\nBody\n` },
+      { experiments: [] },
+    );
+    await assert.rejects(
+      () => syncDocSource(src, { contentDir, publicDir }),
+      (err: unknown) => {
+        assert.ok(err instanceof DocSyncError);
+        assert.equal(err.issues.invalidOpenApi.length, 1);
+        assert.equal(err.issues.invalidOpenApi[0]?.source, "index.md");
+        assert.match(err.message, /index\.md.*_openapi|_openapi.*index\.md/s);
+        return true;
+      },
+    );
+  });
+}
+
 // The manifest is the only source of a page's state: the fixture puts it on
 // the manifest node, and the sync writes it as a JSON array (a valid YAML flow
 // sequence) so the page schema reads back exactly the manifest's list.

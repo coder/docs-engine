@@ -48,6 +48,10 @@ jobs:
         run: pnpm --filter @coder/docs-site csp:check
       - name: No zod in first-load JavaScript (apps/docs)
         run: pnpm --filter @coder/docs-site first-load:check
+      - name: No API playground code (apps/offlinedocs)
+        run: pnpm --filter @coder/offlinedocs playground:check
+      - name: No API playground code (apps/docs)
+        run: pnpm --filter @coder/docs-site playground:check
       - name: URL and anchor parity (apps/docs)
         run: pnpm --filter @coder/docs-site parity:urls
 
@@ -205,6 +209,46 @@ jobs:
           shellcheck --version
           actionlint -color
 
+  # Every API code sample must already be what its language's formatter writes.
+  code-samples-format:
+    name: code samples format
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUFF_VERSION: 0.17.2
+      SHFMT_VERSION: 3.14.1
+      SHFMT_SHA256: 76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: 1.25.x
+          cache: false
+      - name: Install ruff
+        run: pipx install "ruff==${RUFF_VERSION}"
+      - name: Install shfmt
+        run: |
+          set -euo pipefail
+          binary="shfmt_v${SHFMT_VERSION}_linux_amd64"
+          mkdir -p "$RUNNER_TEMP/shfmt-bin"
+          cd "$RUNNER_TEMP/shfmt-bin"
+          curl -fsSL -o "$binary" "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/$binary"
+          echo "$SHFMT_SHA256  $binary" | sha256sum -c -
+          mv "$binary" shfmt
+          chmod +x shfmt
+          echo "$RUNNER_TEMP/shfmt-bin" >> "$GITHUB_PATH"
+      - name: Build the packages
+        run: pnpm turbo run build --filter='./packages/*'
+      - name: Check the samples
+        run: |
+          set -euo pipefail
+          go version
+          ruff --version
+          shfmt --version
+          shellcheck --version
+          pnpm --filter @coder/docs-site samples:format
+
   # The CLI smoke-builds the kit from the packed files alone before packing it.
   dist-dry-run:
     name: public release dry run
@@ -316,6 +360,7 @@ jobs:
         test-matrix-guard,
         actionlint,
         dist-dry-run,
+        code-samples-format,
         code-server-pin,
       ]
     runs-on: ubuntu-latest
