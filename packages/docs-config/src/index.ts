@@ -106,6 +106,9 @@ export {
 } from "./analytics.js";
 
 export { USER_CONTENT_PREFIX } from "./user-content.js";
+export * from "./openapi.js";
+export { openApiDataDir, openApiDataFile } from "./openapi-data.js";
+export { isObject, type JsonObject } from "./json.js";
 export { CODE_SERVER_PRODUCT, CODER_PRODUCT, productForUrl, ROUTED_PRODUCTS } from "./products.js";
 export type { DocsProduct, RoutedDocsProduct } from "./products.js";
 

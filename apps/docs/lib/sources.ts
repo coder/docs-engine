@@ -7,6 +7,7 @@ import {
   versionBaseUrl,
 } from "@coder/docs-next";
 import { loader } from "fumadocs-core/source";
+import { openapiPlugin } from "fumadocs-openapi/server";
 
 // The generated content collections stay below the package imports. This
 // module is the one place the seven route handlers (api/search and the llms
@@ -23,8 +24,9 @@ import { versions } from "./versions";
 
 // One Fumadocs source per version, each loaded with the version's URL prefix
 // so page URLs and relative links carry it (mainline `latest` sits at "/"),
-// and with the plugins that put a page's manifest state pills on its sidebar
-// item and make the code-server folder, where a version has one, a root folder.
+// and with the plugins that put a page's manifest state pills, or an API
+// operation's method badge, on its sidebar item and make the code-server
+// folder, where a version has one, a root folder.
 const collections = [docsV0, docsV1, docsV2, docsV3, docsV4, docsV5];
 
 const byId = new Map<string, DocsSource>(
@@ -36,7 +38,12 @@ const byId = new Map<string, DocsSource>(
       loader({
         baseUrl: versionBaseUrl(version),
         source: collection.toFumadocsSource(),
-        plugins: [navTitlePlugin(), stateBadgesPlugin(), productRootsPlugin(ROUTED_PRODUCTS)],
+        plugins: [
+          navTitlePlugin(),
+          stateBadgesPlugin(),
+          openapiPlugin(),
+          productRootsPlugin(ROUTED_PRODUCTS),
+        ],
       }),
     ];
   }),

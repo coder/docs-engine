@@ -3,6 +3,7 @@ import test from "node:test";
 import type { DocVersion } from "@coder/docs-config";
 import {
   normalizeBasePath,
+  pageHref,
   resolveSlug,
   switchHref,
   versionBaseUrl,
@@ -219,4 +220,10 @@ test("versionSwitcherOptions excludes hidden versions and flags the current one"
   assert.equal(options.find((o) => o.id === "2.20")?.channel, "mainline");
   assert.equal(options.find((o) => o.id === "2.19")?.href, "/v2.19/admin");
   assert.equal(options.find((o) => o.id === "nick/preview")?.href, "/@nick/preview");
+});
+
+test("pageHref joins the base and the page URL with the trailing slash the exports serve", () => {
+  assert.equal(pageHref("", "/install"), "/install/");
+  assert.equal(pageHref("/beta-docs", "/install/"), "/beta-docs/install/");
+  assert.equal(pageHref("https://coder.com/docs", "/"), "https://coder.com/docs/");
 });

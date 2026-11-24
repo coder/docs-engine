@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { withoutOpenApiPlayground } from "@coder/docs-next/next-config";
 import { withSentryConfig } from "@sentry/nextjs/config";
 import { createMDX } from "fumadocs-mdx/next";
 import { keyMdxLoaders, mdxPipelineDigest } from "./scripts/mdx-cache-key.mjs";
@@ -66,7 +67,7 @@ const config = keyMdxLoaders(
 
 // Outermost, so its Turbopack rules for the instrumentation file land in the keyed config.
 // Source maps stay off: uploading needs a token the untrusted-content build must not hold.
-export default withSentryConfig(config, {
+export default withSentryConfig(withoutOpenApiPlayground(config), {
   org: "coder-3d",
   project: "docs-engine",
   silent: !process.env.CI,

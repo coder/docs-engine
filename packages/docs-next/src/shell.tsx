@@ -1,4 +1,5 @@
 import type { DocsProduct } from "@coder/docs-config/client";
+import type * as PageTree from "fumadocs-core/page-tree";
 import { Copyright, type DocsContextSource } from "@coder/docs-ui";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
@@ -14,6 +15,7 @@ import { SidebarLandmarks } from "./sidebar-landmarks.js";
 import { SidebarScrollbar } from "./sidebar-scrollbar.js";
 import { SkipLinkFocus } from "./skip-link-focus.js";
 import { slimPageTree } from "./slim-tree.js";
+import { TocSmoothScroll } from "./toc-smooth-scroll.js";
 import type { DocsSource } from "./types.js";
 import { UserContentAnchors } from "./user-content-anchors.js";
 
@@ -54,8 +56,11 @@ export function DocsShell({
   sidebarFooter,
   context,
   providerOptions,
+  tree,
 }: {
   source: DocsSource;
+  /** The sidebar tree, when it differs from the source's own page tree. */
+  tree?: PageTree.Root;
   children: ReactNode;
   options?: Partial<BaseLayoutProps>;
   /**
@@ -148,7 +153,7 @@ export function DocsShell({
       <div data-top-banner="">{topBanner}</div>
       <SidebarLandmarks />
       <DocsLayout
-        tree={slimPageTree(source.pageTree)}
+        tree={slimPageTree(tree ?? source.pageTree)}
         tabs={false}
         sidebar={{
           banner,
@@ -181,6 +186,7 @@ export function DocsShell({
         {children}
       </DocsLayout>
       <UserContentAnchors />
+      <TocSmoothScroll />
       <SkipLinkFocus />
     </DocsProvider>
   );

@@ -1121,6 +1121,43 @@ for (const [label, value] of [
   });
 }
 
+test("sync passes an operation page's _openapi method through for the sidebar badge", async () => {
+  const src = fixtureSource(
+    {
+      "index.md": "---\ntitle: List users\n_openapi:\n  method: GET\n---\n\nBody\n",
+      "plain.md": "# Plain\n\nBody\n",
+    },
+    { experiments: [] },
+  );
+  await syncDocSource(src, { contentDir, publicDir });
+  assert.match(await read("index.md"), /^_openapi: \{"method":"get"\}$/m);
+  assert.doesNotMatch(await read("plain.md"), /_openapi/);
+});
+
+for (const [label, value] of [
+  ["an unknown method", '{ method: "fetch" }'],
+  ["a method that is not a string", "{ method: 1 }"],
+  ["a key other than method", '{ method: "get", webhook: true }'],
+  ["not a mapping", '"get"'],
+] as const) {
+  test(`sync rejects an _openapi that is ${label}, naming the file`, async () => {
+    const src = fixtureSource(
+      { "index.md": `---\ntitle: Home\n_openapi: ${value}\n---\n\nBody\n` },
+      { experiments: [] },
+    );
+    await assert.rejects(
+      () => syncDocSource(src, { contentDir, publicDir }),
+      (err: unknown) => {
+        assert.ok(err instanceof DocSyncError);
+        assert.equal(err.issues.invalidOpenApi.length, 1);
+        assert.equal(err.issues.invalidOpenApi[0]?.source, "index.md");
+        assert.match(err.message, /index\.md.*_openapi|_openapi.*index\.md/s);
+        return true;
+      },
+    );
+  });
+}
+
 // The manifest is the only source of a page's state: the fixture puts it on
 // the manifest node, and the sync writes it as a JSON array (a valid YAML flow
 // sequence) so the page schema reads back exactly the manifest's list.
@@ -1561,7 +1598,7 @@ function flatSource(): DocSource {
   const files: Record<string, string> = {
     "README.md": page(
       "code-server",
-      "[![See latest](https://img.shields.io/static/v1?label=Docs&message=see%20latest&color=blue)](https://coder.com/docs/code-server/latest)\n\nSee [requirements](https://coder.com/docs/code-server/latest/requirements) for minimum specs, as well as instructions\n",
+      "[![See latest](https://img.shields.io/static/v1?label=Docs&message=see%20latest&color=blue)](https://coder.com/docs/code-server/latest)\n\nRead the [latest docs](https://coder.com/docs/code-server/latest)\n\nSee [requirements](https://coder.com/docs/code-server/latest/requirements) for minimum specs, as well as instructions\n",
     ),
     "requirements.md": page("Requirements"),
     "install.md": page("Install", "Or use [Helm](https://coder.com/docs/code-server/main/helm).\n"),
@@ -1632,8 +1669,7 @@ test("selfUrlPrefixes rewrites the source's own absolute URLs to its routes unde
   });
   const index = await read("index.md");
   assert.ok(index.includes("[requirements](/code-server/requirements)"));
-  assert.ok(index.includes("[![See latest](https://img.shields.io/"));
-  assert.ok(index.includes("](/code-server)\n"));
+  assert.ok(index.includes("[latest docs](/code-server)\n"));
   assert.ok((await read("install.md")).includes("[Helm](/code-server/helm)"));
   assert.ok(
     (await read("collaboration.md")).includes(
@@ -1641,6 +1677,13 @@ test("selfUrlPrefixes rewrites the source's own absolute URLs to its routes unde
     ),
   );
   assert.ok((await read("MAINTAINING.md")).includes("docs](/code-server/CONTRIBUTING#test)"));
+});
+
+test("the sync drops a line of README badges from the page", async () => {
+  await syncDocSource(flatSource(), { contentDir, publicDir, baseUrl: "/code-server" });
+  const index = await read("index.md");
+  assert.equal(index.includes("[![See latest]"), false);
+  assert.ok(index.includes("[latest docs]"));
 });
 
 test("without selfUrlPrefixes a source's absolute URLs are left as written", async () => {

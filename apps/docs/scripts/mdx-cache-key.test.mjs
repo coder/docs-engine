@@ -12,7 +12,7 @@ process.env._FUMADOCS_MDX = "1";
 const fumadocsLoaders = (config) =>
   Object.values(config.turbopack.rules)
     .flatMap((rule) => rule.loaders)
-    .filter((loader) => loader.loader.startsWith("fumadocs-mdx/"));
+    .filter((loader) => typeof loader === "object" && loader.loader.startsWith("fumadocs-mdx/"));
 
 async function fakeRepo() {
   const root = await mkdtemp(path.join(tmpdir(), "mdx-cache-key-"));

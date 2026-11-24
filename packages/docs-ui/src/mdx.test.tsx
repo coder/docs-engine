@@ -419,6 +419,19 @@ test("the MDX map renders tables through the keyboard-scrollable wrapper", () =>
   assert.equal(wrapper.querySelector(":scope > table td")?.textContent, "cell");
 });
 
+test("the MDX map renders headings as plain text followed by a # section link", () => {
+  const components = getMDXComponents();
+  for (const level of ["h2", "h3", "h4"] as const) {
+    const H = components[level] as ElementType;
+    const heading = renderToFragment(<H id="next-steps">Next steps</H>).querySelector(level);
+    assert.ok(heading, level);
+    assert.equal(heading.querySelector("a, button"), null, `${level} holds no control`);
+    const anchor = heading.nextElementSibling;
+    assert.ok(anchor?.hasAttribute("data-heading-anchor"), `${level} is followed by its # link`);
+    assert.equal(anchor?.getAttribute("href"), "#next-steps");
+  }
+});
+
 test("the MDX map renders a Card as a link with its title heading and description", () => {
   const Cards = getMDXComponents().Cards as ElementType;
   const Card = getMDXComponents().Card as ElementType;

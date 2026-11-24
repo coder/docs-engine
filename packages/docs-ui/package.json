@@ -11,7 +11,8 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./test/assert-dom": "./test/assert-dom.mjs"
   },
   "files": [
     "dist"
@@ -19,7 +20,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --import ./test/jsdom-setup.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
+    "test": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --import ./test/jsdom-setup.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\" \"test/**/*.test.mjs\"",
     "lint": "oxlint . && oxfmt --check ."
   },
   "dependencies": {

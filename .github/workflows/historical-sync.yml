@@ -86,7 +86,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --quiet --depth 1 --branch "$TAG" --filter=blob:none --sparse https://github.com/coder/coder.git "$RUNNER_TEMP/coder"
-          git -C "$RUNNER_TEMP/coder" sparse-checkout set docs
+          git -C "$RUNNER_TEMP/coder" sparse-checkout set docs coderd/apidoc
       - name: Sync it with the default historical pipeline
         env:
           TAG: ${{ steps.ref.outputs.tag }}

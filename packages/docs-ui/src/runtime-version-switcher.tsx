@@ -1,5 +1,6 @@
 "use client";
 
+import { isObject } from "@coder/docs-config/client";
 import {
   DEV_ID,
   LINE_ID_PATTERN,
@@ -41,13 +42,9 @@ interface VersionsDocumentTag {
   label?: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 function isLine(value: unknown): value is VersionsDocumentLine {
   return (
-    isRecord(value) &&
+    isObject(value) &&
     typeof value.id === "string" &&
     LINE_ID_PATTERN.test(value.id) &&
     typeof value.label === "string" &&
@@ -57,12 +54,12 @@ function isLine(value: unknown): value is VersionsDocumentLine {
 }
 
 function isDevelopment(value: unknown): value is VersionsDocumentDevelopment {
-  return isRecord(value) && value.id === DEV_ID && typeof value.label === "string";
+  return isObject(value) && value.id === DEV_ID && typeof value.label === "string";
 }
 
 function isTag(value: unknown): value is VersionsDocumentTag {
   return (
-    isRecord(value) &&
+    isObject(value) &&
     typeof value.id === "string" &&
     TAG_ID_PATTERN.test(value.id) &&
     typeof value.line === "string" &&

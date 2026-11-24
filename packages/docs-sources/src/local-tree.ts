@@ -4,6 +4,8 @@ import {
   type VersionsProvider,
   resolveVersionPipeline,
 } from "@coder/docs-config";
+import path from "node:path";
+import { readApiDocument } from "./api-document.js";
 import { type ReadDocTreeOptions, readDocTree } from "./read-tree.js";
 
 export interface LocalTreeProviderOptions extends Omit<ReadDocTreeOptions, "manifestMode"> {
@@ -16,6 +18,8 @@ export interface LocalTreeProviderOptions extends Omit<ReadDocTreeOptions, "mani
    * of whatever `strict` value a caller passes to `syncDocSource`.
    */
   version: DocVersion;
+  /** Path, relative to the directory holding `docsRoot`, of a JSON API document to read onto the source as `apiDocument`. */
+  apiDocument?: string;
 }
 
 /**
@@ -25,13 +29,22 @@ export interface LocalTreeProviderOptions extends Omit<ReadDocTreeOptions, "mani
  * so `loadVersion` ignores which version it is handed.
  */
 export function createLocalTreeProvider(options: LocalTreeProviderOptions): VersionsProvider {
-  const { docsRoot, version, ...readOptions } = options;
+  const { docsRoot, version, apiDocument: apiDocumentPath, ...readOptions } = options;
   return {
     listVersions: async (): Promise<DocVersion[]> => [version],
-    loadVersion: async (): Promise<DocSource> =>
-      readDocTree(docsRoot, {
+    loadVersion: async (): Promise<DocSource> => {
+      const source = await readDocTree(docsRoot, {
         ...readOptions,
         manifestMode: resolveVersionPipeline(version).manifest,
-      }),
+      });
+      if (apiDocumentPath === undefined) return source;
+      const checkout = path.dirname(path.resolve(docsRoot));
+      const apiDocument = await readApiDocument(
+        checkout,
+        apiDocumentPath,
+        readOptions.maxFileBytes,
+      );
+      return apiDocument === undefined ? source : { ...source, apiDocument };
+    },
   };
 }
