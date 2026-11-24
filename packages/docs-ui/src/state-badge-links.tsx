@@ -20,12 +20,7 @@ export function stateBadgeHref(link: DocStateLink, versionBase = ""): string {
 }
 
 function pillAttributes(id: DocStateId) {
-  return {
-    className: "docs-state-pill",
-    "data-state": id,
-    "data-tone": DOC_STATES[id].tone,
-    "data-variant": "title",
-  };
+  return { className: "docs-state-pill", "data-state": id, "data-tone": DOC_STATES[id].tone };
 }
 
 /**

@@ -545,7 +545,6 @@ test(
     assert.ok(sameHref(usersPill, "/admin/licensing"), "it links to the licensing page");
     assert.equal(usersPill.className, "docs-state-pill");
     assert.equal(usersPill.dataset.tone, "purple");
-    assert.equal(usersPill.dataset.variant, "title");
     assert.equal(usersPill.textContent, "Premium");
     assert.equal(usersPill.hasAttribute("target"), false, "the pill stays in this tab");
     const archivedPill = titlePills(archivedUsersDoc)?.querySelector('[data-state="premium"]');

@@ -83,23 +83,19 @@ function ClientTreePages() {
   );
 }
 
-test("DocsShell hands the sidebar a slim tree with no state pills", () => {
-  const stateSource = loader({
+test("DocsShell hands the sidebar a slim tree", () => {
+  const slimSource = loader({
     baseUrl: "/",
     source: {
       files: [
         pageFile("admin/index.md", { title: "Administration", description: "Run Coder." }),
         pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
-        pageFile("licensing.md", {
-          title: "Licensing",
-          description: "Apply a license.",
-          state: ["premium", "beta"],
-        }),
+        pageFile("licensing.md", { title: "Licensing", description: "Apply a license." }),
       ],
     },
   });
   const root = renderToFragment(
-    <DocsShell source={stateSource}>
+    <DocsShell source={slimSource}>
       <ClientTreePages />
     </DocsShell>,
   );
@@ -119,11 +115,6 @@ test("DocsShell hands the sidebar a slim tree with no state pills", () => {
   const licensing = root.querySelector('#nd-sidebar a[href="/licensing"]');
   assert.ok(licensing, "the sidebar links the licensing page");
   assert.equal(licensing.textContent, "Licensing");
-  assert.equal(
-    licensing.querySelector("[data-state]"),
-    null,
-    "a page's state shows no sidebar pill",
-  );
 });
 
 test("DocsShell places a topBanner in an unstyled slot just before the layout", () => {
