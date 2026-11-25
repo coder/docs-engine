@@ -389,15 +389,19 @@ export async function applyOpenApiReference(
     const tag = child.path === undefined ? undefined : tagByFile.get(child.path);
     const group = tag === undefined ? undefined : byTag.get(tag);
     if (tag === undefined || !group) continue;
+    const tagText = plainParagraphs(tagInfo.get(tag));
     sections.push({
       title: tag,
       id: landing.slugger.slug(safeHeadingId(slugify(tag))),
+      route: routeOf(tagFile(tag)),
+      ...(tagText ? { description: tagText } : {}),
       operations: group.ops.map((op) => {
         const description = firstSentence(op.description);
         return {
           route: routeOf(op.file),
           title: op.summary,
           method: op.method,
+          path: op.path,
           ...(op.deprecated ? { deprecated: true as const } : {}),
           ...(description ? { description } : {}),
         };
@@ -511,4 +515,14 @@ function firstSentence(markdown: string | undefined): string | undefined {
   if (sentence.length <= 200) return sentence || undefined;
   const space = sentence.lastIndexOf(" ", 199);
   return `${sentence.slice(0, space > 0 ? space : 199)}…`;
+}
+
+/** Markdown as plain paragraphs separated by blank lines. */
+function plainParagraphs(markdown: string | undefined): string | undefined {
+  const text = markdown
+    ?.split(/\n\s*\n/)
+    .map(inlineMarkdownText)
+    .filter(Boolean)
+    .join("\n\n");
+  return text || undefined;
 }

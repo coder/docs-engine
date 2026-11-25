@@ -57,6 +57,8 @@ export interface OpenApiLandingOperation {
   route: string;
   title: string;
   method: HttpMethod;
+  /** The OpenAPI path, shown as the card's route. */
+  path: string;
   /** Set only on a deprecated operation; the cards sort it last and mark it. */
   deprecated?: true;
   description?: string;
@@ -66,6 +68,10 @@ export interface OpenApiLandingOperation {
 export interface OpenApiLandingSection {
   title: string;
   id: string;
+  /** The tag page's route, which shows the same cards. */
+  route: string;
+  /** The tag's description as plain paragraphs separated by blank lines, shown above its cards on the tag page. */
+  description?: string;
   operations: OpenApiLandingOperation[];
 }
 

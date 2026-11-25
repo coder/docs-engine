@@ -266,19 +266,33 @@ test("the landing sections follow the sidebar's tag order, one card per operatio
     {
       title: "Users",
       id: "users",
+      route: "reference/api/users",
       operations: [
-        { route: "reference/api/users/create-new-user", title: "Create new user", method: "post" },
-        { route: "reference/api/users/get-user-by-name", title: "Get user by name", method: "get" },
+        {
+          route: "reference/api/users/create-new-user",
+          title: "Create new user",
+          method: "post",
+          path: "/api/v2/users",
+        },
+        {
+          route: "reference/api/users/get-user-by-name",
+          title: "Get user by name",
+          method: "get",
+          path: "/api/v2/users/{user}",
+        },
       ],
     },
     {
       title: "Workspaces",
       id: "workspaces",
+      route: "reference/api/workspaces",
+      description: "Create, list, and manage workspaces.",
       operations: [
         {
           route: "reference/api/workspaces/list-workspaces",
           title: "List workspaces",
           method: "get",
+          path: "/api/v2/workspaces",
           description: "Returns the workspaces the caller can read, filtered by the search query.",
         },
       ],
@@ -461,4 +475,33 @@ test("only a deprecated operation page and card carry the deprecated flag", asyn
       if (op.route !== DEPRECATED_ROUTE) assert.ok(!("deprecated" in op), op.route);
     }
   }
+});
+
+test("a tag page's source keeps its Markdown list of operations, and its section names the page", async () => {
+  const { source: out, reference } = await applyOpenApiReference(source, fixture);
+  const lines = pageContent(out.files, "reference/api/workspaces.md").split("\n");
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("- [")),
+    [
+      "- [List workspaces](./workspaces/list-workspaces.md): `GET /api/v2/workspaces`",
+      `- [Create user workspace by organization](./workspaces/create-user-workspace-by-organization.md): \`POST ${DEPRECATED_PATH}\``,
+    ],
+  );
+  const section = reference.landing.sections.find((s) => s.title === "Workspaces");
+  assert.equal(section?.route, "reference/api/workspaces");
+  assert.deepEqual(
+    section?.operations.map((op) => op.path),
+    ["/api/v2/workspaces", DEPRECATED_PATH],
+  );
+});
+
+test("a tag's description reaches its section as plain text, paragraph by paragraph", async () => {
+  const doc = structuredClone(swagger);
+  doc.tags[0].description =
+    "Manage [workspaces](https://example.com) with `q`.\n\nSecond *paragraph*.";
+  const { reference } = await applyOpenApiReference(source, doc);
+  const section = reference.landing.sections.find((s) => s.title === "Workspaces");
+  assert.equal(section?.description, "Manage workspaces with q.\n\nSecond paragraph.");
+  const users = reference.landing.sections.find((s) => s.title === "Users");
+  assert.ok(!("description" in (users ?? {})));
 });

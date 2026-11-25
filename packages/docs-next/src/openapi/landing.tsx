@@ -5,6 +5,48 @@ import { Fragment } from "react";
 import { DeprecatedMarker } from "./deprecated-marker.js";
 import { MethodBadge } from "./method-badge.js";
 
+/** A card for each operation: title link, method badge, route and first sentence of its description. */
+export function OperationCards({
+  operations,
+  hrefFor,
+}: {
+  operations: OpenApiLanding["sections"][number]["operations"];
+  hrefFor: (route: string) => string | undefined;
+}) {
+  return (
+    <Cards className="coder-api-cards">
+      {operations.map((operation) => {
+        const href = hrefFor(operation.route);
+        if (href === undefined) return null;
+        return (
+          <Card
+            key={operation.route}
+            title={
+              <a href={href}>
+                {operation.title} <MethodBadge method={operation.method} />
+                {operation.deprecated ? (
+                  <>
+                    {" "}
+                    <DeprecatedMarker />
+                  </>
+                ) : null}
+              </a>
+            }
+            description={
+              <>
+                <code className="coder-api-route">{operation.path}</code>
+                {operation.description ? (
+                  <span className="coder-api-card-text">{operation.description}</span>
+                ) : null}
+              </>
+            }
+          />
+        );
+      })}
+    </Cards>
+  );
+}
+
 /**
  * A card for every operation, under a heading per tag in sidebar order. The
  * cards are server-rendered plain links (no client `Link`, so no prefetch),
@@ -23,29 +65,7 @@ export function ApiLanding({
       <Heading as="h2" id={section.id} className="mt-12">
         {section.title}
       </Heading>
-      <Cards className="coder-api-cards">
-        {section.operations.map((operation) => {
-          const href = hrefFor(operation.route);
-          if (href === undefined) return null;
-          return (
-            <Card
-              key={operation.route}
-              title={
-                <a href={href}>
-                  {operation.title} <MethodBadge method={operation.method} />
-                  {operation.deprecated ? (
-                    <>
-                      {" "}
-                      <DeprecatedMarker />
-                    </>
-                  ) : null}
-                </a>
-              }
-              description={operation.description}
-            />
-          );
-        })}
-      </Cards>
+      <OperationCards operations={section.operations} hrefFor={hrefFor} />
     </Fragment>
   ));
 }
