@@ -49,7 +49,10 @@ const highlighter = createShikiHighlighter(() => shiki.getOrInit(), {
   ...shikiOptions,
 });
 const DynamicCodeBlock = createDynamicCodeBlock({ highlighter });
-void highlighter.loadLanguage(...SAMPLE_LANGS).catch(() => {});
+void highlighter.loadLanguage(...SAMPLE_LANGS).catch((error: unknown) => {
+  if (process.env.NODE_ENV !== "production")
+    console.warn("sample languages failed to preload", error);
+});
 
 // fumadocs-openapi's default code block leaves its scroll region unnamed, so every block on a page is the same landmark.
 function CodeBlock({ name, ...props }: CodeBlockProps & { name?: string }) {
