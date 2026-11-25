@@ -1,4 +1,4 @@
-import { navTitlePlugin } from "@coder/docs-next";
+import { navTitlePlugin, openapiDeprecatedPlugin } from "@coder/docs-next";
 import { loader } from "fumadocs-core/source";
 import { openapiPlugin } from "fumadocs-openapi/server";
 
@@ -12,5 +12,5 @@ import { docs } from "@/.source/server";
 export const source = loader({
   baseUrl: "/",
   source: docs.toFumadocsSource(),
-  plugins: [navTitlePlugin(), openapiPlugin()],
+  plugins: [navTitlePlugin(), openapiPlugin(), openapiDeprecatedPlugin()],
 });

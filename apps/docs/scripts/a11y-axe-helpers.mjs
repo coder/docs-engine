@@ -26,6 +26,7 @@ export const DEFAULT_PAGES = [
   "/reference/api/users",
   "/reference/api/users/create-new-user",
   "/reference/api/workspaces/list-workspaces",
+  "/reference/api/workspaces/create-user-workspace-by-organization",
   // The code-server fixture, built by the a11y job with DOCS_CODE_SERVER_ROOT set.
   "/code-server",
   "/code-server/install",

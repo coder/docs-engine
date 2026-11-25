@@ -212,6 +212,14 @@ a.docs-state-pill:focus-visible {
   --docs-state-fg: var(--docs-state-teal-fg);
 }
 
+.docs-deprecated-pill {
+  flex-shrink: 0;
+  margin-inline-start: 0.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  line-height: 1rem;
+}
+
 /* The social links (@coder/docs-ui `social-links`) as coder.com's footer draws them: round, inverting on hover. */
 :is(#nd-sidebar, #nd-sidebar-mobile) a:has(> .docs-social-icon) {
   flex-shrink: 0;
