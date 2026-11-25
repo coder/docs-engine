@@ -936,6 +936,14 @@ figure.shiki:not(.not-fumadocs-codeblock *) pre {
   background-color: var(--docs-code-bg);
 }
 
+/* fumadocs-openapi's endpoint route scrolls with no focusable content, so it wraps instead. */
+.coder-api-page .not-prose > .flex-1.font-mono {
+  display: block;
+  overflow-x: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* fumadocs-openapi's method badges (on API pages, the landing cards, the sidebar and the page footer) and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast). */
 :root:not(.dark)
   :is(.coder-api-page, .coder-api-cards, #nd-sidebar, #nd-sidebar-mobile, #nd-page > footer) {
