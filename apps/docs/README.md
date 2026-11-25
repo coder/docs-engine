@@ -69,7 +69,8 @@ The pinned sha is the ref the source links name, and "Edit on GitHub" points at 
 
 Bump the pin in a reviewed pull request: set `ref` to a code-server commit whose docs you have checked, for example the head of its `main`.
 Nothing bumps it automatically, because a pull request opened with the job token would not run CI.
-Once it merges, the hourly reconciler republishes the mainline alone, since no other version carries the code-server docs: `ENGINE_OUTPUT_PATHS` in `scripts/publish/reconcile.mjs` leaves the pin out and `MAINLINE_OUTPUT_PATHS` keeps it.
+Once it merges, the push to `main` runs `republish-lines.yml` with `scope: supported` (see "Republish and backfill"), because the pin file is under `apps/docs/`.
+Only the mainline carries the code-server docs, so the other lines rebuild to the same output.
 The same reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the content id it uses for a release line, and while they differ it keeps a separate issue open, labelled `code-server-pin-behind`, and closes it once they match.
 A pinned commit that can't be fetched counts as behind, and the issue says it couldn't be compared rather than that the docs differ.
 That issue is a report only: the reconciler never bumps the pin or publishes for it, a code-server commit outside `docs/` does not count, and a pin that is behind never keeps the "Docs archive drift" issue open.
@@ -259,7 +260,7 @@ The publisher writes to one public site at a time.
 A run's site is the `site` input of `publish-version.yml`, `republish-lines.yml` or `backfill-versions.yml` when one is given, else the repository variable `DOCS_PUBLISH_SITE`, else `docs`.
 An unknown site from either source fails the run; it never falls back to another site.
 The retired `beta` site (`/beta-docs`) is no longer in the table, so naming it fails the run too.
-The coder/coder triggers send no `site`, so they publish to whatever `DOCS_PUBLISH_SITE` names, and the hourly reconciler follows the same variable.
+The coder/coder triggers send no `site`, so they publish to whatever `DOCS_PUBLISH_SITE` names, and the daily reconciler follows the same variable.
 Each site has its own router, Global Config store, archive and mirror Blob stores and GitHub environments, because the base path is baked into every page and asset.
 The `docs` router is the `coder-docs` project, whose production deployment serves `apps/router`.
 The run name is `Publish <ref> (<site>)`, and the concurrency group is per site and ref, so publishing a ref to one site never cancels a publish of it to another.
@@ -371,7 +372,7 @@ Each site has two environments: one for its write secrets, `docs-publish-docs` f
 `scripts/publish/sites.mjs` names both, as `environment` and `readEnvironment`.
 
 Create both on this repository, restricted to `main` under their deployment branch policy.
-Neither may be reviewer-gated: the hourly reconciler runs in the read environment and dispatches publishes into the write environment unattended, and a required reviewer would stall it indefinitely.
+Neither may be reviewer-gated: the daily reconciler runs in the read environment and dispatches publishes into the write environment, and coder/coder's trigger and the engine republishes run in them too, all unattended, so a required reviewer would stall them indefinitely.
 
 The read environment holds one secret, `DOCS_VERSIONS_GLOBAL_CONFIG`: the site's Global Config connection string, with a read-only token.
 The jobs that only read the manifest bind it: `reconcile-versions.yml`'s `reconcile`, `republish-lines.yml`'s `enumerate` and `historical-sync.yml`'s `floor`.
@@ -412,7 +413,7 @@ One invalid rule fails the whole file, as it does for `apps/router/redirects.jso
 The error names the rule; the fix is a commit to `docs/redirects.json` on that branch.
 The normalized `_redirects.json` must be at most 1 MiB (`MAX_VERSION_REDIRECTS_BYTES`), which the router will not read past; `sync-docs.mjs` and `archive-layout.mjs` check its serialized size, and the upload checks the file again and fails the publish before anything is put.
 The router applies the rules on a miss inside that version (`apps/router/README.md`, "Redirects"); the check that a destination exists belongs to `coder/coder`'s CI and to the router's probe, not to the publisher.
-A change to only `docs/redirects.json` changes the docs tree, so reconcile sees the version as behind and republishes it within the hourly cycle.
+A change to only `docs/redirects.json` changes the docs tree, so coder/coder's trigger republishes the version on that push, and the daily reconciler would see it as behind if that push were missed.
 
 `DOCS_UPLOAD_REUSE` is also opt-in.
 Every upload writes `_objects.json` beside `_publish.json`, recording the SHA-256 and size of each object as the publish job itself read it; the untrusted `build` job never writes it.
@@ -448,27 +449,46 @@ Once the environment above exists:
 
 ### Reconciler
 
-`reconcile-versions.yml` runs hourly, through `apps/docs/scripts/publish/reconcile.mjs`, against the site `DOCS_PUBLISH_SITE` names (`docs` when unset), and every publish it dispatches names that site.
+`reconcile-versions.yml` is the backstop behind the coder/coder trigger (below): it runs twice a day, at 06:17 UTC, after the Americas' working day and before Europe's, and again at 12:17 UTC, before the Americas' day starts, and on demand, through `apps/docs/scripts/publish/reconcile.mjs`, against the site `DOCS_PUBLISH_SITE` names (`docs` when unset), and every publish it dispatches names that site.
 Its first step checks that the site's environment holds `DOCS_VERSIONS_GLOBAL_CONFIG`, and fails the run if it doesn't.
 It only reads the manifest, so it never holds the write token.
 It also creates the `docs-archive-drift` tracking label when it does not exist yet.
 `gh issue create --label` does not create a missing label; it fails the step instead.
 
-Its floor is the oldest line in the manifest's support matrix (2.9 only when the matrix is empty), and it starts at most four publishes per run, `main` and lines before tags and newest first; the rest stays on the tracking issue for later runs, and everything below the floor is `backfill-versions.yml`'s job, in chunks, on demand.
+Its floor is the oldest line in the manifest's support matrix (2.9 only when the matrix is empty), and it starts at most twelve publishes per run for missing or behind refs, `main` and the mainline first, then the other lines, then tags, newest first; the rest stays on the tracking issue for the next run, and everything below the floor is `backfill-versions.yml`'s job, in chunks, on demand.
+Twelve covers a busy day: coder/coder's busiest day of the past year published seven final releases, on six lines, so even a day the trigger missed entirely leaves at most one or two refs for the next run, and a normal day, when the trigger works, leaves none.
+The twelve are separate `publish-version.yml` runs with no shared `max_parallel`, so on a day the trigger missed they can all reach the archive Blob store at once, six times the republish limit (see "Republish and backfill"); a publish that loses an upload to the store's rate limit is still missing the next day, so the next run dispatches it again.
 The first run against an empty archive once dispatched 230 builds at once, which is what the cap is for.
+A missing `vX.Y.Z` tag publishes only once coder/coder has published it as a final GitHub release, the signal the trigger follows; until then the report lists it under `unreleased`, which does not open the tracking issue.
+A final tag is pushed before the release workflow builds and publishes its release, and a tag published before its release is frozen without its release date and link, so the reconciler reads the list of published releases from the GitHub API each run, and fails the run if it cannot or if the list comes back empty, since an empty list would quietly hold every missing tag as unreleased.
+Release candidate tags (`vX.Y.Z-rc.N`) never match the tag pattern, so they are never published at all.
+It never republishes for an engine change: that is `republish-lines.yml`'s job (see "Republish and backfill"), and the report's `engineDrift` list is for information only.
 Builds run on GitHub-hosted `ubuntu-latest` (16 GB); Depot's `depot-ubuntu-22.04-4` stays available as the `runner` input once the repository is enabled on Depot, whose runners have so far been assigned to this repository's jobs without ever connecting.
 It dispatches a publish for a missing `release/X.Y` branch or `vX.Y.Z` tag at or above that floor, and for a line or `main` whose docs tree (excluding `docs/.style/`) actually differs from the manifest's recorded commit — not merely because the branch's tip commit moved, since `main` and release branches advance on plenty of non-docs commits.
-It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), an orphan manifest entry whose ref no longer exists, and engine drift (a version built with an older docs-engine commit than the current one; informational only, and tags are never counted as drifted on engine grounds).
-It also reports, on its own issue and never acting on it, a code-server pin whose docs tree is behind code-server's `main`, and a docs-engine change to only the pin republishes the mainline alone (see "The code-server pin").
+It only ever reports, and never dispatches, a moved tag (a tag whose GitHub commit differs from the manifest — the supply-chain signal the design's threat model names), and an orphan manifest entry whose ref no longer exists; tags are never counted as drifted on engine grounds.
+It also reports, on its own issue and never acting on it, a code-server pin whose docs tree is behind code-server's `main` (see "The code-server pin").
 Non-root versions serve `images/` from the base path rather than their own asset prefix, so an image present only in an older version 404s there; per-version assets are an open decision in `ARCHITECTURE.md`.
 It does not check whether an already-published prefix's files still match its upload index, so a damaged or partially deleted prefix goes unnoticed until a human catches it; that prefix-integrity pass is a follow-up, not something this reconciler does.
-It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref> (<site>)` run for the same site, so an hourly tick never races or cancels a wide matrix job.
+It defers its whole dispatch cycle while any `republish-lines.yml` or `backfill-versions.yml` run is queued or in progress, and skips any individual ref that already has a queued or running `Publish <ref> (<site>)` run for the same site, so a run never queues a duplicate build behind one already on its way.
+It catches what the trigger misses: a push or release while the trigger was down or misconfigured, a new line or tag, and a ref that existed before the trigger.
 Findings live in one open GitHub issue labelled `docs-archive-drift`, whichever site is active, opened when drift appears and closed when the archive matches GitHub again; its body names the site.
 
 ### Republish and backfill
 
-`republish-lines.yml` rebuilds every line and `main` from the store: the path for a docs-engine change (theme, components, engine packages) that must reach every line without waiting for each one's next docs commit.
-With `tags: true` it also rewrites every frozen tag's archive prefix in place — an emergency-only path for a defect in shared client code that must reach frozen tags — forcing a rebuild of byte-identical docs content under the new engine and leaving the tag's stale hashed assets behind (harmless, since nothing still links to them).
+`republish-lines.yml` rebuilds lines and `main` from the store under the current engine, so a docs-engine change (theme, components, engine packages) reaches them without waiting for each one's next docs commit.
+Its `scope` picks which, from the manifest's support matrix, judged the same way `/versions.json` shows each line's support:
+
+- `supported` is `main`, the development line (a line with no tags yet) and every line in the support matrix.
+  A push to this repository's `main` that changes what the publish build reads (`packages/`, `apps/docs/`, the root workspace files, or `publish-version.yml`, but not READMEs, tests or fixtures) runs it, so an engine change reaches the supported versions as soon as it merges.
+- `unsupported` is every other line.
+  A weekly schedule, Sundays at 09:17 UTC after that day's reconciler run, runs it, so older lines catch up within a week.
+- `all` is both, and is the default for a run started by hand.
+
+The router and the offline export are not part of the publish build, so changes only to `apps/router/` or `apps/offlinedocs/` do not trigger it.
+Runs queue per site and scope: one runs, and a newer one waits behind it, replacing any run already waiting, so a burst of engine merges ends in one more run, of the newest commit, rather than a pile of them.
+A run started by a push or the schedule names the site `DOCS_PUBLISH_SITE` gives, like any run without a `site` input.
+Tags are never republished automatically.
+With `tags: true` it also rewrites the archive prefix of every frozen tag on the scope's lines in place — an emergency-only path for a defect in shared client code that must reach frozen tags — forcing a rebuild of byte-identical docs content under the new engine and leaving the tag's stale hashed assets behind (harmless, since nothing still links to them).
 
 `backfill-versions.yml` does the first population of the archive: `main`, then every release line from a `floor` input (default `2.9`), then every release tag from that floor, newest first.
 Tags are chunked into two matrix dispatches by minor-version parity (the `tag_chunk` input, `0` or `1`) rather than by list position, since GitHub caps one matrix at 256 jobs and there are more tags than that; chunking by parity means a tag cut between the two dispatches never shifts which chunk any tag belongs to.
@@ -495,19 +515,51 @@ The one window left is between that re-read and the store acting on the delete.
 
 ### coder/coder trigger
 
-`docs/superpowers/upstream/coder-coder-docs-publish-branches.yml` and `docs/superpowers/upstream/coder-coder-docs-publish-tags.yml` are the templates for the two workflows that land in coder/coder as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
-Between them they dispatch this repository's `publish-version.yml` on every qualifying push: the branch workflow on `main` and `release/**` when `docs/` changed outside `docs/.style/`, and the tag workflow on every `vX.Y.Z` tag.
+Publishing is event-driven.
+Two workflows in coder/coder start this repository's `publish-version.yml`.
+`.github/workflows/docs-publish.yaml` runs on a push to `main` or `release/X.Y` that changed `docs/` outside `docs/.style/`.
+`.github/workflows/docs-publish-releases.yaml` runs when a GitHub release is published (`release: released`), for its `vX.Y.Z` tag.
+Each sends only the ref's name, never a commit, and exits without dispatching for any other ref.
+They send no `site`, so the publish goes to the site `DOCS_PUBLISH_SITE` names.
 
-The split is load-bearing, not cosmetic.
-GitHub combines filters of different kinds within one `push:` block with AND, so a single workflow carrying `branches`, `paths`, and `tags` together applies the path filter to tag pushes as well, and a release tag almost always points at a commit that touched nothing under `docs/`.
-Merged into one file, every tag push would be silently dropped: no run, no failure, and the tag would only ever appear up to an hour later through the reconciler's slow path.
+Versions follow published releases, not tags.
+`released` fires when a release is published as final or promoted from a prerelease, never for a draft or a prerelease, so a release candidate (`vX.Y.Z-rc.N`) never publishes.
+A final release's tag is pushed before its release workflow publishes the release, so a tag-triggered publish could freeze the version before its release date and link exist.
 
-To stand them up:
+A burst of merges does not pile up builds.
+`publish-version.yml` queues runs per site and ref instead of cancelling them: one runs to the end, the newest dispatch waits behind it, and each newer dispatch replaces the one waiting.
+The waiting run resolves the branch to a commit when its build job starts (`build`'s "Resolve the ref to a commit" step), so it builds the head at that moment, which includes every merge it replaced.
+A tag that is already published stops at the `check` job and the run ends green without building.
 
-1. In coder/docs-engine, create a fine-grained personal access token scoped to this repository only, with the Actions **write** permission and nothing else — enough to start `publish-version.yml`, nothing more.
-2. Add it as the `DOCS_ENGINE_PUBLISH_TOKEN` secret in coder/coder.
-3. Open a pull request in coder/coder that adds both templates above, unchanged, as `.github/workflows/docs-publish.yml` and `.github/workflows/docs-publish-tags.yml`.
-4. On the first release tag pushed after that pull request merges, confirm in coder/coder's Actions tab that the `docs-publish-tags` workflow actually ran for it, and that the publish it dispatched appears in this repository — the tag path is the half no branch push exercises.
+A `republish-lines.yml` matrix job shares that group with the ref's standalone runs.
+While a coder/coder publish of `release/X.Y` runs, the matrix job for `release/X.Y` waits behind it, and a second coder/coder dispatch for the same ref replaces the waiting job, so the republish run ends red with that leg cancelled.
+That is expected and needs no re-run: the newer dispatch builds the ref under the newer engine commit.
+
+`reconcile-versions.yml` stays as the backstop (see "Reconciler"), so a missed event costs at most eighteen hours, the gap from the 12:17 run to the next morning's.
+A run that finds a `republish-lines.yml` or `backfill-versions.yml` run in flight defers its whole dispatch, because that run's publish jobs are invisible to the reconciler's per-ref dedupe; the second daily run retries what the first deferred, so an engine merge near 06:17 costs six hours, not a day.
+
+#### The publish App
+
+The two workflows authenticate with a GitHub App of their own, `coder-docs-publish` (the name is settled when the App is created), whose only permission is Actions: Read and write on this repository.
+Its secrets, `DOCS_PUBLISH_APP_ID` and `DOCS_PUBLISH_APP_PRIVATE_KEY`, live in a coder/coder environment, `docs-publish`, whose deployment rule admits only `main`, `release/*` and `v*` tags, never a repository secret.
+Actions write on this repository is more than starting `publish-version.yml`: a token can start any workflow here with any of its inputs, and cancel or re-run runs, so the key must be readable only by coder/coder's own release refs.
+A repository secret is readable by a workflow pushed to any branch of coder/coder, with no pull request and no review, which is how the reader App's key was read in November 2026; the environment's ref rule is what keeps a pushed branch from minting a publish token.
+The reader App, `coder-docs-engine-reader`, stays Contents: Read-only for docs previews and gains no permission, so a leak of one App's key never carries the other's.
+Each workflow downscopes its token to this repository and `actions: write`, and each token lasts an hour.
+
+Setting it up needs an organization owner and a coder/coder admin:
+
+1. An organization owner creates the App under the coder organization's Developer settings, then GitHub Apps, with Repository permissions Actions: Read and write and nothing else, no webhook, and installation limited to this organization.
+2. The owner installs it with Only select repositories, `coder/docs-engine` alone, and generates a private key.
+3. A coder/coder admin creates the `docs-publish` environment under coder/coder's Settings, then Environments, sets its deployment branches and tags to Selected, adds the rules `main`, `release/*` and the tag rule `v*`, and stores the App's ID as `DOCS_PUBLISH_APP_ID` and its key as `DOCS_PUBLISH_APP_PRIVATE_KEY` there, and nowhere at repository level.
+   No required reviewer: the trigger runs unattended on every merge.
+4. Merge the docs-engine change that queues publishes and the coder/coder pull request that adds the two workflows on the same day.
+   Until the coder/coder workflows land, a new ref waits for the reconciler, or for a publish started by hand from this repository's Actions tab.
+5. After the coder/coder pull request merges, confirm the next `docs/` merge to `main` shows a `docs-publish` run in coder/coder's Actions tab, with a deployment to the `docs-publish` environment, and a `Publish main (<site>)` run here.
+   On the first final release after that, confirm `docs-publish-releases` ran too, since no branch push exercises the release path.
+
+A workflow missing either secret fails at its first step with a message naming both, rather than skipping silently; on a ref the environment does not admit, the job never starts.
+Rotate the key by generating a new one on the App, replacing `DOCS_PUBLISH_APP_PRIVATE_KEY` in the `docs-publish` environment, and deleting the old key on the App.
 
 ### Serving under a base path
 

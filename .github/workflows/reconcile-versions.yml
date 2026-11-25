@@ -1,23 +1,24 @@
-# Hourly: compare coder/coder's refs with the manifest. Behind lines and
+# Daily backstop: coder/coder's docs-publish workflows dispatch a publish on
+# every qualifying push, and this run catches whatever those missed.
+# Compare coder/coder's refs with the manifest. Behind lines and
 # missing refs are dispatched for publishing; a moved tag or an orphan is
 # reported in one tracking issue and never rebuilt here. A line or `main` is
 # "behind" only when its docs/ content actually differs, not merely because
 # the commit sha moved: coder/coder's `main` and
 # its release branches advance on plenty of non-docs commits, so a raw sha
-# comparison would dispatch a rebuild of identical documentation every hour.
+# comparison would dispatch a rebuild of identical documentation every day.
 #
-# A line or `main` built by an older engine commit is republished too when
-# the engine diff since then touches built output (see ENGINE_OUTPUT_PATHS in
-# reconcile.mjs), so an engine merge rolls out over the following hours:
-# `main` and the mainline line first, then the other lines, newest first,
-# inside the same per-run cap. Tags are never republished for the engine;
-# republish-lines.yml with `tags: true` is the manual path for that.
+# A missing tag publishes only once coder/coder has published it as a final
+# GitHub release, the same signal its docs-publish-releases workflow follows.
+#
+# Engine changes are not this run's job: republish-lines.yml rebuilds the
+# supported lines on every engine push to main and the unsupported ones
+# weekly. `engineDrift` in the report is for information only.
 #
 # It also compares the docs tree of the code-server commit that
 # apps/docs/code-server-docs.json pins with code-server's `main`, and reports a
 # pin that is behind on its own `code-server-pin-behind` issue, after the
-# dispatch, never bumping it or publishing for it. A change to only the pin republishes only the mainline, the one version
-# that carries the code-server docs.
+# dispatch, never bumping it or publishing for it.
 #
 # It reconciles the active site only: DOCS_PUBLISH_SITE, else `docs`, from
 # apps/docs/scripts/publish/sites.mjs. The `site` job resolves it, the
@@ -27,7 +28,7 @@
 #
 # The first step checks the publishing configuration before anything runs:
 # the manifest read needs the read environment's DOCS_VERSIONS_GLOBAL_CONFIG,
-# and every hourly run of the four days before this check existed
+# and every scheduled run of the four days before this check existed
 # died inside an inline JSON.parse of the CLI's empty output, with the failure
 # note then failing too because the `docs-archive-drift` label did not exist.
 # A missing credential now fails the run at its first step with the name of
@@ -40,7 +41,10 @@ name: reconcile-versions
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    # 06:17 UTC: after the Americas' working day and before Europe's, off the hour.
+    - cron: "17 6 * * *"
+    # 12:17 UTC: a second pass before the Americas' day, for a run that deferred to a republish.
+    - cron: "17 12 * * *"
   workflow_dispatch:
     inputs:
       dispatch:
@@ -48,14 +52,14 @@ on:
         type: boolean
         default: true
       max_dispatch:
-        description: Publishes to start this run (main and the mainline first, then lines, tags, and engine-only republishes, newest first); 0 for no cap
+        description: Publishes of missing or behind refs to start this run (main and the mainline first, then lines, then tags, newest first); 0 for no cap
         type: number
-        default: 4
+        default: 12
 
 permissions:
   contents: read
 
-# Two overlapping hourly runs could both pass the in-flight check before
+# Two overlapping runs could both pass the in-flight check before
 # either dispatches, so runs queue behind each other instead.
 concurrency:
   group: reconcile-versions
@@ -96,8 +100,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          # The engine diff since each version's recorded engine commit needs history.
-          fetch-depth: 0
       - name: Validate the publishing configuration
         id: config
         env:
@@ -123,7 +125,7 @@ jobs:
               gh label create "$1" -R "$GITHUB_REPOSITORY" --color "$2" --description "$3"
             fi
           }
-          ensure_label docs-archive-drift D93F0B "Docs archive drift tracked by the hourly reconciler"
+          ensure_label docs-archive-drift D93F0B "Docs archive drift tracked by the daily reconciler"
           ensure_label code-server-pin-behind FBCA04 "The code-server docs pin is behind code-server's main"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -141,6 +143,16 @@ jobs:
         run: |
           set -euo pipefail
           git ls-remote --heads --tags https://github.com/coder/coder.git > "$RUNNER_TEMP/refs.txt"
+
+      - name: List coder/coder's published releases
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/coder/coder/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/released.txt"
+          [[ -s "$RUNNER_TEMP/released.txt" ]] || { echo "::error::coder/coder's release list came back empty"; exit 1; }
+          wc -l < "$RUNNER_TEMP/released.txt"
 
       - name: Compute content ids for lines and main whose commit moved
         id: contentids
@@ -192,19 +204,19 @@ jobs:
           # but a workflow_dispatch from a branch would otherwise report every
           # version as drifted.
           ENGINE: ${{ github.workflow_sha }}
-          # The schedule has no inputs; four an hour is the steady-state cap.
-          # A manual run carries its own input, default 4, and `0` must reach
+          # The schedule has no inputs; twelve covers a busy release day.
+          # A manual run carries its own input, default 12, and `0` must reach
           # the script as the documented "no cap": GitHub's `||` treats 0 as
           # false, so the fallback is keyed on the event, not on the value.
           # The floor is not passed: the script takes it from the manifest's
           # support matrix (the oldest supported line), falling back to 2.9
           # only when the matrix is empty. Everything below the floor is
           # backfill-versions.yml's job, in chunks, on demand.
-          MAX_DISPATCH: ${{ github.event_name == 'schedule' && '4' || inputs.max_dispatch }}
+          MAX_DISPATCH: ${{ github.event_name == 'schedule' && '12' || inputs.max_dispatch }}
           SITE: ${{ needs.site.outputs.site }}
         run: |
           set -euo pipefail
-          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --max-dispatch "$MAX_DISPATCH" --site "$SITE" | tee "$RUNNER_TEMP/report.json"
+          pnpm run --silent publish:reconcile -- --ls-remote "$RUNNER_TEMP/refs.txt" --engine "$ENGINE" --content-ids "$RUNNER_TEMP/content-ids.json" --released "$RUNNER_TEMP/released.txt" --max-dispatch "$MAX_DISPATCH" --site "$SITE" | tee "$RUNNER_TEMP/report.json"
 
       - name: Dispatch publishes for drift
         id: dispatch
@@ -216,7 +228,7 @@ jobs:
         if: ${{ !cancelled() && steps.drift.outcome == 'success' && (github.event_name == 'schedule' || inputs.dispatch) }}
         env:
           GH_TOKEN: ${{ github.token }}
-          # The capped, ordered slice of `publish` and `republish`; the rest is reported on
+          # The capped, ordered slice of `publish`; the rest is reported on
           # the tracking issue and picked up by later runs.
           PUBLISH: ${{ steps.drift.outputs.dispatch }}
           SITE: ${{ needs.site.outputs.site }}
@@ -233,9 +245,8 @@ jobs:
           # job is a workflow_call invocation, so it never appears under
           # `gh run list --workflow publish-version.yml` below — it is
           # invisible to the per-ref dedupe entirely. Defer the whole
-          # dispatch cycle rather than risk a duplicate build racing the
-          # same manifest write, or a cancel-in-progress kill of a job this
-          # step cannot even see.
+          # dispatch cycle rather than queue a duplicate build that would
+          # replace that job if it is still pending.
           busy_run=""
           for wf in republish-lines.yml backfill-versions.yml; do
             for st in "${statuses[@]}"; do
@@ -254,10 +265,8 @@ jobs:
           fi
 
           # Never dispatch a ref that already has a queued or in-progress
-          # standalone publish-version run: cancel-in-progress on that
-          # workflow's concurrency group would kill a nearly-finished run
-          # and the manifest write it was about to make, only for the next
-          # hourly tick to see the same "behind" state and repeat forever.
+          # standalone publish-version run: that run already builds the
+          # ref's head when it starts, so another would only rebuild it.
           # publish-version.yml's run-name is `Publish <ref> (<site>)`, built
           # from the same expression as its concurrency group, for every
           # workflow_dispatch invocation (the reconciler's own dispatches and
@@ -382,6 +391,7 @@ jobs:
           CONFIG: ${{ steps.config.outcome }}
           INSTALL: ${{ steps.install.outcome }}
           REFS: ${{ steps.refs.outcome }}
+          RELEASES: ${{ steps.releases.outcome }}
           CONTENTIDS: ${{ steps.contentids.outcome }}
           DRIFT: ${{ steps.drift.outcome }}
           DISPATCH: ${{ steps.dispatch.outcome }}
@@ -411,6 +421,7 @@ jobs:
           [[ "$CONFIG" == "failure" ]] && drift_step="Validate the publishing configuration"
           [[ "$INSTALL" == "failure" ]] && drift_step="Install and build the packages"
           [[ "$REFS" == "failure" ]] && drift_step="Fetch coder/coder's refs"
+          [[ "$RELEASES" == "failure" ]] && drift_step="List coder/coder's published releases"
           [[ "$CONTENTIDS" == "failure" ]] && drift_step="Compute content ids for lines and main whose commit moved"
           [[ "$DRIFT" == "failure" ]] && drift_step="Compare GitHub with the manifest"
           [[ "$DISPATCH" == "failure" ]] && drift_step="Dispatch publishes for drift"
@@ -423,5 +434,5 @@ jobs:
             note_on code-server-pin-behind "code-server docs pin is behind" FBCA04 "The code-server docs pin is behind code-server's main" "$code_server_step"
           fi
           if [[ -n "$drift_step" || -z "$code_server_step" ]]; then
-            note_on docs-archive-drift "Docs archive drift" D93F0B "Docs archive drift tracked by the hourly reconciler" "${drift_step:-unknown}"
+            note_on docs-archive-drift "Docs archive drift" D93F0B "Docs archive drift tracked by the daily reconciler" "${drift_step:-unknown}"
           fi

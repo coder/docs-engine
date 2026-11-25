@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 // Compare GitHub's refs with the manifest and say what to do about each gap.
-import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 import { parseManifestItems, readManifestItemsWithConnection } from "@coder/docs-manifest";
-import { CODE_SERVER_PIN_FILE } from "./code-server-pin.mjs";
 import { need } from "./env.mjs";
 
 export function parseLsRemote(text) {
@@ -61,7 +59,7 @@ const byVersionDesc = (x, y) => {
 
 /**
  * The oldest line in the manifest's support matrix, as the reconciler's
- * floor: the hourly job keeps *supported* versions in step with GitHub, and
+ * floor: the daily job keeps *supported* versions in step with GitHub, and
  * every tag below the matrix is history that `backfill-versions.yml` publishes
  * in chunks on demand. Undefined when the matrix is empty, so the caller can
  * fall back to an explicit floor.
@@ -75,29 +73,28 @@ export function floorFromSupport(support) {
 const isLine = (ref) => /^release\/\d+\.\d+$/.test(ref);
 const isTag = (ref) => /^v\d+\.\d+\.\d+$/.test(ref);
 
+/** The default per-run cap on individual publishes; see reconcile-versions.yml. */
+export const DEFAULT_MAX_DISPATCH = 12;
+
 /**
- * Which of the refs to publish this cycle, and in what order. `main` and the
- * mainline line (the site root) go first, then the other release lines and
- * tags with content drift, then lines republished only for an engine change;
- * within each group newest first. The cap bounds one cycle's fan-out:
- * the first run against an empty archive once dispatched 230 builds at once
- * and lost every Depot runner to it. What is left over waits for the next
- * hourly run, which sees it as still missing.
+ * Which missing or behind refs to publish this cycle, and in what order:
+ * `main` and the mainline line (the site root) first, then the other release
+ * lines, then tags, newest first within each. The cap bounds one cycle's
+ * fan-out: the first run against an empty archive once dispatched 230 builds
+ * at once and lost every Depot runner to it. What is left over waits for the
+ * next run, which sees it as still missing.
  */
-export function dispatchPlan(publish, max, { engine = [], mainline } = {}) {
+export function dispatchPlan(publish, max, { mainline } = {}) {
   const root = mainline ? `release/${mainline}` : undefined;
-  const all = [...publish, ...engine];
-  const first = ["main", root].filter((ref) => ref && all.includes(ref));
-  const newestLines = (refs) =>
-    refs
-      .filter((ref) => isLine(ref) && !first.includes(ref))
-      .toSorted((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
-  const lines = newestLines(publish);
+  const first = ["main", root].filter((ref) => ref && publish.includes(ref));
+  const lines = publish
+    .filter((ref) => isLine(ref) && !first.includes(ref))
+    .toSorted((x, y) => byVersionDesc(x.slice("release/".length), y.slice("release/".length)));
   const tags = publish.filter(isTag).toSorted((x, y) => byVersionDesc(x.slice(1), y.slice(1)));
   // Anything else `classifyDrift` might one day emit goes last, in its own
   // order, rather than falling out of both lists unnoticed.
   const rest = publish.filter((ref) => ref !== "main" && !isLine(ref) && !isTag(ref));
-  const ordered = [...first, ...lines, ...tags, ...newestLines(engine), ...rest];
+  const ordered = [...first, ...lines, ...tags, ...rest];
   const limit = Number.isFinite(max) && max > 0 ? max : ordered.length;
   return { dispatch: ordered.slice(0, limit), deferred: ordered.slice(limit) };
 }
@@ -123,9 +120,15 @@ export function isBehind(manifestSha, headSha, contentIds) {
   return true;
 }
 
-export function classifyDrift({ refs, manifest: items, floor, engine, contentIds }) {
+/**
+ * `released`, when given, is the set of tags with a published, non-prerelease
+ * GitHub release: a missing tag outside it waits in `unreleased` instead of
+ * publishing, since its tag is pushed before the release workflow publishes it.
+ */
+export function classifyDrift({ refs, manifest: items, floor, engine, contentIds, released }) {
   const manifest = parseManifestItems(items);
   const publish = new Set();
+  const unreleased = [];
   const movedTags = [];
   const orphans = [];
   const engineDrift = [];
@@ -141,7 +144,8 @@ export function classifyDrift({ refs, manifest: items, floor, engine, contentIds
     const id = name.slice(1);
     if (!atOrAbove(id, floor)) continue;
     const item = manifest.tags.get(id);
-    if (!item) publish.add(name);
+    if (!item && released && !released.has(name)) unreleased.push(name);
+    else if (!item) publish.add(name);
     else if (item.sha !== sha) movedTags.push({ ref: name, manifestSha: item.sha, githubSha: sha });
   }
   for (const line of manifest.lines.values())
@@ -156,18 +160,12 @@ export function classifyDrift({ refs, manifest: items, floor, engine, contentIds
     if (manifest.dev?.engine && manifest.dev.engine !== engine)
       engineDrift.push({ id: "main", engine: manifest.dev.engine });
   }
-  return { floor, publish: [...publish], movedTags, orphans, engineDrift };
+  return { floor, publish: [...publish], unreleased, movedTags, orphans, engineDrift };
 }
 
 /** True when nothing in the report needs a publish or a human. The code-server pin has its own issue. */
 export function isClean(report) {
-  return (
-    report.publish.length +
-      report.engineRepublish.length +
-      report.movedTags.length +
-      report.orphans.length ===
-    0
-  );
+  return report.publish.length + report.movedTags.length + report.orphans.length === 0;
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -180,90 +178,13 @@ export function driftSummary(report, site) {
       `${count(report.publish.length, "ref", "refs")} missing from the manifest or behind coder/coder`,
     );
   }
-  if (report.engineRepublish.length) {
-    parts.push(
-      `${count(report.engineRepublish.length, "version", "versions")} built with an older docs-engine`,
-    );
-  }
   if (report.movedTags.length) {
     parts.push(count(report.movedTags.length, "moved tag", "moved tags"));
   }
   if (report.orphans.length) {
     parts.push(count(report.orphans.length, "orphan manifest entry", "orphan manifest entries"));
   }
-  return `The hourly reconciler found drift in the docs manifest of the \`${site}\` site: ${parts.join(", ")}.`;
-}
-
-/**
- * Paths whose change alters what a publish builds. Docs, workflows, READMEs,
- * tests, and fixtures do not, so an engine merge touching only those leaves
- * every published archive current. The code-server pin only changes the
- * mainline, so it is in MAINLINE_OUTPUT_PATHS alone.
- */
-export const ENGINE_OUTPUT_PATHS = [
-  ":(top)packages",
-  ":(top)apps/docs",
-  ":(top)package.json",
-  ":(top)pnpm-lock.yaml",
-  ":(top)pnpm-workspace.yaml",
-  ":(top)turbo.json",
-  ":(top)tsconfig.base.json",
-  ":(top,exclude,glob)**/README.md",
-  ":(top,exclude,glob)**/*.test.*",
-  ":(top,exclude,glob)**/*.e2e.*",
-  ":(top,exclude,glob)**/test/**",
-  ":(top,exclude,glob)apps/docs/fixtures/**",
-  `:(top,exclude)${CODE_SERVER_PIN_FILE}`,
-];
-
-/** The paths whose change alters what the mainline's publish builds. */
-export const MAINLINE_OUTPUT_PATHS = ENGINE_OUTPUT_PATHS.filter(
-  (path) => path !== `:(top,exclude)${CODE_SERVER_PIN_FILE}`,
-);
-
-/** True or false from `git diff`; undefined when either commit is not in `cwd`'s repository. */
-export function engineTouchesOutput(from, to, cwd, paths = ENGINE_OUTPUT_PATHS) {
-  try {
-    execFileSync("git", ["diff", "--quiet", from, to, "--", ...paths], {
-      cwd,
-      stdio: "ignore",
-    });
-    return false;
-  } catch (error) {
-    return error.status === 1 ? true : undefined;
-  }
-}
-
-/**
- * Lines at or above the floor, and `main`, built by an engine commit whose
- * diff to `engine` changes built output. Tags are immutable snapshots and are
- * never republished here (republish-lines.yml has the manual path), and refs
- * already in `publish` for content drift are not listed twice. An engine sha
- * the check cannot resolve counts as changed. `engineTouchesOutput` gets the
- * paths to diff, MAINLINE_OUTPUT_PATHS for the mainline.
- */
-export function engineRepublishes({
-  refs,
-  manifest: items,
-  floor,
-  engine,
-  publish = [],
-  engineTouchesOutput: touches,
-}) {
-  if (!engine) return [];
-  const manifest = parseManifestItems(items);
-  const drifted = (recorded, paths) =>
-    recorded !== undefined && recorded !== engine && touches?.(recorded, paths) !== false;
-  const out = [];
-  for (const line of manifest.lines.values()) {
-    const ref = `release/${line.id}`;
-    const paths = line.id === manifest.mainline ? MAINLINE_OUTPUT_PATHS : ENGINE_OUTPUT_PATHS;
-    if (ref in refs.heads && atOrAbove(line.id, floor) && drifted(line.engine, paths))
-      out.push(ref);
-  }
-  if (manifest.dev && "main" in refs.heads && drifted(manifest.dev.engine, ENGINE_OUTPUT_PATHS))
-    out.push("main");
-  return out.filter((ref) => !publish.includes(ref));
+  return `The daily reconciler found drift in the docs manifest of the \`${site}\` site: ${parts.join(", ")}.`;
 }
 
 function flag(args, name) {
@@ -282,32 +203,24 @@ if (process.argv[1]?.endsWith("reconcile.mjs")) {
   const manifest = parseManifestItems(items);
   const floor = flag(args, "--floor") ?? floorFromSupport(manifest.support) ?? DEFAULT_FLOOR;
   const engine = flag(args, "--engine");
-  const report = classifyDrift({ refs, manifest: items, floor, engine, contentIds });
-  const touched = new Map();
-  const engineRepublish = engineRepublishes({
-    refs,
-    manifest: items,
-    floor,
-    engine,
-    publish: report.publish,
-    engineTouchesOutput: (sha, paths) => {
-      const key = `${sha} ${paths === MAINLINE_OUTPUT_PATHS ? "mainline" : "line"}`;
-      if (!touched.has(key)) touched.set(key, engineTouchesOutput(sha, engine, undefined, paths));
-      return touched.get(key);
-    },
-  });
-  const plan = dispatchPlan(report.publish, Number(flag(args, "--max-dispatch") ?? 4), {
-    engine: engineRepublish,
-    mainline: manifest.mainline,
-  });
-  const full = { ...report, engineRepublish, ...plan };
+  const releasedPath = flag(args, "--released");
+  const released = releasedPath
+    ? new Set((await readFile(releasedPath, "utf8")).split("\n").filter(Boolean))
+    : undefined;
+  const report = classifyDrift({ refs, manifest: items, floor, engine, contentIds, released });
+  const plan = dispatchPlan(
+    report.publish,
+    Number(flag(args, "--max-dispatch") ?? DEFAULT_MAX_DISPATCH),
+    { mainline: manifest.mainline },
+  );
+  const full = { ...report, ...plan };
   process.stdout.write(`${JSON.stringify(full, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) {
     const clean = isClean(full);
     const summary = clean ? "" : driftSummary(full, flag(args, "--site") ?? "docs");
     await appendFile(
       process.env.GITHUB_OUTPUT,
-      `publish=${JSON.stringify(report.publish)}\nrepublish=${JSON.stringify(engineRepublish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\nsummary=${summary}\n`,
+      `publish=${JSON.stringify(report.publish)}\ndispatch=${JSON.stringify(plan.dispatch)}\nclean=${clean}\nsummary=${summary}\n`,
     );
   }
 }
