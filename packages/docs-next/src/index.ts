@@ -91,6 +91,7 @@ export {
 } from "./sitemap.js";
 export { DocsShell } from "./shell.js";
 export { navTitlePlugin } from "./nav-title-plugin.js";
+export { openapiDeprecatedPlugin } from "./openapi-deprecated-plugin.js";
 export { productRoots, productRootsPlugin, rootProductOf } from "./product-roots.js";
 export type { DocsShellProviderOptions } from "./shell.js";
 export { DEFAULT_TOC_DEPTH, pageToc } from "./toc.js";

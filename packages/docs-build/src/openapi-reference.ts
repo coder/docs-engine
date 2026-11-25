@@ -63,8 +63,8 @@ function codeSpan(text: string): string {
 
 const cell = (markdown: string): string => markdown.replace(/\|/g, "\\|");
 
-const frontmatter = (title: string, method?: string): string =>
-  `---\ntitle: ${JSON.stringify(title)}\n${method ? `_openapi:\n  method: ${method}\n` : ""}---\n\n`;
+const frontmatter = (title: string, method?: string, deprecated = false): string =>
+  `---\ntitle: ${JSON.stringify(title)}\n${method ? `_openapi:\n  method: ${method}\n${deprecated ? "  deprecated: true\n" : ""}` : ""}---\n\n`;
 
 const SCHEMA_REF = "#/components/schemas/";
 
@@ -258,6 +258,13 @@ export async function applyOpenApiReference(
     }
   }
 
+  for (const group of byTag.values()) {
+    group.ops = [
+      ...group.ops.filter((op) => !op.deprecated),
+      ...group.ops.filter((op) => op.deprecated),
+    ];
+  }
+
   const generated = new Map<string, string>();
   const put = (path: string, content: string) => {
     if (generated.has(path)) throw new Error(`${path} is generated twice`);
@@ -278,7 +285,7 @@ export async function applyOpenApiReference(
       const lines = [codeSpan(`${op.method.toUpperCase()} ${op.path}`)];
       if (op.deprecated) lines.push("This endpoint is deprecated.");
       if (op.description) lines.push(op.description);
-      put(op.file, `${frontmatter(op.summary, op.method)}${lines.join("\n\n")}\n`);
+      put(op.file, `${frontmatter(op.summary, op.method, op.deprecated)}${lines.join("\n\n")}\n`);
     }
   }
 
@@ -391,6 +398,7 @@ export async function applyOpenApiReference(
           route: routeOf(op.file),
           title: op.summary,
           method: op.method,
+          ...(op.deprecated ? { deprecated: true as const } : {}),
           ...(description ? { description } : {}),
         };
       }),
