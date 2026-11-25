@@ -88,6 +88,19 @@ test("keeps other rejections that mention a rejected request", () => {
   assert.equal(kept(exception("Error", "User rejected the request", [ourFrame])), true);
 });
 
+test("drops Chromium's stackless LevelDB write failure for any file", () => {
+  for (const file of ["032549.ldb", "000123.ldb"]) {
+    const message = `Non-Error promise rejection captured with value: IO error: /profile/IndexedDB/example.indexeddb.leveldb/${file}: Unable to create writable file (ChromeMethodBFE: 9::NewWritableFile::8)`;
+    assert.equal(kept(exception("UnhandledRejection", message)), false, file);
+  }
+});
+
+test("keeps other IO error rejections", () => {
+  const message =
+    "Non-Error promise rejection captured with value: IO error: /data/cache.json: Unable to create writable file";
+  assert.equal(kept(exception("UnhandledRejection", message)), true);
+});
+
 test("keeps errors thrown by this build's code", () => {
   const frames = [ourFrame];
   assert.equal(

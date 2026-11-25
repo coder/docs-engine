@@ -28,6 +28,9 @@ const ignoreErrors: RegExp[] = [
   /^Error: Error invoking \w+: Java bridge method invocation error$/,
   // Crypto wallet extensions (MetaMask etc.) rejecting their own promises with a bare string.
   /^Non-Error promise rejection captured with value: user rejected the request\.?$/i,
+  // Chromium's LevelDB storage (used by extensions and embedding browsers) failing to create a
+  // file on a full disk or a locked profile. This build doesn't use IndexedDB.
+  /^Non-Error promise rejection captured with value: IO error: .*\.ldb: Unable to create writable file\b/,
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };
