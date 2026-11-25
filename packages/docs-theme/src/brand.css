@@ -936,7 +936,7 @@ figure.shiki:not(.not-fumadocs-codeblock *) pre {
   background-color: var(--docs-code-bg);
 }
 
-/* fumadocs-openapi's endpoint route scrolls with no focusable content, so it wraps instead. */
+/* Matches Route inside EndpointBar (fumadocs-openapi ui/components/endpoint.js), which scrolls with no focusable content, so it wraps. */
 .coder-api-page .not-prose > .flex-1.font-mono {
   display: block;
   overflow-x: visible;
