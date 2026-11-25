@@ -308,7 +308,7 @@ export interface SyncIssues {
   invalidState: { source: string; value: string }[];
   /**
    * Pages whose `_openapi` frontmatter is not `{ method }` with an HTTP
-   * method, the only shape the sidebar's method badge reads.
+   * method, plus an optional `deprecated: true`, the only shape the sidebar reads.
    */
   invalidOpenApi: { source: string; reason: string }[];
 }
@@ -965,18 +965,23 @@ export async function syncDocSource(
     }
 
     let openapiMethod: string | null = null;
+    let openapiDeprecated = false;
     if (openapiRaw !== undefined) {
+      const keys = isObject(openapiRaw) ? Object.keys(openapiRaw) : [];
       const method =
-        isObject(openapiRaw) && Object.keys(openapiRaw).length === 1
+        isObject(openapiRaw) &&
+        keys.every((key) => key === "method" || key === "deprecated") &&
+        (openapiRaw.deprecated === undefined || openapiRaw.deprecated === true)
           ? openapiRaw.method
           : undefined;
+      openapiDeprecated = isObject(openapiRaw) && openapiRaw.deprecated === true;
       const lower = typeof method === "string" ? method.toLowerCase() : undefined;
       if (isHttpMethod(lower)) {
         openapiMethod = lower;
       } else {
         issues.invalidOpenApi.push({
           source: rel,
-          reason: `_openapi must be { method } with one of ${HTTP_METHODS.join(", ")}`,
+          reason: `_openapi must be { method } with one of ${HTTP_METHODS.join(", ")}, and at most deprecated: true`,
         });
       }
     }
@@ -1060,7 +1065,10 @@ export async function syncDocSource(
     if (states.length > 0) fm.push(`state: ${JSON.stringify(states)}`);
     if (navTitle !== undefined) fm.push(`nav_title: ${yamlString(navTitle)}`);
     if (tocDepth !== null) fm.push(`toc_depth: ${tocDepth}`);
-    if (openapiMethod !== null) fm.push(`_openapi: ${JSON.stringify({ method: openapiMethod })}`);
+    if (openapiMethod !== null)
+      fm.push(
+        `_openapi: ${JSON.stringify({ method: openapiMethod, ...(openapiDeprecated ? { deprecated: true } : {}) })}`,
+      );
     if (Object.keys(experimentNames).length > 0)
       fm.push(`experiments: ${JSON.stringify(experimentNames)}`);
     const out = `---\n${fm.join("\n")}\n---\n\n${body.replace(/^\n+/, "")}`;
