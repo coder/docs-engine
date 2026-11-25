@@ -28,11 +28,9 @@ test("the title pills link each state to the page that explains it, inside the v
   const premium = pill(root, "premium");
   assert.equal(premium?.getAttribute("href"), "/@2.36/admin/licensing");
   assert.equal(premium?.dataset.tone, "purple");
-  assert.equal(premium?.dataset.variant, "title");
   const beta = pill(root, "beta");
   assert.equal(beta?.getAttribute("href"), "/@2.36/install/releases/feature-stages");
   assert.equal(beta?.dataset.tone, "sky");
-  assert.equal(beta?.dataset.variant, "title");
 
   for (const link of root.querySelectorAll("a")) {
     assert.equal(link.hasAttribute("target"), false, "an in-site link opens in the same tab");
@@ -55,7 +53,6 @@ test("a state without a link target, or whose target the version lacks, is a spa
   const deprecated = pill(render(<StateBadgeLinks states={["deprecated"]} />), "deprecated");
   assert.equal(deprecated?.tagName, "SPAN");
   assert.equal(deprecated?.dataset.tone, "red");
-  assert.equal(deprecated?.dataset.variant, "title");
   assert.equal(deprecated?.textContent, "Deprecated");
   assert.equal(deprecated?.hasAttribute("href"), false);
 

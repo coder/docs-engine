@@ -12,7 +12,6 @@ import { DocsArticle } from "./article.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
 import { SkipLinkFocus, prepareSkipTarget } from "./skip-link-focus.js";
-import { stateBadgesPlugin } from "./state-badges-plugin.js";
 import { TocSmoothScroll } from "./toc-smooth-scroll.js";
 import { UserContentAnchors } from "./user-content-anchors.js";
 
@@ -84,24 +83,19 @@ function ClientTreePages() {
   );
 }
 
-test("DocsShell hands the sidebar a slim tree that still carries the state pills", () => {
-  const stateSource = loader({
+test("DocsShell hands the sidebar a slim tree", () => {
+  const slimSource = loader({
     baseUrl: "/",
     source: {
       files: [
         pageFile("admin/index.md", { title: "Administration", description: "Run Coder." }),
         pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
-        pageFile("licensing.md", {
-          title: "Licensing",
-          description: "Apply a license.",
-          state: ["premium", "beta"],
-        }),
+        pageFile("licensing.md", { title: "Licensing", description: "Apply a license." }),
       ],
     },
-    plugins: [stateBadgesPlugin()],
   });
   const root = renderToFragment(
-    <DocsShell source={stateSource}>
+    <DocsShell source={slimSource}>
       <ClientTreePages />
     </DocsShell>,
   );
@@ -120,11 +114,7 @@ test("DocsShell hands the sidebar a slim tree that still carries the state pills
   );
   const licensing = root.querySelector('#nd-sidebar a[href="/licensing"]');
   assert.ok(licensing, "the sidebar links the licensing page");
-  assert.equal(licensing.firstChild?.textContent, "Licensing");
-  assert.deepEqual(
-    [...licensing.querySelectorAll("[data-state]")].map((pill) => pill.getAttribute("aria-label")),
-    ["Premium", "Beta"],
-  );
+  assert.equal(licensing.textContent, "Licensing");
 });
 
 test("DocsShell places a topBanner in an unstyled slot just before the layout", () => {

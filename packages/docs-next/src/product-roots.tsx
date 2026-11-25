@@ -11,8 +11,8 @@ import type { LoaderPlugin } from "fumadocs-core/source";
  * tree itself. Page URLs and the corpus layout do not change.
  *
  * A corpus without the folder, such as every version but the latest, has no
- * root folder and so no product switcher. Register it beside
- * `stateBadgesPlugin` on every `loader()` the app builds.
+ * root folder and so no product switcher. Register it on every `loader()`
+ * the app builds.
  */
 export function productRootsPlugin(products: readonly RoutedDocsProduct[]): LoaderPlugin {
   return {

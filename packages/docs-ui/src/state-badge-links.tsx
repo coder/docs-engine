@@ -1,7 +1,12 @@
-import { DOC_STATES, DOC_STATE_ROUTES, type DocStateLink } from "@coder/docs-config/client";
+import {
+  DOC_STATES,
+  DOC_STATE_ROUTES,
+  type DocStateId,
+  type DocStateLink,
+  isDocState,
+} from "@coder/docs-config/client";
 import Link from "fumadocs-core/link";
 import type { ReactElement } from "react";
-import { knownDocStates, statePillAttributes } from "./state-badges.js";
 
 /**
  * The in-site href for a state's link target: the version's URL prefix (the
@@ -14,6 +19,10 @@ export function stateBadgeHref(link: DocStateLink, versionBase = ""): string {
   return `${base}/${DOC_STATE_ROUTES[link]}`;
 }
 
+function pillAttributes(id: DocStateId) {
+  return { className: "docs-state-pill", "data-state": id, "data-tone": DOC_STATES[id].tone };
+}
+
 /**
  * The manifest `state` pills of a page under its title, in manifest order,
  * skipping any value `DOC_STATES` does not know. A state with a link target
@@ -21,11 +30,7 @@ export function stateBadgeHref(link: DocStateLink, versionBase = ""): string {
  * host's framework provider resolves to its own `Link` (Next's, in the apps),
  * so the host's base path is applied. `hasRoute` says whether the version
  * holds the target page; a version without it renders that pill as a span
- * rather than a link to a 404.
- *
- * `fumadocs-core/link` is a client-boundary module, which is why this variant
- * is its own module rather than a prop of `StateBadges`: the sidebar variant
- * is reached from the route handlers' server graph and keeps it out.
+ * rather than a link to a 404. The sidebar shows no pills.
  */
 export function StateBadgeLinks({
   states,
@@ -36,13 +41,13 @@ export function StateBadgeLinks({
   versionBase?: string;
   hasRoute?: (route: string) => boolean;
 }): ReactElement | null {
-  const known = knownDocStates(states);
+  const known = (states ?? []).filter(isDocState);
   if (known.length === 0) return null;
   return (
     <div className="docs-state-pills" data-state-pills="title">
       {known.map((id) => {
         const state = DOC_STATES[id];
-        const shared = statePillAttributes(id, "title");
+        const shared = pillAttributes(id);
         if (state.link && hasRoute(DOC_STATE_ROUTES[state.link])) {
           return (
             <Link key={id} {...shared} href={stateBadgeHref(state.link, versionBase)}>

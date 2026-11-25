@@ -10,7 +10,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { pageFile } from "../test/source.js";
 import { DocsShell } from "./shell.js";
 import { SidebarFolder } from "./sidebar-folder.js";
-import { stateBadgesPlugin } from "./state-badges-plugin.js";
 
 const withPage: PageTree.Folder = {
   type: "folder",
@@ -153,16 +152,12 @@ test("a pageless folder is a single full-row toggle", async () => {
 // children; the sync gives every directory a meta.json titled from the manifest, as here.
 const corpus = loader({
   baseUrl: "/",
-  plugins: [stateBadgesPlugin()],
   source: {
     files: [
       pageFile("index.md", { title: "Home" }),
       pageFile("admin/index.md", { title: "Administration" }),
       pageFile("admin/users.md", { title: "Users" }),
-      pageFile("admin/external-auth/index.md", {
-        title: "External Authentication",
-        state: ["premium"],
-      }),
+      pageFile("admin/external-auth/index.md", { title: "External Authentication" }),
       { type: "meta", path: "admin/external-auth/meta.json", data: { title: "External auth" } },
       pageFile("tools/index.md", { title: "Tools" }),
       pageFile("guides/intro.md", { title: "Intro" }),
@@ -208,11 +203,7 @@ test("a folder with a page and no children renders as a plain page link", async 
   const nav = await mountCorpus("/admin/external-auth");
   const link = sidebarLink(nav, "/admin/external-auth");
   assertLikePage(link, sidebarLink(nav, "/admin/users"));
-  assert.equal(link.firstChild?.textContent, "External Authentication", "the page's own title");
-  assert.deepEqual(
-    [...link.querySelectorAll(".docs-state-pill")].map((pill) => pill.getAttribute("data-state")),
-    ["premium"],
-  );
+  assert.equal(link.textContent, "External Authentication", "the page's own title");
   assert.equal(link.getAttribute("data-active"), "true");
   assert.equal(link.getAttribute("aria-current"), "page");
   assert.ok(

@@ -92,7 +92,6 @@ export {
 export { DocsShell } from "./shell.js";
 export { navTitlePlugin } from "./nav-title-plugin.js";
 export { productRoots, productRootsPlugin, rootProductOf } from "./product-roots.js";
-export { stateBadgesPlugin } from "./state-badges-plugin.js";
 export type { DocsShellProviderOptions } from "./shell.js";
 export { DEFAULT_TOC_DEPTH, pageToc } from "./toc.js";
 export type { PageTocOptions } from "./toc.js";

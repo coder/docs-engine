@@ -67,7 +67,7 @@ export { processedMarkdownOptions, twinHref } from "./processed-markdown.js";
  * wrong `title` type does, instead of emptying the list.
  *
  * `state` is the page's manifest `state` list (`["premium"]`, `["beta"]`,
- * ...), which the sidebar plugin and the article render as pills. Held to
+ * ...), which the article renders as pills. Held to
  * the known values here as well as in the sync, for the same reason as
  * `toc_depth`: an unknown value has no label or colour to fall back to.
  *

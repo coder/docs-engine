@@ -29,7 +29,7 @@ import type { LoaderPlugin } from "fumadocs-core/source";
  * string), so every page outside the CLI reference hierarchy keeps its tree
  * label untouched.
  *
- * Register it beside `stateBadgesPlugin` on every `loader()` the app builds,
+ * Register it on every `loader()` the app builds,
  * or a code title renders as literal backticks instead of `<code>`.
  */
 export function navTitlePlugin(): LoaderPlugin {
