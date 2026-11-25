@@ -1,13 +1,16 @@
 "use client";
 
-import { createShikiFactory } from "fumadocs-core/highlight/shiki";
+import { createShikiFactory, createShikiHighlighter } from "fumadocs-core/highlight/shiki";
 import type { CodeBlockProps } from "fumadocs-openapi";
 import { useOperation } from "fumadocs-openapi/operation";
 import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/generators";
 import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
-import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock.core";
-import { Tab, Tabs } from "fumadocs-ui/components/tabs";
-import type { ComponentProps } from "react";
+import { createDynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock.core";
+import { TabsContent, TabsList, TabsTrigger } from "fumadocs-ui/components/tabs";
+// The unstyled container takes a controlled `value`.
+import { Tabs as TabsRoot } from "fumadocs-ui/components/tabs.unstyled";
+import { escapeTabValue } from "@coder/docs-ui";
+import { type ComponentProps, useState } from "react";
 import { SamplesNote } from "./samples-note.js";
 
 // Only the grammars and themes an API page uses (JSON, the code samples, TypeScript definitions), on the JavaScript regex engine (no WASM, no eval).
@@ -39,12 +42,19 @@ const shikiOptions = {
   themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
 } as const;
 
+// One highlighter for every block, so a language loads once and a remounted block highlights on its first render.
+const SAMPLE_LANGS = ["shellscript", "javascript", "python", "go", "json", "typescript"];
+const highlighter = createShikiHighlighter(() => shiki.getOrInit(), {
+  defaultColor: false,
+  ...shikiOptions,
+});
+const DynamicCodeBlock = createDynamicCodeBlock({ highlighter });
+void highlighter.loadLanguage(...SAMPLE_LANGS).catch(() => {});
+
 // fumadocs-openapi's default code block leaves its scroll region unnamed, so every block on a page is the same landmark.
 function CodeBlock({ name, ...props }: CodeBlockProps & { name?: string }) {
   return (
     <DynamicCodeBlock
-      highlighter={() => shiki.getOrInit()}
-      options={shikiOptions}
       {...props}
       codeblock={{
         ...props.codeblock,
@@ -72,19 +82,34 @@ function SampleTabs() {
         ]
       : [],
   );
+  const [selected, setSelected] = useState(() => escapeTabValue(samples[0]?.label ?? ""));
   if (samples.length === 0) return null;
   return (
-    <Tabs
+    <TabsRoot
       groupId="coder-api-sample"
-      items={samples.map((sample) => sample.label)}
-      className="coder-sample-tabs mb-4"
+      persist
+      value={selected}
+      onValueChange={setSelected}
+      className="coder-sample-tabs mb-4 flex flex-col overflow-hidden rounded-xl border bg-fd-secondary"
     >
+      <TabsList>
+        {samples.map((sample) => (
+          <TabsTrigger key={sample.id} value={escapeTabValue(sample.label)}>
+            {sample.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
       {samples.map((sample) => (
-        <Tab key={sample.id} value={sample.label}>
+        <TabsContent
+          key={sample.id}
+          value={escapeTabValue(sample.label)}
+          forceMount
+          hidden={escapeTabValue(sample.label) !== selected}
+        >
           <CodeBlock lang={sample.lang} code={sample.source} name={`${sample.label} sample`} />
-        </Tab>
+        </TabsContent>
       ))}
-    </Tabs>
+    </TabsRoot>
   );
 }
 
