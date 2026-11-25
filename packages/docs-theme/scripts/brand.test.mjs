@@ -30,3 +30,22 @@ test("the theme asks for no weight above Medium", () => {
   });
   assert.deepEqual(heavy, []);
 });
+
+const declarationsFor = (selector) => {
+  const found = {};
+  brand.walkRules((rule) => {
+    if (!rule.selectors.map(normalize).includes(selector)) return;
+    rule.walkDecls((decl) => {
+      found[decl.prop] = decl.value;
+    });
+  });
+  return found;
+};
+
+test("the API property filter shows one focus indicator, on its box and not its inner field", () => {
+  const box = declarationsFor(".coder-api-page label:has(> input:focus-visible)");
+  assert.equal(box.outline, "2px solid var(--color-fd-ring)");
+  assert.equal(box["box-shadow"], "none");
+  const field = declarationsFor(".coder-api-page label > input:focus-visible");
+  assert.equal(field.outline, "none");
+});
