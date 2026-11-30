@@ -202,7 +202,10 @@ test("every landing card shows its route as code beside the description", () => 
     "/api/v2/workspaces/{workspace}",
   ]);
   const described = page.querySelectorAll(CARDS)[1];
-  assert.equal(described?.querySelector("p")?.textContent, "/api/v2/users/{user}Returns one user.");
+  assert.equal(
+    described?.querySelector("p")?.textContent,
+    "/api/v2/users/{user} Returns one user.",
+  );
 });
 
 const tagRoute = "reference/api/workspaces";
@@ -224,6 +227,11 @@ test("a tag page replaces its Markdown list with the landing's cards, deprecated
   assert.equal(body.querySelector("p")?.textContent, "Create, list, and manage workspaces.");
   const cards = [...body.querySelectorAll(CARDS)];
   assert.equal(cards.length, 2);
+  const outline = [...body.querySelectorAll("h2, [data-card]")];
+  assert.equal(outline[0]?.tagName, "H2");
+  assert.ok(outline[0]?.classList.contains("sr-only"));
+  assert.equal(outline[0]?.textContent, "Endpoints");
+  assert.equal(body.querySelectorAll("h2").length, 1);
   assert.equal(cards[0]?.querySelector("h3 a")?.textContent, "List workspaces GET");
   assert.equal(cards[0]?.querySelector("h3 a span.font-mono")?.textContent, "GET");
   assert.equal(cards[0]?.querySelector("code")?.textContent, "/api/v2/workspaces");

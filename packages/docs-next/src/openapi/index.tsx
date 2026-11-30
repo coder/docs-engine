@@ -136,9 +136,11 @@ export function createOpenApiRenderBody(
       return {
         replace: (
           <>
-            {tag.description?.split("\n\n").map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
+            {tag.description?.split("\n\n").map((paragraph, index) => (
+              // oxlint-disable-next-line react/no-array-index-key -- paragraphs can repeat and the list is static.
+              <p key={index}>{paragraph}</p>
             ))}
+            <h2 className="sr-only">Endpoints</h2>
             <OperationCards operations={tag.operations} hrefFor={hrefFor} />
           </>
         ),

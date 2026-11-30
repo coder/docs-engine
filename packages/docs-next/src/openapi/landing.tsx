@@ -36,7 +36,10 @@ export function OperationCards({
               <>
                 <code className="coder-api-route">{operation.path}</code>
                 {operation.description ? (
-                  <span className="coder-api-card-text">{operation.description}</span>
+                  <>
+                    {" "}
+                    <span className="coder-api-card-text">{operation.description}</span>
+                  </>
                 ) : null}
               </>
             }
