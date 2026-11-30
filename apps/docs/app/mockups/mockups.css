@@ -60,9 +60,14 @@
   object-fit: contain;
   flex: none;
 }
+/* Toned marks are single-colour by design, so they stay grayscale (the AWS
+ * smile is their only colour); each is inverted where it would vanish. */
+.mk-logo[data-tone] {
+  filter: grayscale(1);
+}
 :root:not(.dark) .mk-logo[data-tone="light"],
 .dark .mk-logo[data-tone="dark"] {
-  filter: invert(1) hue-rotate(180deg);
+  filter: invert(1) grayscale(1);
 }
 
 .mk-row-label,
@@ -91,6 +96,10 @@
   }
 }
 .mk-in-docs .mk-logo-cards > a {
+  /* Fumadocs' Card is display: block and spans the full row in narrow
+   * containers (@max-lg:col-span-full); the compact variant keeps the grid. */
+  display: flex;
+  grid-column: auto;
   flex-direction: row;
   align-items: center;
   gap: 0.75rem;
@@ -152,10 +161,10 @@
   opacity: var(--mk-glow-strength);
   filter: blur(28px);
   background:
-    radial-gradient(40% 45% at 70% 30%, var(--mk-violet), transparent 70%),
-    radial-gradient(35% 40% at 90% 55%, var(--mk-coral), transparent 70%),
-    radial-gradient(30% 35% at 55% 65%, var(--mk-cyan), transparent 70%),
-    radial-gradient(30% 30% at 85% 15%, var(--mk-pink), transparent 70%);
+    radial-gradient(38% 42% at 70% 28%, var(--mk-violet), transparent 70%),
+    radial-gradient(40% 45% at 92% 52%, var(--mk-coral), transparent 70%),
+    radial-gradient(36% 40% at 56% 68%, var(--mk-cyan), transparent 70%),
+    radial-gradient(30% 32% at 86% 12%, var(--mk-pink), transparent 70%);
   mask-image: linear-gradient(to bottom, #000 35%, transparent 80%);
 }
 .mk-hero-inner {
@@ -204,6 +213,7 @@
   letter-spacing: -0.04em;
   font-weight: 500;
   font-feature-settings: "ss02" 1;
+  text-wrap: balance;
 }
 .mk-hero-description {
   margin: 0;
@@ -235,7 +245,7 @@
   display: flex;
   align-items: baseline;
   gap: 0.75rem;
-  max-width: 40rem;
+  max-width: 34rem;
 }
 .mk-pills-label {
   flex: none;
@@ -356,8 +366,10 @@
   padding: 0.75rem 1rem;
   border-radius: 6px;
   background: var(--mk-screen-raised);
+  /* Wrap only at spaces so a copied command never splits inside a URL. */
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: normal;
+  overflow-x: auto;
 }
 .mk-window-command .mk-cmd {
   color: var(--mk-coral);
@@ -411,6 +423,7 @@
   letter-spacing: -0.025em;
   font-weight: 500;
   font-feature-settings: "ss02" 1;
+  text-wrap: balance;
 }
 .mk-section-lead {
   margin: 0;
@@ -513,18 +526,21 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  border-inline-start: 1px solid var(--mk-line-subtle);
 }
 .mk-logo-chips li + li {
   border-inline-start: 1px solid var(--mk-line-subtle);
 }
+/* Top-aligned, so a label that wraps to two lines keeps its logo level with
+ * its neighbours'. */
 .mk-logo-chip {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.625rem;
   height: 6rem;
-  padding-inline: 0.5rem;
+  padding: 1.25rem 0.5rem 0;
   font-size: 0.875rem;
   text-align: center;
   color: var(--color-fd-foreground);
@@ -538,16 +554,23 @@
   height: 1.75rem;
 }
 /* Monochrome by default, as coder.com's logo strip is; brand colour on hover
- * or focus. Light- and dark-tone marks keep their theme inversion. */
-.mk-logo-chip .mk-logo:not([data-tone]) {
-  filter: grayscale(1) contrast(1.1);
+ * or focus. The filters push each mark's luminance towards the text colour
+ * (dark in light mode, near white in dark mode) without flattening the white
+ * details some marks carry. Light- and dark-tone marks keep their theme
+ * inversion instead. */
+.mk-logo-chip .mk-logo:not([data-tone]),
+.mk-logo-cards .mk-logo:not([data-tone]) {
+  filter: grayscale(1) brightness(0.5) contrast(1.4);
   transition: filter 150ms var(--mk-ease);
 }
-.dark .mk-logo-chip .mk-logo:not([data-tone]) {
-  filter: grayscale(1) brightness(1.7);
+.dark .mk-logo-chip .mk-logo:not([data-tone]),
+.dark .mk-logo-cards .mk-logo:not([data-tone]) {
+  filter: grayscale(1) brightness(2.2);
 }
 .mk-logo-chip:hover .mk-logo:not([data-tone]),
-.mk-logo-chip:focus-visible .mk-logo:not([data-tone]) {
+.mk-logo-chip:focus-visible .mk-logo:not([data-tone]),
+.mk-logo-cards > a:hover .mk-logo:not([data-tone]),
+.mk-logo-cards > a:focus-visible .mk-logo:not([data-tone]) {
   filter: none;
 }
 
@@ -635,11 +658,15 @@
   .mk-logo-row {
     grid-template-columns: minmax(0, 1fr);
   }
+  .mk-logo-chips {
+    border-inline-start: 0;
+  }
   .mk-logo-row .mk-row-label {
     padding-block: 1rem 0.5rem;
   }
   .mk-logo-chip {
     height: 5rem;
+    padding-top: 0.875rem;
   }
 }
 
