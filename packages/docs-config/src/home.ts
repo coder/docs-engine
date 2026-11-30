@@ -1,13 +1,4 @@
-// The docs home page's content file, `docs/home.json` in the corpus, and the
-// rules it is held to. Provisional: the file's location, format, and owner are
-// open questions for the engine, and only the home page prototype reads it.
-//
-// The corpus is untrusted (refer to the "Security: the corpus is untrusted"
-// section of packages/docs-transforms/README.md), so the file is data only:
-// links are docs routes or a short allowlist of external hosts, icons and
-// logos are names the engine looks up in its own static maps, and every string
-// has a length cap. Titles default to the linked page's own, so the file names
-// pages rather than copying them.
+// Schema for docs/home.json (provisional). The corpus is untrusted, so the file is data only.
 import { z } from "zod";
 
 /** Phosphor icon names the file may use; the engine maps each to its component. */
@@ -69,10 +60,7 @@ export const MAX_HOME_FILE_BYTES = 64 * 1024;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
-// A docs route with an optional heading fragment: `/install`,
-// `/admin/setup#tls--reverse-proxy`. No scheme, no `//` host, no query, no
-// `..` segment. Segments are separated by exactly one slash and dots only sit
-// between characters, so no input can make the pattern backtrack.
+// Single slashes between segments keep this pattern from backtracking.
 const SEGMENT = "[A-Za-z0-9_~-]+(?:\\.[A-Za-z0-9_~-]+)*";
 export const HOME_ROUTE_PATTERN = new RegExp(
   `^/(?:${SEGMENT}(?:/${SEGMENT})*/?)?(?:#[A-Za-z0-9_-]+)?$`,
@@ -97,8 +85,7 @@ const externalUrl = z
     `must be an https URL on ${[...HOME_EXTERNAL_HOSTS].join(", ")}`,
   );
 
-// A link to a docs page: the route alone takes the page's own title, or an
-// object overrides the title.
+// A link is a route, or an object whose title overrides the page's own.
 const pageLink = z.union([route, z.object({ href: route, title: text(60).optional() }).strict()]);
 
 const button = z.object({ href: route, title: text(40) }).strict();
@@ -170,8 +157,7 @@ export const homeFileSchema = z
           .strict(),
       )
       .max(6),
-    // The section cards are the sidebar's top-level sections, in sidebar
-    // order; the file only leaves some out and picks their icons.
+    // Section cards follow sidebar order; the file only omits some and sets icons.
     sections: z
       .object({
         exclude: z.array(route).max(20).default([]),
@@ -195,11 +181,7 @@ export type HomeFile = z.infer<typeof homeFileSchema>;
 
 export type HomeFileParseResult = { ok: true; data: HomeFile } | { ok: false; issues: string[] };
 
-/**
- * Parse and validate the file's text. Strips a UTF-8 byte order mark, which
- * Windows editors add and JSON.parse rejects; CRLF line endings are JSON
- * whitespace and need no handling.
- */
+/** Parses and validates the file text, stripping a UTF-8 BOM that Windows editors add. */
 export function parseHomeFile(raw: string): HomeFileParseResult {
   const textValue = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
   let json: unknown;

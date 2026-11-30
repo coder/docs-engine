@@ -21,8 +21,7 @@ import {
   WifiSlash,
 } from "@phosphor-icons/react/ssr";
 
-// Every name the home file may use, and nothing else: a name is looked up
-// here, never imported dynamically, so the corpus cannot reach other modules.
+// Fixed lookup: the corpus can never import arbitrary modules.
 const ICONS: Record<IconName, Icon> = {
   ArrowsLeftRight,
   BookOpenText,

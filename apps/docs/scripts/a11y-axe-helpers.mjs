@@ -30,12 +30,14 @@ export const DEFAULT_PAGES = [
   // The code-server fixture, built by the a11y job with DOCS_CODE_SERVER_ROOT set.
   "/code-server",
   "/code-server/install",
+  "/home-prototype",
 ];
 export const DEFAULT_MOBILE_PAGES = [
   "/",
   "/authoring/tables",
   "/reference/api/users/create-new-user",
   "/code-server",
+  "/home-prototype",
 ];
 // The search dialog is scanned open on this page, with a query the fixture corpus matches.
 export const SEARCH_PAGE = "/";

@@ -1,18 +1,7 @@
-// Turns a validated home file into the props the landing page renders, by
-// looking every route up in the version's pages: a link without a title takes
-// the page's own, a fragment must name a heading on its page, and the section
-// cards are the sidebar's top-level sections. A route that resolves to no page
-// is left out and reported rather than rendered as a dead link.
+// Resolves a validated home file into the props the landing page renders.
 import type { HomeFile, HomeIconName as IconName, HomeLogoName } from "@coder/docs-config";
 
-/**
- * The file each brand mark name maps to, in lib/home-prototype/logos. `tone`
- * marks a single-colour mark: "light" is drawn white for dark backgrounds,
- * "dark" is drawn black, and the page inverts it in the theme where it would
- * vanish. Marks without a tone are full colour. `invertInDark` is for full
- * colour marks with white or black detail inside them (the Kubernetes wheel,
- * the JetBrains square), which the dark theme's brightening would flatten.
- */
+/** Brand mark files by name; `tone` and `invertInDark` control theme inversion. */
 const LOGOS: Record<HomeLogoName, ResolvedLogo> = {
   aws: { file: "aws.svg", tone: "light" },
   azure: { file: "azure.svg" },
@@ -70,8 +59,7 @@ export type HomeProps = {
 
 const DEFAULT_SECTION_ICON: IconName = "BookOpenText";
 
-// `/install/` and `/install` are the same page; the lookup is keyed without
-// the trailing slash, and `/` stays `/`.
+// Lookup keys drop the trailing slash, except the root "/".
 function normalize(path: string): string {
   return path.length > 1 ? path.replace(/\/+$/, "") : path;
 }

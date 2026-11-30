@@ -9,12 +9,7 @@ const OPTIONS: { value: Tracking; label: string }[] = [
   { value: "docs", label: "Docs today" },
 ];
 
-/**
- * The prototype's toolbar: which heading tracking to show, where the content
- * came from, and any problems the home file has. The tracking choice is a data
- * attribute on <html>, so it works in a static export; `?tracking=docs` opens
- * the page with it set, for screenshots and links.
- */
+/** Review toolbar. Tracking is an <html> data attribute, so it works in a static export. */
 export function PrototypeBar({ from, issues }: { from: "corpus" | "fixture"; issues: string[] }) {
   const [tracking, setTracking] = useState<Tracking>("site");
 
