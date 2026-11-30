@@ -150,7 +150,13 @@ test("the hybrid dialog renders and navigates to multiple matches on the same pa
   const api = "/sections/api/search";
   const keywordIndex = createSearchAPI("advanced", {
     indexes: [
-      { id: url, url, title: "Workspace proxies", structuredData: { headings, contents: [] } },
+      {
+        id: url,
+        url,
+        title: "Workspace proxies",
+        tag: "coder",
+        structuredData: { headings, contents: [] },
+      },
     ],
   });
   const sections = [
