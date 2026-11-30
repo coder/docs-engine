@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { RESERVED_ROUTES } from "@coder/docs-build";
 import {
   clearNextDir,
   countPages,
@@ -163,6 +164,13 @@ test("countPages counts index.html under the root prefix, excluding 404/_not-fou
   await write("stage/@main/index.html", "main's root");
 
   assert.equal(await countPages(path.join(dir, "stage"), []), 2);
+});
+
+test("countPages leaves out pages under a route the app owns", async () => {
+  await write("stage/index.html", "root");
+  for (const route of RESERVED_ROUTES) await write(`stage/${route}/index.html`, "app page");
+
+  assert.equal(await countPages(path.join(dir, "stage"), []), 1);
 });
 
 test("countPages counts index.html under a version prefix, including its own root", async () => {

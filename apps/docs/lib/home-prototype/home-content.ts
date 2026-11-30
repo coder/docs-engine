@@ -1,9 +1,4 @@
-// Loads the landing page's content. A single-version build (the publisher's
-// mode, and the local preview with DOCS_ROOT) reads the corpus's own
-// `home.json` beside README.md when it has one; every other build, and a
-// corpus file that fails validation, uses the committed fixture, which is in
-// the same format. Syncing the file for multi-version builds is left for the
-// engine decision this prototype is for.
+// Single-version builds read home.json; others use the fixture until syncing is decided.
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
@@ -54,8 +49,7 @@ const lookup: PageLookup = {
     };
   },
   sections() {
-    // Each top-level section's card takes its sidebar label (the tree node's
-    // name, when it is plain text) and its index page's description.
+    // Cards take the sidebar label and the index page's description.
     return latestSource.pageTree.children.flatMap((node) => {
       const url =
         node.type === "page"

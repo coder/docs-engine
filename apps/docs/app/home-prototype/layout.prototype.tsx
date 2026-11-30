@@ -1,7 +1,6 @@
 import { DocsProvider, createBaseOptions, versionSwitcherOptions } from "@coder/docs-next";
 import { RuntimeVersionSwitcher } from "@coder/docs-ui";
 import { HomeLayout } from "fumadocs-ui/layouts/home";
-import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { versionHasSlug } from "@/lib/sources";
 import { versions } from "@/lib/versions";
@@ -9,17 +8,8 @@ import "./home-prototype.css";
 
 const basePath = (process.env.DOCS_BASE_PATH ?? "").replace(/\/+$/, "");
 
-// The docs home page prototype: Fumadocs' HomeLayout (navbar, no sidebar).
-// With no sidebar to hold them, the navbar carries what the docs shell's
-// sidebar does: the version switcher, the docs search, and display settings.
-// The social links move into the phone menu, so the navbar fits from 1024px,
-// where HomeLayout starts showing its links; the footer still links GitHub.
-//
-// For review only: a publish (DOCS_PUBLISH=1) renders a 404 here, so the
-// prototype cannot ship on the public site. It is also absent from the
-// sitemap and the search index, which are built from the docs sources.
+// Social links sit in the phone menu so the navbar fits from 1024px, where HomeLayout shows its links.
 export default function Layout({ children }: { children: ReactNode }) {
-  if (process.env.DOCS_PUBLISH === "1") notFound();
   const base = createBaseOptions();
   const current = versions.find((version) => version.latest) ?? versions[0];
   const options = current
@@ -54,9 +44,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           { text: "Reference", url: "/reference" },
           ...(switcher
             ? [
-                // Fumadocs puts a custom item's children straight into the
-                // navbar's list, so that copy brings its own <li>; the phone
-                // menu is not a list, so its copy has none.
+                // The navbar puts a custom item's children straight into its list; the phone menu is no list.
                 {
                   type: "custom" as const,
                   on: "nav" as const,

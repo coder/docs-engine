@@ -45,6 +45,16 @@ const config = keyMdxLoaders(
     // normal dev server.
     output: process.env.NODE_ENV === "production" ? "export" : undefined,
     trailingSlash: true,
+    // Prototype routes are *.prototype.tsx, so a publish compiles none of them.
+    pageExtensions: [
+      ...(process.env.DOCS_PUBLISH === "1" ? [] : ["prototype.tsx"]),
+      "mdx",
+      "md",
+      "jsx",
+      "js",
+      "tsx",
+      "ts",
+    ],
     images: { unoptimized: true },
     generateBuildId: () => stableBuildId(process.env),
     // Build-memory headroom on an 8 GB machine; neither changes the export, and dev keeps its source maps.

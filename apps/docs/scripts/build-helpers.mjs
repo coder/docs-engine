@@ -2,6 +2,7 @@
 // tested without running a build.
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { RESERVED_ROUTES } from "@coder/docs-build";
 import { isVersionShapedSegment } from "@coder/docs-manifest/version-segment";
 
 /**
@@ -103,9 +104,10 @@ export async function unionInto(destDir, sourceDirs) {
  * (`versionPrefix(version)`: `[]` for the latest version, `["v2.36"]` and the like
  * otherwise). The `index.html` at the prefix root itself counts — it is the
  * version's root page, route `""`. For the latest version (`prefixSegments`
- * empty, served at the site root) the top-level `404/`, `_not-found/`, and
- * any version-shaped directory are excluded: those are shared build output and
- * other versions' pages, not this version's. A missing prefix directory
+ * empty, served at the site root) the top-level `404/`, `_not-found/`, any
+ * version-shaped directory, and any route in `RESERVED_ROUTES` are excluded:
+ * those are shared build output, other versions' pages, and the app's own
+ * routes, not this version's pages. A missing prefix directory
  * returns 0 rather than throwing, so the caller can report the mismatch
  * itself.
  *
@@ -124,9 +126,9 @@ export async function countPages(stageDir, prefixSegments) {
 /**
  * Whether a path (relative to the root-served latest version) falls under a
  * top-level directory that is not one of that version's own pages: the
- * shared 404/_not-found pair, or another version's prefix directory. A
- * top-level file itself (no directory component, e.g. `index.html`) is never
- * excluded.
+ * shared 404/_not-found pair, another version's prefix directory, or a route
+ * the app owns. A top-level file itself (no directory component, e.g.
+ * `index.html`) is never excluded.
  *
  * @param {string} rel
  * @returns {boolean}
@@ -135,7 +137,13 @@ function isExcludedRootTopLevel(rel) {
   const segments = rel.split(path.sep);
   if (segments.length < 2) return false;
   const top = segments[0];
-  return top === "404" || top === "_not-found" || isVersionShapedSegment(top);
+  const route = segments.join("/");
+  return (
+    top === "404" ||
+    top === "_not-found" ||
+    isVersionShapedSegment(top) ||
+    RESERVED_ROUTES.some((reserved) => route.startsWith(`${reserved}/`))
+  );
 }
 
 /**

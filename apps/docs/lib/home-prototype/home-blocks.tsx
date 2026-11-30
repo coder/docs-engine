@@ -22,9 +22,7 @@ import codex from "./logos/openai-codex.svg";
 import opencode from "./logos/opencode.svg";
 import zed from "./logos/zed.svg";
 
-// The marks are bundled as static assets, so every build, including a
-// preview, ships them without a copy step. Keyed by the file name the
-// resolver gives each mark.
+// Marks are bundled statically, so previews need no copy step.
 const LOGO_SRC: Record<string, { src: string }> = {
   "aws.svg": aws,
   "azure.svg": azure,
@@ -88,9 +86,7 @@ export function SectionHead({
   );
 }
 
-// Colours a shell command the way coder.com's product screens do: the program
-// after the start or a pipe, flags, and URLs. Text only, never markup from the
-// file.
+// Colours shell commands with text nodes only, never markup from the file.
 function Command({ command }: { command: string }) {
   const tokens = command.split(" ");
   let program = true;

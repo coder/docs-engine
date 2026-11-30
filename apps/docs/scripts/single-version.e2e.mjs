@@ -384,6 +384,11 @@ async function datedFixture() {
     "_next under the base path",
   );
   assert.ok(files.includes("beta-docs/api/search"), "search index at the base path");
+  assert.deepEqual(
+    files.filter((f) => f.startsWith("beta-docs/home-prototype/")),
+    [],
+    "no prototype route is published",
+  );
   // Nothing may carry the root version's own prefix: its pages and assets are
   // laid out at the base path, and the router reads `v0.2` requests from those
   // keys. The export emits the plain-text channel under that prefix too (the

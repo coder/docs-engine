@@ -1,6 +1,4 @@
-/* The docs home page prototype. Values come from coder.com's design system
- * (coder/coder.com-new packages/ui/styles/tokens.css and ramps.css); the
- * fd colour tokens they sit on already match it (docs-theme brand.css). */
+/* Docs home prototype; token values mirror coder.com's design system. */
 
 :root {
   --mk-line-subtle: #e9e9eb; /* ink-4 */
@@ -41,6 +39,20 @@
   --mk-glow-strength: 0.55;
 }
 
+/* More contrast: secondary text takes the theme's 7:1 values. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) {
+    --mk-text-muted: var(--color-fd-muted-foreground);
+    --mk-text-faint: var(--docs-text-faint);
+  }
+}
+
+/* Same declarations as the prefers-contrast rule above; change both. */
+:root[data-contrast="more"] {
+  --mk-text-muted: var(--color-fd-muted-foreground);
+  --mk-text-faint: var(--docs-text-faint);
+}
+
 /* ---------- Shared ---------- */
 
 .mk-logo {
@@ -49,8 +61,7 @@
   object-fit: contain;
   flex: none;
 }
-/* Toned marks are single-colour by design, so they stay grayscale (the AWS
- * smile is their only colour); each is inverted where it would vanish. */
+/* Toned marks stay grayscale and are inverted where they would vanish. */
 .mk-logo[data-tone] {
   filter: grayscale(1);
 }
@@ -454,8 +465,7 @@
   transform: translate(2px, -2px);
 }
 
-/* Logo wall: a label column and fixed cells, as coder.com's logo grid lays
- * out, without its dissolve animation. Every logo is a link. */
+/* Logo wall: label column and fixed cells; every logo is a link. */
 .mk-logo-wall {
   border-bottom: 1px solid var(--mk-line-subtle);
 }
@@ -480,9 +490,7 @@
 .mk-logo-chips li + li {
   border-inline-start: 1px solid var(--mk-line-subtle);
 }
-/* Top-aligned, so a label that wraps to two lines keeps its logo level with
- * its neighbours'; the cell grows rather than letting the label cross its
- * border. */
+/* Top-aligned, so a two-line label keeps its logo level with its neighbours. */
 .mk-logo-chip {
   display: flex;
   flex-direction: column;
@@ -503,16 +511,11 @@
   width: 1.75rem;
   height: 1.75rem;
 }
-/* Phosphor glyphs stand in for marks the repo has no file for; they take the
- * text colour, so they need no filter. */
+/* Phosphor glyphs take the text colour, so they need no filter. */
 .mk-logo-chip .mk-logo-glyph {
   color: var(--color-fd-foreground);
 }
-/* Monochrome by default, as coder.com's logo strip is; brand colour on hover
- * or focus. The filters push each mark's luminance towards the text colour
- * (dark in light mode, near white in dark mode) without flattening the white
- * details some marks carry. Light- and dark-tone marks keep their theme
- * inversion instead. */
+/* Monochrome by default, in colour on hover or focus; tone marks keep their inversion. */
 .mk-logo-chip .mk-logo:not([data-tone], .mk-logo-glyph) {
   filter: grayscale(1) brightness(0.5) contrast(1.4);
   transition: filter 150ms var(--mk-ease);
@@ -528,9 +531,7 @@
   filter: none;
 }
 
-/* Section cards: Fumadocs Cards, five across (ten sections, two full rows).
- * Their 8px corners come from the docs theme (--radius-xl), matching
- * coder.com's --radius-card; the icon takes the text colour so it reads. */
+/* Section cards: Fumadocs Cards, five across; corners come from --radius-xl. */
 .mk-landing .mk-section-cards > div {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
@@ -562,6 +563,8 @@
 .mk-footer {
   border-top: 1px solid var(--mk-line-subtle);
   padding-block: 2rem;
+  /* Room for the prototype bar, so it never covers the last line. */
+  padding-bottom: 5rem;
   font-size: 0.8125rem;
   color: var(--mk-text-muted);
 }
@@ -627,8 +630,7 @@
     padding-top: 0.875rem;
     padding-bottom: 0.75rem;
   }
-  /* A phone shows the four most searched topics, so the buttons stay near
-   * the first screen, and drops the keyboard shortcut hint. */
+  /* Phones show four topics and no shortcut hint, keeping buttons near the first screen. */
   .mk-pills-list li:nth-child(n + 5) {
     display: none;
   }
@@ -653,9 +655,7 @@
   transform: none;
 }
 
-/* Heading tracking. coder.com's values are the default above (h1 -0.04em,
- * h2 -0.025em, h3 -0.02em); the prototype bar switches to the docs theme's
- * current values (h1 -0.02em, h2 -0.005em, h3 normal) for comparison. */
+/* Heading tracking: coder.com's values are the defaults; the prototype bar switches these. */
 [data-mk-tracking="docs"] .mk-hero-title {
   letter-spacing: -0.02em;
 }
@@ -746,8 +746,4 @@
   overflow: auto;
   margin: 0.5rem 0 0;
   padding-inline-start: 1rem;
-}
-/* Room for the bar under the footer, so it never covers the last line. */
-.mk-footer {
-  padding-bottom: 5rem;
 }
