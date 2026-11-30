@@ -116,15 +116,17 @@ This reduces the influence of corpus-wide terms such as "workspace" while retain
 Both section vectors and browser query embeddings use the resulting weighted token table; the vendored model and table dimensions remain unchanged.
 With `search.hybrid`, `DocsProvider` swaps in a dialog whose client answers from the keyword index at once and fuses in vector results once the semantic index has loaded.
 Hybrid keyword retrieval requires all informative query words (`threshold: 0`), omitting common English function words while preserving flags and identifiers.
+Until the semantic index has loaded (or after it fails), a query that matches no record that way falls back to matching any word, so natural-language questions still return results.
 The original query still drives semantic embedding and exact-match promotion.
 Weighted reciprocal rank combines matches by full section URL, so evidence for one anchor never boosts a different section on the same page.
 Vector rank carries 0.75 of the weight, except when a keyword hit contains the whole query (ignoring case), where keyword rank carries 0.75.
 Exact page titles lead, followed by titles containing every query word, exact headings, exact text snippets, and the best vector page.
-The best keyword page is also promoted for queries without a literal keyword match; otherwise, the fused section ranks determine the remaining page order.
-Exact comparison ignores case and Markdown emphasis or escapes; partial text matches retain their normal fused rank.
+Titles containing every query word form one tier ordered by fused score, so for a common word such as `workspace` every such title outranks section matches.
+The best keyword page is also promoted for queries without a literal keyword match; these pins apply whatever the fused scores, and the fused section ranks order only the pages after them.
+Exact comparison ignores case and Markdown emphasis or escapes; query words split only on whitespace and title words on punctuation other than hyphens and underscores, without stemming, so `STUN?`, `self host` and `workspaces` do not match "STUN and NAT", "Self-host" or "workspace"; partial text matches retain their normal fused rank.
 Vector candidates include the 30 strongest sections and the best section from each of the 30 strongest pages, so multiple sections can match without long pages crowding out other pages.
 Fusion groups sections under their parent pages, keeps the strongest keyword representative for each full URL, and avoids duplicate semantic headings.
-The dialog initially shows two matches per page, with the remaining matches available through a keyboard-accessible expansion action that keeps the dialog open.
+The dialog initially shows two matches per page, with the remaining matches available through a keyboard-accessible expansion action ("Show 3 more matches in <page>") that keeps the dialog open, moves the active row to the first revealed match and announces it in a polite live region.
 Changing the query collapses the groups again.
 Embedding a query is a WordPiece tokenization, a table lookup, and a mean, in plain JavaScript shared with the build (`@coder/docs-next/semantic-search`), so there is no model runtime, worker, or CSP change.
 

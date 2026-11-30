@@ -63,6 +63,19 @@ test("search answers with keyword results while the semantic index is missing, a
   }
 });
 
+test("without the semantic index, a query whose words share no record matches any word", async () => {
+  serve({});
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const none = { search: async () => [] };
+    const client = hybridSearchClient("/missing-any/api/search", undefined, none, keyword);
+    assert.deepEqual(await client.search("why does my build fail"), KEYWORD);
+  } finally {
+    console.warn = warn;
+  }
+});
+
 test("search fuses the semantic index, resolving its tables relative to meta.json, once it has loaded", async () => {
   const requested = serve(FILES);
   const client = hybridSearchClient("/api/search", undefined, keyword);
@@ -216,7 +229,9 @@ test("the hybrid dialog renders and navigates to multiple matches on the same pa
     ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [role="option"]'),
   ];
   assert.equal(options.length, 4);
-  const more = options.find((item) => item.textContent?.includes("Show 3 more matches"));
+  const more = options.find(
+    (item) => item.textContent === "Show 3 more matches in Workspace proxies",
+  );
   assert.ok(more);
   await act(async () => {
     more.dispatchEvent(new Event("pointermove", { bubbles: true }));
@@ -228,6 +243,11 @@ test("the hybrid dialog renders and navigates to multiple matches on the same pa
   assert.ok(document.querySelector('[role="dialog"]'), "expanding must keep the dialog open");
   options = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [role="option"]')];
   assert.equal(options.length, 6);
+  assert.equal(input.getAttribute("aria-activedescendant"), options[3]?.id);
+  assert.equal(
+    document.querySelector('[role="dialog"] output')?.textContent,
+    "Showing 3 more matches in Workspace proxies",
+  );
   for (const heading of [
     ...headings,
     ...sections.map((section) => ({ id: section.url.split("#")[1], content: section.heading })),
@@ -256,6 +276,11 @@ test("the hybrid dialog renders and navigates to multiple matches on the same pa
   assert.ok(expanded);
   await act(async () => expanded.click());
   assert.equal(pushed.at(-1), `${url}#run-on-kubernetes`);
+  assert.equal(
+    document.querySelector('[role="dialog"]'),
+    null,
+    "an expansion must not swallow a later close",
+  );
 });
 
 async function corpusIndex(): Promise<string> {

@@ -12,9 +12,10 @@ import {
   SearchDialogList,
   SearchDialogOverlay,
   type SearchItemType,
+  useSearch,
 } from "fumadocs-ui/components/dialog/search";
 import type { SharedProps } from "fumadocs-ui/contexts/search";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SearchResultItem, renderSearchTable, useActiveProduct } from "./search-markdown.js";
 import {
   type SemanticIndex,
@@ -105,13 +106,15 @@ export function hybridSearchClient(
   from: string,
   product?: string,
   keyword: SearchClient = keywordSearchClient(from, product),
+  anyWord: SearchClient = staticClient({ from, tag: product }),
 ): SearchClient {
   return {
     async search(query) {
       void preloadSemanticIndex(from);
       const results = await keyword.search(query);
       const semantic = ready.get(from);
-      if (!semantic) return results;
+      // Until vectors can fill the gap, a question whose words share no record matches any word.
+      if (!semantic) return results.length > 0 ? results : anyWord.search(query);
       return fuseResults(
         query,
         results,
@@ -126,6 +129,19 @@ function renderResult(props: Parameters<typeof SearchResultItem>[0] & { onClick:
   return <SearchResultItem {...props} />;
 }
 
+/** Moves the active row to the first match an expansion revealed and announces it; runs after the list resets it. */
+function RevealedMatches({ revealed }: { revealed: { id: string; message: string } | null }) {
+  const { setActive } = useSearch();
+  useLayoutEffect(() => {
+    if (revealed) setActive(revealed.id);
+  }, [revealed, setActive]);
+  return (
+    <output aria-live="polite" aria-atomic="true" className="sr-only">
+      {revealed?.message}
+    </output>
+  );
+}
+
 /** fumadocs' default search dialog (minus tags and links) over `hybridSearchClient`. */
 export default function HybridSearchDialog({
   api = "/api/search",
@@ -136,6 +152,7 @@ export default function HybridSearchDialog({
   const client = useMemo(() => hybridSearchClient(api, product), [api, product]);
   const [loaded, setLoaded] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [revealed, setRevealed] = useState<{ id: string; message: string } | null>(null);
   const expanding = useRef(false);
   useEffect(() => {
     if (!props.open) return;
@@ -160,15 +177,21 @@ export default function HybridSearchDialog({
       const head = group[0];
       if (!head || group.length <= 3 || expanded.has(head.id)) return group;
       const remaining = group.length - 3;
+      const label = `${remaining} more ${remaining === 1 ? "match" : "matches"} in ${"content" in head ? head.content : ""}`;
       return [
         ...group.slice(0, 3),
         {
           id: `expand:${head.id}`,
           type: "action",
-          node: `Show ${remaining} more ${remaining === 1 ? "match" : "matches"}`,
+          node: `Show ${label}`,
           onSelect() {
+            // Fumadocs closes the dialog right after an action; skip only that close.
             expanding.current = true;
+            queueMicrotask(() => {
+              expanding.current = false;
+            });
             setExpanded((previous) => new Set([...previous, head.id]));
+            setRevealed({ id: group[3]?.id ?? head.id, message: `Showing ${label}` });
           },
         },
       ];
@@ -180,12 +203,11 @@ export default function HybridSearchDialog({
       {...props}
       onSearchChange={(value) => {
         setExpanded(new Set());
+        setRevealed(null);
         onSearchChange(value);
       }}
       onOpenChange={(open) => {
-        // Fumadocs closes after selecting an action; expanding a group must keep the dialog open.
         if (!expanding.current) onOpenChange(open);
-        expanding.current = false;
       }}
     >
       <SearchDialogOverlay />
@@ -196,6 +218,7 @@ export default function HybridSearchDialog({
           <SearchDialogClose />
         </SearchDialogHeader>
         <SearchDialogList items={items} Item={renderResult} Table={renderSearchTable} />
+        <RevealedMatches revealed={revealed} />
       </SearchDialogContent>
     </SearchDialog>
   );
