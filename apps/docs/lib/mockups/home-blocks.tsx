@@ -86,9 +86,9 @@ export function LogoCards() {
 /** Audiences in Fumadocs tabs, which the existing Markdown tabs syntax produces. */
 export function AudienceTabs() {
   return (
-    <Tabs items={audiences.map((a) => a.eyebrow)}>
+    <Tabs items={audiences.map((a) => a.tab)}>
       {audiences.map((audience) => (
-        <Tab key={audience.id} value={audience.eyebrow}>
+        <Tab key={audience.id} value={audience.tab}>
           <p>{audience.description}</p>
           <Cards className="mk-link-cards">
             {audience.links.map((link) => (

@@ -72,6 +72,8 @@ export const commonTasks: Link[] = [
 export const audiences: {
   id: string;
   eyebrow: string;
+  // Short label for the in-docs tabs, so all four fit a phone-width tab bar.
+  tab: string;
   title: string;
   description: string;
   icon: string;
@@ -81,6 +83,7 @@ export const audiences: {
   {
     id: "platform",
     eyebrow: "Platform teams",
+    tab: "Platform",
     title: "Install and run Coder",
     description:
       "Deploy the control plane on your infrastructure, then secure, scale, and upgrade it.",
@@ -98,6 +101,7 @@ export const audiences: {
   {
     id: "templates",
     eyebrow: "Template authors",
+    tab: "Templates",
     title: "Build templates",
     description: "Define workspace infrastructure in Terraform, then publish and maintain it.",
     icon: "picture",
@@ -114,6 +118,7 @@ export const audiences: {
   {
     id: "developers",
     eyebrow: "Developers",
+    tab: "Developers",
     title: "Work in a workspace",
     description: "Open a workspace from your IDE, the terminal, or the browser.",
     icon: "terminal",
@@ -130,6 +135,7 @@ export const audiences: {
   {
     id: "ai",
     eyebrow: "AI and agent teams",
+    tab: "AI agents",
     title: "Run AI agents",
     description:
       "Delegate work to coding agents and control how AI is used across your deployment.",
@@ -259,6 +265,7 @@ export const logoRows: { label: string; logos: Logo[] }[] = [
         name: "OpenCode",
         href: "/ai-governance/ai-gateway/clients/opencode",
         logo: "logos/opencode.svg",
+        tone: "light",
       },
       {
         name: "Cursor agents",
