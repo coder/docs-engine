@@ -505,3 +505,13 @@ test("a tag's description reaches its section as plain text, paragraph by paragr
   const users = reference.landing.sections.find((s) => s.title === "Users");
   assert.ok(!("description" in (users ?? {})));
 });
+
+test("a tag's description is bounded before its link patterns run", async () => {
+  const doc = structuredClone(swagger);
+  doc.tags[0].description = `${"[".repeat(50_000)}\n\n${Array.from({ length: 30 }, (_, i) => `P${i}`).join("\n\n")}`;
+  const { reference } = await applyOpenApiReference(source, doc);
+  const section = reference.landing.sections.find((s) => s.title === "Workspaces");
+  const paragraphs = section?.description?.split("\n\n") ?? [];
+  assert.equal(paragraphs[0]?.length, 2000);
+  assert.equal(paragraphs.length, 20);
+});

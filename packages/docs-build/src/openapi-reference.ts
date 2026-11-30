@@ -502,12 +502,15 @@ const inlineMarkdownText = (markdown: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+const MAX_MARKDOWN_CHARS = 2000;
+const MAX_PARAGRAPHS = 20;
+
 /** The first sentence of an operation's Markdown description, as plain text for its card. */
 function firstSentence(markdown: string | undefined): string | undefined {
   // The link pattern below is quadratic, and only the first 200 characters are kept.
   const paragraph = markdown
     ?.trim()
-    .slice(0, 2000)
+    .slice(0, MAX_MARKDOWN_CHARS)
     .split(/\n\s*\n/)[0];
   if (!paragraph) return undefined;
   const text = inlineMarkdownText(paragraph);
@@ -520,8 +523,8 @@ function firstSentence(markdown: string | undefined): string | undefined {
 /** Markdown as plain paragraphs separated by blank lines. */
 function plainParagraphs(markdown: string | undefined): string | undefined {
   const text = markdown
-    ?.split(/\n\s*\n/)
-    .map(inlineMarkdownText)
+    ?.split(/\n\s*\n/, MAX_PARAGRAPHS)
+    .map((paragraph) => inlineMarkdownText(paragraph.slice(0, MAX_MARKDOWN_CHARS)))
     .filter(Boolean)
     .join("\n\n");
   return text || undefined;
