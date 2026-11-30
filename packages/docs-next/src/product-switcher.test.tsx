@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { CODE_SERVER_PRODUCT, CODER_PRODUCT } from "@coder/docs-config/client";
+import { CODE_SERVER_PRODUCT, CODER_PRODUCT, GTM_CONTAINER_ID } from "@coder/docs-config/client";
 import { loader } from "fumadocs-core/source";
 import { act } from "react";
 import { type Root, createRoot } from "react-dom/client";
@@ -207,4 +207,64 @@ test("choosing an option closes the list", async () => {
     items[1]?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
   });
   assert.equal(document.querySelectorAll("[data-product-item]").length, 0);
+});
+
+function docsEvents(): Record<string, unknown>[] {
+  const layer: unknown[] = Reflect.get(window, "dataLayer");
+  return layer.flatMap((entry) =>
+    typeof entry === "object" && entry !== null && "event" in entry
+      ? [Object.fromEntries(Object.entries(entry))]
+      : [],
+  );
+}
+
+async function choose(index: number) {
+  const { items } = await openFirst();
+  document.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  await act(async () => {
+    items[index]?.dispatchEvent(
+      new window.MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+  });
+}
+
+test("choosing another product sends docs_product_switch with both product ids", async () => {
+  Reflect.set(window, "dataLayer", []);
+  Reflect.set(window, "google_tag_manager", { [GTM_CONTAINER_ID]: {} });
+  try {
+    await renderPage("/admin/users", corpus(true));
+    await choose(1);
+    const events = docsEvents();
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.event, "docs_product_switch");
+    assert.equal(events[0]?.from_product, "coder");
+    assert.equal(events[0]?.to_product, "code-server");
+  } finally {
+    Reflect.deleteProperty(window, "google_tag_manager");
+    Reflect.deleteProperty(window, "dataLayer");
+  }
+});
+
+test("choosing the current product sends no event", async () => {
+  Reflect.set(window, "dataLayer", []);
+  Reflect.set(window, "google_tag_manager", { [GTM_CONTAINER_ID]: {} });
+  try {
+    await renderPage("/code-server/install", corpus(true));
+    await choose(1);
+    assert.equal(docsEvents().length, 0);
+  } finally {
+    Reflect.deleteProperty(window, "google_tag_manager");
+    Reflect.deleteProperty(window, "dataLayer");
+  }
+});
+
+test("switching product sends nothing while the container has not loaded", async () => {
+  Reflect.set(window, "dataLayer", []);
+  try {
+    await renderPage("/admin/users", corpus(true));
+    await choose(1);
+    assert.equal(docsEvents().length, 0);
+  } finally {
+    Reflect.deleteProperty(window, "dataLayer");
+  }
 });

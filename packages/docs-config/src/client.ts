@@ -63,3 +63,7 @@ export type {
   OpenApiSchemas,
 } from "./openapi.js";
 export { isObject, type JsonObject } from "./json.js";
+
+export { trackDocsEvent } from "./track.js";
+export type { DocsEventData } from "./track.js";
+export { GTM_CONTAINER_ID } from "./analytics.js";

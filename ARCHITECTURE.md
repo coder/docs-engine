@@ -242,6 +242,9 @@ Each vendor is named by origin except jsDelivr, a public CDN for any npm package
 The router applies that policy to archive responses when its own `DOCS_ANALYTICS` is on; `apps/docs/vercel.json`, which cannot vary by environment, keeps the policy above.
 Widening `script-src` this way is a security decision and needs sign-off before the flag is turned on anywhere.
 
+The search dialog and the product switcher also push `docs_search` and `docs_product_switch` to the container's `dataLayer` through `trackDocsEvent`, which pushes only once the GTM container is on the page and otherwise drops the event, so nothing is sent before consent or without the flag (`apps/docs/README.md` "Analytics").
+It adds no origin, so it needs no change to the policy.
+
 Hardening path, not yet taken: the inline scripts in a static export are fixed at build time, so `csp:check` could emit their SHA-256 hashes and the policy could name them in place of `'unsafe-inline'`.
 That makes the policy a real barrier to injected inline scripts at the cost of regenerating the header on every build and keeping the router's archive headers in step per version.
 It is the next step if the sanitizer ever has to be weakened, and otherwise a later improvement.
