@@ -24,6 +24,7 @@ export const DEFAULT_PAGES = [
   "/reference/api",
   "/reference/api/schemas",
   "/reference/api/users",
+  "/reference/api/workspaces",
   "/reference/api/users/create-new-user",
   "/reference/api/workspaces/list-workspaces",
   "/reference/api/workspaces/create-user-workspace-by-organization",

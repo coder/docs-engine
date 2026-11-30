@@ -12,7 +12,7 @@ import type { RenderBody } from "../types.js";
 import { AnchorRedirect } from "./anchor-redirect.js";
 import { ApiPage } from "./api-page-lazy.js";
 import { withCodeSamples } from "./code-samples.js";
-import { ApiLanding } from "./landing.js";
+import { ApiLanding, OperationCards } from "./landing.js";
 import { SetupHrefProvider } from "./samples-note.js";
 import { SchemaTables } from "./schemas.js";
 
@@ -124,13 +124,29 @@ export function createOpenApiRenderBody(
       };
     }
     const anchors = data.anchors[route];
-    if (!anchors) return undefined;
+    const tag = landing.sections.find((section) => section.route === route);
+    if (!anchors && !tag) return undefined;
     const targets: Record<string, string> = {};
-    for (const [anchor, target] of Object.entries(anchors)) {
+    for (const [anchor, target] of Object.entries(anchors ?? {})) {
       const href = hrefFor(target);
       if (href) targets[anchor] = href;
     }
     const redirect = <AnchorRedirect targets={targets} />;
+    if (tag) {
+      return {
+        replace: (
+          <>
+            {tag.description?.split("\n\n").map((paragraph, index) => (
+              // oxlint-disable-next-line react/no-array-index-key -- paragraphs can repeat and the list is static.
+              <p key={index}>{paragraph}</p>
+            ))}
+            <h2 className="sr-only">Endpoints</h2>
+            <OperationCards operations={tag.operations} hrefFor={hrefFor} />
+          </>
+        ),
+        after: redirect,
+      };
+    }
     if (route !== data.schemas.route) return { after: redirect };
     return {
       replace: (

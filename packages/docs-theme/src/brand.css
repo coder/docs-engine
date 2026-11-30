@@ -1007,6 +1007,17 @@ figure.shiki:not(.not-fumadocs-codeblock *) pre {
   position: relative;
 }
 
+.coder-api-route {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+}
+
+.coder-api-card-text {
+  display: block;
+  margin-top: 0.25rem;
+}
+
 .coder-api-cards > [data-card]:hover {
   background-color: color-mix(in oklab, var(--color-fd-accent) 80%, transparent);
 }

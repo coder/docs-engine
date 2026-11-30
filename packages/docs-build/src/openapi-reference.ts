@@ -389,15 +389,19 @@ export async function applyOpenApiReference(
     const tag = child.path === undefined ? undefined : tagByFile.get(child.path);
     const group = tag === undefined ? undefined : byTag.get(tag);
     if (tag === undefined || !group) continue;
+    const tagText = plainParagraphs(tagInfo.get(tag));
     sections.push({
       title: tag,
       id: landing.slugger.slug(safeHeadingId(slugify(tag))),
+      route: routeOf(tagFile(tag)),
+      ...(tagText ? { description: tagText } : {}),
       operations: group.ops.map((op) => {
         const description = firstSentence(op.description);
         return {
           route: routeOf(op.file),
           title: op.summary,
           method: op.method,
+          path: op.path,
           ...(op.deprecated ? { deprecated: true as const } : {}),
           ...(description ? { description } : {}),
         };
@@ -498,12 +502,15 @@ const inlineMarkdownText = (markdown: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+const MAX_MARKDOWN_CHARS = 2000;
+const MAX_PARAGRAPHS = 20;
+
 /** The first sentence of an operation's Markdown description, as plain text for its card. */
 function firstSentence(markdown: string | undefined): string | undefined {
   // The link pattern below is quadratic, and only the first 200 characters are kept.
   const paragraph = markdown
     ?.trim()
-    .slice(0, 2000)
+    .slice(0, MAX_MARKDOWN_CHARS)
     .split(/\n\s*\n/)[0];
   if (!paragraph) return undefined;
   const text = inlineMarkdownText(paragraph);
@@ -511,4 +518,14 @@ function firstSentence(markdown: string | undefined): string | undefined {
   if (sentence.length <= 200) return sentence || undefined;
   const space = sentence.lastIndexOf(" ", 199);
   return `${sentence.slice(0, space > 0 ? space : 199)}…`;
+}
+
+/** Markdown as plain paragraphs separated by blank lines. */
+function plainParagraphs(markdown: string | undefined): string | undefined {
+  const text = markdown
+    ?.split(/\n\s*\n/, MAX_PARAGRAPHS)
+    .map((paragraph) => inlineMarkdownText(paragraph.slice(0, MAX_MARKDOWN_CHARS)))
+    .filter(Boolean)
+    .join("\n\n");
+  return text || undefined;
 }
