@@ -2,6 +2,7 @@ import type { OpenApiLanding } from "@coder/docs-config/client";
 import { Card, Cards } from "fumadocs-ui/components/card";
 import { Heading } from "fumadocs-ui/components/heading";
 import { Fragment } from "react";
+import { DeprecatedMarker } from "./deprecated-marker.js";
 import { MethodBadge } from "./method-badge.js";
 
 /**
@@ -32,6 +33,12 @@ export function ApiLanding({
               title={
                 <a href={href}>
                   {operation.title} <MethodBadge method={operation.method} />
+                  {operation.deprecated ? (
+                    <>
+                      {" "}
+                      <DeprecatedMarker />
+                    </>
+                  ) : null}
                 </a>
               }
               description={operation.description}

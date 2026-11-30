@@ -131,3 +131,40 @@ test("a protected section id is the heading id and the TOC link, unchanged", asy
     ["user-content-__next_f"],
   );
 });
+
+const deprecatedSections: OpenApiLanding["sections"] = [
+  {
+    title: "Workspaces",
+    id: "workspaces",
+    operations: [
+      {
+        route: "reference/api/workspaces/list-workspaces",
+        title: "List workspaces",
+        method: "get",
+      },
+      {
+        route: "reference/api/workspaces/create-user-workspace-by-organization",
+        title: "Create user workspace by organization",
+        method: "post",
+        deprecated: true,
+      },
+    ],
+  },
+];
+
+test("a deprecated operation's card is last and carries a visible Deprecated label", () => {
+  const page = renderToFragment(<ApiLanding sections={deprecatedSections} hrefFor={hrefFor} />);
+  const cards = [...page.querySelectorAll(CARDS)];
+  assert.equal(cards[0]?.querySelector("h3 a")?.textContent, "List workspaces GET");
+  assert.equal(cards[0]?.querySelector(".docs-deprecated-pill"), null);
+  const last = cards[1];
+  assert.equal(
+    last?.querySelector("h3 a")?.getAttribute("href"),
+    "/beta-docs/reference/api/workspaces/create-user-workspace-by-organization/",
+  );
+  assert.equal(
+    last?.querySelector("h3 a .docs-deprecated-pill")?.textContent,
+    "Deprecated endpoint",
+  );
+  assert.equal(last?.querySelector(".docs-deprecated-pill .sr-only")?.textContent, " endpoint");
+});

@@ -27,6 +27,7 @@ export {
   PremiumNote,
 } from "./annotations.js";
 export { OSTab, detectOS } from "./os-tab.js";
+export { escapeTabValue } from "./tabs.js";
 export {
   MOTION_PREFERENCE,
   onMotionPreferenceChange,

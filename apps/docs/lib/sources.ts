@@ -1,6 +1,11 @@
 import { ROUTED_PRODUCTS } from "@coder/docs-config/client";
 import type { DocsSource } from "@coder/docs-next";
-import { navTitlePlugin, productRootsPlugin, versionBaseUrl } from "@coder/docs-next";
+import {
+  navTitlePlugin,
+  openapiDeprecatedPlugin,
+  productRootsPlugin,
+  versionBaseUrl,
+} from "@coder/docs-next";
 import { loader } from "fumadocs-core/source";
 import { openapiPlugin } from "fumadocs-openapi/server";
 
@@ -33,7 +38,12 @@ const byId = new Map<string, DocsSource>(
       loader({
         baseUrl: versionBaseUrl(version),
         source: collection.toFumadocsSource(),
-        plugins: [navTitlePlugin(), openapiPlugin(), productRootsPlugin(ROUTED_PRODUCTS)],
+        plugins: [
+          navTitlePlugin(),
+          openapiPlugin(),
+          openapiDeprecatedPlugin(),
+          productRootsPlugin(ROUTED_PRODUCTS),
+        ],
       }),
     ];
   }),

@@ -29,7 +29,11 @@ test("publish runs one line at a time, each through republish-line.yml", () => {
   assert.match(publish, /line: \$\{\{ fromJSON\(needs\.enumerate\.outputs\.lines\) \}\}/);
   assert.match(publish, /uses: \.\/\.github\/workflows\/republish-line\.yml/);
   assert.match(publish, /refs: \$\{\{ toJSON\(matrix\.line\.refs\) \}\}/);
-  assert.match(publish, /max_parallel: \$\{\{ fromJSON\(inputs\.max_parallel\) \}\}/);
+  // A push or schedule has no `inputs`, and fromJSON of an empty one is an error.
+  assert.match(
+    publish,
+    /max_parallel: \$\{\{ github\.event_name == 'workflow_dispatch' && fromJSON\(inputs\.max_parallel\) \|\| 2 \}\}/,
+  );
   assert.doesNotMatch(
     read("republish-lines.yml"),
     /uses: \.\/\.github\/workflows\/publish-version\.yml/,

@@ -1,6 +1,15 @@
-# After a docs-engine change (theme, components, engine packages): rebuild
-# every release line and main from the store. Frozen tags are excluded unless
-# `tags` is set, the emergency path for a defect in shared client code.
+# Rebuild release lines and main from the store under the current engine.
+# Which lines is the `scope`, judged by the manifest's support matrix the same
+# way /versions.json shows it (apps/docs/scripts/publish/republish-refs.mjs):
+#
+#   supported   — main, the development line and every line in the support
+#                 matrix. A push to main that changes what the build reads
+#                 runs this, so an engine change reaches them right away.
+#   unsupported — every other line. The weekly schedule runs this.
+#   all         — both; the default for a manual run.
+#
+# Frozen tags are excluded unless `tags` is set, the emergency path for a
+# defect in shared client code.
 #
 # `tags: true` rewrites each tag's archive prefix (versions/<tag>/<sha>) in
 # place with a rebuild of byte-identical docs content under the new engine.
@@ -27,10 +36,39 @@
 name: republish-lines
 
 on:
+  push:
+    branches:
+      - main
+    # What the publish build reads; the router and offline apps are not part of it.
+    paths:
+      - "packages/**"
+      - "apps/docs/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "turbo.json"
+      - "tsconfig.base.json"
+      - ".github/workflows/publish-version.yml"
+      - "!**/README.md"
+      - "!**/*.test.*"
+      - "!**/*.e2e.*"
+      - "!**/test/**"
+      - "!apps/docs/fixtures/**"
+  schedule:
+    # Sundays 09:17 UTC, after that day's reconcile-versions run has finished.
+    - cron: "17 9 * * 0"
   workflow_dispatch:
     inputs:
+      scope:
+        description: Which lines, by the manifest's support matrix
+        type: choice
+        options:
+          - all
+          - supported
+          - unsupported
+        default: all
       tags:
-        description: Also republish every frozen tag (emergency only)
+        description: Also republish the frozen tags of those lines (emergency only)
         type: boolean
         default: false
       fresh_build_id:
@@ -50,6 +88,13 @@ on:
 permissions:
   contents: read
 
+# One run per site and scope, and one pending behind it: a burst of engine merges ends in one more run, of the newest commit.
+concurrency:
+  group: republish-lines-${{ inputs.site || vars.DOCS_PUBLISH_SITE || 'docs' }}-${{ github.event_name == 'push' && 'supported' || github.event_name == 'schedule' && 'unsupported' || inputs.scope }}
+  cancel-in-progress: false
+
+env:
+  SCOPE: ${{ github.event_name == 'push' && 'supported' || github.event_name == 'schedule' && 'unsupported' || inputs.scope }}
 jobs:
   # Resolved once, so every publish below goes to the site enumerated here.
   site:
@@ -99,21 +144,14 @@ jobs:
       - id: list
         env:
           DOCS_VERSIONS_GLOBAL_CONFIG: ${{ secrets.DOCS_VERSIONS_GLOBAL_CONFIG }}
-          WITH_TAGS: ${{ inputs.tags }}
+          WITH_TAGS: ${{ inputs.tags == true }}
           ENVIRONMENT: ${{ needs.site.outputs.read_environment }}
         run: |
           set -euo pipefail
           [[ -n "$DOCS_VERSIONS_GLOBAL_CONFIG" ]] || { echo "::error::secrets.DOCS_VERSIONS_GLOBAL_CONFIG is empty in the $ENVIRONMENT environment" >&2; exit 1; }
           pnpm --filter @coder/docs-manifest --silent manifest show > "$RUNNER_TEMP/manifest.json"
           node apps/docs/scripts/publish/mask-deployments.mjs < "$RUNNER_TEMP/manifest.json"
-          # shellcheck disable=SC2016 # the single quotes hold a Node script; its ${...} are JS template literals, not shell expansions
-          refs=$(node -e '
-            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s); const out=[];
-            for (const [key, value] of Object.entries(j.items)) {
-              if (key.startsWith("line_")) out.push(`release/${value.id}`);
-              else if (key==="dev_main") out.push("main");
-              else if (process.env.WITH_TAGS==="true" && key.startsWith("tag_")) out.push(`v${value.id}`);
-            } process.stdout.write(JSON.stringify(out))})' < "$RUNNER_TEMP/manifest.json")
+          refs=$(node apps/docs/scripts/publish/republish-refs.mjs < "$RUNNER_TEMP/manifest.json")
           # GitHub caps a matrix at 256 entries, so publish runs one release line and its tags at a time.
           lines=$(node apps/docs/scripts/publish/republish-groups.mjs <<<"$refs")
           echo "lines=$lines" >> "$GITHUB_OUTPUT"
@@ -135,8 +173,8 @@ jobs:
     uses: ./.github/workflows/republish-line.yml
     with:
       refs: ${{ toJSON(matrix.line.refs) }}
-      max_parallel: ${{ fromJSON(inputs.max_parallel) }}
-      force: ${{ inputs.tags }}
-      fresh_build_id: ${{ inputs.fresh_build_id }}
+      max_parallel: ${{ github.event_name == 'workflow_dispatch' && fromJSON(inputs.max_parallel) || 2 }}
+      force: ${{ inputs.tags == true }}
+      fresh_build_id: ${{ inputs.fresh_build_id == true }}
       site: ${{ needs.site.outputs.site }}
     secrets: inherit

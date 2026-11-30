@@ -57,6 +57,8 @@ export interface OpenApiLandingOperation {
   route: string;
   title: string;
   method: HttpMethod;
+  /** Set only on a deprecated operation; the cards sort it last and mark it. */
+  deprecated?: true;
   description?: string;
 }
 

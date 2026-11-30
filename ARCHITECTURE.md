@@ -88,7 +88,9 @@ The `/beta-docs` site was retired once `/docs` held every line and tag it did, a
 A checked-in site table, `apps/docs/scripts/publish/sites.mjs`, holds each site's base path, public URL, router URL, environment and analytics flag, and every publish goes to exactly one site: the workflow's `site` input, else the `DOCS_PUBLISH_SITE` repository variable, else `docs`.
 The table has room for more than one site, but a publish never fans out to several (`apps/docs/README.md`, "Publishing sites").
 The table is checked in rather than kept in variables because the `build` job binds no environment and could read only repository-level values, one per repository.
-An hourly reconciler compares coder/coder's refs against the manifest and dispatches a publish for any ref that is missing or whose docs content has actually fallen behind, while only ever reporting, never automatically rebuilding, a moved tag, an orphan manifest entry, or engine drift, in one tracking GitHub issue.
+Publishing is event-driven: coder/coder's `docs-publish` workflows dispatch `publish-version.yml` for a branch push that changes `docs/` and for every published (non-prerelease) GitHub release, and runs of one ref queue rather than cancel: one runs, a newer dispatch replaces the one pending behind it, and the pending run builds the branch's newest commit when it starts.
+Engine changes reach published versions through `republish-lines.yml`: a push to this repository's `main` that changes what the build reads rebuilds `main`, the development line and every supported line at once, and a weekly run rebuilds the unsupported lines; both choose lines from the manifest's support matrix, and neither touches a tag.
+A daily reconciler is the backstop: it compares coder/coder's refs against the manifest and dispatches a publish for any ref that is missing or whose docs content has actually fallen behind (a tag only once its GitHub release is published), while only ever reporting, never automatically rebuilding, a moved tag or an orphan manifest entry, in one tracking GitHub issue.
 The mainline also carries the code-server docs under `code-server/`, from a pinned code-server commit (refer to "code-server docs" below).
 
 ### In-product docs
@@ -274,9 +276,9 @@ The router redirects the old versioned code-server URLs to the unversioned pages
 The mainline syncs a pinned commit, `apps/docs/code-server-docs.json`, rather than code-server's `main`.
 The tree builds with the mainline's strictness, so a defect pushed to code-server would otherwise fail the next Coder publish, and the pin means no code-server change reaches readers without a review in this repository.
 A bump is a reviewed pull request; it is not automated, because a pull request opened with the job token runs no CI.
-A change to only the pin republishes the mainline alone, the one version that carries the code-server docs.
+A change to the pin is a push to `main` under `apps/docs/`, so `republish-lines.yml` rebuilds the supported lines for it, though only the mainline carries the code-server docs.
 
-Freshness is reported, not enforced: the hourly reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the same content id it uses for a release line, and keeps its own `code-server-pin-behind` issue open while the pin is behind, apart from the drift issue, because the pin is behind after most code-server releases and an open drift issue whose body is only edited notifies nobody of a new moved tag or orphan.
+Freshness is reported, not enforced: the daily reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the same content id it uses for a release line, and keeps its own `code-server-pin-behind` issue open while the pin is behind, apart from the drift issue, because the pin is behind after most code-server releases and an open drift issue whose body is only edited notifies nobody of a new moved tag or orphan.
 CI checks a bump before it merges: the pinned commit must be fetchable and on code-server's `main`, and its `docs/` must pass a strict sync.
 
 ## Open decisions

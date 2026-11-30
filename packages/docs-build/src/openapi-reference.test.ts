@@ -5,12 +5,19 @@ import type { DocSource } from "@coder/docs-config";
 import { createProcessor } from "@mdx-js/mdx";
 import { applyOpenApiReference, assertConvertedDocument } from "./openapi-reference.js";
 
-const swagger = JSON.parse(
+const fixture = JSON.parse(
   await readFile(
     new URL("../../../apps/docs/fixtures/openapi/swagger.json", import.meta.url),
     "utf8",
   ),
 );
+
+const DEPRECATED_ROUTE = "reference/api/workspaces/create-user-workspace-by-organization";
+const DEPRECATED_PATH = "/api/v2/organizations/{organization}/members/{user}/workspaces";
+
+// The fixture's deprecated operation is left out, so the other tests see a corpus with none.
+const swagger = structuredClone(fixture);
+delete swagger.paths[DEPRECATED_PATH];
 
 const source: DocSource = {
   files: [
@@ -375,4 +382,83 @@ test("section ids follow the ids the landing page renders, not its heading sourc
   assert.equal(reference.landing.setupId, "set-up-your-environment");
   assert.equal(reference.landing.sections[0]?.id, "users-1");
   assert.equal(reference.landing.sections[1]?.id, "workspaces-1");
+});
+
+function pageContent(files: { path: string; content: string }[], path: string): string {
+  return files.find((file) => file.path === path)?.content ?? "";
+}
+
+test("a tag lists its deprecated operations last, in the sidebar, the tag page and the cards", async () => {
+  const doc = structuredClone(swagger);
+  doc.paths["/api/v2/users"].post.deprecated = true;
+  const { source: out, reference } = await applyOpenApiReference(source, doc);
+  const users = out.manifest.routes[0]?.children?.find((c) => c.title === "Users");
+  assert.deepEqual(
+    users?.children?.map((c) => c.path),
+    ["./reference/api/users/get-user-by-name.md", "./reference/api/users/create-new-user.md"],
+  );
+  const links = pageContent(out.files, "reference/api/users.md")
+    .split("\n")
+    .filter((line) => line.startsWith("- ["))
+    .map((line) => line.slice(3, line.indexOf("](")));
+  assert.deepEqual(links, ["Get user by name", "Create new user"]);
+  const section = reference.landing.sections.find((s) => s.title === "Users");
+  assert.deepEqual(
+    section?.operations.map((op) => op.title),
+    ["Get user by name", "Create new user"],
+  );
+});
+
+test("deprecated operations keep the relative order of the rest, with a deprecated one in the middle", async () => {
+  const doc = structuredClone(swagger);
+  const get = doc.paths["/api/v2/users/{user}"].get;
+  doc.paths["/api/v2/other"] = {
+    get: { ...structuredClone(get), summary: "Third", operationId: "third" },
+  };
+  doc.paths["/api/v2/users"].post.deprecated = true;
+  const { reference } = await applyOpenApiReference(source, doc);
+  const section = reference.landing.sections.find((s) => s.title === "Users");
+  assert.deepEqual(
+    section?.operations.map((op) => op.title),
+    ["Get user by name", "Third", "Create new user"],
+  );
+});
+
+test("sorting deprecated operations last changes no URL and drops no operation", async () => {
+  const { reference } = await applyOpenApiReference(source, fixture);
+  assert.deepEqual(Object.keys(reference.operations).sort(), [
+    "reference/api/users/create-new-user",
+    "reference/api/users/get-user-by-name",
+    DEPRECATED_ROUTE,
+    "reference/api/workspaces/list-workspaces",
+  ]);
+  const workspaces = reference.landing.sections.find((s) => s.title === "Workspaces");
+  assert.deepEqual(
+    workspaces?.operations.map((op) => op.route),
+    ["reference/api/workspaces/list-workspaces", DEPRECATED_ROUTE],
+  );
+});
+
+test("only a deprecated operation page and card carry the deprecated flag", async () => {
+  const { source: out, reference } = await applyOpenApiReference(source, fixture);
+  assert.match(
+    pageContent(out.files, `${DEPRECATED_ROUTE}.md`),
+    /^---\ntitle: "Create user workspace by organization"\n_openapi:\n {2}method: post\n {2}deprecated: true\n---\n/,
+  );
+  assert.doesNotMatch(
+    pageContent(out.files, "reference/api/users/create-new-user.md"),
+    /deprecated: /,
+  );
+  const flags = reference.landing.sections.flatMap((s) =>
+    s.operations.map((op) => [op.route, op.deprecated === true]),
+  );
+  assert.deepEqual(
+    flags.filter(([, deprecated]) => deprecated),
+    [[DEPRECATED_ROUTE, true]],
+  );
+  for (const section of reference.landing.sections) {
+    for (const op of section.operations) {
+      if (op.route !== DEPRECATED_ROUTE) assert.ok(!("deprecated" in op), op.route);
+    }
+  }
 });

@@ -49,3 +49,18 @@ test("the API property filter shows one focus indicator, on its box and not its 
   const field = declarationsFor(".coder-api-page label > input:focus-visible");
   assert.equal(field.outline, "none");
 });
+
+test("an API page's endpoint route wraps instead of scrolling", () => {
+  const declared = {};
+  brand.walkRules((rule) => {
+    if (!rule.selectors.map(normalize).includes(".coder-api-page .not-prose > .flex-1.font-mono")) {
+      return;
+    }
+    rule.walkDecls((decl) => {
+      declared[decl.prop] = decl.value;
+    });
+  });
+  assert.equal(declared["overflow-x"], "visible");
+  assert.equal(declared["white-space"], "normal");
+  assert.equal(declared["overflow-wrap"], "anywhere");
+});

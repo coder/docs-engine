@@ -28,6 +28,44 @@
         }
       }
     },
+    "/api/v2/organizations/{organization}/members/{user}/workspaces": {
+      "post": {
+        "security": [{ "CoderSessionToken": [] }],
+        "consumes": ["application/json"],
+        "produces": ["application/json"],
+        "tags": ["Workspaces"],
+        "summary": "Create user workspace by organization",
+        "operationId": "create-user-workspace-by-organization",
+        "deprecated": true,
+        "parameters": [
+          {
+            "type": "string",
+            "format": "uuid",
+            "description": "Organization ID",
+            "name": "organization",
+            "in": "path",
+            "required": true
+          },
+          {
+            "type": "string",
+            "description": "Username, UUID, or me",
+            "name": "user",
+            "in": "path",
+            "required": true
+          },
+          {
+            "description": "Create workspace request",
+            "name": "request",
+            "in": "body",
+            "required": true,
+            "schema": { "$ref": "#/definitions/codersdk.CreateWorkspaceRequest" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "OK", "schema": { "$ref": "#/definitions/codersdk.Workspace" } }
+        }
+      }
+    },
     "/api/v2/users": {
       "post": {
         "security": [{ "CoderSessionToken": [] }],
@@ -91,6 +129,14 @@
     "agentsdk.Manifest": {
       "type": "object",
       "properties": { "agent_id": { "type": "string" } }
+    },
+    "codersdk.CreateWorkspaceRequest": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "template_id": { "type": "string", "format": "uuid" }
+      }
     },
     "codersdk.CreateUserRequest": {
       "type": "object",

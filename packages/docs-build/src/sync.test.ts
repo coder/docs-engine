@@ -1134,7 +1134,20 @@ test("sync passes an operation page's _openapi method through for the sidebar ba
   assert.doesNotMatch(await read("plain.md"), /_openapi/);
 });
 
+test("sync passes a deprecated operation page's _openapi deprecated flag through for the sidebar", async () => {
+  const src = fixtureSource(
+    {
+      "index.md":
+        "---\ntitle: List users\n_openapi:\n  method: GET\n  deprecated: true\n---\n\nBody\n",
+    },
+    { experiments: [] },
+  );
+  await syncDocSource(src, { contentDir, publicDir });
+  assert.match(await read("index.md"), /^_openapi: \{"method":"get","deprecated":true\}$/m);
+});
+
 for (const [label, value] of [
+  ["a deprecated that is not true", '{ method: "get", deprecated: "yes" }'],
   ["an unknown method", '{ method: "fetch" }'],
   ["a method that is not a string", "{ method: 1 }"],
   ["a key other than method", '{ method: "get", webhook: true }'],
