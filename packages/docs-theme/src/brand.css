@@ -944,6 +944,12 @@ figure.shiki:not(.not-fumadocs-codeblock *) pre {
   overflow-wrap: anywhere;
 }
 
+/* Long values wrap inside their cell, and each wrapped line keeps its own padding and border. */
+.coder-api-page :not(pre) > code {
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+}
+
 /* fumadocs-openapi's method badges (on API pages, the landing cards, the sidebar and the page footer) and links are -600/-400 shades that fall short of 4.5:1 (7:1 for More contrast). */
 :root:not(.dark)
   :is(.coder-api-page, .coder-api-cards, #nd-sidebar, #nd-sidebar-mobile, #nd-page > footer) {

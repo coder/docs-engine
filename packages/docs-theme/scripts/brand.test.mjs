@@ -64,3 +64,9 @@ test("an API page's endpoint route wraps instead of scrolling", () => {
   assert.equal(declared["white-space"], "normal");
   assert.equal(declared["overflow-wrap"], "anywhere");
 });
+
+test("an API page's inline code wraps inside its container and keeps a full border on every line", () => {
+  const declared = declarationsFor(".coder-api-page :not(pre) > code");
+  assert.equal(declared["overflow-wrap"], "anywhere");
+  assert.equal(declared["box-decoration-break"], "clone");
+});
