@@ -210,9 +210,13 @@ for (const [name, Dialog] of dialogs) {
     loadContainer();
     await mount(Dialog);
     const apiKey = "abcd123456-0123456789abcdefABCDEF";
-    await type(`mail me@example.com ${apiKey} ${"a1b2c3d4".repeat(5)} install`);
+    const oauthSecret = "coder_abcdefghij_aB3dE5fG7hJ9kL1mN2pQ4rS6tU8v";
+    await type(`mail me@example.com ${apiKey} ${oauthSecret} ${"a1b2c3d4".repeat(5)} install`);
     await close();
-    assert.equal(docsEvents()[0]?.search_term, "mail [redacted] [redacted] [redacted] install");
+    assert.equal(
+      docsEvents()[0]?.search_term,
+      "mail [redacted] [redacted] [redacted] [redacted] install",
+    );
   });
 
   test(`${name}: Terraform resource and environment variable names are kept`, async () => {
