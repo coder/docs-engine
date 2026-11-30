@@ -237,7 +237,9 @@ A scheduled failure opens or updates an issue labelled `security-header-drift`, 
 The check is kept out of the publish smoke tests on purpose, because a failure there rolls back a good publish for what is a coder.com problem.
 Run it locally with `pnpm --filter @coder/docs-router headers:check` after building the packages, with `DOCS_SITE_URL` and `DOCS_BASE_PATH` set; it refuses a site URL whose path is not the base path.
 
-With `DOCS_ANALYTICS` on (coder.com's consent manager and tag manager, `apps/docs/README.md` "Analytics"), `script-src` also names Osano, Google Tag Manager, and the vendors its container injects, as `docsContentSecurityPolicy({ analytics: true })` in `@coder/docs-config` builds it; every other directive is unchanged.
+With `DOCS_ANALYTICS` on (coder.com's consent manager and tag manager, `apps/docs/README.md` "Analytics"), `script-src` also names Osano, Google Tag Manager, and the vendors its container injects, as `docsContentSecurityPolicy({ analytics: true })` in `@coder/docs-config` builds it, plus `blob:` (`ANALYTICS_SCRIPT_SCHEMES`) for Osano's workers and ZoomInfo's session script; every other directive is unchanged.
+The policy names no `worker-src`, so a worker falls back to `script-src`, and `blob:` there covers both.
+It adds nothing an injected script could not already do while `'unsafe-inline'` stays, and has to be revisited with the hardening path below.
 Each vendor is named by origin except jsDelivr, a public CDN for any npm package, which is named only by the one package directory its tag loads (`https://cdn.jsdelivr.net/npm/hockeystack@latest/`).
 The router applies that policy to archive responses when its own `DOCS_ANALYTICS` is on; `apps/docs/vercel.json`, which cannot vary by environment, keeps the policy above.
 Widening `script-src` this way is a security decision and needs sign-off before the flag is turned on anywhere.

@@ -96,6 +96,7 @@ export type {
 export { isCodeTitle, stripCodeTitle } from "./code-title.js";
 export {
   ANALYTICS_SCRIPT_ORIGINS,
+  ANALYTICS_SCRIPT_SCHEMES,
   analyticsEnabled,
   consentBootstrapScript,
   DOCS_CONTENT_SECURITY_POLICY,
