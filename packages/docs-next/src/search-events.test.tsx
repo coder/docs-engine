@@ -206,13 +206,24 @@ for (const [name, Dialog] of dialogs) {
     assert.equal(docsEvents()[0]?.results_count, 0);
   });
 
-  test(`${name}: emails, coder_ tokens and long token-like runs never reach the data layer`, async () => {
+  test(`${name}: emails and long token-like runs never reach the data layer`, async () => {
     loadContainer();
     await mount(Dialog);
-    await type(`mail me@example.com coder_AbC123xyz ${"a1b2c3d4".repeat(5)} install`);
+    const apiKey = "abcd123456-0123456789abcdefABCDEF";
+    await type(`mail me@example.com ${apiKey} ${"a1b2c3d4".repeat(5)} install`);
     await close();
-    const term = String(docsEvents()[0]?.search_term);
-    assert.equal(term, "mail [redacted] [redacted] [redacted] install");
+    assert.equal(docsEvents()[0]?.search_term, "mail [redacted] [redacted] [redacted] install");
+  });
+
+  test(`${name}: Terraform resource and environment variable names are kept`, async () => {
+    loadContainer();
+    await mount(Dialog);
+    await type("coder_workspace_preset CODER_OIDC_IGNORE_EMAIL_VERIFIED CODER_ACCESS_URL");
+    await close();
+    assert.equal(
+      docsEvents()[0]?.search_term,
+      "coder_workspace_preset CODER_OIDC_IGNORE_EMAIL_VERIFIED CODER_ACCESS_URL",
+    );
   });
 
   test(`${name}: a query under two characters, or none, sends nothing`, async () => {

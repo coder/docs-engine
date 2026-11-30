@@ -17,11 +17,11 @@ export function countResults(data: SearchResult | undefined): number | null {
 
 const SECRET_PATTERNS: readonly RegExp[] = [
   /[^\s@]+@[^\s@]+\.[^\s@]+/g,
-  /\bcoder_[\w-]+/gi,
-  /[\w+/=-]{32,}/g,
+  // Long token-like runs, except snake_case identifiers of short words (CODER_*, coder_*).
+  /(?<![\w+/=-])(?![A-Za-z][A-Za-z0-9]{0,15}(?:_[A-Za-z0-9]{1,16})+(?![\w+/=-]))[\w+/=-]{32,}/g,
 ];
 
-/** The query as sent to analytics: emails, `coder_` tokens and long token-like runs redacted, whitespace collapsed, trimmed and capped. */
+/** The query as sent to analytics: emails and long token-like runs redacted, whitespace collapsed, trimmed and capped. */
 export function searchTerm(query: string): string {
   const redacted = SECRET_PATTERNS.reduce(
     (text, pattern) => text.replace(pattern, "[redacted]"),
