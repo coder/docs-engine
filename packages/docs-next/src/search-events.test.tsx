@@ -110,6 +110,9 @@ async function mount(Dialog: (typeof dialogs)[number][1], pathname = "/") {
 
 const options = () => document.querySelectorAll('[role="dialog"] [role="option"]');
 
+const POLL_MS = 20;
+const SETTLED_MS = 240;
+
 async function type(text: string) {
   const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
   assert.ok(input, "expected the search input to render");
@@ -117,15 +120,18 @@ async function type(text: string) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  for (let i = 0; i < 40; i++) {
+  const markup = () => document.querySelector('[role="dialog"]')?.innerHTML ?? "";
+  let last = markup();
+  let stableFor = 0;
+  for (let waited = 0; waited < 5000 && stableFor < SETTLED_MS; waited += POLL_MS) {
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     });
-    if (options().length > 0 && text === "install") break;
+    const now = markup();
+    stableFor = now === last ? stableFor + POLL_MS : 0;
+    last = now;
   }
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
+  assert.ok(stableFor >= SETTLED_MS, `the dialog never settled after typing "${text}"`);
 }
 
 async function close() {
@@ -198,6 +204,15 @@ for (const [name, Dialog] of dialogs) {
     assert.equal(String(term).includes("  "), false);
     assert.equal(String(term).startsWith("ab cd ab cd"), true);
     assert.equal(docsEvents()[0]?.results_count, 0);
+  });
+
+  test(`${name}: emails, coder_ tokens and long token-like runs never reach the data layer`, async () => {
+    loadContainer();
+    await mount(Dialog);
+    await type(`mail me@example.com coder_AbC123xyz ${"a1b2c3d4".repeat(5)} install`);
+    await close();
+    const term = String(docsEvents()[0]?.search_term);
+    assert.equal(term, "mail [redacted] [redacted] [redacted] install");
   });
 
   test(`${name}: a query under two characters, or none, sends nothing`, async () => {

@@ -15,9 +15,19 @@ export function countResults(data: SearchResult | undefined): number | null {
   );
 }
 
-/** The query as sent to analytics: whitespace collapsed, trimmed and capped. */
+const SECRET_PATTERNS: readonly RegExp[] = [
+  /[^\s@]+@[^\s@]+\.[^\s@]+/g,
+  /\bcoder_[\w-]+/gi,
+  /[\w+/=-]{32,}/g,
+];
+
+/** The query as sent to analytics: emails, `coder_` tokens and long token-like runs redacted, whitespace collapsed, trimmed and capped. */
 export function searchTerm(query: string): string {
-  return query.replace(/\s+/g, " ").trim().slice(0, SEARCH_TERM_MAX_LENGTH);
+  const redacted = SECRET_PATTERNS.reduce(
+    (text, pattern) => text.replace(pattern, "[redacted]"),
+    query,
+  );
+  return redacted.replace(/\s+/g, " ").trim().slice(0, SEARCH_TERM_MAX_LENGTH);
 }
 
 /** Sends one `docs_search` event when a search dialog closes after the reader typed a query; `onSelect` marks that a result was opened. */

@@ -669,10 +669,10 @@ A reader who withdraws marketing consent gets a page reload, so no event can fol
 
 | Event                  | Fires                                                                                                   | Fields                                                                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `docs_search`          | Once per search session, when the search dialog closes after the reader typed a query of 2 or more characters. | `search_term` (whitespace collapsed, trimmed, at most 100 characters), `results_count` (0 if the results had not arrived), `product` (`coder` or `code-server`), `result_opened` (true when a result was chosen). |
+| `docs_search`          | Once per search session, when the search dialog closes after the reader typed a query of 2 or more characters. | `search_term` (emails, `coder_` tokens and runs of 32 or more token-like characters replaced with `[redacted]`, whitespace collapsed, trimmed, at most 100 characters), `results_count` (0 if the results had not arrived), `product` (`coder` or `code-server`), `result_opened` (true when a result was chosen). |
 | `docs_product_switch`  | When a reader picks a different product in the sidebar switcher.                                        | `from_product`, `to_product` (`coder` or `code-server`).                                                                                                    |
 
-Search queries can hold pasted text such as error messages, so `search_term` is capped and Security and Privacy should review it before Marketing sends it on to Segment.
+Search queries can hold pasted text such as error messages, so `search_term` is redacted and capped, and Security and Privacy should still review it before Marketing sends it on to Segment.
 The event carries no result URL.
 Page views are not sent by the docs: the container needs a history-change trigger, since the docs navigate on the client.
 Marketing needs a Custom Event trigger for each event name above in `GTM-NLLNT3K`, and a tag per destination that reads the fields as Data Layer Variables; until then the events are inert.
