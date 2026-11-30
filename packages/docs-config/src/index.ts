@@ -106,6 +106,16 @@ export {
 } from "./analytics.js";
 
 export { USER_CONTENT_PREFIX } from "./user-content.js";
+export {
+  HOME_EXTERNAL_HOSTS,
+  HOME_ICON_NAMES,
+  HOME_LOGO_NAMES,
+  HOME_ROUTE_PATTERN,
+  MAX_HOME_FILE_BYTES,
+  homeFileSchema,
+  parseHomeFile,
+} from "./home.js";
+export type { HomeFile, HomeFileParseResult, HomeIconName, HomeLogoName } from "./home.js";
 export * from "./openapi.js";
 export { openApiDataDir, openApiDataFile } from "./openapi-data.js";
 export { isObject, type JsonObject } from "./json.js";

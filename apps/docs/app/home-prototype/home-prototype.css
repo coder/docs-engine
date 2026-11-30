@@ -1,4 +1,4 @@
-/* Docs home page mockups. Values come from coder.com's design system
+/* The docs home page prototype. Values come from coder.com's design system
  * (coder/coder.com-new packages/ui/styles/tokens.css and ramps.css); the
  * fd colour tokens they sit on already match it (docs-theme brand.css). */
 
@@ -33,7 +33,7 @@
   --mk-text-muted: #9f9fa6;
   --mk-text-faint: #82828a;
   --mk-surface: #131314;
-  --mk-bg-subtle: #131314;
+  --mk-bg-subtle: #17171a;
   --mk-fill-hover: #262629;
   --mk-solid: #ffffff;
   --mk-on-solid: #090b0b;
@@ -42,17 +42,6 @@
 }
 
 /* ---------- Shared ---------- */
-
-.mk-mask-icon {
-  display: inline-block;
-  width: 1.25rem;
-  height: 1.25rem;
-  flex: none;
-  background-color: currentColor;
-  mask-size: contain;
-  mask-repeat: no-repeat;
-  mask-position: center;
-}
 
 .mk-logo {
   width: 1.5rem;
@@ -74,65 +63,14 @@
 .mk-eyebrow {
   font-family: var(--font-mono);
   font-size: 0.75rem;
+  font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--mk-text-muted);
 }
 
-/* ---------- Mockup A: inside the docs layout ---------- */
-
-.mk-in-docs .mk-row-label {
-  margin: 0 0 0.5rem;
-}
-/* Compact logo cards: the proposed `cards logos` variant. */
-.mk-in-docs .mk-logo-cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-@media (max-width: 640px) {
-  .mk-in-docs .mk-logo-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.mk-in-docs .mk-logo-cards > a {
-  /* Fumadocs' Card is display: block and spans the full row in narrow
-   * containers (@max-lg:col-span-full); the compact variant keeps the grid. */
-  display: flex;
-  grid-column: auto;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem;
-}
-.mk-in-docs .mk-logo-cards > a > * {
-  margin: 0;
-}
-/* Compact link tiles: the proposed `cards links` variant, a title and an arrow. */
-.mk-in-docs .mk-link-cards {
-  gap: 0.5rem;
-}
-.mk-in-docs .mk-link-cards > a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 1rem;
-}
-.mk-in-docs .mk-link-cards > a > * {
-  margin: 0;
-}
-.mk-in-docs .mk-link-cards > a::after {
-  content: "\2197";
-  color: var(--mk-text-faint);
-}
-.mk-in-docs-closing {
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--color-fd-border);
-  padding-bottom: 2rem;
-}
-
-/* ---------- Mockup B: standalone landing page ---------- */
+/* ---------- Standalone landing page ---------- */
 
 .mk-landing {
   --mk-frame: 1280px;
@@ -149,7 +87,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding-block: clamp(3.5rem, 7vw, 7rem) clamp(3rem, 6vw, 5.5rem);
+  padding-block: clamp(3.5rem, 7vw, 7rem) clamp(2.5rem, 4vw, 3.5rem);
   border-bottom: 1px solid var(--mk-grid-line);
 }
 .mk-hero::before {
@@ -338,6 +276,12 @@
   font-size: 0.75rem;
   color: var(--mk-screen-muted);
 }
+.mk-window-title {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
 .mk-window-dots {
   display: inline-flex;
   gap: 0.375rem;
@@ -360,6 +304,11 @@
 }
 .mk-window-comment {
   color: var(--mk-screen-muted);
+}
+.mk-window-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 .mk-window-command {
   margin: 0;
@@ -466,7 +415,7 @@
   margin: 0.25rem 0 0;
   font-size: clamp(1.375rem, 1.3rem + 0.35vw, 1.5rem);
   line-height: 1.15;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.02em;
   font-weight: 500;
 }
 .mk-door-title a:hover {
@@ -532,15 +481,16 @@
   border-inline-start: 1px solid var(--mk-line-subtle);
 }
 /* Top-aligned, so a label that wraps to two lines keeps its logo level with
- * its neighbours'. */
+ * its neighbours'; the cell grows rather than letting the label cross its
+ * border. */
 .mk-logo-chip {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
   gap: 0.625rem;
-  height: 6rem;
-  padding: 1.25rem 0.5rem 0;
+  min-height: 6rem;
+  padding: 1.25rem 0.5rem 1rem;
   font-size: 0.875rem;
   text-align: center;
   color: var(--color-fd-foreground);
@@ -553,24 +503,28 @@
   width: 1.75rem;
   height: 1.75rem;
 }
+/* Phosphor glyphs stand in for marks the repo has no file for; they take the
+ * text colour, so they need no filter. */
+.mk-logo-chip .mk-logo-glyph {
+  color: var(--color-fd-foreground);
+}
 /* Monochrome by default, as coder.com's logo strip is; brand colour on hover
  * or focus. The filters push each mark's luminance towards the text colour
  * (dark in light mode, near white in dark mode) without flattening the white
  * details some marks carry. Light- and dark-tone marks keep their theme
  * inversion instead. */
-.mk-logo-chip .mk-logo:not([data-tone]),
-.mk-logo-cards .mk-logo:not([data-tone]) {
+.mk-logo-chip .mk-logo:not([data-tone], .mk-logo-glyph) {
   filter: grayscale(1) brightness(0.5) contrast(1.4);
   transition: filter 150ms var(--mk-ease);
 }
-.dark .mk-logo-chip .mk-logo:not([data-tone]),
-.dark .mk-logo-cards .mk-logo:not([data-tone]) {
+.dark .mk-logo-chip .mk-logo:not([data-tone], .mk-logo-glyph) {
   filter: grayscale(1) brightness(2.2);
 }
-.mk-logo-chip:hover .mk-logo:not([data-tone]),
-.mk-logo-chip:focus-visible .mk-logo:not([data-tone]),
-.mk-logo-cards > a:hover .mk-logo:not([data-tone]),
-.mk-logo-cards > a:focus-visible .mk-logo:not([data-tone]) {
+.dark .mk-logo-chip .mk-logo[data-invert-dark] {
+  filter: grayscale(1) invert(1) brightness(1.15);
+}
+.mk-logo-chip:hover .mk-logo:not([data-tone], .mk-logo-glyph),
+.mk-logo-chip:focus-visible .mk-logo:not([data-tone], .mk-logo-glyph) {
   filter: none;
 }
 
@@ -580,9 +534,13 @@
 .mk-landing .mk-section-cards > div {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-.mk-section-cards .mk-mask-icon,
-.mk-in-docs .mk-mask-icon {
+.mk-section-cards svg {
   color: var(--color-fd-foreground);
+}
+/* Fumadocs sizes a card icon to 16px; 20px matches the audience icons. */
+.mk-landing .mk-section-cards [data-card] svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 /* Closing band and footer. */
@@ -665,25 +623,131 @@
     padding-block: 1rem 0.5rem;
   }
   .mk-logo-chip {
-    height: 5rem;
+    min-height: 5rem;
     padding-top: 0.875rem;
+    padding-bottom: 0.75rem;
+  }
+  /* A phone shows the four most searched topics, so the buttons stay near
+   * the first screen, and drops the keyboard shortcut hint. */
+  .mk-pills-list li:nth-child(n + 5) {
+    display: none;
+  }
+  .mk-hero-search kbd {
+    display: none;
   }
 }
 
 /* Motion: the system setting and the docs' own reduced-motion preference. */
 @media (prefers-reduced-motion: reduce) {
-  .mk-landing *,
-  .mk-in-docs * {
+  .mk-landing * {
     transition-duration: 0.01ms !important;
   }
   .mk-button:active {
     transform: none;
   }
 }
-[data-motion="reduced"] .mk-landing *,
-[data-motion="reduced"] .mk-in-docs * {
+[data-motion="reduced"] .mk-landing * {
   transition-duration: 0.01ms !important;
 }
 [data-motion="reduced"] .mk-button:active {
   transform: none;
+}
+
+/* Heading tracking. coder.com's values are the default above (h1 -0.04em,
+ * h2 -0.025em, h3 -0.02em); the prototype bar switches to the docs theme's
+ * current values (h1 -0.02em, h2 -0.005em, h3 normal) for comparison. */
+[data-mk-tracking="docs"] .mk-hero-title {
+  letter-spacing: -0.02em;
+}
+[data-mk-tracking="docs"] .mk-section-title {
+  letter-spacing: -0.005em;
+}
+[data-mk-tracking="docs"] .mk-door-title {
+  letter-spacing: normal;
+}
+
+/* Visible keyboard focus on every control the page adds. */
+.mk-landing
+  :is(
+    .mk-pill,
+    .mk-button,
+    .mk-logo-chip,
+    .mk-door-links a,
+    .mk-door-title a,
+    .mk-window-foot a,
+    .mk-footer-links a
+  ):focus-visible {
+  outline: 2px solid var(--color-fd-ring, var(--mk-violet));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Prototype bar: review controls, not part of the design. */
+.mk-proto-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0.75rem;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  width: fit-content;
+  max-width: calc(100vw - 1.5rem);
+  margin-inline: auto;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--mk-line);
+  border-radius: 8px;
+  background: var(--color-fd-popover, var(--mk-surface));
+  box-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.25);
+  font-size: 0.8125rem;
+  color: var(--color-fd-foreground);
+}
+.mk-proto-badge {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mk-text-muted);
+}
+.mk-proto-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mk-proto-group legend {
+  float: left;
+  margin-inline-end: 0.25rem;
+  padding: 0;
+  color: var(--mk-text-muted);
+}
+.mk-proto-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  cursor: pointer;
+}
+.mk-proto-option input {
+  accent-color: var(--color-fd-foreground);
+}
+.mk-proto-source {
+  color: var(--mk-text-muted);
+}
+.mk-proto-issues summary {
+  cursor: pointer;
+  color: var(--color-fd-error, #e5484d);
+}
+.mk-proto-issues ul {
+  max-height: 12rem;
+  overflow: auto;
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1rem;
+}
+/* Room for the bar under the footer, so it never covers the last line. */
+.mk-footer {
+  padding-bottom: 5rem;
 }
