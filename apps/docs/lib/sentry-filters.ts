@@ -31,6 +31,8 @@ const ignoreErrors: RegExp[] = [
   // Chromium's LevelDB storage (used by extensions and embedding browsers) failing to create a
   // file on a full disk or a locked profile. This build doesn't use IndexedDB.
   /^Non-Error promise rejection captured with value: IO error: .*\.ldb: Unable to create writable file\b/,
+  // A host app or browser evaluating its own snippet; the only frame is <anonymous>:1:1.
+  /^ReferenceError: LIDNotifyId is not defined$/,
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };

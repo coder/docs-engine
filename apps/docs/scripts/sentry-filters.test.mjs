@@ -101,6 +101,19 @@ test("keeps other IO error rejections", () => {
   assert.equal(kept(exception("UnhandledRejection", message)), true);
 });
 
+test("drops a host script's undefined LIDNotifyId global", () => {
+  // The host evaluates the snippet, so the only frame is <anonymous> and allowUrls passes.
+  const evaluated = { filename: "<anonymous>", lineno: 1, colno: 1, in_app: true };
+  assert.equal(kept(exception("ReferenceError", "LIDNotifyId is not defined", [evaluated])), false);
+});
+
+test("keeps other undefined globals from an evaluated script", () => {
+  const evaluated = { filename: "<anonymous>", lineno: 1, colno: 1, in_app: true };
+  for (const value of ["LIDNotifyIdx is not defined", "docsSearch is not defined"]) {
+    assert.equal(kept(exception("ReferenceError", value, [evaluated])), true, value);
+  }
+});
+
 test("keeps errors thrown by this build's code", () => {
   const frames = [ourFrame];
   assert.equal(
