@@ -1,6 +1,7 @@
 "use client";
 
 // Adapted from coder/coder-site packages/ui/components/FooterDotMark.tsx, grid5 pattern only.
+import { onMotionPreferenceChange, prefersReducedMotion } from "@coder/docs-ui";
 import { useEffect, useRef } from "react";
 
 const PATHS = [
@@ -84,13 +85,6 @@ function phase(edges: [number, number][], scale: number) {
     if (cost < bestCost) [best, bestCost] = [shift, cost];
   }
   return best;
-}
-
-const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
-
-function reducedMotion() {
-  const motion = document.documentElement.dataset.motion;
-  return motion === "reduced" || (motion !== "full" && matchMedia(REDUCED_QUERY).matches);
 }
 
 /** The Coder wordmark as a dot field that moves away from the pointer; it stays still under reduced motion. */
@@ -225,7 +219,7 @@ export function DotMark({ className }: { className?: string }) {
 
     let idle: number | undefined;
     const onMove = (event: PointerEvent) => {
-      if (reducedMotion()) return;
+      if (prefersReducedMotion()) return;
       const rect = layer.getBoundingClientRect();
       state.mx = event.clientX - rect.left;
       state.my = event.clientY - rect.top;
@@ -241,22 +235,23 @@ export function DotMark({ className }: { className?: string }) {
       state.moving = false;
       if (!state.raf) restart();
     };
-    const onPreference = () => (reducedMotion() ? settle() : draw());
-
     wrap.addEventListener("pointermove", onMove);
     wrap.addEventListener("pointerleave", onLeave);
-    const query = matchMedia(REDUCED_QUERY);
-    query.addEventListener("change", onPreference);
+    // A running loop picks up changes on its next frame; a second draw() would start a second loop.
+    const redraw = () => {
+      if (!state.raf) draw();
+    };
+    const stopMotion = onMotionPreferenceChange(() =>
+      prefersReducedMotion() ? settle() : redraw(),
+    );
     const resize = new ResizeObserver(() => {
       build();
-      draw();
+      redraw();
     });
     resize.observe(layer);
-    const prefs = new MutationObserver(onPreference);
-    prefs.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "data-motion", "data-contrast"],
-    });
+    // The ink follows the theme and contrast setting, so a change redraws the dots.
+    const theme = new MutationObserver(redraw);
+    theme.observe(document.documentElement, { attributeFilter: ["class", "data-contrast"] });
 
     build();
     draw();
@@ -265,10 +260,10 @@ export function DotMark({ className }: { className?: string }) {
     return () => {
       wrap.removeEventListener("pointermove", onMove);
       wrap.removeEventListener("pointerleave", onLeave);
-      query.removeEventListener("change", onPreference);
+      stopMotion();
       window.clearTimeout(idle);
       resize.disconnect();
-      prefs.disconnect();
+      theme.disconnect();
       cancelAnimationFrame(state.raf);
       layer.style.visibility = "";
     };
