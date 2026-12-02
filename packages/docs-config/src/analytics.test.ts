@@ -56,6 +56,13 @@ test("the analytics policy widens script-src only", () => {
   assert.equal(Object.keys(directives).length, 5);
 });
 
+test("blob: is allowed only while 'unsafe-inline' is", () => {
+  const scriptSrc = (docsContentSecurityPolicy({ analytics: true }).split(";")[0] ?? "").split(
+    /\s+/,
+  );
+  if (scriptSrc.includes("blob:")) assert.ok(scriptSrc.includes("'unsafe-inline'"));
+});
+
 const JSDELIVR_HOCKEYSTACK = "https://cdn.jsdelivr.net/npm/hockeystack@latest/";
 
 test("the analytics origins cover the two scripts the docs load and are plain https origins", () => {
