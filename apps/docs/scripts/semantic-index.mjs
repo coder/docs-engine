@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createEmbeddingModel,
+  createCorpusEmbeddingModel,
   embedSections,
   quantize,
   sectionsFromExport,
@@ -40,7 +41,7 @@ export async function buildSemanticIndex(outDir) {
     .replace(/\n$/, "")
     .split("\n");
   const tokens = new Int8Array(await readFile(path.join(modelDir, "tokens.i8")));
-  const model = createEmbeddingModel(vocab, tokens, dims);
+  const model = createCorpusEmbeddingModel(sections, createEmbeddingModel(vocab, tokens, dims));
 
   const vectors = quantize(embedSections(sections, model));
 
@@ -53,7 +54,7 @@ export async function buildSemanticIndex(outDir) {
     format: 1,
     model: name,
     dims,
-    tokens: await writeHashed(outDir, "tokens", tokens),
+    tokens: await writeHashed(outDir, "tokens", model.table),
     vectors: await writeHashed(outDir, "vectors", vectors),
     vocab,
     pages,
