@@ -115,36 +115,33 @@ function Command({ command }: { command: string }) {
   );
 }
 
-/** The Quickstart's install commands in an always-dark product window. */
-export function InstallWindow({ install }: { install: HomeProps["install"] }) {
+/** A CLI walkthrough in an always-dark product window. */
+export function TerminalWindow({ terminal }: { terminal: HomeProps["terminal"] }) {
   return (
-    <section className="mk-window" aria-labelledby="mk-install-title">
+    <section className="mk-window" aria-labelledby="mk-terminal-title">
       <div className="mk-window-bar">
         <span className="mk-window-dots" aria-hidden>
           <span />
           <span />
           <span />
         </span>
-        <h2 id="mk-install-title" className="mk-window-title">
-          {install.title}
+        <h2 id="mk-terminal-title" className="mk-window-title">
+          {terminal.title}
         </h2>
       </div>
       <div className="mk-window-body">
-        {install.steps.map((step) => (
+        {terminal.steps.map((step) => (
           <div key={step.command} className="mk-window-step">
             <span className="mk-window-comment"># {step.comment}</span>
             <Command command={step.command} />
           </div>
         ))}
       </div>
-      <div className="mk-window-foot">
-        {install.windows ? (
-          <span>
-            On Windows: <code>{install.windows}</code>
-          </span>
-        ) : null}
-        <Link href={install.link.href}>{install.link.title}</Link>
-      </div>
+      {terminal.link ? (
+        <div className="mk-window-foot">
+          <Link href={terminal.link.href}>{terminal.link.title}</Link>
+        </div>
+      ) : null}
     </section>
   );
 }

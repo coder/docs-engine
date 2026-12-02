@@ -105,14 +105,13 @@ export const homeFileSchema = z
         secondary: button,
       })
       .strict(),
-    install: z
+    terminal: z
       .object({
         title: text(60),
         steps: z
           .array(z.object({ comment: text(60), command: text(120) }).strict())
           .min(1)
-          .max(3),
-        windows: text(120).optional(),
+          .max(6),
         link: button,
       })
       .strict(),
@@ -158,11 +157,12 @@ export const homeFileSchema = z
           .strict(),
       )
       .max(6),
-    // Section cards follow sidebar order; the file only omits some and sets icons.
+    // Section cards follow sidebar order; the file omits some and sets icons and descriptions.
     sections: z
       .object({
         exclude: z.array(route).max(20).default([]),
         icons: z.record(route, iconName).default({}),
+        descriptions: z.record(route, text(160)).default({}),
       })
       .strict(),
     help: z
