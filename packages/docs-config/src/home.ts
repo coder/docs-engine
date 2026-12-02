@@ -42,6 +42,7 @@ export const HOME_LOGO_NAMES = [
   "microsoft",
   "okta",
   "opencode",
+  "openshift",
   "vscode",
   "zed",
 ] as const;

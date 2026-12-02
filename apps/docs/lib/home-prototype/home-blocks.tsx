@@ -20,6 +20,7 @@ import microsoft from "./logos/microsoft.svg";
 import okta from "./logos/okta.svg";
 import codex from "./logos/openai-codex.svg";
 import opencode from "./logos/opencode.svg";
+import openshift from "./logos/openshift.svg";
 import zed from "./logos/zed.svg";
 
 // Marks are bundled statically, so previews need no copy step.
@@ -41,6 +42,7 @@ const LOGO_SRC: Record<string, { src: string }> = {
   "okta.svg": okta,
   "openai-codex.svg": codex,
   "opencode.svg": opencode,
+  "openshift.svg": openshift,
   "zed.svg": zed,
 };
 
