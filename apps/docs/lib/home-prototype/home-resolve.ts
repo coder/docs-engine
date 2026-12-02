@@ -39,7 +39,7 @@ export type ResolvedLogo = { file: string; tone?: "light" | "dark"; invertInDark
 
 export type HomeProps = {
   hero: { title: string; description?: string; primary: ResolvedLink; secondary: ResolvedLink };
-  install: HomeFile["install"];
+  terminal: Omit<HomeFile["terminal"], "link"> & { link?: HomeFile["terminal"]["link"] };
   popular: ResolvedLink[];
   audiences: {
     id: string;
@@ -105,16 +105,21 @@ export function resolveHome(
     primary: link(file.hero.primary, "hero.primary") ?? { ...file.hero.primary },
     secondary: link(file.hero.secondary, "hero.secondary") ?? { ...file.hero.secondary },
   };
-  check(file.install.link.href, "install.link");
+  const terminalLink = check(file.terminal.link.href, "terminal.link")
+    ? file.terminal.link
+    : undefined;
 
   const excluded = new Set(file.sections.exclude.map(normalize));
   const icons = new Map(
     Object.entries(file.sections.icons).map(([route, icon]) => [normalize(route), icon]),
   );
+  const descriptions = new Map(
+    Object.entries(file.sections.descriptions).map(([route, text]) => [normalize(route), text]),
+  );
 
   const props: HomeProps = {
     hero,
-    install: file.install,
+    terminal: { title: file.terminal.title, steps: file.terminal.steps, link: terminalLink },
     popular: links(file.popular, "popular"),
     audiences: file.audiences.map((audience, index) => {
       check(audience.href, `audiences[${index}].href`);
@@ -134,6 +139,7 @@ export function resolveHome(
       .filter((section) => !excluded.has(normalize(section.href)))
       .map((section) => ({
         ...section,
+        description: descriptions.get(normalize(section.href)) ?? section.description,
         icon: icons.get(normalize(section.href)) ?? DEFAULT_SECTION_ICON,
       })),
     help: {

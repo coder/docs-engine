@@ -8,11 +8,9 @@ const valid = {
     primary: { title: "Start the Quickstart", href: "/get-started" },
     secondary: { title: "Install Coder", href: "/install" },
   },
-  install: {
-    title: "Install Coder",
-    steps: [
-      { comment: "Install the CLI", command: "curl -fsSL https://coder.com/install.sh | sh" },
-    ],
+  terminal: {
+    title: "Your first workspace",
+    steps: [{ comment: "Sign in", command: "coder login https://coder.example.com" }],
     link: { title: "Follow the Quickstart", href: "/get-started" },
   },
   popular: ["/mcp-server", { title: "Connect over SSH", href: "/workspaces/workspace-access#ssh" }],

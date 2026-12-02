@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   AudienceDoors,
-  InstallWindow,
+  TerminalWindow,
   LogoWall,
   PopularPills,
   SectionCards,
@@ -42,7 +42,7 @@ export default function Page() {
               </Link>
             </div>
           </div>
-          <InstallWindow install={props.install} />
+          <TerminalWindow terminal={props.terminal} />
         </div>
       </section>
 

@@ -12,8 +12,8 @@ const pages = new Map([
 const lookup = {
   page: (path) => pages.get(path),
   sections: () => [
-    { href: "/get-started", title: "Get started" },
-    { href: "/install", title: "Install" },
+    { href: "/get-started", title: "Get started", description: "From the sidebar." },
+    { href: "/install", title: "Install", description: "From the sidebar." },
     { href: "/support", title: "Support" },
   ],
 };
@@ -24,7 +24,7 @@ const file = {
     primary: { title: "Start", href: "/get-started" },
     secondary: { title: "Install", href: "/install" },
   },
-  install: { title: "Install", steps: [], link: { title: "Quickstart", href: "/get-started" } },
+  terminal: { title: "Install", steps: [], link: { title: "Quickstart", href: "/get-started" } },
   popular: [
     "/install/",
     { title: "SSH", href: "/workspaces/workspace-access#ssh" },
@@ -33,7 +33,11 @@ const file = {
   ],
   audiences: [],
   integrations: [],
-  sections: { exclude: ["/support"], icons: { "/install": "DownloadSimple" } },
+  sections: {
+    exclude: ["/support"],
+    icons: { "/install": "DownloadSimple" },
+    descriptions: { "/install/": "From the file." },
+  },
   help: { title: "Help", text: "Ask.", links: [{ title: "Support", href: "/support" }] },
 };
 
@@ -55,13 +59,13 @@ test("a route or heading the version lacks is left out and reported, not rendere
   ]);
 });
 
-test("section cards follow the sidebar, minus exclusions, with the file's icons", () => {
+test("section cards follow the sidebar, minus exclusions, with the file's icons and descriptions", () => {
   const { props } = resolveHome(file, lookup);
   assert.deepEqual(
-    props.sections.map((section) => [section.href, section.icon]),
+    props.sections.map((section) => [section.href, section.icon, section.description]),
     [
-      ["/get-started", "BookOpenText"],
-      ["/install", "DownloadSimple"],
+      ["/get-started", "BookOpenText", "From the sidebar."],
+      ["/install", "DownloadSimple", "From the file."],
     ],
   );
 });
