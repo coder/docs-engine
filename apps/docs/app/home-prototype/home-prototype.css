@@ -189,6 +189,10 @@
 .mk-hero-search:hover {
   border-color: var(--mk-line-strong);
 }
+/* Every search bar takes the hero's 4px corners, not HomeLayout's pill. */
+.mk-landing [data-search-full] {
+  border-radius: 4px;
+}
 
 .mk-pills {
   display: flex;
