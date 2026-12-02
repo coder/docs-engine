@@ -19,6 +19,7 @@ const LOGOS: Record<HomeLogoName, ResolvedLogo> = {
   microsoft: { file: "microsoft.svg" },
   okta: { file: "okta.svg", tone: "light" },
   opencode: { file: "opencode.svg", tone: "light" },
+  openshift: { file: "openshift.svg", tone: "dark" },
   vscode: { file: "code.svg" },
   zed: { file: "zed.svg", tone: "light" },
 };
