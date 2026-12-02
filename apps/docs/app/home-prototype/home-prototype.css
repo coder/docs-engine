@@ -129,6 +129,15 @@
 .mk-mark-r {
   left: 100%;
 }
+/* From 1280px the header has room to line up with the guides, as coder.com's nav does. */
+@media (min-width: 1280px) {
+  .mk-landing {
+    --fd-layout-width: var(--mk-frame);
+  }
+  .mk-landing #nd-nav nav {
+    padding-inline: var(--mk-gutter);
+  }
+}
 
 /* Hero: display type over a soft spectrum glow, as on coder.com. */
 .mk-hero {
