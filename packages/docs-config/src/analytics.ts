@@ -60,7 +60,21 @@ export const ANALYTICS_SCRIPT_ORIGINS: readonly string[] = [
   "https://j.6sc.co",
   "https://cdn.cr-relay.com",
   "https://static.hotjar.com",
+  // Hotjar's surveys (survey-v2.*.js), measured on coder.com/docs on 2026-11-30.
+  "https://script.hj.contentsquare.net",
 ];
+
+/**
+ * The tags also run script from `blob:` addresses, measured on coder.com/docs
+ * on 2026-11-30: Osano starts its classification workers from `blob:` URLs
+ * (the policy names no `worker-src`, so workers fall back to `script-src`),
+ * and ZoomInfo's `zi-tag.js` writes its session code to a `blob:` script.
+ * Only a script already running on the page can make a `blob:` address, and
+ * `'unsafe-inline'` already lets any inline script run, so this adds nothing
+ * an injected script could not already do. Revisit it if `'unsafe-inline'`
+ * gives way to hashes (ARCHITECTURE.md, "Hardening path").
+ */
+export const ANALYTICS_SCRIPT_SCHEMES: readonly string[] = ["blob:"];
 
 const BASE_SCRIPT_SRC = ["'self'", "'unsafe-inline'"];
 const OTHER_DIRECTIVES = [
@@ -72,7 +86,9 @@ const OTHER_DIRECTIVES = [
 
 /** The public docs policy for a deployment with the tags on or off. */
 export function docsContentSecurityPolicy({ analytics }: { analytics: boolean }): string {
-  const scriptSrc = analytics ? [...BASE_SCRIPT_SRC, ...ANALYTICS_SCRIPT_ORIGINS] : BASE_SCRIPT_SRC;
+  const scriptSrc = analytics
+    ? [...BASE_SCRIPT_SRC, ...ANALYTICS_SCRIPT_ORIGINS, ...ANALYTICS_SCRIPT_SCHEMES]
+    : BASE_SCRIPT_SRC;
   return [`script-src ${scriptSrc.join(" ")}`, ...OTHER_DIRECTIVES].join("; ");
 }
 

@@ -3,6 +3,7 @@ import test from "node:test";
 import vm from "node:vm";
 import {
   ANALYTICS_SCRIPT_ORIGINS,
+  ANALYTICS_SCRIPT_SCHEMES,
   DOCS_CONTENT_SECURITY_POLICY,
   GTM_SCRIPT_URL,
   OSANO_SCRIPT_URL,
@@ -46,12 +47,20 @@ test("the analytics policy widens script-src only", () => {
     "'self'",
     "'unsafe-inline'",
     ...ANALYTICS_SCRIPT_ORIGINS,
+    "blob:",
   ]);
   assert.deepEqual(directives["object-src"], ["'none'"]);
   assert.deepEqual(directives["base-uri"], ["'self'"]);
   assert.deepEqual(directives["form-action"], ["'self'"]);
   assert.deepEqual(directives["frame-ancestors"], ["'self'"]);
   assert.equal(Object.keys(directives).length, 5);
+});
+
+test("blob: is allowed only while 'unsafe-inline' is", () => {
+  const scriptSrc = (docsContentSecurityPolicy({ analytics: true }).split(";")[0] ?? "").split(
+    /\s+/,
+  );
+  if (scriptSrc.includes("blob:")) assert.ok(scriptSrc.includes("'unsafe-inline'"));
 });
 
 const JSDELIVR_HOCKEYSTACK = "https://cdn.jsdelivr.net/npm/hockeystack@latest/";
@@ -66,6 +75,19 @@ test("the analytics origins cover the two scripts the docs load and are plain ht
     assert.equal(new URL(source).origin, source);
   }
   assert.equal(new Set(ANALYTICS_SCRIPT_ORIGINS).size, ANALYTICS_SCRIPT_ORIGINS.length);
+});
+
+test("blob: scripts are allowed only with the tags on, and no other scheme is", () => {
+  assert.deepEqual(ANALYTICS_SCRIPT_SCHEMES, ["blob:"]);
+  const scriptSrc = (policy: string) => (policy.split(";")[0] ?? "").split(/\s+/).slice(1);
+  assert.ok(scriptSrc(docsContentSecurityPolicy({ analytics: true })).includes("blob:"));
+  assert.ok(!scriptSrc(docsContentSecurityPolicy({ analytics: false })).includes("blob:"));
+  for (const source of scriptSrc(docsContentSecurityPolicy({ analytics: true }))) {
+    assert.ok(
+      source.startsWith("'") || source.startsWith("https://") || source === "blob:",
+      `${source} is neither a keyword, an https source nor blob:`,
+    );
+  }
 });
 
 test("jsDelivr is allowed only for the HockeyStack package directory its tag loads", () => {

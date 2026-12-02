@@ -647,7 +647,7 @@ Nothing reloads on a reader's first choice, for a reader who arrives having deni
 The scripts, origins, and bootstrap live in `@coder/docs-config` (`analytics.ts`), shared with the router.
 A reader who never chooses, or who denies, sends one request to `cmp.osano.com` for the script and, on a choice, one to `consent.api.osano.com` to record it.
 
-With the flag on, `script-src` needs Osano, GTM, and every vendor GTM-NLLNT3K's tags inject, listed in `ANALYTICS_SCRIPT_ORIGINS`.
+With the flag on, `script-src` needs Osano, GTM, and every vendor GTM-NLLNT3K's tags inject, listed in `ANALYTICS_SCRIPT_ORIGINS`, and `blob:` (`ANALYTICS_SCRIPT_SCHEMES`): Osano starts workers from `blob:` URLs and ZoomInfo's tag writes a `blob:` script.
 That list is a measurement of one container at one point in time, so it drifts as Marketing changes the tags in GTM-NLLNT3K; its docstring describes how to re-derive it.
 Every entry is a bare origin except jsDelivr's, which is `https://cdn.jsdelivr.net/npm/hockeystack@latest/` rather than the whole CDN, since the bare origin would allow any npm package or GitHub file.
 Measured on coder.com on 2026-09-29, HockeyStack's tag is the only one that loads from jsDelivr, fetching `hockeystack.min.js` and `hockeystack-6sense.min.js` from that directory without a redirect.
@@ -658,12 +658,13 @@ Turning the tags on for those previews means shipping `docsContentSecurityPolicy
 This has no effect on the public site, which the router serves and gates separately, above.
 coder.com's `next.config.js` restates the `/docs` policy (step 4 of "Serving through coder.com" below, and the [cutover runbook](https://app.notion.com/p/3f8d579be59281a691f1e6146c2fc1a9), internal, on Notion) and must carry the same origins.
 Only `script-src` needs them: the policy has no `default-src`, so Osano's and the tags' requests, images, frames, and styles are not restricted.
+Workers are the exception that `blob:` covers, since with no `worker-src` they fall back to `script-src`.
 
 The offline export never loads any of this: `turbo.json` does not pass `DOCS_ANALYTICS` to its build, its source names none of the analytics exports, and `pnpm --filter @coder/offlinedocs analytics:check`, run in CI after the build, fails if any page in `out/` carries Osano, GTM, the bootstrap, or the footer control.
 
 Turning the tags on for the public site takes four switches, in this order, because a page that loads the tags under a policy without their origins gets its scripts blocked:
 
-1. coder.com's `next.config.js` page policy for the docs path gains `ANALYTICS_SCRIPT_ORIGINS` in `script-src`.
+1. coder.com's `next.config.js` page policy for the docs path gains `ANALYTICS_SCRIPT_ORIGINS` and `ANALYTICS_SCRIPT_SCHEMES` in `script-src`.
 2. The site's router project (`coder-docs` for `docs`) has `DOCS_ANALYTICS` set to `1` for Production, and the router is redeployed.
 3. The site's `analytics` flag in the site table (`apps/docs/scripts/publish/sites.mjs`) is `true`, as it already is for `docs`; the publisher builds with it, and the weekly production header check reads the active site's flag to know which policy to expect.
 4. Every line, `main`, and every tag is republished, since a version only embeds the tags when it is built.
