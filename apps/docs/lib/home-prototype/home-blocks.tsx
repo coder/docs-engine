@@ -63,6 +63,22 @@ function LogoImage({ logo }: { logo: ResolvedLogo }) {
   );
 }
 
+/** Vertical guide lines for a block, with coder.com's registration marks where they cross its top hairline. */
+export function Frame({ marks = true }: { marks?: boolean }) {
+  return (
+    <div className="mk-frame" aria-hidden="true">
+      <div className="mk-guides">
+        {marks ? (
+          <>
+            <i className="mk-mark mk-mark-l" />
+            <i className="mk-mark mk-mark-r" />
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** Section heading row: eyebrow and title on the left, lead on the right. */
 export function SectionHead({
   id,

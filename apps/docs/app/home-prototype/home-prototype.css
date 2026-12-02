@@ -83,14 +83,51 @@
 
 /* ---------- Standalone landing page ---------- */
 
+/* Content sits --mk-inset inside the guides, as on coder.com; the frame keeps content 1200px wide. */
 .mk-landing {
-  --mk-frame: 1280px;
+  --mk-frame: 1344px;
+  --mk-gutter: clamp(1rem, 4vw, 2.5rem);
+  --mk-inset: 2rem;
 }
 .mk-container {
   width: 100%;
   max-width: var(--mk-frame);
   margin-inline: auto;
-  padding-inline: clamp(1rem, 4vw, 2.5rem);
+  padding-inline: calc(var(--mk-gutter) + var(--mk-inset));
+}
+
+/* coder.com's precision grid: guides on the frame edges, Blink marks on each top hairline. */
+.mk-section,
+.mk-footer {
+  position: relative;
+}
+.mk-frame {
+  position: absolute;
+  inset: 0;
+  max-width: var(--mk-frame);
+  margin-inline: auto;
+  pointer-events: none;
+}
+.mk-guides {
+  position: absolute;
+  inset: 0 var(--mk-gutter);
+  border-inline: 1px solid var(--mk-grid-line);
+}
+/* Odd sides centre on a 1px line; the hairline sits just above this box. */
+.mk-mark {
+  position: absolute;
+  top: -0.5px;
+  width: 5px;
+  height: 7px;
+  margin: -3.5px 0 0 -2px;
+  background: var(--mk-text-faint);
+  z-index: 2;
+}
+.mk-mark-l {
+  left: -1px;
+}
+.mk-mark-r {
+  left: 100%;
 }
 
 /* Hero: display type over a soft spectrum glow, as on coder.com. */
@@ -571,6 +608,8 @@
   padding-bottom: 5rem;
   font-size: 0.8125rem;
   color: var(--mk-text-muted);
+  /* The dot canvas overhangs the frame; clipping only x keeps the top marks. */
+  overflow-x: clip;
 }
 .mk-footer-inner {
   display: flex;
@@ -589,6 +628,35 @@
 }
 .mk-footer-links a:hover {
   color: var(--color-fd-foreground);
+}
+
+/* coder.com's footer mark: the wordmark in a 5px dot grid between the guides. */
+.mk-dot-mark-frame {
+  padding-top: 2rem;
+  padding-inline: var(--mk-gutter);
+}
+.mk-dot-mark {
+  position: relative;
+  color: var(--color-fd-foreground);
+}
+.mk-dot-mark-layer {
+  aspect-ratio: 106 / 17;
+  width: 100%;
+  background: currentColor;
+  opacity: 0.36;
+  mask-size:
+    100% 100%,
+    5px 5px;
+  mask-repeat: no-repeat, repeat;
+  mask-position: 0 0;
+  mask-composite: intersect;
+}
+.mk-dot-mark-canvas {
+  position: absolute;
+  top: -60px;
+  left: -60px;
+  max-width: none;
+  pointer-events: none;
 }
 
 /* Breakpoints from coder.com media.css: laptop 1100, tablet 900, phone 760. */
@@ -616,6 +684,13 @@
   }
 }
 @media (max-width: 760px) {
+  .mk-landing {
+    --mk-inset: 1rem;
+  }
+  /* The prototype bar wraps to two lines on phones. */
+  .mk-footer {
+    padding-bottom: 7.5rem;
+  }
   .mk-doors,
   .mk-landing .mk-section-cards > div {
     grid-template-columns: minmax(0, 1fr);
@@ -643,12 +718,12 @@
   }
 }
 
-/* Motion: the system setting and the docs' own reduced-motion preference. */
+/* Motion follows the system unless the docs' preference says full, as docs-theme does. */
 @media (prefers-reduced-motion: reduce) {
-  .mk-landing * {
+  :root:not([data-motion="full"]) .mk-landing * {
     transition-duration: 0.01ms !important;
   }
-  .mk-button:active {
+  :root:not([data-motion="full"]) .mk-button:active {
     transform: none;
   }
 }

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   AudienceDoors,
+  Frame,
   TerminalWindow,
   LogoWall,
   PopularPills,
@@ -11,6 +12,7 @@ import {
   SectionHead,
 } from "@/lib/home-prototype/home-blocks";
 import { loadHome } from "@/lib/home-prototype/home-content";
+import { DotMark } from "./dot-mark";
 import { PrototypeBar } from "./prototype-bar";
 
 export const metadata: Metadata = {
@@ -24,6 +26,7 @@ export default function Page() {
   return (
     <>
       <section className="mk-hero" aria-labelledby="mk-hero-title">
+        <Frame marks={false} />
         <div className="mk-container mk-hero-inner">
           <div className="mk-hero-copy">
             <span className="mk-hero-pill">Coder docs</span>
@@ -47,6 +50,7 @@ export default function Page() {
       </section>
 
       <section className="mk-section" aria-labelledby="find-your-path">
+        <Frame />
         <div className="mk-container">
           <SectionHead
             id="find-your-path"
@@ -60,6 +64,7 @@ export default function Page() {
 
       {props.integrations.length > 0 ? (
         <section className="mk-section mk-section-alt" aria-labelledby="works-with">
+          <Frame />
           <div className="mk-container">
             <SectionHead
               id="works-with"
@@ -73,6 +78,7 @@ export default function Page() {
       ) : null}
 
       <section className="mk-section" aria-labelledby="browse-the-docs">
+        <Frame />
         <div className="mk-container">
           <SectionHead
             id="browse-the-docs"
@@ -87,6 +93,7 @@ export default function Page() {
       </section>
 
       <section className="mk-section mk-help" aria-labelledby="get-help">
+        <Frame />
         <div className="mk-container mk-help-inner">
           <div>
             <h2 id="get-help" className="mk-section-title">
@@ -112,6 +119,7 @@ export default function Page() {
       </section>
 
       <footer className="mk-footer">
+        <Frame />
         <div className="mk-container mk-footer-inner">
           <Copyright year={new Date().getFullYear()} />
           <nav aria-label="Footer" className="mk-footer-links">
@@ -120,6 +128,9 @@ export default function Page() {
             <Link href="/reference">Reference</Link>
             <Link href="/support">Support</Link>
           </nav>
+        </div>
+        <div className="mk-container mk-dot-mark-frame">
+          <DotMark className="mk-dot-mark" />
         </div>
       </footer>
 
