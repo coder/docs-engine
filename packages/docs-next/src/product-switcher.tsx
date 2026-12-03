@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "fumadocs-ui/components/
 import { useTreeContext } from "fumadocs-ui/contexts/tree";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
-import type { DocsProduct } from "@coder/docs-config/client";
+import { type DocsProduct, productForUrl, trackDocsEvent } from "@coder/docs-config/client";
 import { productHome, productRoots, treeHome } from "./product-roots.js";
 
 interface Choice {
@@ -91,7 +91,14 @@ export function ProductSwitcher({ primary }: { primary: DocsProduct }) {
             href={choice.href}
             data-product-item=""
             aria-current={choice.current ? "true" : undefined}
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              setOpen(false);
+              if (choice === current) return;
+              trackDocsEvent("docs_product_switch", {
+                from_product: productForUrl(current.href).id,
+                to_product: productForUrl(choice.href).id,
+              });
+            }}
             className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-fd-accent hover:text-fd-accent-foreground"
           >
             <span className="min-w-0">

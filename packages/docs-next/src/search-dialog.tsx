@@ -18,6 +18,7 @@ import { useI18n } from "fumadocs-ui/contexts/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { focusAfterNavigation, returnFocusTo } from "./return-focus.js";
 import { SearchResultItem, renderSearchTable, useActiveProduct } from "./search-markdown.js";
+import { countResults, useSearchEvent } from "./search-events.js";
 
 function renderItem(props: Parameters<typeof SearchResultItem>[0] & { onClick: () => void }) {
   return <SearchResultItem {...props} />;
@@ -27,15 +28,6 @@ function renderItem(props: Parameters<typeof SearchResultItem>[0] & { onClick: (
 // duplicate the live region `SearchStatus` already renders.
 function NoResults() {
   return <div className="py-12 text-center text-sm text-fd-muted-foreground">No results found</div>;
-}
-
-/** The number of results a search found, counting each row of a table. */
-export function countResults(data: SearchResult | undefined): number | null {
-  if (!data) return null;
-  return data.items.reduce(
-    (count, item) => count + (item.type === "table" ? item.rows.length : 1),
-    0,
-  );
 }
 
 export function searchStatus(search: string, isLoading: boolean, count: number | null): string {
@@ -145,6 +137,7 @@ export function SearchDialogView({
   defaultItems,
   footer,
   announceDelayMs = 500,
+  onSelect: onSelectItem,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -156,8 +149,13 @@ export function SearchDialogView({
   defaultItems?: SearchItemType[] | null;
   footer?: DefaultSearchDialogProps["footer"];
   announceDelayMs?: number;
+  onSelect?: () => void;
 }) {
-  const { onSelect, ...contentProps } = useReturnFocus();
+  const { onSelect: returnFocusOnSelect, ...contentProps } = useReturnFocus();
+  const onSelect = (item: SearchItemType) => {
+    returnFocusOnSelect(item);
+    onSelectItem?.();
+  };
   return (
     <SearchDialog
       open={open}
@@ -215,6 +213,7 @@ export default function DocsSearchDialog({
   const { search, onSearchChange, isLoading, data, error } = experimental_useSearch(run, {
     delayMs,
   });
+  const { onSelect } = useSearchEvent({ open, search, data, product });
   const defaultItems = useMemo<SearchItemType[] | null>(
     () =>
       links.length === 0
@@ -233,6 +232,7 @@ export default function DocsSearchDialog({
       error={error}
       defaultItems={defaultItems}
       footer={footer}
+      onSelect={onSelect}
     />
   );
 }

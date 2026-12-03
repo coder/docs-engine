@@ -660,6 +660,24 @@ coder.com's `next.config.js` restates the `/docs` policy (step 4 of "Serving thr
 Only `script-src` needs them: the policy has no `default-src`, so Osano's and the tags' requests, images, frames, and styles are not restricted.
 Workers are the exception that `blob:` covers, since with no `worker-src` they fall back to `script-src`.
 
+#### Events
+
+The docs push two custom events to the Tag Manager `dataLayer` through `trackDocsEvent` in `@coder/docs-config/client`, so any tag Marketing adds to the container (Segment, GA4) can read them.
+The helper pushes only once `window.google_tag_manager["GTM-NLLNT3K"]` exists, that is, after a reader accepted marketing consent and GTM loaded.
+Before that it drops the event instead of queueing it, because GTM replays everything already in `dataLayer` when it loads, which would send an event from before consent.
+With the flag off, on previews, in the offline export, for a reader who denied, or before GTM has loaded, nothing is pushed.
+A reader who withdraws marketing consent gets a page reload, so no event can follow the withdrawal.
+
+| Event                  | Fires                                                                                                   | Fields                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs_search`          | Once per search session, when the search dialog closes after the reader typed a query of 2 or more characters. | `search_term` (emails and runs of 32 or more token-like characters replaced with `[redacted]`, except snake_case names such as `CODER_ACCESS_URL` and `coder_agent`, whitespace collapsed, trimmed, at most 100 characters), `results_count` (0 if the results had not arrived), `product` (`coder` or `code-server`), `result_opened` (true when a result was chosen). |
+| `docs_product_switch`  | When a reader picks a different product in the sidebar switcher.                                        | `from_product`, `to_product` (`coder` or `code-server`).                                                                                                    |
+
+Search queries can hold pasted text such as error messages, so `search_term` is redacted and capped, and Security and Privacy should still review it before Marketing sends it on to Segment.
+The event carries no result URL.
+Page views are not sent by the docs: the container needs a history-change trigger, since the docs navigate on the client.
+Marketing needs a Custom Event trigger for each event name above in `GTM-NLLNT3K`, and a tag per destination that reads the fields as Data Layer Variables; until then the events are inert.
+
 The offline export never loads any of this: `turbo.json` does not pass `DOCS_ANALYTICS` to its build, its source names none of the analytics exports, and `pnpm --filter @coder/offlinedocs analytics:check`, run in CI after the build, fails if any page in `out/` carries Osano, GTM, the bootstrap, or the footer control.
 
 Turning the tags on for the public site takes four switches, in this order, because a page that loads the tags under a policy without their origins gets its scripts blocked:
