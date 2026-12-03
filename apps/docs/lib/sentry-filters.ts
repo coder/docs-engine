@@ -33,6 +33,8 @@ const ignoreErrors: RegExp[] = [
   /^Non-Error promise rejection captured with value: IO error: .*\.ldb: Unable to create writable file\b/,
   // A host app or browser evaluating its own snippet; the only frame is <anonymous>:1:1.
   /^ReferenceError: LIDNotifyId is not defined$/,
+  // Browser features or extensions requesting Picture-in-Picture without a user gesture.
+  /^NotAllowedError: The request is not triggered by a user activation\.$/,
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };

@@ -114,6 +114,19 @@ test("keeps other undefined globals from an evaluated script", () => {
   }
 });
 
+test("drops a Picture-in-Picture request made without a user gesture", () => {
+  // Browser features or extensions call it on the page's video; the only frame is native.
+  const native = { filename: "[native code]", function: "requestPictureInPicture", in_app: true };
+  const value = "The request is not triggered by a user activation.";
+  assert.equal(kept(exception("NotAllowedError", value, [native])), false);
+});
+
+test("keeps other NotAllowedError rejections", () => {
+  const native = { filename: "[native code]", function: "requestFullscreen", in_app: true };
+  const value = "Permission denied by the user.";
+  assert.equal(kept(exception("NotAllowedError", value, [native])), true);
+});
+
 test("keeps errors thrown by this build's code", () => {
   const frames = [ourFrame];
   assert.equal(
