@@ -32,8 +32,9 @@
 # died inside an inline JSON.parse of the CLI's empty output, with the failure
 # note then failing too because the `docs-archive-drift` label did not exist.
 # A missing credential now fails the run at its first step with the name of
-# what is missing and where the runbook documents it, and the label is created
-# when it is absent (`gh issue create --label` does not create one).
+# what is missing and where the runbook documents it, and the label is created,
+# or its colour and description reset, on every run (`gh issue create --label`
+# does not create one).
 #
 # Runner choice: this job only compares manifest state, no compiling and no
 # memory need, so `ubuntu-latest` is all it takes.
@@ -119,11 +120,12 @@ jobs:
           [[ "$missing" == 0 ]] || exit 1
           # The tracking issue's label. `gh issue create --label` fails on a
           # label that does not exist, so make sure it does before any step
-          # that files or annotates the issue can need it.
+          # that files or annotates the issue can need it. --force resets a label
+          # edited by hand, because this workflow owns its colour and description.
           ensure_label() {
             gh label create "$1" -R "$GITHUB_REPOSITORY" --color "$2" --description "$3" --force
           }
-          ensure_label docs-archive-drift D93F0B "Docs archive drift tracked by the daily reconciler"
+          ensure_label docs-archive-drift D93F0B "Docs archive drift tracked by the twice-daily reconciler"
           ensure_label code-server-pin-behind FBCA04 "The code-server docs pin is behind code-server's main"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -430,5 +432,5 @@ jobs:
             note_on code-server-pin-behind "code-server docs pin is behind" FBCA04 "The code-server docs pin is behind code-server's main" "$code_server_step"
           fi
           if [[ -n "$drift_step" || -z "$code_server_step" ]]; then
-            note_on docs-archive-drift "Docs archive drift" D93F0B "Docs archive drift tracked by the daily reconciler" "${drift_step:-unknown}"
+            note_on docs-archive-drift "Docs archive drift" D93F0B "Docs archive drift tracked by the twice-daily reconciler" "${drift_step:-unknown}"
           fi
