@@ -128,7 +128,7 @@ test("the server renders the samples highlighted, with no suspended placeholder"
     (panel) => !panel.hasAttribute("hidden"),
   );
   assert.equal(String(panels.length), "1", "one shown panel");
-  assert.equal(String(panels[0]?.querySelectorAll(".line span[style]").length > 0), "true");
+  assert.equal(String((panels[0]?.querySelectorAll(".line span[style]").length ?? 0) > 0), "true");
 });
 
 test("a sample tab revisited after it was highlighted is highlighted at the first render", async (t) => {
