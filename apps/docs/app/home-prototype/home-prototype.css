@@ -1,0 +1,837 @@
+/* Docs home prototype; token values mirror coder.com's design system. */
+
+:root {
+  --mk-line-subtle: #e9e9eb; /* ink-4 */
+  --mk-line: #d6d6da; /* ink-6 */
+  --mk-line-strong: #b0b0b6; /* ink-8 */
+  --mk-text-muted: #626269; /* ink-11 */
+  --mk-text-faint: #717178; /* ink-10 */
+  --mk-surface: #ffffff;
+  --mk-bg-subtle: #f9f9fa; /* ink-2 */
+  --mk-fill-hover: #e9e9eb; /* ink-4 */
+  --mk-solid: #090b0b;
+  --mk-on-solid: #ffffff;
+  --mk-grid-line: rgb(9 11 11 / 0.08);
+  --mk-glow-strength: 0.35;
+  --mk-coral: #ff8067;
+  --mk-pink: #f08dff;
+  --mk-violet: #bc7cff;
+  --mk-cyan: #a4e8f2;
+  --mk-screen-bg: #0b0b0c;
+  --mk-screen-raised: #18181a;
+  --mk-screen-text: #ededef;
+  --mk-screen-muted: #a1a1a8;
+  --mk-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.dark {
+  --mk-line-subtle: #262629;
+  --mk-line: #3a3a3e;
+  --mk-line-strong: #65656c;
+  --mk-text-muted: #9f9fa6;
+  --mk-text-faint: #82828a;
+  --mk-surface: #131314;
+  --mk-bg-subtle: #17171a;
+  --mk-fill-hover: #262629;
+  --mk-solid: #ffffff;
+  --mk-on-solid: #090b0b;
+  --mk-grid-line: rgb(255 255 255 / 0.08);
+  --mk-glow-strength: 0.55;
+}
+
+/* More contrast: secondary text takes the theme's 7:1 values. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="standard"]) {
+    --mk-text-muted: var(--color-fd-muted-foreground);
+    --mk-text-faint: var(--docs-text-faint);
+  }
+}
+
+/* Same declarations as the prefers-contrast rule above; change both. */
+:root[data-contrast="more"] {
+  --mk-text-muted: var(--color-fd-muted-foreground);
+  --mk-text-faint: var(--docs-text-faint);
+}
+
+/* ---------- Shared ---------- */
+
+.mk-logo {
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
+  flex: none;
+}
+/* Toned marks stay grayscale and are inverted where they would vanish. */
+.mk-logo[data-tone] {
+  filter: grayscale(1);
+}
+:root:not(.dark) .mk-logo[data-tone="light"],
+.dark .mk-logo[data-tone="dark"] {
+  filter: invert(1) grayscale(1);
+}
+
+.mk-row-label,
+.mk-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mk-text-muted);
+}
+
+/* ---------- Standalone landing page ---------- */
+
+/* Content sits --mk-inset inside the guides, as on coder.com; the frame keeps content 1200px wide. */
+.mk-landing {
+  --mk-frame: 1344px;
+  --mk-gutter: clamp(1rem, 4vw, 2.5rem);
+  --mk-inset: 2rem;
+}
+.mk-container {
+  width: 100%;
+  max-width: var(--mk-frame);
+  margin-inline: auto;
+  padding-inline: calc(var(--mk-gutter) + var(--mk-inset));
+}
+
+/* coder.com's precision grid: guides on the frame edges, Blink marks on each top hairline. */
+.mk-section,
+.mk-footer {
+  position: relative;
+}
+.mk-frame {
+  position: absolute;
+  inset: 0;
+  max-width: var(--mk-frame);
+  margin-inline: auto;
+  pointer-events: none;
+}
+.mk-guides {
+  position: absolute;
+  inset: 0 var(--mk-gutter);
+  border-inline: 1px solid var(--mk-grid-line);
+}
+/* Odd sides centre on a 1px line; the hairline sits just above this box. */
+.mk-mark {
+  position: absolute;
+  top: -0.5px;
+  width: 5px;
+  height: 7px;
+  margin: -3.5px 0 0 -2px;
+  background: var(--mk-text-faint);
+  z-index: 2;
+}
+.mk-mark-l {
+  left: -1px;
+}
+.mk-mark-r {
+  left: 100%;
+}
+/* From 1280px the header has room to line up with the guides, as coder.com's nav does. */
+@media (min-width: 1280px) {
+  .mk-landing {
+    --fd-layout-width: var(--mk-frame);
+  }
+  .mk-landing #nd-nav nav {
+    padding-inline: var(--mk-gutter);
+  }
+}
+
+/* Hero: display type over a soft spectrum glow, as on coder.com. */
+.mk-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding-block: clamp(3.5rem, 7vw, 7rem) clamp(2.5rem, 4vw, 3.5rem);
+  border-bottom: 1px solid var(--mk-grid-line);
+}
+.mk-hero::before {
+  content: "";
+  position: absolute;
+  inset: -20% -10% auto 35%;
+  height: 140%;
+  z-index: -1;
+  opacity: var(--mk-glow-strength);
+  filter: blur(28px);
+  background:
+    radial-gradient(38% 42% at 70% 28%, var(--mk-violet), transparent 70%),
+    radial-gradient(40% 45% at 92% 52%, var(--mk-coral), transparent 70%),
+    radial-gradient(36% 40% at 56% 68%, var(--mk-cyan), transparent 70%),
+    radial-gradient(30% 32% at 86% 12%, var(--mk-pink), transparent 70%);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent 80%);
+}
+.mk-hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: clamp(2rem, 5vw, 4rem);
+  align-items: center;
+}
+.mk-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+.mk-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--mk-line);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+  color: var(--color-fd-foreground);
+  backdrop-filter: blur(28px);
+}
+.mk-hero-pill::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--mk-coral),
+    var(--mk-pink),
+    var(--mk-violet),
+    var(--mk-cyan)
+  );
+}
+.mk-hero-title {
+  margin: 0;
+  max-width: 13ch;
+  font-size: clamp(2.5rem, 1.6rem + 2.6vw, 3.75rem);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+  font-weight: 500;
+  font-feature-settings: "ss02" 1;
+  text-wrap: balance;
+}
+.mk-hero-description {
+  margin: 0;
+  max-width: 40ch;
+  font-size: 1.125rem;
+  line-height: 1.45;
+  color: var(--mk-text-muted);
+}
+
+/* Fumadocs' FullSearchTrigger, sized up for the hero. */
+.mk-hero-search {
+  width: 100%;
+  max-width: 34rem;
+  height: 3.25rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--mk-line);
+  border-radius: 4px;
+  background: var(--mk-surface);
+  font-size: 1rem;
+  box-shadow:
+    0 2px 4px -2px rgb(0 0 0 / 0.08),
+    0 8px 24px -6px rgb(0 0 0 / 0.12);
+}
+.mk-hero-search:hover {
+  border-color: var(--mk-line-strong);
+}
+/* Every search bar takes the hero's 4px corners, not HomeLayout's pill. */
+.mk-landing [data-search-full] {
+  border-radius: 4px;
+}
+
+.mk-pills {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  max-width: 34rem;
+}
+.mk-pills-label {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--mk-text-muted);
+}
+.mk-pills-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mk-pill {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--mk-line-subtle);
+  border-radius: 6px;
+  color: var(--color-fd-foreground);
+  transition:
+    border-color 150ms var(--mk-ease),
+    background-color 150ms var(--mk-ease);
+}
+.mk-pill:hover {
+  border-color: var(--mk-line-strong);
+  background: var(--mk-fill-hover);
+}
+
+.mk-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.mk-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 3rem;
+  padding-inline: 1.5rem;
+  border-radius: 4px;
+  font-size: 1rem;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition:
+    background-color 150ms var(--mk-ease),
+    opacity 150ms var(--mk-ease),
+    transform 150ms var(--mk-ease);
+}
+.mk-button:active {
+  transform: scale(0.975);
+}
+.mk-button-primary {
+  background: var(--mk-solid);
+  color: var(--mk-on-solid);
+}
+.mk-button-primary:hover {
+  opacity: 0.88;
+}
+.mk-button-secondary {
+  border: 1px solid var(--mk-line);
+  color: var(--color-fd-foreground);
+}
+.mk-button-secondary:hover {
+  background: var(--mk-fill-hover);
+}
+
+/* The product-screen window, always dark, as coder.com draws product UI. */
+.mk-window {
+  border: 1px solid #262629;
+  border-radius: 12px;
+  background: var(--mk-screen-bg);
+  color: var(--mk-screen-text);
+  box-shadow:
+    0 4px 8px -4px rgb(0 0 0 / 0.3),
+    0 24px 64px -12px rgb(0 0 0 / 0.45);
+  overflow: hidden;
+}
+.mk-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #262629;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--mk-screen-muted);
+}
+.mk-window-title {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.mk-window-dots {
+  display: inline-flex;
+  gap: 0.375rem;
+  margin-inline-end: 0.5rem;
+}
+.mk-window-dots span {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 9999px;
+  background: #3a3a3e;
+}
+.mk-window-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.mk-window-comment {
+  color: var(--mk-screen-muted);
+}
+.mk-window-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.mk-window-command {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background: var(--mk-screen-raised);
+  /* Wrap only at spaces so a copied command never splits inside a URL. */
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+.mk-window-command .mk-cmd {
+  color: var(--mk-coral);
+}
+.mk-window-command .mk-flag {
+  color: var(--mk-pink);
+}
+.mk-window-command .mk-str {
+  color: var(--mk-cyan);
+}
+.mk-window-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.875rem 1.25rem;
+  border-top: 1px solid #262629;
+  font-size: 0.8125rem;
+  color: var(--mk-screen-muted);
+}
+.mk-window-foot a {
+  color: var(--mk-screen-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Sections */
+.mk-section {
+  padding-block: clamp(3.5rem, 7vw, 6.5rem);
+}
+.mk-section + .mk-section {
+  border-top: 1px solid var(--mk-grid-line);
+}
+.mk-section-alt {
+  background: var(--mk-bg-subtle);
+}
+.mk-section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+  gap: 1.25rem 4rem;
+  align-items: end;
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+}
+.mk-section-head .mk-eyebrow {
+  margin: 0 0 0.75rem;
+}
+.mk-section-title {
+  margin: 0;
+  font-size: clamp(2rem, 1.6rem + 1.4vw, 3rem);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-weight: 500;
+  font-feature-settings: "ss02" 1;
+  text-wrap: balance;
+}
+.mk-section-lead {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--mk-text-muted);
+}
+
+/* Audience doors: grid cells separated by hairlines (card-grid--rows). */
+.mk-doors {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--mk-line-subtle);
+  border: 1px solid var(--mk-line-subtle);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.mk-door {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.75rem 1.5rem;
+  background: var(--color-fd-background);
+}
+.mk-door-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.mk-door-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--color-fd-foreground);
+}
+.mk-door-head .mk-eyebrow {
+  margin: 0;
+}
+.mk-door-title {
+  margin: 0.25rem 0 0;
+  font-size: clamp(1.375rem, 1.3rem + 0.35vw, 1.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+}
+.mk-door-title a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.mk-door-description {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--mk-text-muted);
+}
+.mk-door-links {
+  margin: auto 0 0;
+  padding: 0.5rem 0 0;
+  list-style: none;
+}
+.mk-door-links li {
+  border-top: 1px solid var(--mk-line-subtle);
+}
+.mk-door-links a {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+  font-size: 0.9375rem;
+  color: var(--color-fd-foreground);
+}
+.mk-door-links a::after {
+  content: "\2197";
+  color: var(--mk-text-faint);
+  transition: transform 150ms var(--mk-ease);
+}
+.mk-door-links a:hover::after {
+  color: var(--color-fd-foreground);
+  transform: translate(2px, -2px);
+}
+
+/* Logo wall: label column and fixed cells; every logo is a link. */
+.mk-logo-wall {
+  border-bottom: 1px solid var(--mk-line-subtle);
+}
+.mk-logo-row {
+  display: grid;
+  grid-template-columns: 13.75rem minmax(0, 1fr);
+  border-top: 1px solid var(--mk-line-subtle);
+}
+.mk-logo-row .mk-row-label {
+  align-self: center;
+  margin: 0;
+  padding-block: 1.5rem;
+}
+.mk-logo-chips {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-inline-start: 1px solid var(--mk-line-subtle);
+}
+.mk-logo-chips li + li {
+  border-inline-start: 1px solid var(--mk-line-subtle);
+}
+/* Top-aligned, so a two-line label keeps its logo level with its neighbours. */
+.mk-logo-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  min-height: 6rem;
+  padding: 1.25rem 0.5rem 1rem;
+  font-size: 0.875rem;
+  text-align: center;
+  color: var(--color-fd-foreground);
+  transition: background-color 150ms var(--mk-ease);
+}
+.mk-logo-chip:hover {
+  background: var(--mk-fill-hover);
+}
+.mk-logo-chip .mk-logo {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+/* Phosphor glyphs take the text colour, so they need no filter. */
+.mk-logo-chip .mk-logo-glyph {
+  color: var(--color-fd-foreground);
+}
+/* Monochrome by default, in colour on hover or focus; tone marks keep their inversion. */
+.mk-logo-chip .mk-logo:not([data-tone], .mk-logo-glyph) {
+  filter: grayscale(1) brightness(0.5) contrast(1.4);
+  transition: filter 150ms var(--mk-ease);
+}
+.dark .mk-logo-chip .mk-logo:not([data-tone], .mk-logo-glyph) {
+  filter: grayscale(1) brightness(2.2);
+}
+.dark .mk-logo-chip .mk-logo[data-invert-dark] {
+  filter: grayscale(1) invert(1) brightness(1.15);
+}
+.mk-logo-chip:hover .mk-logo:not([data-tone], .mk-logo-glyph),
+.mk-logo-chip:focus-visible .mk-logo:not([data-tone], .mk-logo-glyph) {
+  filter: none;
+}
+
+/* Section cards: Fumadocs Cards, five across; corners come from --radius-xl. */
+.mk-landing .mk-section-cards > div {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.mk-section-cards svg {
+  color: var(--color-fd-foreground);
+}
+/* Fumadocs sizes a card icon to 16px; 20px matches the audience icons. */
+.mk-landing .mk-section-cards [data-card] svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* Closing band and footer. */
+.mk-help {
+  background: var(--mk-bg-subtle);
+  border-top: 1px solid var(--mk-line-subtle);
+}
+.mk-help-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+.mk-help-text {
+  margin: 0.75rem 0 0;
+  color: var(--mk-text-muted);
+}
+.mk-footer {
+  border-top: 1px solid var(--mk-line-subtle);
+  padding-block: 2rem;
+  /* Room for the prototype bar, so it never covers the last line. */
+  padding-bottom: 5rem;
+  font-size: 0.8125rem;
+  color: var(--mk-text-muted);
+  /* The dot canvas overhangs the frame; clipping only x keeps the top marks. */
+  overflow-x: clip;
+}
+.mk-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.mk-footer-inner p {
+  margin: 0;
+}
+.mk-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+.mk-footer-links a:hover {
+  color: var(--color-fd-foreground);
+}
+
+/* coder.com's footer mark: the wordmark in a 5px dot grid between the guides. */
+.mk-dot-mark-frame {
+  padding-top: 2rem;
+  padding-inline: var(--mk-gutter);
+}
+.mk-dot-mark {
+  position: relative;
+  color: var(--color-fd-foreground);
+}
+.mk-dot-mark-layer {
+  aspect-ratio: 106 / 17;
+  width: 100%;
+  background: currentColor;
+  opacity: 0.36;
+  mask-size:
+    100% 100%,
+    5px 5px;
+  mask-repeat: no-repeat, repeat;
+  mask-position: 0 0;
+  mask-composite: intersect;
+}
+.mk-dot-mark-canvas {
+  position: absolute;
+  top: -60px;
+  left: -60px;
+  max-width: none;
+  pointer-events: none;
+}
+
+/* Breakpoints from coder.com media.css: laptop 1100, tablet 900, phone 760. */
+@media (max-width: 1100px) {
+  .mk-doors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mk-landing .mk-section-cards > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .mk-hero-inner,
+  .mk-section-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-logo-chips {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mk-logo-chips li:nth-child(3n + 1) {
+    border-inline-start: 0;
+  }
+  .mk-logo-chips li:nth-child(n + 4) {
+    border-top: 1px solid var(--mk-line-subtle);
+  }
+}
+@media (max-width: 760px) {
+  .mk-landing {
+    --mk-inset: 1rem;
+  }
+  /* The prototype bar wraps to two lines on phones. */
+  .mk-footer {
+    padding-bottom: 7.5rem;
+  }
+  .mk-doors,
+  .mk-landing .mk-section-cards > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-logo-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-logo-chips {
+    border-inline-start: 0;
+  }
+  .mk-logo-row .mk-row-label {
+    padding-block: 1rem 0.5rem;
+  }
+  .mk-logo-chip {
+    min-height: 5rem;
+    padding-top: 0.875rem;
+    padding-bottom: 0.75rem;
+  }
+  /* Phones show four topics and no shortcut hint, keeping buttons near the first screen. */
+  .mk-pills-list li:nth-child(n + 5) {
+    display: none;
+  }
+  .mk-hero-search kbd {
+    display: none;
+  }
+}
+
+/* Motion follows the system unless the docs' preference says full, as docs-theme does. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .mk-landing * {
+    transition-duration: 0.01ms !important;
+  }
+  :root:not([data-motion="full"]) .mk-button:active {
+    transform: none;
+  }
+}
+[data-motion="reduced"] .mk-landing * {
+  transition-duration: 0.01ms !important;
+}
+[data-motion="reduced"] .mk-button:active {
+  transform: none;
+}
+
+/* Heading tracking: coder.com's values are the defaults; the prototype bar switches these. */
+[data-mk-tracking="docs"] .mk-hero-title {
+  letter-spacing: -0.02em;
+}
+[data-mk-tracking="docs"] .mk-section-title {
+  letter-spacing: -0.005em;
+}
+[data-mk-tracking="docs"] .mk-door-title {
+  letter-spacing: normal;
+}
+
+/* Visible keyboard focus on every control the page adds. */
+.mk-landing
+  :is(
+    .mk-pill,
+    .mk-button,
+    .mk-logo-chip,
+    .mk-door-links a,
+    .mk-door-title a,
+    .mk-window-foot a,
+    .mk-footer-links a
+  ):focus-visible {
+  outline: 2px solid var(--color-fd-ring, var(--mk-violet));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Prototype bar: review controls, not part of the design. */
+.mk-proto-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0.75rem;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  width: fit-content;
+  max-width: calc(100vw - 1.5rem);
+  margin-inline: auto;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--mk-line);
+  border-radius: 8px;
+  background: var(--color-fd-popover, var(--mk-surface));
+  box-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.25);
+  font-size: 0.8125rem;
+  color: var(--color-fd-foreground);
+}
+.mk-proto-badge {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mk-text-muted);
+}
+.mk-proto-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mk-proto-group legend {
+  float: left;
+  margin-inline-end: 0.25rem;
+  padding: 0;
+  color: var(--mk-text-muted);
+}
+.mk-proto-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  cursor: pointer;
+}
+.mk-proto-option input {
+  accent-color: var(--color-fd-foreground);
+}
+.mk-proto-source {
+  color: var(--mk-text-muted);
+}
+.mk-proto-issues summary {
+  cursor: pointer;
+  color: var(--color-fd-error, #e5484d);
+}
+.mk-proto-issues ul {
+  max-height: 12rem;
+  overflow: auto;
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1rem;
+}

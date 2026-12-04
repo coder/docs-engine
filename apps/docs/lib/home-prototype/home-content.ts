@@ -1,0 +1,89 @@
+// Single-version builds read home.json; others use the fixture until syncing is decided.
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import {
+  MAX_HOME_FILE_BYTES,
+  homeFileSchema,
+  parseHomeFile,
+  stripCodeTitle,
+} from "@coder/docs-config";
+import { latestSource } from "@/lib/sources";
+import { singleVersionFromEnv } from "../../scripts/single-version.mjs";
+import fixture from "./home.fixture.json";
+import { type HomeProps, type PageLookup, resolveHome } from "./home-resolve";
+
+export const HOME_FILE = "home.json";
+
+export type LoadedHome = {
+  props: HomeProps;
+  /** Where the content came from, for the prototype's toolbar. */
+  from: "corpus" | "fixture";
+  issues: string[];
+};
+
+function readCorpusFile(): { raw: string } | { issues: string[] } | undefined {
+  const docsRoot = process.env.DOCS_ROOT;
+  if (!singleVersionFromEnv(process.env) || !docsRoot) return undefined;
+  const file = path.join(docsRoot, HOME_FILE);
+  let size: number;
+  try {
+    size = statSync(file).size;
+  } catch {
+    return undefined;
+  }
+  if (size > MAX_HOME_FILE_BYTES) {
+    return { issues: [`${HOME_FILE} is ${size} bytes; the limit is ${MAX_HOME_FILE_BYTES}`] };
+  }
+  return { raw: readFileSync(file, "utf8") };
+}
+
+const lookup: PageLookup = {
+  page(route) {
+    const page = latestSource.getPage(route.split("/").filter(Boolean));
+    if (!page) return undefined;
+    const title = page.data.nav_title ?? page.data.title ?? route;
+    return {
+      title: stripCodeTitle(title),
+      description: page.data.description,
+      headings: new Set(page.data.toc.map((entry) => entry.url.replace(/^#/, ""))),
+    };
+  },
+  sections() {
+    // Cards take the sidebar label and the index page's description.
+    return latestSource.pageTree.children.flatMap((node) => {
+      const url =
+        node.type === "page"
+          ? node.url
+          : node.type === "folder" && !node.root
+            ? node.index?.url
+            : undefined;
+      const page = url ? latestSource.getPage(url.split("/").filter(Boolean)) : undefined;
+      if (!url || !page) return [];
+      const label = "name" in node && typeof node.name === "string" ? node.name : undefined;
+      return [
+        {
+          href: url,
+          title: stripCodeTitle(label ?? page.data.nav_title ?? page.data.title ?? url),
+          description: page.data.description,
+        },
+      ];
+    });
+  },
+};
+
+export function loadHome(): LoadedHome {
+  const issues: string[] = [];
+  const corpus = readCorpusFile();
+  if (corpus && "raw" in corpus) {
+    const parsed = parseHomeFile(corpus.raw);
+    if (parsed.ok) {
+      const resolved = resolveHome(parsed.data, lookup);
+      return { props: resolved.props, from: "corpus", issues: resolved.issues };
+    }
+    issues.push(...parsed.issues.map((issue) => `${HOME_FILE} ${issue}`));
+  } else if (corpus) {
+    issues.push(...corpus.issues);
+  }
+  const resolved = resolveHome(homeFileSchema.parse(fixture), lookup);
+  return { props: resolved.props, from: "fixture", issues: [...issues, ...resolved.issues] };
+}
