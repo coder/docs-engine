@@ -196,6 +196,7 @@ jobs:
       - name: Test the offline export
         run: pnpm turbo run test --filter=@coder/offlinedocs
 
+  # Turbopack lets node: imports leak into the client bundle; only webpack fails on them.
   offline-webpack:
     name: offline export on webpack
     runs-on: ubuntu-latest
