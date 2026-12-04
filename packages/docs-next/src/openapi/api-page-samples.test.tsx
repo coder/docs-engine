@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { FrameworkProvider } from "fumadocs-core/framework";
 import type { Document } from "fumadocs-openapi";
-import { act } from "react";
+import { act, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { mountClient } from "../../test/dom.js";
 import { ApiPage } from "./api-page.js";
 import { withCodeSamples } from "./code-samples.js";
@@ -32,13 +34,8 @@ async function renderSamples(t: TestContext): Promise<HTMLElement> {
   return mountSamples(t);
 }
 
-async function mountSamples(t: TestContext): Promise<HTMLElement> {
-  t.after(() => {
-    localStorage.clear();
-    sessionStorage.clear();
-  });
-  const container = await mountClient(
-    t,
+function samplesPage(): ReactElement {
+  return (
     <FrameworkProvider
       usePathname={() => "/"}
       useParams={() => ({})}
@@ -50,8 +47,16 @@ async function mountSamples(t: TestContext): Promise<HTMLElement> {
         operations={[{ path: "/api/v2/buildinfo", method: "get" }]}
         payload={{ bundled: operation as Document }}
       />
-    </FrameworkProvider>,
+    </FrameworkProvider>
   );
+}
+
+async function mountSamples(t: TestContext): Promise<HTMLElement> {
+  t.after(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  const container = await mountClient(t, samplesPage());
   await settle();
   return container;
 }
@@ -85,6 +90,46 @@ function shownRegion(container: HTMLElement): HTMLElement {
 function highlightedTokens(panel: HTMLElement): string {
   return String(panel.querySelectorAll(".line span[style]").length > 0);
 }
+
+// These run first: the highlighter is module-level, so later tests would find it already warm.
+test("the first synchronous render highlights the visible cURL sample", (t) => {
+  localStorage.clear();
+  sessionStorage.clear();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(() => {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  act(() => root.render(samplesPage()));
+  const shown = shownRegion(container);
+  assert.equal(
+    shown.getAttribute("aria-label") ??
+      shown.querySelector("[aria-label]")?.getAttribute("aria-label"),
+    "cURL sample",
+  );
+  assert.equal(highlightedTokens(shown), "true");
+});
+
+test("the server renders the samples highlighted, with no suspended placeholder", () => {
+  const doc = new DOMParser().parseFromString(renderToString(samplesPage()), "text/html");
+  assert.equal(
+    String(doc.querySelectorAll('template[id^="B:"]').length),
+    "0",
+    "pending boundaries",
+  );
+  const markers = [];
+  const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_COMMENT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) markers.push(node.nodeValue);
+  assert.equal(markers.includes("$?"), false, "no pending Suspense marker");
+  const panels = [...doc.querySelectorAll('.coder-sample-tabs [role="tabpanel"]')].filter(
+    (panel) => !panel.hasAttribute("hidden"),
+  );
+  assert.equal(String(panels.length), "1", "one shown panel");
+  assert.equal(String((panels[0]?.querySelectorAll(".line span[style]").length ?? 0) > 0), "true");
+});
 
 test("a sample tab revisited after it was highlighted is highlighted at the first render", async (t) => {
   const container = await renderSamples(t);
