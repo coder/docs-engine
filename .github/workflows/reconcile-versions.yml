@@ -121,9 +121,7 @@ jobs:
           # label that does not exist, so make sure it does before any step
           # that files or annotates the issue can need it.
           ensure_label() {
-            if ! gh label list -R "$GITHUB_REPOSITORY" --search "$1" --json name --jq '.[].name' | grep -qx "$1"; then
-              gh label create "$1" -R "$GITHUB_REPOSITORY" --color "$2" --description "$3"
-            fi
+            gh label create "$1" -R "$GITHUB_REPOSITORY" --color "$2" --description "$3" --force
           }
           ensure_label docs-archive-drift D93F0B "Docs archive drift tracked by the daily reconciler"
           ensure_label code-server-pin-behind FBCA04 "The code-server docs pin is behind code-server's main"
@@ -405,9 +403,7 @@ jobs:
           note_on() {
             # The validation step creates the label, but this step also runs
             # when that step itself is what failed, so do not rely on it here.
-            if ! gh label list -R "$GITHUB_REPOSITORY" --search "$1" --json name --jq '.[].name' | grep -qx "$1"; then
-              gh label create "$1" -R "$GITHUB_REPOSITORY" --color "$3" --description "$4"
-            fi
+            gh label create "$1" -R "$GITHUB_REPOSITORY" --color "$3" --description "$4" --force
             local existing note
             existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label "$1" --state open --json number --limit 1 --jq '.[0].number // empty')
             note="reconciler failed at $(date -u +%Y-%m-%dT%H:%M:%SZ) in step \"$5\"; see run $RUN_URL"

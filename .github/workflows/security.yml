@@ -233,9 +233,7 @@ jobs:
         run: |
           set -euo pipefail
           label="security-header-drift"
-          if ! gh label list -R "$GITHUB_REPOSITORY" --search "$label" --json name --jq '.[].name' | grep -qx "$label"; then
-            gh label create "$label" -R "$GITHUB_REPOSITORY" --color B60205 --description "The public docs site no longer serves the router's security headers"
-          fi
+          gh label create "$label" -R "$GITHUB_REPOSITORY" --color B60205 --description "The public docs site no longer serves the router's security headers" --force
           if [[ "$CHECK" == "failure" ]]; then
             note="The weekly check found $DOCS_SITE_URL serving headers that differ from the router's; the diff is in the job log and summary of $RUN_URL. coder.com's header rules for $DOCS_BASE_PATH replace the router's (see ARCHITECTURE.md, \"Content Security Policy for the public docs host\"), so the fix is usually in coder.com's next.config.js."
           else
