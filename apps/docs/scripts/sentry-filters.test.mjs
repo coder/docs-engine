@@ -127,6 +127,47 @@ test("keeps other NotAllowedError rejections", () => {
   assert.equal(kept(exception("NotAllowedError", value, [native])), true);
 });
 
+test("drops XBrowser's injected autofill script calling its missing bridge global", () => {
+  // XBrowser-family browsers inject via evaluateJavascript; the throw site is <anonymous>, so
+  // allowUrls sees only Sentry's setTimeout wrapper in our chunk (DOCS-ENGINE-16).
+  const timerWrapper = {
+    filename: "app:///_next/static/chunks/3u-vo9sql_7c2.js",
+    function: "n",
+    lineno: 5,
+    colno: 14159,
+    in_app: true,
+  };
+  const autofill = {
+    filename: "<anonymous>",
+    function: "execute_auto_fill",
+    lineno: 1,
+    colno: 226,
+    in_app: true,
+  };
+  const event = exception("ReferenceError", "xbrowser is not defined", [timerWrapper, autofill]);
+  assert.equal(kept(event), false);
+});
+
+test("drops XBrowser's injected CSS script calling its missing bridge global", () => {
+  // Reaches global_handlers.onerror with only <anonymous> frames, so allowUrls passes
+  // (DOCS-ENGINE-17).
+  const frames = [
+    { filename: "<anonymous>", lineno: 1, colno: 1669, in_app: true },
+    { filename: "<anonymous>", function: "needInjectCss", lineno: 1, colno: 1410, in_app: true },
+  ];
+  assert.equal(kept(exception("ReferenceError", "swbrowser is not defined", frames)), false);
+});
+
+test("keeps other undefined *browser globals from an injected script", () => {
+  const frames = [
+    { filename: "<anonymous>", lineno: 1, colno: 1669, in_app: true },
+    { filename: "<anonymous>", function: "needInjectCss", lineno: 1, colno: 1410, in_app: true },
+  ];
+  for (const value of ["zzbrowser is not defined", "browser is not defined"]) {
+    assert.equal(kept(exception("ReferenceError", value, frames)), true, value);
+  }
+});
+
 test("keeps errors thrown by this build's code", () => {
   const frames = [ourFrame];
   assert.equal(

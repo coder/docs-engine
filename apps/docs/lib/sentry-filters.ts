@@ -35,6 +35,9 @@ const ignoreErrors: RegExp[] = [
   /^ReferenceError: LIDNotifyId is not defined$/,
   // Browser features or extensions requesting Picture-in-Picture without a user gesture.
   /^NotAllowedError: The request is not triggered by a user activation\.$/,
+  // Android in-app browsers (XBrowser family) injecting autofill/CSS scripts that call their own
+  // missing bridge globals.
+  /^ReferenceError: (?:sw|x)browser is not defined$/,
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };
