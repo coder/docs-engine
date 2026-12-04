@@ -8,6 +8,7 @@ import type { SearchProviderProps } from "fumadocs-ui/contexts/search";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { lazy } from "react";
+import { DocsLink } from "./docs-link.js";
 
 // Its own chunk, so a provider without `hybrid` never downloads it.
 const HybridSearchDialog = lazy(() => import("./hybrid-search.js"));
@@ -106,6 +107,7 @@ export function DocsProvider({
   const Provider = options?.provider ?? RootProvider;
   const providerProps: FumadocsRootProviderProps = {
     search: buildSearchProp(options?.search),
+    components: { Link: DocsLink },
     ...(options?.theme !== undefined ? { theme: options.theme } : {}),
   };
   return (

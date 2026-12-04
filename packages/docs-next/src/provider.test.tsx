@@ -5,6 +5,7 @@ import type { RootProvider } from "fumadocs-ui/provider/next";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderToFragment } from "../test/dom.js";
+import { DocsLink } from "./docs-link.js";
 import { DocsProvider } from "./provider.js";
 
 // A stand-in for the fumadocs RootProvider that records the props it receives
@@ -150,6 +151,16 @@ test("options.provider replaces the default fumadocs RootProvider", () => {
   );
   assert.ok(getCaptured(), "expected the stub provider to render instead of RootProvider");
   assert.equal(out.querySelector("[data-stub-provider='true']")?.textContent, "content");
+});
+
+test("fumadocs' links render through the docs link, so a full URL stays a plain anchor", () => {
+  captured.props = undefined;
+  renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider }}>
+      <span />
+    </DocsProvider>,
+  );
+  assert.equal(getCaptured()?.components?.Link, DocsLink);
 });
 
 test("options.search.hybrid swaps in the hybrid search dialog", () => {
