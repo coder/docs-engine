@@ -23,7 +23,7 @@ Every docs page carries a feedback control that a reader can use in under ten se
 A submission lands where the docs team already works, with the page, the version, the reader's rating and the reader's words.
 Nick triages it in Linear and either promotes it to the docs team or closes it as won't do.
 The control can be switched off for every version at once, in a minute, without a rebuild or a deploy.
-Nothing about it weakens the launch rules from the security review: no new npm publishing, no new third party in the page, no new origin in the Content Security Policy, and the router's credentials stay single-purpose.
+Nothing about it weakens the launch rules from the security review: no new npm publishing, no new third party in the page, no new origin in the Content Security Policy, and the router's credentials stay single-purpose: the three Linear secrets are read only by the feedback handler, beside the existing `DOCS_GITHUB_TOKEN` that only `/releases.json` reads.
 
 ### Non-goals
 
@@ -125,13 +125,18 @@ What the browser sends, in every candidate:
   "opinion": "not-great",
   "message": "The helm values table is missing CODER_OIDC_SCOPES.",
   "page": { "version": "2.36", "path": "/admin/users/" },
+  "submission": "k3j9x2m1",
+  "follows": null,
   "hp": "",
+  "elapsedMs": 4200,
   "widget": 1
 }
 ```
 
 `page.version` and `page.path` are what the build already knows about itself (the banner's `version` and `slug` props); the server rebuilds the canonical URL from them after validating both against the manifest and the router's path-safety rules, and never trusts a client-supplied URL string.
-`hp` is a bot-detection field and must be empty.
+`hp` is a bot-detection field and must be empty, and `elapsedMs` is the time since the row mounted, used by the timing check.
+`submission` is a random id the widget makes for one visit to the row, and `follows` is `null` on the rating request and the rating's `submission` on the text request that follows it.
+`widget` is the payload's schema version, so the handler can refuse a payload shape it no longer understands.
 No cookie is sent because none is set, and the request carries `Content-Type: application/json`, which forces a CORS preflight for any cross-origin caller.
 
 ### (a) Router endpoint writing to GitHub Discussions or Issues in a private repository via a GitHub App
@@ -313,9 +318,10 @@ The handler composes the issue or comment body itself and never interpolates rea
 - Reader text (message and selection) is placed inside a fenced code block whose fence is one backtick longer than the longest backtick run in the text, so it renders verbatim and no Markdown, HTML, or autolink is interpreted.
 - Before fencing, every `@` becomes the fullwidth `＠` (U+FF20), every `#` that precedes digits becomes the fullwidth `＃` (U+FF03), and `<` becomes `&lt;`, so a renderer that ignores the fence, or a copy-paste out of it, still cannot mention a person or reference an issue; fullwidth forms are visible, unlike zero-width characters, which the input rules strip.
   On GitHub, an `@mention` of an org member notifies them and `owner/repo#123` creates a backlink on the target; whether those are suppressed inside code fences is not something the documentation states, so the escaping is applied regardless.
-- Secret-shaped strings are redacted to `[redacted: looks like a <kind> token]` and the submission is labelled `contains-secret`: GitHub `ghp_`/`github_pat_`, GitLab `glpat-`, AWS `AKIA…`, Slack `xox[abp]-`, OpenAI-style `sk-…`, JWTs (`eyJ…`), private-key PEM headers, and Coder session tokens (`^[A-Za-z0-9]{10}-[A-Za-z0-9]{22}$`).
+- Secret-shaped strings are redacted to `[redacted: looks like a <kind> token]` and the comment text starts with a `contains-secret` note (Linear labels attach to issues, not comments): GitHub `ghp_`/`github_pat_`, GitLab `glpat-`, AWS `AKIA…`, Slack `xox[abp]-`, OpenAI-style `sk-…`, JWTs (`eyJ…`), private-key PEM headers, and Coder session tokens (`^[A-Za-z0-9]{10}-[A-Za-z0-9]{22}$`).
 - The title is fixed-format and built from server-validated fields only: `Feedback: /v2.36/admin/users/`, using the canonical version segment (`v<line>`, `@v<tag>`, or `@main`, from `versionSegment` in `packages/docs-manifest/src/version-segment.ts`).
-- The page URL in the body is rebuilt from the validated version and path against the manifest's `betaBase` and `versionSegment`, never from the client.
+- The page URL in the body is rebuilt from the validated version and path, the `https://coder.com` origin, the router's `ROUTER_BASE_PATH` and `versionSegment`, never from the client.
+  The banner's `betaBase` is a banner field and is not used here.
 
 ### Content Security Policy implications
 
@@ -340,7 +346,7 @@ BotID keeps this true by design (same-origin rewrites); Turnstile does not, whic
 
 The router today logs only fixed `docs-router:` error lines (manifest, archive, not-found page, and release-schedule failures) and never headers, environment, or bodies.
 The feedback handler adds one structured line per request: timestamp, outcome (`accepted`, `rejected:<reason>`, `rate-limited`, `disabled`, `upstream-error`), version and path, `kind`, and the upstream issue or comment id on success.
-It never logs the message, the email, the IP, or any header; the IP is already in Vercel's request logs under Vercel's retention, and the content is in Linear or GitHub, which keep their own audit trails.
+It never logs the message, the IP, or any header; the IP is already in Vercel's request logs under Vercel's retention, and the content is in Linear or GitHub, which keep their own audit trails.
 Vercel runtime log retention on the current plan and whether a log drain exists are not verified in this document; the answer sets how long "who submitted what, when" can be reconstructed and is a question for the meeting.
 Secret-shaped redactions are counted in the log line by kind, not quoted.
 
@@ -394,10 +400,50 @@ Also since the first draft, the router lost its proxy and the bypass secret it c
 | Phase                                   | Scope                                                                                                                                                                                                                                                                                                                    | Effort   |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
 | 0. Review                               | This document; security sign-off on the P1 controls; set `DOCFBK` private; create the Linear OAuth app and confirm its team access.                                                                                                                                                                                        | 1 week of calendar, hours of work |
-| 1. Launch                               | `feedback` manifest item, schema, `/versions.json` field, and CLI write validation; `FeedbackRow` client component in `@coder/docs-ui` with the page-actions button; route handler with validation, sanitisation, rate limits, honeypot, logging; `"feedback"` in `routerOwnRoute` and its dispatch ahead of the catch-all's method check; Linear OAuth app with `client_credentials`, team access limited to `DOCFBK`, and a Slack channel only if Nick wants one; WAF rule on coder.com; unit tests for every validator and the renderer's no-inline-style rule; smoke test through the coder.com rewrite. | 6 to 8 engineering days |
+| 1. Launch                               | `feedback` manifest item, schema, `/versions.json` field, and CLI write validation; `FeedbackRow` client component in `@coder/docs-ui` with the page-actions button; route handler with validation, sanitisation, rate limits, honeypot, logging; `"feedback"` in `routerOwnRoute` and its dispatch ahead of the catch-all's method check; Linear OAuth app with `client_credentials`, team access limited to `DOCFBK`, and the `muted` list in the `feedback` item; WAF rule on coder.com; unit tests for every validator and the renderer's no-inline-style rule; smoke test through the coder.com rewrite. | 6 to 8 engineering days |
 | 2. Passages                             | `remark-block-id` in `@coder/docs-transforms` after the sanitizer with a test that ids survive it; `FeedbackText` port with the highlight guard and the pointer gate; `block` fields in the handler; `#<blockId>` links in Linear.                                                                                        | 4 to 5 days |
 | 3. Contact email, if wanted             | The optional email and consent checkbox, Legal's approval of the consent sentence, Security's answers on the agreement and 90-day retention, and a retention script that strips emails after 90 days. | to be estimated |
-| 4. Hardening on evidence                | Proof-of-interaction token; per-IP dedup; BotID Basic if spam appears; `muted` pages if harassment appears.                                                                                                | 3 to 5 days, as needed |
+| 4. Hardening on evidence                | Proof-of-interaction token; per-IP dedup; BotID Basic if spam appears.                                                                                                | 3 to 5 days, as needed |
+
+### Phase 1 build calls
+
+These were settled on 2026-12-07 so the plan does not have to guess.
+They are the author's calls, not Nick's decisions, and each can change without changing the goal.
+
+1. **Rating and text are two requests.**
+   Choosing a face sends the rating at once as one Linear comment.
+   Send sends the text as a second comment that names the first through `follows`, and Skip sends nothing.
+   Each request counts once against every rate limit.
+2. **One open rollup issue per page and version, found by exact title.**
+   The handler looks for an open issue with that title in `DOCFBK` and comments on it, and creates one when none is open.
+   Nick closes the issue, not a comment, so feedback that arrives after he closes it starts a new issue instead of being added to one he no longer sees.
+   Two first submissions that arrive together can create two issues; that is accepted, because the cost is one extra issue to close.
+   A new issue takes the team's default status, which the plan checks is Triage, and carries no labels; the rating is in the comment text.
+3. **Rate limits start at 5 per IP per 10 minutes at the edge, 3 per IP per page per hour in the handler, and 600 accepted submissions per hour overall.**
+   All three are placeholders to tune.
+   Before the handler's per-IP-per-page key is enabled, the plan verifies whether the router sees the reader's IP or coder.com's egress address, because with a shared egress address that key would block every reader of a page after three submissions.
+   If the check shows a shared address, the key becomes the page alone with a higher limit, and the per-IP limit stays on coder.com.
+   Without `@vercel/firewall` the handler falls back to the in-isolate token bucket described under rate limiting.
+4. **Previews, local dev and the fixture build need no router.**
+   The widget renders only when `/versions.json` carries an enabled `feedback` item, and the fixture build serves a static `versions.json` with it enabled so the axe pass and the QA steps can see the row.
+   The handler's allowed origins come from an environment variable that defaults to `https://coder.com`, so a router preview can be added without a code change.
+   Where the widget posts from a fixture or a preview, the plan chooses between a mock endpoint and a router preview URL.
+5. **The version is the manifest id the page was built from.**
+   On the root-served mainline that is the mainline line's id, even though the public URL carries no version segment.
+   The title uses `versionSegment(id)`, so a root page reads `Feedback: /v2.37/admin/users/`.
+6. **Security's sign-off gates enabling the feedback item in Production, not merging the code.**
+   The code ships with the `feedback` item unset, which is the off state.
+   The write destination sits behind one small interface, so choosing GitHub over Linear changes one module.
+   If Security requires BotID Basic, that is a separate change that lands before the item is enabled.
+7. **The handler fails closed.**
+   When the manifest is unavailable or the `feedback` item is malformed, it answers `503` as it does when `enabled` is `false`.
+8. **The offline export and the in-product docs never show the row.**
+   They have no router, so no `versions.json` is served and the widget stays hidden, the same hidden-only failure mode the banner has.
+   The plan adds a check that the offline export's built pages contain no feedback markup.
+9. **There is no Slack channel in Phase 1.**
+   Nick reads feedback in Linear; a channel is a Linear setting that can be added later without code.
+10. **`muted` is part of Phase 1.**
+    The `feedback` item's schema, the handler and the widget all honour it, because the kill-switch section defines it as part of that item.
 
 ### Questions to settle with Security for Phase 1
 
