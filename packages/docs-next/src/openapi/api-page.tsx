@@ -1,6 +1,7 @@
 "use client";
 
-import { createShikiFactory, createShikiHighlighter } from "fumadocs-core/highlight/shiki";
+import type { Highlighter } from "fumadocs-core/highlight";
+import { createShikiFactory } from "fumadocs-core/highlight/shiki";
 import type { CodeBlockProps } from "fumadocs-openapi";
 import { useOperation } from "fumadocs-openapi/operation";
 import { createCodeUsageGeneratorRegistry } from "fumadocs-openapi/requests/generators";
@@ -11,48 +12,43 @@ import { TabsContent, TabsList, TabsTrigger } from "fumadocs-ui/components/tabs"
 import { Tabs as TabsRoot } from "fumadocs-ui/components/tabs.unstyled";
 import { escapeTabValue } from "@coder/docs-ui";
 import { type ComponentProps, useState } from "react";
+import { createHighlighterCoreSync } from "shiki/core";
+import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import go from "shiki/langs/go.mjs";
+import javascript from "shiki/langs/javascript.mjs";
+import json from "shiki/langs/json.mjs";
+import python from "shiki/langs/python.mjs";
+import shellscript from "shiki/langs/shellscript.mjs";
+import typescript from "shiki/langs/typescript.mjs";
+import githubDarkDefault from "shiki/themes/github-dark-default.mjs";
+import githubLightHighContrast from "shiki/themes/github-light-high-contrast.mjs";
 import { SamplesNote } from "./samples-note.js";
 
 // Only the grammars and themes an API page uses (JSON, the code samples, TypeScript definitions), on the JavaScript regex engine (no WASM, no eval).
-const shiki = createShikiFactory({
-  async init() {
-    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
-      import("shiki/core"),
-      import("shiki/engine/javascript"),
-    ]);
-    return createHighlighterCore({
-      engine: createJavaScriptRegexEngine(),
-      langs: [
-        import("shiki/langs/json.mjs"),
-        import("shiki/langs/shellscript.mjs"),
-        import("shiki/langs/typescript.mjs"),
-        import("shiki/langs/javascript.mjs"),
-        import("shiki/langs/python.mjs"),
-        import("shiki/langs/go.mjs"),
-      ],
-      themes: [
-        import("shiki/themes/github-light-high-contrast.mjs"),
-        import("shiki/themes/github-dark-default.mjs"),
-      ],
-    });
-  },
+// Built synchronously so the server renders highlighted markup inline instead of suspending.
+const core = createHighlighterCoreSync({
+  engine: createJavaScriptRegexEngine(),
+  langs: [json, shellscript, typescript, javascript, python, go],
+  themes: [githubLightHighContrast, githubDarkDefault],
 });
+const shiki = createShikiFactory({ init: () => core });
 
 const shikiOptions = {
   themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
 } as const;
 
-// One highlighter for every block, so a language loads once and a remounted block highlights on its first render.
-const SAMPLE_LANGS = ["shellscript", "javascript", "python", "go", "json", "typescript"];
-const highlighter = createShikiHighlighter(() => shiki.getOrInit(), {
-  defaultColor: false,
-  ...shikiOptions,
-});
+// No `loadLanguage`, so the code block never suspends; a language outside the bundle renders as plain text.
+const highlighter: Highlighter = {
+  codeToHast: (code, { lang, structure, meta }) =>
+    core.codeToHast(code, {
+      ...shikiOptions,
+      defaultColor: false,
+      lang: core.getLoadedLanguages().includes(lang) ? lang : "text",
+      structure,
+      meta,
+    }),
+};
 const DynamicCodeBlock = createDynamicCodeBlock({ highlighter });
-void highlighter.loadLanguage(...SAMPLE_LANGS).catch((error: unknown) => {
-  if (process.env.NODE_ENV !== "production")
-    console.warn("sample languages failed to preload", error);
-});
 
 // fumadocs-openapi's default code block leaves its scroll region unnamed, so every block on a page is the same landmark.
 function CodeBlock({ name, ...props }: CodeBlockProps & { name?: string }) {
