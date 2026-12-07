@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -9,12 +9,14 @@ import {
   compileVercelHeaders,
   headersForPath,
 } from "../../docs/scripts/vercel-headers.mjs";
-import { withOpenApiReference } from "@coder/docs-build";
+import { syncDocSource, withOpenApiReference } from "@coder/docs-build";
 import { openApiDataFile } from "@coder/docs-config";
+import { createLocalTreeProvider } from "@coder/docs-sources";
 import { buildOutputConfig } from "./build-output-helpers.mjs";
 import {
   OPENAPI_DATA_ID,
   assertDeployHasCorpus,
+  corpusSourceLink,
   exportVersionFromEnv,
   githubBlobSourceLink,
   redactRepoUrl,
@@ -245,4 +247,42 @@ test("the reference data of a release export is where lib/openapi.ts reads it", 
   });
   const data = JSON.parse(await readFile(openApiDataFile(exportDir, OPENAPI_DATA_ID), "utf8"));
   assert.ok(data.operations["reference/api/users/create-new-user"]);
+});
+
+test("a link out of a DOCS_ROOT corpus points at the repository on GitHub", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "offline-source-link-"));
+  const docsRoot = path.join(root, "docs");
+  await mkdir(docsRoot);
+  await writeFile(
+    path.join(docsRoot, "manifest.json"),
+    JSON.stringify({ versions: ["main"], routes: [{ title: "Home", path: "./README.md" }] }),
+  );
+  await writeFile(
+    path.join(docsRoot, "README.md"),
+    "# Home\n\n[values](../helm/coder/values.yaml)\n",
+  );
+  const version = exportVersionFromEnv({ DOCS_VERSION: "v2.38.1", DOCS_REF: "v2.38.1" });
+  const corpus = await createLocalTreeProvider({ docsRoot, version }).loadVersion(version);
+  const contentDir = path.join(root, "content");
+  await syncDocSource(corpus, {
+    contentDir,
+    publicDir: path.join(root, "public"),
+    sourceLink: corpusSourceLink(
+      { DOCS_SOURCE_REPO: "https://github.com/coder/coder" },
+      version.ref,
+    ),
+  });
+  const page = await readFile(path.join(contentDir, "index.md"), "utf8");
+  assert.ok(
+    page.includes("[values](https://github.com/coder/coder/blob/v2.38.1/helm/coder/values.yaml)"),
+  );
+});
+
+test("corpusSourceLink prefers DOCS_REPO and has no link without a GitHub repository", () => {
+  const both = corpusSourceLink(
+    { DOCS_REPO: "https://github.com/a/b", DOCS_SOURCE_REPO: "https://github.com/c/d" },
+    "main",
+  );
+  assert.equal(both("x.go"), "https://github.com/a/b/blob/main/x.go");
+  assert.equal(corpusSourceLink({}, "main"), undefined);
 });
