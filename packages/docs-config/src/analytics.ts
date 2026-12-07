@@ -62,9 +62,6 @@ export const ANALYTICS_SCRIPT_ORIGINS: readonly string[] = [
   "https://static.hotjar.com",
   // Hotjar's surveys (survey-v2.*.js), measured on coder.com/docs on 2026-11-30.
   "https://script.hj.contentsquare.net",
-  // Reo's third-party tracking: the Sitelytics pixel and the Sovrn pixel it loads, measured on coder.com/docs on 2026-12-04.
-  "https://cdn.sitelytics.tech",
-  "https://pxdrop.lijit.com",
 ];
 
 /**
