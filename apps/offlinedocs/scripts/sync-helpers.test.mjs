@@ -286,3 +286,11 @@ test("corpusSourceLink prefers DOCS_REPO and has no link without a GitHub reposi
   assert.equal(both("x.go"), "https://github.com/a/b/blob/main/x.go");
   assert.equal(corpusSourceLink({}, "main"), undefined);
 });
+
+test("corpusSourceLink treats an empty DOCS_REPO as unset", () => {
+  const link = corpusSourceLink(
+    { DOCS_REPO: "", DOCS_SOURCE_REPO: "https://github.com/coder/coder" },
+    "v2.38.1",
+  );
+  assert.equal(link("x.go"), "https://github.com/coder/coder/blob/v2.38.1/x.go");
+});

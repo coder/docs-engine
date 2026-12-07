@@ -53,7 +53,7 @@ export function githubBlobSourceLink(repo, ref) {
  * @returns {((repoRel: string) => string) | undefined}
  */
 export function corpusSourceLink(env, ref) {
-  return githubBlobSourceLink(env.DOCS_REPO ?? env.DOCS_SOURCE_REPO, ref);
+  return githubBlobSourceLink(env.DOCS_REPO || env.DOCS_SOURCE_REPO, ref);
 }
 
 /**

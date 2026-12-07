@@ -63,6 +63,7 @@ if (process.env.DOCS_ROOT) {
 }
 
 const sourceLink = corpusSourceLink(process.env, version.ref);
+console.log(`[sync] source links: ${sourceLink ? sourceLink("") : "none"}`);
 
 await clearOpenApi(appDir);
 let source = await provider.loadVersion(version);
