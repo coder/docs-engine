@@ -107,7 +107,7 @@ export function DocsProvider({
   const Provider = options?.provider ?? RootProvider;
   const providerProps: FumadocsRootProviderProps = {
     search: buildSearchProp(options?.search),
-    components: { Link: DocsLink },
+    ...(options?.provider === undefined ? { components: { Link: DocsLink } } : {}),
     ...(options?.theme !== undefined ? { theme: options.theme } : {}),
   };
   return (

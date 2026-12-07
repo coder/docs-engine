@@ -15,6 +15,7 @@ All building blocks take a `source`: the object returned by Fumadocs' `loader()`
   `options.search.from` sets the URL the static search client downloads its Orama index from, in place of fumadocs' own default, `/api/search`.
   `options.theme` is forwarded verbatim to the underlying provider's `theme` prop (fumadocs supports at least `enabled`, `storageKey`, and `nonce`), letting a host disable the theme layer, namespace its `localStorage` key, or add a CSP nonce.
   `options.provider` replaces the fumadocs Next.js `RootProvider` with another component (for example `fumadocs-ui/provider/base`), for a non-Next host.
+  With the default provider, fumadocs' links go through a Next `Link` that leaves full URLs to the browser; a provider passed here keeps its own framework's link.
   This field is honoured by `DocsProvider` only (refer to the "Non-Next host" example below); `DocsShell`'s `providerOptions` rejects it, both as a type error and at runtime.
 - `createBaseOptions(overrides?)` returns the Fumadocs `BaseLayoutProps` for the nav: the Coder brand mark, the "Coder Docs" title, the icon bar's social links (`socialLinkItems()`: the `coder/coder` GitHub repository, then X, LinkedIn, Discord, and YouTube as coder.com's footer lists them), each opening in a new tab with an accessible name that says so, and `DisplaySettings` as the layout's `slots.themeSwitch`.
   Any top-level key in `overrides` wins over the defaults.
