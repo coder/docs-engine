@@ -4,7 +4,13 @@
 // app's route directories and the theme's favicon files.
 
 /** Page routes (and everything under them) that the export writes as files or asset directories. */
-export const RESERVED_ROUTES: readonly string[] = ["api/search", "api/search-semantic", "_next"];
+export const RESERVED_ROUTES: readonly string[] = [
+  "api/search",
+  "api/search-semantic",
+  "_next",
+  // The docs home page prototype (apps/docs/app/home-prototype), while it exists.
+  "home-prototype",
+];
 
 /** Export-root files the app, the router, or the publisher own. Compared case-insensitively. */
 export const RESERVED_ROOT_FILES: readonly string[] = [
