@@ -100,6 +100,7 @@ The number after each rule is the PR where it was raised.
 - Export shared constants and helpers from one place and import them everywhere, instead of keeping private copies. (#28, #44, #52)
 - Keep async behaviour consistent: a function never resolves synchronously for some inputs and asynchronously for others. (#131)
 - Avoid `as unknown as` and other casts that throw away type information, in code and tests. (#131, #161)
+- Hand Next-specific components, such as Next's `Link`, only to the default Next provider; a host's own `options.provider` keeps its framework's. (#432)
 - Build or recognise a version URL segment only through `versionSegment`, `versionUrlPrefix` and `isVersionShapedSegment` from `@coder/docs-manifest/version-segment`; `version-segment-scan.test.ts` fails on a hand-built one. (#201)
 
 ### Tests

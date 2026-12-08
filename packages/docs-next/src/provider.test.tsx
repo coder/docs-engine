@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Experimental, Premium, PremiumCallout } from "@coder/docs-ui";
-import type { RootProvider } from "fumadocs-ui/provider/next";
+import { RootProvider } from "fumadocs-ui/provider/next";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderToFragment } from "../test/dom.js";
+import { DocsLink } from "./docs-link.js";
 import { DocsProvider } from "./provider.js";
 
 // A stand-in for the fumadocs RootProvider that records the props it receives
@@ -150,6 +151,23 @@ test("options.provider replaces the default fumadocs RootProvider", () => {
   );
   assert.ok(getCaptured(), "expected the stub provider to render instead of RootProvider");
   assert.equal(out.querySelector("[data-stub-provider='true']")?.textContent, "content");
+});
+
+test("a host's own provider keeps its framework link", () => {
+  captured.props = undefined;
+  renderToStaticMarkup(
+    <DocsProvider options={{ provider: StubProvider }}>
+      <span />
+    </DocsProvider>,
+  );
+  assert.ok(getCaptured(), "expected the stub provider to render");
+  assert.equal(getCaptured()?.components, undefined);
+});
+
+test("the default Next provider gets the docs link", () => {
+  const element = DocsProvider({ children: null });
+  assert.equal(element.type, RootProvider);
+  assert.equal(element.props.components?.Link, DocsLink);
 });
 
 test("options.search.hybrid swaps in the hybrid search dialog", () => {
