@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureItems } from "./test-fixtures.js";
-import { BANNER_KEY, lineKey, parseManifestItems, tagKey } from "./items.js";
+import { BANNER_KEY, FEEDBACK_KEY, lineKey, parseManifestItems, tagKey } from "./items.js";
 import { assembleVersionsDocument, deriveSupportMatrix } from "./versions-document.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -124,6 +124,7 @@ test("carries the development section and tolerates an empty manifest", () => {
     development: null,
     tags: [],
     banner: null,
+    feedback: null,
   });
 });
 
@@ -141,6 +142,21 @@ test("assembleVersionsDocument carries the banner item, or null when absent", ()
     enabled: true,
     legacyBase: "https://coder.com/docs",
     betaBase: "https://coder.com/beta-docs",
+    message: null,
+  });
+});
+
+test("assembleVersionsDocument carries the feedback item, or null when absent", () => {
+  const generatedAt = new Date("2026-09-15T12:00:00Z");
+  const empty = assembleVersionsDocument(parseManifestItems({}), generatedAt);
+  assert.equal(empty.feedback, null);
+  assert.equal(empty.schemaVersion, 1);
+  const written = parseManifestItems({
+    [FEEDBACK_KEY]: { enabled: true, muted: ["/v2.36/admin/users/"] },
+  });
+  assert.deepEqual(assembleVersionsDocument(written, generatedAt).feedback, {
+    enabled: true,
+    muted: ["/v2.36/admin/users/"],
     message: null,
   });
 });

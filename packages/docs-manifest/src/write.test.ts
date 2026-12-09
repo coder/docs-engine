@@ -194,6 +194,23 @@ test("writeManifestItems rejects a malformed banner and never calls fetch", asyn
   }
 });
 
+test("writeManifestItems rejects a malformed feedback item and never calls fetch", async () => {
+  const bad: unknown[] = [
+    { enabled: "yes", muted: [] },
+    { enabled: true, muted: ["/v2.36/../x"] },
+    { enabled: true, muted: [], message: "x".repeat(201) },
+  ];
+  for (const value of bad) {
+    const { fetchImpl, calls } = fakeFetch({ status: 200, body: { status: "ok" } });
+    await assert.rejects(
+      writeManifestItems({ ...target, fetch: fetchImpl }, [{ key: "feedback", value }]),
+      ManifestParseError,
+      JSON.stringify(value),
+    );
+    assert.equal(calls.length, 0);
+  }
+});
+
 test("a Global Config id that is not ecfg_ plus alphanumerics never reaches the API path", async () => {
   const { fetchImpl, calls } = fakeFetch({ status: 200, body: {} });
   for (const configId of ["ecfg_1/../../x", "ecfg_1?x=1", "ecfg_", "abc", "ecfg_1#", ""]) {
