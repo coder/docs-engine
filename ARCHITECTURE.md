@@ -286,6 +286,13 @@ A change to the pin is a push to `main` under `apps/docs/`, so `republish-lines.
 Freshness is reported, not enforced: the daily reconciler compares the pinned commit's `docs/` tree with code-server's `main` by the same content id it uses for a release line, and keeps its own `code-server-pin-behind` issue open while the pin is behind, apart from the drift issue, because the pin is behind after most code-server releases and an open drift issue whose body is only edited notifies nobody of a new moved tag or orphan.
 CI checks a bump before it merges: the pinned commit must be fetchable and on code-server's `main`, and its `docs/` must pass a strict sync.
 
+### Reader feedback (2026-12-09)
+
+Readers rate a page and may add text; the widget posts to the router, which checks the request and writes a comment on one Linear rollup issue per page and version.
+The manifest's `feedback` item is the kill switch and the list of muted pages, so feedback turns off without a deploy.
+The docs build carries the widget only when `DOCS_FEEDBACK` is on, and the offline export never does.
+The router's `README.md`, "Reader feedback", holds the setup, rotation, limits and rollout; the design is `docs/superpowers/specs/2026-09-22-docs-feedback-design.md`.
+
 ## Open decisions
 
 - Search index shape for the multi-version site.
