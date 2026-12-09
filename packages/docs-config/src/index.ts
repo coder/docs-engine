@@ -106,6 +106,7 @@ export {
   OSANO_SCRIPT_URL,
 } from "./analytics.js";
 
+export { feedbackEnabled } from "./feedback.js";
 export { USER_CONTENT_PREFIX } from "./user-content.js";
 export {
   HOME_EXTERNAL_HOSTS,

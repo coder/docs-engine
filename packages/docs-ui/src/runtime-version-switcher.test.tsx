@@ -17,6 +17,7 @@ import {
 const document: VersionsDocumentShape = {
   schemaVersion: 1,
   banner: null,
+  feedback: null,
   lines: [
     { id: "2.37", label: "v2.37", ref: "release/2.37", root: true, channel: "mainline" },
     { id: "2.36", label: "v2.36", ref: "release/2.36", root: false, channel: "stable" },

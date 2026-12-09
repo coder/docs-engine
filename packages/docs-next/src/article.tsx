@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { editOnGithubFrom } from "./edit-on-github.js";
 import { InlineToc } from "./inline-toc.js";
 import type { PageActionsOption } from "./page-actions.js";
+import { PageFooter } from "./page-footer.js";
 import { PageHeader } from "./page-header.js";
 import type { pageNeighbours } from "./slim-tree.js";
 import { docsPageSlots, tableOfContent } from "./toc-options.js";
@@ -13,6 +14,10 @@ import type { DocsPageData } from "./types.js";
 
 /** Class `brand.css` styles the previous/next footer by; Fumadocs gives it no hook. */
 export const PAGE_FOOTER_CLASS = "coder-page-footer";
+
+/** The slot the feedback row fills, sized up front so its late arrival shifts nothing. */
+const FEEDBACK_SLOT_CLASS =
+  "flow-root print:hidden min-h-[10.25rem] pointer-coarse:min-h-[11rem] sm:min-h-[7.5rem] sm:pointer-coarse:min-h-[8.5rem]";
 
 /**
  * The page as both route factories render it: Fumadocs' `DocsPage` around the
@@ -42,6 +47,7 @@ export function DocsArticle({
   hasRoute,
   editLink = true,
   neighbours,
+  feedback,
   children,
 }: {
   page: Pick<
@@ -59,17 +65,34 @@ export function DocsArticle({
   editLink?: boolean;
   /** The footer's previous and next pages; refer to `pageNeighbours`. */
   neighbours?: ReturnType<typeof pageNeighbours>;
+  /** The feedback row, placed after the pager. */
+  feedback?: ReactNode;
   /** The rendered MDX body. */
   children: ReactNode;
 }): ReactElement {
   const toc = pageToc(page.toc, { maxDepth: page.toc_depth });
+  const footer = { className: PAGE_FOOTER_CLASS, ...(neighbours ? { items: neighbours } : {}) };
   return (
     <DocsPage
       toc={toc}
       full={page.full}
       tableOfContent={tableOfContent}
       tableOfContentPopover={{ enabled: false }}
-      footer={{ className: PAGE_FOOTER_CLASS, ...(neighbours ? { items: neighbours } : {}) }}
+      footer={
+        feedback === undefined
+          ? footer
+          : {
+              ...footer,
+              component: (
+                <>
+                  <PageFooter {...footer} />
+                  <div data-feedback-slot="" className={FEEDBACK_SLOT_CLASS}>
+                    {feedback}
+                  </div>
+                </>
+              ),
+            }
+      }
       slots={docsPageSlots}
       editOnGithub={editLink ? editOnGithubFrom(page) : undefined}
     >

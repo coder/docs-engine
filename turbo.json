@@ -58,6 +58,8 @@
     // next.config.mjs; stripped, that input would silently do nothing.
     // DOCS_ANALYTICS turns on coder.com's consent manager and tag manager;
     // stripped, the public site would ship with neither and nothing failing.
+    // DOCS_FEEDBACK puts the reader feedback row and button on each page;
+    // stripped, the public site would ship without them and nothing failing.
     // NEXT_PUBLIC_SENTRY_DSN is the browser error reporting's public key;
     // stripped, the public site would ship without reporting and nothing failing.
     "@coder/docs-site#build": {
@@ -84,6 +86,7 @@
         "VERCEL_URL",
         "DOCS_SEMANTIC_SEARCH",
         "DOCS_ANALYTICS",
+        "DOCS_FEEDBACK",
         "NEXT_PUBLIC_SENTRY_DSN"
       ],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
@@ -113,6 +116,12 @@
         "DOCS_ENGINE_SHA",
         "DOCS_PUBLISH"
       ]
+    },
+    // Uncached: no-feedback.test.mjs reads out/, which is not a task input.
+    "@coder/offlinedocs#test": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "env": ["OFFLINE_EXPORT_REQUIRED"]
     },
     "@coder/offlinedocs#typecheck": {
       "cache": false,

@@ -243,3 +243,15 @@ test("nextBuildEnv caps Turbopack's loader pools at one worker unless the caller
     "4",
   );
 });
+
+test("nextBuildEnv turns the feedback row on for the fixture corpus only, unless the caller chose", () => {
+  assert.equal(nextBuildEnv({ PATH: "/bin" }).DOCS_FEEDBACK, "1");
+  assert.equal(nextBuildEnv({ DOCS_FEEDBACK: "0" }).DOCS_FEEDBACK, "0");
+  for (const real of [
+    { DOCS_REPO: "/r" },
+    { DOCS_ROOT: "/d" },
+    { DOCS_PUBLISH: "1" },
+    { VERCEL: "1" },
+  ])
+    assert.equal(nextBuildEnv(real).DOCS_FEEDBACK, undefined);
+});

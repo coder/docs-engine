@@ -210,3 +210,32 @@ test("a page's seo_title is its whole document and card title, while its H1 keep
   assert.equal(home.title, "Home");
   assert.equal(home.openGraph?.title, "Home");
 });
+
+test("the feedback option gets the resolved version's id and the page's slug, and ends the article", async () => {
+  const seen: string[] = [];
+  const route = createVersionedDocs({
+    versions,
+    source,
+    feedback: ({ slug, version }) => {
+      seen.push(`${version.id}:${slug.join("/")}`);
+      return <p id="fb">row</p>;
+    },
+  });
+  for (const [slug, own] of [
+    [["guide"], "2.20"],
+    [["v2.19", "guide"], "2.19"],
+  ] as const) {
+    const page = await route.Page({ params: Promise.resolve({ slug: [...slug] }) });
+    const root = renderInShell(page, sources[own]);
+    assert.equal(
+      root.querySelector("#nd-page")?.lastElementChild?.hasAttribute("data-feedback-slot"),
+      true,
+    );
+  }
+  assert.deepEqual(seen, ["2.20:guide", "2.19:guide"]);
+});
+
+test("without the feedback option a versioned page has no feedback slot", async () => {
+  const root = await renderPage(["guide"]);
+  assert.equal(root.querySelector("[data-feedback-slot]"), null);
+});
