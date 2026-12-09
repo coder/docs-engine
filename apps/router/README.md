@@ -203,6 +203,187 @@ Each instance sends at most one report per kind per minute, and the log line sti
 A report is flushed after the response with Next's `after`, within 2 seconds, and a failure to report never changes the response.
 `lib/store-failure-report.ts` holds it, covered by `lib/store-failure-report.test.ts` and `lib/archive-handler.test.ts`.
 
+## Reader feedback
+
+A feedback row at the foot of each docs page lets a reader rate the page and, optionally, add text.
+The widget sends `POST <base>/api/feedback` (`/docs/api/feedback` in production) to the router, whose handler in `lib/feedback-handler.ts` checks the request, then writes it to Linear as a comment on one rollup issue per page and version.
+The manifest's `feedback` item is the switch: `enabled` turns the whole feature on or off, and `muted` lists pages that take no feedback.
+Design and threat analysis: `docs/superpowers/specs/2026-09-22-docs-feedback-design.md`.
+
+### Variables and flags
+
+Set every router variable below in the router project's Production environment only.
+The three Linear values are secrets or identify the private team; keep them out of Preview and Development.
+Redeploy the router after changing any of them: each isolate reads its environment once.
+
+| Variable                             | Required | What it does and what happens without it                                                                                                                                                 |
+| ------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LINEAR_CLIENT_ID`                   | Yes      | The Linear OAuth app's client id.                                                                                                                                                        |
+| `LINEAR_CLIENT_SECRET`               | Yes      | The app's client secret. Rotate it every 90 days.                                                                                                                                        |
+| `LINEAR_TEAM_ID`                     | Yes      | The id of the Docs Feedback team. If any of the three Linear values is missing, there is no sink and every request answers 503 `disabled`.                                               |
+| `FEEDBACK_ALLOWED_ORIGINS`           | No       | Comma-separated bare origins allowed in the `Origin` header. Entries with a path, query, credentials or a scheme other than http and https are dropped, and a list with no valid entry falls back to `https://coder.com`, as does an unset variable. |
+| `FEEDBACK_PAGE_ORIGIN`               | No       | The origin written into the page link in each Linear comment. Defaults to `https://coder.com`.                                                                                           |
+| `FEEDBACK_PAGE_RATE_LIMIT_RULE_ID`   | No       | The id of the in-function rate-limit rule that governs the per-IP-per-page limit (see "Rate limiting"). Unset, the router counts in memory.                                                                               |
+| `FEEDBACK_GLOBAL_RATE_LIMIT_RULE_ID` | No       | The id of the in-function rule for the global limit. Unset, the router counts in memory.                                                                                                                   |
+| `FEEDBACK_SHARED_EGRESS`             | No       | `1` when the router sees one shared address for all readers. Only the in-memory page limit changes (below). Any other value is off.                                                      |
+| `ROUTER_BASE_PATH`                   | No       | The base path, already set for the router; the handler and its page check use it.                                                                                                        |
+
+The docs build has one flag, `DOCS_FEEDBACK` (`1` or `true`), declared in `turbo.json` for `@coder/docs-site#build`.
+A default build carries no feedback row, button or reserved space.
+A build with the flag on reserves the row's space on every page, so a page does not shift when the row appears.
+If the manifest's `feedback` item is missing or disabled and has no message, that reserved slot stays blank: a gap under the page content, which is the price of zero layout shift.
+Fixture-corpus builds set the flag themselves.
+
+`publish-version.yml` does not pass `DOCS_FEEDBACK` to the build today; it passes `DOCS_ANALYTICS` from the site table and nothing for feedback.
+Before the widget can appear on the public site, the Production publish build needs `DOCS_FEEDBACK: "1"` in its environment, as a reviewed workflow change (`.github/workflows/` is a deploy boundary).
+An archived version keeps the flag it was built with, so a version needs a republish to gain or lose the row.
+
+### Linear setup
+
+Do these in order.
+
+1. Make the Docs Feedback team (key `DOCFBK`) private.
+2. Create the OAuth app with access to that team only, because Linear defaults to all public teams, and with only the scopes `read`, `issues:create` and `comments:create`.
+3. Send Security a screenshot of the app's team access and scopes before the client secret is added anywhere.
+4. Add `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` and `LINEAR_TEAM_ID` to the router project's Production environment, then redeploy.
+5. Submit one test rating and find it in the team.
+
+The router mints a client-credentials token, keeps it for the life of the isolate, and mints a fresh one once if Linear answers 401.
+Check that this app token can reach a private team; the test submission is that check.
+The GraphQL variable types in `lib/feedback-linear.ts` (`ID!` for the lookup, `String!` for the mutations) were not checked against the live API, so the first real submission is a smoke test.
+A Linear failure answers 502 `upstream-error` and logs `docs-router: feedback sink failed` with the error's class name only.
+
+### Rotating the secret
+
+Rotate the Linear client secret every 90 days.
+Rotating it revokes outstanding tokens, so a submission in flight can fail until the router has the new secret.
+Create the new secret in Linear, replace `LINEAR_CLIENT_SECRET` in the router project's Production environment, and redeploy.
+
+### Kill switch and muting
+
+Turn feedback off without a deploy by writing the manifest item.
+The router reads the manifest once per isolate per 60 seconds, so submissions are refused (503 `disabled`) within that window, and the widget stops offering the form once it reads the updated `/versions.json`.
+
+```sh
+echo '{"feedback":{"enabled":false,"muted":[]}}' > feedback-off.json
+pnpm --filter @coder/docs-manifest manifest write --file feedback-off.json
+```
+
+`manifest validate --file feedback-off.json` checks a file without writing it, and fails on a malformed `feedback` item, and `manifest show` prints the stored manifest; the write needs the variables in "Standing it up".
+The write replaces the whole `feedback` item, so a file that turns feedback on must list every page that should stay muted.
+
+To mute a page, add its page key to `muted` and write the item with `enabled` still `true`:
+
+```json
+{ "feedback": { "enabled": true, "muted": ["/v2.36/admin/users/"] } }
+```
+
+A page key is the version's URL segment and the page path with a trailing slash, as in `Feedback: /v2.36/admin/users/` in Linear.
+A muted page shows "Feedback is closed for this page", and the handler answers 403 `muted` for it.
+A malformed item is refused by `manifest validate` and by the write.
+A reader that meets one anyway treats the item as absent: feedback turns off and the muted list is dropped, so fix it at once.
+
+### Where feedback lands and triage
+
+Each page and version has a rollup issue in the Docs Feedback team titled `Feedback: /<version segment><page path>`, and every submission is a comment on it.
+The router finds the issue by exact title among open issues in the team.
+Closing a rollup issue is how to mark its feedback handled: the next submission for that page opens a new one.
+The docs team reads the team's open issues, closes a rollup when done, and mutes a page whose feedback is spam.
+To delete a reader's text on request, find the comment in the team and delete it.
+
+### Rate limiting and abuse controls
+
+The handler checks a request in this order, and the first failure answers:
+
+1. No Linear sink: 503 `disabled`.
+2. Not `POST`: 405. `Origin` missing or not allowed: 403. `Sec-Fetch-Site` missing or not `same-origin` or `same-site`: 403. Not `application/json`: 415.
+3. Manifest unreadable, or the `feedback` item missing or disabled: 503 `disabled`.
+4. Body over 8 KiB: 413. Invalid payload: 400.
+5. A filled honeypot field or under 800 ms between page load and submit: 202, with nothing created.
+6. Unknown version: 400. Muted page: 403. A `Referer`, when sent, that is not the page: 403.
+7. A page that is not in the version's archive: 404. A store failure while checking: 503 with `Retry-After: 30`.
+   A path that starts with a version segment, or any segment starting with `_`, is not a page, although the mainline's export holds copies of itself under its own segments.
+   The check asks the version's object index first, so a key it does not list costs no read of the page, and reads the page once otherwise.
+8. Per-IP-per-page limit: 429 with `Retry-After: 3600`. Global limit: 503 `busy` with `Retry-After: 3600`; it is consumed before the sink is called. A limiter that throws: 503 `upstream-error` with no `Retry-After`.
+9. A Linear failure: 502 `upstream-error`.
+
+The in-memory limits are 3 submissions per IP per page per hour and 600 per hour overall.
+A rating and the text that follows it are two requests, and each counts.
+The client address is the platform's `ipAddress()`, never `x-forwarded-for`; IPv6 addresses count by `/64`.
+A browser that sends no `Sec-Fetch-Site`, such as Safari before 16.4, cannot submit, because a missing header is refused.
+
+There are two separate rate-limit layers.
+
+- **Edge rule on coder.com.**
+  A WAF path rule on the coder.com project, 5 requests per IP per 10 minutes on `POST /docs/api/feedback`.
+  It needs no id in code and no router variable.
+- **In-function rules.**
+  `FEEDBACK_PAGE_RATE_LIMIT_RULE_ID` and `FEEDBACK_GLOBAL_RATE_LIMIT_RULE_ID` name two rate-limit rules that `checkRateLimit` from `@vercel/firewall` evaluates with a key the router chooses.
+  With an id set and the firewall answering, the dashboard rule governs, and the code's own limit and window are ignored.
+  The README gives no figure for the global rule; choose it below Linear's API limits and what the team can read.
+  The router passes the request's headers to `checkRateLimit`, which needs them to find the host and the client.
+  If the firewall does not answer within 3 seconds, reports the rule not found, or throws, the router counts in memory for that request instead, and logs the error's class once per instance (never the key or the address).
+
+Which project holds the in-function rules is not fully settled by the SDK.
+What `@vercel/firewall` 1.2.6 does: it sends a `GET` to `https://<host>/.well-known/vercel/rate-limit-api/<rule id>`, where `<host>` is the `Host` header of the request the router is handling, and reads 204 as allowed, 429 as limited, 403 as blocked and 404 as rule not found.
+The rule id is therefore looked up in the firewall of whichever project serves that host.
+When coder.com rewrites to the router, that is the router's own project if the rewrite passes the router's host through, so define the two rules in the router project's firewall; the SDK does not say what `Host` the router sees after the rewrite, so this is unconfirmed.
+Check it on the first preview: a wrong project fails quietly, because a not-found rule makes the router fall back to its in-memory count, and the traces are the SDK's `Rate-limit ID '...' not configured` warning and one `docs-router: feedback firewall check failed` line per instance in the router's runtime logs.
+
+`FEEDBACK_SHARED_EGRESS=1` only changes the in-memory fallback, to 30 per page per hour with the IP dropped from the key.
+When the router sees one address for everyone, change the in-function page rule too, or give it a separate rule id.
+
+### Known trade-offs
+
+- The page check runs before any rate limit, so made-up paths cannot fill a limiter's buckets.
+  A made-up path with forged headers costs at most the version's object index, read once a minute per instance, and no read of the page when the index does not list it.
+  A version with no usable index falls back to one store read of the page for each such request, as for a `GET` of an unknown URL, and none of it reaches Linear.
+- Two simultaneous first submissions for a page can create two open rollup issues, because lookup and create are not atomic.
+- A well-formed path that is not a real page cannot open an issue.
+- The in-memory counter refuses a new key when full (10,000 keys), so a flood can briefly lock out new IP and page keys.
+
+### Rollout checklist
+
+Production only after every item, in order:
+
+1. Linear setup above is complete: the team is private, the app is scoped to it, the screenshot of access and scopes has gone to Security, and only then are the three secrets added.
+2. Security reviews the handler pull requests and signs off, before the feature is enabled.
+3. coder.com forwards `POST /docs/api/feedback` to the router, with the router's own test host as the origin, confirmed before anything is enabled.
+4. The router sees the real client IP, checked with scripted requests against a preview deployment of the router that has its own throwaway Linear setup.
+   No browser step can do this: archived versions carry no widget until the republish in step 7, and the widget sends its request with credentials omitted, which an SSO-protected preview refuses.
+   - A separate private test team and a separate OAuth app, with `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` and `LINEAR_TEAM_ID` set for the Preview environment only, never the Production values.
+   - `FEEDBACK_ALLOWED_ORIGINS` set to the preview's origin, the two rule id variables left unset so the in-memory count applies, and the manifest `feedback` item enabled for that preview.
+   - Send each request as `POST <preview>/api/feedback` with the headers a browser would add: `Content-Type: application/json`, `Origin` set to the preview's origin, `Sec-Fetch-Site: same-origin`, and whatever access cookie or bypass the preview's protection needs, kept out of any shared text.
+     The body is a valid payload for a page that exists in the preview's archive, with an empty `hp` and an `elapsedMs` above 800.
+   - From one network, send the same page until a request answers 429 with `Retry-After`: it should be the 4th request, since the page limit is 3 per hour per IP per page.
+     A rating and its text are two requests.
+   - From a second network, send for that page: it should get its own fresh count.
+     If its first requests are already limited, the router sees one shared address; set `FEEDBACK_SHARED_EGRESS=1`, and change the in-function page rule too.
+   - The counts are per isolate, so a request can land on a fresh one; repeat before concluding.
+   - The test issues belong to the test team and are deleted afterwards.
+5. The edge rule exists on the coder.com project, and the two in-function rules exist in the project the preview check showed holds them, with their ids set.
+6. Legal confirms the privacy notice and the Linear data processing agreement cover free-text feedback.
+7. `DOCS_FEEDBACK` is set for the Production build and the versions are republished.
+8. Write `{"feedback":{"enabled":true,"muted":[]}}` with the manifest CLI.
+9. Submit one rating and one text from a browser and find both on the rollup issue.
+
+### Ongoing
+
+Watch the Docs Feedback team for spam.
+BotID is deferred: add it only if spam shows up, and whether it can protect a route proxied from coder.com into the router is unverified.
+New phases (email, passages, Slack) need their own review.
+
+### Testing before launch
+
+No preview shows the widget working end to end: the engine preview has no router, and a router preview serves archives built with the widget off.
+The router is therefore checked with scripted requests (rollout step 4), and the widget with the fixture build, where `DOCS_FEEDBACK=1` shows it and the axe and layout-shift passes cover it.
+
+### Offline export and previews
+
+The offline export never carries the widget; `apps/offlinedocs/scripts/no-feedback.test.mjs` guards it, and `turbo.json` does not pass `DOCS_FEEDBACK` to that build.
+On the fixture corpus `pnpm dev` shows the widget only with `DOCS_FEEDBACK=1`; fixture builds set it themselves.
+The axe and layout-shift passes cover the row.
+
 ## Release schedule
 
 `/releases.json` is `fetchReleaseSchedule` from `@coder/docs-config`: coder/coder's GitHub releases, its latest release, and `scripts/release_channels/esr_versions.txt` on `main`, built into the rows the Releases page shows.
