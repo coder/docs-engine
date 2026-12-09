@@ -13,7 +13,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test \"lib/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "test": "node --import tsx --test \"lib/**/*.test.ts\" \"app/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "lint": "oxlint . && oxfmt --check .",
     "headers:check": "node --import tsx scripts/headers-check.mjs"
   },
@@ -22,10 +22,13 @@
     "@coder/docs-manifest": "workspace:*",
     "@sentry/nextjs": "11.9.0",
     "@vercel/blob": "catalog:",
+    "@vercel/firewall": "catalog:",
+    "@vercel/functions": "catalog:",
     "@vercel/global-config": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^24",

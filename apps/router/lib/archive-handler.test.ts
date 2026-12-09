@@ -1604,3 +1604,54 @@ test("a store failure reading the index serves the page from the store, never a 
     warn.mock.restore();
   }
 });
+
+test("under a base path, /api/feedback goes to the feedback handler ahead of the method check", async () => {
+  const getter = fakeGet(store);
+  const seen: string[] = [];
+  const handler = createArchiveHandler({
+    getReader: () => reader,
+    get: () => getter.get,
+    basePath: "/beta-docs",
+    feedback: async (request) => {
+      seen.push(request.method);
+      return new Response(null, { status: 204 });
+    },
+    objectIndex: noObjectIndex,
+  });
+  const post = await handler(
+    new Request("https://docs.example/beta-docs/api/feedback", { method: "POST" }),
+  );
+  assert.equal(post.status, 204);
+  const slashed = await handler(
+    new Request("https://docs.example/beta-docs/api/feedback/", { method: "POST" }),
+  );
+  assert.equal(slashed.status, 204);
+  const get = await handler(new Request("https://docs.example/beta-docs/api/feedback"));
+  assert.equal(get.status, 204);
+  assert.deepEqual(seen, ["POST", "POST", "GET"]);
+  assert.equal(getter.calls.length, 0);
+});
+
+test("a POST elsewhere under the base path is still refused with Allow: GET, HEAD", async () => {
+  const getter = fakeGet(store);
+  const handler = createArchiveHandler({
+    getReader: () => reader,
+    get: () => getter.get,
+    basePath: "/beta-docs",
+    feedback: async () => new Response(null, { status: 204 }),
+    objectIndex: noObjectIndex,
+  });
+  const response = await handler(
+    new Request("https://docs.example/beta-docs/anything-else", { method: "POST" }),
+  );
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET, HEAD");
+});
+
+test("without a feedback handler, /api/feedback under the base path is a plain 404", async () => {
+  const { handler } = handlerWith(fakeGet(store), { basePath: "/beta-docs" });
+  const response = await handler(
+    new Request("https://docs.example/beta-docs/api/feedback", { method: "POST" }),
+  );
+  assert.equal(response.status, 404);
+});

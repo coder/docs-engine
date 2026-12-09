@@ -50,6 +50,8 @@ export interface ArchiveHandlerDeps {
   sleep?: ArchiveDeps["sleep"];
   /** Serves `/releases.json` under a base path; a plain 404 without it. */
   releases?: () => Promise<Response>;
+  /** Serves `/api/feedback` under a base path, for any method; a plain 404 without it. */
+  feedback?: (request: Request) => Promise<Response>;
   /** `redirects.json`, also applied to a miss under a version prefix. */
   redirects?: readonly DocsRedirect[];
   /** Test seam: the clock the version redirects cache expires entries by. */
@@ -116,14 +118,15 @@ export function createArchiveHandler(
   };
   let keyRefusalLoggedAt = Number.NEGATIVE_INFINITY;
   return async (request) => {
+    const { pathname, search } = new URL(request.url);
+    const relative = stripRouterBasePath(pathname, basePath);
+    const own = routerOwnRoute(relative);
+    if (own === "feedback") return deps.feedback ? deps.feedback(request) : notFoundResponse();
     // The archive only ever answers reads; refuse anything else before the
     // manifest or the store is consulted.
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     }
-    const { pathname, search } = new URL(request.url);
-    const relative = stripRouterBasePath(pathname, basePath);
-    const own = routerOwnRoute(relative);
     if (own === "versions") return versions(request);
     if (own === "releases") return deps.releases ? deps.releases() : notFoundResponse();
     if (own === "favicon") return notFoundResponse();
