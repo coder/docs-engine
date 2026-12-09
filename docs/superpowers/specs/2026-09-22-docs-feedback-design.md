@@ -206,7 +206,7 @@ The handler mints a token on first use, caches it for the isolate's life, and mi
 Finding the rollup issue is an `issues` query filtered by team and exact title, not a fuzzy search, so a reader cannot steer a submission into another issue by its wording.
 A submission costs one lookup and one create; the 600-per-hour global ceiling (below) keeps it well under Linear's documented API rate limits, whose exact figure for OAuth app tokens this document has not verified.
 
-Secrets: `LINEAR_OAUTH_CLIENT_ID`, `LINEAR_OAUTH_CLIENT_SECRET`, and `LINEAR_FEEDBACK_TEAM_ID` in the router project's Production environment only.
+Secrets: `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, and `LINEAR_TEAM_ID` in the router project's Production environment only.
 The reviewer sees issues and comments in Linear with the page URL, version, opinion, and the reader's words in a code fence; Nick promotes noteworthy comments by hand into real DOCS issues and closes the rest as won't do, which is what Tracy asked for.
 
 | Pros                                                                                                              | Cons                                                                                                                                     |
@@ -265,7 +265,7 @@ Each protection below is marked P1 (launch) or later.
 | Deletion requests                                   | A reader emails the address on the privacy page; the team searches the `DOCFBK` team for the text and deletes the comment; the runbook lives beside the router README.                                                                      | P1    |
 | Jurisdiction (GDPR, CCPA)                           | Lawful basis: legitimate interest for anonymous feedback; Linear (or GitHub) as processor under Coder's existing agreement. Security and Legal confirm whether the privacy notice needs a sentence on docs feedback; this document does not.  | P1    |
 | No third-party trackers                             | The widget loads no external script, sets no cookie, and stores only the reader's own last answer per page in `localStorage`; nothing changes under Osano.                                                                                     | P1    |
-| Data minimisation on our side                       | The router stores nothing; it forwards and forgets.  The IP is used for the rate limit only and is neither written to Linear nor logged by our code (Vercel's request logs hold it under Vercel's own retention).                             | P1    |
+| Data minimisation on our side                       | The router stores nothing; it forwards and forgets.  The IP, read with `ipAddress()` from `@vercel/functions` and never from a client-settable header, is used for the rate limit only and is neither written to Linear nor logged by our code (Vercel's request logs hold it under Vercel's own retention).                             | P1    |
 
 ### Transport and origin controls
 
@@ -287,7 +287,7 @@ The origin controls therefore exist to refuse embedding of the form in other sit
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | Vercel WAF rate-limit rule, per IP, on the request path        | Vercel's WAF supports rate limiting per IP on the request path with a fixed window and a `429` default action.  A per-IP rule on `POST` to `/docs/api/feedback` denies repeat submitters for a cool-down period.  Its counters are per region, which the docs state plainly, so the in-function limit below backs it up. | P1    |
 | Which project holds the rule                                   | The reader's IP is authoritative on the coder.com project, which terminates the connection; whether the router project sees the reader's IP or coder.com's egress after the rewrite is unverified (open question), so the rule goes on coder.com, and a mirror on the router only once that is confirmed.  | P1    |
-| Per-IP-per-page limit in the handler                           | `@vercel/firewall`'s `checkRateLimit(ruleId, { request, rateLimitKey })` counts against a dashboard rule from code with a key we choose, such as `ip:version:path`.  Falls back to an in-isolate token bucket when the SDK is unavailable, accepting that isolates do not share memory. | P1    |
+| Per-IP-per-page limit in the handler                           | `@vercel/firewall`'s `checkRateLimit(ruleId, { headers, rateLimitKey })` counts against a dashboard rule from code with a key we choose, such as `ip:version:path`.  The rule is looked up in the firewall of the project that serves the request's `Host`, which is the router's project only if the coder.com rewrite passes the router's host through; the first preview confirms it, and a rule in the wrong project, or any error from the SDK, falls back to the in-isolate count and logs the error's class once per instance, never the key or the address.  Falls back to an in-isolate token bucket when the SDK fails or times out, accepting that isolates do not share memory. | P1    |
 | Global ceiling                                                 | A second `checkRateLimit` with a constant key caps total accepted submissions per hour, below the upstream API's own limit and what a reviewer can read; beyond it the handler returns `503` with `Retry-After` and the widget shows "Feedback is busy, try again later." | P1    |
 
 ### Bot mitigation
@@ -307,9 +307,17 @@ The origin controls therefore exist to refuse embedding of the form in other sit
 | `opinion`             | Exactly `hate`, `not-great`, `okay`, or `love`.                                                                                                                    | P1    |
 | `message`             | 0 to 2,000 characters after NFC normalisation; control characters other than newline and tab removed; at most 3 URLs; rejected if under 40% letters and digits.    | P1    |
 | `page.version`        | Must match a line, tag, or `main` id in the manifest (`parseManifestItems` output), using the same id grammar as `@coder/docs-manifest`; the URL segment is derived from it with `versionSegment`, never taken from the client. | P1    |
-| `page.path`           | Must pass the router's path-safety rules (no `//`, no backslash, no `.`/`..` segments, no encoded slash or dot) and be at most 512 characters.                      | P1    |
+| `page.path`           | Must pass the router's path-safety rules (no `//`, no backslash, no `.`/`..` segments, no encoded slash or dot), be at most 512 characters, and name a page the version's archive holds (see below). | P1    |
 | `block.id`            | Base64url slug, at most 64 characters; `block.selection` at most 500 characters, same character rules as `message`.                                                 | P2    |
 | Whole body            | 8 KiB; unknown top-level fields rejected (`zod` strict object, the library the manifest already uses).                                                              | P1    |
+
+### Only real pages
+
+After the payload, mutes, Origin and Referer checks and before any rate limiter or the sink, the handler confirms that the exported page for `(version, path)` exists in the private archive.
+It maps the page the way the router maps a page request (`resolveRoute`, then `serveArchive` with a `HEAD` request, so a trailing-slash path reads `index.html`) and accepts only an HTML object, one store read per submission.
+Only a path ending in a slash can be a page, any path segment starting with `_` (build output such as `_next/`, and `_not-found/`) is refused, and so is the export's `/404/` page and any path whose first segment is a version segment, because the mainline's export holds copies of itself there and a page key never names one.
+An unknown page answers `404` with reason `unknown-page`, and a store error or timeout answers `503` with `Retry-After`, never a miss and never a hit.
+The honeypot and too-fast answers come first, so they never read the store and stay indistinguishable from a normal `202`.
 
 ### Server-side sanitisation before writing to Linear or GitHub
 
@@ -318,7 +326,9 @@ The handler composes the issue or comment body itself and never interpolates rea
 - Reader text (message and selection) is placed inside a fenced code block whose fence is one backtick longer than the longest backtick run in the text, so it renders verbatim and no Markdown, HTML, or autolink is interpreted.
 - Before fencing, every `@` becomes the fullwidth `＠` (U+FF20), every `#` that precedes digits becomes the fullwidth `＃` (U+FF03), and `<` becomes `&lt;`, so a renderer that ignores the fence, or a copy-paste out of it, still cannot mention a person or reference an issue; fullwidth forms are visible, unlike zero-width characters, which the input rules strip.
   On GitHub, an `@mention` of an org member notifies them and `owner/repo#123` creates a backlink on the target; whether those are suppressed inside code fences is not something the documentation states, so the escaping is applied regardless.
-- Secret-shaped strings are redacted to `[redacted: looks like a <kind> token]` and the comment text starts with a `contains-secret` note (Linear labels attach to issues, not comments): GitHub `ghp_`/`github_pat_`, GitLab `glpat-`, AWS `AKIA…`, Slack `xox[abp]-`, OpenAI-style `sk-…`, JWTs (`eyJ…`), private-key PEM headers, and Coder session tokens (`^[A-Za-z0-9]{10}-[A-Za-z0-9]{22}$`).
+- Secret-shaped strings are redacted to `[redacted: looks like a <kind> token]` and the comment text starts with a `contains-secret` note (Linear labels attach to issues, not comments): GitHub `ghp_`/`github_pat_`, GitLab `glpat-`, AWS `AKIA…`, Slack `xox[abp]-`, OpenAI-style `sk-…`, JWTs (`eyJ…`), private-key PEM headers, and Coder session tokens (ten letters or digits, a hyphen, then twenty-two, not part of a longer letter, digit or hyphen run).
+  Tokens are redacted anywhere in the text, including inside a sentence, next to punctuation or an underscore, and inside a code fence or link.
+  A token glued to letters or digits is redacted too, except a Coder session token, which must be a whole token, and an OpenAI-style key, which must not follow a letter or digit.
 - The title is fixed-format and built from server-validated fields only: `Feedback: /v2.36/admin/users/`, using the canonical version segment (`v<line>`, `@v<tag>`, or `@main`, from `versionSegment` in `packages/docs-manifest/src/version-segment.ts`).
 - The page URL in the body is rebuilt from the validated version and path, the `https://coder.com` origin, the router's `ROUTER_BASE_PATH` and `versionSegment`, never from the client.
   The banner's `betaBase` is a banner field and is not used here.
