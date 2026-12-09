@@ -2,6 +2,7 @@ import { captureMessage, flush } from "@sentry/nextjs";
 import { after } from "next/server";
 import { archiveGet } from "../../lib/archive";
 import { createArchiveHandler } from "../../lib/archive-handler";
+import { getFeedbackHandler } from "../../lib/feedback";
 import { getManifestReader } from "../../lib/manifest";
 import { getReleasesHandler } from "../../lib/releases";
 import { createStoreFailureReporter } from "../../lib/store-failure-report";
@@ -17,6 +18,7 @@ const handler = createArchiveHandler({
   get: archiveGet,
   basePath: process.env.ROUTER_BASE_PATH,
   releases: () => getReleasesHandler()(),
+  feedback: (request) => getFeedbackHandler()(request),
   redirects: rules,
   reportStoreFailure: createStoreFailureReporter({
     enabled: Boolean(process.env.SENTRY_DSN),
