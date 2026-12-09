@@ -51,10 +51,13 @@ export const SWITCHER_LABEL = `${SEARCH_PAGE}#version-switcher`;
 // The product switcher, scanned open on a Coder page and on a code-server page.
 export const PRODUCT_PAGES = [SEARCH_PAGE, "/code-server"];
 export const productLabel = (page) => `${page}#product-switcher`;
+// The feedback row, scanned collapsed on every page and open (a face chosen) on this one.
+export const FEEDBACK_LABEL = `${SEARCH_PAGE}#feedback`;
 const fixtureTag = (id, line) => ({ id, line, ref: `v${id}` });
 export const SWITCHER_DOCUMENT = {
   schemaVersion: 1,
   banner: null,
+  feedback: { enabled: true, muted: [], message: null },
   development: { id: "main", label: "main", ref: "main" },
   lines: [
     { id: "0.3", label: "v0.3", root: false, support: "development" },

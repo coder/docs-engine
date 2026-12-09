@@ -137,3 +137,49 @@ test("a page's seo_title replaces its whole <title>, not its H1", async () => {
   assert.equal(root.querySelector("h1")?.textContent, "FAQ");
   assert.equal((await metadataFor(["admin", "users"])).title, "Users");
 });
+
+const feedbackSource = docsSource([
+  pageFile("admin/licensing.md", { title: "Licensing", description: "Manage your license." }),
+  pageFile("admin/users.md", { title: "Users", description: "Manage users." }),
+  pageFile("admin/tokens.md", { title: "Tokens", description: "Manage tokens." }),
+]);
+
+test("the feedback node is the last thing in the article, after the pager, in a reserved slot", async () => {
+  const { Page } = createDocsPage(feedbackSource, {
+    feedback: ({ slug }) => <p id="fb">{slug.join("/")}</p>,
+  });
+  const root = renderInShell(
+    await Page({ params: Promise.resolve({ slug: ["admin", "users"] }) }),
+    feedbackSource,
+  );
+  const article = root.querySelector("#nd-page");
+  const footer = root.querySelector("#nd-page > footer");
+  const slot = root.querySelector("#nd-page > [data-feedback-slot]");
+  assert.ok(article && footer && slot, "the article, its pager and the feedback slot render");
+  assert.ok(footer.querySelector("a"), "the pager has neighbours");
+  assert.equal(slot.querySelector("#fb")?.textContent, "admin/users");
+  assert.equal(article.lastElementChild, slot);
+  assert.equal(footer.nextElementSibling, slot);
+  assert.equal(slot.classList.contains("print:hidden"), true);
+});
+
+test("with no feedback option the page renders no feedback slot and keeps its pager last", async () => {
+  const { Page } = createDocsPage(feedbackSource);
+  const root = renderInShell(
+    await Page({ params: Promise.resolve({ slug: ["admin", "users"] }) }),
+    feedbackSource,
+  );
+  assert.equal(root.querySelector("[data-feedback-slot]"), null);
+  const article = root.querySelector("#nd-page");
+  assert.equal(article?.lastElementChild?.tagName, "FOOTER");
+});
+
+test("a page with no neighbours still ends in the feedback slot", async () => {
+  const own = docsSource([pageFile("only.md", { title: "Only" })]);
+  const { Page } = createDocsPage(own, { feedback: () => <p id="fb">row</p> });
+  const root = renderInShell(await Page({ params: Promise.resolve({ slug: ["only"] }) }), own);
+  assert.equal(
+    root.querySelector("#nd-page")?.lastElementChild?.getAttribute("data-feedback-slot"),
+    "",
+  );
+});

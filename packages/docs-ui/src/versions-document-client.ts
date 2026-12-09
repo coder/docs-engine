@@ -16,9 +16,16 @@ export interface VersionsDocumentBanner {
   message: string | null;
 }
 
+export interface VersionsDocumentFeedback {
+  enabled: boolean;
+  muted: string[];
+  message: string | null;
+}
+
 export interface VersionsDocumentShape {
   schemaVersion: 1;
   banner: VersionsDocumentBanner | null;
+  feedback: VersionsDocumentFeedback | null;
   lines: unknown[];
   /** Every other field the document carries (`development`, `tags`, ...), for consumers to validate themselves. */
   [extra: string]: unknown;
@@ -39,6 +46,16 @@ function isBanner(value: unknown): value is VersionsDocumentBanner {
   );
 }
 
+function isFeedback(value: unknown): value is VersionsDocumentFeedback {
+  if (!isObject(value)) return false;
+  return (
+    typeof value.enabled === "boolean" &&
+    Array.isArray(value.muted) &&
+    value.muted.every((entry) => typeof entry === "string") &&
+    (value.message === null || typeof value.message === "string")
+  );
+}
+
 function asDocument(value: unknown): VersionsDocumentShape | null {
   if (!isObject(value) || value.schemaVersion !== 1 || !Array.isArray(value.lines)) return null;
   const banner = value.banner === undefined || value.banner === null ? null : value.banner;
@@ -48,6 +65,7 @@ function asDocument(value: unknown): VersionsDocumentShape | null {
     schemaVersion: 1,
     lines: value.lines,
     banner,
+    feedback: isFeedback(value.feedback) ? value.feedback : null,
   } as VersionsDocumentShape;
 }
 

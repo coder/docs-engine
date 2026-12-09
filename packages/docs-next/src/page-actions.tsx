@@ -1,3 +1,4 @@
+import { FeedbackButton } from "@coder/docs-ui";
 import type { ReactElement } from "react";
 import { CopyMarkdownButton } from "./copy-markdown-button.js";
 import { ViewOptions } from "./view-options.js";
@@ -6,9 +7,11 @@ import { ViewOptions } from "./view-options.js";
  * How a host configures the page-actions row: `false` removes it, and
  * `viewOptions: false` keeps Copy Markdown while dropping the "Open in ..."
  * dropdown (the offline export, where links to internet assistants are
- * useless). Defaults to the whole row.
+ * useless). `feedback` adds the Feedback button. Defaults to the whole row.
  */
-export type PageActionsOption = false | { viewOptions?: boolean };
+export type PageActionsOption =
+  | false
+  | { viewOptions?: boolean; feedback?: { versionsUrl: string } };
 
 /**
  * The row of page actions under the page description: our own Copy Markdown
@@ -40,9 +43,21 @@ export function PageActions({
 }): ReactElement | null {
   if (options === false) return null;
   return (
-    <div className={["flex flex-row items-center gap-2", className].filter(Boolean).join(" ")}>
+    <div
+      className={["flex flex-row items-center gap-2", options.feedback && "flex-wrap", className]
+        .filter(Boolean)
+        .join(" ")}
+    >
       <CopyMarkdownButton markdownUrl={markdownUrl} />
       {options.viewOptions === false ? undefined : <ViewOptions markdownUrl={markdownUrl} />}
+      {options.feedback ? (
+        <span
+          data-feedback-button-slot=""
+          className="inline-flex print:hidden min-h-8 min-w-[6.5rem] pointer-coarse:min-h-11 [&>button]:w-full"
+        >
+          <FeedbackButton versionsUrl={options.feedback.versionsUrl} />
+        </span>
+      ) : undefined}
     </div>
   );
 }

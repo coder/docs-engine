@@ -194,6 +194,8 @@ jobs:
       - name: Build the offline export on the fixture corpus (apps/offlinedocs)
         run: pnpm turbo run build --filter=@coder/offlinedocs
       - name: Test the offline export
+        env:
+          OFFLINE_EXPORT_REQUIRED: "1"
         run: pnpm turbo run test --filter=@coder/offlinedocs
 
   # Turbopack lets node: imports leak into the client bundle; only webpack fails on them.

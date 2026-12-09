@@ -4,7 +4,7 @@ import { DropdownCaret, ExternalLinkMark } from "@coder/docs-ui";
 import { FrameworkProvider } from "fumadocs-core/framework";
 import { type ReactNode, act } from "react";
 import { createRoot } from "react-dom/client";
-import { renderToFragment } from "../test/dom.js";
+import { mountClient, renderToFragment } from "../test/dom.js";
 import { PageActions } from "./page-actions.js";
 import { ViewOptions } from "./view-options.js";
 
@@ -214,4 +214,78 @@ test("only the four items that leave the docs carry the shared external mark", a
     assert.ok(classes.includes("ms-auto"), classes.join(" "));
     assert.ok(classes.includes("shrink-0"), classes.join(" "));
   }
+});
+
+const VERSIONS_URL = "/docs/versions.json";
+
+const enabledFeedback = () =>
+  new Response(
+    JSON.stringify({
+      schemaVersion: 1,
+      lines: [],
+      banner: null,
+      feedback: { enabled: true, muted: [], message: null },
+    }),
+  );
+
+test("without the feedback option the row has no feedback slot and no wrap", () => {
+  const root = renderRow({ markdownUrl: MARKDOWN_URL });
+  assert.equal(root.querySelector("[data-feedback-button-slot]"), null);
+  assert.equal(root.querySelector("div")?.classList.contains("flex-wrap"), false);
+});
+
+test("with the feedback option the slot is reserved before the manifest answers", () => {
+  const root = renderRow({
+    markdownUrl: MARKDOWN_URL,
+    options: { feedback: { versionsUrl: VERSIONS_URL } },
+  });
+  const slot = root.querySelector("[data-feedback-button-slot]");
+  assert.ok(slot, "the slot renders");
+  assert.equal(slot.querySelector("button"), null);
+  assert.equal(slot.classList.contains("print:hidden"), true);
+  assert.equal(root.querySelector("div")?.classList.contains("flex-wrap"), true);
+});
+
+test("the Feedback button fills the reserved slot once the manifest enables feedback", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => enabledFeedback());
+  const container = await mountClient(
+    t,
+    withFramework(
+      <PageActions
+        markdownUrl={MARKDOWN_URL}
+        options={{ feedback: { versionsUrl: VERSIONS_URL } }}
+      />,
+    ),
+  );
+  await act(async () => {});
+  const button = container.querySelector("[data-feedback-button-slot] button");
+  assert.equal(button?.textContent?.trim(), "Feedback");
+});
+
+test("a disabled manifest leaves the slot empty", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          lines: [],
+          banner: null,
+          feedback: { enabled: false, muted: [], message: "Paused." },
+        }),
+      ),
+  );
+  const container = await mountClient(
+    t,
+    withFramework(
+      <PageActions
+        markdownUrl={MARKDOWN_URL}
+        options={{ feedback: { versionsUrl: "/docs/versions-off.json" } }}
+      />,
+    ),
+  );
+  await act(async () => {});
+  assert.ok(container.querySelector("[data-feedback-button-slot]"));
+  assert.equal(container.querySelector("[data-feedback-button-slot] button"), null);
 });

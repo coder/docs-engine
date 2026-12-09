@@ -256,3 +256,46 @@ test("unmounting mid-flight does not throw or update state after unmount", async
   }
   assert.deepEqual(errors, []);
 });
+
+const withFeedback = (feedback: unknown) => ({ ...good, feedback });
+
+async function feedbackOf(feedback: unknown) {
+  const doc = await fetchVersionsDocument("/x", {
+    fetchImpl: fakeFetch(
+      () => new Response(JSON.stringify(withFeedback(feedback)), { status: 200 }),
+    ),
+  });
+  assert.notEqual(doc, null);
+  return doc?.feedback;
+}
+
+test("fetchVersionsDocument carries a well-formed feedback item", async () => {
+  const feedback = { enabled: true, muted: ["/v2.37/admin/users/"], message: null };
+  assert.deepEqual(await feedbackOf(feedback), feedback);
+  const paused = { enabled: false, muted: [], message: "Paused." };
+  assert.deepEqual(await feedbackOf(paused), paused);
+});
+
+test("fetchVersionsDocument reads an absent or null feedback as null", async () => {
+  const doc = await fetchVersionsDocument("/x", {
+    fetchImpl: fakeFetch(() => new Response(JSON.stringify(good), { status: 200 })),
+  });
+  assert.equal(doc?.feedback, null);
+  assert.equal(await feedbackOf(null), null);
+});
+
+test("fetchVersionsDocument reads a feedback item of the wrong shape as null without rejecting the document", async () => {
+  for (const bad of [
+    "on",
+    42,
+    [],
+    {},
+    { enabled: "yes", muted: [], message: null },
+    { enabled: true, muted: "/a/", message: null },
+    { enabled: true, muted: [1], message: null },
+    { enabled: true, muted: [], message: 5 },
+    { enabled: true, message: null },
+  ]) {
+    assert.equal(await feedbackOf(bad), null);
+  }
+});

@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   DEFAULT_MOBILE_PAGES,
+  FEEDBACK_LABEL,
   MOBILE_MODES,
   MOBILE_VIEWPORT,
   MODES,
@@ -71,6 +72,12 @@ async function openSwitcher(page) {
   await settle(page);
 }
 
+async function openFeedback(page) {
+  await page.locator('#docs-feedback button[data-opinion="okay"]').click();
+  await page.locator("#docs-feedback textarea").waitFor();
+  await settle(page);
+}
+
 async function scan({
   browser,
   base,
@@ -81,6 +88,7 @@ async function scan({
   settings,
   switcher,
   products,
+  feedback,
 }) {
   const scheme = colorSchemeOf(mode);
   const contrast = contrastOf(mode);
@@ -93,8 +101,8 @@ async function scan({
     await context.addInitScript((value) => localStorage.setItem("docs-contrast", value), contrast);
   try {
     const page = await context.newPage();
-    if (switcher)
-      await page.route("**/versions.json", (route) => route.fulfill({ json: SWITCHER_DOCUMENT }));
+    await page.route("**/versions.json", (route) => route.fulfill({ json: SWITCHER_DOCUMENT }));
+    await page.route("**/api/feedback", (route) => route.fulfill({ json: {} }));
     const response = await page.goto(base + pagePath, { waitUntil: "networkidle" });
     if (!response?.ok()) throw new Error(`${pagePath} answered ${response?.status()}`);
     const rendered = await page.evaluate(() => ({
@@ -104,25 +112,29 @@ async function scan({
     if (rendered.dark !== (scheme === "dark") || rendered.contrast !== contrast)
       throw new Error(`${pagePath} did not render in ${mode} mode`);
     await page.addScriptTag({ content: axeSource });
+    await page.locator("#docs-feedback").waitFor();
     if (search) await openSearchWithMatch(page);
     if (settings) await openSettings(page);
     if (switcher) await openSwitcher(page);
     if (products) await openProductSwitcher(page);
+    if (feedback) await openFeedback(page);
     const results = await page.evaluate(
       (options) => window.axe.run(document, options),
       axeOptions(mode),
     );
     return results.violations.map((v) => ({
       mode,
-      page: search
-        ? SEARCH_LABEL
-        : settings
-          ? SETTINGS_LABEL
-          : switcher
-            ? SWITCHER_LABEL
-            : products
-              ? productLabel(pagePath)
-              : pagePath,
+      page: feedback
+        ? FEEDBACK_LABEL
+        : search
+          ? SEARCH_LABEL
+          : settings
+            ? SETTINGS_LABEL
+            : switcher
+              ? SWITCHER_LABEL
+              : products
+                ? productLabel(pagePath)
+                : pagePath,
       rule: v.id,
       impact: v.impact,
       help: v.help,
@@ -158,6 +170,11 @@ async function main() {
     })),
     ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, settings: true })),
     ...desktopModes.map((mode) => ({ page: SEARCH_PAGE, mode, switcher: true })),
+    ...[...desktopModes, ...MOBILE_MODES].map((mode) => ({
+      page: SEARCH_PAGE,
+      mode,
+      feedback: true,
+    })),
     ...PRODUCT_PAGES.flatMap((page) =>
       desktopModes.map((mode) => ({ page, mode, products: true })),
     ),
@@ -188,7 +205,7 @@ async function main() {
   }
   for (const entry of stale) console.log(`stale allowlist entry, remove it: ${entry}`);
   console.log(
-    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog in all ${desktopModes.length + MOBILE_MODES.length}, the open display settings and version switcher in ${desktopModes.length} each, and the open product switcher on ${PRODUCT_PAGES.length} pages in ${desktopModes.length}): ` +
+    `\n${runs.length} scans (${options.pages.length} pages x ${desktopModes.length} modes, ${mobilePages.length} x ${MOBILE_MODES.length} at ${MOBILE_VIEWPORT.width}px, the open search dialog and the open feedback row in all ${desktopModes.length + MOBILE_MODES.length} each, the open display settings and version switcher in ${desktopModes.length} each, and the open product switcher on ${PRODUCT_PAGES.length} pages in ${desktopModes.length}): ` +
       `${violations.length} WCAG rule violations, ${allowed.length} allowlisted, ${failures.length} new; ` +
       `${bestPractice.length} best-practice findings (reported, not failing).`,
   );

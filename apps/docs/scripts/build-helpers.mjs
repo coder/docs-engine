@@ -224,11 +224,17 @@ async function exists(file) {
 }
 
 /**
- * The environment for `next build`: one worker per Turbopack loader pool unless the caller chose a width.
+ * The environment for `next build`: one worker per Turbopack loader pool unless the caller chose a width,
+ * and the feedback row on for the fixture corpus so the axe and layout checks see it.
  *
  * @param {NodeJS.ProcessEnv} env
  * @returns {NodeJS.ProcessEnv}
  */
 export function nextBuildEnv(env) {
-  return { TURBO_TASKS_AVAILABLE_PARALLELISM: "1", ...env };
+  const fixture = !env.DOCS_REPO && !env.DOCS_ROOT && !env.DOCS_PUBLISH && !env.VERCEL;
+  return {
+    TURBO_TASKS_AVAILABLE_PARALLELISM: "1",
+    ...(fixture ? { DOCS_FEEDBACK: "1" } : {}),
+    ...env,
+  };
 }

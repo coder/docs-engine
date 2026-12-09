@@ -25,7 +25,7 @@
     "test:e2e:anchors": "node scripts/user-content-anchors.e2e.mjs",
     "lint": "oxlint . && oxfmt --check .",
     "perf:probe": "node scripts/perf-probe.mjs",
-    "a11y:axe": "node scripts/a11y-axe.mjs",
+    "a11y:axe": "node scripts/a11y-axe.mjs && node scripts/layout-shift.mjs",
     "a11y:keyboard": "node scripts/a11y-keyboard.mjs",
     "samples:format": "node scripts/code-samples-format.mjs",
     "a11y:live": "node scripts/a11y-live.mjs",

@@ -3,6 +3,7 @@ import { stripCodeTitle } from "@coder/docs-config";
 import { getMDXComponents } from "@coder/docs-ui";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { DocsArticle } from "./article.js";
 import { markdownTwinUrl } from "./llms.js";
@@ -65,6 +66,8 @@ export interface VersionedDocsOptions {
   mode?: DocsRenderMode;
   /** Replaces or extends a page's rendered body; refer to `RenderBody`. */
   renderBody?: RenderBody;
+  /** The feedback row, last in the article; omitted, the page has no row or slot. */
+  feedback?: (page: { slug: string[]; version: DocVersion }) => ReactNode;
 }
 
 /**
@@ -84,6 +87,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
     editLink,
     openGraph,
     renderBody,
+    feedback,
   } = options;
 
   function pick(slug: string[] | undefined) {
@@ -124,6 +128,7 @@ export function createVersionedDocs(options: VersionedDocsOptions) {
         hasRoute={(route) => found.source.getPage(route.split("/")) !== undefined}
         editLink={editLink}
         neighbours={pageNeighbours(found.source.pageTree, found.page.url)}
+        feedback={feedback?.({ slug: found.page.slugs, version: found.version })}
       >
         {body}
       </DocsArticle>

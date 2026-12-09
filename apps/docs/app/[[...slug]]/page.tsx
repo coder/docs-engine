@@ -5,8 +5,10 @@ import {
   seoMetadata,
   withSeoMetadata,
 } from "@coder/docs-next";
+import { FeedbackRow } from "@coder/docs-ui";
 import type { Metadata } from "next";
 import { renderApiReference } from "@/lib/openapi";
+import { feedbackPagePath, feedbackUrls } from "@/lib/feedback";
 import { productMetadata } from "@/lib/products";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
@@ -30,6 +32,8 @@ const openGraph = imageEndpoint
 // Without DOCS_SITE_URL there is no canonical and no robots directive.
 const canonicalSiteUrl = canonicalSiteUrlForEnv(process.env);
 
+const feedback = feedbackUrls(process.env, basePath);
+
 const {
   Page,
   generateStaticParams,
@@ -41,6 +45,17 @@ const {
   assetBasePath: basePath,
   openGraph,
   renderBody: renderApiReference,
+  pageActions: feedback && { feedback: { versionsUrl: feedback.versionsUrl } },
+  feedback:
+    feedback &&
+    (({ slug, version }) => (
+      <FeedbackRow
+        versionsUrl={feedback.versionsUrl}
+        endpoint={feedback.endpoint}
+        version={version.id}
+        path={feedbackPagePath(slug)}
+      />
+    )),
 });
 
 // Every version serves the same page at the same slug, so the canonical is the

@@ -2,6 +2,7 @@ import { stripCodeTitle } from "@coder/docs-config";
 import { getMDXComponents } from "@coder/docs-ui";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { DocsArticle } from "./article.js";
 import { markdownTwinUrl } from "./llms.js";
@@ -49,6 +50,8 @@ export interface DocsPageOptions {
   openGraph?: OpenGraphOptions;
   /** Replaces or extends a page's rendered body; refer to `RenderBody`. */
   renderBody?: RenderBody;
+  /** The feedback row, last in the article; omitted, the page has no row or slot. */
+  feedback?: (page: { slug: string[] }) => ReactNode;
 }
 
 export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}) {
@@ -85,6 +88,7 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
         hasRoute={(route) => source.getPage(route.split("/")) !== undefined}
         editLink={options.editLink}
         neighbours={pageNeighbours(source.pageTree, page.url)}
+        feedback={options.feedback?.({ slug: page.slugs })}
       >
         {body}
       </DocsArticle>

@@ -162,6 +162,7 @@ This is the mode the public site is built in: the per-version publisher uses it 
 | `DOCS_SITE_URL`          | `https://coder.com/docs`           | Optional; the public origin plus base path, for `og:url` and the canonical link. |
 | `DOCS_HOME_URL`          | `https://coder.com/`               | Optional; the main site the sidebar footer links back to.                        |
 | `DOCS_ANALYTICS`         | `1`                                | Optional; loads coder.com's consent manager and tag manager; see "Analytics".    |
+| `DOCS_FEEDBACK`          | `1`                                | Optional; adds the reader feedback row and button, in slots that reserve their space. A fixture-corpus build turns it on unless set. |
 | `DOCS_OPENAPI`           | `0`                                | Optional; `0`, `false`, `off` or `no` keeps the Markdown REST API reference.     |
 
 A local single-version build, against a real coder/coder clone:

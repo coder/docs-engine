@@ -28,6 +28,9 @@ This is the presentation layer the renderer mounts around synced content: no bui
   A per-version build knows only its own version, so its build-time options are one entry; the document supplies every published line and `main`, each linking to the current page slug in that version, while the build's own entry keeps its label and href.
   On any failure, or a document that does not list the version being viewed, the build-time options stand.
   `versionSwitcherOptionsFromDocument` is the pure step behind it.
+- `feedback-row` is `FeedbackRow`, the reader feedback row at the end of a page, fed at runtime from `/versions.json`'s `feedback` item.
+  It posts a rating on the first click and the optional text as a second request that follows it, to the `endpoint` the host passes.
+  `feedback-button` is `FeedbackButton`, the page-actions button that scrolls to and focuses the row while feedback is enabled.
 
 ## Conditional content (`docs-context`, `annotations`)
 

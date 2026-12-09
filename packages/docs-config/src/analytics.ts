@@ -5,6 +5,8 @@
  * the router, which serves archived versions with the matching header.
  */
 
+import { envFlagOn } from "./env-flag.js";
+
 /** coder.com's Osano configuration; the same script coder.com's own pages load. */
 export const OSANO_SCRIPT_URL =
   "https://cmp.osano.com/169v1SUOmadVfAN6F/8d6c8df8-c66d-4a59-8177-bfeb7e03626a/osano.js";
@@ -14,8 +16,7 @@ export const GTM_SCRIPT_URL = `https://www.googletagmanager.com/gtm.js?id=${GTM_
 
 /** `DOCS_ANALYTICS=1` (or `true`) turns the tags on; anything else, or unset, leaves them off. */
 export function analyticsEnabled(env: Record<string, string | undefined>): boolean {
-  const value = env.DOCS_ANALYTICS?.trim().toLowerCase();
-  return value === "1" || value === "true";
+  return envFlagOn(env.DOCS_ANALYTICS);
 }
 
 /**

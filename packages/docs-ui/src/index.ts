@@ -54,6 +54,7 @@ export {
   fetchVersionsDocument,
   useVersionsDocument,
   type VersionsDocumentBanner,
+  type VersionsDocumentFeedback,
   type VersionsDocumentShape,
   type VersionsDocumentState,
 } from "./versions-document-client.js";
@@ -70,3 +71,5 @@ export {
 export { StateBadgeLinks, stateBadgeHref } from "./state-badge-links.js";
 export { TitleText } from "./title-text.js";
 export { CookiePreferencesButton, OsanoScript } from "./cookie-preferences.js";
+export { FeedbackRow } from "./feedback-row.js";
+export { FeedbackButton } from "./feedback-button.js";
