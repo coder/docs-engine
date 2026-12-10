@@ -28,8 +28,9 @@ function isExternal(url: string): boolean {
 
 /**
  * A root-relative URL as the export actually serves it: under `basePath`, and
- * with the trailing slash the page routes are built with (`trailingSlash:
- * true`), so a reader of a twin follows a link without collecting a 308.
+ * in the page form the host's Next `trailingSlash` setting serves (with the
+ * slash by default, without it for `trailingSlash: false`), so a reader of a
+ * twin follows a link without collecting a 308.
  *
  * A final segment carrying a `.` is taken to be a file (an image, a `.md`
  * twin) and keeps its exact path; everything else is a page. That is the same
@@ -43,15 +44,19 @@ function isExternal(url: string): boolean {
  *
  * Exported for its own tests; `processedMarkdownOptions` is what callers use.
  */
-export function twinHref(basePath: string, url: string): string {
+export function twinHref(basePath: string, url: string, trailingSlash = true): string {
   if (url === "" || url.startsWith("#") || url.startsWith("?")) return url;
   if (!url.startsWith("/") || isExternal(url)) return url;
   const cut = url.search(/[?#]/);
   const path = cut === -1 ? url : url.slice(0, cut);
   const suffix = cut === -1 ? "" : url.slice(cut);
   const last = path.slice(path.lastIndexOf("/") + 1);
-  const slashed = path.endsWith("/") || last.includes(".") ? path : `${path}/`;
-  return `${basePath}${slashed}${suffix}`;
+  const isFile = last.includes(".");
+  let page = path;
+  if (trailingSlash && !isFile && !path.endsWith("/")) page = `${path}/`;
+  if (!trailingSlash && path.length > 1 && path.endsWith("/")) page = path.slice(0, -1);
+  if (page === "/" && !trailingSlash && basePath !== "") page = "";
+  return `${basePath}${page}${suffix}`;
 }
 
 /**

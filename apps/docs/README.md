@@ -97,7 +97,7 @@ Every page is also served as Markdown, and every version root carries the two `l
 | The page index        | `<version base>/llms.txt`      | `text/plain; charset=utf-8`    |
 | Every page, inlined   | `<version base>/llms-full.txt` | `text/plain; charset=utf-8`    |
 
-A twin is addressed exactly as its page is, with `.md` in place of the trailing slash: `/docs/admin/users/` is served as Markdown at `/docs/admin/users.md`, and `/docs/v2.36/` at `/docs/v2.36/index.md`.
+A twin is addressed exactly as its page is, with `.md` appended: `/docs/admin/users` is served as Markdown at `/docs/admin/users.md`, and the version root `/docs/v2.36` at `/docs/v2.36/index.md`.
 That is coder.com's own convention for Markdown-for-agents copies, so a reader who knows one site knows the other.
 
 `<version base>` is the site's base path plus the version's own prefix: `/docs/llms.txt` for the mainline, `/docs/v2.36/llms.txt` for v2.36.
@@ -231,7 +231,7 @@ The manifest write is the last step a reader can reach: nothing a reader can see
 The post-write check exists because the first archive-backed publish passed every earlier step and then served 500 on every page: the archive was complete and verified, and the router's archive path had never carried real traffic.
 `publish:smoke` requests the version root, its bare form (no trailing slash), and one bare page through coder.com, each with a cache-busting query, and, for the mainline, `sitemap.xml` too.
 While coder.com does not serve a site yet, the site environment's `DOCS_SMOKE_URL` variable sends those requests to the site's router host instead (`--serve-url`); the step refuses a smoke URL whose path is not the site's base path.
-It passes only when two consecutive rounds answer 200 after the router's one-minute manifest cache has had time to refresh: `text/html` for each page, and `application/xml` for the sitemap, whose body must parse and list at least one `<loc>`, every one under the site URL.
+It passes only when two consecutive rounds answer 200 after the router's one-minute manifest cache has had time to refresh, following any redirect coder.com adds: `text/html` for each page, and `application/xml` for the sitemap, whose body must parse and list at least one `<loc>`, every one the site URL itself or under it.
 On failure the run restores the store to its state before the write (`publish:rollback` snapshotted every key the write touches: its previous value, or `null` for a key the store did not hold, which the CLI writes as a delete) and fails, so readers see the previous state within about two minutes (the router refreshes its manifest once a minute, and the edge keeps a page copy for another) and the mirror is never refreshed with the bad one.
 On the very first publish that previous state is an empty store, which is what readers had; the version's archive prefix stays for inspection until cleanup's grace period.
 
@@ -580,7 +580,7 @@ A build with no endpoint emits no card tags at all.
 ### Canonical links and indexing
 
 Every version serves the same page at the same slug, so a crawler sees `/v2.36/admin/users/` and `/@main/admin/users/` as copies of `/admin/users/`.
-Each page therefore carries `<link rel="canonical">` naming the mainline, unprefixed URL for its slug, `${DOCS_SITE_URL}/<slug>/`, on every version including `main`, which is the rule the classic docs site follows.
+Each page therefore carries `<link rel="canonical">` naming the mainline, unprefixed URL for its slug, `${DOCS_SITE_URL}/<slug>` (`${DOCS_SITE_URL}` itself for the home page), on every version including `main`, which is the rule the classic docs site follows.
 Every version that is not the root also carries `<meta name="robots" content="noindex, follow">`, so only the mainline enters the index while the links on every copy are still crawled.
 Unlike `og:url`, the canonical always names `DOCS_SITE_URL` itself, never a Vercel preview's own URL: a preview is a copy of the public site, and its canonical says so.
 Without `DOCS_SITE_URL` a page carries neither tag (`packages/docs-next/src/seo.ts`).
@@ -589,7 +589,7 @@ That is what the offline export does: an air-gapped reader cannot reach coder.co
 ### Sitemap
 
 The mainline build emits `<base path>/sitemap.xml` (`https://coder.com/docs/sitemap.xml`), served as `application/xml; charset=utf-8`.
-It lists every mainline page at the same URL its canonical link names, `${DOCS_SITE_URL}/<slug>/`, and nothing else.
+It lists every mainline page at the same URL its canonical link names, `${DOCS_SITE_URL}/<slug>`, and nothing else.
 The other versions are `noindex`, so they emit no sitemap: a non-root build writes an empty one at its export root, which `layoutPlan` drops, and the router reads `<base path>/sitemap.xml` from the mainline like any other unprefixed path.
 A build with no `DOCS_SITE_URL` writes an empty but well-formed sitemap, since it cannot form absolute URLs.
 
@@ -759,7 +759,7 @@ This is how that path is wired, and what to recheck if it is ever rebuilt.
    }
    ```
 
-   Confirm on a coder.com preview deployment that its `trailingSlash` setting agrees with the router (the router serves a bare page path and its slash form alike, and never redirects between them) and that the pattern matches a nested page, a `/@2.36/` path, a `_next/static/` asset, and `/docs/versions.json`.
+   Confirm on a coder.com preview deployment that it never adds a trailing slash to a `/docs` path (coder.com's own trailing-slash redirect sends a `/docs` path's slash form to its bare path, and the router serves both forms and never redirects between them, so a redirect that adds the slash back would loop) and that the pattern matches a nested page, a `/@2.36/` path, a `_next/static/` asset, and `/docs/versions.json`.
 4. Add the header rules beside that rewrite, in the same `next.config.js`.
    Vercel applies the consuming project's header rules to the proxied response and replaces every upstream header of the same name, so coder.com's own catch-all rule drops the router's `Content-Security-Policy` unless the policy is restated for this path.
    Restate it for `/docs` and `/docs/:path*`, keeping coder.com's own `frame-ancestors` list, and restate the sandbox policy for `/docs/:path(.*\.svg)`.

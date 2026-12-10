@@ -224,6 +224,22 @@ test("a bare page path is served, never redirected to the slash form", async () 
   assert.equal(await response.text(), "<html>archived</html>");
 });
 
+test("a version root's navigation payload is read from beside the root page", async () => {
+  const payload: Stored = { body: "rsc", contentType: "text/plain", etag: '"t"' };
+  for (const [basePath, path, key] of [
+    ["/docs", "/docs.txt", `${MAINLINE_PREFIX}/docs/index.txt`],
+    ["/docs", "/docs/v2.37.txt", `${MAINLINE_PREFIX}/docs/index.txt`],
+    ["/docs", "/docs/@2.36.txt", `${PREFIX}/docs/@2.36/index.txt`],
+    [undefined, "/@2.36.txt", `${PREFIX}/@2.36/index.txt`],
+  ] as const) {
+    const { handler, calls } = handlerWith(fakeGet({ [key]: payload }), { basePath });
+    const response = await handler(new Request(`https://docs.example${path}`));
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), "rsc", path);
+    assert.deepEqual(calls, [key], path);
+  }
+});
+
 test("the mainline is served from its own prefix at the root", async () => {
   const { handler } = handlerWith();
   const response = await handler(new Request("https://docs.example/"));

@@ -33,6 +33,16 @@ The static `app/versions.json/route.ts` takes precedence over the catch-all, as 
 
 Assets are routed, not excluded: a page from version 2.36 loads chunks that exist only in 2.36's archive, so every non-mainline version build sets `assetPrefix` to its own version segment (`/v2.36`, `/@v2.36.4`, `/@main`).
 
+## Trailing slashes
+
+Every page is linked, listed in the sitemap and named canonical without a trailing slash (`/docs/install`, `/docs/v2.38`, and `/docs` for the home page).
+The router serves a page's bare path and its slash form alike with a 200 and never redirects between them (`skipTrailingSlashRedirect` stays on): coder.com owns the trailing-slash redirect for the whole domain, `/docs` included, so a router redirect in either direction could only loop against it, and direct router hits and previews, which coder.com's redirect does not cover, keep working in both forms.
+The current export is built with `trailingSlash: false`, and the build moves each `<page>.html` to `<page>/index.html`, so its archive has the same page layout as the older archives exported with `trailingSlash: true`.
+Next's client asks for a page's navigation payload at `<page>.txt`, which the export writes beside the page, and for a version root at `<root>.txt`, outside the root's own directory.
+The build keeps a version root's payload at `<root>/index.txt`, so the handler reads `<basePath>.txt` and `<basePath>/<version segment>.txt` from there (`rootPayloadPath` in `lib/paths.ts`).
+coder.com forwards only `/docs` and `/docs/*`, so `/docs.txt` reaches the router only if coder.com proxies it too; until then a client-side navigation to the home page falls back to a full page load, which still works.
+An older archive keeps its slash links and its `<page>/index.txt` payloads, which its client requests by their own paths.
+
 ## Redirects
 
 Redirects come from two places: each version's own rules, and the engine's static `redirects.json`.
@@ -127,7 +137,7 @@ Every manifest deployment is a private Blob archive prefix: its host ends in `.b
 The router recognises it by that host suffix and serves the request directly from the store.
 An item whose deployment is any other origin, such as one written before every version moved to the archive, is treated as unpublished and answered like an unknown version; the router never fetches from it.
 The object key is the deployment's own path prefix (its pathname, without the origin) joined with the request path mapped the same way a version's build output is published: a directory path serves its `index.html`, a page path without a trailing slash serves that same `index.html`, and files map to themselves.
-A bare page path is never redirected to the slash form: coder.com strips trailing slashes in front of this router, so a 308 adding one back would bounce every page between the two, and Next's proxy runtime rejects a relative `Location` outright (the failure that took the site down on the first archive-backed publish).
+Every version's pages are published as `<page>/index.html`, whichever `trailingSlash` setting its export used, so the one mapping serves new and old archives alike ("Trailing slashes", below).
 Only `GET` and `HEAD` are served this way; any other method gets a 405 with `Allow: GET, HEAD`, and a `HEAD` gets the same headers as a `GET` with no body.
 A path with an unsafe segment (`.`, `..`, or a percent-encoded slash, dot, or backslash) is rejected before the store is ever asked and answered like a miss.
 A path no archive object can have is answered with the router's plain 404 (`lib/pages.ts`), with its short-lived cache rule, and nothing is read from the store: a segment that starts with a dot (`.env`, `.git`, `.well-known`, `....`), or a key whose extension is not in `ARCHIVE_EXTENSIONS` (`.php`, `.sql`, `.sh`).

@@ -98,6 +98,70 @@ export async function unionInto(destDir, sourceDirs) {
 }
 
 /**
+ * Where a file Next exports under `trailingSlash: false` is published, or
+ * undefined to leave it in place. A page Next writes as `<route>.html` moves to
+ * `<route>/index.html`, the layout every archived version already has, so the
+ * router maps a page path to the same key for all of them; the home
+ * `index.html` and the static host's `404.html` keep their names. A version
+ * root's navigation payload (`v2.36.txt`, `@v2.36.4.txt`) moves beside its
+ * page as `index.txt`, where the router answers a request for `<root>.txt`.
+ * Every other payload stays at `<route>.txt`, the URL the client requests.
+ *
+ * @param {string} file - an export-relative path with forward slashes.
+ * @returns {string | undefined}
+ */
+export function nestedPagePath(file) {
+  if (file.endsWith(".html")) {
+    if (file === "index.html" || file === "404.html" || file.endsWith("/index.html")) {
+      return undefined;
+    }
+    return `${file.slice(0, -".html".length)}/index.html`;
+  }
+  if (file.endsWith(".txt") && !file.includes("/")) {
+    const root = file.slice(0, -".txt".length);
+    if (isVersionShapedSegment(root)) return `${root}/index.txt`;
+  }
+  return undefined;
+}
+
+/**
+ * Every `nestedPagePath` move an export needs, refusing one whose target the
+ * export already holds, since that would publish one page's bytes at another's URL.
+ *
+ * @param {readonly string[]} files - export-relative paths with forward slashes.
+ * @returns {{ from: string; to: string }[]}
+ */
+export function nestedPageMoves(files) {
+  const present = new Set(files);
+  const moves = [];
+  for (const from of files) {
+    const to = nestedPagePath(from);
+    if (to === undefined) continue;
+    if (present.has(to)) throw new Error(`the exported page ${from} collides with ${to}`);
+    present.add(to);
+    moves.push({ from, to });
+  }
+  return moves;
+}
+
+/**
+ * Apply `nestedPageMoves` inside an export directory (a pass's `out/`).
+ *
+ * @param {string} dir
+ * @returns {Promise<number>} how many files moved.
+ */
+export async function nestExportedPages(dir) {
+  const files = (await listFiles(dir)).map((rel) => rel.split(path.sep).join("/"));
+  const moves = nestedPageMoves(files);
+  for (const { from, to } of moves) {
+    const target = path.join(dir, ...to.split("/"));
+    await mkdir(path.dirname(target), { recursive: true });
+    await rename(path.join(dir, ...from.split("/")), target);
+  }
+  return moves.length;
+}
+
+/**
  * The number of pages (`index.html` files) a completed stage emitted for one
  * version, for the per-pass assertion against the slug manifest. `stageDir`
  * is a pass's renamed `out/`; `prefixSegments` is that version's URL prefix

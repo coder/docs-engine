@@ -68,8 +68,9 @@ export function checkAssetPrefix(index, assetPrefix) {
 
 /**
  * Whether `xml` is a sitemap with at least one `<loc>`, found by parsing it:
- * a comment or CDATA section that mentions one does not count. With `prefix`,
- * every `<loc>` must also start with it.
+ * a comment or CDATA section that mentions one does not count. With `prefix`
+ * (a site URL ending in `/`), every `<loc>` must also start with it or be the
+ * site URL itself, the home page's no-slash form.
  *
  * @param {string} xml
  * @param {string} [prefix]
@@ -81,7 +82,9 @@ export function hasSitemapEntry(xml, prefix) {
   const root = doc.documentElement;
   if (root.localName !== "urlset") return false;
   const locs = [...root.getElementsByTagNameNS(SITEMAP_NS, "loc")];
-  return locs.length > 0 && locs.every((loc) => (loc.textContent ?? "").startsWith(prefix ?? ""));
+  const home = prefix?.endsWith("/") ? prefix.slice(0, -1) : undefined;
+  const inSite = (text) => text.startsWith(prefix ?? "") || text === home;
+  return locs.length > 0 && locs.every((loc) => inSite(loc.textContent ?? ""));
 }
 
 /**

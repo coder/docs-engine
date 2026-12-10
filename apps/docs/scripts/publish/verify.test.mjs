@@ -329,6 +329,12 @@ test("hasSitemapEntry, given a prefix, needs every <loc> to sit under it", () =>
   const under = "https://coder.com/docs/";
   assert.equal(hasSitemapEntry(sitemapXml(`${under}`, `${under}admin/`), under), true);
   assert.equal(
+    hasSitemapEntry(sitemapXml("https://coder.com/docs", `${under}admin`), under),
+    true,
+    "the home page's no-slash form is the site URL itself",
+  );
+  assert.equal(hasSitemapEntry(sitemapXml("https://coder.com/docs-x"), under), false);
+  assert.equal(
     hasSitemapEntry(sitemapXml(`${under}admin/`, "https://coder.com/beta-docs/"), under),
     false,
   );

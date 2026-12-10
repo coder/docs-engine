@@ -18,6 +18,17 @@ test("twinHref puts a page link under the base path with the slash the export se
   assert.equal(twinHref("/beta-docs", "/@2.36/admin"), "/beta-docs/@2.36/admin/");
 });
 
+test("twinHref drops a page link's trailing slash for a host built with trailingSlash: false", () => {
+  assert.equal(twinHref("/docs", "/admin", false), "/docs/admin");
+  assert.equal(twinHref("/docs", "/admin/", false), "/docs/admin");
+  assert.equal(twinHref("/docs", "/", false), "/docs");
+  assert.equal(twinHref("", "/", false), "/");
+  assert.equal(twinHref("", "/admin/users/", false), "/admin/users");
+  assert.equal(twinHref("/docs", "/admin/#usage", false), "/docs/admin#usage");
+  assert.equal(twinHref("/docs", "/images/logo.svg", false), "/docs/images/logo.svg");
+  assert.equal(twinHref("/docs", "/admin/users.md", false), "/docs/admin/users.md");
+});
+
 test("twinHref leaves a file path alone but still moves it under the base path", () => {
   // Images and the markdown twins themselves are files: a trailing slash
   // would make each one a directory that does not exist.
@@ -54,10 +65,11 @@ async function snapshot(
   md: string,
   basePath?: string,
   renderContext?: StaticDocsRenderContext,
+  trailingSlash?: boolean,
 ): Promise<string> {
-  const resolved = await applyMdxPreset(createCoderMdxOptions({ basePath, renderContext }))(
-    "bundler",
-  );
+  const resolved = await applyMdxPreset(
+    createCoderMdxOptions({ basePath, renderContext, trailingSlash }),
+  )("bundler");
   const options = processedMarkdownOptions();
   const processor = createProcessor({
     ...resolved,
@@ -97,6 +109,15 @@ test("e2e: every kind of corpus link in a twin carries the base path", async () 
   // The bug this closes: not one root-relative link survives without the
   // base path, so nothing in a twin points outside the deployment.
   assert.doesNotMatch(out, /\(\/(?!beta-docs\/)/);
+});
+
+test("e2e: with trailingSlash false a twin's page links carry the base path and no slash", async () => {
+  const md = "[page](/admin)\n\n[slashed](/admin/users/#roles)\n\n![logo](/images/logo.svg)\n";
+  const out = await snapshot(md, "/docs", undefined, false);
+  assert.match(out, /\(\/docs\/admin\)/);
+  assert.match(out, /\(\/docs\/admin\/users#roles\)/);
+  assert.match(out, /\(\/docs\/images\/logo\.svg\)/);
+  assert.match(await snapshot("[home](/)\n", "", undefined, false), /\(\/\)/);
 });
 
 test("e2e: a cards block's links in a twin carry the base path", async () => {

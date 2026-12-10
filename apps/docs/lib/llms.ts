@@ -3,6 +3,7 @@ import { createVersionedLlmsRoutes, llmsSectionFor } from "@coder/docs-next";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import { normalizeBasePath } from "../scripts/single-version.mjs";
+import { TRAILING_SLASH } from "../scripts/site-url.mjs";
 
 /**
  * The plain-text channel's route modules, shared by the six route files under
@@ -19,4 +20,5 @@ export const llms = createVersionedLlmsRoutes({
   source: sourceFor,
   sections: [llmsSectionFor(CODE_SERVER_PRODUCT)],
   basePath: normalizeBasePath(process.env.DOCS_BASE_PATH),
+  trailingSlash: TRAILING_SLASH,
 });

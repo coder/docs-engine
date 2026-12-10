@@ -75,7 +75,8 @@ function isTag(value: unknown): value is VersionsDocumentTag {
  */
 export function runtimeVersionHref(prefix: string[], slug: string[], basePath = ""): string {
   const base = basePath.endsWith("/") ? basePath.slice(0, -1) : basePath;
-  return `${base}/${[...prefix, ...slug].join("/")}`;
+  const rest = [...prefix, ...slug].join("/");
+  return rest === "" ? base || "/" : `${base}/${rest}`;
 }
 
 /**

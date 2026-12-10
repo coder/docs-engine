@@ -49,6 +49,12 @@ export interface DocsPageOptions {
   openGraph?: OpenGraphOptions;
   /** Replaces or extends a page's rendered body; refer to `RenderBody`. */
   renderBody?: RenderBody;
+  /**
+   * Whether page links the engine builds itself (a `renderBody` hook's
+   * `hrefFor`) end in a slash, matching the host's Next `trailingSlash`
+   * setting. Defaults to true.
+   */
+  trailingSlash?: boolean;
 }
 
 export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}) {
@@ -74,6 +80,7 @@ export function createDocsPage(source: DocsSource, options: DocsPageOptions = {}
         )}
       />,
       page.data,
+      options.trailingSlash,
     );
 
     return (

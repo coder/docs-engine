@@ -15,6 +15,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { finishExport } from "./archive-layout-helpers.mjs";
+import { nestExportedPages } from "./build-helpers.mjs";
 import {
   documentOf,
   flightText,
@@ -105,6 +106,8 @@ test(
     // own `build` is the stitch — so it gets `finishExport` here, the step
     // every shipped build mode ends with. Without it the two exports would
     // differ by the whole plain-text channel and the absent products' llms files.
+    // Each stitched pass nests its pages the same way.
+    await nestExportedPages(outDir);
     await finishExport(outDir);
     const monolithic = comparable(await listFiles(outDir));
 
@@ -347,8 +350,8 @@ test(
       const file = url === "/" ? "index.html" : path.join(...url.slice(1).split("/"), "index.html");
       assert.ok(stitchedPaths.has(file.split(path.sep).join("/")), `${url} -> ${file} exists`);
     }
-    // Every twin is served at its page's own URL, with `.md` in place of the
-    // trailing slash, and nothing is left under the staging directory the
+    // Every twin is served at its page's own path with `.md` appended, and
+    // nothing is left under the staging directory the
     // routes generate into.
     assert.ok(stitched.includes("index.md"), "the root version's own twin");
     assert.ok(stitched.includes(path.join("admin", "users.md")), "a root-version page's twin");
@@ -396,10 +399,20 @@ test(
       archivedHomeHtmlRel,
     ]);
     const missing = [];
+    const slashed = [];
     let referenceCount = 0;
     for (const file of stitchedFiles.filter((f) => f.endsWith(".html"))) {
       const raw = await readFile(path.join(outDir, file), "utf8");
       const doc = documentOf(raw);
+      // The site serves every page without a trailing slash and redirects the slash form.
+      for (const link of doc.querySelectorAll("a[href], link[href]")) {
+        const href = link.getAttribute("href") ?? "";
+        const pathPart = href.split(/[?#]/, 1)[0];
+        const onSite = pathPart.startsWith("/") || pathPart.startsWith("https://example.test/");
+        if (onSite && !pathPart.startsWith("//") && pathPart.length > 1 && pathPart.endsWith("/")) {
+          slashed.push(`${file}: ${href}`);
+        }
+      }
       const inline = flightText(doc);
       assert.ok(
         !doc.querySelector("[data-cond], [data-feature]") && !/data-(cond|feature)\b/.test(inline),
@@ -412,16 +425,26 @@ test(
       }
     }
     assert.deepEqual(missing, []);
+    assert.deepEqual(slashed, [], "no on-site link ends in a slash");
     assert.ok(referenceCount > 0, "the stitched pages reference _next/static assets");
 
     // Every navigation payload must carry its build id and no asset URL may
     // carry Vercel's skew-protection query, or the client router rejects the
     // payload and reloads the page on every click (next.config.mjs explains).
-    // The payloads are the `index.txt` beside each page; the `__next.*.txt`
-    // files beside them are the per-segment prefetch data, a different
-    // format (`__next._index.txt`, the root segment, spells the id out as
-    // `buildId` before Next 16.4 and `b` from 16.4), checked separately below.
-    const payloads = stitchedFiles.filter((file) => path.basename(file) === "index.txt");
+    // The payloads are the `<page>.txt` beside each page (`index.txt` for a
+    // version root); the `__next.*.txt` files are the per-segment prefetch
+    // data, a different format (`__next._index.txt`, the root segment, spells
+    // the id out as `buildId` before Next 16.4 and `b` from 16.4), checked
+    // separately below, and `llms.txt` and `llms-full.txt` are not payloads.
+    const payloads = stitchedFiles.filter((file) => {
+      const name = path.basename(file);
+      return (
+        name.endsWith(".txt") &&
+        !name.startsWith("__next.") &&
+        !/^llms(-full)?\.txt$/.test(name) &&
+        !file.startsWith(`_next${path.sep}`)
+      );
+    });
     assert.ok(payloads.length > 0, "the export carries navigation payloads");
     for (const file of payloads) {
       const payload = await readFile(path.join(outDir, file), "utf8");
@@ -498,9 +521,8 @@ test(
     // feature-stages / licensing page. admin/index.html is the fixture page
     // that sets no `premium_callout`, so it renders the default callout copy
     // and the licensing link inside it. The licensing link is Markdown and
-    // renders through the MDX `a` component, so Next appends the export's
-    // trailing slash; the feature-stages link is a plain anchor inside
-    // ExperimentalNote and keeps its href verbatim.
+    // renders through the MDX `a` component; the feature-stages link is a
+    // plain anchor inside ExperimentalNote and keeps its href verbatim.
     const archivedUsersHtml = captured.get(archivedUsersHtmlRel);
     assert.ok(archivedUsersHtml, "v0.1/admin/users/index.html was in the stitched export");
     const adminHtml = captured.get(adminHtmlRel);
@@ -557,7 +579,7 @@ test(
 
     // Social cards: the image is the configured generator's URL, with the
     // page's title and its section path, and the page names its own public
-    // URL — version prefix, base path from DOCS_SITE_URL, trailing slash.
+    // URL — version prefix, base path from DOCS_SITE_URL, no trailing slash.
     // Next escapes the query separators into the attribute, so `&` reads
     // `&amp;` here.
     const meta = (doc, attr, name) =>
@@ -568,14 +590,14 @@ test(
     );
     assert.equal(
       meta(archivedUsersDoc, "property", "og:url"),
-      "https://example.test/beta-docs/v0.1/admin/users/",
+      "https://example.test/beta-docs/v0.1/admin/users",
     );
     assert.equal(meta(archivedUsersDoc, "name", "twitter:card"), "summary_large_image");
     assert.equal(meta(archivedUsersDoc, "name", "twitter:site"), "@coderhq");
     assert.equal(meta(archivedUsersDoc, "name", "twitter:image:alt"), "Managing users");
     assert.equal(
       meta(usersDoc, "property", "og:url"),
-      "https://example.test/beta-docs/admin/users/",
+      "https://example.test/beta-docs/admin/users",
     );
 
     // Canonical and indexing: every version serves the same page at the same
@@ -588,13 +610,13 @@ test(
       documentOf(captured.get(rel)),
     );
     for (const doc of [usersDoc, archivedUsersDoc]) {
-      assert.deepEqual(canonicals(doc), ["https://example.test/beta-docs/admin/users/"]);
+      assert.deepEqual(canonicals(doc), ["https://example.test/beta-docs/admin/users"]);
     }
     assert.equal(meta(archivedUsersDoc, "name", "robots"), "noindex, follow");
     assert.equal(usersDoc.querySelector('meta[name="robots"]'), null);
     // The home page of each version is canonical to the site home.
     for (const doc of [homeDoc, archivedHomeDoc]) {
-      assert.deepEqual(canonicals(doc), ["https://example.test/beta-docs/"]);
+      assert.deepEqual(canonicals(doc), ["https://example.test/beta-docs"]);
     }
     assert.equal(meta(archivedHomeDoc, "name", "robots"), "noindex, follow");
     assert.equal(homeDoc.querySelector('meta[name="robots"]'), null);

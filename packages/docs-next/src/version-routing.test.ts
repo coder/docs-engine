@@ -227,3 +227,15 @@ test("pageHref joins the base and the page URL with the trailing slash the expor
   assert.equal(pageHref("/beta-docs", "/install/"), "/beta-docs/install/");
   assert.equal(pageHref("https://coder.com/docs", "/"), "https://coder.com/docs/");
 });
+
+test("pageHref drops the trailing slash for a host built with trailingSlash: false", () => {
+  assert.equal(pageHref("", "/install", false), "/install");
+  assert.equal(pageHref("/beta-docs", "/install/", false), "/beta-docs/install");
+  assert.equal(pageHref("https://coder.com/docs", "/", false), "https://coder.com/docs");
+  assert.equal(pageHref("", "/", false), "/");
+});
+
+test("versionHref names a version's home under a base path without a trailing slash", () => {
+  assert.equal(versionHref(mainline, [], "/docs"), "/docs");
+  assert.equal(versionHref(mainline, []), "/");
+});

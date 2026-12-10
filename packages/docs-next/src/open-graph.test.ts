@@ -117,7 +117,7 @@ test("openGraphMetadata builds the card the generator renders", () => {
     title: "Users",
     description: "Learn about authentication.",
     siteName: "Coder Docs",
-    url: "https://coder.com/beta-docs/admin/users/",
+    url: "https://coder.com/beta-docs/admin/users",
     images: [{ url: image, width: 800, height: 400, alt: "Users" }],
   });
   assert.deepEqual(metadata.twitter, {
@@ -129,12 +129,12 @@ test("openGraphMetadata builds the card the generator renders", () => {
   });
 });
 
-test("openGraphMetadata names the site root with a single trailing slash", () => {
+test("openGraphMetadata names the site root as the site URL itself", () => {
   const metadata = openGraphMetadata(
     { imageEndpoint: ENDPOINT, siteUrl: "https://coder.com/beta-docs" },
     { title: "Coder documentation", segments: [] },
   );
-  assert.equal(metadata.openGraph?.url, "https://coder.com/beta-docs/");
+  assert.equal(metadata.openGraph?.url, "https://coder.com/beta-docs");
 });
 
 test("openGraphMetadata keeps a version prefix in the page's url", () => {
@@ -142,7 +142,7 @@ test("openGraphMetadata keeps a version prefix in the page's url", () => {
     { imageEndpoint: ENDPOINT, siteUrl: "https://coder.com/beta-docs" },
     { title: "Users", segments: ["v2.19", "admin", "users"] },
   );
-  assert.equal(metadata.openGraph?.url, "https://coder.com/beta-docs/v2.19/admin/users/");
+  assert.equal(metadata.openGraph?.url, "https://coder.com/beta-docs/v2.19/admin/users");
 });
 
 test("openGraphMetadata omits the url when no site url is configured", () => {

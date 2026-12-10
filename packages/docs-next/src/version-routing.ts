@@ -73,7 +73,8 @@ export function versionPrefix(version: DocVersion): string[] {
  */
 export function versionHref(version: DocVersion, slug: string[] = [], basePath?: string): string {
   const base = normalizeBasePath(basePath);
-  return `${base}/${[...versionPrefix(version), ...slug].join("/")}`;
+  const rest = [...versionPrefix(version), ...slug].join("/");
+  return rest === "" ? base || "/" : `${base}/${rest}`;
 }
 
 /**
@@ -235,11 +236,12 @@ export function versionSwitcherOptions(
 }
 
 /**
- * A page's link as the exports serve it: `base` and the loader's URL, with
- * the trailing slash both exports are built with (`trailingSlash: true`), so
- * the link costs no 308.
+ * A page's link as the export serves it: `base` and the loader's URL, in the
+ * form the host's Next `trailingSlash` setting serves without a 308. The
+ * offline export keeps the slash (the default); the public site drops it.
  */
-export function pageHref(base: string, url: string): string {
+export function pageHref(base: string, url: string, trailingSlash = true): string {
   const href = `${base}${url}`;
-  return href.endsWith("/") ? href : `${href}/`;
+  if (trailingSlash) return href.endsWith("/") ? href : `${href}/`;
+  return href.length > 1 && href.endsWith("/") ? href.slice(0, -1) : href;
 }

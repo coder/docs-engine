@@ -1,3 +1,5 @@
+import { isVersionShapedSegment } from "@coder/docs-manifest";
+
 /**
  * Strip the router's base path from a pathname for matching purposes, the
  * same rule `resolveRoute` applies internally: an exact match becomes `/`, a
@@ -26,4 +28,19 @@ export function routerOwnRoute(relative: string | null): RouterOwnRoute | null {
   if (relative === "/releases.json" || relative === "/releases.json/") return "releases";
   if (relative.toLowerCase() === "/favicon.ico") return "favicon";
   return null;
+}
+
+/**
+ * The archive path of a version root's navigation payload, for the request
+ * Next's client makes for `<root>.txt` once the root is linked without a
+ * slash: `<basePath>.txt` and `<basePath>/<version segment>.txt` become
+ * `<root>/index.txt`, where the export keeps it. Null for any other path.
+ */
+export function rootPayloadPath(pathname: string, basePath: string): string | null {
+  if (!pathname.endsWith(".txt")) return null;
+  const root = pathname.slice(0, -".txt".length);
+  if (basePath !== "" && root === basePath) return `${basePath}/index.txt`;
+  const relative = stripRouterBasePath(root, basePath);
+  if (relative === null || relative.lastIndexOf("/") !== 0) return null;
+  return isVersionShapedSegment(relative.slice(1)) ? `${root}/index.txt` : null;
 }

@@ -4,8 +4,8 @@
  * resolved slug.
  *
  * Every version serves the same page at the same slug, so a crawler that
- * finds `/v2.36/admin/users/` and `/@main/admin/users/` sees copies of
- * `/admin/users/`. The canonical names the mainline, unprefixed URL for every
+ * finds `/v2.36/admin/users` and `/@main/admin/users` sees copies of
+ * `/admin/users`. The canonical names the mainline, unprefixed URL for every
  * version, `main` included; the classic docs site follows the same rule
  * ("canonicalize to mainline"). Non-root versions add `noindex, follow`, so
  * only the mainline enters the index and the links on every copy are still
@@ -23,15 +23,15 @@ import type { ResolvedSlug } from "./version-routing.js";
 export type SeoMetadata = Pick<Metadata, "alternates" | "robots">;
 
 /**
- * The absolute mainline URL for a page slug: `siteUrl`, the slug with no
- * version prefix, and the trailing slash both exports are built with
- * (`trailingSlash: true`), so the link a crawler follows is the one the host
- * serves without a redirect. The home page (an empty slug) is `${siteUrl}/`.
- * A `siteUrl` with a trailing slash of its own is tolerated.
+ * The absolute mainline URL for a page slug: `siteUrl` and the slug with no
+ * version prefix and no trailing slash, the form the public site serves while
+ * it redirects the slash form to it. The home page (an empty slug) is
+ * `siteUrl` itself. A `siteUrl` with a trailing slash of its own is tolerated.
+ * Only the public site sets a site URL, so the offline export never emits one.
  */
 export function canonicalUrl(siteUrl: string, slug: readonly string[]): string {
   const base = siteUrl.endsWith("/") ? siteUrl.slice(0, -1) : siteUrl;
-  return slug.length === 0 ? `${base}/` : `${base}/${slug.join("/")}/`;
+  return slug.length === 0 ? base : `${base}/${slug.join("/")}`;
 }
 
 /**

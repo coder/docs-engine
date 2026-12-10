@@ -11,7 +11,7 @@ import { productMetadata } from "@/lib/products";
 import { sourceFor } from "@/lib/sources";
 import { versions } from "@/lib/versions";
 import { normalizeBasePath } from "../../scripts/single-version.mjs";
-import { canonicalSiteUrlForEnv, siteUrlForEnv } from "../../scripts/site-url.mjs";
+import { TRAILING_SLASH, canonicalSiteUrlForEnv, siteUrlForEnv } from "../../scripts/site-url.mjs";
 
 // The social-card image comes from coder.com's generator rather than this
 // static export; the site URL is the public origin plus base path the pages
@@ -41,6 +41,7 @@ const {
   assetBasePath: basePath,
   openGraph,
   renderBody: renderApiReference,
+  trailingSlash: TRAILING_SLASH,
 });
 
 // Every version serves the same page at the same slug, so the canonical is the
