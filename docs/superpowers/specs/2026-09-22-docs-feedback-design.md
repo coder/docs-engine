@@ -29,6 +29,7 @@ Nothing about it weakens the launch rules from the security review: no new npm p
 
 - Accounts, sign-in, or any identity at all: Phase 1 collects no email, name or contact field.
 - A way for the team to reply to a reader, which returns with the contact email in a later phase.
+- Pointers to two-way channels, such as filing an issue or the DevRel Discord channel, for a reader who wants a conversation about the docs rather than a one-way anonymous comment; this is Phase 3 (Ian, 2026-12-10).
 - Feedback on a selected passage, which waits for Phase 2.
 - Comment threads, replies visible to other readers, or any reader-visible record of what others said.
 - Voting on or ranking pages in public; tallies are for the team.
@@ -412,7 +413,8 @@ Also since the first draft, the router lost its proxy and the bypass secret it c
 | 0. Review                               | This document; security sign-off on the P1 controls; set `DOCFBK` private; create the Linear OAuth app and confirm its team access.                                                                                                                                                                                        | 1 week of calendar, hours of work |
 | 1. Launch                               | `feedback` manifest item, schema, `/versions.json` field, and CLI write validation; `FeedbackRow` client component in `@coder/docs-ui` with the page-actions button; route handler with validation, sanitisation, rate limits, honeypot, logging; `"feedback"` in `routerOwnRoute` and its dispatch ahead of the catch-all's method check; Linear OAuth app with `client_credentials`, team access limited to `DOCFBK`, and the `muted` list in the `feedback` item; WAF rule on coder.com; unit tests for every validator and the renderer's no-inline-style rule; smoke test through the coder.com rewrite. | 6 to 8 engineering days |
 | 2. Passages                             | `remark-block-id` in `@coder/docs-transforms` after the sanitizer with a test that ids survive it; `FeedbackText` port with the highlight guard and the pointer gate; `block` fields in the handler; `#<blockId>` links in Linear.                                                                                        | 4 to 5 days |
-| 3. Contact email, if wanted             | The optional email and consent checkbox, Legal's approval of the consent sentence, Security's answers on the agreement and 90-day retention, and a retention script that strips emails after 90 days. | to be estimated |
+| 3. Two-way follow-up                    | Plain links beside the form, shown after Send and beside the page-actions button, to file a docs issue and to the DevRel Discord channel for readers who want a conversation, with the destinations and wording settled with the docs and DevRel teams. They are ordinary anchors, so they add no script, no origin to the Content Security Policy and no endpoint, but they take readers off coder.com and need the external-link treatment and Security's glance at the destinations. | small |
+| 3b. Contact email, if wanted            | The optional email and consent checkbox, Legal's approval of the consent sentence, Security's answers on the agreement and 90-day retention, and a retention script that strips emails after 90 days. | to be estimated |
 | 4. Hardening on evidence                | Proof-of-interaction token; per-IP dedup; BotID Basic if spam appears.                                                                                                | 3 to 5 days, as needed |
 
 ### Phase 1 build calls
@@ -463,7 +465,7 @@ They are the author's calls, not Nick's decisions, and each can change without c
 4. What is the runtime log retention on the router project and is a log drain wanted for this endpoint's outcome lines?
 5. Should Security review the handler's validator and sanitiser as code before public exposure, as the planned AI endpoint that will share this home already assumes?
 
-Deferred with the contact email (Phase 3): whether Coder's agreement with Linear (or GitHub) covers reader emails as personal data, whether the privacy notice needs a change, whether 90 days is the right retention for contact emails, and who owns the deletion runbook.
+Deferred with the contact email (Phase 3b): whether Coder's agreement with Linear (or GitHub) covers reader emails as personal data, whether the privacy notice needs a change, whether 90 days is the right retention for contact emails, and who owns the deletion runbook.
 
 ## 6. Open questions and references
 
