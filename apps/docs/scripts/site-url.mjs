@@ -2,9 +2,10 @@
 // without importing the app's TypeScript module graph.
 
 /**
- * The public site serves every page without a trailing slash and the router
- * redirects the slash form on coder.com, so Next's `trailingSlash` and every link the engine
- * builds itself read this one value.
+ * The public site serves every page without a trailing slash. coder.com
+ * (coder/coder-site#135) redirects the slash form and the router never
+ * redirects, so Next's `trailingSlash` and every link the engine builds itself
+ * read this one value.
  */
 export const TRAILING_SLASH = false;
 
