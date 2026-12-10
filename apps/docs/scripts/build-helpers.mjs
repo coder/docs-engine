@@ -115,6 +115,7 @@ export function nestedPagePath(file) {
     if (file === "index.html" || file === "404.html" || file.endsWith("/index.html")) {
       return undefined;
     }
+    // Deliberately every other .html file, not only routes Next emitted; the tests pin it.
     return `${file.slice(0, -".html".length)}/index.html`;
   }
   if (file.endsWith(".txt") && !file.includes("/")) {

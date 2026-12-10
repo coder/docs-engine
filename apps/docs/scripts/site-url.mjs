@@ -3,7 +3,7 @@
 
 /**
  * The public site serves every page without a trailing slash and the router
- * redirects the slash form, so Next's `trailingSlash` and every link the engine
+ * redirects the slash form on coder.com, so Next's `trailingSlash` and every link the engine
  * builds itself read this one value.
  */
 export const TRAILING_SLASH = false;

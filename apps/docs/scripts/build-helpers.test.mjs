@@ -11,6 +11,7 @@ import {
   holdPaths,
   nestExportedPages,
   nestedPageMoves,
+  nestedPagePath,
   nextBuildEnv,
   pathsToHold,
   restorePaths,
@@ -203,6 +204,11 @@ test("nestExportedPages publishes a no-slash export in the index.html layout the
     assert.equal(await exists(rel), false, rel);
   }
   assert.equal(await countPages(dir, ["v0.1"]), 2);
+});
+
+test("nestedPagePath nests a non-page .html file too, so a static HTML asset moves to <name>/index.html", () => {
+  assert.equal(nestedPagePath("google1234abcd.html"), "google1234abcd/index.html");
+  assert.equal(nestedPagePath("brand/press.html"), "brand/press/index.html");
 });
 
 test("nestedPageMoves refuses a page whose nested path the export already holds", () => {
