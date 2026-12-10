@@ -1,5 +1,10 @@
 [
   {
+    "source": "/docs/index",
+    "destination": "/docs",
+    "permanent": true
+  },
+  {
     "source": "/docs/about",
     "destination": "/docs",
     "permanent": true
@@ -13,6 +18,11 @@
     "source": "/docs/@main/tutorials/quickstart",
     "destination": "/docs/@main/get-started",
     "permanent": false
+  },
+  {
+    "source": "/docs/coder-oss",
+    "destination": "/docs",
+    "permanent": true
   },
   {
     "source": "/docs/coder-oss/:version(latest|main)/:slug([A-Za-z0-9._-]+)*",

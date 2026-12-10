@@ -1,5 +1,9 @@
 [
   {
+    "from": "/docs/index",
+    "to": "/docs"
+  },
+  {
     "from": "/docs/about",
     "to": "/docs"
   },
@@ -10,6 +14,10 @@
   {
     "from": "/docs/@main/tutorials/quickstart",
     "to": "/docs/@main/get-started"
+  },
+  {
+    "from": "/docs/coder-oss",
+    "to": "/docs"
   },
   {
     "from": "/docs/coder-oss/latest",
