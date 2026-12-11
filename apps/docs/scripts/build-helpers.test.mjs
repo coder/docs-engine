@@ -9,6 +9,9 @@ import {
   countPages,
   dirSize,
   holdPaths,
+  nestExportedPages,
+  nestedPageMoves,
+  nestedPagePath,
   nextBuildEnv,
   pathsToHold,
   restorePaths,
@@ -154,6 +157,68 @@ test("unionInto still last-wins a non-_next/ path that differs across stages", a
 });
 
 // countPages backs the per-pass page assertion against the slug manifest.
+test("nestExportedPages publishes a no-slash export in the index.html layout the router reads", async () => {
+  // The files a `trailingSlash: false` pass writes, from a real fixture export.
+  for (const rel of [
+    "index.html",
+    "index.txt",
+    "404.html",
+    "_not-found.html",
+    "_not-found.txt",
+    "admin.html",
+    "admin.txt",
+    "admin/__next._tree.txt",
+    "admin/users.html",
+    "admin/users.txt",
+    "v0.1.html",
+    "v0.1.txt",
+    "v0.1/admin.html",
+    "@v0.1.2.html",
+    "@v0.1.2.txt",
+    "llms.txt",
+    "sitemap.xml",
+  ]) {
+    await write(rel, rel);
+  }
+  assert.equal(await nestExportedPages(dir), 8);
+  for (const [rel, from] of [
+    ["index.html", "index.html"],
+    ["index.txt", "index.txt"],
+    ["404.html", "404.html"],
+    ["_not-found/index.html", "_not-found.html"],
+    ["_not-found.txt", "_not-found.txt"],
+    ["admin/index.html", "admin.html"],
+    ["admin.txt", "admin.txt"],
+    ["admin/users/index.html", "admin/users.html"],
+    ["admin/users.txt", "admin/users.txt"],
+    ["v0.1/index.html", "v0.1.html"],
+    ["v0.1/index.txt", "v0.1.txt"],
+    ["v0.1/admin/index.html", "v0.1/admin.html"],
+    ["@v0.1.2/index.html", "@v0.1.2.html"],
+    ["@v0.1.2/index.txt", "@v0.1.2.txt"],
+    ["llms.txt", "llms.txt"],
+  ]) {
+    assert.equal(await readFile(path.join(dir, rel), "utf8"), from, rel);
+  }
+  for (const rel of ["admin.html", "v0.1.html", "v0.1.txt", "_not-found.html"]) {
+    assert.equal(await exists(rel), false, rel);
+  }
+  assert.equal(await countPages(dir, ["v0.1"]), 2);
+});
+
+test("nestedPagePath nests a non-page .html file too, so a static HTML asset moves to <name>/index.html", () => {
+  assert.equal(nestedPagePath("google1234abcd.html"), "google1234abcd/index.html");
+  assert.equal(nestedPagePath("brand/press.html"), "brand/press/index.html");
+});
+
+test("nestedPageMoves refuses a page whose nested path the export already holds", () => {
+  assert.throws(
+    () => nestedPageMoves(["admin.html", "admin/index.html"]),
+    /admin\.html collides with admin\/index\.html/,
+  );
+  assert.deepEqual(nestedPageMoves(["admin/index.html", "index.html"]), []);
+});
+
 test("countPages counts index.html under the root prefix, excluding 404/_not-found/other versions", async () => {
   await write("stage/index.html", "root");
   await write("stage/admin/index.html", "admin");

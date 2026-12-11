@@ -11,8 +11,9 @@
 //
 // The check goes through the public site, not the router's own host: that is
 // the path readers take, it needs no bypass secret, and it covers the proxy's
-// own behaviour (coder.com strips trailing slashes, so a bare page path is
-// requested here on purpose). Every request carries a fresh query string so
+// own behaviour (coder.com strips trailing slashes domain-wide, so a bare page
+// path is requested here on purpose, and a slash form it redirects is
+// followed to the same page). Every request carries a fresh query string so
 // the edge cache cannot answer with the previous version; the router's own
 // 60-second manifest cache is time-based and no query reaches it, which is
 // what the settle window in `probe` is for.

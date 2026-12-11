@@ -137,16 +137,16 @@ export type ObjectPath = { kind: "object"; key: string };
 
 /**
  * From a request path to the archive object that serves it. A directory path
- * serves its index.html, and so does a page path without a trailing slash
- * (the export is built with trailingSlash: true, so `/admin` and `/admin/`
- * are the same page); files, including the extensionless api/search index,
- * map to themselves.
+ * serves its index.html, and so does a page path without a trailing slash:
+ * every version's pages are published as `<page>/index.html`, whether the
+ * export wrote them there (`trailingSlash: true`, the older archives) or the
+ * build moved them there from `<page>.html`. Files, including the
+ * extensionless api/search index, map to themselves.
  *
- * The bare page path is served, never redirected to the slash form: the
- * reverse proxy in front of this router (coder.com) strips trailing slashes
- * with its own 308, so a router that added one back would bounce every page
- * request between the two. Vercel's static host, which served the versions
- * before the archive did, answers a bare path directly for the same reason.
+ * The bare page path is the one the site links and names canonical. The slash
+ * form maps to the same object and is never redirected here: coder.com strips
+ * trailing slashes domain-wide, so a router redirect between the forms
+ * could only loop against it.
  *
  * A page's markdown twin is a file by that rule and needs no case of its own:
  * `/admin/users.md` carries an extension, so it maps to itself, while

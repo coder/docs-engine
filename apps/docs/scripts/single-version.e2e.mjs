@@ -96,8 +96,10 @@ async function assertRoundTrip(out, { id, root }) {
     `${id}: the layout wrote fingerprinted assets under ${base.slice(1)}/_next/static/`,
   );
   const requestPaths = [
-    `${base}/`,
-    `${base}/admin/`,
+    base,
+    `${base}/admin`,
+    // The navigation payload the client requests for a page linked without a slash.
+    `${base}/admin.txt`,
     `/${asset}`,
     `${base}/api/search`,
     // The plain-text channel: a page's markdown twin and the two index files
@@ -110,9 +112,8 @@ async function assertRoundTrip(out, { id, root }) {
     `${base}/llms-full.txt`,
     // Every line answers at its canonical segment, the mainline included,
     // whose keys are the root-laid-out ones.
-    `${BASE_PATH}/${versionSegment(id)}/`,
     `${BASE_PATH}/${versionSegment(id)}`,
-    `${BASE_PATH}/${versionSegment(id)}/admin/`,
+    `${BASE_PATH}/${versionSegment(id)}/admin`,
     `${BASE_PATH}/${versionSegment(id)}/admin.md`,
   ];
   for (const requestPath of requestPaths) {
@@ -127,16 +128,13 @@ async function assertRoundTrip(out, { id, root }) {
   }
   // Every entry records the canonical layout, so beta's old form is not-found.
   assert.equal(resolveRoute(`${BASE_PATH}/@${id}/admin/`, manifest, { basePath: BASE_PATH }), null);
-  // A page path without its trailing slash serves the page's directory
-  // index, never a redirect and never a miss: the export is built with
-  // trailingSlash: true, so the object lives under the slash form, and the
-  // proxy in front of the router strips trailing slashes, so a redirect to
-  // the slash form would bounce between the two.
-  const bare = archiveKey(resolveRoute(`${base}/admin`, manifest, { basePath: BASE_PATH }));
-  assert.equal(bare.kind, "object");
+  // The slash form maps to the same page object as the bare path the site
+  // serves, since the router serves both forms.
+  const slashed = archiveKey(resolveRoute(`${base}/admin/`, manifest, { basePath: BASE_PATH }));
+  assert.equal(slashed.kind, "object");
   assert.ok(
-    written.has(bare.key.slice(prefix.length + 1)),
-    `${base}/admin -> ${bare.key} is in _publish.json`,
+    written.has(slashed.key.slice(prefix.length + 1)),
+    `${base}/admin/ -> ${slashed.key} is in _publish.json`,
   );
 }
 
@@ -221,8 +219,8 @@ async function assertRoundTrip(out, { id, root }) {
     "a section page's twin, beside its children's directory",
   );
   assert.ok(files.includes("beta-docs/v0.1/admin/users.md"), "a child page's twin");
-  // Each twin is published at its page's own URL with `.md` in place of the
-  // trailing slash, and nothing under the staging directory the routes
+  // Each twin is published at its page's own path with `.md` appended, and
+  // nothing under the staging directory the routes
   // generate into. Every key must also stay inside the path allowlist of
   // coder.com's rewrite to the router, or it would be published but unreachable.
   assert.deepEqual(
@@ -270,7 +268,14 @@ async function assertRoundTrip(out, { id, root }) {
     ["llms-full.txt", full],
   ]) {
     for (const link of body.matchAll(/]\((\/[^)]*)\)/g)) {
-      assert.ok(link[1].startsWith("/beta-docs/"), `${link[1]} carries the base path in ${label}`);
+      assert.ok(
+        link[1] === "/beta-docs" || link[1].startsWith("/beta-docs/"),
+        `${link[1]} carries the base path in ${label}`,
+      );
+      assert.ok(
+        !link[1].split(/[?#]/, 1)[0].endsWith("/"),
+        `${link[1]} names its page without a trailing slash in ${label}`,
+      );
     }
   }
   const index = JSON.parse(await readFile(path.join(out, "_publish.json"), "utf8"));
@@ -454,10 +459,10 @@ async function datedFixture() {
     ]),
   );
   for (const [loc, lastmod] of Object.entries(lastmods)) {
-    const expected = loc === `${SITE_URL}/admin/users/` ? USERS_EDIT : FIRST_COMMIT;
+    const expected = loc === `${SITE_URL}/admin/users` ? USERS_EDIT : FIRST_COMMIT;
     assert.equal(lastmod, expected, `${loc} lastmod`);
   }
-  assert.ok(`${SITE_URL}/admin/users/` in lastmods, "the edited page is listed");
+  assert.ok(`${SITE_URL}/admin/users` in lastmods, "the edited page is listed");
   const published = JSON.parse(await readFile(path.join(out, "_publish.json"), "utf8"));
   assert.equal(
     published.files.find((f) => f.path === "beta-docs/sitemap.xml")?.contentType,

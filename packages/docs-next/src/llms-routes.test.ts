@@ -74,7 +74,7 @@ test("llms.txt lists every page and llms-full.txt inlines every body", async () 
   assert.match(indexBody, /^- \[Home]\(\/embed\/\)$/m);
   assert.match(indexBody, /^- \[Admin]\(\/embed\/admin\/\): Administer it\.$/m);
   // The intro names the rule a reader follows to a page's twin.
-  assert.match(indexBody, /\.md in place of the trailing slash/);
+  assert.match(indexBody, /\.md appended in place of any trailing slash/);
 
   const full = await routes.full.GET();
   const fullBody = await full.text();

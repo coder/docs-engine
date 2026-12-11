@@ -27,7 +27,7 @@ import {
   unavailableResponse,
 } from "./pages";
 import { dottedSlugPath } from "./dotted-slugs";
-import { routerOwnRoute, stripRouterBasePath } from "./paths";
+import { rootPayloadPath, routerOwnRoute, stripRouterBasePath } from "./paths";
 import { type DocsRedirect, docsRedirects, redirectMatcher } from "./redirects";
 import { pageOfTwin, twinOf } from "./markdown-twins";
 import { followRedirects, versionedRedirectPath } from "./versioned-redirects";
@@ -121,12 +121,14 @@ export function createArchiveHandler(
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     }
-    const { pathname, search } = new URL(request.url);
-    const relative = stripRouterBasePath(pathname, basePath);
-    const own = routerOwnRoute(relative);
+    const url = new URL(request.url);
+    const { search } = url;
+    const own = routerOwnRoute(stripRouterBasePath(url.pathname, basePath));
     if (own === "versions") return versions(request);
     if (own === "releases") return deps.releases ? deps.releases() : notFoundResponse();
     if (own === "favicon") return notFoundResponse();
+    const pathname = rootPayloadPath(url.pathname, basePath) ?? url.pathname;
+    const relative = stripRouterBasePath(pathname, basePath);
 
     let manifest: Awaited<ReturnType<ManifestReader["read"]>>["manifest"];
     try {

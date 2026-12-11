@@ -9,31 +9,31 @@ const root: DocVersion = { id: "2.37", label: "v2.37", ref: "v2.37.0", latest: t
 const line: DocVersion = { id: "2.36", label: "v2.36", ref: "v2.36.4" };
 const main: DocVersion = { id: "main", label: "main", ref: "main" };
 
-test("canonicalUrl names the mainline page with a trailing slash", () => {
-  assert.equal(canonicalUrl(SITE_URL, ["admin", "users"]), `${SITE_URL}/admin/users/`);
+test("canonicalUrl names the mainline page without a trailing slash", () => {
+  assert.equal(canonicalUrl(SITE_URL, ["admin", "users"]), `${SITE_URL}/admin/users`);
 });
 
-test("canonicalUrl names the home page as the site URL with a slash", () => {
-  assert.equal(canonicalUrl(SITE_URL, []), `${SITE_URL}/`);
+test("canonicalUrl names the home page as the site URL itself", () => {
+  assert.equal(canonicalUrl(SITE_URL, []), SITE_URL);
 });
 
 test("canonicalUrl tolerates a site URL that already ends in a slash", () => {
-  assert.equal(canonicalUrl(`${SITE_URL}/`, ["admin"]), `${SITE_URL}/admin/`);
-  assert.equal(canonicalUrl(`${SITE_URL}/`, []), `${SITE_URL}/`);
+  assert.equal(canonicalUrl(`${SITE_URL}/`, ["admin"]), `${SITE_URL}/admin`);
+  assert.equal(canonicalUrl(`${SITE_URL}/`, []), SITE_URL);
 });
 
 test("a root page is canonical to itself and stays indexable", () => {
   const metadata = seoMetadata(SITE_URL, { version: root, slug: ["admin", "users"] });
   assert.equal(metadata.robots, undefined);
   assert.deepEqual(metadata, {
-    alternates: { canonical: `${SITE_URL}/admin/users/` },
+    alternates: { canonical: `${SITE_URL}/admin/users` },
   });
 });
 
 test("a released line's page is canonical to the mainline and noindex, follow", () => {
   const metadata = seoMetadata(SITE_URL, { version: line, slug: ["admin", "users"] });
   assert.deepEqual(metadata, {
-    alternates: { canonical: `${SITE_URL}/admin/users/` },
+    alternates: { canonical: `${SITE_URL}/admin/users` },
     robots: { index: false, follow: true },
   });
 });
@@ -41,20 +41,14 @@ test("a released line's page is canonical to the mainline and noindex, follow", 
 test("main is treated like any other non-root version", () => {
   const metadata = seoMetadata(SITE_URL, { version: main, slug: ["install"] });
   assert.deepEqual(metadata, {
-    alternates: { canonical: `${SITE_URL}/install/` },
+    alternates: { canonical: `${SITE_URL}/install` },
     robots: { index: false, follow: true },
   });
 });
 
 test("a version's home page is canonical to the site home", () => {
-  assert.equal(
-    seoMetadata(SITE_URL, { version: line, slug: [] }).alternates?.canonical,
-    `${SITE_URL}/`,
-  );
-  assert.equal(
-    seoMetadata(SITE_URL, { version: root, slug: [] }).alternates?.canonical,
-    `${SITE_URL}/`,
-  );
+  assert.equal(seoMetadata(SITE_URL, { version: line, slug: [] }).alternates?.canonical, SITE_URL);
+  assert.equal(seoMetadata(SITE_URL, { version: root, slug: [] }).alternates?.canonical, SITE_URL);
 });
 
 test("without a site URL nothing is emitted, on any version", () => {
@@ -79,7 +73,7 @@ test("withSeoMetadata keeps the markdown twin beside the canonical", () => {
   assert.equal(merged.title, "Users");
   assert.deepEqual(merged.alternates, {
     types: { "text/markdown": "/beta-docs/v2.36/admin/users.md" },
-    canonical: `${SITE_URL}/admin/users/`,
+    canonical: `${SITE_URL}/admin/users`,
   });
   assert.deepEqual(merged.robots, { index: false, follow: true });
 });

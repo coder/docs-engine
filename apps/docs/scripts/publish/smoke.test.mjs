@@ -97,7 +97,7 @@ test("smokeTargets requests pages from the serve URL and still checks the sitema
   const sitemap = targets.find((t) => t.label === "sitemap");
   const listing = (loc) =>
     `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${loc}</loc></url></urlset>`;
-  assert.equal(sitemap.validate(listing("https://coder.com/docs/admin/")), true);
+  assert.equal(sitemap.validate(listing("https://coder.com/docs/admin")), true);
   assert.equal(sitemap.validate(listing("https://docs-router.coderite.app/docs/admin/")), false);
 });
 

@@ -31,6 +31,7 @@ import {
   countPages,
   dirSize,
   holdPaths,
+  nestExportedPages,
   nextBuildEnv,
   pathsToHold,
   restorePaths,
@@ -175,6 +176,8 @@ for (const [index, version] of order.entries()) {
     await clearNextDir(path.join(appDir, ".next"), { keepCache: versions.length === 1 });
     await rm(outDir, { recursive: true, force: true });
     runNextBuild();
+    // Next writes `<route>.html` without a trailing slash; publish it as `<route>/index.html`.
+    await nestExportedPages(outDir);
     await mkdir(path.dirname(stage), { recursive: true });
     await rename(outDir, stage);
 

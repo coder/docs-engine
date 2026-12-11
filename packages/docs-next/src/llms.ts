@@ -62,9 +62,9 @@ export function pageSlugFromTwin(twin: readonly string[] = []): string[] | undef
 }
 
 /**
- * The root-relative URL of a page's markdown twin: the page's own URL with
- * `.md` in place of the trailing slash, and `index.md` for a version's root
- * page, all under `basePath`.
+ * The root-relative URL of a page's markdown twin: the page's own path with
+ * `.md` appended, and `index.md` for a version's root page, all under
+ * `basePath`.
  *
  * The version prefix (`versionPrefix`; `[]` at the site root) comes first, so
  * the router resolves the version from the leading version segment exactly as
@@ -164,6 +164,7 @@ export function renderLlmsIndex({
   pages,
   sections = [],
   basePath,
+  trailingSlash,
 }: {
   title: string;
   description: string;
@@ -171,11 +172,13 @@ export function renderLlmsIndex({
   /** Other `llms.txt` files whose pages this one leaves out, each under its own heading. */
   sections?: readonly LlmsSectionLink[];
   basePath?: string;
+  /** Whether page links end in a slash; see `pageHref`. */
+  trailingSlash?: boolean;
 }): string {
   const base = normalizeBasePath(basePath);
   const lines = [`# ${title}`, "", description, "", "## Pages", ""];
   for (const page of pages) {
-    const link = `- [${linkText(page.title)}](${pageHref(base, page.url)})`;
+    const link = `- [${linkText(page.title)}](${pageHref(base, page.url, trailingSlash)})`;
     lines.push(page.description ? `${link}: ${oneLine(page.description)}` : link);
   }
   for (const section of sections) {
@@ -200,11 +203,16 @@ export interface LlmsSectionLink {
  * Each entry's `markdown` is the page body alone (not its twin, which already
  * carries an H1), so the heading here is the section's only title.
  */
-export function renderLlmsFull(pages: readonly LlmsFullEntry[], basePath?: string): string {
+export function renderLlmsFull(
+  pages: readonly LlmsFullEntry[],
+  basePath?: string,
+  trailingSlash?: boolean,
+): string {
   const base = normalizeBasePath(basePath);
   if (pages.length === 0) return "";
   const sections = pages.map(
-    (page) => `# ${oneLine(page.title)} (${pageHref(base, page.url)})\n\n${page.markdown.trim()}\n`,
+    (page) =>
+      `# ${oneLine(page.title)} (${pageHref(base, page.url, trailingSlash)})\n\n${page.markdown.trim()}\n`,
   );
   return sections.join("\n---\n\n");
 }

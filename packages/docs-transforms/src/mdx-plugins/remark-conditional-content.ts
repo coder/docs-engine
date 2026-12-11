@@ -126,6 +126,8 @@ export interface ConditionalContentOptions {
   replaceSource?: ReplaceSource;
   /** The base path the twin's links carry; empty (the default) for none. */
   basePath?: string;
+  /** Whether the twin's page links end in a slash; refer to `twinHref`. Defaults to true. */
+  trailingSlash?: boolean;
 }
 
 // What the sync wrote into the page's frontmatter for this plugin: fumadocs
@@ -153,6 +155,7 @@ interface CompileCtx {
   file: SourceFile | undefined;
   replaceSource: ReplaceSource;
   basePath: string;
+  trailingSlash: boolean;
 }
 
 function calloutSource(ctx: CompileCtx): string {
@@ -170,9 +173,14 @@ function calloutSource(ctx: CompileCtx): string {
 // The callout as the twin carries it, with its links under the base path.
 function twinCallout(ctx: CompileCtx): string {
   const source = calloutSource(ctx);
-  return ctx.basePath === ""
+  return ctx.basePath === "" && ctx.trailingSlash
     ? source
-    : withBasePath(source, fromMarkdown(source) as unknown as MdastNode, ctx.basePath);
+    : withBasePath(
+        source,
+        fromMarkdown(source) as unknown as MdastNode,
+        ctx.basePath,
+        ctx.trailingSlash,
+      );
 }
 
 function calloutChildren(ctx: CompileCtx): MdastNode[] {
@@ -372,7 +380,7 @@ function annotation(kind: string, value: string, ctx: CompileCtx): Annotation {
       ["href", `${ctx.linkPrefix}${FEATURE_STAGES_PATH}`],
     ];
     const twinAttributes = attributes.map(([n, v]) =>
-      n === "href" ? [n, twinHref(ctx.basePath, v)] : [n, v],
+      n === "href" ? [n, twinHref(ctx.basePath, v, ctx.trailingSlash)] : [n, v],
     ) as [string, string][];
     // A static context always has `features: "all"` (the type admits nothing
     // else), so a static compile never deletes an experimental block: it
@@ -541,6 +549,7 @@ export function remarkConditionalContent(options: ConditionalContentOptions = {}
       file: file as SourceFile | undefined,
       replaceSource: options.replaceSource ?? ownReplaceSource,
       basePath: options.basePath ?? "",
+      trailingSlash: options.trailingSlash ?? true,
     };
     if (tree.children) tree.children = transformList(tree.children, ctx);
   };

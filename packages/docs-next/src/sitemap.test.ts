@@ -53,9 +53,9 @@ test("the sitemap lists the root version's pages at their canonical, unprefixed 
   assert.equal(response.headers.get("content-type"), SITEMAP_CONTENT_TYPE);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(locsOf(await response.text()), [
-    "https://coder.com/docs/",
-    "https://coder.com/docs/admin/",
-    "https://coder.com/docs/admin/users/",
+    "https://coder.com/docs",
+    "https://coder.com/docs/admin",
+    "https://coder.com/docs/admin/users",
   ]);
 });
 
@@ -66,8 +66,8 @@ test("a site URL with a trailing slash yields the same URLs", async () => {
     siteUrl: `${SITE_URL}/`,
   });
   assert.deepEqual(locsOf(await (await route.GET()).text()), [
-    "https://coder.com/docs/",
-    "https://coder.com/docs/admin/",
+    "https://coder.com/docs",
+    "https://coder.com/docs/admin",
   ]);
 });
 
@@ -140,9 +140,9 @@ test("each page carries its own lastmod, and a page with no known date carries n
     },
   });
   assert.deepEqual(lastmodsOf(await (await route.GET()).text()), [
-    ["https://coder.com/docs/", "2026-10-20T14:03:11-05:00"],
-    ["https://coder.com/docs/admin/", null],
-    ["https://coder.com/docs/admin/users/", "2026-03-01T00:00:00Z"],
+    ["https://coder.com/docs", "2026-10-20T14:03:11-05:00"],
+    ["https://coder.com/docs/admin", null],
+    ["https://coder.com/docs/admin/users", "2026-03-01T00:00:00Z"],
   ]);
   assert.deepEqual(new Set(asked), new Set(["0.2"]), "dates are read for the root version only");
 });
@@ -154,8 +154,8 @@ test("without a date source, no lastmod is claimed", async () => {
     siteUrl: SITE_URL,
   });
   assert.deepEqual(lastmodsOf(await (await route.GET()).text()), [
-    ["https://coder.com/docs/", null],
-    ["https://coder.com/docs/admin/", null],
+    ["https://coder.com/docs", null],
+    ["https://coder.com/docs/admin", null],
   ]);
 });
 

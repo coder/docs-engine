@@ -14,13 +14,18 @@ interface UrlEdit {
 }
 
 /** The source range of a link, image or definition URL, and the URL under the base path. */
-function urlEdit(node: MdastNode, source: string, basePath: string): UrlEdit | undefined {
+function urlEdit(
+  node: MdastNode,
+  source: string,
+  basePath: string,
+  trailingSlash: boolean,
+): UrlEdit | undefined {
   if (node.type !== "link" && node.type !== "image" && node.type !== "definition") return;
   const url = node.url;
   const start = node.position?.start?.offset;
   const end = node.position?.end?.offset;
   if (typeof url !== "string" || url === "" || start === undefined || end === undefined) return;
-  const next = twinHref(basePath, url);
+  const next = twinHref(basePath, url, trailingSlash);
   const raw = source.slice(start, end);
   const at =
     node.type === "definition"
@@ -30,11 +35,16 @@ function urlEdit(node: MdastNode, source: string, basePath: string): UrlEdit | u
   return { start: start + at, end: start + at + url.length, next };
 }
 
-/** Markdown with every root-relative link under the base path. */
-export function withBasePath(source: string, tree: MdastNode, basePath: string): string {
+/** Markdown with every root-relative link under the base path, in the page form `twinHref` gives it. */
+export function withBasePath(
+  source: string,
+  tree: MdastNode,
+  basePath: string,
+  trailingSlash = true,
+): string {
   const edits: UrlEdit[] = [];
   const visit = (node: MdastNode): void => {
-    const edit = urlEdit(node, source, basePath);
+    const edit = urlEdit(node, source, basePath, trailingSlash);
     if (edit) edits.push(edit);
     for (const child of node.children ?? []) visit(child);
   };
@@ -49,15 +59,17 @@ export function withBasePath(source: string, tree: MdastNode, basePath: string):
 // the definition.
 export function remarkTwinBasePath({
   basePath,
+  trailingSlash = true,
   replaceSource = ownReplaceSource,
 }: {
   basePath: string;
+  trailingSlash?: boolean;
   replaceSource?: ReplaceSource;
 }) {
   return (tree: MdastNode, file: SourceFile): void => {
     const source = String(file);
     const visit = (node: MdastNode): void => {
-      const edit = urlEdit(node, source, basePath);
+      const edit = urlEdit(node, source, basePath, trailingSlash);
       if (edit) {
         const target = node as SourceNode;
         replaceSource(file, target, (s) => {

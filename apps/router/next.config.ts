@@ -10,8 +10,8 @@ delete process.env.NEXT_DEPLOYMENT_ID;
 const config: NextConfig = {
   // Empty, not unset: with Skew Protection on, Vercel's adapter fills an unset deploymentId from VERCEL_DEPLOYMENT_ID.
   deploymentId: "",
-  // coder.com strips trailing slashes in front of the router, so a redirect
-  // adding one back would loop; the archive handler serves both forms.
+  // coder.com strips trailing slashes domain-wide, so the router must never
+  // redirect between the forms; the archive handler serves both.
   skipTrailingSlashRedirect: true,
   poweredByHeader: false,
   // A route-handler-only app: nothing here needs `/_next/image`.

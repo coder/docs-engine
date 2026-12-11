@@ -12,6 +12,7 @@ import imageSizes from "./.generated/image-sizes.json" with { type: "json" };
 import releaseScheduleJson from "./.generated/release-schedule.json" with { type: "json" };
 import { versions } from "./lib/versions";
 import { normalizeBasePath } from "./scripts/single-version.mjs";
+import { TRAILING_SLASH } from "./scripts/site-url.mjs";
 
 // The sync writes null when GitHub could not be reached; the Releases page
 // then renders its authored fallback.
@@ -41,6 +42,7 @@ const coderMdxOptionsFor = (version: DocVersion | undefined) =>
     linkPrefix: versionLinkPrefix(version),
     imageSizes,
     basePath: normalizeBasePath(process.env.DOCS_BASE_PATH),
+    trailingSlash: TRAILING_SLASH,
     replaceSource,
     releaseSchedule,
     releaseScheduleUrl,

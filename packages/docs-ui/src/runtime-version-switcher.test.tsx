@@ -48,7 +48,8 @@ test("runtimeVersionHref joins base path, version prefix, and slug like versionH
   assert.equal(runtimeVersionHref([], slug, base), "/beta-docs/admin/users");
   assert.equal(runtimeVersionHref(["v2.36"], slug, base), "/beta-docs/v2.36/admin/users");
   assert.equal(runtimeVersionHref(["@main"], [], base), "/beta-docs/@main");
-  assert.equal(runtimeVersionHref([], [], base), "/beta-docs/");
+  assert.equal(runtimeVersionHref([], [], base), "/beta-docs");
+  assert.equal(runtimeVersionHref([], []), "/");
   assert.equal(runtimeVersionHref(["v2.36"], slug), "/v2.36/admin/users");
   // A trailing slash on the base path does not double up.
   assert.equal(runtimeVersionHref([], slug, "/beta-docs/"), "/beta-docs/admin/users");

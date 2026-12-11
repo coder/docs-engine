@@ -14,7 +14,7 @@
  */
 import { stripCodeTitle } from "@coder/docs-config";
 import type { Metadata } from "next";
-import { pageHref } from "./version-routing.js";
+import { canonicalUrl } from "./seo.js";
 
 /**
  * The header line the generator prints above the title.
@@ -205,14 +205,10 @@ export function openGraphMetadata(
   };
 }
 
-/**
- * The page's absolute URL: the site URL, the page's segments, and the trailing
- * slash both exports are built with (`trailingSlash: true`), so the canonical
- * link a crawler follows is the one the host serves without a 308.
- */
+/** The page's absolute URL, in the same no-trailing-slash form as its canonical link. */
 function pageUrl(
   siteUrl: string | undefined,
   segments: readonly string[] = [],
 ): string | undefined {
-  return siteUrl ? pageHref(siteUrl, `/${segments.join("/")}`) : undefined;
+  return siteUrl ? canonicalUrl(siteUrl, segments) : undefined;
 }

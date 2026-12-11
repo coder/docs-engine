@@ -2,8 +2,8 @@
  * The Next route modules behind the plain-text channel: a version's per-page
  * markdown twins, its `llms.txt`, and its `llms-full.txt`.
  *
- * A twin is served at its page's own URL with `.md` in place of the trailing
- * slash, which no route can generate: this route file and the page catch-all
+ * A twin is served at its page's own URL with `.md` appended to the page path
+ * (any trailing slash dropped), which no route can generate: this route file and the page catch-all
  * resolve the same paths, and a route segment cannot match on an extension.
  * The twins are generated under `MARKDOWN_DIR` and the consuming app's build
  * relocates them; `markdownTwinUrl` is the URL that step produces.
@@ -82,6 +82,13 @@ export interface LlmsRoutesOptions {
    * `llms-full.txt`). Normalized by `normalizeBasePath`.
    */
   basePath?: string;
+  /**
+   * Whether the page links these files carry end in a slash, matching the
+   * host's Next `trailingSlash` setting.
+   *
+   * @defaultValue `true`
+   */
+  trailingSlash?: boolean;
   /**
    * Heading of `llms.txt` and `llms-full.txt`, before the version label.
    *
@@ -200,11 +207,11 @@ function titleOf(scope: Scope, siteTitle: string): string {
 function descriptionOf(scope: Scope, siteTitle: string, basePath: string): string {
   if (scope.section) {
     const root = [basePath, ...scope.prefix, scope.section.slug].join("/");
-    return `${scope.section.description} Every page below is also served as Markdown at its own URL with .md in place of the trailing slash, and ${root}/llms-full.txt holds all of them in one file.`;
+    return `${scope.section.description} Every page below is also served as Markdown at its own URL with .md appended in place of any trailing slash, and ${root}/llms-full.txt holds all of them in one file.`;
   }
   const root = [basePath, ...scope.prefix].join("/");
   const subject = scope.label ? `${siteTitle}, ${scope.label}` : siteTitle;
-  return `${subject}. Every page below is also served as Markdown at its own URL with .md in place of the trailing slash (a version's root page at index.md), and ${root}/llms-full.txt holds all of them in one file.`;
+  return `${subject}. Every page below is also served as Markdown at its own URL with .md appended in place of any trailing slash (a version's root page at index.md), and ${root}/llms-full.txt holds all of them in one file.`;
 }
 
 /**
@@ -318,6 +325,7 @@ function indexRoute(
           pages: listedPagesOf(current).map(indexEntry),
           sections: sectionLinks(current, options.sections ?? []),
           basePath,
+          trailingSlash: options.trailingSlash,
         }),
         LLMS_CONTENT_TYPE,
       );
@@ -339,7 +347,10 @@ function fullRoute(
       // worker at once. This build is already the memory-bound step.
       const entries: LlmsFullEntry[] = [];
       for (const page of listedPagesOf(current)) entries.push(await fullEntry(page));
-      return textResponse(renderLlmsFull(entries, options.basePath), LLMS_CONTENT_TYPE);
+      return textResponse(
+        renderLlmsFull(entries, options.basePath, options.trailingSlash),
+        LLMS_CONTENT_TYPE,
+      );
     },
   };
 }

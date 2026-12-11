@@ -37,7 +37,7 @@ The `DOCS_REPO` path uses an explicit `main` ref for now; it switches to `create
 
 ## Markdown twins and llms.txt
 
-Every page is also served as plain-text Markdown at its own URL with `.md` in place of the trailing slash (`/admin/users.md` for `/admin/users/`, `/index.md` for the home page), with `/llms.txt` listing every page and `/llms-full.txt` inlining all of them; `apps/docs/README.md` describes the shape and the content types, which are the same here.
+Every page is also served as plain-text Markdown at its own path with `.md` appended (`/admin/users.md` for `/admin/users/`, `/index.md` for the home page), with `/llms.txt` listing every page and `/llms-full.txt` inlining all of them; `apps/docs/README.md` describes the shape and the content types, which are the same here.
 The routes generate the twins into `llms.mdx/` because no route can match on a file extension, and `build` relocates them afterwards (`../docs/scripts/relocate-twins.mjs`), so the export never carries that directory.
 
 Each page header keeps fumadocs' **Copy Markdown** button and drops its **Open** dropdown (`pageActions: { viewOptions: false }`): every link in that dropdown is to an assistant on the public internet, which an air-gapped install cannot reach.

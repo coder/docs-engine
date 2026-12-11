@@ -170,6 +170,11 @@ export interface CoderMdxOptionsInput {
    */
   basePath?: string;
   /**
+   * The host's Next `trailingSlash` setting, which the page links in a
+   * Markdown twin follow so a reader collects no 308. Defaults to true.
+   */
+  trailingSlash?: boolean;
+  /**
    * The `replaceSource` of the fumadocs-core copy `fumadocs-mdx` runs against,
    * which edits the Markdown twin and the search records. Pass the app's own
    * import when it can resolve another copy than this package does; the
@@ -210,6 +215,7 @@ export function createCoderMdxOptions({
   linkPrefix = "",
   imageSizes,
   basePath = "",
+  trailingSlash = true,
   replaceSource: passedReplaceSource,
   releaseSchedule,
   releaseScheduleUrl,
@@ -234,12 +240,17 @@ export function createCoderMdxOptions({
     remarkPlugins: (v) => {
       const replaceSource = resolveReplaceSource(v, passedReplaceSource);
       const twinPlugins: RemarkPluginList =
-        basePath === "" ? [] : [[remarkTwinBasePath, { basePath, replaceSource }]];
+        basePath === "" && trailingSlash
+          ? []
+          : [[remarkTwinBasePath, { basePath, trailingSlash, replaceSource }]];
       return [
         // Conditional-content annotations run first so the structural plugins
         // below, which recurse into children, still convert callouts/tabs
         // inside them.
-        [remarkConditionalContent, { context: renderContext, linkPrefix, replaceSource, basePath }],
+        [
+          remarkConditionalContent,
+          { context: renderContext, linkPrefix, replaceSource, basePath, trailingSlash },
+        ],
         [remarkReleasesTable, { schedule: releaseSchedule, refreshUrl: releaseScheduleUrl }],
         // Before anything rewrites a heading, so each keeps its classic id.
         remarkClassicHeadingIds,

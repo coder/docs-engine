@@ -133,7 +133,7 @@ test("a page's metadata carries the card an image endpoint turns on", async () =
   );
   // The public URL keeps the version prefix and the export's trailing slash;
   // the base path arrives through the site URL, not `assetBasePath`.
-  assert.equal(metadata.openGraph?.url, "https://example.test/beta-docs/v2.19/admin/users/");
+  assert.equal(metadata.openGraph?.url, "https://example.test/beta-docs/v2.19/admin/users");
   assert.equal((metadata.twitter as { card: string } | undefined)?.card, "summary_large_image");
 });
 

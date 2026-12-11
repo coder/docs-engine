@@ -10,6 +10,7 @@ import {
   stableBuildId,
   versionAssetPrefix,
 } from "./scripts/single-version.mjs";
+import { TRAILING_SLASH } from "./scripts/site-url.mjs";
 
 // Vercel's build image sets NEXT_DEPLOYMENT_ID. When it is present, Next 16
 // leaves the build id out of every navigation payload and expects a Next
@@ -44,7 +45,7 @@ const config = keyMdxLoaders(
     // sets NODE_ENV=production, so builds always export; `next dev` stays a
     // normal dev server.
     output: process.env.NODE_ENV === "production" ? "export" : undefined,
-    trailingSlash: true,
+    trailingSlash: TRAILING_SLASH,
     // Prototype routes are *.prototype.tsx, so a publish compiles none of them.
     pageExtensions: [
       ...(process.env.DOCS_PUBLISH === "1" ? [] : ["prototype.tsx"]),

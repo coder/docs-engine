@@ -12,13 +12,16 @@ export async function resolveBody<Data extends { toc: TableOfContents; full?: bo
   assetBasePath: string | undefined,
   markdown: ReactNode,
   data: Data,
+  trailingSlash?: boolean,
 ): Promise<{ body: ReactNode; data: Data }> {
   const custom = await renderBody?.({
     versionId,
     slugs,
     hrefFor: (route) => {
       const url = source.getPage(route.split("/"))?.url;
-      return url === undefined ? undefined : pageHref(normalizeBasePath(assetBasePath), url);
+      return url === undefined
+        ? undefined
+        : pageHref(normalizeBasePath(assetBasePath), url, trailingSlash);
     },
   });
   if (!custom) return { body: markdown, data };

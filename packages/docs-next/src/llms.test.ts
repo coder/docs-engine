@@ -24,7 +24,7 @@ test("markdownTwinSlug names every page's twin as a file beside its children", (
   assert.deepEqual(markdownTwinSlug(["admin", "users"]), ["admin", "users.md"]);
 });
 
-test("markdownTwinUrl is the page's own URL with .md in place of the trailing slash", () => {
+test("markdownTwinUrl is the page's own path with .md appended", () => {
   assert.equal(markdownTwinUrl([], ["admin", "users"]), "/admin/users.md");
   assert.equal(markdownTwinUrl([], []), "/index.md");
   assert.equal(markdownTwinUrl([], ["admin", "users"], "/beta-docs"), "/beta-docs/admin/users.md");
@@ -118,6 +118,27 @@ test("a backslash before the bracket cannot undo the escape", () => {
   assert.equal(lines.length, 1);
   // The backslash is doubled and the bracket escaped, so the label runs to the real link.
   assert.equal(lines[0], "- [Admin\\\\\\](https://evil.example) real](/admin/): Fine.");
+});
+
+test("renderLlmsIndex and renderLlmsFull link pages without a slash for a trailingSlash: false host", () => {
+  const index = renderLlmsIndex({
+    title: "Docs",
+    description: "All of it.",
+    pages: [
+      { title: "Home", url: "/" },
+      { title: "Users", url: "/admin/users" },
+    ],
+    basePath: "/docs",
+    trailingSlash: false,
+  });
+  assert.ok(index.includes("- [Home](/docs)\n"), index);
+  assert.ok(index.includes("- [Users](/docs/admin/users)\n"), index);
+  const full = renderLlmsFull(
+    [{ title: "Users", url: "/admin/users", markdown: "Body." }],
+    "/docs",
+    false,
+  );
+  assert.ok(full.startsWith("# Users (/docs/admin/users)\n"), full);
 });
 
 test("renderLlmsFull concatenates the bodies under title-and-URL headings, separated by ---", () => {
