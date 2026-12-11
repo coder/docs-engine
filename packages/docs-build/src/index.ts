@@ -10,6 +10,8 @@ export {
   reservedRouteReason,
 } from "./reserved-routes.js";
 export { applyOpenApiReference, convertSwagger, tagSlug } from "./openapi-reference.js";
+export { DEFAULT_MAX_API_REVISIONS } from "./openapi-dates.js";
+export type { OpenApiDatingStop, OpenApiPageDating } from "./openapi-dates.js";
 export {
   OPENAPI_MIN_LINE,
   clearOpenApi,

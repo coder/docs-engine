@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import type { DocSource } from "@coder/docs-config";
+import { promisify } from "node:util";
+import type { ApiDocumentHistory, DocSource } from "@coder/docs-config";
+import { SWAGGER_PATH, createLocalTreeProvider } from "@coder/docs-sources";
 import { createProcessor } from "@mdx-js/mdx";
 import { applyOpenApiReference, assertConvertedDocument } from "./openapi-reference.js";
 
@@ -514,4 +519,189 @@ test("a tag's description is bounded before its link patterns run", async () => 
   const paragraphs = section?.description?.split("\n\n") ?? [];
   assert.equal(paragraphs[0]?.length, 2000);
   assert.equal(paragraphs.length, 20);
+});
+
+/** A history of Swagger documents, newest first; the oldest added the file. */
+function swaggerHistory(revisions: { date: string; document: unknown }[]): ApiDocumentHistory {
+  const texts = new Map(
+    revisions.map(({ document }, index) => [
+      `${index}`.padStart(40, "b"),
+      JSON.stringify(document),
+    ]),
+  );
+  return {
+    revisions: revisions.map(({ date }, index) => ({
+      commit: `${index}`.padStart(40, "c"),
+      date,
+      blob: `${index}`.padStart(40, "b"),
+    })),
+    complete: true,
+    read: async (blobs) => blobs.map((blob) => texts.get(blob) ?? ""),
+  };
+}
+
+const dated = (overrides: Partial<DocSource> = {}): DocSource => ({
+  ...source,
+  lastModified: new Map([
+    ["reference/api/index.md", "2026-01-15T00:00:00Z"],
+    ["reference/api/users.md", "2020-01-01T00:00:00Z"],
+    ["reference/api/schemas.md", "2020-01-01T00:00:00Z"],
+  ]),
+  ...overrides,
+});
+
+/** `value` with its own keys, and its nested objects', in reverse order. */
+function reversedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(reversedKeys);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .reverse()
+      .map(([key, child]) => [key, reversedKeys(child)]),
+  );
+}
+
+for (const historyWorkers of [0, 2]) {
+  test(`an operation page dates from the last change to it or a schema it reaches, with ${historyWorkers} workers`, async () => {
+    const unrelated = structuredClone(swagger);
+    unrelated.definitions["agentsdk.Manifest"].description =
+      "Not reached by a documented operation.";
+    unrelated.paths["/api/v2/users"] = reversedKeys(unrelated.paths["/api/v2/users"]);
+    const reached = structuredClone(unrelated);
+    reached.definitions["codersdk.UserStatus"].enum.push("suspended");
+
+    const { source: out, reference } = await applyOpenApiReference(
+      dated({
+        apiDocumentHistory: swaggerHistory([
+          { date: "2026-03-01T00:00:00-05:00", document: reached },
+          { date: "2026-02-01T00:00:00Z", document: unrelated },
+          { date: "2026-01-01T00:00:00+02:00", document: swagger },
+        ]),
+      }),
+      reached,
+      { historyWorkers },
+    );
+    const dates = Object.fromEntries(out.lastModified ?? []);
+    assert.equal(dates["reference/api/users/create-new-user.md"], "2026-03-01T00:00:00-05:00");
+    assert.equal(dates["reference/api/users/get-user-by-name.md"], "2026-03-01T00:00:00-05:00");
+    assert.equal(dates["reference/api/workspaces/list-workspaces.md"], "2026-01-01T00:00:00+02:00");
+    // A schema change alters no card, so the tag, schemas and landing cards keep their date.
+    assert.equal(dates["reference/api/users.md"], "2026-01-01T00:00:00+02:00");
+    assert.equal(dates["reference/api/schemas.md"], "2026-01-01T00:00:00+02:00");
+    assert.equal(dates["reference/api/index.md"], "2026-01-15T00:00:00Z", "its own file is newer");
+    assert.equal(reference.dating?.dates.size, reference.dating?.pages);
+  });
+}
+
+test("a description change dates its page and the cards on its tag and landing pages", async () => {
+  const edited = structuredClone(swagger);
+  edited.paths["/api/v2/users/{user}"].get.description = "Returns one user. Look it up by name.";
+  const { source: out } = await applyOpenApiReference(
+    dated({
+      apiDocumentHistory: swaggerHistory([
+        { date: "2026-04-01T00:00:00Z", document: edited },
+        { date: "2026-01-01T00:00:00Z", document: swagger },
+      ]),
+    }),
+    edited,
+    { historyWorkers: 0 },
+  );
+  const dates = Object.fromEntries(out.lastModified ?? []);
+  assert.equal(dates["reference/api/users/get-user-by-name.md"], "2026-04-01T00:00:00Z");
+  assert.equal(dates["reference/api/users.md"], "2026-04-01T00:00:00Z");
+  assert.equal(dates["reference/api/index.md"], "2026-04-01T00:00:00Z");
+  assert.equal(dates["reference/api/users/create-new-user.md"], "2026-01-01T00:00:00Z");
+  assert.equal(dates["reference/api/workspaces.md"], "2026-01-01T00:00:00Z");
+});
+
+test("without the document's history a generated page keeps no date, not its Markdown file's", async () => {
+  const { source: out, reference } = await applyOpenApiReference(dated(), swagger);
+  assert.equal(reference.dating, undefined);
+  for (const file of [
+    "reference/api/index.md",
+    "reference/api/users.md",
+    "reference/api/schemas.md",
+    "reference/api/users/create-new-user.md",
+  ]) {
+    assert.equal(out.lastModified?.has(file), false, file);
+  }
+});
+
+const execFileAsync = promisify(execFile);
+
+/** A coder/coder-shaped repository whose Swagger document changes once per dated commit. */
+async function swaggerRepo(commits: { date: string; document: unknown }[]): Promise<string> {
+  const repo = await mkdtemp(join(tmpdir(), "openapi-dates-"));
+  const git = (date: string, ...args: string[]) =>
+    execFileAsync(
+      "git",
+      [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { cwd: repo, env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } },
+    );
+  await git("2026-01-01T00:00:00Z", "init", "-q", "-b", "main");
+  for (const file of source.files) {
+    await mkdir(dirname(join(repo, "docs", file.path)), { recursive: true });
+    await writeFile(join(repo, "docs", file.path), file.content);
+  }
+  await writeFile(join(repo, "docs", "manifest.json"), JSON.stringify(source.manifest));
+  await mkdir(join(repo, dirname(SWAGGER_PATH)), { recursive: true });
+  for (const { date, document } of commits) {
+    await writeFile(join(repo, SWAGGER_PATH), JSON.stringify(document, null, 2));
+    await git(date, "add", "-A");
+    await git(date, "commit", "-q", "-m", date);
+  }
+  return repo;
+}
+
+async function datedFrom(checkout: string) {
+  const version = { id: "main", label: "main", ref: "main", latest: true };
+  const loaded = await createLocalTreeProvider({
+    docsRoot: join(checkout, "docs"),
+    version,
+    lastModified: true,
+    apiDocument: SWAGGER_PATH,
+  }).loadVersion(version);
+  const { source: out, reference } = await applyOpenApiReference(loaded, loaded.apiDocument, {
+    historyWorkers: 0,
+  });
+  return { dates: Object.fromEntries(out.lastModified ?? []), dating: reference.dating };
+}
+
+test("the pages date from a git repository's history, and a shallow clone leaves older ones undated", async () => {
+  const unrelated = structuredClone(swagger);
+  unrelated.definitions["agentsdk.Manifest"].description = "Not reached by a documented operation.";
+  const reached = structuredClone(unrelated);
+  reached.definitions["codersdk.UserStatus"].enum.push("suspended");
+  const repo = await swaggerRepo([
+    { date: "2026-01-01T00:00:00+02:00", document: swagger },
+    { date: "2026-02-01T00:00:00Z", document: unrelated },
+    { date: "2026-03-01T00:00:00-05:00", document: reached },
+  ]);
+  try {
+    const full = await datedFrom(repo);
+    assert.equal(full.dates["reference/api/users/create-new-user.md"], "2026-03-01T00:00:00-05:00");
+    assert.equal(
+      full.dates["reference/api/workspaces/list-workspaces.md"],
+      "2026-01-01T00:00:00+02:00",
+    );
+    assert.equal(full.dates["reference/api/index.md"], "2026-01-01T00:00:00+02:00");
+    assert.equal(full.dating?.stoppedAt, undefined);
+
+    const shallow = join(repo, "shallow");
+    await execFileAsync("git", ["clone", "-q", "--depth", "2", `file://${repo}`, shallow]);
+    const cut = await datedFrom(shallow);
+    assert.equal(cut.dates["reference/api/users/create-new-user.md"], "2026-03-01T00:00:00-05:00");
+    assert.equal(cut.dates["reference/api/workspaces/list-workspaces.md"], undefined);
+    assert.equal(cut.dating?.stoppedAt, "boundary");
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
 });

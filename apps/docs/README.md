@@ -596,7 +596,13 @@ A build with no `DOCS_SITE_URL` writes an empty but well-formed sitemap, since i
 Each entry's `<lastmod>` is the committer date, in ISO 8601 with its offset, of the newest commit that changed the page's source file or any file it includes, as of the commit being built.
 The sync reads it from one `git log --first-parent --no-renames --name-only` pass over the docs tree (`readGitLastModified` in `@coder/docs-sources`) and writes `.generated/last-modified.json`, which the sitemap route reads.
 History is followed along first parents, so a change dates from when it landed on the published line; a renamed file dates from the rename.
-A generated reference page (CLI, API) is committed in coder/coder like any other page, so its date moves only when its generated text does.
+The CLI reference is committed in coder/coder like any other page, so its date moves only when its generated text does.
+The REST API reference has no file under `docs/`: the build generates its pages from `coderd/apidoc/swagger.json`, so each one is dated from that document's history instead.
+For each page the build hashes what the page renders from the converted document: an operation page's operation, its path's shared parameters, every component they reach and the security schemes it names; a tag page's description and cards; the schemas page's rows; and the landing page's cards, whose date is the newer of that and its own file's.
+It then walks the commits that changed `swagger.json` on the published line, newest first along first parents, and dates each page from the newest commit after which its hash matches the current one, so a commit that touches a few endpoints re-dates only their pages.
+The walk reads at most 1200 revisions (`DEFAULT_MAX_API_REVISIONS` in `@coder/docs-build`), fetches the missing ones in batches so a blob-less clone receives them as deltas of each other, and converts them on up to four worker threads.
+A page unchanged back to the cap or a shallow boundary, or past a revision that does not convert, is undated, as is one changed since the newest commit.
+The sync logs how many were dated as `API page dates, <n> of <m> dated`.
 The Releases page's table is filled from the release schedule at build time, so its date reflects the page's own commits, not schedule changes.
 A page is left undated, never given the build time, when any of its sources has no known date: an untracked file, a tree outside git, or a shallow clone, where every file last changed at or before the shallow boundary is undated.
 The publisher therefore checks the content out with full history and no blobs (`fetch-depth: 0`, `filter: blob:none`); rename detection stays off because it would make git fetch blobs one at a time.
