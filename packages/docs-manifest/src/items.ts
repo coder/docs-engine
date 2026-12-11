@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isPlainHost, isSafeBannerBase } from "./safe-urls.js";
+import { isPlainHost, isSafeBannerBase, isSafeFeedbackPath } from "./safe-urls.js";
 import {
   CANONICAL_LAYOUT,
   LINE_ID_PATTERN as LINE_ID,
@@ -22,6 +22,7 @@ export const DEV_KEY = "dev_main";
 export const MAINLINE_KEY = "mainline";
 export const SUPPORT_KEY = "support";
 export const BANNER_KEY = "banner";
+export const FEEDBACK_KEY = "feedback";
 
 export class ManifestParseError extends Error {
   constructor(message: string) {
@@ -135,6 +136,26 @@ export function parseBannerItem(value: unknown): BannerItem {
   return parseOrThrow(bannerItemSchema, value, BANNER_KEY);
 }
 
+/** The reader feedback switch: `muted` holds page keys like `/v2.36/admin/users/`. */
+export const feedbackItemSchema = z.looseObject({
+  enabled: z.boolean(),
+  muted: z.array(
+    z
+      .string()
+      .refine(
+        isSafeFeedbackPath,
+        "muted entries are page paths with a leading slash, at most 512 characters, and no empty, dot or escaped segment",
+      ),
+  ),
+  message: z.string().min(1).max(200).optional(),
+});
+export type FeedbackItem = z.infer<typeof feedbackItemSchema>;
+
+/** Strict feedback validation, for producers; the reader treats a malformed item as unset. */
+export function parseFeedbackItem(value: unknown): FeedbackItem {
+  return parseOrThrow(feedbackItemSchema, value, FEEDBACK_KEY);
+}
+
 export type LineItem = z.infer<typeof lineItemSchema>;
 export type TagItem = z.infer<typeof tagItemSchema>;
 export type DevItem = z.infer<typeof devItemSchema>;
@@ -153,6 +174,8 @@ export interface Manifest {
   support: SupportMatrix;
   /** The beta banner switch; undefined until written. */
   banner: BannerItem | undefined;
+  /** The reader feedback switch; undefined until written or when malformed. */
+  feedback: FeedbackItem | undefined;
   /** Keys a reader dropped as malformed with no last good value to keep; empty from a strict parse. */
   degraded: Set<string>;
 }
@@ -165,6 +188,7 @@ export function emptyManifest(): Manifest {
     mainline: undefined,
     support: {},
     banner: undefined,
+    feedback: undefined,
     degraded: new Set(),
   };
 }
@@ -270,5 +294,9 @@ function applyItem(manifest: Manifest, key: string, value: unknown): void {
     // through `parseBannerItem`, so the typo is caught where it is made.
     const banner = bannerItemSchema.safeParse(value);
     manifest.banner = banner.success ? banner.data : undefined;
+  } else if (key === FEEDBACK_KEY) {
+    // Tolerated like the banner: a typo hides the row instead of 503ing the site.
+    const feedback = feedbackItemSchema.safeParse(value);
+    manifest.feedback = feedback.success ? feedback.data : undefined;
   }
 }

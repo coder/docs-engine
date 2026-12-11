@@ -1,4 +1,11 @@
-import { BANNER_KEY, MANIFEST_KEY_PATTERN, parseBannerItem, parseManifestItems } from "./items.js";
+import {
+  BANNER_KEY,
+  FEEDBACK_KEY,
+  MANIFEST_KEY_PATTERN,
+  parseBannerItem,
+  parseFeedbackItem,
+  parseManifestItems,
+} from "./items.js";
 
 const API_ROOT = "https://api.vercel.com/v1/global-config";
 const CONFIG_ID_PATTERN = /^ecfg_[A-Za-z0-9]+$/;
@@ -94,7 +101,7 @@ async function request(
  * reader enforces, so a value that would fail every router isolate on the
  * next fetch fails this call instead and never reaches the store. The reader
  * deliberately tolerates a malformed `banner` (a cosmetic item must not 503 a
- * router isolate), so a banner write is validated strictly here as well: the
+ * router isolate), so a banner or feedback write is validated strictly here as well: the
  * write path stays loud where the read path is quiet.
  */
 export async function writeManifestItems(
@@ -105,6 +112,7 @@ export async function writeManifestItems(
   parseManifestItems(Object.fromEntries(upserts.map((write) => [write.key, write.value])));
   for (const write of upserts) {
     if (write.key === BANNER_KEY) parseBannerItem(write.value);
+    if (write.key === FEEDBACK_KEY) parseFeedbackItem(write.value);
   }
   const body = JSON.stringify(buildItemsPatch(writes));
   await request(target, itemsUrl(target), {
