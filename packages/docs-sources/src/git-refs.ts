@@ -5,6 +5,7 @@ import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from
 import path from "node:path";
 import { promisify } from "node:util";
 import { readApiDocument } from "./api-document.js";
+import { readGitFileHistory } from "./last-modified.js";
 import {
   type DocImage,
   type DocSource,
@@ -221,7 +222,20 @@ function createGitCore(options: Omit<GitRefsProviderOptions, "versions">): GitCo
             apiDocumentPath === undefined
               ? undefined
               : await readApiDocument(worktree, apiDocumentPath, maxFileBytes);
-          return { ...source, images, ...(apiDocument === undefined ? {} : { apiDocument }) };
+          // Read from the shared clone, which outlives the worktree for the later blob reads.
+          const apiDocumentHistory =
+            apiDocument !== undefined && apiDocumentPath !== undefined && readOptions.lastModified
+              ? await readGitFileHistory(cacheDir, apiDocumentPath, {
+                  rev: commit,
+                  maxBytes: maxFileBytes,
+                })
+              : undefined;
+          return {
+            ...source,
+            images,
+            ...(apiDocument === undefined ? {} : { apiDocument }),
+            ...(apiDocumentHistory ? { apiDocumentHistory } : {}),
+          };
         } finally {
           await runGit(["-C", cacheDir, "worktree", "remove", "--force", worktree]).catch(
             () => undefined,

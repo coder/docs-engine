@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { promisify } from "node:util";
-import { parseLastModifiedLog, readGitLastModified } from "./last-modified.js";
+import { parseLastModifiedLog, readGitFileHistory, readGitLastModified } from "./last-modified.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -157,4 +157,113 @@ test("parseLastModifiedLog keeps names with spaces and refuses a malformed recor
     ]),
   );
   assert.throws(() => parseLastModifiedLog("\x01not-a-hash\x00date\x00"), /unexpected git log/);
+});
+
+const API = "api/swagger.json";
+const MAX = 1024 * 1024;
+
+test("a file's history lists the commits that changed it, newest first, with each blob", async () => {
+  await write(API, '{"v":1}');
+  await commitAt("2026-01-01T00:00:00+02:00");
+  await write("docs/a.md", "a\n");
+  await commitAt("2026-01-15T00:00:00Z");
+  await write(API, '{"v":2}');
+  await commitAt("2026-02-01T09:30:00-05:00");
+
+  const history = await readGitFileHistory(repo, API, { maxBytes: MAX });
+  assert.deepEqual(
+    history?.revisions.map(({ date }) => date),
+    ["2026-02-01T09:30:00-05:00", "2026-01-01T00:00:00+02:00"],
+  );
+  assert.equal(history?.complete, true);
+  const blobs = history?.revisions.map(({ blob }) => blob ?? "") ?? [];
+  assert.deepEqual(await history?.read(blobs), ['{"v":2}', '{"v":1}']);
+});
+
+test("a merge changes the file when it lands on the first-parent line", async () => {
+  await write(API, '{"v":1}');
+  await commitAt("2026-01-01T00:00:00Z");
+  await git(repo, "checkout", "-q", "-b", "topic");
+  await write(API, '{"v":2}');
+  await commitAt("2026-02-01T00:00:00Z");
+  await git(repo, "checkout", "-q", "main");
+  await gitAt("2026-03-01T00:00:00Z", "merge", "-q", "--no-ff", "-m", "merge", "topic");
+
+  const history = await readGitFileHistory(repo, API, { maxBytes: MAX });
+  assert.deepEqual(
+    history?.revisions.map(({ date }) => date),
+    ["2026-03-01T00:00:00Z", "2026-01-01T00:00:00Z"],
+  );
+});
+
+test("a deleted file's revision has no blob, and a shallow clone's history stops at its boundary", async () => {
+  await write(API, '{"v":1}');
+  await commitAt("2026-01-01T00:00:00Z");
+  await rm(path.join(repo, API));
+  await commitAt("2026-02-01T00:00:00Z");
+  await write(API, '{"v":3}');
+  await commitAt("2026-03-01T00:00:00Z");
+
+  const full = await readGitFileHistory(repo, API, { maxBytes: MAX });
+  assert.deepEqual(
+    full?.revisions.map(({ blob }) => blob !== undefined),
+    [true, false, true],
+  );
+
+  // At depth 2 the boundary commit has no file, so the commit after it is known to add it.
+  const depth2 = path.join(root, "depth2");
+  await git(root, "clone", "-q", "--depth", "2", `file://${repo}`, depth2);
+  const readded = await readGitFileHistory(depth2, API, { maxBytes: MAX });
+  assert.equal(readded?.complete, true);
+  assert.deepEqual(
+    readded?.revisions.map(({ date }) => date),
+    ["2026-03-01T00:00:00Z"],
+  );
+
+  const depth1 = path.join(root, "depth1");
+  await git(root, "clone", "-q", "--depth", "1", `file://${repo}`, depth1);
+  const cut = await readGitFileHistory(depth1, API, { maxBytes: MAX });
+  assert.equal(cut?.complete, false);
+  assert.deepEqual(
+    cut?.revisions.map(({ date }) => date),
+    ["2026-03-01T00:00:00Z"],
+  );
+});
+
+test("a blob-less clone fetches the revisions it reads", async () => {
+  for (const [index, date] of ["2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"].entries()) {
+    await write(API, JSON.stringify({ v: index }));
+    await commitAt(date);
+  }
+  await git(repo, "config", "uploadpack.allowFilter", "true");
+  await git(repo, "config", "uploadpack.allowAnySHA1InWant", "true");
+  const clone = path.join(root, "blobless");
+  await git(root, "clone", "-q", "--filter=blob:none", "--no-checkout", `file://${repo}`, clone);
+
+  const history = await readGitFileHistory(clone, API, { maxBytes: MAX });
+  const blobs = history?.revisions.map(({ blob }) => blob ?? "") ?? [];
+  const missing = await git(clone, "rev-list", "--objects", "--missing=print", ...blobs);
+  assert.equal(missing.split("\n").filter((line) => line.startsWith("?")).length, 2);
+  assert.deepEqual(await history?.read(blobs), ['{"v":1}', '{"v":0}']);
+});
+
+test("a blob over the size cap is refused before it is read", async () => {
+  await write(API, "x".repeat(64));
+  await commitAt("2026-01-01T00:00:00Z");
+  const history = await readGitFileHistory(repo, API, { maxBytes: 16 });
+  await assert.rejects(
+    history?.read(history.revisions.map(({ blob }) => blob ?? "")) ?? Promise.resolve(),
+    /over the 16-byte per-file limit/,
+  );
+});
+
+test("a file outside a git work tree has no history, and an untracked one has no revisions", async () => {
+  const plain = path.join(root, "plain");
+  await mkdir(plain);
+  assert.equal(await readGitFileHistory(plain, API, { maxBytes: MAX }), undefined);
+  await write("README.md", "r\n");
+  await commitAt("2026-01-01T00:00:00Z");
+  await write(API, "{}");
+  const history = await readGitFileHistory(repo, API, { maxBytes: MAX });
+  assert.deepEqual(history?.revisions, []);
 });

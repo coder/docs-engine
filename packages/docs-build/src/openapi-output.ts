@@ -77,6 +77,13 @@ export async function withOpenApiReference(
   logger.log(
     `[sync] ${version.id}: API reference, ${Object.keys(reference.operations).length} operation pages in ${Date.now() - started} ms`,
   );
+  const { dating } = reference;
+  if (dating) {
+    const stop = dating.stoppedAt ? `, stopped at the ${dating.stoppedAt}` : "";
+    logger.log(
+      `[sync] ${version.id}: API page dates, ${dating.dates.size} of ${dating.pages} dated (${new Set(dating.dates.values()).size} distinct) from ${dating.revisionsRead} revision(s)${stop}, ${dating.pages - dating.dates.size} undated${dating.uncommitted ? ` (${dating.uncommitted} uncommitted)` : ""}`,
+    );
+  }
   for (const warning of reference.warnings)
     logger.warn(`[sync] ${version.id}: openapi: ${warning}`);
   return next;

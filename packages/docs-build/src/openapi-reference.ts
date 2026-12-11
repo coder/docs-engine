@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import {
   API_REFERENCE_DIR,
   assertInDocumentRefs,
@@ -26,6 +27,8 @@ import {
 import GithubSlugger, { slug as slugify } from "github-slugger";
 import { validate } from "oas-validator";
 import { convertObj } from "swagger2openapi";
+import { dateApiPages, fingerprint, type OpenApiPageDating } from "./openapi-dates.js";
+import { createFingerprintPool } from "./openapi-fingerprint-pool.js";
 
 /**
  * The REST API reference built from coder/coder's Swagger 2.0 document: the
@@ -33,6 +36,8 @@ import { convertObj } from "swagger2openapi";
  */
 export interface OpenApiReference extends OpenApiPagesData {
   warnings: string[];
+  /** How the generated pages were dated, when the source carried the API document's history. */
+  dating?: OpenApiPageDating;
 }
 
 export interface ApplyOpenApiReferenceOptions {
@@ -40,6 +45,17 @@ export interface ApplyOpenApiReferenceOptions {
   dir?: string;
   /** The server URL template of the document, which an operation page shows with its path. */
   server?: { url: string; variables?: Record<string, { default: string; description?: string }> };
+  /** The most revisions of the API document to read back through when dating the pages. */
+  maxRevisions?: number;
+  /** Worker threads that fingerprint old revisions; 0 or 1 fingerprints on the calling thread. */
+  historyWorkers?: number;
+}
+
+/** What `revisionFingerprints` needs besides the revision: the source and the options that shape the pages. */
+export interface FingerprintInput {
+  source: DocSource;
+  dir: string;
+  server?: ApplyOpenApiReferenceOptions["server"];
 }
 
 const UNNAMEABLE = "has no characters to name its page by";
@@ -69,7 +85,7 @@ const frontmatter = (title: string, method?: string, deprecated = false): string
 const SCHEMA_REF = "#/components/schemas/";
 
 /** Each schema an operation reaches, with how many `$ref` hops away it is. */
-function schemaDepths(roots: unknown, schemas: JsonObject): Map<string, number> {
+function schemaDepths(roots: unknown, refsOf: (name: string) => Set<string>): Map<string, number> {
   const depths = new Map<string, number>();
   let frontier = new Set<string>();
   collectRefs(roots, frontier);
@@ -80,7 +96,7 @@ function schemaDepths(roots: unknown, schemas: JsonObject): Map<string, number> 
       const name = ref.slice(SCHEMA_REF.length);
       if (depths.has(name)) continue;
       depths.set(name, depth);
-      collectRefs(schemas[name], next);
+      for (const child of refsOf(name)) next.add(child);
     }
     frontier = next;
   }
@@ -112,6 +128,14 @@ const UNDECLARED_SCHEMES: Record<string, JsonObject> = {
 export async function convertSwagger(
   swagger: unknown,
 ): Promise<{ document: JsonObject; warnings: string[] }> {
+  const converted = await convertAndRepair(swagger);
+  await assertConvertedDocument(converted.document);
+  return converted;
+}
+
+async function convertAndRepair(
+  swagger: unknown,
+): Promise<{ document: JsonObject; warnings: string[] }> {
   const warnings: string[] = [];
   assertInDocumentRefs(swagger, "swagger.json");
   const converted = await convertObj(withBasePathInPaths(swagger), {
@@ -119,6 +143,8 @@ export async function convertSwagger(
     warnOnly: true,
     resolve: false,
     resolveInternal: false,
+    // Otherwise it serialises the whole input as YAML for a linter this conversion never runs.
+    text: "-",
   });
   const document = converted.openapi;
   if (converted.patches) warnings.push(`swagger2openapi patched ${converted.patches} defect(s)`);
@@ -163,7 +189,6 @@ export async function convertSwagger(
     }
   }
 
-  await assertConvertedDocument(document);
   return { document, warnings };
 }
 
@@ -194,6 +219,93 @@ export async function applyOpenApiReference(
 ): Promise<{ source: DocSource; reference: OpenApiReference }> {
   const dir = options.dir ?? API_REFERENCE_DIR;
   const { document, warnings } = await convertSwagger(swagger);
+  withServer(document, options);
+  const built = buildReference(source, document, dir, warnings);
+  const { landingFile } = built;
+
+  let lastModified = source.lastModified;
+  let dating: OpenApiPageDating | undefined;
+  if (source.lastModified) {
+    // A generated page never keeps the date of the Markdown file it replaces.
+    const own = source.lastModified;
+    const next = new Map(own);
+    for (const file of built.generated) next.delete(file);
+    if (source.apiDocumentHistory) {
+      const pool = createFingerprintPool(
+        { source: fingerprintSource(source, landingFile), dir, ...pick(options, "server") },
+        Math.min(
+          options.historyWorkers ?? Math.min(4, availableParallelism()),
+          source.apiDocumentHistory.revisions.length,
+        ),
+      );
+      try {
+        dating = await dateApiPages(
+          built.fingerprints(),
+          source.apiDocumentHistory,
+          pool.fingerprints,
+          options.maxRevisions === undefined ? {} : { maxRevisions: options.maxRevisions },
+        );
+      } finally {
+        await pool.close();
+      }
+      for (const [file, date] of dating.dates) {
+        if (file !== landingFile) next.set(file, date);
+        else {
+          const landingDate = newer(own.get(landingFile), date);
+          if (landingDate !== undefined) next.set(file, landingDate);
+        }
+      }
+      if (dating.error) warnings.push(`page dates: ${dating.error}`);
+    }
+    lastModified = next;
+  }
+
+  return {
+    source: {
+      ...built.source,
+      ...(lastModified === undefined ? {} : { lastModified }),
+    },
+    reference: { ...built.reference, document, warnings, ...(dating ? { dating } : {}) },
+  };
+}
+
+/** What fingerprinting reads from a source: every file's path, the landing page's text, and the manifest. */
+function fingerprintSource(source: DocSource, landingFile: string): DocSource {
+  return {
+    files: source.files.map((file) => ({
+      path: file.path,
+      content: file.path === landingFile ? file.content : "",
+    })),
+    manifest: source.manifest,
+    images: [],
+  };
+}
+
+function pick<T extends object, K extends keyof T>(value: T, key: K): Partial<Pick<T, K>> {
+  return value[key] === undefined ? {} : ({ [key]: value[key] } as Pick<T, K>);
+}
+
+/** Each generated page's fingerprint at one revision of the Swagger document, for `only`'s pages when given. */
+export async function revisionFingerprints(
+  input: FingerprintInput,
+  text: string,
+  only?: ReadonlySet<string>,
+): Promise<Map<string, string>> {
+  const { document } = await convertAndRepair(JSON.parse(text));
+  withServer(document, input);
+  return buildReference(input.source, document, input.dir, [], true).fingerprints(only);
+}
+
+/** The later of two dates, or undefined when either is unknown. */
+function newer(a: string | undefined, b: string | undefined): string | undefined {
+  if (a === undefined || b === undefined) return undefined;
+  return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
+function withServer(
+  document: JsonObject,
+  options: Pick<ApplyOpenApiReferenceOptions, "server">,
+): void {
   document.servers = [
     options.server ?? {
       url: "{deployment}",
@@ -205,7 +317,26 @@ export async function applyOpenApiReference(
       },
     },
   ];
+}
 
+interface BuiltReference {
+  source: DocSource;
+  reference: Omit<OpenApiReference, "document" | "warnings" | "dating">;
+  /** Every file the reference writes, the landing page included. */
+  generated: ReadonlySet<string>;
+  landingFile: string;
+  /** A hash of what each generated page renders from the API document, by file; only `only`'s when given. */
+  fingerprints: (only?: ReadonlySet<string>) => Map<string, string>;
+}
+
+/** The generated pages and their data, from a converted document. */
+function buildReference(
+  source: DocSource,
+  document: JsonObject,
+  dir: string,
+  warnings: string[],
+  fingerprintsOnly = false,
+): BuiltReference {
   const paths = isObject(document.paths) ? document.paths : {};
   const components = isObject(document.components) ? document.components : {};
   const schemas = isObject(components.schemas) ? components.schemas : {};
@@ -225,6 +356,15 @@ export async function applyOpenApiReference(
     file: string;
     depths: Map<string, number>;
   }
+  const schemaRefs = new Map<string, Set<string>>();
+  const refsOf = (name: string): Set<string> => {
+    let refs = schemaRefs.get(name);
+    if (!refs) {
+      schemaRefs.set(name, (refs = new Set()));
+      collectRefs(schemas[name], refs);
+    }
+    return refs;
+  };
   const byTag = new Map<string, { slugger: GithubSlugger; ops: Op[] }>();
   for (const [route, item] of Object.entries(paths)) {
     if (!isObject(item)) continue;
@@ -253,7 +393,7 @@ export async function applyOpenApiReference(
         description: typeof operation.description === "string" ? operation.description : undefined,
         deprecated: operation.deprecated === true,
         file: `${dir}/${tagSlug(tag)}/${slug}.md`,
-        depths: schemaDepths([operation, item.parameters], schemas),
+        depths: schemaDepths([operation, item.parameters], refsOf),
       });
     }
   }
@@ -295,16 +435,16 @@ export async function applyOpenApiReference(
   const schemaSlugger = new GithubSlugger();
   const schemaAnchors: Record<string, string> = {};
   const schemaList: { name: string; op?: Op }[] = [];
-  for (const name of Object.keys(schemas)) {
-    let best: Op | undefined;
-    let bestDepth = Number.POSITIVE_INFINITY;
-    for (const op of allOps) {
-      const depth = op.depths.get(name);
-      if (depth !== undefined && depth < bestDepth) {
-        best = op;
-        bestDepth = depth;
-      }
+  // The shallowest use of each schema, the first such operation on a tie.
+  const shallowest = new Map<string, { op: Op; depth: number }>();
+  for (const op of allOps) {
+    for (const [name, depth] of op.depths) {
+      const known = shallowest.get(name);
+      if (!known || depth < known.depth) shallowest.set(name, { op, depth });
     }
+  }
+  for (const name of Object.keys(schemas)) {
+    const best = shallowest.get(name)?.op;
     const anchor = schemaSlugger.slug(name);
     schemaList.push(best ? { name, op: best } : { name });
     if (best) {
@@ -325,7 +465,7 @@ export async function applyOpenApiReference(
   const landingFile = `${dir}/index.md`;
   const landingSource = source.files.find((file) => file.path === landingFile);
   if (!landingSource) throw new Error(`the source has no ${landingFile}`);
-  const landing = withSetupSection(landingSource.content);
+  const landing = withSetupSection(landingSource);
   put(landingFile, landing.content);
 
   const files: DocFile[] = [
@@ -359,9 +499,15 @@ export async function applyOpenApiReference(
 
   const mdPaths = files.map((file) => file.path).filter((path) => path.endsWith(".md"));
   const dirRoutes = buildDirRoutes(mdPaths);
-  const routeOf = (file: string) => mapMdPath(file, dirRoutes).route;
+  const routeCache = new Map<string, string>();
+  const routeOf = (file: string) => {
+    let route = routeCache.get(file);
+    if (route === undefined) routeCache.set(file, (route = mapMdPath(file, dirRoutes).route));
+    return route;
+  };
   const fileByRoute = new Map<string, string>();
-  for (const path of mdPaths) {
+  // Only the build that writes the pages checks for route collisions.
+  for (const path of fingerprintsOnly ? [] : mdPaths) {
     const route = routeOf(path);
     const other = fileByRoute.get(route);
     if (other !== undefined && (generated.has(path) || generated.has(other))) {
@@ -409,22 +555,138 @@ export async function applyOpenApiReference(
     });
   }
 
+  const schemasData = {
+    route: routeOf(schemasFile),
+    rows: schemaList.map(({ name, op }) =>
+      op ? { name, operation: { title: op.summary, route: routeOf(op.file) } } : { name },
+    ),
+  };
+  const landingData = { route: routeOf(landingFile), setupId: landing.setupId, sections };
+
+  const fingerprints = (only?: ReadonlySet<string>) => {
+    const wanted = (file: string) => !only || only.has(file);
+    const out = new Map<string, string>();
+    const hashes = componentHashes(document);
+    for (const op of allOps) {
+      if (wanted(op.file)) {
+        out.set(op.file, operationFingerprint(document, op, generated.get(op.file), hashes));
+      }
+    }
+    for (const tag of byTag.keys()) {
+      const route = routeOf(tagFile(tag));
+      if (!wanted(tagFile(tag))) continue;
+      out.set(
+        tagFile(tag),
+        fingerprint({
+          page: generated.get(tagFile(tag)),
+          section: sections.find((section) => section.route === route),
+          anchors: anchors[route],
+        }),
+      );
+    }
+    if (wanted(schemasFile)) {
+      out.set(
+        schemasFile,
+        fingerprint({
+          page: generated.get(schemasFile),
+          schemas: schemasData,
+          anchors: anchors[schemasData.route],
+        }),
+      );
+    }
+    // The landing page's own text is dated from its file; this covers its cards.
+    if (wanted(landingFile)) out.set(landingFile, fingerprint(landingData));
+    return out;
+  };
+
   return {
     source: { ...source, files, manifest: { ...source.manifest, routes } },
-    reference: {
-      document,
-      operations,
-      anchors,
-      landing: { route: routeOf(landingFile), setupId: landing.setupId, sections },
-      schemas: {
-        route: routeOf(schemasFile),
-        rows: schemaList.map(({ name, op }) =>
-          op ? { name, operation: { title: op.summary, route: routeOf(op.file) } } : { name },
-        ),
-      },
-      warnings,
-    },
+    reference: { operations, anchors, landing: landingData, schemas: schemasData },
+    generated: new Set(generated.keys()),
+    landingFile,
+    fingerprints,
   };
+}
+
+const COMPONENTS_REF = "#/components/";
+
+const unescapePointer = (segment: string): string =>
+  segment.replace(/~1/g, "/").replace(/~0/g, "~");
+
+/** Each component's hash and the references it holds, computed once per document on first use. */
+function componentHashes(
+  document: JsonObject,
+): (ref: string) => { hash: string; refs: Set<string> } | undefined {
+  const components = isObject(document.components) ? document.components : {};
+  const memo = new Map<string, { hash: string; refs: Set<string> } | undefined>();
+  return (ref) => {
+    if (memo.has(ref)) return memo.get(ref);
+    let entry: { hash: string; refs: Set<string> } | undefined;
+    if (ref.startsWith(COMPONENTS_REF)) {
+      const [kind = "", name = ""] = ref
+        .slice(COMPONENTS_REF.length)
+        .split("/")
+        .map(unescapePointer);
+      const group = components[kind];
+      const value = isObject(group) && Object.hasOwn(group, name) ? group[name] : undefined;
+      if (value !== undefined) {
+        const refs = new Set<string>();
+        collectRefs(value, refs);
+        entry = { hash: fingerprint(value), refs };
+      }
+    }
+    memo.set(ref, entry);
+    return entry;
+  };
+}
+
+/**
+ * A hash of what an operation page renders: its Markdown, the operation, its
+ * path's shared parameters, every component they reach (by hash), the
+ * security schemes it names, and the document-wide fields the page reads.
+ */
+function operationFingerprint(
+  document: JsonObject,
+  op: { path: string; method: HttpMethod },
+  page: string | undefined,
+  components: ReturnType<typeof componentHashes>,
+): string {
+  const item = (document.paths as Record<string, JsonObject>)[op.path] ?? {};
+  const operation = item[op.method] as JsonObject;
+  const reached = new Map<string, string>();
+  let frontier = new Set<string>();
+  collectRefs([operation, item.parameters], frontier);
+  while (frontier.size > 0) {
+    const next = new Set<string>();
+    for (const ref of frontier) {
+      if (reached.has(ref)) continue;
+      const entry = components(ref);
+      reached.set(ref, entry?.hash ?? "");
+      for (const child of entry?.refs ?? []) next.add(child);
+    }
+    frontier = next;
+  }
+  const security = Array.isArray(operation.security) ? operation.security : document.security;
+  const schemeNames = new Set(
+    (Array.isArray(security) ? security : []).flatMap((requirement) =>
+      isObject(requirement) ? Object.keys(requirement) : [],
+    ),
+  );
+  const info = isObject(document.info) ? document.info : {};
+  const shared = isObject(document.components) ? document.components : {};
+  const schemes = isObject(shared.securitySchemes) ? shared.securitySchemes : {};
+  return fingerprint({
+    page,
+    method: op.method,
+    path: op.path,
+    operation,
+    parameters: item.parameters,
+    reached: [...reached].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    schemes: [...schemeNames].sort().map((name) => [name, schemes[name]]),
+    security: document.security,
+    info: { title: info.title, version: info.version },
+    servers: document.servers,
+  });
 }
 
 const SETUP_HEADING = "Set up your environment";
@@ -475,11 +737,22 @@ function landingHeadingIds(content: string): Map<number, { depth: number; id: st
  * section, and a slugger that has seen every id the rendered page will have,
  * so the setup and card section ids match the page's own.
  */
-function withSetupSection(content: string): {
+function withSetupSection(file: DocFile): {
   content: string;
   setupId: string;
   slugger: GithubSlugger;
 } {
+  let landing = landings.get(file);
+  if (!landing) landings.set(file, (landing = setupSection(file.content)));
+  const slugger = new GithubSlugger();
+  for (const id of landing.ids) slugger.slug(id);
+  return { content: landing.content, setupId: landing.setupId, slugger };
+}
+
+// Each history revision rebuilds the reference over the same landing file.
+const landings = new WeakMap<DocFile, { content: string; setupId: string; ids: string[] }>();
+
+function setupSection(content: string): { content: string; setupId: string; ids: string[] } {
   const at = [...landingHeadingIds(content)].find(([, heading]) => heading.depth === 2)?.[0];
   const lines = content.split("\n");
   const next =
@@ -489,9 +762,7 @@ function withSetupSection(content: string): {
   const ids = landingHeadingIds(next);
   const setupId = ids.get(at ?? `${content.trimEnd()}\n`.split("\n").length)?.id;
   if (setupId === undefined) throw new Error("the landing page's setup heading has no id");
-  const slugger = new GithubSlugger();
-  for (const { id } of ids.values()) slugger.slug(id);
-  return { content: next, setupId, slugger };
+  return { content: next, setupId, ids: [...ids.values()].map(({ id }) => id) };
 }
 
 /** Inline Markdown as plain text: links and images by their text, without code or emphasis markers. */

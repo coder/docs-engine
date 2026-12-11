@@ -6,7 +6,8 @@ import {
 } from "@coder/docs-config";
 import path from "node:path";
 import { readApiDocument } from "./api-document.js";
-import { type ReadDocTreeOptions, readDocTree } from "./read-tree.js";
+import { readGitFileHistory } from "./last-modified.js";
+import { DEFAULT_MAX_FILE_BYTES, type ReadDocTreeOptions, readDocTree } from "./read-tree.js";
 
 export interface LocalTreeProviderOptions extends Omit<ReadDocTreeOptions, "manifestMode"> {
   /** Absolute path to the version's docs root (the folder holding `manifest.json`). */
@@ -39,12 +40,13 @@ export function createLocalTreeProvider(options: LocalTreeProviderOptions): Vers
       });
       if (apiDocumentPath === undefined) return source;
       const checkout = path.dirname(path.resolve(docsRoot));
-      const apiDocument = await readApiDocument(
-        checkout,
-        apiDocumentPath,
-        readOptions.maxFileBytes,
-      );
-      return apiDocument === undefined ? source : { ...source, apiDocument };
+      const maxBytes = readOptions.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+      const apiDocument = await readApiDocument(checkout, apiDocumentPath, maxBytes);
+      if (apiDocument === undefined) return source;
+      const apiDocumentHistory = readOptions.lastModified
+        ? await readGitFileHistory(checkout, apiDocumentPath, { maxBytes })
+        : undefined;
+      return { ...source, apiDocument, ...(apiDocumentHistory ? { apiDocumentHistory } : {}) };
     },
   };
 }

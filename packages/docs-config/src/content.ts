@@ -127,4 +127,32 @@ export interface DocSource {
    * for one or the version has none.
    */
   apiDocument?: unknown;
+  /**
+   * The commits that changed the API document on the checked-out line, for
+   * dating the pages generated from it. Absent when the provider was not asked
+   * for dates or has no history.
+   */
+  apiDocumentHistory?: ApiDocumentHistory;
+}
+
+/** One commit that changed the API document. */
+export interface ApiDocumentRevision {
+  commit: string;
+  /** The committer date, as an ISO 8601 date with offset. */
+  date: string;
+  /** The document's blob after the commit, or `undefined` when the commit deleted it. */
+  blob?: string;
+}
+
+/** The API document's history on one line, first parent only, newest commit first. */
+export interface ApiDocumentHistory {
+  revisions: ApiDocumentRevision[];
+  /**
+   * Whether the oldest revision's parent is known to have no document (it
+   * added the file). False when the list stops at a shallow boundary, whose
+   * parent is unknown.
+   */
+  complete: boolean;
+  /** Each blob's text, in order; fetches the missing ones from the remote in one batch. */
+  read(blobs: readonly string[]): Promise<string[]>;
 }
