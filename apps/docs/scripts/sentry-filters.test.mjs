@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { sentryEventFilters } from "../lib/sentry-filters.ts";
+import { isInjectedFetchWrapperFailure, sentryEventFilters } from "../lib/sentry-filters.ts";
 
 // Node resolves the SDK's CommonJS server build, which shares the browser's event filter.
 const { eventFiltersIntegration } = createRequire(import.meta.url)("@sentry/nextjs");
@@ -181,4 +181,77 @@ test("keeps errors thrown by this build's code", () => {
 test("drops errors whose top frame is outside this build's chunks", () => {
   const frames = [{ filename: "https://js.zi-scripts.com/zi-tag.js", in_app: false }];
   assert.equal(kept(exception("TypeError", "Something else", frames)), false);
+});
+
+// DOCS-ENGINE-1D: the LinkedIn Insight Tag's request failing through Similarweb's fetch wrapper,
+// under our chunk's fetch instrumentation (the top frame).
+const insightFrame = { filename: "app:///li.lms-analytics/insight.min.js", in_app: true };
+const frameAntFrames = [
+  { filename: "app:///frame_ant/frame_ant.js", function: "window.fetch", in_app: true },
+  { filename: "app:///frame_ant/frame_ant.js", function: "o", in_app: true },
+];
+const instrumentationFrame = {
+  filename: "app:///_next/static/chunks/38wkh8vpmxjrh.js",
+  function: "Object.apply",
+  in_app: true,
+};
+
+function unhandledFetch(value, frames, pageUrl = "https://coder.com/docs/install") {
+  const event = exception("TypeError", value, frames);
+  event.exception.values[0].mechanism = {
+    type: "auto.browser.global_handlers.onunhandledrejection",
+    handled: false,
+  };
+  if (pageUrl) event.request = { url: pageUrl };
+  return event;
+}
+
+function sent(event) {
+  return kept(event) && !isInjectedFetchWrapperFailure(event);
+}
+
+test("drops another host's failed request through Similarweb's fetch wrapper", () => {
+  const frames = [insightFrame, ...frameAntFrames, instrumentationFrame];
+  for (const value of [
+    "Failed to fetch (px.ads.linkedin.com)",
+    "Failed to fetch (analytics.google.com)",
+    "Load failed (px.ads.linkedin.com)",
+    "NetworkError when attempting to fetch resource. (px.ads.linkedin.com)",
+  ]) {
+    const event = unhandledFetch(value, frames);
+    // allowUrls and ignoreErrors pass it: the top frame is ours and the host isn't blocked.
+    assert.equal(kept(event), true, value);
+    assert.equal(sent(event), false, value);
+  }
+});
+
+test("matches the wrapper by its frames' abs_path too", () => {
+  const frames = [
+    insightFrame,
+    { filename: "<anonymous>", abs_path: "chrome-extension://abc/frame_ant/frame_ant.js" },
+    instrumentationFrame,
+  ];
+  assert.equal(sent(unhandledFetch("Failed to fetch (px.ads.linkedin.com)", frames)), false);
+});
+
+test("keeps the page's own host's failed request through the wrapper, which can be ours", () => {
+  const frames = [ourFrame, ...frameAntFrames, instrumentationFrame];
+  assert.equal(sent(unhandledFetch("Failed to fetch (coder.com)", frames)), true);
+});
+
+test("keeps failed requests that the wrapper didn't touch", () => {
+  const frames = [insightFrame, instrumentationFrame];
+  assert.equal(sent(unhandledFetch("Failed to fetch (px.ads.linkedin.com)", frames)), true);
+});
+
+test("keeps other errors and handled captures that pass through the wrapper", () => {
+  const frames = [insightFrame, ...frameAntFrames, instrumentationFrame];
+  const other = unhandledFetch("Cannot read properties of undefined (reading 'x')", frames);
+  assert.equal(sent(other), true);
+  const handled = unhandledFetch("Failed to fetch (px.ads.linkedin.com)", frames);
+  handled.exception.values[0].mechanism.handled = true;
+  assert.equal(sent(handled), true);
+  assert.equal(sent(unhandledFetch("Failed to fetch", frames)), true);
+  const noPage = unhandledFetch("Failed to fetch (px.ads.linkedin.com)", frames, null);
+  assert.equal(sent(noPage), true);
 });

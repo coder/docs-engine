@@ -1,3 +1,5 @@
+import type { ErrorEvent } from "@sentry/nextjs";
+
 // Third-party tags on coder.com/docs throw errors of their own; keep only this build's chunks.
 const allowUrls: RegExp[] = [/\/_next\/static\//];
 
@@ -41,3 +43,48 @@ const ignoreErrors: RegExp[] = [
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };
+
+// The Similarweb extension injects frame_ant/frame_ant.js, which wraps window.fetch and leaks the
+// rejection of every request made through it, so Sentry reports a request that failed (often a
+// tracker that an ad blocker refused) as unhandled. Its frames sit between the caller and our
+// chunk's fetch instrumentation, the top frame, so allowUrls passes the event and denyUrls, which
+// only checks the top frame, can't drop it (DOCS-ENGINE-1D). The SDK rewrites the extension's
+// origin to app:///, so match the path.
+const injectedFetchWrapperFrame = /\/frame_ant\//;
+
+// A request with no response; the SDK appends the requested host.
+const failedFetch =
+  /^(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.) \(([^()\s]+)\)$/;
+
+function hostOf(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether the event is a request to another host that failed through the injected fetch wrapper.
+ * The wrapper sits on the stack of every fetch, so requests to the page's own host are still
+ * reported: those can be ours, uncaught.
+ */
+export function isInjectedFetchWrapperFailure(event: ErrorEvent): boolean {
+  const pageHost = hostOf(event.request?.url);
+  if (!pageHost) return false;
+  return (
+    event.exception?.values?.some((exception) => {
+      if (exception.type !== "TypeError" || exception.mechanism?.handled !== false) return false;
+      const requestedHost = failedFetch.exec(exception.value ?? "")?.[1];
+      if (!requestedHost || requestedHost === pageHost) return false;
+      return (
+        exception.stacktrace?.frames?.some(
+          (frame) =>
+            injectedFetchWrapperFrame.test(frame.filename ?? "") ||
+            injectedFetchWrapperFrame.test(frame.abs_path ?? ""),
+        ) ?? false
+      );
+    }) ?? false
+  );
+}
