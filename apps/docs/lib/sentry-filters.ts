@@ -4,7 +4,7 @@ import type { ErrorEvent } from "@sentry/nextjs";
 const allowUrls: RegExp[] = [/\/_next\/static\//];
 
 // Kept in sync with coder/coder.com's src/utils/sentryNoiseFilters.ts. px.ads.linkedin.com stays
-// reported until Marketing confirms they don't need it.
+// reported: Marketing uses the LinkedIn Insight Tag as a conversion tracker on every page.
 const blockedTrackerHosts: RegExp[] = [
   /js\.zi-scripts\.com/,
   /ad\.doubleclick\.net/,
@@ -52,6 +52,9 @@ export const sentryEventFilters = { allowUrls, ignoreErrors };
 // origin to app:///, so match the path.
 const injectedFetchWrapperFrame = /\/frame_ant\//;
 
+// Hosts whose failed requests stay reported even through the wrapper (see blockedTrackerHosts).
+const alwaysReportedHosts = new Set(["px.ads.linkedin.com"]);
+
 // A request with no response; the SDK appends the requested host.
 const failedFetch =
   /^(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.) \(([^()\s]+)\)$/;
@@ -68,7 +71,7 @@ function hostOf(url: string | undefined): string | undefined {
 /**
  * Whether the event is a request to another host that failed through the injected fetch wrapper.
  * The wrapper sits on the stack of every fetch, so requests to the page's own host are still
- * reported: those can be ours, uncaught.
+ * reported: those can be ours, uncaught. So are requests to alwaysReportedHosts.
  */
 export function isInjectedFetchWrapperFailure(event: ErrorEvent): boolean {
   const pageHost = hostOf(event.request?.url);
@@ -77,7 +80,9 @@ export function isInjectedFetchWrapperFailure(event: ErrorEvent): boolean {
     event.exception?.values?.some((exception) => {
       if (exception.type !== "TypeError" || exception.mechanism?.handled !== false) return false;
       const requestedHost = failedFetch.exec(exception.value ?? "")?.[1];
-      if (!requestedHost || requestedHost === pageHost) return false;
+      if (!requestedHost || requestedHost === pageHost || alwaysReportedHosts.has(requestedHost)) {
+        return false;
+      }
       return (
         exception.stacktrace?.frames?.some(
           (frame) =>

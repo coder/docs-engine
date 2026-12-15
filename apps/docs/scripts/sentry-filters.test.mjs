@@ -213,10 +213,9 @@ function sent(event) {
 test("drops another host's failed request through Similarweb's fetch wrapper", () => {
   const frames = [insightFrame, ...frameAntFrames, instrumentationFrame];
   for (const value of [
-    "Failed to fetch (px.ads.linkedin.com)",
     "Failed to fetch (analytics.google.com)",
-    "Load failed (px.ads.linkedin.com)",
-    "NetworkError when attempting to fetch resource. (px.ads.linkedin.com)",
+    "Load failed (analytics.google.com)",
+    "NetworkError when attempting to fetch resource. (analytics.google.com)",
   ]) {
     const event = unhandledFetch(value, frames);
     // allowUrls and ignoreErrors pass it: the top frame is ours and the host isn't blocked.
@@ -231,7 +230,18 @@ test("matches the wrapper by its frames' abs_path too", () => {
     { filename: "<anonymous>", abs_path: "chrome-extension://abc/frame_ant/frame_ant.js" },
     instrumentationFrame,
   ];
-  assert.equal(sent(unhandledFetch("Failed to fetch (px.ads.linkedin.com)", frames)), false);
+  assert.equal(sent(unhandledFetch("Failed to fetch (analytics.google.com)", frames)), false);
+});
+
+test("keeps the LinkedIn Insight Tag's failed request through the wrapper (DOCS-ENGINE-1D)", () => {
+  const frames = [insightFrame, ...frameAntFrames, instrumentationFrame];
+  for (const value of [
+    "Failed to fetch (px.ads.linkedin.com)",
+    "Load failed (px.ads.linkedin.com)",
+    "NetworkError when attempting to fetch resource. (px.ads.linkedin.com)",
+  ]) {
+    assert.equal(sent(unhandledFetch(value, frames)), true, value);
+  }
 });
 
 test("keeps the page's own host's failed request through the wrapper, which can be ours", () => {
