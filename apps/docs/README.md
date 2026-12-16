@@ -414,12 +414,6 @@ The error names the rule; the fix is a commit to `docs/redirects.json` on that b
 The normalized `_redirects.json` must be at most 1 MiB (`MAX_VERSION_REDIRECTS_BYTES`), which the router will not read past; `sync-docs.mjs` and `archive-layout.mjs` check its serialized size, and the upload checks the file again and fails the publish before anything is put.
 The router applies the rules on a miss inside that version (`apps/router/README.md`, "Redirects"); the check that a destination exists belongs to `coder/coder`'s CI and to the router's probe, not to the publisher.
 
-### REST API endpoint routes
-
-`coder/coder`'s redirect check (`scripts/docsredirectscheck`) also covers the REST API endpoint pages, whose routes come from `coderd/apidoc/swagger.json` rather than `docs/manifest.json`.
-It derives those routes itself, so `make lint` can run it offline, and a CI job there compares its list with this engine's at the commit `docs/.engine-ref` pins.
-`node scripts/api-routes.mjs <swagger.json>` prints the engine's list from `apiReferenceRoutes` in `@coder/docs-build`: one line per operation page, in document order, with the route, a tab, then the method and path.
-A change to how `applyOpenApiReference` names a page needs the same change in that check, or its parity job fails once the pin moves.
 A change to only `docs/redirects.json` changes the docs tree, so coder/coder's trigger republishes the version on that push, and the daily reconciler would see it as behind if that push were missed.
 
 `DOCS_UPLOAD_REUSE` is also opt-in.
@@ -442,6 +436,14 @@ Two settings must instead be **repository**-level, never environment-scoped, bec
   PR previews on the `coder-docs` project set it in `apps/docs/vercel.json` instead.
 
 The repository variables `DOCS_SITE_URL` and `DOCS_BASE_PATH` are read only by the weekly production header check in `security.yml`, and name the site coder.com serves to readers.
+
+### REST API endpoint routes
+
+`coder/coder`'s redirect check (`scripts/docsredirectscheck`) also covers the REST API endpoint pages, whose routes come from `coderd/apidoc/swagger.json` rather than `docs/manifest.json`.
+It derives those routes itself, so `make lint` can run it offline, and a CI job there compares its list with this engine's at the commit `docs/.engine-ref` pins.
+`node scripts/api-routes.mjs <swagger.json>` prints the engine's list from `apiReferenceRoutes` in `@coder/docs-build`: one line per operation page, in document order, with the route, a tab, then the method and path.
+It imports the package's built `dist/`, so build it first with `pnpm turbo run build --filter=@coder/docs-build...`, as the coder/coder job does.
+A change to how `applyOpenApiReference` names a page needs the same change in that check, or its parity job fails once the pin moves.
 
 ### First publish
 

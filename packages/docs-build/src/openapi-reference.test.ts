@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import type { DocSource } from "@coder/docs-config";
+import { type DocSource, HTTP_METHODS } from "@coder/docs-config";
 import { createProcessor } from "@mdx-js/mdx";
 import {
   apiReferenceRoutes,
@@ -552,6 +552,19 @@ test("apiReferenceRoutes lists the operation pages applyOpenApiReference generat
     reference.operations,
   );
   assert.equal(routes.length, Object.keys(reference.operations).length);
+  const paths: Record<
+    string,
+    Partial<Record<string, { "x-apidocgen"?: { skip?: boolean } }>>
+  > = fixture.paths;
+  const documentOrder = Object.entries(paths).flatMap(([path, item]) =>
+    HTTP_METHODS.filter((method) => item[method] && item[method]["x-apidocgen"]?.skip !== true).map(
+      (method) => `${method} ${path}`,
+    ),
+  );
+  assert.deepEqual(
+    routes.map(({ method, path }) => `${method} ${path}`),
+    documentOrder,
+  );
 });
 
 test("apiReferenceRoutes numbers repeated summaries in document order and collapses separator runs", async () => {
