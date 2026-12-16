@@ -179,6 +179,93 @@ export async function assertConvertedDocument(spec: JsonObject): Promise<void> {
   if (!result.valid) throw new Error("the converted OpenAPI document is not valid");
 }
 
+interface OperationPage {
+  tag: string;
+  method: HttpMethod;
+  path: string;
+  summary: string;
+  /** The page's Markdown file, below the reference directory. */
+  file: string;
+  operation: JsonObject;
+  item: JsonObject;
+}
+
+/** One page per documented operation, in document order, named by its tag and summary. */
+function operationPages(document: JsonObject, dir: string): OperationPage[] {
+  const paths = isObject(document.paths) ? document.paths : {};
+  const sluggers = new Map<string, GithubSlugger>();
+  const pages: OperationPage[] = [];
+  for (const [route, item] of Object.entries(paths)) {
+    if (!isObject(item)) continue;
+    for (const method of HTTP_METHODS) {
+      const operation = item[method];
+      if (!isObject(operation)) continue;
+      const apidocgen = operation["x-apidocgen"];
+      if (isObject(apidocgen) && apidocgen.skip === true) continue;
+      const tag =
+        Array.isArray(operation.tags) && typeof operation.tags[0] === "string"
+          ? operation.tags[0]
+          : "General";
+      if (!tagSlug(tag)) throw new Error(`tag ${JSON.stringify(tag)} ${UNNAMEABLE}`);
+      let slugger = sluggers.get(tag);
+      if (!slugger) sluggers.set(tag, (slugger = new GithubSlugger()));
+      const summary =
+        typeof operation.summary === "string"
+          ? operation.summary
+          : `${method.toUpperCase()} ${route}`;
+      const slug = slugger.slug(summary);
+      if (!slug) throw new Error(`summary ${JSON.stringify(summary)} ${UNNAMEABLE}`);
+      pages.push({
+        tag,
+        method,
+        path: route,
+        summary,
+        file: `${dir}/${tagSlug(tag)}/${slug}.md`,
+        operation,
+        item,
+      });
+    }
+  }
+  return pages;
+}
+
+/** An operation page's route and the operation it documents. */
+export interface ApiReferenceRoute {
+  route: string;
+  method: HttpMethod;
+  path: string;
+}
+
+/**
+ * The route of every operation page `applyOpenApiReference` generates from a
+ * Swagger document, in document order. Checkers outside the engine compare
+ * their own derivation against this one.
+ */
+export async function apiReferenceRoutes(
+  swagger: unknown,
+  options: Pick<ApplyOpenApiReferenceOptions, "dir"> = {},
+): Promise<ApiReferenceRoute[]> {
+  const dir = options.dir ?? API_REFERENCE_DIR;
+  const { document } = await convertSwagger(swagger);
+  const pages = operationPages(document, dir);
+  const generated = [
+    `${dir}/index.md`,
+    `${dir}/schemas.md`,
+    ...[...new Set(pages.map((page) => page.tag))].map((tag) => `${dir}/${tagSlug(tag)}.md`),
+  ];
+  const dirRoutes = buildDirRoutes([...generated, ...pages.map((page) => page.file)]);
+  const fileByRoute = new Map<string, string>();
+  const claim = (file: string) => {
+    const { route } = mapMdPath(file, dirRoutes);
+    const other = fileByRoute.get(route);
+    if (other !== undefined) throw new Error(`${file} and ${other} share the route ${route}`);
+    fileByRoute.set(route, file);
+    return route;
+  };
+  for (const file of generated) claim(file);
+  return pages.map(({ file, method, path }) => ({ route: claim(file), method, path }));
+}
+
 /**
  * Replaces the generated single-page-per-tag API reference in a version's
  * `DocSource` with one page per operation, grouped by tag, rendered from the
@@ -206,7 +293,6 @@ export async function applyOpenApiReference(
     },
   ];
 
-  const paths = isObject(document.paths) ? document.paths : {};
   const components = isObject(document.components) ? document.components : {};
   const schemas = isObject(components.schemas) ? components.schemas : {};
   const tagInfo = new Map<string, string | undefined>();
@@ -225,37 +311,20 @@ export async function applyOpenApiReference(
     file: string;
     depths: Map<string, number>;
   }
-  const byTag = new Map<string, { slugger: GithubSlugger; ops: Op[] }>();
-  for (const [route, item] of Object.entries(paths)) {
-    if (!isObject(item)) continue;
-    for (const method of HTTP_METHODS) {
-      const operation = item[method];
-      if (!isObject(operation)) continue;
-      const apidocgen = operation["x-apidocgen"];
-      if (isObject(apidocgen) && apidocgen.skip === true) continue;
-      const tag =
-        Array.isArray(operation.tags) && typeof operation.tags[0] === "string"
-          ? operation.tags[0]
-          : "General";
-      if (!tagSlug(tag)) throw new Error(`tag ${JSON.stringify(tag)} ${UNNAMEABLE}`);
-      let group = byTag.get(tag);
-      if (!group) byTag.set(tag, (group = { slugger: new GithubSlugger(), ops: [] }));
-      const summary =
-        typeof operation.summary === "string"
-          ? operation.summary
-          : `${method.toUpperCase()} ${route}`;
-      const slug = group.slugger.slug(summary);
-      if (!slug) throw new Error(`summary ${JSON.stringify(summary)} ${UNNAMEABLE}`);
-      group.ops.push({
-        method,
-        path: route,
-        summary,
-        description: typeof operation.description === "string" ? operation.description : undefined,
-        deprecated: operation.deprecated === true,
-        file: `${dir}/${tagSlug(tag)}/${slug}.md`,
-        depths: schemaDepths([operation, item.parameters], schemas),
-      });
-    }
+  const byTag = new Map<string, { ops: Op[] }>();
+  for (const page of operationPages(document, dir)) {
+    const { operation } = page;
+    let group = byTag.get(page.tag);
+    if (!group) byTag.set(page.tag, (group = { ops: [] }));
+    group.ops.push({
+      method: page.method,
+      path: page.path,
+      summary: page.summary,
+      description: typeof operation.description === "string" ? operation.description : undefined,
+      deprecated: operation.deprecated === true,
+      file: page.file,
+      depths: schemaDepths([operation, page.item.parameters], schemas),
+    });
   }
 
   for (const group of byTag.values()) {
