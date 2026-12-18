@@ -41,3 +41,24 @@ const ignoreErrors: RegExp[] = [
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };
+
+// The browser's spans, which count against the Spans quota the whole org shares (5 million a month).
+
+// Segment files Next prefetches for each docs link in view (`__next._tree.txt`, `__next.$oc$slug.__PAGE__.txt`):
+// over half of every span the docs sent in December 2026.
+const nextPrefetch = /\/__next\.[^/]*\.txt$/;
+
+/** `shouldCreateSpanForRequest`: only this site's own requests, and of those not Next's prefetches. */
+export function tracesRequest(url: string, origin: string): boolean {
+  let request: URL;
+  try {
+    request = new URL(url, origin);
+  } catch {
+    return false;
+  }
+  return request.origin === origin && !nextPrefetch.test(request.pathname);
+}
+
+// No spans for resource timings, nor for HEAD requests (`HEAD https://coder.com/docs/`), a quarter of the docs' spans
+// in December 2026 and none of them a page or a fetch a reader waits on.
+export const ignoreSpans = [{ op: /^resource\./ }, { op: "http.client", name: /^HEAD / }];
