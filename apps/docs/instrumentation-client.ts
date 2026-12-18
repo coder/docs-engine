@@ -1,5 +1,5 @@
 import { browserTracingIntegration, captureRouterTransitionStart, init } from "@sentry/nextjs";
-import { sentryEventFilters } from "@/lib/sentry-filters";
+import { ignoreSpans, sentryEventFilters, tracesRequest } from "@/lib/sentry-filters";
 
 // Static export: only the browser runs Sentry. The DSN is set only by the publish build.
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -14,19 +14,14 @@ if (dsn) {
     release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
     initialScope: { tags: { "docs.version": process.env.NEXT_PUBLIC_DOCS_VERSION_ID } },
     tracesSampleRate: 0.1,
-    // The span quota is shared across the org: skip tracker requests and resource timings.
+    // The span quota is shared across the org: skip tracker requests, Next prefetches, resource timings and HEAD
+    // requests (lib/sentry-filters.ts).
     integrations: [
       browserTracingIntegration({
-        shouldCreateSpanForRequest: (url) => {
-          try {
-            return new URL(url, window.location.origin).origin === window.location.origin;
-          } catch {
-            return false;
-          }
-        },
+        shouldCreateSpanForRequest: (url) => tracesRequest(url, window.location.origin),
       }),
     ],
-    ignoreSpans: [{ op: /^resource\./ }],
+    ignoreSpans,
     ...sentryEventFilters,
     beforeSend: (event) => (isAutomatedBrowser() ? null : event),
     dataCollection: {

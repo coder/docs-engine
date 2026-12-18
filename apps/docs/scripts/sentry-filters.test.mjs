@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { sentryEventFilters } from "../lib/sentry-filters.ts";
+import { ignoreSpans, sentryEventFilters, tracesRequest } from "../lib/sentry-filters.ts";
 
 // Node resolves the SDK's CommonJS server build, which shares the browser's event filter.
 const { eventFiltersIntegration } = createRequire(import.meta.url)("@sentry/nextjs");
@@ -181,4 +181,35 @@ test("keeps errors thrown by this build's code", () => {
 test("drops errors whose top frame is outside this build's chunks", () => {
   const frames = [{ filename: "https://js.zi-scripts.com/zi-tag.js", in_app: false }];
   assert.equal(kept(exception("TypeError", "Something else", frames)), false);
+});
+
+test("traces this site's own requests, but not Next's segment prefetches", () => {
+  const origin = "https://coder.com";
+  assert.equal(tracesRequest("https://coder.com/docs/versions.json", origin), true);
+  assert.equal(tracesRequest("/docs/admin/users", origin), true);
+  assert.equal(tracesRequest("https://js.zi-scripts.com/zi-tag.js", origin), false);
+  assert.equal(tracesRequest("http://[", origin), false);
+  for (const file of [
+    "__next._tree.txt",
+    "__next._index.txt",
+    "__next.$oc$slug.txt",
+    "__next.$oc$slug.__PAGE__.txt",
+  ]) {
+    assert.equal(tracesRequest(`https://coder.com/docs/${file}`, origin), false, file);
+    assert.equal(tracesRequest(`/docs/admin/${file}?x=1`, origin), false, file);
+  }
+});
+
+test("drops resource timings and HEAD requests, keeps other fetches", () => {
+  const { shouldIgnoreSpan } = createRequire(
+    createRequire(import.meta.url).resolve("@sentry/nextjs"),
+  )("@sentry/core");
+  const dropped = (description, op) => shouldIgnoreSpan({ description, op }, ignoreSpans);
+  assert.equal(dropped("https://coder.com/_next/static/chunks/a.js", "resource.script"), true);
+  // streamed spans are named with the host; transaction spans with the address
+  assert.equal(dropped("HEAD coder.com", "http.client"), true);
+  assert.equal(dropped("HEAD https://coder.com/docs/", "http.client"), true);
+  assert.equal(dropped("GET coder.com", "http.client"), false);
+  assert.equal(dropped("GET https://coder.com/docs/versions.json", "http.client"), false);
+  assert.equal(dropped("/docs/admin", "pageload"), false);
 });
