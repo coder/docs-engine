@@ -9,6 +9,8 @@
  */
 
 export type {
+  ApiDocumentHistory,
+  ApiDocumentRevision,
   DocFile,
   DocImage,
   DocSource,

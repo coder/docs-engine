@@ -13,6 +13,9 @@ The write-side counterpart is `@coder/docs-build`'s `syncDocSource`, which mater
   An untracked file has no entry, and neither does a file whose newest commit in a shallow clone is the shallow boundary, since git sees every file there as added.
   Outside a git work tree it returns `undefined`.
   Rename detection is off, so the walk reads commits and trees only and works in a blob-less clone without fetching anything.
+- `readGitFileHistory` lists the commits that changed one file on a line, newest first along first parents, with each one's blob, and stops at a shallow boundary.
+  Its `read` returns blobs' text, fetching any a blob-less clone lacks from the promisor remote in one request.
+  With `lastModified: true` and `apiDocument` set, both providers put the API document's history on `DocSource.apiDocumentHistory`; the git-refs provider reads it from the shared clone, which outlives the version's worktree.
 - Manifest validation lives in `@coder/docs-config` (`parseManifest`),
   next to the `Manifest` contract it enforces;
   this package re-exports it for backward compatibility and stays pure acquisition.

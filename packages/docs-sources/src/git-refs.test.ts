@@ -322,6 +322,38 @@ test("createGitRefsProvider reads the API document from each version's own commi
   assert.equal("apiDocument" in (await unasked.loadVersion(versions[1] as DocVersion)), false);
 });
 
+test("createGitRefsProvider reads the API document's history on each version's own line", async () => {
+  const later = "2030-01-01T00:00:00Z";
+  const swagger = path.join(repo, "coderd", "apidoc", "swagger.json");
+  await git(repo, ["checkout", "-q", "preview"]);
+  await mkdir(path.dirname(swagger), { recursive: true });
+  await writeFile(swagger, '{"v":1}');
+  await git(repo, ["add", "-A"]);
+  await git(repo, ["commit", "-q", "-m", "swagger"]);
+  await writeFile(swagger, '{"v":2}');
+  await execFileAsync("git", ["commit", "-q", "-am", "edit swagger"], {
+    cwd: repo,
+    env: { ...process.env, GIT_AUTHOR_DATE: later, GIT_COMMITTER_DATE: later },
+  });
+  await git(repo, ["checkout", "-q", "main"]);
+  const options = { repo, versions, cacheDir, apiDocument: "coderd/apidoc/swagger.json" };
+
+  const source = await createGitRefsProvider({ ...options, lastModified: true }).loadVersion(
+    versions[1] as DocVersion,
+  );
+  const history = source.apiDocumentHistory;
+  assert.equal(history?.revisions.length, 2);
+  assert.equal(history?.revisions[0]?.date, later);
+  assert.equal(history?.complete, true);
+  // The worktree is gone by now; the blobs are read from the shared clone.
+  assert.deepEqual(await history?.read(history.revisions.map(({ blob }) => blob ?? "")), [
+    '{"v":2}',
+    '{"v":1}',
+  ]);
+  const undated = await createGitRefsProvider(options).loadVersion(versions[1] as DocVersion);
+  assert.equal(undated.apiDocumentHistory, undefined);
+});
+
 test("createGitRefsProvider refuses a committed symlink as the API document", async () => {
   const secret = path.join(tmp, "secret.json");
   await writeFile(secret, '{"secret":"do-not-leak"}');
