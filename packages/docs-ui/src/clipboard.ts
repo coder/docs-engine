@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef, useState } from "react";
 
 // As long as fumadocs' useCopyButton shows its check.
