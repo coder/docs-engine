@@ -1,6 +1,6 @@
 import type { MdxComponentName } from "@coder/docs-config/client";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
-import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
+import { Pre } from "fumadocs-ui/components/codeblock";
 import { Card, Cards } from "fumadocs-ui/components/card";
 import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import defaultMdxComponents from "fumadocs-ui/mdx";
@@ -17,6 +17,7 @@ import type {
 } from "react";
 import { ExperimentalNote, PremiumCallout, PremiumNote } from "./annotations.js";
 import { Callout } from "./callout.js";
+import { CodeBlock } from "./code-block.js";
 import { Experimental, Premium, Var } from "./docs-context.js";
 import { ExternalLink } from "./external-link.js";
 import { Heading } from "./heading.js";
@@ -364,7 +365,7 @@ function createLocalTrack(assetBasePath: string) {
   };
 }
 
-// Fumadocs' `pre`, naming each block's unnamed scroll region; numbered per `getMDXComponents` call, one per page.
+// The code block `pre`, naming each block's unnamed scroll region; numbered per `getMDXComponents` call, one per page.
 function createCodeBlock() {
   let count = 0;
   return function CodeBlockPre({ children, ...props }: ComponentProps<typeof CodeBlock>) {
