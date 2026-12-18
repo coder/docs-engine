@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   BANNER_KEY,
   DEV_KEY,
+  FEEDBACK_KEY,
   MAINLINE_KEY,
   ManifestParseError,
   SUPPORT_KEY,
@@ -10,6 +11,7 @@ import {
   emptyManifest,
   lineKey,
   parseBannerItem,
+  parseFeedbackItem,
   parseManifestItems,
   tagItemSchema,
   tagKey,
@@ -201,6 +203,48 @@ test("parseBannerItem stays strict for producers", () => {
   assert.throws(() => parseBannerItem({ enabled: "false" }), ManifestParseError);
   assert.throws(
     () => parseBannerItem({ ...banner, legacyBase: " https://coder.com/docs" }),
+    ManifestParseError,
+  );
+});
+
+const feedback = { enabled: true, muted: ["/v2.36/admin/users/"], message: "Paused." };
+
+test("parseManifestItems reads the feedback item and leaves it undefined when absent", () => {
+  assert.equal(parseManifestItems({}).feedback, undefined);
+  assert.equal(emptyManifest().feedback, undefined);
+  assert.deepEqual(parseManifestItems({ [FEEDBACK_KEY]: feedback }).feedback, feedback);
+});
+
+test("a malformed feedback item is dropped, not thrown", () => {
+  assert.doesNotThrow(() => parseManifestItems({ [FEEDBACK_KEY]: { enabled: "yes" } }));
+  assert.equal(parseManifestItems({ [FEEDBACK_KEY]: { enabled: "yes" } }).feedback, undefined);
+  assert.equal(parseManifestItems({ [FEEDBACK_KEY]: "nope" }).feedback, undefined);
+  assert.equal(
+    parseManifestItems({ ...fixtureItems, [FEEDBACK_KEY]: { enabled: "yes" } }).mainline,
+    "2.37",
+  );
+});
+
+test("parseFeedbackItem is strict about muted paths and message length", () => {
+  assert.deepEqual(parseFeedbackItem(feedback), feedback);
+  assert.throws(() => parseFeedbackItem({ enabled: "yes" }), ManifestParseError);
+  for (const muted of [
+    "/v2.36/../x",
+    "//x",
+    "x",
+    "/a\\b",
+    "/a/%2e%2e/b",
+    "/a/./b",
+    `/${"x".repeat(512)}`,
+  ]) {
+    assert.throws(
+      () => parseFeedbackItem({ enabled: true, muted: [muted] }),
+      ManifestParseError,
+      muted,
+    );
+  }
+  assert.throws(
+    () => parseFeedbackItem({ enabled: true, muted: [], message: "x".repeat(201) }),
     ManifestParseError,
   );
 });

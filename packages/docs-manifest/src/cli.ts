@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 import { readFile as readFileFromDisk } from "node:fs/promises";
-import { BANNER_KEY, parseBannerItem, parseManifestItems } from "./items.js";
+import {
+  BANNER_KEY,
+  FEEDBACK_KEY,
+  parseBannerItem,
+  parseFeedbackItem,
+  parseManifestItems,
+} from "./items.js";
 import { readManifestItemsWithConnection } from "./read-connection.js";
 import { assembleVersionsDocument } from "./versions-document.js";
 import {
@@ -93,10 +99,9 @@ async function loadItems(deps: CliDeps, file: string): Promise<Record<string, un
   }
   const items = parsed as Record<string, unknown>;
   parseManifestItems(items); // throws ManifestParseError naming the bad key
-  // The reader drops a malformed banner so a bad switch cannot take
-  // /versions.json down; an operator validating or writing one wants the
-  // error instead.
+  // The reader drops a malformed banner or feedback item so a bad switch cannot take /versions.json down; an operator wants the error.
   if (BANNER_KEY in items) parseBannerItem(items[BANNER_KEY]);
+  if (FEEDBACK_KEY in items) parseFeedbackItem(items[FEEDBACK_KEY]);
   return items;
 }
 

@@ -34,6 +34,13 @@ export interface BannerEntry {
   message: string | null;
 }
 
+/** The reader feedback switch as published; `message` is null when the item has none. */
+export interface FeedbackEntry {
+  enabled: boolean;
+  muted: string[];
+  message: string | null;
+}
+
 /**
  * The public `/versions.json` document. `schemaVersion` 1 is additive-only:
  * a picker built into a tag this year reads this file for years, so fields are
@@ -48,6 +55,8 @@ export interface VersionsDocument {
   tags: TagEntry[];
   /** Present since the banner item was introduced; null when the item is unwritten. */
   banner: BannerEntry | null;
+  /** Present since the feedback item was introduced; null when the item is unwritten. */
+  feedback: FeedbackEntry | null;
 }
 
 function patchNumber(tagId: string): number {
@@ -115,6 +124,13 @@ export function assembleVersionsDocument(manifest: Manifest, generatedAt: Date):
           legacyBase: manifest.banner.legacyBase,
           betaBase: manifest.banner.betaBase,
           message: manifest.banner.message ?? null,
+        }
+      : null,
+    feedback: manifest.feedback
+      ? {
+          enabled: manifest.feedback.enabled,
+          muted: manifest.feedback.muted,
+          message: manifest.feedback.message ?? null,
         }
       : null,
   };

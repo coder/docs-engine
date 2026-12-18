@@ -58,6 +58,30 @@ test("validate rejects a malformed banner instead of silently dropping it", asyn
   );
 });
 
+test("validate and write reject a malformed feedback item instead of silently dropping it", async () => {
+  const readFile = async () =>
+    JSON.stringify({ ...fixtureItems, feedback: { enabled: "false", muted: [] } });
+  const now = () => new Date("2026-09-05T12:00:00Z");
+  await assert.rejects(
+    runCli({ name: "validate", file: "items.json" }, { env: {}, readFile, now }),
+    /feedback/,
+  );
+  const sent: unknown[] = [];
+  await assert.rejects(
+    runCli(
+      { name: "write", file: "items.json" },
+      {
+        env: { VERCEL_TOKEN: "t", VERCEL_TEAM_ID: "team", DOCS_VERSIONS_GLOBAL_CONFIG_ID: "ecfg" },
+        readFile,
+        now,
+        writeItems: async (_target: unknown, writes: unknown[]) => void sent.push(...writes),
+      },
+    ),
+    /feedback/,
+  );
+  assert.equal(sent.length, 0);
+});
+
 test("write requires the three environment variables and sends the file's keys", async () => {
   const sent: unknown[] = [];
   const deps = {

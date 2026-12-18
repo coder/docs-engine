@@ -74,7 +74,8 @@ export function compareVersionIdsDesc(a: string, b: string): number {
   return 0;
 }
 
-function isVersionId(id: string): boolean {
+/** Whether `id` is a line, tag or main, the ids `versionSegment` accepts. */
+export function isVersionId(id: string): boolean {
   return LINE_ID_PATTERN.test(id) || TAG_ID_PATTERN.test(id) || id === DEV_ID;
 }
 
