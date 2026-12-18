@@ -5,10 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import type { ApiDocumentHistory, DocSource } from "@coder/docs-config";
+import { type ApiDocumentHistory, type DocSource, HTTP_METHODS } from "@coder/docs-config";
 import { SWAGGER_PATH, createLocalTreeProvider } from "@coder/docs-sources";
 import { createProcessor } from "@mdx-js/mdx";
-import { applyOpenApiReference, assertConvertedDocument } from "./openapi-reference.js";
+import {
+  apiReferenceRoutes,
+  applyOpenApiReference,
+  assertConvertedDocument,
+} from "./openapi-reference.js";
 
 const fixture = JSON.parse(
   await readFile(
@@ -704,4 +708,76 @@ test("the pages date from a git repository's history, and a shallow clone leaves
   } finally {
     await rm(repo, { recursive: true, force: true });
   }
+});
+
+const ok = () => ({ responses: { "200": { description: "OK" } } });
+const routesSwagger = {
+  swagger: "2.0",
+  info: { title: "Coder API", version: "2.0" },
+  basePath: "/api/v2",
+  paths: {
+    "/things": { get: { ...ok(), tags: ["Things"], summary: "List things" } },
+    "/things/all": { get: { ...ok(), tags: ["Things"], summary: "List things" } },
+    "/things/{id}": {
+      get: {
+        ...ok(),
+        tags: ["Things"],
+        summary: "Get thing - by ID",
+        parameters: [{ name: "id", in: "path", required: true, type: "string" }],
+      },
+    },
+    "/other": { post: { ...ok(), tags: ["Other Things"], summary: "Make thing" } },
+    "/untagged": { get: ok() },
+    "/hidden": {
+      get: { ...ok(), tags: ["Things"], summary: "Hidden", "x-apidocgen": { skip: true } },
+    },
+  },
+};
+
+test("apiReferenceRoutes lists the operation pages applyOpenApiReference generates", async () => {
+  const { reference } = await applyOpenApiReference(source, fixture);
+  const routes = await apiReferenceRoutes(fixture);
+  assert.deepEqual(
+    Object.fromEntries(routes.map(({ route, method, path }) => [route, { method, path }])),
+    reference.operations,
+  );
+  assert.equal(routes.length, Object.keys(reference.operations).length);
+  const paths: Record<
+    string,
+    Partial<Record<string, { "x-apidocgen"?: { skip?: boolean } }>>
+  > = fixture.paths;
+  const documentOrder = Object.entries(paths).flatMap(([path, item]) =>
+    HTTP_METHODS.filter((method) => item[method] && item[method]["x-apidocgen"]?.skip !== true).map(
+      (method) => `${method} ${path}`,
+    ),
+  );
+  assert.deepEqual(
+    routes.map(({ method, path }) => `${method} ${path}`),
+    documentOrder,
+  );
+});
+
+test("apiReferenceRoutes numbers repeated summaries in document order and collapses separator runs", async () => {
+  assert.deepEqual(await apiReferenceRoutes(routesSwagger), [
+    { route: "reference/api/things/list-things", method: "get", path: "/api/v2/things" },
+    { route: "reference/api/things/list-things-1", method: "get", path: "/api/v2/things/all" },
+    { route: "reference/api/things/get-thing-by-id", method: "get", path: "/api/v2/things/{id}" },
+    { route: "reference/api/otherthings/make-thing", method: "post", path: "/api/v2/other" },
+    { route: "reference/api/general/get-apiv2untagged", method: "get", path: "/api/v2/untagged" },
+  ]);
+});
+
+test("apiReferenceRoutes refuses two operations whose pages share a route", async () => {
+  const clash = structuredClone(routesSwagger);
+  clash.paths["/things/all"].get.summary = "Get thing by ID";
+  await assert.rejects(
+    apiReferenceRoutes(clash),
+    /share the route reference\/api\/things\/get-thing-by-id/,
+  );
+});
+
+test("apiReferenceRoutes refuses an operation page that would take its tag page's route", async () => {
+  const index = structuredClone(routesSwagger);
+  index.paths["/things/all"].get.summary = "Index";
+  await assert.rejects(apiReferenceRoutes(index), /share the route reference\/api\/things$/);
 });
