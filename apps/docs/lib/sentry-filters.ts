@@ -1,3 +1,5 @@
+import type { ErrorEvent } from "@sentry/nextjs";
+
 // Third-party tags on coder.com/docs throw errors of their own; keep only this build's chunks.
 const allowUrls: RegExp[] = [/\/_next\/static\//];
 
@@ -41,3 +43,17 @@ const ignoreErrors: RegExp[] = [
 ];
 
 export const sentryEventFilters = { allowUrls, ignoreErrors };
+
+// Chromium names the frames of evaluated code (eval, new Function, a host app's
+// evaluateJavascript) <anonymous>, with a line and column. This build ships only bundled chunks
+// and inline <head> scripts, whose frames carry a URL, so an error thrown in such a frame is
+// someone else's script: an extension, an in-app browser, or a host app. allowUrls can't drop
+// these, because the SDK skips <anonymous> frames when it picks the URL to check. Built-ins such
+// as JSON.parse and new Promise are <anonymous> too but have no line, so errors they throw for
+// this build's code are still reported.
+export function thrownByEvaluatedScript(event: ErrorEvent): boolean {
+  const exceptions = event.exception?.values ?? [];
+  const frames = exceptions[exceptions.length - 1]?.stacktrace?.frames ?? [];
+  const throwSite = frames[frames.length - 1];
+  return throwSite?.filename === "<anonymous>" && throwSite.lineno !== undefined;
+}

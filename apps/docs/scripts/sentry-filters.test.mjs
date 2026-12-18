@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { sentryEventFilters } from "../lib/sentry-filters.ts";
+import { sentryEventFilters, thrownByEvaluatedScript } from "../lib/sentry-filters.ts";
 
 // Node resolves the SDK's CommonJS server build, which shares the browser's event filter.
 const { eventFiltersIntegration } = createRequire(import.meta.url)("@sentry/nextjs");
@@ -181,4 +181,48 @@ test("keeps errors thrown by this build's code", () => {
 test("drops errors whose top frame is outside this build's chunks", () => {
   const frames = [{ filename: "https://js.zi-scripts.com/zi-tag.js", in_app: false }];
   assert.equal(kept(exception("TypeError", "Something else", frames)), false);
+});
+
+test("beforeSend drops an evaluated script's error that allowUrls passes", () => {
+  // A MutationObserver in evaluated code read textContent off a missing node; every frame is
+  // <anonymous>, so allowUrls has no URL to check (DOCS-ENGINE-1G).
+  const frames = [
+    { filename: "<anonymous>", function: "MutationObserver.<anonymous>", lineno: 1, colno: 111 },
+    { filename: "<anonymous>", function: "handleEventOnce", lineno: 2, colno: 132 },
+  ];
+  const event = exception(
+    "TypeError",
+    "Cannot read properties of null (reading 'textContent')",
+    frames,
+  );
+  assert.equal(kept(event), true);
+  assert.equal(thrownByEvaluatedScript(event), true);
+});
+
+test("beforeSend drops an evaluated script's error called from our chunk's timer wrapper", () => {
+  const timerWrapper = { ...ourFrame, function: "n", lineno: 5, colno: 14159 };
+  const injected = { filename: "<anonymous>", function: "run", lineno: 1, colno: 226 };
+  const event = exception("TypeError", "x is not a function", [timerWrapper, injected]);
+  assert.equal(thrownByEvaluatedScript(event), true);
+});
+
+test("beforeSend keeps a built-in's error thrown for this build's code", () => {
+  // V8 names built-ins like JSON.parse <anonymous> but gives them no line.
+  const builtIn = { filename: "<anonymous>", function: "JSON.parse" };
+  const event = exception("SyntaxError", "Unexpected token '<'", [ourFrame, builtIn]);
+  assert.equal(thrownByEvaluatedScript(event), false);
+});
+
+test("beforeSend keeps errors thrown in our chunk with <anonymous> lower on the stack", () => {
+  const promise = { filename: "<anonymous>", function: "new Promise" };
+  const evaluated = { filename: "<anonymous>", lineno: 1, colno: 1 };
+  for (const below of [promise, evaluated]) {
+    const event = exception("TypeError", "Failed to fetch", [below, ourFrame]);
+    assert.equal(thrownByEvaluatedScript(event), false);
+  }
+});
+
+test("beforeSend keeps stackless errors and messages", () => {
+  assert.equal(thrownByEvaluatedScript(exception("Error", "No stack")), false);
+  assert.equal(thrownByEvaluatedScript({ message: "captured message" }), false);
 });
