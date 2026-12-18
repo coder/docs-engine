@@ -27,7 +27,7 @@ export function fingerprint(value: unknown): string {
 }
 
 /** Why the walk stopped with pages still undated. */
-export type OpenApiDatingStop = "cap" | "boundary" | "unreadable";
+export type OpenApiDatingStop = "cap" | "boundary" | "unreadable" | "no-history";
 
 export interface OpenApiPageDating {
   /** Each dated page's last change, by file. */
@@ -128,6 +128,7 @@ export async function dateApiPages(
   }
 
   if (pending.size === 0) return result({});
+  if (history.revisions.length === 0) return result({ stoppedAt: "no-history" });
   if (history.revisions.length > maxRevisions) return result({ stoppedAt: "cap" });
   if (!history.complete) return result({ stoppedAt: "boundary" });
   // The oldest revision added the document, so it created every page still pending.

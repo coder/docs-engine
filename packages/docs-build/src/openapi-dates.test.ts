@@ -122,6 +122,12 @@ test("a page unchanged back to a shallow boundary or the cap stays undated", asy
   assert.equal(capped.revisionsRead, 2);
 });
 
+test("an API document with no history dates nothing and says so", async () => {
+  const dating = await dateApiPages(new Map([["a", "a1"]]), history([]).history, fingerprintsOf);
+  assert.deepEqual(dating.dates, new Map());
+  assert.equal(dating.stoppedAt, "no-history");
+});
+
 test("a page changed since the newest commit is not dated from it", async () => {
   const { history: h } = history([
     { date: "2026-02-01T00:00:00Z", pages: { a: "a1", b: "b1" } },

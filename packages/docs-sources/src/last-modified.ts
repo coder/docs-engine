@@ -222,7 +222,12 @@ async function readBlobs(
       "--filter=blob:none",
       remote,
       ...missing,
-    ]).catch(() => undefined);
+    ]).catch(() => {
+      // git still fetches each blob on read, one request at a time; say why the walk is slow.
+      console.warn(
+        `@coder/docs-sources: fetching ${missing.length} blob(s) in one request failed; reading them one at a time`,
+      );
+    });
   }
   const texts: string[] = [];
   const checked = (await catFile(cwd, "--batch-check", blobs)).toString("utf8").split("\n");

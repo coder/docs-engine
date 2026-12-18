@@ -79,7 +79,12 @@ export async function withOpenApiReference(
   );
   const { dating } = reference;
   if (dating) {
-    const stop = dating.stoppedAt ? `, stopped at the ${dating.stoppedAt}` : "";
+    const stop =
+      dating.stoppedAt === "no-history"
+        ? ", the API document has no git history"
+        : dating.stoppedAt
+          ? `, stopped at the ${dating.stoppedAt}`
+          : "";
     logger.log(
       `[sync] ${version.id}: API page dates, ${dating.dates.size} of ${dating.pages} dated (${new Set(dating.dates.values()).size} distinct) from ${dating.revisionsRead} revision(s)${stop}, ${dating.pages - dating.dates.size} undated${dating.uncommitted ? ` (${dating.uncommitted} uncommitted)` : ""}`,
     );

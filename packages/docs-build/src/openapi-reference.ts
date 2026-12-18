@@ -318,8 +318,15 @@ export async function applyOpenApiReference(
     const next = new Map(own);
     for (const file of built.generated) next.delete(file);
     if (source.apiDocumentHistory) {
+      const input = {
+        source: fingerprintSource(source, landingFile),
+        dir,
+        ...pick(options, "server"),
+      };
+      // Same input and conversion as each revision's, so an unchanged page always matches.
+      const current = await revisionFingerprints(input, JSON.stringify(swagger));
       const pool = createFingerprintPool(
-        { source: fingerprintSource(source, landingFile), dir, ...pick(options, "server") },
+        input,
         Math.min(
           options.historyWorkers ?? Math.min(4, availableParallelism()),
           source.apiDocumentHistory.revisions.length,
@@ -327,7 +334,7 @@ export async function applyOpenApiReference(
       );
       try {
         dating = await dateApiPages(
-          built.fingerprints(),
+          current,
           source.apiDocumentHistory,
           pool.fingerprints,
           options.maxRevisions === undefined ? {} : { maxRevisions: options.maxRevisions },
