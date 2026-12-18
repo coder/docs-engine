@@ -1,14 +1,12 @@
 "use client";
 
+import { refusalToFalse, useCopyFeedback } from "@coder/docs-ui";
 import { buttonVariants } from "fumadocs-ui/components/ui/button";
 import { Check, Copy } from "lucide-react";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { type ReactElement, useState } from "react";
 
 // Matches the Open trigger beside it: secondary text, no outline, a filled hover.
 const BUTTON_CLASS = `${buttonVariants({ variant: "ghost", size: "sm" })} gap-2 bg-transparent text-fd-muted-foreground [&_svg]:size-3.5 [&_svg]:text-fd-muted-foreground`;
-
-// As long as fumadocs' useCopyButton shows its check.
-const COPIED_MS = 1500;
 
 const cache = new Map<string, string>();
 
@@ -24,26 +22,7 @@ export function CopyMarkdownButton({
   markdownUrl: string;
 }): ReactElement {
   const [isLoading, setLoading] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const timeoutRef = useRef<number | undefined>(undefined);
-  // Set in the effect rather than useRef(true), so StrictMode's remount sets it again.
-  const mountedRef = useRef(false);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      window.clearTimeout(timeoutRef.current);
-    };
-  }, []);
-
-  const onClick = async () => {
-    window.clearTimeout(timeoutRef.current);
-    const copied = await copyMarkdown(markdownUrl, setLoading);
-    if (!mountedRef.current) return;
-    setChecked(copied);
-    if (copied) timeoutRef.current = window.setTimeout(() => setChecked(false), COPIED_MS);
-  };
+  const [checked, onClick] = useCopyFeedback(() => copyMarkdown(markdownUrl, setLoading));
 
   return (
     <button
@@ -92,15 +71,4 @@ export async function copyMarkdown(
       throw error;
     }),
   );
-}
-
-// NotAllowedError covers an unfocused tab, a permissions policy, and a ClipboardItem the browser won't take.
-async function refusalToFalse(write: Promise<void>): Promise<boolean> {
-  try {
-    await write;
-    return true;
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "NotAllowedError") return false;
-    throw error;
-  }
 }
