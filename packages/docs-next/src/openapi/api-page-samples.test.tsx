@@ -187,3 +187,24 @@ test("a language chosen on an earlier visit is the one shown", async (t) => {
   assert.equal(shownRegion(container).getAttribute("aria-labelledby")?.endsWith("go"), true);
   assert.equal(highlightedTokens(shownRegion(container)), "true");
 });
+test("a refused copy from a sample's code block leaves no unhandled rejection", async (t) => {
+  Object.defineProperty(navigator, "clipboard", {
+    value: {
+      writeText: async () => {
+        throw new DOMException(
+          "Failed to execute 'writeText' on 'Clipboard': Document is not focused.",
+          "NotAllowedError",
+        );
+      },
+    },
+    configurable: true,
+  });
+  const container = await renderSamples(t);
+  const button = shownRegion(container).querySelector("figure button");
+  assert.ok(button);
+  await act(async () => {
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await settle();
+  assert.equal(button.getAttribute("data-checked"), null);
+});

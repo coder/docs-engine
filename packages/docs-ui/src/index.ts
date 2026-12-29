@@ -10,6 +10,8 @@
 
 export { DropdownCaret, ExternalLinkMark } from "./icons.js";
 export { Callout } from "./callout.js";
+export { refusalToFalse, useCopyFeedback } from "./clipboard.js";
+export { CodeBlock, copyCodeBlock, withSafeCopy } from "./code-block.js";
 export { getMDXComponents, prefixAssetPath } from "./mdx.js";
 export {
   DocsContextProvider,

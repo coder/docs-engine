@@ -401,6 +401,42 @@ test("the numbering starts over for each page's component map", () => {
   assert.equal(label(second), "Code block 1");
 });
 
+test("a refused copy from a code block in the MDX map leaves no unhandled rejection", async (t) => {
+  Object.defineProperty(navigator, "clipboard", {
+    value: {
+      writeText: async () => {
+        throw new DOMException(
+          "Failed to execute 'writeText' on 'Clipboard': Document is not focused.",
+          "NotAllowedError",
+        );
+      },
+    },
+    configurable: true,
+  });
+  const Pre = getMDXComponents().pre as ElementType;
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  await act(async () =>
+    root.render(
+      <Pre>
+        <code>coder login</code>
+      </Pre>,
+    ),
+  );
+  const button = container.querySelector("figure button");
+  assert.ok(button);
+  await act(async () => {
+    button.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => new Promise((resolve) => setImmediate(resolve)));
+  assert.equal(button.getAttribute("data-checked"), null);
+});
+
 test("the MDX map renders tables through the keyboard-scrollable wrapper", () => {
   const Table = getMDXComponents().table as ElementType;
   const root = renderToFragment(

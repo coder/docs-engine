@@ -10,7 +10,7 @@ import { createDynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock
 import { TabsContent, TabsList, TabsTrigger } from "fumadocs-ui/components/tabs";
 // The unstyled container takes a controlled `value`.
 import { Tabs as TabsRoot } from "fumadocs-ui/components/tabs.unstyled";
-import { escapeTabValue } from "@coder/docs-ui";
+import { escapeTabValue, withSafeCopy } from "@coder/docs-ui";
 import { type ComponentProps, useState } from "react";
 import { createHighlighterCoreSync } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
@@ -55,13 +55,13 @@ function CodeBlock({ name, ...props }: CodeBlockProps & { name?: string }) {
   return (
     <DynamicCodeBlock
       {...props}
-      codeblock={{
+      codeblock={withSafeCopy({
         ...props.codeblock,
         viewportProps: {
           ...props.codeblock?.viewportProps,
           "aria-label": name ?? `${props.lang} code`,
         },
-      }}
+      })}
     />
   );
 }
